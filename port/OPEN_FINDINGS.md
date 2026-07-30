@@ -990,6 +990,24 @@ four is matched open-for-`getBuffer` —
 so the payload is fetched every time. This is the one check in this thread that **confirmed** the claim
 rather than shrinking it, and it was worth running precisely because the three before it did not.
 
+**But the obvious fix is unsafe, and `bridge_asset.c` already says so.** It keeps a side table of guest
+buffers keyed on the **AAsset handle**, and `AAsset_close` **frees** them, for two stated reasons:
+
+> *"Without this every asset load would leak the guest heap to OOM — and freeing at close also
+> faithfully mirrors the device, where close unmaps the asset and the buffer becomes invalid."*
+
+A **path**-keyed cache that outlives `close` contradicts both. It reintroduces exactly the unbounded
+guest-heap growth that table exists to prevent (the engine opens 1464 assets in one boot, including a
+3.4 MB sheet), and it hands the guest a pointer whose lifetime no longer matches Android's, where the
+mapping is gone after close. The guest is entitled to rely on the real semantics; this port's whole
+premise is running Rovio's unmodified binary against faithful behaviour.
+
+So the remedy is **not** "add a cache". Anything here needs an eviction policy and a defensible answer
+to what a guest pointer means after close — which is a design question, not an optimisation. Given the
+saving was already expected to be modest (it removes the read, never the decode), **the honest ranking
+is that this is not worth doing before the device-only questions are answered.** Recorded so the
+plausible-looking version is not implemented by a future session that reads only the headline.
+
 Scope as ever: x86 emulator capture; the shape transfers to the phone, the seconds do not.
 
 
