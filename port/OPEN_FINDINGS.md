@@ -25,20 +25,27 @@ Not defects — limits of the environment. Stated so they are never implied to b
 - ~~**The physical Galaxy A56 run.**~~ **DONE 2026-07-30 — see R50.** It installed, played, won 3 stars / 45500 and advanced to level 2 on the real device. The rest of this bullet is the pre-run text:
    Everything is validated on emulators (API 25 and API 34, x86 with
   the shim in real ART). The A56's Exynos 1580 specifically is untested. See `ONDEVICE.md`.
-- **Frame pacing under a real GPU.** All rendering evidence is SwiftShader software rendering.
-  Narrowed rather than merely restated: R4 measured the rasteriser at 5–7% of frame time, and R4b
-  confirmed that independently — 12.3× the pixels costs only 25% more frame time, implying a ~2%
-  fill share. So the phone's GPU replaces a *small* slice and **single-thread CPU sets the frame
-  rate**. What remains genuinely unknown is that CPU term on Exynos 1580 cores, not the GPU term.
-- **Whether Mali/Xclipse accepts what SwiftShader accepted.** The specific residual, now that R10
-  and R11 have bounded it, and the most likely way this port fails on the device:
-  - the **22 screened shaders** compile here; every float declaration is precision-qualified and no
-    `#version`/`#extension`/`dFdx`/`texture2DLod`/`gl_FragDepth` appears, but only the device's
-    compiler decides (R10);
+- ~~**Frame pacing under a real GPU.**~~ **ANSWERED ON THE DEVICE — this entry said "all rendering
+  evidence is SwiftShader software rendering", which stopped being true when `PROOF_22` was
+  committed.** 24 of the 34 shipped proofs are SwiftShader; ten are the A56 rendering through its
+  own Mali/Xclipse GPU. Frame pacing there is measured, not unknown: ~118 fps on the loading screen,
+  1.5 fps through the 198 s asset preload, settling to **~11 fps** in play. The prediction this entry
+  recorded held exactly — R4/R4b put the rasteriser at 5–7% of frame time and a ~2% fill share, so
+  the GPU replaces a small slice and **single-thread CPU sets the frame rate**; on Exynos 1580 that
+  CPU term is the ~11 fps. What is left is not a measurement gap but the open performance defect
+  itself (R56/R57/R62), and the interaction latency is a distribution — median 1.77 s, tail 7.61 s.
+- **Whether Mali/Xclipse accepts what SwiftShader accepted** — **largely answered by the device runs;
+  one branch remains unobserved.** This was recorded as "the most likely way this port fails on the
+  device". It did not fail: the A56 rendered menus, three levels, both level-end transitions and the
+  fail screen, so its compiler accepted the shaders the rig screened. Still genuinely unrun:
   - the **`GL_EXTENSIONS` answer**. The engine branches on three names; the rig advertises two of
     them and not `GL_OES_vertex_buffer_object`. If the A56 advertises that one, the engine takes a
-    VBO path nothing here has run. This is now a one-command `diff` on the device against
-    `reports/gl_extensions_rig.txt` — see `ONDEVICE.md` and R11.
+    VBO path nothing here has run — and the device runs cannot say which branch they took, because
+    the extension string was never captured. Note this is now a question of *which path already
+    worked*, not of whether one fails. Still the one-command `diff` on the device against
+    `reports/gl_extensions_rig.txt` — see `ONDEVICE.md` and R11. **Not covered by
+    `phone_verify_all.sh`**, whose checks are cutout, resolver, latency, fault counters, engine
+    init and audio.
 - **Loading on a 16 KB-page device.** The shim's ELF LOAD segments are 16 KB-aligned
   (`-Wl,-z,max-page-size=16384`) and `verify_claims.sh` asserts that on every build — that is the
   documented requirement for 16 KB-page Android, and a 4 KB-only `.so` fails to `dlopen` there.
@@ -920,6 +927,112 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R101. The AVD provenance check inspected ONE row out of eighteen, and its mutant was wrong in the same way
+
+`verify_claims.sh` asserts that no provenance row records a capture without the environment it ran on.
+It selected rows with `awk -F'\t' 'NF==5 ...'`.
+
+R85 later gave `record_build()` a **sixth** column — the source-state id — so every row written since
+is six fields wide. The equality filter silently stopped matching all of them. Measured on the live
+ledger: **17 rows are 6-field, 1 is 5-field**, so the check was examining a single legacy row and
+reporting on the whole file.
+
+Nothing looked wrong, because the verdict was **true**: no row actually had a missing AVD. The check
+was correct and unsupported at the same time — the same shape as the `$APK` clobber in R98's session,
+where two checks validated the wrong file and still reached true conclusions. **The only visible tell
+was the count in the message reading `1 row(s)`,** which is why the count is printed at all.
+
+**The mutation test did not catch it, because `mut_prov_env` filtered `NF==5` too.** Mutant and check
+were wrong identically, so the mutation was detected, the case passed, and the suite reported coverage
+that did not exist. **A mutation proves a check fires on the shape it mutates, and nothing more** — if
+the mutant is written from the same stale assumption as the check, it certifies the assumption.
+
+**Fixed:** filter is `NF>=5` (legacy 3- and 4-field rows stay exempt by design); the mutant now targets
+the WIDEST row, i.e. the shape the producer actually writes. **New `port/validation/test_provshape.sh`
+(@stage1, 12 cases)** asserts the invariant that was never stated anywhere — *producer and consumer
+agree about row shape* — by deriving the row width from `lib_provenance.sh`'s printf format and running
+the gate's OWN filter, extracted from `verify_claims.sh` rather than copied, against synthetic rows of
+5, 6 and 7 fields. Validated against the real pre-fix gate: **5 of 12 cases fail on it**, naming the
+widths that escape. The gate now reports `18 row(s)`.
+
+⚠️ **Two of its own cases passed on a constant before it was finished.** `local n="$1" avd="$2"
+out="…$avd"` reads as left-to-right assignment but is not — `local` is a *command*, so bash expands
+every argument before assigning any, and `$avd` expanded to empty every time. Each generated row had a
+blank AVD whatever was passed, so six "empty AVD is flagged" cases were trivially true and the
+`<not-recorded>` cases never contained that string. **Only the must-NOT-fire case failed and exposed
+it** — the negative case is what makes a positive one mean anything.
+
+### R100. The stale scope claim's SIXTH instance, in the one document the check does not read
+
+Five instances of "the arm64 build has never run on hardware" were found and fixed in `README.md` and
+`RELEASE_NOTES.md`. The check written to prevent a sixth sweeps **exactly those two files**, named by
+hand in a `for` loop.
+
+The sixth instance was in `reports/shots/README.md` — the screenshot index, the file that opens *"Every
+correctness claim in this repo ultimately rests on these images"*. Its "What these do NOT prove" section
+said:
+
+> "Every image here comes from an **emulator** … They do **not** establish frame pacing under a real
+> GPU, audio continuity on real audio hardware, or behaviour on the A56's Exynos 1580 specifically."
+
+(Quotation marks kept deliberately: the gate treats a denial as live unless it is quoted, and without
+them this retraction would be scored as an eighth instance. It passed without them only because an
+unrelated `"` happened to sit twenty characters earlier — a heuristic satisfied by accident.)
+
+**Fifty lines above it, in the same file, sit ten images the file itself labels `ON THE PHONE
+(SM-A566B, Android 16)` — one of them captioned "Real Mali/Xclipse GPU, real ART".** A document
+contradicting itself across fifty lines, invisible to a check because of the file list rather than the
+phrase list.
+
+R98's session recorded the lesson as **ENUMERATION IS NOT SEMANTICS** about the *phrasings*. The
+**file list is an enumeration too**, and it failed the same way one level up. Worse for detection: this
+instance would not have matched the regex either, because it is not grammatically about hardware at all
+— it is a universal claim over the evidence set.
+
+**Fixed, in three parts, only one of which depends on phrasing:**
+1. The section now states the split — **24 of 34 images are emulator captures, 10 are the physical
+   A56** — and lists what genuinely remains unproven: this exact artifact (`69cedda8…`) on hardware,
+   audio continuity on real audio hardware, and the cutout/resolver fixes on the device. Interaction
+   latency is moved out of "unknown" into "measured open defect", as a distribution (median 1.77 s,
+   tail 7.61 s) rather than R56's single number, per R62.
+2. The denial sweep is **derived, not enumerated**: every tracked `.md` that cites a `PROOF_` image is
+   swept, computed from the tree. The positive assertion stays scoped to the two entry points, since a
+   supporting document is not obliged to affirm the hardware run — only forbidden to deny it. Floor
+   raised to 3 documents so a collapse back to the hand-written pair fails instead of passing. ⚠️ It
+   uses `find`, **not `git ls-files`**, which returns zero paths inside the container (dubious-ownership
+   refusal) and would have made the whole fix decorative.
+3. **A check that phrasing cannot defeat:** every shipped `PROOF_*PHONE*.png` must be marked as a device
+   capture in the index, asserted as a count (**10 of 10**), matched on the entry's own LINE.
+   ⚠️ **That check's first version was itself vacuous, in this finding's own house style.** It scoped
+   the match to a *paragraph* (`awk -v RS=''`) to avoid pairing a filename with a marker elsewhere in
+   the file — but the ten device bullets are consecutive lines and therefore ONE paragraph, so every
+   proof matched on its neighbours' markers. **It would have reported 10 of 10 with nine of the ten
+   markers deleted.** Found by writing the mutation (`mut_phone_unmarked`, case 32) before trusting
+   the check: the mutant shared the flaw, could not satisfy its own post-condition, and came back
+   `SKIP (mutation could not be applied)` — which the harness refuses to score as a pass. Both are
+   now line-scoped. **The count check is more robust than sentence-hunting, and being more robust is
+   not the same as being right; only the mutation established which.**
+
+Also corrected in the same file: *"ten capture labels are recorded and all ten match the current build"*
+— there are **18**, all current; and *"Everything else … records the sha256 of the APK it installed"*,
+which stated R98's open gap as if it were closed.
+
+**And then a SEVENTH instance, in THIS file, in the `Open` section — the list whose entire job is to
+say what is not yet covered.** *"Frame pacing under a real GPU. **All rendering evidence is
+SwiftShader software rendering.**"* Ten proofs say otherwise, and frame pacing on the A56 is not
+merely observed but measured (~118 fps loading → 1.5 fps preload → **~11 fps** in play). The entry
+beside it, *"Whether Mali/Xclipse accepts what SwiftShader accepted … the most likely way this port
+fails on the device"*, describes as a live risk something three completed levels have already
+retired. Both are now marked answered, with the one part that genuinely remains — the unobserved
+`GL_EXTENSIONS` branch, which no device run captured and `phone_verify_all.sh` does not check —
+stated as *which path already worked*, not as a way the port might fail.
+
+**The pattern across all seven is one-directional: every instance understates what has been
+achieved.** Not a single one over-claimed. That is worth naming, because a repo whose errors are
+all modest reads as careful, and the reviewing instinct it trains — trust the cautious sentence — is
+exactly what let six of these survive. **A stale under-claim is still a false statement about the
+system,** and here it had reached the file that decides what work remains.
+
 ### R99. The new completion check accepts a run that FINISHED and FAILED
 
 The check added alongside R98 requires a current-build provenance row to have a log containing `^DONE`,
@@ -981,6 +1094,34 @@ provenance rows *at all*; provenance.tsv's 18 labels cover a different set of ru
 
 So the shipped evidence descends from capture runs that were never provenance-tracked, and no amount of
 joining fixes that.
+
+> **⚠️ CORRECTED 2026-07-30 — "no amount of joining fixes that" is wrong, and it was wrong because the
+> join was tried on one key only.** The 0-of-34 result came from joining on the **capture filename
+> prefix** derived by content-hashing (`deeper`, `PHONE_01`, `release`, `shadergp` — none of which is a
+> provenance label). But the screenshot index's **Source column already records the producing script,
+> and often the `ABSHIM_OUTPFX`** — and `provenance.tsv` is keyed by exactly those. Joining on *that*
+> key instead: **14 of 34 shipped PROOFs resolve to a provenance row, and through it to a build hash.**
+> Measured, not reasoned: 3 via an explicit `ABSHIM_OUTPFX=` (`modplaygms`, `modplay36`, `modprog36`),
+> 11 via a script that maps to exactly one label (`audioplay`, `playthroughR`, `audiomod`, `premise`,
+> `a56_screen`, `interactive`×3, `playthrough`, `progR`, `emu_fatal`).
+>
+> A further **2** are script-ambiguous and resolvable by evidence already recorded: `PROOF_15` →
+> `emu_modern_playthrough.sh`, which produces four labels, and `PROOF_9` → `emu_modern_progress.sh`,
+> which produces two — separable by matching the index's **API** cell against the row's **AVD** column.
+> **7** have Source `—` by design (the HISTORICAL proofs no script regenerates).
+>
+> The remaining **11** — all ten `PROOF_*PHONE*` plus `PROOF_18_shader_set_closed` — are not in the
+> pipe table at all. They are described in the same file as **bullet and definition-list entries**, so
+> they are complete for a human reader and carry no Build/API/Source cells for a machine. **The index
+> has three entry formats and only one of them is joinable**; a tool that reads the table sees 23 of 34
+> and a count of "23" looks like a full sweep.
+>
+> This does not overturn the finding — the shipped images still have no recorded build, and the
+> `PHONE_*` family still has no provenance row. It overturns the *size*: option 1 does not start from
+> nothing, it starts from 14 (16 with the API/AVD tiebreak) already derivable from committed records.
+> Each of the three earlier attempts to state this finding understated the work; this fourth one
+> **overstated** it, in the more comfortable direction — "nothing can be recovered" needs no follow-up.
+> Checking, not reasoning, corrected it again.
 
 **And "just re-capture them under the tracked scripts" does not work either — for at least one family
 there is no script.** `port/validation/README.md` already records it for PROOF_5: `deeper_bird1.png`

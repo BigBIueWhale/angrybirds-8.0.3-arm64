@@ -967,15 +967,24 @@ echo "== CLAIM: no provenance row records a capture without its environment =="
 # scripts that pick their AVD internally never export it. That is the difference between "won on
 # API 36" and "won on API 25" going unrecorded, which is most of the value of the ledger.
 #
-# Only 5-field rows are checked. Three-field rows predate the script/AVD columns; they are legacy,
-# not truncated, and are deliberately not backfilled (inferring a historical AVD would be inventing
-# provenance). A 5-field row with an empty 5th field is the regression this guards.
+# Rows with AT LEAST five fields are checked. Three- and four-field rows predate the script/AVD
+# columns; they are legacy, not truncated, and are deliberately not backfilled (inferring a
+# historical AVD would be inventing provenance). A row that HAS an AVD column and leaves it empty is
+# the regression this guards.
+#
+# ⚠ THIS FILTER SAID `NF==5`, AND THAT MADE THE CHECK INSPECT ONE ROW OUT OF EIGHTEEN. R85 added a
+# sixth column (the source-state id) to record_build(), so every row written since is six fields
+# wide — and an equality filter silently stopped matching all of them, leaving only the single
+# surviving 5-field legacy row examined. The check went on printing `[ OK ]`, and the verdict was in
+# fact true, so nothing looked wrong: the COUNT in the message was the only tell. That is why the
+# count is printed. Producer and consumer have to agree about row shape, so test_provshape.sh now
+# asserts that agreement directly and a seventh column cannot repeat this silently.
 PROV="reports/shots/provenance.tsv"
 if [ ! -f "$PROV" ]; then
   skip "provenance environment (no provenance.tsv present)"
 else
-  PROVBAD=$(awk -F'\t' 'NF==5 && ($5=="" || $5=="<not-recorded>") {print "         " $1 " (script " $4 ") has no AVD recorded"}' "$PROV")
-  PROVOK=$(awk -F'\t' 'NF==5 && $5!="" && $5!="<not-recorded>" {n++} END{print n+0}' "$PROV")
+  PROVBAD=$(awk -F'\t' 'NF>=5 && ($5=="" || $5=="<not-recorded>") {print "         " $1 " (script " $4 ") has no AVD recorded"}' "$PROV")
+  PROVOK=$(awk -F'\t' 'NF>=5 && $5!="" && $5!="<not-recorded>" {n++} END{print n+0}' "$PROV")
   if [ -n "$PROVBAD" ]; then
     bad "a provenance row names a capture but not the environment it ran on:"
     printf '%s\n' "$PROVBAD"
@@ -1241,9 +1250,33 @@ fi
 # blockquote, and this check passed anyway. A check scoped to one instance of a defect that exists in
 # two places is a check that certifies the defect. Whatever the entry-point documents are, they all
 # get asserted, and the loop reports which ones so a silent drop to zero files cannot pass.
+# AND THE DENIAL SWEEP IS DERIVED, NOT ENUMERATED. A SIXTH instance of the stale claim sat in
+# reports/shots/README.md — "Every image here comes from an **emulator**" — fifty lines below ten
+# images that file itself labels ON THE PHONE. It was invisible because this loop named two files by
+# hand. The note above already says ENUMERATION IS NOT SEMANTICS about the phrasings; the file list
+# is an enumeration too, and it failed the same way one level up.
+#
+# So the POSITIVE assertion stays scoped to the reader-facing entry points (only those have to
+# affirm the hardware run), while the DENIAL sweep now covers every tracked document that cites a
+# PROOF image — the set that can contradict the evidence, computed from the tree instead of typed
+# here. Adding a doc that cites proofs enrols it automatically.
 PHN=$(ls reports/shots/ 2>/dev/null | grep -ac '^PHONE_.*\.png$')
+# NOT `git ls-files`. This script runs inside the container, where git refuses the bind-mounted repo
+# for dubious ownership and returns ZERO paths — so the derived set would have collapsed silently
+# back to the two entry documents and the whole fix would have been decorative. `find` is quoted so
+# the shell cannot expand '*.md' against the CWD before find ever runs; both of those mistakes have
+# already been made once each in this repo's checks.
+# The `./` prefix is STRIPPED before the sort. find emits ./README.md and PHENTRY names README.md;
+# `sort -u` treats those as two files, so the pass line claimed 8 documents when 7 exist and the
+# entry-point test below would have missed the `./`-spelled copy. A count that double-counts is the
+# same defect as a count that under-counts — it just reads as reassurance instead of alarm.
+PHENTRY="RELEASE_NOTES.md README.md"
+PHALL=$(for f in $PHENTRY $(find . -name '*.md' -not -path './venv/*' -not -path './.git/*' \
+                                 -not -path './work803/*' -not -path './extracted/*' \
+                            2>/dev/null | xargs -r grep -al 'PROOF_' 2>/dev/null); do
+          [ -f "$f" ] && printf '%s\n' "${f#./}"; done | LC_ALL=C sort -u)
 PHDOCS=""; PHBAD=""
-for d in RELEASE_NOTES.md README.md; do
+for d in $PHALL; do
     [ -f "$d" ] || continue
     PHDOCS="$PHDOCS $d"
     # FLATTENED before matching. The phrase is prose, and prose gets reflowed: in README.md it wraps
@@ -1251,8 +1284,13 @@ for d in RELEASE_NOTES.md README.md; do
     # a document that plainly contains it. Caught only because the negative test's control arm failed
     # identically to its treatment arm — a check that says FAIL in both states is telling you about
     # itself, not the file. Newlines and blockquote markers collapse to spaces first.
-    tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | grep -aq 'has\*\* run on the target device' \
-        || PHBAD="$PHBAD $d"
+    # The POSITIVE is required only of the entry points. A supporting document is not obliged to
+    # affirm the hardware run; it is only forbidden to deny it, which the sweep below enforces on
+    # every proof-citing file.
+    case " $PHENTRY " in *" $d "*)
+        tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | grep -aq 'has\*\* run on the target device' \
+            || PHBAD="$PHBAD $d" ;;
+    esac
     # AND NO SURVIVING DENIAL. Asserting only the positive was not enough: README.md acknowledged the
     # hardware run in one blockquote while still DENYING it in two other sections — a document that
     # contradicts itself, which is worse than one that is merely stale, and the check passed it. Four
@@ -1271,7 +1309,13 @@ t=sys.stdin.read()
 # with itself". (The alternations are one expression on one line: a comment inside the re.compile
 # left the next line starting with r"|only..., which prose_as_code.py reads as prose in command
 # position -- correctly, and it failed the gate.)
-pat=re.compile(r"(?:not yet been run|never been executed|has not been executed|not been executed|never been run|not yet been executed)\s+on\s+hardware|only\s+the\s+(?:physical\s+)?(?:A56|phone|device)\s+can\s+settle[^.]{0,80}runs\s+at\s+all",re.I)
+# A SIXTH instance used none of the above and was not even about hardware grammatically -- it was a
+# claim about the EVIDENCE SET: "Every image here comes from an **emulator**", in the screenshot
+# index, fifty lines under ten images that same file marks ON THE PHONE. A universal claim over the
+# proofs denies the device run just as flatly as "has not been executed on hardware" does, so the
+# third alternation matches that shape. Still an enumeration; still read a pass as "none of the
+# known forms is present". The count check below is the part that does not depend on phrasing.
+pat=re.compile(r"(?:not yet been run|never been executed|has not been executed|not been executed|never been run|not yet been executed)\s+on\s+hardware|only\s+the\s+(?:physical\s+)?(?:A56|phone|device)\s+can\s+settle[^.]{0,80}runs\s+at\s+all|every\s+(?:image|screenshot|proof|capture)\b[^.]{0,60}\bfrom\s+an?\s+\*{0,2}emulator",re.I)
 live=0
 for m in pat.finditer(t):
     pre=t[max(0,m.start()-90):m.start()]
@@ -1280,14 +1324,49 @@ print(live)' 2>/dev/null)
     [ "${LIVE:-0}" -gt 0 ] && PHBAD="$PHBAD $d(${LIVE}-unretracted-denial)"
 done
 PHN_DOCS=$(printf '%s' "$PHDOCS" | wc -w)
+# The floor is 3, not 2: the two entry points plus at least the screenshot index, which is where the
+# sixth instance hid. A derived set that collapses back to the hand-written pair means find/grep
+# returned nothing and the sweep is decorative, so that has to fail rather than pass quietly.
 if [ "${PHN:-0}" -lt 5 ]; then
     skip "only ${PHN:-0} PHONE_*.png captures — too few to assert what the docs must acknowledge"
-elif [ "$PHN_DOCS" -lt 2 ]; then
-    bad "expected 2 reader-facing docs to check, found $PHN_DOCS ($PHDOCS) — the scan is broken, so a pass would be vacuous"
+elif [ "$PHN_DOCS" -lt 3 ]; then
+    bad "only $PHN_DOCS proof-citing doc(s) found ($PHDOCS) — the derived scan collapsed to the hand-written list, so a pass would be vacuous"
 elif [ -n "$PHBAD" ]; then
     bad "$PHN PHONE_*.png captures document a hardware run these docs contradict:$PHBAD — a bare filename means the acknowledgment is MISSING; '(N-unretracted-denial)' means it is present but the doc still denies it N times elsewhere, which is self-contradiction rather than staleness"
 else
-    ok "both reader-facing docs ($PHN_DOCS:$PHDOCS) acknowledge the hardware run that $PHN PHONE_*.png captures document"
+    ok "$PHN_DOCS proof-citing doc(s) neither miss nor deny the hardware run that $PHN PHONE_*.png captures document ($PHDOCS)"
+fi
+
+echo "== CLAIM: the screenshot index marks every device proof as a device proof =="
+# THE PART THAT DOES NOT DEPEND ON PHRASING. Everything above hunts for sentences, and a sentence
+# nobody has written yet defeats it — which is exactly how the emulator-only claim survived five
+# rounds of fixing its siblings. This asserts a COUNT instead: every shipped PROOF whose name says
+# PHONE must be marked as a device capture in the index, and the two totals must be equal.
+#
+# It cannot be satisfied by rewording, and it fails in the direction that matters: promoting a new
+# device proof without describing it as one drops the marked count below the file count.
+PIDX=reports/shots/README.md
+PHFILES=$(ls reports/shots/ 2>/dev/null | grep -c '^PROOF_.*PHONE.*\.png$')
+if [ ! -f "$PIDX" ] || [ "${PHFILES:-0}" -eq 0 ]; then
+    skip "device-proof marking (no index, or no PROOF_*PHONE*.png to mark)"
+else
+    PHMARKED=0; PHMISS=""
+    for f in $(ls reports/shots/ | grep '^PROOF_.*PHONE.*\.png$'); do
+        # THE FILENAME AND THE MARKER MUST BE ON THE SAME LINE. A file-wide grep would pair any
+        # filename with any "ON THE PHONE" elsewhere in the document; so would a PARAGRAPH-scoped
+        # match, which is what this check did first — and it was worse than it looked, because all
+        # ten device bullets are consecutive lines forming ONE paragraph. Every proof therefore
+        # matched on its neighbours' markers, and the check would have reported 10 of 10 with nine
+        # of the ten markers deleted. Each entry is one line, so the line is the record.
+        if grep -aF "$f" "$PIDX" | grep -aq 'ON THE PHONE'; then
+            PHMARKED=$((PHMARKED+1))
+        else PHMISS="$PHMISS $f"; fi
+    done
+    if [ "$PHMARKED" -eq "$PHFILES" ]; then
+        ok "all $PHFILES shipped PROOF_*PHONE*.png are marked ON THE PHONE in $PIDX"
+    else
+        bad "$PHMARKED of $PHFILES device proofs are marked as such in $PIDX; unmarked:$PHMISS — an image the index does not present as a device capture reads as one more emulator screenshot"
+    fi
 fi
 
 # ---- the conversion is LOSSLESS: every original asset survives ------------------------------------

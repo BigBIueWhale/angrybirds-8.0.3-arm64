@@ -200,6 +200,36 @@ mut_stale_doc() {
     grep -q 539536 "$f" || return 1
 }
 
+# Strip the ON THE PHONE marker from ONE device proof's index entry. R100: five instances of the
+# "never run on hardware" claim were fixed by hunting sentences, and a sixth survived in the one file
+# the sweep did not read, phrased so the regex could not have matched it anyway. The count check that
+# replaced the guesswork asserts that every shipped PROOF_*PHONE*.png is presented as a device
+# capture, and this is the mutation that proves it can fail: an image the index no longer marks reads
+# to a reader as one more emulator screenshot.
+mut_phone_unmarked() {
+    local f="$1/reports/shots/README.md"
+    [ -f "$f" ] || return 1
+    # BREAK THE HARD LINK FIRST — the work tree is cp -al'd from the real repo, so an in-place edit
+    # would rewrite the actual index. mut_stale_doc and mut_proof_bytes both learned this the hard
+    # way; the only tell was the CONTROL run starting to fail.
+    cp "$f" "$f.mut" && rm -f "$f" && mv "$f.mut" "$f" || return 1
+    local tgt
+    tgt=$(ls "$1"/reports/shots/ | grep '^PROOF_.*PHONE.*\.png$' | head -1) || return 1
+    [ -n "$tgt" ] || return 1
+    # Only the marker on THAT proof's own line goes: a blanket s/ON THE PHONE// would unmark all ten
+    # at once, which any threshold catches. Removing exactly one is the smallest real regression and
+    # the one a per-entry count must still see.
+    sed -i "\#$tgt#s/\*\*ON THE PHONE[^*]*\*\*//" "$f" || return 1
+    grep -qF "$tgt" "$f" || return 1                      # the entry must still be there
+    # POST-CONDITION IS LINE-SCOPED. Written first with `awk -v RS=''`, it asked whether the
+    # PARAGRAPH still contained the marker — and all ten device bullets are consecutive lines in one
+    # paragraph, so its nine unmutated neighbours kept the answer yes and the mutation reported
+    # itself unapplied. It surfaced as SKIP, which the harness refuses to score as a pass; the check
+    # under test had the identical flaw, and that is how it was found.
+    grep -aF "$tgt" "$f" | grep -aq 'ON THE PHONE' && return 1
+    return 0
+}
+
 # Rename libm.so in the shim's DT_NEEDED to a library that does not exist, keeping the string length
 # identical so no ELF offsets move. This reproduces the exact bug that nearly shipped: the shim used
 # sin/cos without declaring libm, ran on API 25, and would have died on the A56 with
@@ -219,13 +249,25 @@ mut_libm() { repack_member "$1" lib/arm64-v8a/libAngryBirdsClassic.so m_unlink_l
 
 # Blank the AVD out of a full provenance row. This is exactly the state the ledger was found in:
 # eleven of thirteen rows recorded which build a capture came from but not which Android it ran on,
-# so "won on API 36" and "won on API 25" were indistinguishable from the record. Legacy 3-field rows
-# are exempt by design, so the mutation has to target a 5-field row to test the rule that exists.
+# so "won on API 36" and "won on API 25" were indistinguishable from the record. Legacy 3- and
+# 4-field rows are exempt by design, so the mutation must target a row that HAS an AVD column.
+#
+# ⚠ IT TARGETED `NF==5`, AND THAT IS WHY THIS MUTANT PASSED WHILE THE CHECK WAS BROKEN. R85 gave
+# record_build() a sixth column, so 17 of 18 rows are now six fields wide and the gate's own filter
+# — also `NF==5` — had silently stopped inspecting every one of them. The mutant and the check were
+# wrong in exactly the same way, so mutating the single surviving legacy row was still "detected"
+# and the suite reported coverage it did not have. A mutation test can only prove a check fires on
+# the shape it mutates. So it now targets the WIDEST row, which is the shape the producer actually
+# writes today; the narrow legacy shape is covered by test_provshape.sh, which asserts the filter
+# admits every width from the legacy 5 up to a hypothetical seventh column.
 mut_prov_env() {
     local f="$1/reports/shots/provenance.tsv"
     [ -f "$f" ] || return 1
-    awk -F'\t' 'BEGIN{OFS="\t"} NF==5 && $5!="" && !done {$5=""; done=1} {print}' "$f" > "$f.tmp" || return 1
-    grep -qP '\t$' "$f.tmp" || return 1          # the blanked row must actually be blank
+    awk -F'\t' 'BEGIN{OFS="\t"} NF>=6 && $5!="" && !done {$5=""; done=1} {print}' "$f" > "$f.tmp" || return 1
+    # The blanked row must actually be blank. NOT `grep -qP '\t$'` — that asserted the LINE ENDS in a
+    # tab, which is only true when the AVD is the last column. On a six-field row the srcid follows
+    # it, so the old post-condition would have rejected a correctly-applied mutation.
+    awk -F'\t' 'NF>=5 && $5=="" {found=1} END{exit !found}' "$f.tmp" || return 1
     mv "$f.tmp" "$f"
 }
 
@@ -660,6 +702,7 @@ case_run jni_thunk     "MISSING thunks for engine natives"             mut_jni_t
 case_run prov_label    "record a FIXED provenance label"               mut_prov_label
 case_run claim_count   "the docs advertise"                            mut_claim_count
 case_run proof_prov    "named as PROOF sources but record no provenance" mut_proof_prov
+case_run phone_unmarked "device proofs are marked as such"              mut_phone_unmarked
 
 echo
 echo "== control: the real tree must still PASS =="

@@ -121,14 +121,32 @@ All four assert the same thing — the release build winning on modern Android �
 covers with current, provenance-tracked evidence and `PROOF_16` covers more strongly still, with
 Google Play Services present. They are a record of when each milestone was first reached.
 
-Everything else is produced by a committed script and records the sha256 of the APK it installed
-into `provenance.tsv` at capture time, so `verify_claims.sh` can tell you when an image has fallen
+Most of the rest are produced by a committed script that records the sha256 of the APK it installed
+into `provenance.tsv` at capture time, so `verify_claims.sh` can tell you when a capture has fallen
 behind its build.
 
-As of the 2026-07-28 re-run, **ten capture labels are recorded and all ten match the current
-build**: `interactive`, `playthrough`, `emu_fatal` (x86shim); `modplay`, `modplaygms`, `modprog`,
-`progR`, `playthroughR` (x86shim-release); `audioplay`, `audiomod` (x86shim-audio). Every proof
-they produce was regenerated and looked at in the same pass.
+**But read that sentence narrowly, because it is about the captures and not about these images.**
+`provenance.tsv` has a row for every tracked *working capture* and **zero rows for any
+`PROOF_*.png`** — and the working captures are gitignored, so a clone receives the images that have
+no recorded build and none of the files that do. Four capture families produced shipped proofs and
+were never provenance-tracked at all: `PHONE_*` (needs the device), `deeper_*` (ad-hoc `docker
+exec`, no script survives), `release_*` and `shadergp_*`. That inversion is `port/OPEN_FINDINGS.md`
+**R98**; the gate reports the count rather than implying it is zero.
+
+As of the 2026-07-30 regeneration, **18 capture labels are recorded and all 18 match the current
+build** (0 stale, was 16):
+
+| Build | Labels |
+|---|---|
+| `x86shim` | `emu_fatal`, `interactive`, `playthrough` |
+| `x86shim-release` | `bg_resume`, `modplay`, `modplay36`, `modplaygms`, `modprog`, `modprog36`, `premise`, `progR`, `reboot_persist`, `regr36`, `rotate` |
+| `x86shim-audio` | `audiomod`, `audioplay`, `playthroughR` |
+| `x86shim-shaders` | `a56_screen` |
+
+A row is only counted as current if its capture actually *finished*: `record_build()` runs right
+after install, long before the assertions, so a run that died in between used to leave a row stamped
+with the current build and nothing behind it. The gate now requires the matching
+`reports/shots/<prefix>.txt` to end in `DONE`.
 
 `modplay` and `modplaygms` come from the *same* script — `emu_modern_playthrough.sh` with
 `ABSHIM_AVD=abgms` — and are deliberately separate rows. The first version of this recorded a fixed
@@ -138,13 +156,35 @@ wrote.
 
 ## What these do NOT prove
 
-Every image here comes from an **emulator**: API 25 or API 34, x86 with the shim in real ART, or
-SwiftShader software rendering. They establish that the port is functionally correct — it boots,
-renders, plays, scores, wins, and progresses without crashing.
+**24 of the 34** images here come from an **emulator**: API 25, 34 or 36, x86 with the shim in real
+ART, or SwiftShader software rendering. They establish that the port is functionally correct — it
+boots, renders, plays, scores, wins, and progresses without crashing.
 
-They do **not** establish frame pacing under a real GPU, audio continuity on real audio hardware,
-or behaviour on the A56's Exynos 1580 specifically. Those need the physical device
-(`port/ONDEVICE.md`).
+The other **10 — `PROOF_22` through `PROOF_31` — are the physical Galaxy A56** (SM-A566B, Exynos
+1580, Android 16), on real AArch64 silicon with a real Mali/Xclipse GPU and real ART. They are
+listed above and each is marked **ON THE PHONE**.
+
+> ⚠️ This section used to open *"Every image here comes from an **emulator**"* and end *"behaviour on
+> the A56's Exynos 1580 specifically … needs the physical device"*. Both were false, and had been
+> since `PROOF_22` was committed — fifty lines below ten images labelled **ON THE PHONE** in this
+> same file. It is the sixth instance of one stale scope claim; the five found earlier were fixed in
+> `README.md` and `RELEASE_NOTES.md`, and the check written to catch them sweeps exactly those two
+> files, so this copy was invisible to it. **Enumerating documents fails the same way enumerating
+> phrasings does** — see `port/OPEN_FINDINGS.md` R100.
+
+What these still do **not** establish:
+
+- **This exact artifact on hardware.** The device runs were builds `27548721…` and `46c607f5…`; the
+  shipping artifact is `69cedda8…`, which adds the display-cutout reclaim and the resolver
+  short-circuit on top of the latter. Both changes were validated only in the API-36 emulator.
+- **Audio continuity on real audio hardware.** The shipped build is the silent one; the audio
+  variant's wins (`PROOF_10`, `PROOF_17`) are emulator captures.
+- **The display-cutout fix and the resolver fix on the device** — see `port/ONDEVICE.md`, automated
+  in `port/validation/phone_verify_all.sh`.
+
+Interaction latency, by contrast, *has* been measured on the device and is a known open defect
+rather than an unknown: it is a distribution — median 1.77 s, tail 7.61 s over eight samples — not
+the single number R56 first reported. See R56/R62.
 
 One gap that *has* since been closed: every win proof except `PROOF_16` comes from an AOSP image
 with **no Google Play Services**, which is not the A56's situation. `PROOF_16` is the same
