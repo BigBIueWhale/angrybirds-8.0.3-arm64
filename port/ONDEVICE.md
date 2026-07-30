@@ -537,12 +537,26 @@ does permit it (`ALLOW_BACKUP` is set):
 adb backup -f ab-saves.ab -noapk com.rovio.angrybirds
 ```
 
-`adb backup` is deprecated since Android 12 and Samsung often disables it, so **check the file is
-non-empty before trusting it** — a 0-byte `.ab` means it silently did nothing:
+⚠️ **It needs you to CONFIRM ON THE PHONE.** Tested on API 36 — the same version your A56 runs — the
+command prints:
+
+```
+  WARNING: adb backup is deprecated and may be removed in a future release
+  Now unlock your device and confirm the backup operation...
+```
+
+and then **waits**. Unattended, it writes a **0-byte file** and exits looking like it worked. So:
+
+1. run the command,
+2. **unlock the phone and tap "Back up my data"** on the dialog that appears,
+3. then check the result — this step is not optional:
 
 ```bash
-ls -l ab-saves.ab      # must not be ~0 bytes
+ls -l ab-saves.ab      # 0 bytes = you missed the dialog, or the OEM disabled it
 ```
+
+A 0-byte `.ab` is the failure mode, and it is silent. If it stays empty after confirming, the saves need
+root, and the advice collapses to **never uninstall**.
 
 If it comes back empty, the saves need root, and the advice collapses to **never uninstall** — the
 update-install path below keeps them indefinitely.
