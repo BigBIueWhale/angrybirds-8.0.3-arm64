@@ -522,20 +522,30 @@ byte-identically from its own commit. Same signer, so it update-installs and you
 adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
-**Back your saves up first if you care about them.** Two routes, neither guaranteed on Android 16:
+**Back your saves up first if you care about them.** Tested on an emulator rather than guessed:
+
+```
+  flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+  run-as: package not debuggable: com.rovio.angrybirds
+```
+
+**`run-as` does NOT work** — the package is not debuggable, which is correct for Rovio's release
+manifest and is not something this port should change. So there is exactly one route, and the platform
+does permit it (`ALLOW_BACKUP` is set):
 
 ```bash
-# 1. Works if the app is debuggable (unverified — this command tells you in one second):
-adb shell run-as com.rovio.angrybirds ls files
-adb exec-out run-as com.rovio.angrybirds tar c files 2>/dev/null > ab-saves.tar
-
-# 2. Otherwise try the platform backup. allowBackup is absent from the manifest, so it defaults to
-#    ON — but adb backup is deprecated since Android 12 and Samsung often disables it outright:
 adb backup -f ab-saves.ab -noapk com.rovio.angrybirds
 ```
 
-If neither works, the saves are only reachable with root — in which case simply **never uninstall**, and
-the update-install path below keeps them safe indefinitely.
+`adb backup` is deprecated since Android 12 and Samsung often disables it, so **check the file is
+non-empty before trusting it** — a 0-byte `.ab` means it silently did nothing:
+
+```bash
+ls -l ab-saves.ab      # must not be ~0 bytes
+```
+
+If it comes back empty, the saves need root, and the advice collapses to **never uninstall** — the
+update-install path below keeps them indefinitely.
 
 > ⚠️ **Do not `adb uninstall` first.** `install -r` replaces the app in place and your saves survive,
 > because every build here shares one signing key. **Uninstalling deletes the app's data** — settings,
