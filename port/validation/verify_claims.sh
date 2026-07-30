@@ -1067,6 +1067,29 @@ else
   ok "all $RCN committed capture(s) are single captures, and the pinned known-recapture still holds (R50)"
 fi
 
+# ---- the conversion is LOSSLESS: every original asset survives ------------------------------------
+# The playthroughs prove the game runs, but a win screen cannot reveal an asset missing from content
+# that was never opened - and the game itself padlocks 27 of its 30 episodes, so most of it has never
+# been exercised. A file dropped in there would surface for the user months later, not here. So compare
+# the entry sets directly: everything under assets/ or data/ in Rovio's APK must be in ours.
+IN_APK=apks/com.rovio.angrybirds@8.0.3.apk
+if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
+    unzip -Z1 "$IN_APK" 2>/dev/null | grep -aE '^(assets|data)/' | LC_ALL=C sort > /tmp/vc_in.lst
+    unzip -Z1 "$APK"    2>/dev/null | grep -aE '^(assets|data)/' | LC_ALL=C sort > /tmp/vc_out.lst
+    NIN=$(grep -c . /tmp/vc_in.lst); NMISS=$(comm -23 /tmp/vc_in.lst /tmp/vc_out.lst | grep -c .)
+    if [ "${NIN:-0}" -lt 100 ]; then
+        bad "only ${NIN:-0} asset entries found in the input APK - the comparison would be vacuous"
+    elif [ "${NMISS:-0}" -eq 0 ]; then
+        ok "conversion is lossless: all $NIN original asset entries are present in the deliverable"
+    else
+        bad "the conversion DROPPED $NMISS of $NIN original asset entries, e.g. $(comm -23 /tmp/vc_in.lst /tmp/vc_out.lst | head -3 | tr '\n' ' ')"
+    fi
+    rm -f /tmp/vc_in.lst /tmp/vc_out.lst
+else
+    # Not silently skipped: an absent input means this claim is unchecked, and saying so is the point.
+    say "  [note] input APK not extracted here, so asset-completeness was NOT checked (run port/prepare_inputs.sh)"
+fi
+
 # ---- the shim SOURCE still produces the documented artifact ---------------------------------------
 # THE GAP THIS CLOSES, found the hard way and twice in one session. Every other check here validates
 # the ARTIFACT in out/ against the documented hash. None of them can notice that the SOURCE has since
