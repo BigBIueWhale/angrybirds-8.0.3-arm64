@@ -920,6 +920,49 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R80. The resolver loop is FIXED — via c-ares' own RFC 7686 branch, 4952 opens down to 8
+
+R79 found the single call site and the pre-check that gates it. Reading that pre-check identified the
+library and the fix at once. `engine+0x8dfc68` is `strlen(name)`, bail if `len < 6`, then a
+**case-insensitive compare of the last six characters** against a literal resolved out of the pool at
+`0x8dfd3c` to `0x00a81063` — eleven bytes past `"/etc/hosts"` in the same string block:
+
+```
+  bytes at 0x00a81063:  b'.onion\x00'
+```
+
+Not `.local`, which is what a six-character case-insensitive suffix check in a resolver looks like at
+first glance. **`.onion` means RFC 7686, which means the payload embeds c-ares**, and
+`engine+0x8dfc68` is its `ares__is_onion_domain()`. The caller at `engine+0x8dec1c` is the hosts-file
+step: `.onion` → return 4 immediately; anything else → open and parse `/etc/hosts`.
+
+So the fix is to make every lookup take the branch **the library already has**, rather than inventing
+one. Measured, control first and in the same boot:
+
+```
+  control     77.4 s to frame[601]   30.07 fps   4952 /etc/hosts opens (22.78/s)
+  onion-skip  75.4 s to frame[601]   30.30 fps      8 /etc/hosts opens
+```
+
+**619× fewer opens, with startup and frame rate indistinguishable from control** (77.4 vs 75.4 s,
+30.07 vs 30.30 fps). That is the bar R78's nap failed: the nap throttled the loop 53× and stalled
+engine initialisation outright, because it slept a thread init depends on. The difference is not the
+size of the reduction, it is the *kind*: RFC 7686 returns a **permanent** not-found, and a retry loop
+terminates on a permanent failure — it does not terminate on being made slower.
+
+**Why this is safe in this build specifically.** The de-phone-home leaves no network at all, so a hosts
+lookup that is skipped and one that succeeds both end in a failed resolution. It would **not** be safe
+in a build that could reach a network, which is exactly why it is compiled under
+`ABSHIM_RESOLVER_SKIP` and the default artifact is still `4d3d1c71…`, verified by hash after the
+variant build.
+
+**Not yet shipped, and the reason is not doubt about the numbers.** The A/B runs to `frame[601]`, which
+is a rendering engine, not a played level. This port's own history says a change can look clean at
+startup and fail at a level boundary, so flipping the default requires a full playthrough with a
+confirmed win, `validate_all`, and re-verification on the phone. Those are the next step, not a
+formality — and the artifact does not move until they pass.
+
+
 ### R79. The resolver loop has ONE call site, and the engine already contains the fail-fast branch
 
 R78 ended with "a usable fix must make the retry fail fast without sleeping the calling thread —

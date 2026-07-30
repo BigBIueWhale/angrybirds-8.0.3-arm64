@@ -38,13 +38,14 @@ TRT=/work/out/angrybirds-8.0.3-x86shim-throttle.apk
 NAP=/work/out/angrybirds-8.0.3-x86shim-naponly.apk    # R77 follow-up: the nap half alone
 CAP=/work/out/angrybirds-8.0.3-x86shim-caponly.apk    # R77 follow-up: the log-cap half alone
 RTR=/work/out/angrybirds-8.0.3-x86shim-restrace.apk   # R79: which guest code drives the retry
+ONI=/work/out/angrybirds-8.0.3-x86shim-onionskip.apk  # R80: c-ares RFC-7686 short-circuit
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/resolver_ab.txt"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 WINDOW="${ABSHIM_WINDOW:-120}"        # seconds of steady-state measurement per arm
 
 NEED="$CTL $TRT"
-case "${ABSHIM_RES_ARM:-both}" in split) NEED="$NAP $CAP";; naponly) NEED="$NAP";; caponly) NEED="$CAP";; restrace) NEED="$RTR";; esac
+case "${ABSHIM_RES_ARM:-both}" in split) NEED="$NAP $CAP";; naponly) NEED="$NAP";; caponly) NEED="$CAP";; restrace) NEED="$RTR";; onion) NEED="$CTL $ONI";; esac
 for f in $NEED; do
   [ -f "$f" ] || { say "  [FAIL] missing $f — build both arms:"; \
                    say "    ab-port bash /work/port/build_apk_x86_release.sh"; \
@@ -126,12 +127,21 @@ PY
 # until it repeats: the 2026-07-30 run had the treatment arm stop at frame[301] with ZERO /etc/hosts
 # opens, meaning the nap it was testing never fired, so the stall could not have been caused by the
 # thing under test. Re-running one arm is how that gets settled instead of assumed.
+# R80 (onion): control FIRST and in the SAME boot, because R78's lesson is that an arm measured
+# against a remembered baseline proves nothing. Bar set in advance: startup and fps indistinguishable
+# from control, AND the /etc/hosts rate at or near zero. Either alone is not a pass.
+#
+# NOTE ON PLACEMENT: these notes sit ABOVE the case, not against an arm. prose_as_code.py checks the
+# line following a comment and takes a `case` label as its first word, so a comment immediately above
+# `onion)` makes the label read as prose. The neighbouring `split)` arm passes that same check only
+# because /usr/bin/split happens to exist - a false negative worth knowing about.
 case "${ABSHIM_RES_ARM:-both}" in
   control)  arm "$CTL" control ;;
   throttle) arm "$TRT" throttle ;;
   naponly)  arm "$NAP" naponly ;;
   caponly)  arm "$CAP" caponly ;;
   restrace) arm "$RTR" restrace ;;
+  onion)    arm "$CTL" control; arm "$ONI" onionskip ;;
   # ATTRIBUTION RUN. The combined build stalled deterministically while the nap provably never fired,
   # so the two halves are run separately, in ONE boot, to find which one does it. Expected outcomes are
   # stated in advance so neither result can be rationalised after the fact:

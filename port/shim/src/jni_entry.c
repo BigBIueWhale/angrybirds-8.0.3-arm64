@@ -1601,6 +1601,41 @@ static uint32_t g_empty_str_mp = 0;  /* _M_p of a permanent empty std::string<ch
  * panic == the level-end crash (cont.105). Intercept at the ENTRY (before the prologue push, so no frame to
  * unwind): if beg==NULL, return a shared empty string (r0=empty _M_p, PC=LR) instead of throwing. GENERIC +
  * safe (constructing a string from NULL is always a bug; empty is the graceful result). KEEPER. */
+#ifdef ABSHIM_RESOLVER_SKIP
+/* neut_onion_check — stop the /etc/hosts retry loop using the resolver's OWN fail-fast path.
+ *
+ * The payload embeds c-ares. `engine+0x8dfc68` is its RFC 7686 guard — `strlen(name)`, bail if
+ * `len < 6`, then a case-insensitive compare of the last six characters against the literal
+ * `.onion` (resolved from the literal pool at 0x8dfd3c to 0x00a81063, eleven bytes past
+ * "/etc/hosts" in the same string block). Its caller at `engine+0x8dec1c`:
+ *
+ *      8dec30:  bl   0x8dfc68        ; is this a .onion name?
+ *      8dec3c:  beq  0x8dec48        ; no  -> open /etc/hosts and parse it
+ *      8dec40:  mov  r0, r5 (#4)     ; yes -> return 4, file never touched
+ *
+ * Forcing it to answer "yes" makes every lookup take the branch the library already has, so the
+ * hosts file is never opened. This is NOT an invented control flow: RFC 7686 requires a resolver to
+ * fail .onion names without consulting the network, and 4 is a PERMANENT not-found, not a
+ * try-again — which is the property R78 showed the nap lacked. A nap made the loop slower and
+ * stalled engine init; a permanent failure is what a retry loop actually terminates on.
+ *
+ * Safe here specifically because the de-phone-home leaves no network at all: a hosts lookup that is
+ * skipped and one that succeeds both end in a failed resolution. It would NOT be safe in a build
+ * that could reach a network, which is why it is compiled only under ABSHIM_RESOLVER_SKIP until the
+ * measurement in emu_resolver_ab.sh earns it.
+ */
+static void neut_onion_check(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
+    (void)addr;(void)sz;(void)u;
+    uint32_t lr=0, one=1;
+    uc_reg_read(uc,UC_ARM_REG_LR,&lr);
+    uc_reg_write(uc,UC_ARM_REG_R0,&one);     /* "yes, treat as .onion" */
+    uc_reg_write(uc,UC_ARM_REG_PC,&lr);      /* return immediately; LR carries the Thumb bit */
+    static unsigned long n=0;
+    if(n++<8 || (n & 0x3ffful)==0ul)
+        LOG("[onion-skip] c-ares hosts-file lookup short-circuited (call #%lu) - /etc/hosts not opened", n);
+}
+#endif
+
 static void neut_s_construct_null(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
     (void)addr;(void)sz;(void)u;
     if(!g_empty_str_mp) return;
@@ -1715,6 +1750,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       if(p){ uint32_t rep[4]={0u,0u,0x40000000u,0u}; uc_mem_write(G.cpu.uc,p,rep,sizeof rep); g_empty_str_mp=p+0xcu;
              LOG("[s-construct-null-guard] empty std::string _Rep @0x%x (_M_p=0x%x); hooking _S_construct 0x88dee4", p, g_empty_str_mp); }
       static uc_hook hsc; uc_hook_add(G.cpu.uc,&hsc,UC_HOOK_CODE,(void*)neut_s_construct_null,NULL,RG_ENGINE+0x88dee4u,RG_ENGINE+0x88dee4u); }
+#ifdef ABSHIM_RESOLVER_SKIP
+    { static uc_hook hon; uc_hook_add(G.cpu.uc,&hon,UC_HOOK_CODE,(void*)neut_onion_check,NULL,
+                                      RG_ENGINE+0x8dfc68u, RG_ENGINE+0x8dfc68u); }
+#endif
 #ifndef ABSHIM_RELEASE  /* pure-log image-load diagnostics — omit from the shipping build */
     { static uc_hook himf; uc_hook_add(G.cpu.uc,&himf,UC_HOOK_CODE,(void*)diag_imgfmt,NULL,RG_ENGINE+0x67a034u,RG_ENGINE+0x67a034u); } /* DIAG: image-format dispatcher -> pin the FONT_BASIC.pvr 'unsupported format' (new draws=0 blocker) */
     { static uc_hook hims; uc_hook_add(G.cpu.uc,&hims,UC_HOOK_CODE,(void*)diag_imgsrc,NULL,RG_ENGINE+0x6b2f20u,RG_ENGINE+0x6b2f20u); } /* DIAG: image-format MAPPER -> dump the REAL source stream (identify class + whether it holds the file data) */

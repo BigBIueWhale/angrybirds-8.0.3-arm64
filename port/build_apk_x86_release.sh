@@ -62,6 +62,11 @@ if [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_TRACE"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
+# ABSHIM_RESOLVER_SKIP=1 short-circuits c-ares' hosts-file lookup via its own RFC 7686 branch (R80).
+if [ "${ABSHIM_RESOLVER_SKIP:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_SKIP"
+  echo "   !! TREATMENT BUILD: c-ares hosts-file lookup short-circuited"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -96,6 +101,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-naponly.apk"
 [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-caponly.apk"
 [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]       && X86R_APK="angrybirds-8.0.3-x86shim-restrace.apk"
+[ "${ABSHIM_RESOLVER_SKIP:-0}" = 1 ]        && X86R_APK="angrybirds-8.0.3-x86shim-onionskip.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
