@@ -920,7 +920,45 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R87. Asset-phase time is dominated by IMAGES, not audio — and I nearly reported it from a duplicated log
+### R88. Measured at BOOT, audio dominates — R87's ordering was an artifact of profiling a soak
+
+R87 ended by naming its own weakness: its clean log was a **soak**, not a boot capture, "the shape may
+differ during first launch, which is the 10-minute case that actually matters". It differs, and it
+inverts. No new run was needed — today's A/B logs were captured with `adb logcat -T 1` from launch, so
+`reports/shots/res_control.txt` already *is* a clean single-run boot capture. Re-audited first
+(`1 log verified monotonic; 0 unexpected appended capture(s)`):
+
+| bucket | time between opens | share | opens | per open |
+|---|---|---|---|---|
+| `data/audio/…` | 35.1 s | **55.8 %** | 465 | 0.076 s |
+| `data/images/…` | 13.1 s | 20.7 % | 246 | 0.053 s |
+| `data/shaders/…` | 6.9 s | 10.9 % | 132 | 0.052 s |
+| `data/scripts/…` | 3.6 s | 5.7 % | 578 | **0.006 s** |
+| `data/localization/…` | 3.3 s | 5.2 % | 9 | **0.362 s** |
+
+1464 opens over 63.0 s wall, essentially all of it in the gaps between opens.
+
+**Every ordering claim in R87 flips.** Audio, not images, is the boot cost — the original ogg-decode
+suspicion was right and I talked myself out of it on soak data. And "scripts are the most expensive per
+open by 4×" was the reverse of the truth: at boot they are the *cheapest* (0.006 s), because at boot
+they are being read, while during a soak they are being parsed and executed on demand.
+
+**The one genuinely new item is `localization`**: nine opens at 0.362 s each, 5.2 % of boot from almost
+no files. That is a poor ratio and nothing has ever looked at it.
+
+**Scope, so this is not over-read.** This is the x86 emulator (63 s of asset gaps) against the phone's
+186 s (R74) — different hardware, and only the *shape* transfers, not the seconds. Attribution is still
+"the gap after this open", so it measures all work between opens rather than one asset's decode.
+
+**The lesson is the one this whole session keeps teaching:** R87's caveat was correct, explicitly
+written, and I still let the headline outrun it. The fix cost one existing log and no new runs — the
+evidence to check it was already on disk when the claim was made.
+
+
+### R87. ~~Asset-phase time is dominated by IMAGES~~ — **INVERTED BY R88 for the boot phase** (the profile below is a SOAK)
+
+> **Read R88 first.** This profile is from a *soak* log. A clean **boot** capture inverts it: audio 55.8 %,
+> images 20.7 %. The caveat stated at the bottom of this entry turned out to be the whole story.
 
 Boot on the phone is asset-bound (R74: 1464 `AAsset_open`, 186.4 s of gaps), and the interleaved ogg
 filenames made audio decode the obvious suspect. It is not the biggest one.
