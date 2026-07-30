@@ -2,6 +2,7 @@
 #include "cpu.h"
 #include "regions.h"
 #include <string.h>
+#include <stdlib.h>
 #include <dlfcn.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -114,9 +115,68 @@ static void fill_bxlr(uc_engine *uc, uint32_t base, uint32_t sz){
     for (uint32_t o = 0; o < sz; o += 4) uc_mem_write(uc, base + o, &bx, 4);
 }
 
+/* cpu_tune — optional Unicorn tuning, applied ONLY when explicitly asked for.
+ *
+ * The shim has never called uc_ctl at all: the CPU model, the TCG translation-buffer size and the TLB
+ * type are all whatever the vendored Unicorn defaults to. That was recorded as "Unicorn untuned" and
+ * never followed up, because R69 appeared to show that throughput could not help what the user
+ * actually complains about. R73 voided R69 (both its arms ran the same build), so throughput is a
+ * live question again and this is the cheapest untested lever: the engine is 11 MB of ARM32 code, and
+ * if the translation buffer is small relative to that, TCG flushes and re-translates continuously.
+ *
+ * DEFAULT IS UNCHANGED BEHAVIOUR. With no environment set this function makes no uc_ctl call at all,
+ * so the shipping artifact is byte-for-byte what it was and stays reproducible. The knobs exist so
+ * `test_uctune` can MEASURE each one against real engine code instead of arguing about it; anything
+ * that proves out gets hard-coded, deliberately, in its own commit.
+ *
+ *   ABSHIM_TCG_MB=<n>     TCG translation buffer, megabytes
+ *   ABSHIM_CPU_MODEL=<n>  UC_CPU_ARM_* enum value
+ *   ABSHIM_TLB=1          UC_TLB_VIRTUAL instead of the default UC_TLB_CPU
+ *
+ * Every call reports whether it succeeded: a knob that silently fails to apply would produce an A/B
+ * where both arms are the baseline, which is precisely the shape of the defect R73 was.
+ */
+#ifndef ABSHIM_RELEASE
+/* Reports to logcat via cpu.c's own clog AND to stderr: the host benchmark links neither liblog nor
+ * dispatch.c, and a knob that silently failed to apply would make an A/B where both arms are the
+ * baseline — a null result that looks like "tuning does not help". */
+static void cpu_tune_say(const char*fmt,...){
+    char b[200]; va_list ap; va_start(ap,fmt); vsnprintf(b,sizeof b,fmt,ap); va_end(ap);
+    clog("%s", b); fprintf(stderr,"  %s\n", b);
+}
+static void cpu_tune(uc_engine *uc){
+    const char *v;
+    if((v=getenv("ABSHIM_TCG_MB")) && *v){
+        uint32_t mb=(uint32_t)strtoul(v,NULL,10);
+        if(mb){ uc_err e=uc_ctl(uc, UC_CTL_WRITE(UC_CTL_TCG_BUFFER_SIZE,1), (uint32_t)(mb*1024u*1024u));
+                cpu_tune_say("[uctune] tcg buffer -> %u MB: %s", mb, e?uc_strerror(e):"ok"); }
+    }
+    if((v=getenv("ABSHIM_CPU_MODEL")) && *v){
+        int m=(int)strtol(v,NULL,10);
+        uc_err e=uc_ctl(uc, UC_CTL_WRITE(UC_CTL_CPU_MODEL,1), m);
+        cpu_tune_say("[uctune] cpu model -> %d: %s", m, e?uc_strerror(e):"ok");
+    }
+    if((v=getenv("ABSHIM_TLB")) && *v && *v!='0'){
+        uc_err e=uc_ctl(uc, UC_CTL_WRITE(UC_CTL_TLB_TYPE,1), UC_TLB_VIRTUAL);
+        cpu_tune_say("[uctune] tlb -> VIRTUAL: %s", e?uc_strerror(e):"ok");
+    }
+}
+
+#else
+/* MEASURED USELESS OR HARMFUL (R76) — deliberately absent from the shipping build.
+ * TCG buffer size: the default is already 1024 MB and resizing it changed nothing (the apparent +8%
+ * was warm-up drift; the A/A control reported the same +7.9%). CPU model and TLB type: both BREAK the
+ * engine (0/125 and 4/125 constructors). Shipping an env knob that can silently break the game to
+ * enable a measurement that has already returned a negative is a bad trade, so release gets nothing
+ * — and this keeps the deliverable hash unchanged. port/shim/test/run_uctune.sh still measures it,
+ * because the host test build does not define ABSHIM_RELEASE. */
+#define cpu_tune(uc) ((void)0)
+#endif
+
 int cpu_create(cpu_t *c){
     memset(c, 0, sizeof *c);
     if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &c->uc)) return -1;
+    cpu_tune(c->uc);
     c->mem.read = m_read; c->mem.write = m_write; c->mem.reg_get = m_rg; c->mem.reg_set = m_sg; c->mem.ctx = c->uc;
 
     /* core regions (engine image is mapped by the loader at its exact size) */

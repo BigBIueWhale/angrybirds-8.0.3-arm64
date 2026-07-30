@@ -920,6 +920,57 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R76. "Unicorn is untuned" is now closed: one knob does nothing, the other two break the engine
+
+A standing note said the shim calls `uc_open` and then never calls `uc_ctl` — CPU model, TCG
+translation-buffer size and TLB type all left at Unicorn's defaults — and that lead was parked because
+R69 appeared to prove throughput could not help what the user complains about. R73 voided R69, so it
+was worth an hour. Measured with `port/shim/test/run_uctune.sh` on the 125 real C++ constructors
+(2.270 Minsn of actual engine code, not a synthetic loop), best-of-3 per arm:
+
+```
+  TCG buffer (default)          1073741824 bytes (1024.0 MB)
+  CPU model  (default)          17
+
+  baseline (no uc_ctl at all)   0.0599 s   38 Minsn/s    +0.0%   (125/125 ctors)
+  TCG buffer 64 MB              0.0595 s   38 Minsn/s    +0.7%   (125/125 ctors)
+  TCG buffer 256 MB             0.0554 s   41 Minsn/s    +8.1%   (125/125 ctors)
+  CPU model cortex-a15         BROKEN: 0/125 ctors ran
+  CPU model MAX                BROKEN: 0/125 ctors ran
+  TLB VIRTUAL                  BROKEN: 4/125 ctors ran
+  baseline REPEAT (A/A control) 0.0554 s   41 Minsn/s    +8.1%   (125/125 ctors)
+```
+
+**The +8.1% is drift, and the A/A control is what proves it.** An arm identical to the baseline in every
+respect, run last, reports the same +8.1% — the host simply gets faster over the length of the table.
+Reproduced across three independent invocations (+7.8/+7.9, +7.3/+7.3, +8.1/+8.1: knob and control
+equal every time). Without that control this would have been recorded as a free 8% throughput win, and
+hard-coded.
+
+**The hypothesis was also just wrong.** It was that an 11 MB ARM32 engine would thrash a small
+translation buffer; the default is **1 GB**, and the buffer is not even allocated inside the timed
+region.
+
+**Two knobs are actively harmful.** Setting the CPU model to `cortex-a15` or `MAX` fails on the *first*
+constructor with `UC_ERR_INSN_INVALID`; `UC_TLB_VIRTUAL` dies on the fifth. Default model 17 is
+load-bearing — recorded here so it is never "optimised" later.
+
+**And the tool reproduced the defect it was written to avoid.** Its first table reported
+`CPU model MAX ... +118502.1%`, because an arm whose guest dies immediately does almost no work and is
+therefore very fast. A rate is now printed only for an arm that ran the same 125/125 constructors as
+the baseline; broken arms report `BROKEN`, never a speed. **Broken arms are not slow arms — they are
+faster, which is exactly why a benchmark must gate on work completed rather than on time elapsed.**
+
+None of this ships: `cpu_tune()` is compiled only when `ABSHIM_RELEASE` is undefined, so the
+deliverable is byte-identical (`4d3d1c71…`) and no environment variable can silently break the game on
+a device. The measurement remains re-runnable because the host test build does not define it.
+
+**What this leaves for performance.** The engine is 73–75% of frame time by earlier profiling, and that
+is Unicorn's TCG doing ARM32 — with no configuration lever left, moving it means a different execution
+strategy (a real dynarec), not a setting. The ~11 fps measured on the phone (R74) sits exactly where
+the measured TCG rate predicts.
+
+
 ### R75. The black band is a display cutout, and the fix now executes — pixel proof still needs the phone
 
 The user's report was specific: "entire game is shifted right such that the bezel area is completely
