@@ -1201,7 +1201,15 @@ for d in RELEASE_NOTES.md README.md; do
     LIVE=$(tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | python3 -c '
 import sys,re
 t=sys.stdin.read()
-pat=re.compile(r"(?:not yet been run|never been executed|has not been executed|not been executed|never been run|not yet been executed)\s+on\s+hardware",re.I)
+# A FIFTH INSTANCE SURVIVED THE FIRST FOUR FIXES because it never used the word "hardware": "What
+# only the physical A56 can settle: that the arm64 build runs at all". Same false claim, different
+# sentence, and the pattern sailed past it. ENUMERATION IS NOT SEMANTICS -- this matches phrasings
+# that have actually appeared in these documents and cannot detect one written a way nobody has
+# written yet. Read a pass as "none of the known forms is present", never as "the document agrees
+# with itself". (The alternations are one expression on one line: a comment inside the re.compile
+# left the next line starting with r"|only..., which prose_as_code.py reads as prose in command
+# position -- correctly, and it failed the gate.)
+pat=re.compile(r"(?:not yet been run|never been executed|has not been executed|not been executed|never been run|not yet been executed)\s+on\s+hardware|only\s+the\s+(?:physical\s+)?(?:A56|phone|device)\s+can\s+settle[^.]{0,80}runs\s+at\s+all",re.I)
 live=0
 for m in pat.finditer(t):
     pre=t[max(0,m.start()-90):m.start()]

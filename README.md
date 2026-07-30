@@ -153,10 +153,23 @@ Everything reachable without the physical phone has been verified against the **
 | **Install‑time integrity** | four things a user would otherwise discover the hard way are checked mechanically: the APK still declares **`com.rovio.angrybirds` 8.0.3** (a renamed package installs as a *second app*, not an update); **only `arm64-v8a`** native libs ship (a surviving 32‑bit dir could make Android load Rovio's original ARM32 engine, which the phone cannot execute); it is signed by the repo's committed key **`d56d5b2e…`** (a different signer forces an uninstall and loses saves); and **every SHA‑256 printed in these docs is re‑derived from the artifact** — the audio variant's was wrong until 2026‑07‑28 |
 | **Reproducible** | bit‑for‑bit identical rebuilds; the toolchain is version‑pinned and the full image→APK rebuild reproduces the exact deliverable (proven). |
 
-What only the physical A56 can settle: **that the arm64 build runs at all** (see the scope note
-above), plus real‑time frame‑rate and the real Mali/Xclipse
-GPU's shader‑compile path (the validation emulators use software SwiftShader). `port/ONDEVICE.md`
-maps every `abshim` log line to a diagnosis so one `adb logcat` pinpoints anything device‑specific.
+**And the gate itself is tested.** 55 checks that all say `[ OK ]` prove nothing on their own: a check
+that has never failed is indistinguishable from a check that *cannot* fail, and this repo has shipped
+that more than once — a fence check that inspected zero files and printed OK, and a loop variable that
+silently repointed the de‑phone‑home check at a different APK, which then passed because both files
+were fine. So the deliverable is corrupted **on purpose**, 31 different ways, and the gate is required
+to notice each one: a dropped asset (1 of 3521), a restored `INTERNET` permission, an unlinked `libm`,
+a flipped payload byte, a build‑host path leaked into the binary, a stale provenance row, and so on.
+Current result: **31 of 31 detected, control passes, and no case passes on text the clean gate already
+prints** — that last audit is what caught one case which had been reporting "detected" whether or not
+its mutation ran. `bash port/validation/mutation_test.sh`.
+
+What only the physical A56 can settle *for this revision*: the display‑cutout fix (the emulators show
+no letterbox to begin with, so that platform cannot answer it), real‑time frame‑rate against the real
+Mali/Xclipse GPU's shader‑compile path (the validation emulators use software SwiftShader), continuous
+audio, and the interaction latency described above. **That the arm64 build runs at all is no longer
+one of these — it has, on the A56.** `port/ONDEVICE.md` maps every `abshim` log line to a diagnosis so
+one `adb logcat` pinpoints anything device‑specific.
 
 ## No phone‑homes / no internet — four independent layers
 
