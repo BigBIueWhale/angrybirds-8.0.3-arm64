@@ -920,6 +920,37 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R90. The conversion is lossless at the byte level, not merely at the filename level
+
+The gate now checks that every `assets/`+`data/` entry in Rovio's APK is present in the deliverable
+(3521 entries, 0 missing — added this session, because nothing caught "the conversion silently dropped
+content", and the game padlocks 27 of its 30 episodes so most content has never been exercised by any
+playthrough).
+
+Presence is weaker than identity, so the stronger form was measured too: comparing `CRC-32 + name`
+pairs rather than names alone.
+
+```
+  original asset entries with a parsed CRC : 3378
+  differing or missing in the deliverable  :    0
+```
+
+**So the assets are byte-identical, not just present.** Combined with the payload libraries already
+being proven byte-for-byte Rovio's originals, the "Authentic" property holds end to end: the game
+content is untouched and the only thing replaced is the execution layer underneath it.
+
+**Coverage stated, because the numbers differ.** 3378 of 3521 entries yielded a CRC to a
+whitespace-delimited parse; the remainder are directory entries and names the parse cannot split
+safely. That is *not* 143 unverified files — they are covered by the name-completeness check that is in
+the gate — but the CRC evidence covers 3378, and saying "all 3521 are byte-identical" would overstate
+it by exactly the amount this paragraph exists to prevent.
+
+Deliberately kept out of `verify_claims.sh`: a whitespace-delimited CRC parser is exactly the kind of
+brittle check that fails later for a reason unrelated to the property it guards, and this repo already
+has a history of checks that fail or pass for the wrong reason. The robust version would read the zip
+central directory directly, which is a small tool rather than a one-liner.
+
+
 ### R89. Boot re-reads 8.3 MB of assets it has already read — quantified, with the catch stated
 
 Chasing R88's `localization` outlier (nine opens, 0.362 s each) found it is three files opened **three
