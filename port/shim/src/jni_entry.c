@@ -399,6 +399,94 @@ static void gprof_dump(const char *why, unsigned topn){
 }
 #endif /* ABSHIM_GPROF */
 
+#ifdef ABSHIM_PNGVERIFY
+/* ---- PNGVERIFY: prove a native PNG un-filter would be BIT-IDENTICAL, before anything uses one ----
+ *
+ * R102 measured that `engine+0x6f538c` is the single largest consumer of emulated instructions during
+ * asset loading (15.2% of a 40.9 GB interval), and the prologue identifies it beyond reasonable doubt
+ * as libpng's `png_read_filter_row_paeth_multibyte_pixel(row_info, row, prev_row)`:
+ *
+ *     ldrb r5,[r0,#0x0b]        row_info->pixel_depth   (png_row_info +11)
+ *     add/asr r5,#7,#3          bpp = (pixel_depth+7)>>3
+ *     <first-pixel loop>        row[i] += prev_row[i]   (Paeth with a=c=0)
+ *     ldr  r6,[r0,#0x04]        row_info->rowbytes      (png_row_info +4)
+ *     <Paeth loop>              the profiled blocks
+ *
+ * Replacing it with host code would remove ~15% of the emulated work in the phase that dominates load
+ * time. It would also be the FIRST change in this port to compute a game-visible result outside the
+ * emulator — every existing bridge forwards a call (GLES, libc, JNI) rather than reimplementing the
+ * engine's own arithmetic. A wrong byte here is a corrupted texture, and the previous session's
+ * lesson is that a plausible-looking wrong result is the expensive kind.
+ *
+ * So this flag does NOT accelerate anything. It runs the native implementation alongside the emulated
+ * one and asserts they agree byte for byte, over a real playthrough:
+ *   - at 0x6f538c (entry): snapshot row_info fields + row + prev_row, compute the expected output
+ *     into a host buffer. The guest is untouched.
+ *   - at 0x6f5450 (the single `pop` exit): read back what the EMULATED code actually produced and
+ *     compare. Count agreements and disagreements; print the first few disagreements in full.
+ * Behaviour is identical to the shipping build either way, so a mismatch is evidence and not a crash.
+ *
+ * Only when this reports zero mismatches over a full run does replacing the body become defensible. */
+#define PNGV_MAXROW 65536u
+static uint8_t  pngv_row[PNGV_MAXROW], pngv_prev[PNGV_MAXROW], pngv_want[PNGV_MAXROW], pngv_got[PNGV_MAXROW];
+static uint32_t pngv_len = 0, pngv_rowptr = 0, pngv_active = 0;
+static uint64_t pngv_ok = 0, pngv_bad = 0, pngv_skipped = 0;
+
+/* libpng's Paeth predictor, verbatim in intent: p = a+b-c, pick whichever of a,b,c is nearest. */
+static inline int pngv_paeth(int a, int b, int c){
+    int p = a + b - c, pa = abs(p - a), pb = abs(p - b), pc = abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    return (pb <= pc) ? b : c;
+}
+
+static void pngv_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)addr; (void)size; (void)user;
+    uint32_t ri = 0, row = 0, prev = 0, rowbytes = 0; uint8_t depth = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &ri);
+    uc_reg_read(uc, UC_ARM_REG_R1, &row);
+    uc_reg_read(uc, UC_ARM_REG_R2, &prev);
+    pngv_active = 0;
+    if (uc_mem_read(uc, ri + 4, &rowbytes, 4) != UC_ERR_OK) { pngv_skipped++; return; }
+    if (uc_mem_read(uc, ri + 11, &depth, 1) != UC_ERR_OK)   { pngv_skipped++; return; }
+    if (!rowbytes || rowbytes > PNGV_MAXROW)                { pngv_skipped++; return; }
+    if (uc_mem_read(uc, row,  pngv_row,  rowbytes) != UC_ERR_OK) { pngv_skipped++; return; }
+    if (uc_mem_read(uc, prev, pngv_prev, rowbytes) != UC_ERR_OK) { pngv_skipped++; return; }
+
+    unsigned bpp = (unsigned)((depth + 7) >> 3);
+    if (!bpp || bpp > rowbytes) { pngv_skipped++; return; }
+    memcpy(pngv_want, pngv_row, rowbytes);
+    /* first pixel: no left neighbour, so a = c = 0 and the predictor collapses to b */
+    for (unsigned i = 0; i < bpp; i++)
+        pngv_want[i] = (uint8_t)(pngv_want[i] + pngv_prev[i]);
+    for (unsigned i = bpp; i < rowbytes; i++)
+        pngv_want[i] = (uint8_t)(pngv_want[i] +
+            pngv_paeth(pngv_want[i - bpp], pngv_prev[i], pngv_prev[i - bpp]));
+    pngv_len = rowbytes; pngv_rowptr = row; pngv_active = 1;
+}
+
+static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)addr; (void)size; (void)user;
+    if (!pngv_active) return;
+    pngv_active = 0;
+    if (uc_mem_read(uc, pngv_rowptr, pngv_got, pngv_len) != UC_ERR_OK) { pngv_skipped++; return; }
+    if (memcmp(pngv_got, pngv_want, pngv_len) == 0) { pngv_ok++; }
+    else {
+        pngv_bad++;
+        if (pngv_bad <= 4) {
+            uint32_t i = 0; while (i < pngv_len && pngv_got[i] == pngv_want[i]) i++;
+            LOG("[pngverify] MISMATCH #%llu at byte %u of %u: emulated=0x%02x native=0x%02x",
+                (unsigned long long)pngv_bad, i, pngv_len, pngv_got[i], pngv_want[i]);
+        }
+    }
+    /* Report on a cadence rather than per row: a 1015-PNG load would otherwise flood the log, and
+     * the log cap machinery (capped_counts.py) would then mark the counter saturated and untrustworthy. */
+    if (((pngv_ok + pngv_bad) % 2000ull) == 0ull)
+        LOG("[pngverify] %llu rows match, %llu MISMATCH, %llu skipped",
+            (unsigned long long)pngv_ok, (unsigned long long)pngv_bad,
+            (unsigned long long)pngv_skipped);
+}
+#endif /* ABSHIM_PNGVERIFY */
+
 #ifdef ABSHIM_SLOWCALL
 /* Own clock helper, OUTSIDE the profiling-only conditional below. ABSHIM_SLOWCALL is a RELEASE build
  * plus a flag, so it cannot borrow jniblk_now_ns() from that block -- the third time in this session a
@@ -1845,6 +1933,19 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */
+#ifdef ABSHIM_PNGVERIFY
+    /* Entry and the single exit. Both addresses come from the disassembly in R102, not from a symbol:
+     * 0x6f538c is the `push {r4..r10,lr}` and 0x6f5450 the matching `pop {..,pc}`. If a future input
+     * APK moved them the hooks would simply never fire — which the counters make visible, because a
+     * run reporting 0 rows checked is not a run reporting 0 mismatches. */
+    { static uc_hook hpv[2];
+      uc_hook_add(G.cpu.uc,&hpv[0],UC_HOOK_CODE,(void*)pngv_entry,NULL,
+                  RG_ENGINE+0x6f538cu, RG_ENGINE+0x6f538cu);
+      uc_hook_add(G.cpu.uc,&hpv[1],UC_HOOK_CODE,(void*)pngv_exit,NULL,
+                  RG_ENGINE+0x6f5450u, RG_ENGINE+0x6f5450u);
+      LOG("[pngverify] armed on png_read_filter_row_paeth_multibyte_pixel "
+          "(engine+0x6f538c entry, +0x6f5450 exit) — OBSERVATION ONLY, behaviour unchanged"); }
+#endif
 #ifdef ABSHIM_GPROF
     /* Scoped to the ENGINE image only. An unbounded block hook would also fire for the stub page and
      * the kuser helpers, whose blocks are shim scaffolding rather than game code and would pad the

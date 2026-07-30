@@ -87,6 +87,16 @@ if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
 fi
+# ABSHIM_PNGVERIFY=1 runs a native PNG Paeth un-filter ALONGSIDE the emulated one and asserts they
+# agree byte for byte. It accelerates nothing and changes no behaviour — it exists so that replacing
+# the emulated body later is backed by evidence rather than by the disassembly reading convincingly.
+# R102 measured that function at 15.2% of the 41 GB asset-load interval, so it is the one worthwhile
+# bridge candidate; it is also the first place this port would compute a game-visible result outside
+# the emulator, and a wrong byte is a corrupted texture.
+if [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_PNGVERIFY"
+  echo "   !! DIAGNOSTIC BUILD: native-vs-emulated PNG un-filter verification ENABLED"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -125,6 +135,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # Separately named so a profiler build can never be mistaken for the proxy the playthroughs measure —
 # it is slower by construction and any frame number from it would be a false regression.
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
+[ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"

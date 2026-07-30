@@ -1127,12 +1127,52 @@ decode, which costs nothing during play. **The phase you measure decides the ans
   own logic, and the only levers are making the emulated dispatch cheaper (Unicorn is already a JIT)
   or reducing how much Lua runs per frame, neither of which is a small change. **What this does buy
   is the knowledge that scheduler and bridge work cannot move the frame rate much** — the time is in
-  guest bytecode execution, not in the shim. A native implementation called from a
-`UC_HOOK_CODE` at the function entry would replace ~11% of all emulated instructions with host-speed
-memory work. **BUT: this measures BOOT AND LOAD, which is where 40 of the run's 70 GB of emulated
-bytes are spent — it is not yet evidence about in-play frame rate.** The dumps are cumulative, so the
-gameplay-only distribution has to be measured separately before any claim is made about FPS. Doing
-that is the next step; until it exists, nothing here justifies a statement about the 11 fps.
+  guest bytecode execution, not in the shim.
+
+> ⚠️ Six lines used to follow here reading *"this measures BOOT AND LOAD … it is not yet evidence
+> about in-play frame rate … the gameplay-only distribution has to be measured separately … that is
+> the next step"*. That was true when written and false by the time the paragraph above it existed —
+> the interval dumps ARE that measurement. It survived because the new section was spliced in front
+> of the old caveat instead of replacing it. **Same defect as R100, committed by the person who had
+> just spent a session fixing R100**, which is the argument for the count-based checks over reading
+> carefully: I did read carefully, and still left a stale sentence contradicting its own neighbour.
+
+---
+
+### The PNG bridge is now EVIDENCED, not merely plausible — `ABSHIM_PNGVERIFY`
+
+Replacing that function would be the **first** place this port computes a game-visible result outside
+the emulator. Every existing bridge *forwards* a call — GLES, libc, JNI — rather than reimplementing
+the engine's own arithmetic, and a wrong byte is a corrupted texture that would look like a rendering
+bug anywhere except at its cause. "The disassembly reads convincingly" is not enough.
+
+So this flag **accelerates nothing and changes no behaviour**. It runs a native Paeth un-filter
+*alongside* the emulated one and compares:
+
+* hook at `0x6f538c` (entry) — read `row_info->rowbytes` (+4) and `->pixel_depth` (+11), snapshot
+  `row` and `prev_row` out of guest memory, compute the expected output into a host buffer;
+* hook at `0x6f5450` (the single `pop` exit) — read back what the **emulated** code produced and
+  `memcmp`.
+
+**Result, over a full playthrough that also WON the level (`h_fatal=0`, `FAIL=0`):**
+
+```
+[pngverify] 18000 rows match, 0 MISMATCH, 0 skipped
+```
+
+**`0 skipped` is the load-bearing half of that line.** No row was passed over for being too wide or
+because a guest read failed, so "0 mismatches" covers every row the function processed rather than
+the subset the harness found convenient. A verifier that silently skips is the same defect as a gate
+that validates the wrong file.
+
+That is the evidence which makes replacing the body defensible. **It has not been replaced** — that
+is a separate change, and it should keep this harness as its regression test rather than retire it.
+
+⚠️ **Gap in the instrument, stated rather than left to be tripped over: the counter prints every 2000
+rows and nothing prints at teardown, so the true total is somewhere in [18000, 20000) and the last
+partial batch is unreported.** The verdict is unaffected — "zero mismatches in ≥18000 rows" is a
+lower bound and holds — but the exact figure is not recoverable from the log. A dump at exit fixes it,
+and it is the same "make it print its count" rule that this repo keeps re-learning.
 
 ### R101. The AVD provenance check inspected ONE row out of eighteen, and its mutant was wrong in the same way
 
