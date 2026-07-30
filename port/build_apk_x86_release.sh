@@ -64,6 +64,12 @@ if [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]; then
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
 # here any more. The control arm for it is any build from before commit R81.
+# ABSHIM_SKIP_AUDIO_DECODE=1 builds the R93 treatment arm: silent-build-only, serves data/audio/**
+# as length-0 assets so the engine never decodes sound it will never mix. NEVER for the audio build.
+if [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_SKIP_AUDIO_DECODE"
+  echo "   !! TREATMENT BUILD: audio decode skipped (silent build only)"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -94,6 +100,7 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # test has a control to compare against. Never set for a normal build; with the env unset the
 # default output is byte-identical.
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
+[ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-noaudiodec.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-naponly.apk"
 [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-caponly.apk"
