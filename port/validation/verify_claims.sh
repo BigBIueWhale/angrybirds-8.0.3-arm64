@@ -1174,15 +1174,33 @@ fi
 # the moment the sentence is quoted in its own retraction, which is exactly how the fix was written.
 # So: if the phone captures exist, the notes must SAY the port ran on the device. A retraction that
 # quotes the old wording passes; a document that silently reverts to denying it does not.
+# CHECKED BOTH READER-FACING DOCS, because the first version of this check inspected only
+# RELEASE_NOTES.md — and README.md carried the SAME false sentence, in its own "What's verified"
+# blockquote, and this check passed anyway. A check scoped to one instance of a defect that exists in
+# two places is a check that certifies the defect. Whatever the entry-point documents are, they all
+# get asserted, and the loop reports which ones so a silent drop to zero files cannot pass.
 PHN=$(ls reports/shots/ 2>/dev/null | grep -ac '^PHONE_.*\.png$')
+PHDOCS=""; PHBAD=""
+for d in RELEASE_NOTES.md README.md; do
+    [ -f "$d" ] || continue
+    PHDOCS="$PHDOCS $d"
+    # FLATTENED before matching. The phrase is prose, and prose gets reflowed: in README.md it wraps
+    # as "...on the target\n> device:", so a line-based grep reported the acknowledgment MISSING from
+    # a document that plainly contains it. Caught only because the negative test's control arm failed
+    # identically to its treatment arm — a check that says FAIL in both states is telling you about
+    # itself, not the file. Newlines and blockquote markers collapse to spaces first.
+    tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | grep -aq 'has\*\* run on the target device' \
+        || PHBAD="$PHBAD $d"
+done
+PHN_DOCS=$(printf '%s' "$PHDOCS" | wc -w)
 if [ "${PHN:-0}" -lt 5 ]; then
-    skip "only ${PHN:-0} PHONE_*.png captures — too few to assert what the notes must acknowledge"
-elif [ ! -f RELEASE_NOTES.md ]; then
-    skip "RELEASE_NOTES.md not present"
-elif grep -aq 'has\*\* run on the target device' RELEASE_NOTES.md; then
-    ok "the release notes acknowledge the hardware run that $PHN PHONE_*.png captures document"
+    skip "only ${PHN:-0} PHONE_*.png captures — too few to assert what the docs must acknowledge"
+elif [ "$PHN_DOCS" -lt 2 ]; then
+    bad "expected 2 reader-facing docs to check, found $PHN_DOCS ($PHDOCS) — the scan is broken, so a pass would be vacuous"
+elif [ -n "$PHBAD" ]; then
+    bad "$PHN PHONE_*.png captures exist but these docs do not say the port ran on the device:$PHBAD — they deny evidence in the repo"
 else
-    bad "$PHN PHONE_*.png captures exist but RELEASE_NOTES.md does not say the port ran on the device — the notes are denying evidence in the repo"
+    ok "both reader-facing docs ($PHN_DOCS:$PHDOCS) acknowledge the hardware run that $PHN PHONE_*.png captures document"
 fi
 
 # ---- the conversion is LOSSLESS: every original asset survives ------------------------------------

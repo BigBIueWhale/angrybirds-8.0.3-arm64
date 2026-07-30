@@ -104,12 +104,27 @@ including one of the harder tutorial levels — but it plays deliberately, not b
 
 Everything reachable without the physical phone has been verified against the **actual shipped bytes**.
 
-> **Scope of the gameplay evidence.** Every play‑validation below was produced by the *same shim
-> source compiled for x86_64*, running in x86_64 Android emulators — the run logs all show the
-> engine loading from `lib/x86_64/libengine32.so`. **The arm64 APK itself has never been executed
-> on hardware**; it is built, signed, aligned and statically audited. An arm64 AVD is impossible on
-> an x86_64 host (the emulator refuses: *"Avd's CPU Architecture 'arm64' is not supported by the
-> QEMU2 emulator on x86_64 host"*), so an end‑to‑end arm64 run genuinely requires the device.
+> **Scope of the gameplay evidence.** Most play‑validation below was produced by the *same shim
+> source compiled for x86_64*, running in x86_64 Android emulators — those run logs show the engine
+> loading from `lib/x86_64/libengine32.so`. That rig is where changes get developed and
+> regression‑tested, because it is the one that can run hundreds of times.
+>
+> **It is not the only evidence.** This blockquote used to end *"the arm64 APK itself has never been
+> executed on hardware"*, and that is no longer true — it stayed here through many builds because the
+> digest above it is updated mechanically and the prose is not. The port **has** run on the target
+> device: a Galaxy A56 (`ro.product.cpu.abilist = arm64-v8a` only, confirming this project's premise
+> rather than assuming it), installed with `primaryCpuAbi=arm64-v8a`, played to **three levels cleared
+> at three stars** — including the harder `Tutorial_bomb_niko` — with `init_array 125/125`, all three
+> fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
+>
+> **What has not been on hardware is this exact revision.** Those device runs were builds
+> `27548721…` and `46c607f5…`; the artifact here is `69cedda8…`, which adds two emulator‑validated
+> fixes (display‑cutout reclaim, resolver short‑circuit). `46c607f5…` ships beside it as a rollback.
+> So: the port is proven on the phone, this revision of it is not yet.
+>
+> An arm64 AVD remains impossible on an x86_64 host (the emulator refuses: *"Avd's CPU Architecture
+> 'arm64' is not supported by the QEMU2 emulator on x86_64 host"*), which is why the device was
+> needed for the above and why the repeatable coverage is x86_64.
 > Unicorn runs the ARM32 guest faithfully on both hosts — 125/125 C++ constructors execute clean
 > on each, and the guest's allocation sequence is now **byte‑for‑byte identical** between them —
 > same order, same sizes, same call sites, same sha256 — at **two depths**: **7793** records
