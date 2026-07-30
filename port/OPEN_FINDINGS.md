@@ -969,6 +969,22 @@ both `AAsset_open` and `AAsset_getBuffer` timestamps, so each gap splits into th
 **99.8 % of the time is spent after the engine already has the data.** That eliminates file I/O as the
 explanation and leaves guest-side processing of the buffer, which is what "decode" means here.
 
+**Control across asset types**, because a 99.8 % split that appeared everywhere would measure nothing:
+
+| bucket | opens | read s | post s | post/open |
+|---|---|---|---|---|
+| audio | 465 | 0.08 | 35.05 | **0.0754** |
+| images | 246 | 0.07 | 12.99 | 0.0528 |
+| shaders | 132 | 0.00 | 6.88 | 0.0521 |
+| scripts | 578 | 0.01 | 3.59 | **0.0062** |
+| localization | 9 | 0.01 | 3.25 | **0.3617** |
+
+The read is free for **every** type (0.00–0.08 s) — that is the bridge behaving as designed across the
+board, not something peculiar to audio. And post-data cost per asset varies **12-fold**, so the split
+discriminates rather than reporting the same number everywhere: audio carries both a high per-asset
+cost and much the highest volume, which is why it dominates. `localization` at 0.36 s/open is the
+dearest per file and remains the small unexplained outlier from R88.
+
 It is not yet *proof* of decode specifically: "post-data work" is whatever the guest does in that
 window. But the alternative that would have killed the idea — that the cost was loading, not
 processing — is now ruled out by measurement rather than argued about, at the cost of one existing log
