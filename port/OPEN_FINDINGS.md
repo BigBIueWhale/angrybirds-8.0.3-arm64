@@ -920,7 +920,7 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R97. `emu_a56_screen.sh` presents the A56's geometry ROTATED 90° from how the game runs
+### R97. ~~`emu_a56_screen.sh` presents the geometry rotated~~ — **REFUTED by its own capture: it is landscape**
 
 R75's boot-skin discovery has a corollary. `emu_cutout.sh` booted `-skin 1080x2340` — the A56's natural
 portrait resolution — and the app followed the display shape, never reaching landscape.
@@ -935,10 +935,25 @@ three reasons, one of which is:
 `2340x1080` — aspect **2.17**. That script presents `1080x2340` — aspect **0.46**. If the engine picks
 asset tiers by aspect, it is being asked a question the device never asks.
 
-**Flagged, not proven.** I have not confirmed the app renders portrait under that script — only that the
-display is portrait-shaped and that, in `emu_cutout.sh`, the app followed the display shape rather than
-rotating. Its captures would settle it in one command, the same way `playthroughR_end.png` (640x320)
-settled the cutout question.
+**REFUTED, in the one command this entry said would settle it.** Its capture:
+
+```
+  reports/shots/a56_screen.png:  2340x1080  left=0 right=0
+```
+
+**Landscape — the phone's exact aspect.** Despite the portrait-shaped skin, the app renders landscape
+under that script, so it has been testing the aspect the device actually presents. All three of its
+conclusions stand, and no evidence needs re-taking.
+
+Which leaves a better question than the one this entry asked: `emu_a56_screen.sh` reaches landscape at
+`-skin 1080x2340` and `emu_cutout.sh` did not. The difference is therefore in how far each drives the
+game, not in the skin — the skin change fixed `emu_cutout.sh` by making landscape the display's
+resting shape rather than something the app had to reach. R75's measurement is unaffected either way:
+it was taken with the app confirmed landscape at `2340x1080` under a live side cutout, and both arms
+showed no letterbox.
+
+**Kept rather than deleted**, because "flagged, not proven" is exactly the right state for a suspicion,
+and this is what it looks like when one is checked and dies. The original text follows.
 
 **If it does render portrait, the affected conclusions are its own three**: whether the game is
 letterboxed at A56 geometry, which splash tier loads, and the largest texture uploaded — each measured
