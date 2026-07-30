@@ -943,6 +943,75 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R104. ON THE PHONE: both fixes confirmed, and R63 is SETTLED — `belwait=0ms` on all 118 samples
+
+The A56 became available. `69cedda8…` — the shipping artifact, whose two changes had only ever run
+under x86 emulation — was installed with `adb install -r` (no uninstall, so the earned stars
+survived) and **verified on-device by sha256**, not by the installer's "Success" (R73).
+
+**Both of this build's changes hold on real hardware:**
+
+| check | result |
+|---|---|
+| display-cutout band (R75/R81) | **`[ OK ] the cutout band is reclaimed (left=0)`** |
+| resolver retry loop (R80/R81) | **`[ OK ] the retry loop is gone (1 opens; it was thousands)`** |
+| engine fault counters | all three families zero |
+| build identity | `69cedda8b0c9…` == `out/angrybirds-8.0.3-arm64.apk` |
+
+The cutout result was independently confirmed by the user *before* the measurement: *"the bezel issue
+already visually looks fixed … symmetrical left versus right … the scaling is perfect."* Measurement
+and human agree, which is the ideal case — the acceptance criterion is what a person sees, and
+`left=0` is what makes it checkable.
+
+**R63 IS ANSWERED, AND ITS LEADING HYPOTHESIS WAS WRONG.** R63 offered two explanations for the
+multi-second interaction lag: (a) input blocked on the BEL held across a long idle sleep, or (b) one
+`nativeUpdate` genuinely taking seconds. It recorded that only per-call timing during a spike could
+separate them, and that measurement had never been run because the phone was unavailable. Run now, on
+`ABSHIM_SLOWCALL` (`46cf1ce9…`, hash-verified on device), during real gameplay — **118 samples**:
+
+```
+nativeUpdate total=122ms  belwait=0ms body=122ms      <- steady state
+nativeUpdate total=136ms  belwait=0ms body=136ms
+nativeUpdate total=241ms  belwait=0ms body=241ms
+nativeUpdate total=3735ms belwait=0ms body=3735ms     <- the spikes
+nativeUpdate total=6543ms belwait=0ms body=6543ms
+```
+
+**Every one of the 118 is `nativeUpdate`, and every one has `belwait=0ms`.** There is no lock
+contention anywhere — not once. The spikes are the render call itself doing 3.7 s and 6.5 s of guest
+work. So (b) is the answer, and R63's own preferred mechanism — *"a lock held across a sleep is not a
+throughput problem, so doubling emulation speed would barely move it"* — is **refuted**: there is no
+held lock, and guest throughput is exactly the lever. That aligns with R102, which found gameplay
+guest time dominated by the Lua interpreter. **Latency and frame rate are one problem, not two.**
+
+Steady-state `nativeUpdate` at 120–136 ms is ~7–8 fps, consistent with the ~6–11 fps the docs report.
+
+**Latency by the screencap protocol is now beneath its own resolution.** Same 8-sample protocol R62
+used: median **881 ms**, max **2416 ms**, against R62's median **1770 ms**, max **7450 ms** on the
+older build. The script correctly refuses a verdict — `PROTOCOL-LIMITED: the median (881 ms) is not
+3x the sampling period (768 ms)` — and that refusal is itself informative: a true value of 1.77 s
+*was* resolvable at this sampling rate, so the distribution has moved down. **No latency figure is
+claimed from it.**
+
+⚠️ **THE FIRST SLOWCALL RUN WAS INVALID AND ONLY CHECKING CAUGHT IT.** Twelve taps and twelve swipes
+produced **zero** slowcall lines, which reads beautifully as "no call is ever slow". It was nothing of
+the kind: frame progression showed `frame[1] frame[301]` and **no `data/levels/…` line at all** — the
+app was still in the ~1.5 fps asset-preload phase and the taps landed on a loading screen. There was
+no interaction to be fast. **An absent symptom read as a good one**, the exact defect this file names
+as the project's recurring one, avoided only by asking "did the input actually do anything?" before
+believing the silence.
+
+**Defect found and fixed: `phone_verify_all.sh` ignored `ABSHIM_ADB`** while its documented partner
+`phone_play.sh` honours it, so on a box with no adb on PATH the first command worked and the second
+did not. Worse than the omission was the message — it reported **"expected exactly 1 device, found
+0"**, blaming the phone and sending you to the cable, the USB mode and the authorisation dialog, when
+the real cause was that the script could not find its own tool. It now resolves adb the same way its
+partner does and distinguishes "no adb" from "no device" explicitly. **A diagnostic that names the
+wrong subsystem costs more than no diagnostic.**
+
+Housekeeping: the shipping build was reinstalled and re-verified by hash afterwards, so the phone is
+back on `69cedda8…` rather than left on a diagnostic variant.
+
 ### R103. `reproduce.sh` FAILED FROM A CLEAN CLONE — the one environment it exists to validate
 
 The whole point of `port/reproduce.sh` is that a stranger with a clone and Docker gets the documented

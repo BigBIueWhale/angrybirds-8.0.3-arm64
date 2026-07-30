@@ -39,6 +39,26 @@ ok(){   say "  [ OK ] $1"; PASS=$((PASS+1)); }
 bad(){  say "  [FAIL] $1"; FAIL=$((FAIL+1)); }
 skip(){ say "  [SKIP] $1"; SKIP=$((SKIP+1)); }
 
+# RESOLVE adb THE SAME WAY phone_play.sh DOES. This script called a bare `adb` and honoured neither
+# ABSHIM_ADB nor the usual SDK locations, while its documented partner honours both — so the pair
+# advertised as "two commands" behaved differently, and on a box where adb is not on PATH the first
+# worked and the second did not.
+#
+# What made it expensive is the message, not the omission: with no adb on PATH the device count came
+# back 0 and the script reported "expected exactly 1 device, found 0" — which blames the PHONE. It
+# sends you to the cable, the USB mode and the authorisation dialog while the actual cause is that
+# the script could not find its tool. A diagnostic that names the wrong subsystem costs more than no
+# diagnostic. The two conditions are now distinguished explicitly.
+if ! command -v adb >/dev/null 2>&1; then
+  for cand in "${ABSHIM_ADB:-}" "$HOME/Android/Sdk/platform-tools/adb" "$HOME/android-sdk/platform-tools/adb"; do
+    [ -n "$cand" ] && [ -x "$cand" ] && { PATH="$(dirname "$cand"):$PATH"; export PATH; break; }
+  done
+fi
+command -v adb >/dev/null 2>&1 || {
+  echo "  [FAIL] no adb found — set ABSHIM_ADB=/path/to/adb or put it on PATH."
+  echo "         (This is NOT a statement about the phone: no device check has run yet.)"
+  exit 1; }
+
 say "== security precondition =="
 LISTEN=$(ss -ltnp 2>/dev/null | grep -a ':5037')
 if printf '%s' "$LISTEN" | grep -aq '127.0.0.1:5037'; then ok "adb is bound to loopback only (USB transport)"
