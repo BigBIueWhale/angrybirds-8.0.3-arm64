@@ -70,6 +70,23 @@ if [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_SKIP_AUDIO_DECODE"
   echo "   !! TREATMENT BUILD: audio decode skipped (silent build only)"
 fi
+# ABSHIM_GPROF=1 builds the GUEST PROFILER: a UC_HOOK_BLOCK histogram over the engine image, weighted
+# by block bytes, dumped every 300 frames alongside the frame[N] heartbeat.
+#
+# It answers the only performance question nothing in this repo could: WHICH GUEST CODE the emulator
+# spends its instructions on. Every existing measurement (bridge counts, ABSHIM_SLOWCALL's BEL-vs-body
+# split, frame spacing, process CPU) profiles the SHIM. The engine embeds Lua 5.1 statically and
+# stripped — zero lua_* symbols in .dynsym — so "the Lua engine is the bottleneck" was unfalsifiable
+# from outside. From inside the emulator it is a histogram.
+#
+# ⚠ NEVER a shipping build, and its FRAME RATE IS NOT COMPARABLE to anything: a per-block callback
+# defeats Unicorn's block chaining, so the build is slower by construction. Only the DISTRIBUTION is
+# meaningful — and that part is host-independent, because the guest instruction stream is the same
+# ARM32 code on x86_64 here and on the A56. That is what lets this run without the phone.
+if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
+  echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -105,6 +122,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-naponly.apk"
 [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-caponly.apk"
 [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]       && X86R_APK="angrybirds-8.0.3-x86shim-restrace.apk"
+# Separately named so a profiler build can never be mistaken for the proxy the playthroughs measure —
+# it is slower by construction and any frame number from it would be a false regression.
+[ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"

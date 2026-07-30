@@ -272,6 +272,99 @@ static void abshim_cutout_fix(JNIEnv *env, const char *from){
     #undef CUTBAIL
 }
 
+#ifdef ABSHIM_GPROF
+/* ---- GPROF: WHERE DOES EMULATED GUEST TIME ACTUALLY GO? -------------------------------------
+ *
+ * Every performance number in this repo so far measures the SHIM: bridge-call counts, BEL wait vs
+ * call body (ABSHIM_SLOWCALL), frame spacing, process CPU. None of them says which GUEST code the
+ * emulator is spending its instructions on, so "the Lua engine is slow" or "physics is slow" could
+ * only ever have been a guess. Angry Birds Classic embeds Lua 5.1 statically and STRIPPED — zero
+ * lua_* symbols survive in .dynsym (checked, not assumed) — so no profiler outside the emulator can
+ * attribute anything either. From in here it is easy: Unicorn calls back on every basic block.
+ *
+ * WEIGHTED BY BLOCK BYTES, NOT BLOCK COUNT. A 2-instruction block and a 50-instruction block cost
+ * ~25x differently, so a hit histogram would rank a tight branchy loop far above the code that
+ * actually burns the time. `size` from UC_HOOK_BLOCK is the block's byte length, i.e. ~4 bytes per
+ * ARM instruction and ~2-4 per Thumb, which is the closest proxy to retired instructions available
+ * without an instruction-level hook (that would cost far more than it measures).
+ *
+ * ⚠ THIS IS A DIAGNOSTIC BUILD ONLY (ABSHIM_GPROF=1 bash port/build_apk.sh). A per-block callback
+ * defeats Unicorn's block chaining, so absolute frame rate under it is NOT the shipping frame rate
+ * and must never be quoted as one. What transfers is the DISTRIBUTION — which guest code dominates —
+ * and that is host-independent, because the guest instructions are the same ARM32 stream whether the
+ * host is this x86_64 box or the A56. That is what makes this measurable without the phone.
+ *
+ * The table is open-addressed and never allocates inside the hook. It also COUNTS ITS OWN LOSSES:
+ * a full table would otherwise silently drop the tail and the remaining percentages would look like
+ * a complete picture. If gprof_lost is not ~0, the profile is not to be read as a ranking. */
+/* SIZED FROM A MEASUREMENT, NOT A GUESS — and the first guess was wrong by more than an order of
+ * magnitude. At 32768 slots the very first run filled the table during boot (32692 distinct blocks
+ * before frame[1]) and by frame[301] it was FULL with 67.5% of all sampled bytes discarded. The
+ * top-20 it printed at that point was a ranking of whichever blocks happened to claim a slot first,
+ * which is worse than no profile because it looks like one. The only reason this was caught in the
+ * first run rather than believed is that the hook counts what it drops and the dump prints it.
+ *
+ * 1<<20 slots covers the whole engine: .text is 0x92d440 bytes and ARM basic blocks average well
+ * over 4 bytes, so the true distinct-block count cannot approach a million. ~29 MB of static arrays
+ * in a build that already trades frame rate for measurement. `lost` stays in the output regardless —
+ * a full table must never again be indistinguishable from a complete profile. */
+#define GPROF_BITS  20u
+#define GPROF_SLOTS (1u<<GPROF_BITS)
+#define GPROF_PROBE 64u
+/* Fibonacci hashing takes the TOP GPROF_BITS of the multiply, so the shift is 32-GPROF_BITS and is
+ * derived from the table size rather than written next to it. It was `>>15` when the table was 2^15:
+ * correct then, and silently wrong the moment the table grew — a `>>15` result has only 17 usable
+ * bits, so masking it to 20 leaves the top 3 bits always zero and SEVEN EIGHTHS of the table
+ * unreachable. The symptom would have been a table that "fills up" at 12% occupancy and starts
+ * losing samples, i.e. the exact bug just fixed, wearing a disguise. */
+#define GPROF_HASH(a) (((a) * 2654435761u) >> (32u - GPROF_BITS))
+static struct { uint32_t addr; uint64_t bytes; uint64_t hits; } g_prof[GPROF_SLOTS];
+static uint64_t g_prof_bytes = 0, g_prof_lost = 0, g_prof_blocks = 0;
+
+static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)uc; (void)user;
+    uint32_t a = (uint32_t)addr, i;
+    uint32_t h = GPROF_HASH(a);                   /* Knuth multiplicative, top GPROF_BITS */
+    for(i = 0; i < GPROF_PROBE; i++){
+        uint32_t s = (h + i) & (GPROF_SLOTS - 1u);
+        if(g_prof[s].addr == a || g_prof[s].addr == 0u){
+            g_prof[s].addr = a; g_prof[s].bytes += size; g_prof[s].hits++;
+            g_prof_bytes += size; g_prof_blocks++;
+            return;
+        }
+    }
+    g_prof_lost += size; g_prof_bytes += size; g_prof_blocks++;
+}
+
+/* Dump the top blocks by share of emulated bytes. Called from the frame heartbeat, so it runs on the
+ * render thread under the BEL — no locking needed, and no other thread is inside the CPU. */
+static void gprof_dump(const char *why, unsigned topn){
+    if(!g_prof_bytes) { LOG("[gprof] %s: NOTHING RECORDED (0 blocks) — the hook never fired", why); return; }
+    unsigned n = 0, i;
+    static uint32_t idx[GPROF_SLOTS];
+    for(i = 0; i < GPROF_SLOTS; i++) if(g_prof[i].addr) idx[n++] = i;
+    /* partial selection sort: topn passes over n entries, no allocation, no qsort callback */
+    for(unsigned k = 0; k < topn && k < n; k++){
+        unsigned best = k;
+        for(i = k + 1; i < n; i++) if(g_prof[idx[i]].bytes > g_prof[idx[best]].bytes) best = i;
+        uint32_t t = idx[k]; idx[k] = idx[best]; idx[best] = t;
+    }
+    LOG("[gprof] %s: %llu blocks executed, %llu emulated bytes over %u distinct blocks, lost=%llu (%.3f%%)",
+        why, (unsigned long long)g_prof_blocks, (unsigned long long)g_prof_bytes, n,
+        (unsigned long long)g_prof_lost, 100.0 * (double)g_prof_lost / (double)g_prof_bytes);
+    for(unsigned k = 0; k < topn && k < n; k++){
+        uint32_t s = idx[k];
+        /* Offsets are printed relative to RG_ENGINE so they can be fed straight to objdump on
+         * work803/libv7/libAngryBirdsClassic.so, which is where any attribution has to happen: the
+         * engine is stripped, so this cannot name a function and does not pretend to. */
+        LOG("[gprof] #%02u engine+0x%08x  %6.2f%%  bytes=%llu hits=%llu",
+            k + 1, (unsigned)(s < GPROF_SLOTS ? g_prof[s].addr - RG_ENGINE : 0u),
+            100.0 * (double)g_prof[s].bytes / (double)g_prof_bytes,
+            (unsigned long long)g_prof[s].bytes, (unsigned long long)g_prof[s].hits);
+    }
+}
+#endif /* ABSHIM_GPROF */
+
 #ifdef ABSHIM_SLOWCALL
 /* Own clock helper, OUTSIDE the profiling-only conditional below. ABSHIM_SLOWCALL is a RELEASE build
  * plus a flag, so it cannot borrow jniblk_now_ns() from that block -- the third time in this session a
@@ -916,7 +1009,16 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
           } }
 #endif
         if((++rf % 300u)==1u){ LOG("frame[%u] GL draws=%lu (+%lu since last) clears=%lu useProgram=%lu",
-            rf, g_gl_draws, g_gl_draws-d0, g_gl_clears, g_gl_useprog); d0=g_gl_draws; } } }
+            rf, g_gl_draws, g_gl_draws-d0, g_gl_clears, g_gl_useprog); d0=g_gl_draws;
+#ifdef ABSHIM_GPROF
+            /* Piggy-backs on the existing 300-frame heartbeat rather than adding a second cadence,
+             * so the profile lines interleave with frame[N] and a reader can tell WHICH phase of the
+             * run a profile belongs to — boot, asset load and gameplay have no reason to share a
+             * distribution, and a single run-total would average them into something describing
+             * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 20u); }
+#endif
+        } } }
     /* convert return per shorty[0] */
     uint32_t r0=0,r1=0; uc_reg_read(G.cpu.uc,UC_ARM_REG_R0,&r0); uc_reg_read(G.cpu.uc,UC_ARM_REG_R1,&r1);
     switch(shorty[0]){
@@ -1709,6 +1811,25 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */
+#ifdef ABSHIM_GPROF
+    /* Scoped to the ENGINE image only. An unbounded block hook would also fire for the stub page and
+     * the kuser helpers, whose blocks are shim scaffolding rather than game code and would pad the
+     * denominator with work the game does not do.
+     *
+     * The bound is img.image_size — "page-rounded max(vaddr+memsz) over PT_LOAD", i.e. the MAPPED
+     * span — and NOT G.engine_len, which is the .so's FILE size. Those differ (memsz exceeds filesz
+     * wherever there is .bss, and segments are placed per-segment), so the file size is a bound that
+     * looks right, covers .text in practice, and would quietly clip anything mapped past it. A
+     * profiler that silently omits part of the address space reports percentages of the wrong
+     * denominator, which is this repo's usual failure with a new hat on. */
+    { static uc_hook hgp;
+      uint32_t span = G.ld.img.image_size;
+      uc_err e = uc_hook_add(G.cpu.uc,&hgp,UC_HOOK_BLOCK,(void*)gprof_block,NULL,
+                             (uint64_t)RG_ENGINE,(uint64_t)RG_ENGINE+span-1u);
+      LOG("[gprof] block hook over engine+0..0x%x (mapped span; file is 0x%x): %s — DIAGNOSTIC BUILD, "
+          "frame rate under it is NOT the shipping frame rate (block chaining is defeated); only the "
+          "distribution transfers", (unsigned)span, (unsigned)G.engine_len, uc_strerror(e)); }
+#endif
     { static uc_hook gwp; uc_hook_add(G.cpu.uc,&gwp,UC_HOOK_MEM_WRITE,(void*)gobj_wp_shim,NULL,RG_ENGINE+0xabb120u,RG_ENGINE+0xabb12fu); } /* DIAG */
     { static uc_hook dh[12]; int dn=0; /* DIAG: throw-log + scene-ctor path trace */
       uint64_t pts[]={DIAG_E(0x85a1d0),DIAG_E(0x1de294),DIAG_E(0x1de2f8),DIAG_E(0x1de308),DIAG_E(0x1de310),

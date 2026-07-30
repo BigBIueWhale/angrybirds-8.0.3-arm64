@@ -17,8 +17,17 @@ source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so i
 source "$(dirname "$0")/lib_selfhash.sh"
 # watchdog raised 1450 -> 2100s: the frame-based settle below can add up to 300s over the old
 # fixed sleep, and boot-to-frame[601] has been observed at ~565s.
-( sleep 2100; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+#
+# Overridable for the same reason the AVD is: the guest-profiler build (ABSHIM_GPROF) takes a
+# callback on every basic block, which defeats Unicorn's block chaining and makes the run several
+# times slower by construction. Killing it at 2100 s would look exactly like a hang in a build whose
+# whole purpose is to be slow. Unset, this is byte-for-byte the previous behaviour.
+( sleep "${ABSHIM_WATCHDOG:-2100}"; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+# APK is overridable so a diagnostic variant can be driven through the SAME playthrough rather than
+# through a second, drifting copy of it. It stays a full path and is asserted to exist below, because
+# a typo'd override would otherwise install nothing and read as a launch failure.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
+[ -f "$APK" ] || { echo "FATAL: ABSHIM_APK=$APK does not exist"; exit 1; }
 # AVD and output prefix are overridable so the SAME playthrough can be run on the GMS tier
 # (ABSHIM_AVD=abgms ABSHIM_OUTPFX=modplaygms) without overwriting the AOSP-tier evidence. Defaults
 # reproduce the original behaviour exactly.

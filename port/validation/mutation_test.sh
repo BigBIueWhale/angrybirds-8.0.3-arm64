@@ -512,17 +512,42 @@ mut_docref() {
 #
 # The mutation strips the DONE line from a finished capture's log, which is precisely what an aborted
 # run looks like from outside, while leaving the provenance row claiming the current build.
+# Strip the DONE marker from a capture log, so a provenance row claims the current build with no
+# evidence that its run ever finished. The check exists because record_build() runs right after
+# install, long before the assertions — a run that dies in between leaves a row stamped with the
+# current hash and nothing behind it.
+#
+# ⚠ THIS MUTANT SPENT ITS WHOLE LIFE EDITING A FILE THE CHECK NEVER READS. It took `"$d"/*.txt` and
+# stripped DONE from the first one containing it — a target chosen by GLOB ORDER. The check looks up
+# `reports/shots/<provenance-label>.txt`, and the alphabetically-first log is `a56screen.txt` while
+# the label is `a56_screen`: different names, so nothing the check consults ever changed and the
+# case came back NOT DETECTED. It reported as detected when the suite was first written, so the
+# corpus shifted underneath it — regenerating 16 captures changed which file sorts first.
+#
+# The lesson is the mutation-testing form of this repo's usual defect: A MUTATION MUST SELECT ITS
+# TARGET BY THE CHECK'S OWN CRITERIA, not by whatever is convenient to reach. Picked by convenience,
+# it silently stops testing anything the moment the data moves, and the suite goes on reporting
+# coverage. So this now walks provenance.tsv exactly as verify_claims.sh does — current build, log
+# present, DONE present — and mutates a row the check is guaranteed to look at.
 mut_capture_abort() {
     local d="$1/reports/shots"
-    [ -d "$d" ] || return 1
-    local f
-    for f in "$d"/*.txt; do
-        [ -f "$f" ] || continue
-        grep -aq '^DONE' "$f" || continue
-        grep -av '^DONE' "$f" > "$f.new" && mv "$f.new" "$f"
+    [ -f "$d/provenance.tsv" ] || return 1
+    local lbl sha apk rest now lg
+    while IFS=$'\t' read -r lbl sha apk rest; do
+        [ -n "$lbl" ] || continue
+        case "$lbl" in \#*) continue;; esac
+        [ -f "$1/out/$apk" ] || continue
+        now=$(sha256sum "$1/out/$apk" 2>/dev/null | cut -d' ' -f1)
+        [ "$now" = "$sha" ] || continue          # only rows the check treats as CURRENT
+        lg="$d/$lbl.txt"
+        [ -f "$lg" ] || continue                 # a row with no log is reported, not failed
+        grep -aq '^DONE' "$lg" || continue
+        # New file then mv, never in-place: the work tree is cp -al'd from the real repo.
+        grep -av '^DONE' "$lg" > "$lg.new" && mv "$lg.new" "$lg" || return 1
+        grep -aq '^DONE' "$lg" && return 1       # post-condition: the marker must actually be gone
         return 0
-    done
-    return 1
+    done < "$d/provenance.tsv"
+    return 1                                     # no current row with a finished log — cannot test
 }
 
 mut_stale() {

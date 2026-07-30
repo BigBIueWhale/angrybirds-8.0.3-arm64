@@ -633,6 +633,22 @@ Android was never the delay. The guest had **nothing runnable** and the shim's w
 > reason the render call is long. Measuring per-`shim_call` duration during a spike would separate
 > these, and no such instrumentation exists yet.
 >
+> **✅ CORRECTION 2026-07-30 — "no such instrumentation exists yet" IS STALE, and leaving it there
+> costs a reader the wrong next step.** It was built immediately afterwards: `ABSHIM_SLOWCALL`
+> (`jni_entry.c:759`) times the **BEL wait** and the **call body** separately and prints any call over
+> a threshold, so a spike reads directly as `belwait >> body` (someone else held the lock) or
+> `body >> belwait` (this call is genuinely slow) — exactly the separation this paragraph asks for.
+> It ships as `out/angrybirds-8.0.3-arm64-slowcall.apk`, and the default build's sha256 is unchanged
+> with those blocks present.
+>
+> **What is actually missing is the RUN, not the tool.** R64 used it for the cold first launch and got
+> a real answer (zero calls over 120 ms; ~89 % of wall time blocked outside the shim). It has never
+> been run during an *interaction spike*, which is the case R63 is about — and the tool is the right
+> shape for it, because a spike ends and therefore reports at call exit. So the next step here is
+> "run the existing diagnostic build and tap until a spike lands", not "write instrumentation".
+> ⚠️ It needs the phone, so it is blocked on hardware like the rest of the device work — but it is
+> hours of work smaller than this paragraph implies.
+>
 > (I decoded `wk=7` against a stale legend in `sched_dump_state` that listed only values 0–3 — four
 > short. Legend now corrected in the source.)
 
@@ -926,6 +942,116 @@ method at vtable+`0x94` *is*, and what makes it flip to true ~1.8 s later.
 the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/no ratio and the interval
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
+
+### R102. Nothing in this repo had ever profiled the GUEST — so "the Lua engine is slow" was unfalsifiable
+
+Every performance measurement here profiles the **shim**: bridge-call counts, `ABSHIM_SLOWCALL`'s
+BEL-wait-vs-call-body split, `nativeUpdate` spacing, process CPU, frame rate. All of them answer
+"how much time is the shim spending", and none answers **which guest code the emulator is executing**.
+
+That gap is why the engine-side performance questions have only ever been argued, not measured.
+Angry Birds Classic embeds **Lua 5.1 statically and stripped** — `readelf --dyn-syms | grep -c lua_`
+returns **0** — so no host profiler can attribute anything to it either. Whether the ~11 fps is the
+Lua interpreter, the physics step, or the engine's own scene walk was, until now, a guess.
+
+**`ABSHIM_GPROF`** closes it: a `UC_HOOK_BLOCK` histogram over the engine image, weighted by **block
+bytes rather than block count** (a 2-instruction block and a 50-instruction block cost ~25× different,
+so a hit histogram would rank tight branchy loops above the code actually burning the time).
+`ABSHIM_GPROF=1 bash port/build_apk_x86_release.sh` → `out/angrybirds-8.0.3-x86shim-gprof.apk`;
+dumps ride the existing 300-frame heartbeat so a profile can be tied to a phase of the run.
+
+**It is measurable WITHOUT the phone, and that is the point.** A per-block callback defeats Unicorn's
+block chaining, so the build's frame rate is meaningless and must never be quoted — but the
+*distribution* is host-independent, because the guest instruction stream is the same ARM32 code on
+this x86_64 box as on the A56. **Verified: the shipping arm64 artifact rebuilds byte-identically
+(`69cedda8…`) with all of this present**, so it costs the deliverable nothing.
+
+**Scoped by `img.image_size`, not `G.engine_len`.** The first is the page-rounded mapped span over
+PT_LOAD; the second is the `.so`'s file size. They differ wherever `memsz > filesz`, so the file size
+is a bound that looks right, covers `.text` in practice, and would silently clip anything mapped past
+it — percentages of the wrong denominator.
+
+**THE INSTRUMENT CAUGHT ITSELF TWICE, WHICH IS THE ONLY REASON THIS ENTRY IS NOT A WRONG PROFILE:**
+
+1. **The table filled and started discarding two thirds of the data.** Sized at 2^15 slots, the very
+   first run had **32692 distinct blocks before `frame[1]`** and was **FULL by `frame[301]` with
+   67.5% of all sampled bytes dropped**. The top-20 it printed then was a ranking of whichever blocks
+   claimed a slot first — worse than no profile, because it looks like one. Caught in the first run
+   *only because the hook counts what it drops and the dump prints `lost=`*. Now 2^20 slots, and
+   `lost` stays in the output permanently.
+2. **Growing the table would have broken the hash silently.** The index was `(a*2654435761u)>>15` —
+   correct for a 2^15 table, and wrong the moment it grew: a `>>15` result has 17 usable bits, so
+   masking to 20 leaves the top 3 bits always zero and **seven eighths of the table unreachable**.
+   The symptom would have been a table "filling up" at 12% occupancy — i.e. bug 1 again, disguised.
+   The shift is now derived from `GPROF_BITS`.
+
+**And the symbolizer refuses to guess, for a reason it can demonstrate.** `gprof_symbolize.py` names a
+function only when the offset falls **inside** `[st_value, st_value+st_size)`. The tempting
+alternative — nearest preceding symbol — is a trap here: 749 exported FUNC symbols are spread over a
+`.text` of `0x92d440` (~one name per 12 KB), and the interesting code has no symbol at all. Proof
+rather than argument: the **known** `lua_load` at `engine+0x7cc104` sits `0x1b5ac` bytes past the
+nearest preceding export, **`WebPFreeDecBuffer`** — so nearest-preceding symbolization would have
+labelled the Lua loader as WebP image-decode code, in a table where every row looked authoritative.
+Unattributed rows are reported as unattributed, with a count, and the nearest export shown as
+orientation only.
+
+**⚠️ A DIAGNOSTIC-ONLY SOURCE CHANGE MOVES THE srcid WHILE THE ARTIFACT STAYS BYTE-IDENTICAL.** Every
+line of this is inside `#ifdef ABSHIM_GPROF`, and `out/angrybirds-8.0.3-arm64.apk` still rebuilds to
+`69cedda8…` — but `port/validation/shim_sources.sha256` necessarily changed, so the source-state id
+went `00ae2888…` → `4b6a1619…` and all 18 existing provenance rows now carry the older one. That is
+correct (they *were* captured from an earlier source state) and it is also a trap: R85 introduced the
+srcid to say "these two artifacts came from the same source state", and a reader who treats a moved
+srcid as invalidating behavioural evidence for the SHIPPING build would be wrong here, because the
+shipping bytes are provably unchanged. **srcid is source identity, not artifact identity.**
+
+---
+
+### THE RESULT: the hottest guest code is PNG un-filtering, not Lua
+
+Run: the full `emu_modern_playthrough.sh` on API 34 with the profiler build — boot → menu → level →
+three shots → **WIN CONFIRMED from pixels, FAIL=0**, ten dumps, `lost=0.000%` throughout. So the
+profile comes from a run that actually played and won, not from a rig that merely booted.
+
+| | cumulative share of emulated bytes |
+|---|---|
+| `engine+0x6f5400` | **9.47%** — one basic block |
+| `engine+0x6f53f4` | 1.42% — the same loop's other half |
+| top 20 blocks together | 34.64% |
+
+By `frame[301]` (boot + first level load, where the time actually goes) that single block is
+**12.14%**, its sibling 1.82%.
+
+**Disassembled rather than guessed** (`llvm-objdump` from the NDK — the image's own `objdump` cannot
+read ARM at all and says so):
+
+```
+6f53f4: ldrb r0,[r7],#1   ; c    6f5400: rsb  r3, r0, lr    ; a-c
+6f53f8: ldrb lr,[r2],#1   ; a    6f5408: rsb  r10, r0, r9   ; b-c
+6f53fc: ldrb r9,[r5],#1   ; b    6f540c: eor  r8, r3, r3, asr #31   ; |a-c|
+                                 6f541c: add  r3, r3, r10   ; a+b-2c
+6f5440: add  r4, r4, r0             ; raw += predictor
+6f5444: strb r4,[r1],#1             ; store, byte at a time
+6f544c: bne  0x6f53f4               ; loop
+```
+
+Three neighbouring bytes, three absolute differences, pick the nearest, **add to the current byte and
+store one byte per iteration** — the PNG **Paeth** un-filter, textbook form. The APK ships **1015
+`.png`** assets (against 2058 `.lua` and 490 `.ogg`), which is what it is spending that time on.
+
+**So the answer to "is the Lua engine the bottleneck" is: no, not measurably — image decode is.** The
+largest single consumer of emulated instructions across a complete winning playthrough is a
+byte-at-a-time PNG predictor loop. That is the opposite of the intuitive answer and could not have
+been reached by reasoning about the engine.
+
+**Why this is a promising target, and the caveat that outranks it.** Un-filtering is a pure,
+self-contained byte transformation over guest memory with an obvious function boundary (the loop sits
+inside one `push`/`pop` frame ending at `0x6f5450`), which is exactly what R92 found *missing* for
+audio decode when it concluded that could not be bridged. A native implementation called from a
+`UC_HOOK_CODE` at the function entry would replace ~11% of all emulated instructions with host-speed
+memory work. **BUT: this measures BOOT AND LOAD, which is where 40 of the run's 70 GB of emulated
+bytes are spent — it is not yet evidence about in-play frame rate.** The dumps are cumulative, so the
+gameplay-only distribution has to be measured separately before any claim is made about FPS. Doing
+that is the next step; until it exists, nothing here justifies a statement about the 11 fps.
 
 ### R101. The AVD provenance check inspected ONE row out of eighteen, and its mutant was wrong in the same way
 
