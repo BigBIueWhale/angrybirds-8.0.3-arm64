@@ -1266,10 +1266,22 @@ while IFS= read -r f; do
     n=$(grep -c '^```' "$f" 2>/dev/null)
     FENCEN=$((FENCEN+1))
     [ $(( ${n:-0} % 2 )) -eq 0 ] || FENCEBAD="$FENCEBAD $f(${n})"
+#
+# ⚠ THE FLOOR WAS 10 AND THAT NUMBER COUNTED A FILE THAT IS NOT IN THE REPO. `find` was excluding
+# only .git and work803, so in the working tree it also picked up `./.claude/ralph-loop.local.md` —
+# harness scratch, untracked, and absent from any clone. The repo has exactly NINE tracked .md files
+# (`git ls-files '*.md' | wc -l` = 9), so `reproduce.sh` FAILED FROM A CLEAN CLONE while passing here:
+# the one environment the script exists to validate was the one it could not survive, and the working
+# tree's extra file hid it. That is R82 again — a gate counting files that are not in the repo — and
+# it is worth noting the gate was RIGHT to fail; only its threshold was wrong.
+#
+# Excluding every dot-directory makes the count identical in the working tree and in a fresh clone
+# (verified: 9 and 9), so the floor can be pinned to the tracked count rather than to whatever the
+# working directory happens to contain.
 done <<EOF
-$(find . -name '*.md' -not -path './.git/*' -not -path './work803/*' 2>/dev/null)
+$(find . -name '*.md' -not -path './.*' -not -path './work803/*' 2>/dev/null)
 EOF
-if [ "$FENCEN" -lt 10 ]; then
+if [ "$FENCEN" -lt 9 ]; then
     bad "only $FENCEN markdown files enumerated — the scan is broken, so its pass would be vacuous"
 elif [ -n "$FENCEBAD" ]; then
     bad "markdown file(s) have an ODD number of code fences — everything below the last one renders as code:$FENCEBAD"

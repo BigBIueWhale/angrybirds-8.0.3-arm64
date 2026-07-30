@@ -943,6 +943,41 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R103. `reproduce.sh` FAILED FROM A CLEAN CLONE — the one environment it exists to validate
+
+The whole point of `port/reproduce.sh` is that a stranger with a clone and Docker gets the documented
+artifact. Run from an actual fresh `git clone` of `d6615fc`, it **exited 1**:
+
+```
+[FAIL] only 9 markdown files enumerated — the scan is broken, so its pass would be vacuous
+SOME CLAIMS ARE FALSE — fix the artifact or the docs
+```
+
+**The APK itself was byte-perfect** — `69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219`,
+reproduced from nothing pre-staged. The pipeline still failed, correctly, on its own claim gate.
+
+**The cause: a floor calibrated on a file that is not in the repo.** The fence check enumerated with
+`find . -name '*.md' -not -path './.git/*' -not -path './work803/*'` and required ≥ 10. In *this*
+working tree that returns 10 — but the tenth is **`./.claude/ralph-loop.local.md`**, scratch written
+by the loop harness driving this session. It is untracked and cannot exist in a clone. The repo has
+exactly **nine** tracked markdown files (`git ls-files '*.md' | wc -l` = 9), so the floor could only
+ever be met by a dirty working directory.
+
+**This is R82 again — a gate counting files that are not in the repo — and it is the most expensive
+shape of it yet**, because the check passes in the environment where it is normally run and fails in
+the environment it was written to protect. `precommit.sh` and `validate_all.sh` both ran green all
+session while `reproduce.sh` from a clone was broken. **Nothing short of actually cloning and running
+it would have found this**: not the claim gate, not the heavy suite, not reading the code — the
+working tree lies by containing one extra file.
+
+Note the gate was **right to fail**; only its threshold was wrong. The message named the count, which
+is the only reason the diagnosis took a minute instead of an afternoon — the same "print the count"
+rule that has now paid for itself four times in this file.
+
+**Fixed:** exclude every dot-directory (`-not -path './.*'`), which makes the enumeration identical in
+a working tree and a fresh clone — verified **9 and 9** — and pin the floor to the tracked count of 9
+rather than to whatever the working directory happens to hold.
+
 ### R102. Nothing in this repo had ever profiled the GUEST — so "the Lua engine is slow" was unfalsifiable
 
 Every performance measurement here profiles the **shim**: bridge-call counts, `ABSHIM_SLOWCALL`'s
