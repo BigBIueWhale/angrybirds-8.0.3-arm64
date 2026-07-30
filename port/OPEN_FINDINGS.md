@@ -1174,6 +1174,50 @@ partial batch is unreported.** The verdict is unaffected — "zero mismatches in
 lower bound and holds — but the exact figure is not recoverable from the log. A dump at exit fixes it,
 and it is the same "make it print its count" rule that this repo keeps re-learning.
 
+---
+
+### `ABSHIM_PNGFAST` — the acceleration itself: correct, and its benefit NOT established
+
+With the bit-identity evidence in hand, the emulated body can be skipped: the hook fires on
+`0x6f538c`, which *is* the `push {r4-r10,lr}`, so the prologue has not run — the stack is as the
+caller left it and LR still holds the return address. Writing `PC = LR` returns with the stack
+balanced and `r4-r10` untouched, and the function returns void so there is no result register.
+
+**It hands back rather than guessing.** If the row cannot be read, is wider than the buffer, or `bpp`
+is nonsense, the hook does nothing and the emulated body runs normally. A bridge that cannot handle a
+case must return it to the guest, not approximate it.
+
+**Result — full playthrough on API 34:**
+
+```
+[pngfast] 16000 rows un-filtered natively, 0 handed back to the emulator
+[ OK ] no h_fatal during the playthrough
+win check:  WIN CONFIRMED from pixels          DONE (FAIL=0)
+```
+
+**Correctness: good.** Every row took the native path (`0 handed back`), the game played and won from
+pixels, and no fault counter moved. Combined with the separate ≥18000-row bit-identity run, the
+native implementation is doing the same arithmetic on the same data.
+
+**Speed: NOT ESTABLISHED, and the number below is not a result.** Time-to-`frame[601]` was **~65 s**
+against **~70 s** for the verification build. That is **one sample per arm, logged at 5-second
+granularity** — R62 settled this exact question for latency and the same reasoning applies: two draws
+from a noisy distribution can show anything, and a 5 s difference read off a 5 s-resolution log is
+indistinguishable from nothing. **Quoting "7% faster loading" from this would be the project's
+signature defect.** What a real answer needs is the same protocol R62 used — repeated samples on both
+arms, compared on median and max.
+
+There is also a ceiling worth knowing before spending that time: R64 measured the ~10-minute cold
+first launch as **~89% blocked outside the shim** on shader compilation. PNG un-filtering is the
+guest-CPU half of a cost whose larger half belongs to the GPU driver, so even eliminating it entirely
+cannot move first-launch wall-clock by more than about a tenth. The bigger win should be on
+*subsequent* launches, where the shader cache is warm and the guest-CPU share is correspondingly
+larger — which is itself a hypothesis, not a measurement.
+
+**Not in the shipping build, deliberately.** `out/angrybirds-8.0.3-arm64.apk` is unchanged at
+`69cedda8…`. Shipping this would mean a new deliverable that has never run on the phone, for a
+benefit that has not yet been measured — the wrong trade while the device is unavailable.
+
 ### R101. The AVD provenance check inspected ONE row out of eighteen, and its mutant was wrong in the same way
 
 `verify_claims.sh` asserts that no provenance row records a capture without the environment it ran on.

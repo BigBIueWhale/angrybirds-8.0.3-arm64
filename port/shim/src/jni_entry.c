@@ -430,7 +430,7 @@ static void gprof_dump(const char *why, unsigned topn){
 #define PNGV_MAXROW 65536u
 static uint8_t  pngv_row[PNGV_MAXROW], pngv_prev[PNGV_MAXROW], pngv_want[PNGV_MAXROW], pngv_got[PNGV_MAXROW];
 static uint32_t pngv_len = 0, pngv_rowptr = 0, pngv_active = 0;
-static uint64_t pngv_ok = 0, pngv_bad = 0, pngv_skipped = 0;
+static uint64_t pngv_ok = 0, pngv_bad = 0, pngv_skipped = 0, pngv_fast = 0, pngv_fallback = 0;
 
 /* libpng's Paeth predictor, verbatim in intent: p = a+b-c, pick whichever of a,b,c is nearest. */
 static inline int pngv_paeth(int a, int b, int c){
@@ -463,6 +463,37 @@ static void pngv_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
             pngv_paeth(pngv_want[i - bpp], pngv_prev[i], pngv_prev[i - bpp]));
     pngv_len = rowbytes; pngv_rowptr = row; pngv_active = 1;
 }
+
+#ifdef ABSHIM_PNGFAST
+/* ---- PNGFAST: actually skip the emulated body, having proved the native one agrees -------------
+ *
+ * Enabled only together with the verifier's arithmetic (this reuses pngv_entry's computation), and
+ * only worth turning on because ABSHIM_PNGVERIFY reported 18000 rows bit-identical with 0 skipped.
+ *
+ * HOW THE SKIP IS SAFE. The hook fires on 0x6f538c, which IS the `push {r4-r10,lr}` — so at that
+ * point the prologue has not run: the stack is exactly as the caller left it and LR still holds the
+ * return address. Writing PC=LR therefore returns with the stack balanced and r4-r10 untouched
+ * (nothing here modifies them). The function returns void, so there is no result register to set.
+ *
+ * FALLS BACK RATHER THAN GUESSING. If the row could not be read, or is wider than the buffer, or
+ * bpp is nonsense, pngv_entry leaves pngv_active = 0 and this does NOTHING — the emulated body then
+ * runs normally. A bridge that cannot handle a case must hand it back, not approximate it. */
+static void pngf_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    pngv_entry(uc, addr, size, user);           /* snapshot + compute into pngv_want */
+    if (!pngv_active) { pngv_fallback++; return; }   /* unhandled shape -> let the guest do it */
+    if (uc_mem_write(uc, pngv_rowptr, pngv_want, pngv_len) != UC_ERR_OK) {
+        pngv_fallback++; pngv_active = 0; return;    /* write failed -> emulate, do not corrupt */
+    }
+    uint32_t lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+    pngv_active = 0;                            /* the exit hook must not fire for a skipped call */
+    pngv_fast++;
+    if ((pngv_fast % 4000ull) == 0ull)
+        LOG("[pngfast] %llu rows un-filtered natively, %llu handed back to the emulator",
+            (unsigned long long)pngv_fast, (unsigned long long)pngv_fallback);
+}
+#endif
 
 static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     (void)addr; (void)size; (void)user;
@@ -1939,12 +1970,20 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
      * APK moved them the hooks would simply never fire — which the counters make visible, because a
      * run reporting 0 rows checked is not a run reporting 0 mismatches. */
     { static uc_hook hpv[2];
+#ifdef ABSHIM_PNGFAST
+      uc_hook_add(G.cpu.uc,&hpv[0],UC_HOOK_CODE,(void*)pngf_entry,NULL,
+                  RG_ENGINE+0x6f538cu, RG_ENGINE+0x6f538cu);
+      LOG("[pngfast] armed on png_read_filter_row_paeth_multibyte_pixel (engine+0x6f538c) — the "
+          "emulated body is SKIPPED and computed natively; rows it cannot handle are handed back");
+#else
       uc_hook_add(G.cpu.uc,&hpv[0],UC_HOOK_CODE,(void*)pngv_entry,NULL,
                   RG_ENGINE+0x6f538cu, RG_ENGINE+0x6f538cu);
       uc_hook_add(G.cpu.uc,&hpv[1],UC_HOOK_CODE,(void*)pngv_exit,NULL,
                   RG_ENGINE+0x6f5450u, RG_ENGINE+0x6f5450u);
       LOG("[pngverify] armed on png_read_filter_row_paeth_multibyte_pixel "
-          "(engine+0x6f538c entry, +0x6f5450 exit) — OBSERVATION ONLY, behaviour unchanged"); }
+          "(engine+0x6f538c entry, +0x6f5450 exit) — OBSERVATION ONLY, behaviour unchanged");
+#endif
+    }
 #endif
 #ifdef ABSHIM_GPROF
     /* Scoped to the ENGINE image only. An unbounded block hook would also fire for the stub page and
