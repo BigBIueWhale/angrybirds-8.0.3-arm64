@@ -110,6 +110,21 @@ else
 fi
 
 say
+say "== 3c. did the engine actually come up whole? =="
+# Completing the sweep of "what does the emulator playthrough assert that the device runner does not".
+# Two of its assertions transfer to a phone and were missing: the constructor count and liveness.
+# 125/125 init_array entries is what "the engine initialised" MEANS here - a partial count is a
+# half-built engine that can still render a menu, and the string ships in the release shim.
+CT=$(printf '%s' "$LG" | grep -aoE 'init_array [0-9]+/[0-9]+' | tail -1)
+if [ -z "$CT" ]; then
+    skip "no init_array line in the buffer - it scrolled, or this launch predates the log"
+elif [ "${CT##* }" = "125/125" ]; then ok "all constructors ran ($CT)"
+else bad "the engine came up PARTIAL ($CT) - it may still render, and still be half-built"; fi
+PID=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+[ -n "$PID" ] && ok "the process is alive at the end of these checks (pid $PID)" \
+              || bad "the process is GONE - whatever the checks above measured, it did not survive them"
+
+say
 say "== 4. audio =="
 case "$BUILD" in
     *-audio.apk) say "  the audio build is installed; listen for sound during play."
