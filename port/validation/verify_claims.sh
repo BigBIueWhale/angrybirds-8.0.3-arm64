@@ -701,6 +701,68 @@ else
       STALE="$STALE\n           - $lbl: captured on ${sha:0:12}…, $apk is now ${now:0:12}…\n             $hint"; fi
   done < "$PROV"
   [ "$CUR" -gt 0 ] && ok "$CUR capture(s) match the current build"
+
+  # A "CURRENT" ROW IS NOT EVIDENCE UNLESS ITS RUN FINISHED. record_build() is called EARLY — line 67
+  # of 146 in emu_background_resume.sh, line 51 in emu_modern_playthrough.sh — right after install and
+  # long before the capture, the assertions and the win check. So a run that dies in between leaves a
+  # provenance row stamped with the CURRENT build hash and nothing behind it, and the count above
+  # cheerfully promotes it from [STALE] to "matches the current build". The freshest-looking evidence
+  # in the repo would be the evidence that was never produced.
+  #
+  # Observed, not theorised: a regeneration run was interrupted by a harness timeout and left
+  # bg_resume with a current-build row, a 286-byte log and no verdict, while a completed capture's log
+  # is 1.2-1.7 kB and ends in DONE. The count went 2 -> 6 for 3 successful runs, which is how it was
+  # noticed at all.
+  #
+  # The capture scripts all end by printing DONE, so that marker separates "finished" from "died
+  # somewhere after the install". Rows whose log is absent entirely are reported but not failed —
+  # legacy rows predate the log convention, and failing them would punish history rather than defects.
+  #
+  # EXPECT THIS TO FAIL WHILE A CAPTURE IS RUNNING, and do not "fix" that. A capture in flight has
+  # already written its row and has not yet printed DONE, which is indistinguishable from an aborted
+  # one — correctly, because at that instant the evidence genuinely does not exist yet. Running this
+  # gate during a regeneration sweep caught reboot_persist mid-run, which is the defect's window made
+  # visible rather than a false positive. Wait for the sweep to finish, then re-run.
+  PVBAD=""; PVOK=0; PVNOLOG=0
+  while IFS=$'\t' read -r lbl sha apk rest; do
+      [ -n "$lbl" ] || continue
+      case "$lbl" in \#*) continue;; esac
+      [ -f "out/$apk" ] || continue
+      now=$(sha256sum "out/$apk" 2>/dev/null | cut -d' ' -f1)
+      [ "$now" = "$sha" ] || continue                   # only rows claiming to be CURRENT
+      lg="reports/shots/$lbl.txt"
+      if [ ! -f "$lg" ]; then PVNOLOG=$((PVNOLOG+1))
+      elif grep -aq '^DONE' "$lg"; then PVOK=$((PVOK+1))
+      else PVBAD="$PVBAD $lbl($(wc -c <"$lg" 2>/dev/null)B)"; fi
+  done < "$PROV"
+  if [ -n "$PVBAD" ]; then
+      bad "current-build provenance row(s) whose capture never finished (no DONE in the log):$PVBAD — an aborted run is being counted as fresh evidence; re-run it or drop the row"
+  elif [ $((PVOK+PVNOLOG)) -eq 0 ]; then
+      skip "no current-build rows to completion-check"
+  else
+      ok "all $PVOK current-build capture(s) come from runs that finished${PVNOLOG:+ ($PVNOLOG legacy row(s) have no log to check)}"
+  fi
+
+  # R98 MADE VISIBLE. Everything above guards `provenance.tsv`, whose every row describes a working
+  # capture — and `.gitignore:32` ignores /reports/shots/*, so those files never reach a clone. The
+  # images that DO ship, and that README/RELEASE_NOTES cite, are the force-added PROOF_*.png, and none
+  # of them has a provenance row at all. The staleness machinery is aimed at the artifacts nobody
+  # receives.
+  # Reported as a [note], NOT a failure: making it fail would block every commit until R98 is designed
+  # and fixed, which converts a documentation gap into a work stoppage. But it must not be SILENT
+  # either — a green provenance section reads as "the evidence is current", and for the evidence a
+  # reader actually gets, nothing has checked that. The numbers move on their own once R98 is fixed.
+  # find(1), NOT `git ls-files`. This file already documents — for the fence check, a hundred lines up
+  # — that git returns NOTHING here: the container runs as root against a bind-mounted repo and git
+  # refuses it as dubious ownership. The first version of this note used `git ls-files` anyway, which
+  # would have made it silently never print under precommit (the only place it runs), producing a
+  # perfect example of the vacuous check it exists to warn about. Everything under reports/shots/ is
+  # gitignored except the force-added PROOF images, so counting them on disk is the same set.
+  PROOFN=$(find reports/shots -maxdepth 1 -name 'PROOF_*.png' 2>/dev/null | grep -ac .)
+  PROOFP=$(grep -ac '^PROOF' "$PROV" 2>/dev/null)
+  if [ "${PROOFN:-0}" -gt 0 ] && [ "${PROOFP:-0}" -eq 0 ]; then
+      printf "  [note ] %s tracked PROOF_*.png have NO provenance row (%s in the file) — the staleness check above covers only the gitignored working captures, not the images that ship. See port/OPEN_FINDINGS.md R98.\n" "$PROOFN" "$PROOFP"
+  fi
   if [ -n "$NOTBUILT" ]; then
     N=$(printf '%s\n' $NOTBUILT | grep -c .)
     printf "  [note ] %s capture(s) reference variants not built here (normal on a fresh clone):%s\n" "$N" "$NOTBUILT"

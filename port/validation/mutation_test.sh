@@ -457,6 +457,32 @@ mut_docref() {
 }
 
 # A provenance row pointing at a build that is no longer current.
+# AN ABORTED CAPTURE COUNTED AS FRESH EVIDENCE. record_build() runs EARLY in every capture script
+# (line 67 of 146 in emu_background_resume.sh), right after the install and long before the capture,
+# the assertions and the win check. A run that dies in between leaves a provenance row stamped with
+# the CURRENT build hash and nothing behind it — so the gate promotes it from [STALE] to "matches the
+# current build", and the freshest-looking evidence in the repo is the evidence that was never
+# produced.
+#
+# Not theoretical: a regeneration run was killed by a harness timeout and did exactly this. It was
+# caught only because the current-capture count went 2 -> 6 for 3 successful runs, and the arithmetic
+# did not work.
+#
+# The mutation strips the DONE line from a finished capture's log, which is precisely what an aborted
+# run looks like from outside, while leaving the provenance row claiming the current build.
+mut_capture_abort() {
+    local d="$1/reports/shots"
+    [ -d "$d" ] || return 1
+    local f
+    for f in "$d"/*.txt; do
+        [ -f "$f" ] || continue
+        grep -aq '^DONE' "$f" || continue
+        grep -av '^DONE' "$f" > "$f.new" && mv "$f.new" "$f"
+        return 0
+    done
+    return 1
+}
+
 mut_stale() {
     local f="$1/reports/shots/provenance.tsv"
     [ -f "$f" ] || return 1
@@ -597,6 +623,7 @@ case_run payload       "libAngryBirdsClassic.so != libengine32.so"      mut_payl
 case_run sockets       "the socket-import scan failed"                 mut_sockets
 case_run manifest      "STILL LIVE in the shipped manifest"            mut_manifest
 case_run asset         "DROPPED 1 of"                                  mut_asset
+case_run capture_abort "capture never finished"                        mut_capture_abort
 # The SAME mutation, asserted against the OTHER check it must trip. Restoring Rovio's manifest
 # removes the layer-4 kill-switches as well as un-mangling the permissions, and case_run greps for
 # ONE string, so each check needs its own case or one of them is covered only by accident.

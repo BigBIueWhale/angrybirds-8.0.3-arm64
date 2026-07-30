@@ -920,6 +920,62 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R99. The new completion check accepts a run that FINISHED and FAILED
+
+The check added alongside R98 requires a current-build provenance row to have a log containing `^DONE`,
+which separates "the capture ran to the end" from "the process died after the install". That is the
+distinction it was built for and it works.
+
+It does **not** look at the verdict. Capture scripts end with `DONE (FAIL=0)` or `DONE (FAIL=2)`, and
+the check accepts both, so a capture whose assertions FAILED still counts as current evidence. The row
+would honestly record that this build produced that capture — which is true — while the gate's
+summary line reads "all N current-build capture(s) come from runs that finished", and a reader takes
+that as "the evidence is good".
+
+NOT simply tightened to `DONE (FAIL=0)`, because that is probably wrong for at least one script:
+`emu_fatal.sh` exists to capture a fatal condition, and a suite that refuses to record any run with a
+non-zero FAIL would either reject it or force it to lie about its own result. Deciding which scripts
+are expected to fail is a design question, not a one-line regex change, and doing it mid-sweep with no
+way to re-run the affected captures is how a check gets tightened into something that has to be
+disabled later.
+
+Worth stating plainly since the whole session has been about this: `DONE` proves the run reached its
+end, and NOTHING MORE. Do not read the OK line as a statement about the verdicts.
+
+### R98. The provenance/currency machinery covers the captures that **don't** ship, and not the ones that do
+
+`reports/shots/provenance.tsv` records which build produced each capture, and `verify_claims.sh`
+compares those against the current binaries and reports `[STALE]`. That machinery works — regenerating
+against the current builds took the stale count from 16 down, and it caught two aborted runs being
+counted as fresh evidence (see the DONE-marker check).
+
+**It covers the wrong set of files.** `.gitignore:32` ignores `/reports/shots/*`, and the only images
+force-added into git are the **34 `PROOF_*.png`**. Every one of the 18 provenance rows describes a
+working capture — `modplay36`, `regr36`, `rotate`, `bg_resume`, `playthrough`, … — which is
+**gitignored and absent from a fresh clone**. And `grep -c '^PROOF' provenance.tsv` returns **0**.
+
+So the position is inverted:
+
+| | tracked in git | has a provenance row | currency-checked |
+|---|---|---|---|
+| `PROOF_*.png` (cited by README/RELEASE_NOTES, ships to the reader) | **yes**, 34 | **no**, 0 rows | **no** |
+| working captures (`modplay36_*` etc.) | no (ignored) | yes, 18 rows | yes |
+
+The images a reader actually receives and the docs actually cite are the ones with no recorded build
+and no staleness check; the ones the machinery guards are regenerable intermediates that never leave
+this machine. A `PROOF_*.png` can therefore drift arbitrarily far from the shipping artifact and
+nothing says so — which is exactly the failure the `[STALE]` mechanism was built to prevent, aimed one
+directory-listing to the left.
+
+NOT FIXED, and deliberately not started here: the fix is either to give the PROOF images provenance
+rows at the point they are promoted from a capture, or to record which capture each PROOF was derived
+from, and both need to be designed rather than bolted on mid-sweep. Recorded so it is not rediscovered
+as a surprise.
+
+Some PROOF images *do* carry build information in prose — README says PROOF_15 came from the
+bit-reproducible `45d17484…` proxy — so this is a missing mechanism, not a total absence of
+information. Prose is not a check.
+
 ### R97. ~~`emu_a56_screen.sh` presents the geometry rotated~~ — **REFUTED by its own capture: it is landscape**
 
 R75's boot-skin discovery has a corollary. `emu_cutout.sh` booted `-skin 1080x2340` — the A56's natural
