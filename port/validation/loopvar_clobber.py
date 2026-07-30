@@ -77,6 +77,37 @@ def uses(line, var):
     return re.search(r'\$\{?' + re.escape(var) + r'\b', line) is not None
 
 
+# `read` ASSIGNS ITS NAMES, and not modelling that produced a false positive on the real gate:
+# `while read -r h f; do` / `[ -n "$f" ] || continue` was reported as a stale read of an $f set by a
+# for-loop 150 lines above, because the scan below walked straight past the `read` — it is neither a
+# `VAR=` assignment nor a `for VAR in`, so nothing broke the chain and the very next line counted as
+# the use. The finding was wrong in the direction that matters least (it fails, it does not pass),
+# but a detector that cries wolf on correct code is one that gets switched off.
+#
+# Only the RE-ASSIGNMENT test consults this, never the "assigned before the loop" test. Treating a
+# read as an establishing assignment would ADD candidate variables and could invent findings; using
+# it only to break the chain can only ever REMOVE a finding, and it removes it for the true reason:
+# a use after `read f` observes what read stored, not what the loop left behind.
+READ = re.compile(r'(?:^|[|;&]|\bwhile\b|\buntil\b|\bdo\b)\s*(?:IFS=\S*\s+)?read\b([^#;|&]*)')
+_READ_OPT_WITH_VALUE = {'-d', '-n', '-N', '-p', '-t', '-u', '-a', '-i'}
+
+
+def read_assigns(line, var):
+    """True if `line` runs a `read` that stores into `var`."""
+    for m in READ.finditer(line):
+        toks, skip = m.group(1).split(), False
+        for t in toks:
+            if skip:                       # this token is the previous option's argument
+                skip = False
+                continue
+            if t.startswith('-'):
+                skip = t in _READ_OPT_WITH_VALUE
+                continue
+            if t.rstrip(';') == var:
+                return True
+    return False
+
+
 def scan(path):
     """Returns (findings, loops_examined). The second value is not decoration: '0 findings across 98
     files' is exactly the shape of message that hides a scan which parsed nothing, and this project
@@ -118,7 +149,7 @@ def scan(path):
         # 2/3. used after `done` with no intervening re-assignment
         for k in range(end + 1, len(lines)):
             s = lines[k]
-            if assigns(s, var) and not FOR.match(s):
+            if (assigns(s, var) or read_assigns(s, var)) and not FOR.match(s):
                 break          # re-assigned, so the reader below sees a fresh value, not the loop's
             if FOR.match(s) and FOR.match(s).group(1) == var:
                 break          # a later loop over the same var re-establishes it

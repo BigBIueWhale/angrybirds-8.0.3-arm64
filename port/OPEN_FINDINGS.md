@@ -1128,6 +1128,36 @@ there is no script.** `port/validation/README.md` already records it for PROOF_5
 "was captured by ad-hoc `docker exec` driving against a live emulator; no script reproduces it and the
 covering `abshim` log was overwritten." An ad-hoc capture has no producer to add `record_build` to.
 
+> **✅ IMPLEMENTED 2026-07-30 — option 1, and it started from 16 rather than from zero.**
+> `port/validation/proof_provenance.sh` writes `reports/shots/proof_provenance.tsv` (force-added past
+> `.gitignore`, so it reaches a clone), one row per shipped proof: name, sha256, method, provenance
+> label, build APK, build sha256, and — for anything unattributed — the reason. The gate consumes it
+> as a claim check that asserts the two things that CAN be asserted and declines to imply the third:
+>
+> - **coverage** — all **34 of 34** shipped proofs carry a row; an image absent from the ledger fails;
+> - **identity** — each row's sha256 must still match the file, and a row naming a build must still
+>   match that build's current bytes: **16 tied to a build, all 16 re-verified** against the APKs
+>   present here (a missing APK on a fresh clone is reported, not failed, and the number actually
+>   compared is printed — "0 re-verified" and "16 re-verified" otherwise read identically);
+> - **the untied count is printed, not smoothed** — **18 of 34**, being the 7 historical and the 11
+>   outside the pipe table.
+>
+> `test_proofprov.sh` (@stage1, 10 cases) pins the property that matters, which is not that the joiner
+> resolves things but that **it never invents an attribution**: an `ABSHIM_OUTPFX` naming a
+> nonexistent label must come out `unresolved` carrying no build, with the plausible wrong answer
+> sitting one field away. Validated by mutating the joiner to take that plausible answer — the case
+> fails, as it must. Floors: 147 self-test cases, 58 claim checks.
+>
+> **What is still not done, stated so it is not read as finished:** the *forward* half of option 1 —
+> recording the build at promotion time — is not implemented, so a proof promoted tomorrow still
+> enters as `unlisted` until someone runs the joiner. And the 10 `PHONE_*` proofs remain untied
+> **even though their build is recoverable**: commit `4556ce9`, which added `PROOF_22`–`PROOF_27`,
+> states in its message that the artifact installed on the A56 was `27548721a456ea99…`, and `3f12e14`
+> / `8c50fbb` tie `PROOF_28`–`PROOF_30` to the same process (pid 11197). That is a contemporaneous
+> record, not an inference — but it lives in prose, and git is unavailable inside the container where
+> the gate runs, so wiring it in needs a design decision about where a commit-message attribution is
+> verified. Next concrete step.
+
 That leaves three honest options, and they are different sizes:
   1. **Record the build at promotion time** — works for every PROOF regardless of origin, and is the
      only one that covers the `PHONE_*` family (those need the device, so they cannot be re-run here

@@ -774,6 +774,62 @@ else
   fi
 fi
 
+echo "== CLAIM: every shipped proof is either tied to a build or declared untied =="
+# R98, HALF TWO. The [note] above says the shipped images have no recorded build. That was recorded
+# as unfixable — "zero of the derived capture prefixes match any provenance label … no amount of
+# joining fixes that" — which was a WRONG KEY, not an absent link: the join was tried on the capture
+# FILENAME prefix, while the screenshot index's Source column already records the producing script
+# and often the exact ABSHIM_OUTPFX, which is what provenance.tsv is keyed by. 16 of 34 resolve on
+# that key (port/validation/proof_provenance.sh).
+#
+# This asserts the two things that CAN be asserted and refuses to imply the third:
+#   1. COVERAGE — every shipped proof has a row; no image is silently absent from the ledger.
+#   2. IDENTITY — each row's sha256 still matches the file, so a proof cannot be swapped underneath
+#      its attribution, and a row naming a build must still agree with that build's current bytes.
+#   3. The untied count is PRINTED, never smoothed: 18 of 34 have no recorded build (7 historical by
+#      design, 11 described outside the machine-readable table). That is a real number about the
+#      evidence a reader receives, not something to hide behind a green line.
+PPROV=reports/shots/proof_provenance.tsv
+PROOFN2=$(find reports/shots -maxdepth 1 -name 'PROOF_*.png' 2>/dev/null | grep -ac .)
+if [ ! -f "$PPROV" ]; then
+  skip "shipped-proof attribution (no proof_provenance.tsv — run port/validation/proof_provenance.sh --write)"
+elif [ "${PROOFN2:-0}" -eq 0 ]; then
+  skip "shipped-proof attribution (no PROOF_*.png present)"
+else
+  PPROWS=$(grep -ac '^PROOF_' "$PPROV")
+  PPMISS=""; PPSTALE=""; PPTIED=0; PPCHECKED=0
+  # Loop variable is PF, not f. `f` is the loop/read variable in several other checks in this file,
+  # and adding one more `for f in ...` here made loopvar_clobber.py flag a `$f` read 150 lines below.
+  # That finding was a FALSE POSITIVE — the read is fed by the `while read -r h f` on the line
+  # directly above it — and the detector was fixed to model `read` as the assignment it is. The
+  # distinct name stays anyway: "is this the same f?" should not take 150 lines of reading to settle.
+  for PF in $(find reports/shots -maxdepth 1 -name 'PROOF_*.png' -printf '%f\n' | LC_ALL=C sort); do
+      row=$(awk -F'\t' -v f="$PF" '$1==f{print; exit}' "$PPROV")
+      [ -n "$row" ] || { PPMISS="$PPMISS $PF"; continue; }
+      want=$(printf '%s' "$row" | cut -f2)
+      have=$(sha256sum "reports/shots/$PF" | cut -d' ' -f1)
+      [ "$want" = "$have" ] || PPSTALE="$PPSTALE $PF"
+      # A row that names a build must still agree with that build's current bytes. The APK is absent
+      # on a fresh clone, so an absent file is not a failure — but the number actually compared is
+      # reported, because "0 re-verified" and "16 re-verified" otherwise print as the same pass.
+      bsha=$(printf '%s' "$row" | cut -f6); bapk=$(printf '%s' "$row" | cut -f5)
+      if [ "$bsha" != "-" ] && [ -n "$bsha" ]; then
+          PPTIED=$((PPTIED+1))
+          if [ -f "out/$bapk" ]; then
+              PPCHECKED=$((PPCHECKED+1))
+              [ "$(sha256sum "out/$bapk" | cut -d' ' -f1)" = "$bsha" ] || PPSTALE="$PPSTALE $PF(build)"
+          fi
+      fi
+  done
+  if [ -n "$PPMISS" ]; then
+      bad "shipped proof(s) with NO row in $PPROV:$PPMISS — an image nothing attributes is an image nothing can call stale"
+  elif [ -n "$PPSTALE" ]; then
+      bad "attribution no longer matches the bytes it describes:$PPSTALE — '(build)' means the named APK has been rebuilt since; a bare name means the proof image itself changed"
+  else
+      ok "all $PROOFN2 shipped proof(s) carry a row ($PPROWS in $PPROV); $PPTIED tied to a build, $PPCHECKED of those re-verified against an APK present here; $((PROOFN2-PPTIED)) declared untied (R98)"
+  fi
+fi
+
 echo "== CLAIM: a script that shoots across rounds resets the camera first =="
 # The regression this pins is a HARNESS bug that produced a clean-looking false negative, which is
 # the most expensive kind here. The fixed drag `input swipe 207 118 110 150 700` launches a bird
@@ -1351,16 +1407,16 @@ if [ ! -f "$PIDX" ] || [ "${PHFILES:-0}" -eq 0 ]; then
     skip "device-proof marking (no index, or no PROOF_*PHONE*.png to mark)"
 else
     PHMARKED=0; PHMISS=""
-    for f in $(ls reports/shots/ | grep '^PROOF_.*PHONE.*\.png$'); do
+    for PF in $(ls reports/shots/ | grep '^PROOF_.*PHONE.*\.png$'); do
         # THE FILENAME AND THE MARKER MUST BE ON THE SAME LINE. A file-wide grep would pair any
         # filename with any "ON THE PHONE" elsewhere in the document; so would a PARAGRAPH-scoped
         # match, which is what this check did first — and it was worse than it looked, because all
         # ten device bullets are consecutive lines forming ONE paragraph. Every proof therefore
         # matched on its neighbours' markers, and the check would have reported 10 of 10 with nine
         # of the ten markers deleted. Each entry is one line, so the line is the record.
-        if grep -aF "$f" "$PIDX" | grep -aq 'ON THE PHONE'; then
+        if grep -aF "$PF" "$PIDX" | grep -aq 'ON THE PHONE'; then
             PHMARKED=$((PHMARKED+1))
-        else PHMISS="$PHMISS $f"; fi
+        else PHMISS="$PHMISS $PF"; fi
     done
     if [ "$PHMARKED" -eq "$PHFILES" ]; then
         ok "all $PHFILES shipped PROOF_*PHONE*.png are marked ON THE PHONE in $PIDX"
