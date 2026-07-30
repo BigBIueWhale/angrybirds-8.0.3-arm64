@@ -920,6 +920,38 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R83. The shipped game is SILENT by design, and the audio variant had fallen behind
+
+Worth stating plainly because it is a gap in the deliverable rather than a defect in it, and it has
+only ever been recorded inside a source comment: **`out/angrybirds-8.0.3-arm64.apk` plays no sound.**
+`nativeMixData` is short-circuited unless the shim is built with `-DABSHIM_AUDIO`:
+
+```c
+if(name && strstr(name,"nativeMixData")){
+#ifndef ABSHIM_AUDIO
+    ... [audio-isolate] nativeMixData no-op ...
+```
+
+The reason is real: `AudioOutput.nativeMixData` runs on ART's audio thread and makes a **blocking** JNI
+call back into Java while this `shim_call` holds the coarse BEL *and* the scheduler GEL, so the
+render/update thread — which needs the BEL — is starved and the game freezes with the scene built and
+zero draws. Silencing it was the interim unblock. The proper fix is to release BEL/GEL around blocking
+JNI callouts, which is not done.
+
+**What had gone wrong on top of that:** `angrybirds-8.0.3-arm64-audio.apk` is offered in
+`RELEASE_NOTES.md` as the audio-enabled build, and it was stale — built before today's work, so it
+carried **neither** the display-cutout fix (R75/R81) nor the c-ares resolver fix (R80/R81). Anyone
+taking the documented audio APK would have got a build several fixes behind the one they were told is
+current. Rebuilt: `196053244e92…` → `2b2297c533b3105db8518bb6…`, now carrying both (`cutout=3`,
+`onion=1` strings present), documented hash updated, `verify_claims` ALL HOLD. The main deliverable is
+untouched at `69cedda8…`.
+
+**Still open, and device-only:** whether audio playback is *continuous* on real hardware. The
+emulator's audio backend cannot initialise headless, so the buffer never drains there — silence or
+stutter on the host proves nothing in either direction (R9). That makes the audio variant genuinely
+experimental, and it is the one part of "the game works" that has never been tested where it matters.
+
+
 ### R82. The gate passed in my tree and FAILED from a clean clone — three ways
 
 The artifact has moved four times today, so the repo's central promise to the user — a clean checkout
