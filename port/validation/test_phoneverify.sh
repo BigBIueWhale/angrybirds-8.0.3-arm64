@@ -1,0 +1,86 @@
+#!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# test_phoneverify.sh — drive phone_verify_all.sh against a STUBBED adb, with no phone.
+#
+# WHY THIS EXISTS
+# --------------
+# phone_verify_all.sh grew from four checks to nine in one session, and every one of them had only
+# ever exercised its refusal path ("expected exactly 1 device, found 0"). Nine checks that have never
+# produced a verdict are nine untested checks, and the first run with a phone attached is the worst
+# possible time to discover a parsing bug — the device is the scarce resource, not the CPU here.
+#
+# The load-bearing case is the NEGATIVE one. `PROOF_22_PHONE_splash.png` is a real pre-fix capture
+# carrying the actual 92 px cutout band, so the bezel check must FAIL on it. A detector that has only
+# ever been shown a passing input is indistinguishable from one that always passes — which is the
+# defect this project keeps producing, and it would be absurd to build the tool that catches it
+# without applying it to the tool.
+#
+#   bash port/validation/test_phoneverify.sh      # no device, no emulator, no network
+set +e
+cd "$(dirname "$0")/../.." || exit 1
+PASS=0; FAIL=0
+ok(){  printf "  [ OK ] %s\n" "$1"; PASS=$((PASS+1)); }
+bad(){ printf "  [FAIL] %s\n" "$1"; FAIL=$((FAIL+1)); }
+
+APK=out/angrybirds-8.0.3-arm64.apk
+PRE=reports/shots/PROOF_22_PHONE_splash.png       # pre-fix: carries the real 92 px band
+for f in "$APK" "$PRE" port/validation/phone_verify_all.sh; do
+    [ -f "$f" ] || { echo "  [SKIP] missing $f — cannot run"; echo "PHONEVERIFY SELF-TEST SKIPPED"; exit 0; }
+done
+SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+# A stub adb that answers only what the runner asks. Anything unmatched returns empty, which is how a
+# real device behaves for an unsupported query — so a check that mis-parses shows up as a SKIP or FAIL
+# rather than silently reading someone else's output.
+cat > "$TMP/adb" <<EOF
+#!/bin/bash
+a="\$*"
+case "\$a" in
+  devices) echo "List of devices attached"; printf 'STUB\tdevice\n' ;;
+  "shell pm path com.rovio.angrybirds") echo "package:/data/app/base.apk" ;;
+  "shell sha256sum '/data/app/base.apk' 2>/dev/null") echo "$SHA /data/app/base.apk" ;;
+  "shell pidof com.rovio.angrybirds") echo 4321 ;;
+  "exec-out screencap -p") cat "$PWD/$PRE" ;;
+  "logcat -d -s abshim") echo "I abshim : init_array 125/125"; echo "I abshim : frame[900]" ;;
+  *) : ;;
+esac
+EOF
+chmod +x "$TMP/adb"
+
+OUT=$(PATH="$TMP:$PATH" timeout 240 bash port/validation/phone_verify_all.sh 2>&1)
+
+# 1. THE NEGATIVE. Fed a capture with the real band, the bezel check must fail.
+printf '%s' "$OUT" | grep -q 'the band is still there' \
+  && ok "bezel check FAILS on a pre-fix capture (it detects the real 92 px band)" \
+  || bad "bezel check did NOT fail on a capture that has the band — it may always pass"
+
+# 2. Build identity resolves by hash rather than being assumed.
+printf '%s' "$OUT" | grep -q "running $APK" \
+  && ok "the installed build is resolved by hash to the right file" \
+  || bad "build identity was not resolved"
+
+# 3-5. The checks added late, each of which must produce a verdict rather than crash.
+printf '%s' "$OUT" | grep -q 'all three fault families are zero' \
+  && ok "fault families parse and report" || bad "fault-family check produced no verdict"
+printf '%s' "$OUT" | grep -q 'all constructors ran (init_array 125/125)' \
+  && ok "constructor count parses out of a log line" || bad "constructor count did not parse"
+printf '%s' "$OUT" | grep -q 'the process is alive' \
+  && ok "liveness check reports" || bad "liveness check produced no verdict"
+
+# 6. SKIP must stay distinct from PASS: the stub log has no resolver markers, so that check must SKIP.
+printf '%s' "$OUT" | grep -q '\[SKIP\].*marker present' \
+  && ok "a check with no data SKIPs rather than passing" \
+  || bad "the resolver check did not SKIP on an empty log — SKIP and PASS are being conflated"
+
+# 7. The summary must carry all three tallies, or a reader cannot tell a skip from a pass.
+printf '%s' "$OUT" | grep -qE 'PASS=[0-9]+ FAIL=[0-9]+ SKIP=[0-9]+' \
+  && ok "the summary reports PASS/FAIL/SKIP separately" || bad "the summary does not separate the three"
+
+echo
+echo "PASS=$PASS FAIL=$FAIL"
+EXPECT=7
+TOT=$((PASS+FAIL))
+[ "$TOT" -eq "$EXPECT" ] || { echo "  [FAIL] expected $EXPECT assertions, ran $TOT"; FAIL=$((FAIL+1)); }
+[ "$FAIL" -eq 0 ] && echo "ALL PHONEVERIFY CASES BEHAVE" || echo "PHONEVERIFY SELF-TEST FAILED"
+exit "$FAIL"
