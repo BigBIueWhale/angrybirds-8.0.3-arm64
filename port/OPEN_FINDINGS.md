@@ -920,6 +920,37 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R86. Foundation for linking claims to evidence: provenance now records a source-state id
+
+R85 named the missing piece — a way to say "these two artifacts came from the same source" — and
+explained why the obvious check would misfire: the arm64 audio APK can never carry its own behavioural
+evidence, because the emulator refuses arm64 system images on an x86_64 host, so its proof necessarily
+comes from the x86 sibling.
+
+`port/validation/shim_sources.sha256` is that key. It is the committed manifest of the authored shim
+sources, it changes whenever any of them changes, and it is **ABI-independent** — so two builds of one
+source state share it, while a rebuild after an edit does not. `record_build()` now writes its digest
+as a sixth provenance column:
+
+```
+  selftest  69cedda8b0c9…  angrybirds-8.0.3-arm64.apk  …  ddfedeee4e96d9b8
+```
+
+Verified without an emulator by calling `record_build` directly: six columns, and the id equals
+`sha256(shim_sources.sha256)`. Appending a column leaves the existing five-column rows readable and
+`verify_claims` green.
+
+**Deliberately only the foundation.** The enforcing check — "a behavioural claim about artifact X needs
+a provenance row at X's current source-state id, from X or a sibling" — is not written, because today
+every committed row predates the column and would be `<no-srcid>`. A check added now would either fail
+the whole corpus or be written to tolerate missing ids, and a tolerance added on day one never gets
+removed; that is how a check that cannot fail is born. The rows accrue as validation runs happen, and
+the check lands when there is a corpus for it to be true of.
+
+Stated plainly so the gap is not mistaken for coverage: **as of this commit nothing yet enforces claim
+freshness.** R85's interim hand-rule still applies.
+
+
 ### R85. The gate checks that documented HASHES are true, not that documented CLAIMS still are
 
 R84 is worth generalising, because the rule it produced — *rebuilding an artifact retires every claim

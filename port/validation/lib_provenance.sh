@@ -69,8 +69,23 @@ record_build() {
         case "$avd" in *OK*|*error*|*unknown*) avd="" ;; esac
     fi
     local row
-    row=$(printf '%s\t%s\t%s\t%s\t%s' "$label" "$sha" "$(basename "$apk")" \
-          "$(basename "${BASH_SOURCE[1]:-$0}")" "${avd:-<not-recorded>}")
+      # SOURCE-STATE ID (6th column). R85: the gate can prove a documented HASH is true but not that a
+      # documented CLAIM still is - "plays+wins with audio" was measured against a build a later
+      # rebuild retired, and the hash check stayed green because the hash had been updated correctly.
+      # Linking a claim to its evidence needs a way to say "these two artifacts came from the same
+      # source", because the arm64 audio APK can never carry its own behavioural evidence: the emulator
+      # refuses arm64 system images on an x86_64 host, so the proof necessarily comes from the x86
+      # sibling built from the same sources.
+      #
+      # port/validation/shim_sources.sha256 is that key: the committed manifest of the authored shim
+      # sources, changing whenever any of them changes, and ABI-independent - so two builds of one
+      # source state share it while a rebuild after an edit does not.
+      local srcid="" c
+      for c in /work/port/validation/shim_sources.sha256 port/validation/shim_sources.sha256; do
+          [ -f "$c" ] && { srcid=$(sha256sum "$c" 2>/dev/null | cut -c1-16); break; }
+      done
+    row=$(printf '%s\t%s\t%s\t%s\t%s\t%s' "$label" "$sha" "$(basename "$apk")" \
+          "$(basename "${BASH_SOURCE[1]:-$0}")" "${avd:-<not-recorded>}" "${srcid:-<no-srcid>}")
     if [ -f "$tsv" ] && grep -q "^${label}	" "$tsv"; then
         awk -v lbl="$label" -v new="$row" -F'\t' \
             '$1==lbl {print new; next} {print}' "$tsv" > "$tsv.tmp" && mv "$tsv.tmp" "$tsv"
