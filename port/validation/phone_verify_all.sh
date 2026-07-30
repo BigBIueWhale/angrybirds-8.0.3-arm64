@@ -1,5 +1,5 @@
 #!/bin/bash
-# phone_verify_all.sh — run, in one pass, the four things only the phone can settle.
+# phone_verify_all.sh — run, in one pass, everything only the phone can settle.
 #
 # These are the checks that no emulator can answer (ONDEVICE.md, "Four checks that only the phone can
 # settle"). They were four separate commands, which is four chances to run one against the wrong state
@@ -86,6 +86,22 @@ else
         skip "the screenshot-diff method cannot resolve this latency — reported, not guessed"
     elif printf '%s' "$LAT" | grep -aq 'resolvable by this method'; then ok "latency measured and resolvable"
     else skip "latency run produced no verdict"; fi
+fi
+
+say
+say "== 3b. engine fault counters (the invariant, not a symptom) =="
+# The emulator playthroughs assert on these and the device runner did not, which left the phone
+# checks blind to the one thing that degrades a session invisibly: h_fatal is a caught fatal, and a
+# "wild memory access absorbed into fresh zero pages" is the shim papering over an out-of-bounds
+# guest access so the run SURVIVES - quietly. Both markers ship in the release shim, so a phone run
+# can see them; nothing was looking.
+HF=$(adb logcat -d -s abshim 2>/dev/null | grep -ac 'h_fatal')
+UAF=$(adb logcat -d -s abshim 2>/dev/null | grep -acE 'uaf-survive|zero page|wild')
+say "  h_fatal markers: ${HF:-0}   wild-access/uaf markers: ${UAF:-0}"
+if [ "${HF:-0}" -eq 0 ] && [ "${UAF:-0}" -eq 0 ]; then
+    ok "no caught fatals and no absorbed wild accesses in the current log buffer"
+else
+    bad "the engine hit ${HF:-0} fatal(s) and ${UAF:-0} wild-access marker(s) - the session is degraded even if it looks fine"
 fi
 
 say
