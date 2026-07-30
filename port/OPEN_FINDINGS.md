@@ -974,6 +974,23 @@ nothing behind it. The zero-length-buffer route at least keeps the open succeedi
 engine demonstrably takes thousands of times; only the length is novel. That is the weaker leap of the
 two, and it is where an implementation should start.
 
+**And the shim controls the whole contract, not part of it.** The engine imports exactly five asset
+entry points, all of them bridged:
+
+```
+  AAssetManager_fromJava   AAssetManager_open   AAsset_getLength64   AAsset_getBuffer   AAsset_close
+```
+
+`AAsset_getLength64` being among them matters: the engine **asks how big an asset is**, so a consistent
+answer can be given at the length rather than smuggled in at the buffer. An implementation can report
+length 0 *and* return a valid zero-length buffer *and* free it correctly at close — one coherent story
+across every call the engine can make, instead of a fake buffer contradicting a real length. There is
+no unbridged asset API through which the engine could observe the difference.
+
+That materially raises the odds this works: the risk is no longer "will the engine notice an
+inconsistency" but the narrower "does it handle a legitimately empty sound", which is a case a game
+shipping optional audio packs plausibly already handles.
+
 **How to test it, in order:** confirm the gap after an audio open is decode (a `[slowcall]`-style probe
 inside the window, not inference); then serve empty buffers for `data/audio/**` behind a build flag;
 then a full playthrough with a contemporaneous control, requiring a win on both arms — the bar R78's
