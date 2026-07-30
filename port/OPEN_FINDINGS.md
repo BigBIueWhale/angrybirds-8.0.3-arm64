@@ -2034,6 +2034,17 @@ game further before polling, could still put the app in landscape under a side c
 worth 30+ minutes of emulator time versus one command on the phone is a judgement call, but "the
 emulator cannot do this" is now known to be **unproven** rather than established.
 
+**The concrete fix, for whoever picks it up.** `emu_cutout.sh` waits for `frame[601]` and then taps
+twice — which is enough to reach the tutorial card, not a level. `emu_playthrough_release.sh` *does*
+reach a playable level and win one, on the same emulator, in roughly fifteen minutes; its drive
+sequence is the thing to reuse. So: drive to a level exactly as the playthrough does, **then** poll for
+landscape, then measure. The landscape poll and the side-inset overlay selection are already correct and
+already in place — the only missing piece is getting the game far enough for either to matter.
+
+Expected outcome if it works: the **control** shows a left band matching the cutout inset (48 px at the
+emulator's geometry) and the **fixed** arm shows `left=0`. That is the differential the script was
+written for and has never once been in a position to observe.
+
 **A third explanation, now the confirmed one:** The emulator's app bounds are
 `1080x2340` — **portrait**. The A56's letterbox appears in **landscape** (`Rect(92,0-2205,1080)`), which
 is the orientation the game plays in. So the emulator app may never have entered the configuration
