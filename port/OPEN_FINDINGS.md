@@ -960,6 +960,20 @@ buffer, which requires tracking those tokens through the existing handle table w
 R89 showed are load-bearing against OOM (`AAsset_close` frees, deliberately). That is a design choice,
 and picking it carelessly is how R78's nap happened: obviously correct, and it stalled the engine.
 
+**And one of the two options has zero supporting evidence.** "Just fail the open — the engine surely
+handles a missing asset" is the tempting one. Checked against every healthy log on disk:
+
+```
+  failed AAsset_open in the clean boot capture (reached frame[5701]) : 0
+  failed AAsset_open in the winning playthrough                      : 0
+```
+
+**The engine has never, in any healthy run, had an asset open fail.** That does not prove it would
+crash — it proves the path is completely unexercised, so "surely handles it" is an assumption with
+nothing behind it. The zero-length-buffer route at least keeps the open succeeding, which is a path the
+engine demonstrably takes thousands of times; only the length is novel. That is the weaker leap of the
+two, and it is where an implementation should start.
+
 **How to test it, in order:** confirm the gap after an audio open is decode (a `[slowcall]`-style probe
 inside the window, not inference); then serve empty buffers for `data/audio/**` behind a build flag;
 then a full playthrough with a contemporaneous control, requiring a win on both arms — the bar R78's
