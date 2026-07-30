@@ -140,6 +140,14 @@ run_arm(){                        # $1 = apk   $2 = tag
   esac
   kill $LCPID 2>/dev/null
   say "  reached frame[${f:-none}]"
+  # WHY IS THERE NO BAND? Four runs have ended with both arms at left=0 and no diagnosis. The single
+  # fact that would settle it: is the app's window actually INSET on this emulator? If mAppBounds
+  # equals the full display, the app was never letterboxed here, so there is nothing for either arm to
+  # reclaim and left=0 is correct for both — the emulator simply does not apply the cutout inset to a
+  # targetSdk-26 window the way the A56 does (where mAppBounds=Rect(92,0-2205,1080)). Reported, not
+  # asserted: it is the diagnosis, and it costs one dumpsys.
+  say "  app bounds: $(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -ao 'mAppBounds=Rect([^)]*)' | head -1)"
+  say "  display   : $(adb shell wm size 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1)"
   BAND=$(python3 /work/port/validation/black_band.py "$OUT/cutout_${tag}.png" 2>&1)
   say "  band: $BAND"
   echo "$BAND" | grep -oE 'left=[0-9]+' | grep -oE '[0-9]+'
