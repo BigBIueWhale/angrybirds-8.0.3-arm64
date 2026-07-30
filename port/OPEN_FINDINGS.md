@@ -967,10 +967,22 @@ this machine. A `PROOF_*.png` can therefore drift arbitrarily far from the shipp
 nothing says so — which is exactly the failure the `[STALE]` mechanism was built to prevent, aimed one
 directory-listing to the left.
 
-NOT FIXED, and deliberately not started here: the fix is either to give the PROOF images provenance
-rows at the point they are promoted from a capture, or to record which capture each PROOF was derived
-from, and both need to be designed rather than bolted on mid-sweep. Recorded so it is not rediscovered
-as a surprise.
+**HALF-CLOSED, and the remaining half is bigger than it looked.** The "record which capture each PROOF
+came from" half needed no design at all: PROOF images are promoted COPIES, so hashing both sets pairs
+them exactly (`proof_sources.sh` → `reports/shots/proof_sources.tsv`, force-added past .gitignore).
+10 of 34 trace to a current capture; the other 24 do not, because their source was regenerated or they
+predate the current captures, and that count is now reported where there was previously no information.
+
+The other half — linking a PROOF to a **build** — does not work, and not for the reason expected. The
+obvious approach is transitive: PROOF → capture → the capture's provenance row. **Measured: zero of the
+derived capture prefixes match any provenance label.** That is not a joiner bug to fix. The capture
+families that produced the shipped PROOFs — `deeper_*`, `PHONE_*`, `release_*`, `shadergp_*` — have no
+provenance rows *at all*; provenance.tsv's 18 labels cover a different set of runs entirely.
+
+So the shipped evidence descends from capture runs that were never provenance-tracked, and no amount of
+joining fixes that. Closing this means either re-capturing those families under the tracked scripts, or
+recording the build at promotion time. Stating it plainly because the earlier note here implied the
+remaining work was "write the joiner", and it is not.
 
 Some PROOF images *do* carry build information in prose — README says PROOF_15 came from the
 bit-reproducible `45d17484…` proxy — so this is a missing mechanism, not a total absence of
