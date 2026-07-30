@@ -21,9 +21,13 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 ## Scope of validation — read this first
 
-All runtime validation was performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS). Every run log records the engine loading from `lib/x86_64/libengine32.so`.
+Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**The arm64 APK in this release has not been executed on hardware.** It has been built, signed, aligned and statically audited. An arm64 AVD is not possible on an x86_64 build host — the emulator refuses with *"Avd's CPU Architecture 'arm64' is not supported by the QEMU2 emulator on x86_64 host"* — so an end‑to‑end arm64 run requires the physical device.
+**This paragraph used to read "The arm64 APK in this release has not been executed on hardware." That is no longer true, and leaving it would have under‑claimed the port as badly as the project's usual defect over‑claims it.** The port **has** run on the target device — a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a` **only**, so the premise of this whole project is confirmed rather than assumed). Installed with `adb install -r`, `primaryCpuAbi=arm64-v8a`, and **played**: splash → tutorial → slingshot drag → pig destroyed → **LEVEL CLEARED, 3 stars**. Three levels were cleared in one session, including the hard `Tutorial_bomb_niko` (4 pigs, 3 stone towers, Bomb birds) at 72290; the episode's star counter moved 9 → 12, so those stars were earned in‑session rather than inherited from pre‑existing app data. On‑device the shim reported `init_array 125/125` and **zero** across all three fault families, and a **1 h 26 m single‑process soak** held that at zero. Zero `android.permission.INTERNET` entries in `dumpsys`.
+
+**What has *not* been on hardware is this exact build.** The device runs above were `27548721…` and `46c607f5…`; the artifact in this release is `69cedda8…`, which adds two changes on top of the latter (display‑cutout reclaim and the resolver short‑circuit — see *Changes*). Both of those changes were validated in the API‑36 emulator, and `46c607f5…` ships alongside as a rollback. So the honest scope is: **the port is proven on the phone, this revision of it is not yet** — and the four checks that close that gap are listed in `port/ONDEVICE.md` and automated in `port/validation/phone_verify_all.sh`.
+
+An arm64 AVD remains impossible on an x86_64 build host — the emulator refuses with *"Avd's CPU Architecture 'arm64' is not supported by the QEMU2 emulator on x86_64 host"* — which is why the device was needed for the above and why emulator coverage is x86_64.
 
 The case that the x86 rig predicts arm64 behaviour is reasonable but not airtight — identical shim source, and Unicorn runs the ARM32 guest faithfully on either host (125/125 C++ constructors execute clean on both, and the guest allocation sequence matches for at least the first 4913 requests). The guest heap has been claimed both ways in this file and neither wording survived contact with a re-measurement, so here is the current state with its history. An early version claimed the heap was *bit-identical* across host architectures. That was corrected to “differs by about 64 KB after startup, deterministically per host” — which was true when measured. **Re-measured 2026-07-28, that gap is no longer reproducible: x86 and AArch64 both report `605096` bytes in use after the 125 constructors**, and `605096` again when rebuilt without `-DRTLD_DEFAULT=0`, ruling out the flag difference between the two suites. The old arm64 figure of `539536` cannot be obtained any more; the one variable not eliminated is how the AArch64 binary is produced (the old number came from a build made *inside* an emulated arm64 container, the new ones from a cross toolchain). Treat the heap as **measured identical across architectures today**, while noting the figure has moved before and is worth re-measuring rather than quoting.
 
@@ -77,6 +81,23 @@ keystore rather than from this document.
 
 ## Changes since the first build
 
+- **Reclaimed the 92 px black band down the side of the screen.** The A56 has a display cutout, and
+  an app whose `targetSdk` is 26 never gets to say how it wants to handle one, so Android letterboxes
+  it: `mAppBounds=Rect(92,0-2205,1080)` against a 2340 px display — 9.7 % of the panel, unused. The
+  APK's `targetSdk` cannot simply be raised (that changes the runtime contract the port was validated
+  against, and it does not fix this anyway). Instead the shim sets `layoutInDisplayCutoutMode =
+  SHORT_EDGES` at runtime through JNI, on the Activity the engine already holds a reference to
+  (`com.rovio.fusion.Globals.m_activity`). One-shot, bounded, and every bail path logs once so a
+  silent no-op is impossible to mistake for success. **Not yet confirmed on the phone** — the
+  emulators show no letterbox to begin with (`mAppBounds` = full display on both arms), so that
+  platform cannot answer this one; `port/validation/black_band.py` scores it from a screenshot.
+- **Stopped the resolver retry loop.** De-phone-homing hard-fails sockets, and the c-ares resolver
+  embedded in the payload responded by retrying name resolution forever — reopening `/etc/hosts` and
+  `/dev/urandom` in a tight pair, 4952 times in one capture, which was 29 % of every line in the log.
+  That was a defect this port *introduced*, not one it inherited. Fixed with an RFC 7686 short-circuit
+  in the resolver: **4952 → 8 opens**. Note the counter is now watched by an assertion, because
+  "the loop stopped" and "we stopped logging it" otherwise produce identical logs — an earlier
+  attempt at this was reverted precisely because its verdict could not tell those apart.
 - **Fixed a heap-corruption bug at its root.** The shim's allocator returned 8 fewer usable
   bytes than a real device for a family of small sizes (n = 1, 8, 17, 24, 33 …). Android's
   malloc uses 16‑granular small size classes, so `malloc(17)` yields 32 usable bytes; the shim
@@ -103,12 +124,16 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
 
 ## Known limitations
 
-- **Not yet run on real arm64 hardware** — see *Scope of validation*. This is not a matter of
-  effort: the Android emulator refuses arm64 system images on an x86_64 host outright
-  (*"Avd's CPU Architecture 'arm64' is not supported by the QEMU2 emulator on x86_64 host"*), so
-  it genuinely requires the device. What does cover the arm64 side is the full test suite run on
-  AArch64 under qemu-user — 20/20, including the engine load and all 125 C++ constructors — plus
-  a byte-identical guest allocation sequence between x86 and AArch64 at two depths.
+- **This revision has not been on the phone yet** — the port has (three levels cleared on the A56,
+  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `69cedda8…`.
+  The delta is two emulator‑validated fixes; `46c607f5…` ships alongside as a rollback. What covers
+  the arm64 side without a device is the full test suite under qemu-user — 20/20, including the
+  engine load and all 125 C++ constructors — plus an identical guest allocation sequence between
+  x86 and AArch64 at two depths.
+- **Interaction latency is the known defect.** Measured on the device: a median of ~1.7–1.8 s from
+  tap to pixel, with a tail past 7 s. It is not throughput — a 2.2× frame‑rate win moved the median
+  by 0.02 s, which rules out "make the emulator faster" as the fix — and it is not Android, which
+  delivers the tap in ~1 ms. The cause is open. This is the thing most likely to bother you in play.
 - Real‑time frame‑rate under the emulation lock, and the real Mali/Xclipse GPU's shader‑compile path, can only be confirmed on the physical A56. (This line used to add "SwiftShader is itself the dominant cost in emulator frame timings" — measured, that is false, and it contradicted the split reported below in this same document. Software rasterisation is ~7–8 % of frame time, not the dominant cost. The frame rate here still does not predict the device's, but for the opposite reason: the cost is CPU‑side emulation, and the A56's CPU differs.)
 - The engine performs roughly 900–1750 heap operations per frame in steady‑state play (measured).
   Per‑frame time is now split, measured on the **release configuration** by
@@ -120,7 +145,12 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
   rasteriser does not** — which contradicts what this document previously assumed in two places.
   The practical consequence: on the A56 a real GPU replaces only the ~5–7 % slice, so **CPU**
   single‑thread performance sets the frame rate, not the GPU. The ~24–25 fps seen on this x86 host
-  is a data point, not a prediction for the phone. Three separate wrong measurements preceded this
+  was never a prediction for the phone, and no longer needs to be one: **the device measures 6–8 fps**,
+  which the CPU model predicted in advance (host TCG throughput of 42 Minsn/s on real engine code
+  scales to 11–17 on the A56's cores, giving 6–17 fps). The scheduler change described above is a
+  **2.2×** on that, measured in the emulator. Frame rate here is a throughput number and says nothing
+  about the interaction latency in *Known limitations* — the two were measured to be decoupled.
+  Three separate wrong measurements preceded this
   one, none caught by a test — the harness now asserts the impossible cases. See
   `port/OPEN_FINDINGS.md` R4, which also records a quantified 3–4 % optimisation (`floor` bridging)
   that was deliberately **not** taken because it would risk game physics.
