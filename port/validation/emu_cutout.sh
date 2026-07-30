@@ -49,7 +49,13 @@ done
 
 say "== boot at the A56's geometry =="
 emulator -avd "${ABSHIM_AVD:-ab36}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
-    -skin 1080x2340 -feature -ModemSimulator -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+    -skin 2340x1080 -feature -ModemSimulator -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+# LANDSCAPE-SHAPED, deliberately. This was `-skin 1080x2340` — the A56's natural PORTRAIT resolution —
+# and the app follows the display shape, so it never went landscape and the cutout never inset it:
+# five runs measured nothing while reporting left=0. The phone reaches 2340x1080 by ROTATING, which
+# this emulator did not do (`user_rotation 1` was set and captures stayed 1080x2340). The playthrough
+# scripts get landscape for free because they boot the default, landscape-shaped AVD.
+# Same pixel count, same aspect, the orientation the game actually plays in.
 adb wait-for-device
 for i in $(seq 1 150); do
   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5
