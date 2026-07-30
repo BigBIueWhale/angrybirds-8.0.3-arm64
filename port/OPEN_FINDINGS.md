@@ -920,6 +920,42 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R93. UNTESTED IDEA: the silent build decodes audio it will never play — the lever is the asset bridge, not the decoder
+
+R92 shows the ogg decoder has no symbol boundary, so it cannot be bridged. But that is the wrong place
+to look for *this* build, because of R83: **the shipping APK is silent by design.** `nativeMixData` is
+short-circuited, so every sample decoded during boot is turned into PCM that is then never mixed,
+never played, and discarded.
+
+If R88's 55.8 % is largely that, the silent build spends the majority of its first launch producing
+audio for nobody.
+
+**And unlike the decoder, the input to it IS interceptable.** `AAssetManager_open` / `AAsset_getBuffer`
+are shim bridges (that is how R89's re-read counts were measured in the first place). A silent build
+could serve `data/audio/**` as a zero-length or minimal buffer, and the decoder would have nothing to
+chew on.
+
+**Why this is recorded as an idea and not a finding.** Every part of it is unverified:
+
+- **Is the decode actually at boot?** The `[AAsset_open]` gaps are attributed to "work between opens"
+  (R87's stated limit), so audio *loading* dominating does not prove audio *decoding* is what fills the
+  gap. It could be file I/O, an engine-side copy, or something else in that window.
+- **Does the engine survive empty audio?** A decoder handed a zero-length buffer may return an error
+  the engine tolerates — or may fault, or may stall a level load waiting for a sound that never
+  initialises. This port has a long record of level-boundary failures that look fine at startup.
+- **Does it break the audio variant?** It must be conditional on the silent build, which means a
+  behavioural divergence between the two artifacts — and R84 is the reminder that each artifact then
+  needs its own evidence.
+
+**How to test it, in order:** confirm the gap after an audio open is decode (a `[slowcall]`-style probe
+inside the window, not inference); then serve empty buffers for `data/audio/**` behind a build flag;
+then a full playthrough with a contemporaneous control, requiring a win on both arms — the bar R78's
+nap failed and R80/R81's resolver fix cleared.
+
+**Honest prior:** plausible enough to test, and the payoff would be large for first launch — but the
+first bullet could kill it outright, and it should be checked before any code is written.
+
+
 ### R92. Audio decode — 55.8 % of boot — CANNOT be bridged: there is no symbol boundary to intercept
 
 R88 measured audio as **55.8 %** of the asset phase at boot, the single largest cost in first launch.
