@@ -920,6 +920,30 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R91. `INSTALL_PACKAGES` is in the shipped manifest, unmangled — checked, and it is Rovio's and inert
+
+Printing the deliverable's permission strings shows eleven mangled entries (`XNTERNET`,
+`XCCESS_NETWORK_STATE`, `XET_ACCOUNTS`, `com.android.vending.XILLING`, the three `c2dm` ones, …) and
+two left intact for good reason (`WAKE_LOCK`, `WRITE_EXTERNAL_STORAGE`). It also shows one that is
+neither: **`android.permission.INSTALL_PACKAGES`**, unmangled.
+
+That is a privileged permission and worth stopping on. Checked rather than assumed:
+
+- **It is in Rovio's original APK** (one occurrence in the input manifest's strings), so this pipeline
+  did not introduce it. Removing it would be modifying their manifest beyond the de-phone-home remit.
+- **It cannot be granted.** `INSTALL_PACKAGES` is `signature|privileged`; the platform will not grant
+  it to a third-party APK signed with a throwaway key and installed via `pm install`. It is inert.
+
+So it stays, and it is recorded here so the next reader who greps the manifest and sees a scary string
+finds the answer instead of re-deriving it — or worse, "fixing" it and diverging the payload from
+Rovio's original for no benefit.
+
+**The general point.** The strip list targets what the app can actually *use* to reach the network,
+bill, or identify the user. Mangling a permission the platform already refuses to grant would add churn
+to the manifest and buy nothing. The gate asserts the eleven that matter are present-but-mangled —
+present, not merely absent, because absence is also what a strip that never ran produces.
+
+
 ### R90. The conversion is lossless at the byte level, not merely at the filename level
 
 The gate now checks that every `assets/`+`data/` entry in Rovio's APK is present in the deliverable
