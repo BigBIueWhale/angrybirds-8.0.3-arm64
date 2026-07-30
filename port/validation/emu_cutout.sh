@@ -109,12 +109,26 @@ run_arm(){                        # $1 = apk   $2 = tag
   # The band under test is on a SHORT edge in LANDSCAPE. The first run measured a 1080x2340 portrait
   # capture with a left/right band checker and unsurprisingly found left=0 — a measurement pointed at
   # the wrong two edges. Force landscape and say so if it did not take.
-  adb shell settings put system user_rotation 1 >/dev/null 2>&1; sleep 8
-  adb exec-out screencap -p > "$OUT/cutout_${tag}.png" 2>/dev/null
-  GEO=$(python3 /work/port/validation/black_band.py "$OUT/cutout_${tag}.png" 2>/dev/null | awk '{print $1}')
+  adb shell settings put system user_rotation 1 >/dev/null 2>&1
+  # POLL FOR LANDSCAPE INSTEAD OF ASSUMING IT. The earlier version screenshotted once after a fixed
+  # sleep and both arms captured 1080x2340 — PORTRAIT — because frame[601] is still the loading phase;
+  # the game only goes landscape once it is actually playing (every phone capture is 2340x1080). That
+  # was then read as "the emulator cannot reproduce the cutout", when in truth the run had not reached
+  # the state under test. A timeout here must therefore mean SKIP, never "no band".
+  GEO=""
+  for i in $(seq 1 40); do
+      adb exec-out screencap -p > "$OUT/cutout_${tag}.png" 2>/dev/null
+      GEO=$(python3 /work/port/validation/black_band.py "$OUT/cutout_${tag}.png" 2>/dev/null | awk '{print $1}')
+      case "$GEO" in
+        *x*) W=${GEO%x*}; H=${GEO#*x}
+             [ "${W:-0}" -gt "${H:-0}" ] && { say "  landscape after ~$((i*15))s: $GEO"; break; } ;;
+      esac
+      sleep 15
+  done
   case "$GEO" in
     *x*) W=${GEO%x*}; H=${GEO#*x}
-         [ "${W:-0}" -gt "${H:-0}" ] || say "  !! capture is ${GEO} (PORTRAIT) — a left/right band check does not apply" ;;
+         [ "${W:-0}" -gt "${H:-0}" ] || say "  !! still PORTRAIT ($GEO) after 10 min — the run never reached gameplay, so the band was NOT measured (treat as SKIP, not as absence)" ;;
+    *)   say "  !! no capture geometry — nothing measured" ;;
   esac
   kill $LCPID 2>/dev/null
   say "  reached frame[${f:-none}]"
