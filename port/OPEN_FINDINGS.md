@@ -920,6 +920,38 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R95. The emulator playthrough has two holes the phone runner now covers — thresholds verified, not implemented
+
+Asking "what does the emulator playthrough assert that the phone runner does not" paid three times
+(fault families, constructor count, liveness — all added to `phone_verify_all.sh`). Asking it **in
+reverse** finds two holes in the playthrough itself:
+
+**1. The logic/alloc/length family is greppedered but never asserted.** Line 60 pulls
+`logicerr-msg|logicerr-bt` into a log excerpt for a human to read; nothing fails on it.
+`St11logic_error`, `St9bad_alloc` and `St12length_error` are corrupt-**length** symptoms of the
+documented COW `_Rep` hazard, and a run continues for minutes after one — so the win screen the
+playthrough *does* assert on is not evidence against them.
+
+**2. The resolver fix has no regression guard at all.** R80/R81 cut `/etc/hosts` opens from thousands
+to single digits and shipped it; nothing anywhere would notice a revert.
+
+**Thresholds verified against existing captures, so an implementation cannot break green runs:**
+
+```
+  logicerr family : 0 in all three green captures (both post-fix playthroughs and the pre-fix control)
+  /etc/hosts      : 4952 pre-fix   ·   8 post-fix   ->  a ceiling of 32 separates them with room
+```
+
+**Why it is not implemented here.** The verdict lives in `lib_playassert.sh`, deliberately separated so
+it can be tested offline, and it is gated by `test_playassert.sh` (16 cases). Adding assertions means
+changing the library *and* extending its suite in the same commit; a partial edit would leave the gate
+asserting something its own test does not cover. That is a coherent piece of work, not a one-liner, and
+better done with room to run the suite than squeezed in at the end of a session.
+
+**Both numbers above are the whole specification.** An implementation adds two checks to
+`lib_playassert.sh`, two cases to `test_playassert.sh`, and raises the `MIN_SELFTEST_CASES` floor.
+
+
 ### R94. R93 REFUTED: the engine crashes on the first length-0 audio asset
 
 R93 reasoned its way to a well-supported idea — audio is 55.8 % of boot, 99.8 % of that is post-data
