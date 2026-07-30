@@ -442,6 +442,57 @@ egress that got through (that's why they're harmless, not why they're rare). To 
 directly: `adb shell cat /proc/net/tcp /proc/net/tcp6` while the app runs shows no ESTABLISHED
 sockets it owns.
 
+## Four checks that only the phone can settle
+
+Everything above is proven on emulators. These four are **not**, and each has an objective pass/fail so
+neither of us has to judge by eye. Run them once the phone is on USB; each is one command.
+
+**Before any of them, confirm what is actually installed.** This is not ceremony: `install_apk` used to
+skip its push whenever a file was already staged, so the phone ran an APK nobody had pushed while the
+install printed `ok` (R73). The installer now hashes the staged file *and* the installed one, and
+prints `device verified running <digest>`. If you install by hand instead, check it yourself:
+
+```bash
+adb shell sha256sum "$(adb shell pm path com.rovio.angrybirds | sed 's/package://' | tr -d '\r')"
+# must equal the sha256 of the APK you meant to install
+```
+
+**1. The black band on the left edge (R75/R81).** The fix sets `layoutInDisplayCutoutMode=SHORT_EDGES`
+from JNI. It is confirmed to *execute* on an emulator, but the emulator never reproduced the cutout, so
+the pixel result is unverified. With the game in a level:
+
+```bash
+adb exec-out screencap -p > shot.png
+python3 port/validation/black_band.py shot.png
+```
+
+`left=0` confirms it. Anything else refutes it — the A56 previously measured `2340x1080 left=92 right=0`.
+`right=0` in both cases means the nav bar costs nothing; only the left band was ever at issue.
+
+**2. The resolver retry loop (R80/R81).** Was ~19–27 `/etc/hosts` opens per second, forever.
+
+```bash
+adb logcat -d -s abshim | grep -c 'etc/hosts'     # want: single digits, not thousands
+adb logcat -d -s abshim | grep -m3 'onion-skip'   # want: the short-circuit firing
+```
+
+**3. Interaction latency.** The one you called "almost 10 seconds". The old measurement (median 1.77 s)
+is **void** — both its arms turned out to be the same build (R73), and its protocol was never committed
+so it could not be audited. The replacement measures its own sampling resolution first and refuses to
+report a latency it cannot resolve:
+
+```bash
+bash port/validation/phone_latency.sh 8      # app must already be in a level
+```
+
+**4. Audio, if you want sound.** The default build is **silent by design** (R83) — `nativeMixData` is
+no-op'd because it blocks on a JNI callout while holding the engine locks, which freezes rendering. The
+audio variant `out/angrybirds-8.0.3-arm64-audio.apk` re-enables it and wins a level with the mixer
+demonstrably running (R84), but whether playback is *continuous* on real hardware has never been
+tested — the emulator's audio backend cannot initialise headless, so silence there proves nothing.
+Install it only if you want to find out; the silent build remains the recommended one.
+
+
 ## If you send one thing back
 
 `adb logcat -s abshim > boot.txt` from a fresh launch (or `adb logcat abshim:V Framework:V '*:S'`

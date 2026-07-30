@@ -605,7 +605,10 @@ echo "== CLAIM: every script and Dockerfile the docs reference is actually in th
 # repo" when only the .xz is committed. Both files existed HERE, because a build had produced them,
 # so any presence check would have passed while a fresh clone hit errors naming files it had never
 # seen. Tracked-in-git is what a reader can actually rely on.
-DOCREF=$( { grep -rhoE 'port/[a-zA-Z0-9_/.-]+\.(sh|py)' --include='*.md' . 2>/dev/null;
+# \b after the extension, so `.sha256` is not read as `.sh` + noise. grep -o returns the MATCHED span,
+# so a doc mentioning port/validation/shim_sources.sha256 yielded the path port/validation/shim_sources.sh
+# — a file that has never existed — and this check then failed on prose that was entirely correct.
+DOCREF=$( { grep -rhoE 'port/[a-zA-Z0-9_/.-]+\.(sh|py)\b' --include='*.md' . 2>/dev/null;
             grep -rhoE 'Dockerfile\.[a-zA-Z0-9_-]+' --include='*.md' . 2>/dev/null | sed 's|^|port/docker/|'; } | sort -u )
 # `-c safe.directory=*` because this normally runs INSIDE a container as root while /work is owned
 # by the host user, and git then refuses with "detected dubious ownership" — which made EVERY file
