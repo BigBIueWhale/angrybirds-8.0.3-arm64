@@ -1,0 +1,104 @@
+#!/bin/bash
+# phone_verify_all.sh — run, in one pass, the four things only the phone can settle.
+#
+# These are the checks that no emulator can answer (ONDEVICE.md, "Four checks that only the phone can
+# settle"). They were four separate commands, which is four chances to run one against the wrong state
+# and later misremember which. One pass, one table, one verdict.
+#
+# EVERY check starts from the installed artifact's HASH. That is not ceremony: install_apk once skipped
+# its push whenever a file was already staged, so the phone ran an APK nobody had pushed while the
+# install printed "ok", and days of device measurements described the wrong build (R73). A device
+# result that cannot name its artifact is not evidence.
+#
+# This script does NOT install anything and does NOT drive the game. It reads state and measures. Get
+# the game to a playable level first (port/validation/phone_play.sh, or by hand), then run this.
+#
+#   bash port/validation/phone_verify_all.sh
+#
+# Exit 0 only if every check that COULD run passed. A check that cannot run (no level on screen, no
+# sha256sum on the device) reports SKIP and is never counted as a pass.
+set +e
+cd "$(dirname "$0")/../.." 2>/dev/null
+source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
+PKG=com.rovio.angrybirds
+OUT=reports/shots/phone_verify; mkdir -p "$OUT"
+LOG="$OUT/verify.txt"; : >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+PASS=0; FAIL=0; SKIP=0
+ok(){   say "  [ OK ] $1"; PASS=$((PASS+1)); }
+bad(){  say "  [FAIL] $1"; FAIL=$((FAIL+1)); }
+skip(){ say "  [SKIP] $1"; SKIP=$((SKIP+1)); }
+
+say "== security precondition =="
+LISTEN=$(ss -ltnp 2>/dev/null | grep -a ':5037')
+if printf '%s' "$LISTEN" | grep -aq '127.0.0.1:5037'; then ok "adb is bound to loopback only (USB transport)"
+else bad "adb is NOT loopback-only — refusing to continue on a box with a public IPv4"; say "DONE (FAIL=$FAIL)"; exit 1; fi
+
+say
+say "== which build is on the phone =="
+N=$(adb devices 2>/dev/null | grep -acE '\sdevice$')
+[ "${N:-0}" -eq 1 ] || { bad "expected exactly 1 device, found ${N:-0}"; say "DONE (FAIL=$FAIL)"; exit 1; }
+IP=$(adb shell pm path "$PKG" 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+[ -n "$IP" ] || { bad "$PKG is not installed"; say "DONE (FAIL=$FAIL)"; exit 1; }
+ISHA=$(adb shell "sha256sum '$IP' 2>/dev/null" 2>/dev/null | awk 'NF{print $1;exit}' | tr -d '\r')
+BUILD=""
+if [ -n "$ISHA" ]; then
+    for f in out/angrybirds-8.0.3-arm64*.apk; do
+        [ -f "$f" ] || continue
+        [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$ISHA" ] && BUILD="$f" && break
+    done
+    if [ -n "$BUILD" ]; then ok "running $BUILD (${ISHA%${ISHA#????????????}}…)"
+    else bad "installed digest ${ISHA%${ISHA#????????????}}… matches NO build in out/ — results would be unattributable"; fi
+else
+    skip "device has no sha256sum — cannot attribute these results to a build"
+fi
+
+say
+say "== 1. display-cutout band (R75/R81) =="
+adb exec-out screencap -p > "$OUT/shot.png" 2>/dev/null
+BAND=$(python3 port/validation/black_band.py "$OUT/shot.png" 2>&1)
+say "  $BAND"
+case "$BAND" in
+    *ALL-BLACK*)  skip "screen is entirely black — not on a level, so the band cannot be measured" ;;
+    *left=0\ *)   ok "the cutout band is reclaimed (left=0)" ;;
+    *left=*)      bad "the band is still there — the SHORT_EDGES fix did not take effect on this device" ;;
+    *)            skip "could not measure the screenshot" ;;
+esac
+
+say
+say "== 2. resolver retry loop (R80/R81) =="
+H=$(adb logcat -d -s abshim 2>/dev/null | grep -ac 'etc/hosts')
+O=$(adb logcat -d -s abshim 2>/dev/null | grep -ac 'onion-skip')
+say "  /etc/hosts opens in the current log buffer: ${H:-0}   [onion-skip] lines: ${O:-0}"
+if [ "${H:-0}" -eq 0 ] && [ "${O:-0}" -eq 0 ]; then
+    skip "neither marker present — the log buffer may predate this build's launch"
+elif [ "${H:-0}" -le 32 ]; then ok "the retry loop is gone (${H:-0} opens; it was thousands)"
+else bad "still looping: ${H:-0} /etc/hosts opens"; fi
+
+say
+say "== 3. interaction latency (R69 void; protocol now self-auditing) =="
+if [ -z "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; then
+    skip "$PKG is not running"
+else
+    LAT=$(bash port/validation/phone_latency.sh "${ABSHIM_LAT_N:-8}" 2>&1 | tail -20)
+    printf '%s\n' "$LAT" | grep -aE 'median|resolution|PROTOCOL-LIMITED|\[ OK \]' | sed 's/^/  /' | tee -a "$LOG"
+    if printf '%s' "$LAT" | grep -aq 'PROTOCOL-LIMITED'; then
+        skip "the screenshot-diff method cannot resolve this latency — reported, not guessed"
+    elif printf '%s' "$LAT" | grep -aq 'resolvable by this method'; then ok "latency measured and resolvable"
+    else skip "latency run produced no verdict"; fi
+fi
+
+say
+say "== 4. audio =="
+case "$BUILD" in
+    *-audio.apk) say "  the audio build is installed; listen for sound during play."
+                 skip "continuous playback is a human judgement — this script cannot score it" ;;
+    "")          skip "build unknown, so audio expectation is unknown" ;;
+    *)           ok "the silent build is installed, which is the recommended one (no sound is EXPECTED)" ;;
+esac
+
+say
+say "PASS=$PASS FAIL=$FAIL SKIP=$SKIP"
+say "  A SKIP is not a pass. Re-run with the game on a live level to turn skips into answers."
+[ "$FAIL" -eq 0 ] && say "DONE (FAIL=0)" || say "DONE (FAIL=$FAIL)"
+exit "$FAIL"
