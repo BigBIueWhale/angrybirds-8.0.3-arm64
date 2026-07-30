@@ -53,7 +53,7 @@ NOK=$(assert_playthrough "$ABL" "$WIN" 3782 2>&1 | grep -c '^  \[ OK \]')
 # The expected count is deliberately HARDCODED — that is the whole point of a vacuity guard, and it
 # is meant to break when a check is added or removed so somebody confirms the change was intended.
 # It did exactly that when the wild-memory-access check was added (5 -> 6).
-EXPECT_CHECKS=6
+EXPECT_CHECKS=8   # 6 -> 8 when R95 added the logic/alloc/length and resolver-loop checks
 if [ "$NOK" -eq "$EXPECT_CHECKS" ]; then
     echo "  [ OK ] the control ran all $EXPECT_CHECKS checks (not vacuously silent)"; PASS=$((PASS+1))
 else

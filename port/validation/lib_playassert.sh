@@ -55,7 +55,7 @@ sa_pa_say(){
 # Prints one [ OK ] / [FAIL] line per check; returns the number of failures (0 = pass).
 assert_playthrough() {
     local ablog="$1" shot="$2" pid="$3" minfr="${4:-601}" fail=0
-    local ctor fr hf wc
+    local ctor fr hf wc lge hst
 
     # If the caller's run-log IS the log under analysis, every verdict line this function prints
     # gets appended to its own input — and a line reading "[FAIL] h_fatal during the playthrough"
@@ -70,6 +70,15 @@ assert_playthrough() {
     ctor=$(grep -acE 'init_array 125/125' "$ablog" 2>/dev/null); ctor=${ctor:-0}
     fr=$(grep -aoE 'frame\[[0-9]+\]' "$ablog" 2>/dev/null | tail -1 | grep -oE '[0-9]+')
     hf=$(grep -ac 'h_fatal' "$ablog" 2>/dev/null); hf=${hf:-0}
+    # R95: two families phone_verify_all.sh checks and this did not.
+    # logicerr-* was already pulled into a human-read excerpt by the caller and never asserted, and
+    # St11logic_error/St9bad_alloc/St12length_error are corrupt-LENGTH symptoms of the documented COW
+    # _Rep hazard — a run continues for minutes after one, so the win screen below is not evidence
+    # against them. The resolver count guards R80/R81, which shipped with nothing watching it.
+    # Thresholds verified against every existing green capture: logicerr 0 in all three; /etc/hosts 8
+    # post-fix against 4952 pre-fix, so 32 separates them with room.
+    lge=$(grep -acE 'logicerr|St11logic_error|St9bad_alloc|St12length_error' "$ablog" 2>/dev/null); lge=${lge:-0}
+    hst=$(grep -ac 'etc/hosts' "$ablog" 2>/dev/null); hst=${hst:-0}
     # WILD MEMORY ACCESSES THAT NEVER BECOME FATAL. jni_entry.c's UC_MEM_*_UNMAPPED handler maps ANY
     # unmapped data address to a fresh zero page and continues — deliberately, to paper over a
     # residual std::string UAF so the game keeps playing. `pg = addr & ~0xFFF`, so even a NULL
@@ -96,6 +105,20 @@ assert_playthrough() {
         sa_pa_say "  [ OK ] no h_fatal during the playthrough"
     else
         sa_pa_say "  [FAIL] h_fatal during the playthrough ($hf occurrence(s))"
+        fail=$((fail+1))
+    fi
+
+    if [ "$lge" -eq 0 ]; then
+        sa_pa_say "  [ OK ] no logic/alloc/length errors (the corrupt-length family)"
+    else
+        sa_pa_say "  [FAIL] $lge logic/alloc/length error(s) — corrupt state even though the run continued"
+        fail=$((fail+1))
+    fi
+
+    if [ "$hst" -le 32 ]; then
+        sa_pa_say "  [ OK ] resolver retry loop stays fixed ($hst /etc/hosts opens, was ~5000)"
+    else
+        sa_pa_say "  [FAIL] the resolver loop is BACK: $hst /etc/hosts opens — R80/R81 regressed"
         fail=$((fail+1))
     fi
 
