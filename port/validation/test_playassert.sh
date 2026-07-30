@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # test_playassert.sh — prove the playthrough verdict can fail, and fails for the right reason.
 #
 # The three scripts this verdict serves carry PROOF_8/11/14, the "plays through to a win on modern

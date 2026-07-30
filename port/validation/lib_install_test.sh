@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # lib_install_test.sh — pin install_classify() against REAL `pm install` outputs. No emulator needed.
 #
 # WHY THIS EXISTS
@@ -83,9 +84,95 @@ ckr 0 "older-Android interface-name form"   "Service package: [android.content.p
 ckr 1 "empty (adb not answering)"           ""
 ckr 1 "adb error, not a service answer"     "error: device offline"
 
+echo "== install_apk against a STUBBED device (the part that was never tested) =="
+# Everything above pins pure string classifiers. install_apk itself — the function that decides what
+# actually reaches the device — had no test at all, and that is where the real defect lived for days:
+#
+#   if ! adb shell "test -s /data/local/tmp/ab.apk"; then adb push "$apk" ...; fi
+#
+# a cache keyed on the mere EXISTENCE of a staged file. The phone keeps /data/local/tmp across runs, so
+# one leftover APK from an earlier iteration was re-installed by every later call, whatever path was
+# passed, and each one printed "install: ok". Four diagnostic builds were "deployed" while the device
+# ran 522870dc… and the tree built 46c607f5…; every probe read zero and the zeros were read as
+# findings. Case 1 below fails on the old code and passes on the new.
+#
+# adb is a shell function here, so it shadows the binary. No device, no emulator, no network.
+DEV=$(mktemp -d); trap 'rm -rf "$DEV"' EXIT
+adb() {
+    local a="$*" pth
+    case "$a" in
+        "shell service check package")  echo "Service package: found" ;;
+        "shell pm path android")        echo "package:/system/framework/framework-res.apk" ;;
+        push*)                          cp "$2" "$DEV/staged"; echo x >>"$DEV/pushes" ;;
+        "shell pm install -r -d /data/local/tmp/ab.apk")
+            [ -f "$DEV/staged" ] || { echo "Error: Unable to open file: /data/local/tmp/ab.apk"; return 0; }
+            if [ -f "$DEV/divert" ]; then printf 'DIVERTED-BY-THE-DEVICE' >"$DEV/installed"
+            else cp "$DEV/staged" "$DEV/installed"; fi
+            echo "Success" ;;
+        "shell pm path com.rovio.angrybirds")
+            [ -f "$DEV/installed" ] && echo "package:$DEV/installed" ;;
+        "shell sha256sum"*)
+            [ -f "$DEV/no_sha" ] && return 0          # device without sha256sum
+            pth="${a#*sha256sum \'}"; pth="${pth%%\'*}"
+            [ "$pth" = /data/local/tmp/ab.apk ] && pth="$DEV/staged"
+            [ -f "$pth" ] && sha256sum "$pth" ;;
+        "shell stat -c %s "*)
+            pth="${a##* }"
+            [ "$pth" = /data/local/tmp/ab.apk ] && pth="$DEV/staged"
+            [ -f "$pth" ] && stat -c %s "$pth" ;;
+        *) return 0 ;;
+    esac
+}
+pushes() { [ -f "$DEV/pushes" ] && grep -c . "$DEV/pushes" || echo 0; }
+A="$DEV/wanted.apk"; printf 'THE-APK-THE-CALLER-ASKED-FOR-%s' "$(seq 1 40 | tr -d '\n')" >"$A"
+WANT=$(sha256sum "$A" | cut -d' ' -f1)
+cki() {                               # $1 = expected code, $2 = label; runs $3 as a command
+    local exp="$1" lab="$2"; shift 2
+    "$@" >"$DEV/out" 2>&1; local got=$?
+    if [ "$got" -eq "$exp" ]; then PASS=$((PASS+1)); printf "  [ OK ] %-46s -> %s\n" "$lab" "$got"
+    else FAIL=$((FAIL+1)); printf "  [FAIL] %-46s -> %s, expected %s\n" "$lab" "$got" "$exp"
+         sed 's/^/         /' "$DEV/out"; fi
+}
+ckf() {                               # $1 = label, $2.. = test expression
+    if eval "${*:2}"; then PASS=$((PASS+1)); printf "  [ OK ] %s\n" "$1"
+    else FAIL=$((FAIL+1)); printf "  [FAIL] %s\n" "$1"; sed 's/^/         /' "$DEV/out"; fi
+}
+
+# 1. THE REGRESSION: a stale APK is already staged, from some earlier run.
+printf 'STALE-APK-LEFT-BEHIND-BY-AN-EARLIER-ITERATION' >"$DEV/staged"
+cki 0 "installs with a stale file already staged" install_apk "$A" 1
+ckf "the device ends up running the REQUESTED apk" \
+    "[ \"\$(sha256sum "$DEV/installed" | cut -d' ' -f1)\" = "$WANT" ]"
+ckf "it actually pushed instead of trusting the stale file" "[ \"\$(pushes)\" -ge 1 ]"
+ckf "success names the verified artifact" "grep -q 'device verified running' \"$DEV/out\""
+
+# 2. The content-keyed cache still works: same APK already staged -> no second 98 MB push.
+rm -f "$DEV/pushes"
+cki 0 "re-installing the same apk is accepted" install_apk "$A" 1
+ckf "and skips the push (cache keyed on content)" "[ \"\$(pushes)\" -eq 0 ]"
+
+# 3. The device installs something OTHER than what was staged. Must NOT report ok — this is the
+#    direction that produced the false "deployed" claims.
+touch "$DEV/divert"
+cki 1 "post-install divergence is caught" install_apk "$A" 1
+ckf "and the failure says the device runs something else" "grep -q 'NOT installed' \"$DEV/out\""
+rm -f "$DEV/divert"
+
+# 4. A host path that does not exist must fail before touching the device.
+rm -f "$DEV/pushes"
+cki 1 "missing host apk fails fast" install_apk "$DEV/nope.apk" 1
+ckf "and never pushed anything" "[ \"\$(pushes)\" -eq 0 ]"
+
+# 5. A device with no sha256sum: proceed, but say the identity is unverified rather than claiming it.
+touch "$DEV/no_sha"; rm -f "$DEV/staged" "$DEV/pushes"
+cki 0 "device without sha256sum still installs" install_apk "$A" 1
+ckf "and reports the artifact as UNVERIFIED, not ok" "grep -q 'UNVERIFIED\|identity unverified' \"$DEV/out\""
+rm -f "$DEV/no_sha"
+unset -f adb
+
 echo
 if [ "$FAIL" -eq 0 ]; then
-    echo "  ALL $PASS INSTALL-CLASSIFICATION CASES PASSED"
+    echo "  ALL $PASS INSTALL CASES PASSED (classification + install_apk on a stubbed device)"
     exit 0
 fi
 echo "  $FAIL of $((PASS+FAIL)) CASES FAILED — install outcomes would be misreported"

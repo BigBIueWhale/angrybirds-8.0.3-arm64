@@ -607,7 +607,9 @@ drift a reader can see.
 | `port/validation/emu_doc_verify.sh` | the VERIFICATION commands the docs hand the user: do they run, and do they give the documented answer? |
 | `port/validation/emu_update_install.sh` | do saves actually survive an update-install? |
 | `port/validation/emu_soak.sh` | does it stay healthy over a LONG session, and does memory grow without bound? |
-| `port/validation/lib_install_test.sh` | pin `install_classify()` against REAL `pm install` outputs. No emulator needed. |
+| `port/validation/lib_install_test.sh` | pin `install_classify()` against REAL `pm install` outputs, **and drive `install_apk` itself against a stubbed `adb`** — the stale-stage regression of R73, where the device kept running an APK nobody pushed while every call printed `install: ok`. 33 cases, no emulator. |
+| `port/validation/black_band.py` | measure the unused black bands at a screenshot's left/right edges, **from pixels** rather than from `dumpsys` — the band a person sees. Validated against the A56 captures, which it reads as exactly the 92 px independently derived from `mAppBounds`. |
+| `port/validation/emu_cutout.sh` | differential proof of the display-cutout fix: one emulator boot, one overlay, one geometry, two arms differing only in whether the fix was compiled in (`ABSHIM_NO_CUTOUT_FIX=1` builds the control). Reports "nothing proven" — not a pass — if the control fails to reproduce the band. |
 | `port/validation/emu_install_commands.sh` | verify the install commands the DOCS give the user actually work. |
 | `port/validation/emu_interactive.sh` | Persistent emulator: boot + install + launch the x86 shim APK, then STAY ALIVE (sleep) so the |
 | `port/validation/emu_interactive_capture.sh` | regenerate the INTERACTIVE proofs (PROOF_2/3/4) unattended. |

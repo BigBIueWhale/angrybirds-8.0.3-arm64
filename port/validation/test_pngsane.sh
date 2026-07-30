@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # test_pngsane.sh — prove png_sane.py rejects the frames a broken run actually produces.
 #
 # The failure modes below are not hypothetical. Each one has occurred in this tree or is one

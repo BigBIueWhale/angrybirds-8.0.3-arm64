@@ -1,0 +1,160 @@
+#!/bin/bash
+# emu_cutout.sh — prove the display-cutout fix actually reclaims the black band, differentially.
+#
+# WHAT IS BEING TESTED
+# --------------------
+# The user's report: "entire game is shifted right such that the bezel area is completely black (even
+# though it IS a screen area)". MEASURED on the A56 from pixels, not from dumpsys:
+#
+#     port/validation/black_band.py PROOF_*.png  ->  2340x1080 left=92 right=0
+#
+# 92 px, left edge only, 3.9 % of the width. It is a DISPLAY CUTOUT inset, not aspect-ratio
+# letterboxing: aspect letterboxing is symmetric (166 px per side for the 1.86 default at targetSdk
+# 26) and this is not, and `right=0` shows the nav bar costs nothing. The fix sets
+# `layoutInDisplayCutoutMode = SHORT_EDGES` on the activity window from JNI at nativeResume.
+#
+# WHY A DIFFERENTIAL, AND NOT "the band went away"
+# ------------------------------------------------
+# A single after-shot proves nothing here: the band's size depends on the skin, the cutout overlay,
+# the orientation and which screen the app happens to be on. So both arms run in ONE emulator boot,
+# with ONE overlay, at ONE geometry, and differ only in whether the nativeResume->abshim_cutout_fix
+# call was compiled in (`ABSHIM_NO_CUTOUT_FIX=1` builds the control).
+#
+# The control must FAIL to be evidence. If the control shows no band either, the emulator did not
+# reproduce the condition and this script reports that it proved nothing — rather than reporting a
+# pass, which is the failure mode this repo keeps producing.
+#
+#   docker run --rm --network none --device /dev/kvm --group-add "$(getent group kvm|cut -d: -f3)" \
+#       -v "$PWD":/work -e ABSHIM_AVD=ab36 ab-emu-36 bash /work/port/validation/emu_cutout.sh
+set +e
+cd /work 2>/dev/null || cd "$(dirname "$0")/../.."
+source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
+source "$(dirname "$0")/lib_install.sh"
+source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null
+
+FIX=/work/out/angrybirds-8.0.3-x86shim-release.apk
+CTL=/work/out/angrybirds-8.0.3-x86shim-nocutout.apk
+PKG=com.rovio.angrybirds
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/cutout.txt"; : >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+PASS=0; FAIL=0
+ok(){  say "  [ OK ] $1"; PASS=$((PASS+1)); }
+bad(){ say "  [FAIL] $1"; FAIL=$((FAIL+1)); }
+
+for f in "$FIX" "$CTL"; do
+  [ -f "$f" ] || { say "  [FAIL] missing $f — build both arms first:"; \
+                   say "         ab-port bash /work/port/build_apk_x86_release.sh"; \
+                   say "         ABSHIM_NO_CUTOUT_FIX=1 ab-port bash /work/port/build_apk_x86_release.sh"; exit 1; }
+done
+
+say "== boot at the A56's geometry =="
+emulator -avd "${ABSHIM_AVD:-ab36}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
+    -skin 1080x2340 -feature -ModemSimulator -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+adb wait-for-device
+for i in $(seq 1 150); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5
+done
+say "  android $(adb shell getprop ro.build.version.release 2>/dev/null|tr -d '\r') (API $(adb shell getprop ro.build.version.sdk 2>/dev/null|tr -d '\r'))  display $(adb shell wm size 2>/dev/null|tr -d '\r'|grep -oE '[0-9]+x[0-9]+'|tail -1)"
+adb shell settings put global airplane_mode_on 1 >/dev/null 2>&1
+adb shell settings put system accelerometer_rotation 0 >/dev/null 2>&1   # rotate on command, not by sensor
+adb shell settings put system user_rotation 1 >/dev/null 2>&1                     # landscape, as the game runs
+
+say
+say "== enable a display cutout =="
+AVAIL=$(adb shell cmd overlay list 2>/dev/null | tr -d '\r' | grep -a 'cutout.emulation' | sed 's/^....//')
+say "  overlays offered by this image: $(echo $AVAIL | tr '\n' ' ')"
+CUT=""
+for o in com.android.internal.display.cutout.emulation.tall \
+         com.android.internal.display.cutout.emulation.double \
+         com.android.internal.display.cutout.emulation.corner \
+         com.android.internal.display.cutout.emulation.hole; do
+  echo "$AVAIL" | grep -q "$o" || continue
+  adb shell cmd overlay enable "$o" >/dev/null 2>&1; sleep 5
+  # A DisplayCutout with all-zero insets is not a cutout. The first version accepted any line
+  # matching 'DisplayCutout{' and selected an overlay that inset nothing, so the control could not
+  # possibly show a band — the run cost 30 minutes to prove nothing.
+  INS=$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -ao 'DisplayCutout{insets=Rect([^)]*)' | head -1)
+  if [ -n "$INS" ] && ! echo "$INS" | grep -qE 'Rect\(0, *0 *- *0, *0\)'; then CUT="$o"; say "  $o -> $INS"; break; fi
+  say "  $o -> no usable inset ${INS:+($INS)}"
+  adb shell cmd overlay disable "$o" >/dev/null 2>&1
+done
+if [ -z "$CUT" ]; then
+  say "  [FAIL] no cutout overlay on this image took effect — the condition under test does not exist"
+  say "         here, so NOTHING is proven either way. Not reporting a pass."
+  adb emu kill >/dev/null 2>&1; exit 1
+fi
+say "  active: $CUT"
+adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -ao 'DisplayCutout{[^}]*}' | head -2 | sed 's/^/    /' | tee -a "$LOG"
+
+# One arm: install, launch, get to a rendering state, screenshot, measure the band.
+run_arm(){                        # $1 = apk   $2 = tag
+  local apk="$1" tag="$2" f
+  say
+  say "== arm: $tag =="
+  adb shell am force-stop "$PKG" >/dev/null 2>&1
+  install_apk "$apk" 4 2>&1 | sed 's/^/  /' | tee -a "$LOG"
+  adb logcat -c >/dev/null 2>&1
+  adb logcat -T 1 -s abshim > "$OUT/cutout_${tag}_abshim.txt" 2>/dev/null &
+  LCPID=$!
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  for s in $(seq 1 150); do
+    sleep 5
+    f=$(grep -aoE 'frame\[[0-9]+\]' "$OUT/cutout_${tag}_abshim.txt" 2>/dev/null | tail -1 | grep -oE '[0-9]+')
+    [ -n "$f" ] && [ "$f" -ge 601 ] && break
+  done
+  dismiss_system_dialogs "$OUT/cutout_${tag}_dialogs.png" >/dev/null 2>&1
+  sleep 10
+  adb shell input tap 390 266 >/dev/null 2>&1; sleep 6
+  adb shell input tap 390 266 >/dev/null 2>&1; sleep 12
+  # The band under test is on a SHORT edge in LANDSCAPE. The first run measured a 1080x2340 portrait
+  # capture with a left/right band checker and unsurprisingly found left=0 — a measurement pointed at
+  # the wrong two edges. Force landscape and say so if it did not take.
+  adb shell settings put system user_rotation 1 >/dev/null 2>&1; sleep 8
+  adb exec-out screencap -p > "$OUT/cutout_${tag}.png" 2>/dev/null
+  GEO=$(python3 /work/port/validation/black_band.py "$OUT/cutout_${tag}.png" 2>/dev/null | awk '{print $1}')
+  case "$GEO" in
+    *x*) W=${GEO%x*}; H=${GEO#*x}
+         [ "${W:-0}" -gt "${H:-0}" ] || say "  !! capture is ${GEO} (PORTRAIT) — a left/right band check does not apply" ;;
+  esac
+  kill $LCPID 2>/dev/null
+  say "  reached frame[${f:-none}]"
+  BAND=$(python3 /work/port/validation/black_band.py "$OUT/cutout_${tag}.png" 2>&1)
+  say "  band: $BAND"
+  echo "$BAND" | grep -oE 'left=[0-9]+' | grep -oE '[0-9]+'
+}
+
+# ABSHIM_CUTOUT_ARM=fixed runs only the fixed arm. That cannot prove the band is reclaimed — no
+# control — but it DOES prove whether the JNI path executes, which is the risky part and is worth one
+# boot rather than two. The verdict below still refuses to call a one-armed run a pass.
+if [ "${ABSHIM_CUTOUT_ARM:-both}" = fixed ]; then L_CTL=""; CUTLINES_CTL=0
+else L_CTL=$(run_arm "$CTL" control | tail -1)
+CUTLINES_CTL=$(grep -ac '\[cutout\]' "$OUT/cutout_control_abshim.txt" 2>/dev/null); fi
+L_FIX=$(run_arm "$FIX" fixed | tail -1)
+CUTLINES_FIX=$(grep -ac '\[cutout\]' "$OUT/cutout_fixed_abshim.txt" 2>/dev/null)
+
+say
+say "== verdict =="
+say "  control (fix compiled out): left band = ${L_CTL:-?} px, [cutout] log lines = ${CUTLINES_CTL:-0}"
+say "  fixed                     : left band = ${L_FIX:-?} px, [cutout] log lines = ${CUTLINES_FIX:-0}"
+grep -ah '\[cutout\]' "$OUT/cutout_fixed_abshim.txt" 2>/dev/null | tail -2 | sed 's/^/    /' | tee -a "$LOG"
+
+# The control must reproduce the defect, or nothing below is evidence.
+if [ -z "$L_CTL" ] || [ "${L_CTL:-0}" -le 0 ]; then
+  bad "the control showed NO band — the emulator did not reproduce the condition, so the fixed arm's"
+  say "         result is not evidence of anything. Deliberately not scored as a pass."
+else
+  ok "the control reproduces the defect (${L_CTL} px of black)"
+  if [ "${L_FIX:-999}" -lt "$L_CTL" ]; then ok "the fix reduces the band: ${L_CTL} -> ${L_FIX} px"
+  else bad "the fix did NOT reduce the band (${L_CTL} -> ${L_FIX} px)"; fi
+  [ "${L_FIX:-999}" -eq 0 ] && ok "the band is GONE in the fixed arm" \
+                            || say "  note: ${L_FIX} px remain in the fixed arm"
+fi
+[ "${CUTLINES_FIX:-0}" -ge 1 ] && ok "the fixed build logged [cutout]" || bad "the fixed build never logged [cutout] — the code did not run"
+[ "${CUTLINES_CTL:-0}" -eq 0 ] && ok "the control never logged [cutout] (arms really differ)" \
+                               || bad "the control logged [cutout] — the arms are not what they claim"
+
+say
+say "PASS=$PASS FAIL=$FAIL"
+adb emu kill >/dev/null 2>&1
+[ "$FAIL" -eq 0 ] && say "CUTOUT FIX CONFIRMED" || say "CUTOUT TEST FAILED"
+exit "$FAIL"

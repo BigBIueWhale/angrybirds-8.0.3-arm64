@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # test_saveassert.sh — prove the save-persistence assertions can actually fail.
 #
 # Adding assertions to a test is only half the job. Assertions that live inside a 20-minute emulator

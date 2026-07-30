@@ -110,33 +110,86 @@ install_classify() {                  # $1 = the pm install output
     esac
 }
 
+# device_digest — sha256 of a file ON THE DEVICE, or empty if it cannot be computed.
+#
+# Empty is returned for BOTH "the file is not there" and "this device has no sha256sum". Callers must
+# treat empty as "identity unknown" and push anyway — never as "matches".
+device_digest() {                     # $1 = device path
+    adb shell "sha256sum '$1' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r'
+}
+
 # Push + install with retries. Echoes progress; caller decides what to do on failure.
+#
+# THE STALE-STAGE BUG (found 2026-07-30, and it invalidated a shipped claim)
+# -------------------------------------------------------------------------
+# This function used to skip the push when /data/local/tmp/ab.apk merely EXISTED and was non-empty:
+#
+#     if ! adb shell "test -s /data/local/tmp/ab.apk"; then adb push "$apk" ...; fi
+#     adb shell pm install -r -d /data/local/tmp/ab.apk
+#
+# That is a cache keyed on nothing. On the phone — which, unlike a fresh AVD, keeps /data/local/tmp
+# across runs — a file staged by some earlier iteration stayed there forever, and every later
+# install_apk installed THAT file and printed "install: ok", whatever path it was handed. The device
+# ran 522870dc… while the tree built 46c607f5…; four separate diagnostic builds were "deployed" and
+# every probe read zero. The zeros were then read as "the probe found nothing", i.e. the absent
+# symptom scored as a real absence — this project's signature defect, reached through the retry logic
+# rather than through a measurement.
+#
+# It also passed a *positive* check for the wrong reason: "probes verified absent in the shipped
+# build" was true of the APK on the device, but that APK was not the shipped build.
+#
+# So identity is now checked in both directions:
+#   BEFORE  — stage only if the device copy's sha256 differs from the host file's (a real cache, keyed
+#             on content, so re-installing the same APK still skips a 98 MB push).
+#   AFTER   — hash what `pm path` reports and require it to equal the host file. "install: ok" now
+#             means the device is running THIS artifact, which is what every caller assumed all along.
+# If the post-install digest cannot be computed, that is reported as unverified rather than passed.
 install_apk() {                       # $1 = host path to apk   $2 = tries (default 3)
-    local apk="$1" tries="${2:-3}" t out
+    local apk="$1" tries="${2:-3}" t out want got path
+    [ -f "$apk" ] || { echo "  install: $apk does not exist — nothing to install"; return 1; }
+    want=$(sha256sum "$apk" | cut -d' ' -f1)
     if ! wait_for_pm 120; then
         echo "  install: the package service never became available — the device is not ready,"
         echo "           which is NOT the same as the APK being bad. Nothing was proven here."
         return 1
     fi
-    # PUSH INSIDE THE LOOP, AND VERIFY IT. This used to push once, before the loop, and never check
-    # the result. On a slow device the push fails, every subsequent attempt reports
-    #     Error: Unable to open file: /data/local/tmp/ab.apk
-    # and install_apk retries an install of a file that is not there — four attempts that could never
-    # succeed, ending in "still failing after 4 attempts on transient errors". Observed 2026-07-29 on
-    # the android-36.1 16 KB-page image, where it cost a full run. The message even LOOKS transient,
-    # which is how it survived: the retry loop was faithfully retrying the wrong thing.
     for t in $(seq 1 "$tries"); do
-        if ! adb shell "test -s /data/local/tmp/ab.apk" >/dev/null 2>&1; then
+        got=$(device_digest /data/local/tmp/ab.apk)
+        if [ "$got" != "$want" ]; then
             adb push "$apk" /data/local/tmp/ab.apk >/dev/null 2>&1
-            if ! adb shell "test -s /data/local/tmp/ab.apk" >/dev/null 2>&1; then
-                echo "  install: attempt $t could not push the APK to the device, retrying"
+            got=$(device_digest /data/local/tmp/ab.apk)
+            if [ -z "$got" ]; then
+                # No device-side digest available. Fall back to size, and say so — an unverifiable
+                # stage must not read as a verified one.
+                if [ "$(adb shell stat -c %s /data/local/tmp/ab.apk 2>/dev/null | tr -d '\r')" \
+                     = "$(stat -c %s "$apk")" ]; then
+                    echo "  install: staged by size only (no sha256sum on this device) — identity unverified"
+                else
+                    echo "  install: attempt $t could not stage the APK, retrying"; sleep 10; continue
+                fi
+            elif [ "$got" != "$want" ]; then
+                echo "  install: attempt $t staged the wrong bytes (device ${got%%${got#????????}}…), retrying"
                 sleep 10; continue
             fi
         fi
         out="$(adb shell pm install -r -d /data/local/tmp/ab.apk 2>&1 | tr -d '\r')"
         install_classify "$out"
         case $? in
-            0) [ "$t" -gt 1 ] && echo "  install: ok (attempt $t)" || echo "  install: ok"
+            0) path=$(adb shell pm path "${ABSHIM_PKG:-com.rovio.angrybirds}" 2>/dev/null \
+                      | sed 's/package://' | tr -d '\r' | head -1)
+               got=$([ -n "$path" ] && device_digest "$path")
+               if [ -z "$got" ]; then
+                   echo "  install: reported Success, but the installed APK could not be hashed"
+                   echo "           (path='${path:-unknown}') — running artifact UNVERIFIED"
+                   return 0
+               fi
+               if [ "$got" != "$want" ]; then
+                   echo "  install: reported Success, but the device is running ${got%%${got#????????}}…"
+                   echo "           and the requested APK is ${want%%${want#????????}}… — NOT installed."
+                   return 1
+               fi
+               [ "$t" -gt 1 ] && echo "  install: ok (attempt $t), device verified running ${want%%${want#????????}}…" \
+                              || echo "  install: ok, device verified running ${want%%${want#????????}}…"
                return 0 ;;
             1) echo "  install: attempt $t hit a transient service error, retrying: $out"
                sleep 10 ;;

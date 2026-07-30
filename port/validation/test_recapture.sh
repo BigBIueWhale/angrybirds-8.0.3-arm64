@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # test_recapture.sh — prove log_recapture_audit.py detects appended `adb logcat` captures.
 #
 # The defect it guards against is not hypothetical: reports/shots/PROOF_PHONE_abshim.txt is seven

@@ -157,6 +157,121 @@ static struct jni_bcall {
     jobject   r_obj; uint64_t r_u; float r_f; double r_d;   /* raw ART result, by return kind */
 } g_bcall[SCHED_MAX_THREADS];
 
+/* ---- display cutout: reclaim the black band the game is letterboxed away from --------------
+ *
+ * THE DEFECT, as the user put it: "entire game is shifted right such that the bezel area is
+ * completely black (even though it IS a screen area)".
+ *
+ * MEASURED on the A56: screen 2340x1080, `mAppBounds=Rect(92,0-2205,1080)`. The 92 px on the left is
+ * a DISPLAY CUTOUT inset (the punch-hole camera sits on that short edge in landscape), not
+ * aspect-ratio letterboxing — aspect letterboxing would be SYMMETRIC (166 px per side for the 1.86
+ * default at targetSdk 26), and this is not. An app gets that band unless it declares
+ * `layoutInDisplayCutoutMode`, and this APK's manifest (targetSdk 26, written years before API 28)
+ * never does.
+ *
+ * WHY FROM JNI AND NOT THE MANIFEST. The manifest is binary AXML and the toolchain deliberately has
+ * no aapt2/apktool (see REPRODUCE.md); inserting an attribute means adding to the string pool AND
+ * the resource map, whose indices are positional, so it is a rewrite of the whole file rather than a
+ * patch. The window attribute is settable at runtime and the shim already holds a JavaVM, so this
+ * costs one JNI call per resume instead of a new build-time dependency on the input APK's format.
+ *
+ * THREAD. `Window.setAttributes()` reaches `ViewRootImpl.checkThread()`, which throws if it is not
+ * the UI thread. `nativeResume` is called from `Activity.onResume()`, so it IS the UI thread — but
+ * that is an assumption about someone else's code, so it is CHECKED against Looper rather than
+ * trusted. If the check fails we do nothing and try again on the next resume, instead of throwing an
+ * exception back into the guest.
+ *
+ * The Activity comes from `com.rovio.fusion.Globals.m_activity`, a static field of type
+ * `Landroid/app/Activity;` — read out of the APK's own classes.dex, not guessed: `NativeApplication`
+ * extends Object, so the `thiz` of these thunks is NOT an Activity.
+ *
+ * Every lookup is failure-tolerant and clears any pending exception: on a device older than API 28
+ * the field does not exist, which is not an error, it just means there is no cutout to reclaim. */
+static void abshim_cutout_fix(JNIEnv *env, const char *from){
+    static int done = 0, tries = 0;
+    /* EVERY bail path says why, once. The first version returned silently on all of them, so a run
+     * that produced no [cutout] line could not distinguish "never called", "not the UI thread",
+     * "Globals not found" and "setAttributes threw" — the absent-symptom-as-evidence defect, built
+     * into the probe meant to detect it. `said` is a bitmask so one reason cannot flood the log. */
+    static unsigned said = 0;
+    #define CUTBAIL(bit,...) do{ if(!(said&(1u<<(bit)))){ said|=1u<<(bit); LOG(__VA_ARGS__);} return; }while(0)
+    if(done) return;
+    /* SELF-LOCATING rather than guessed. The first version hooked nativeResume on the reasoning that
+     * Activity.onResume() drives it; the device said otherwise —
+     *     [cutout] bail: nativeResume is NOT on the UI thread
+     * — so instead of guessing a second export, this is called from EVERY export and applies itself
+     * the first time it finds it is on the UI thread. It also logs which exports arrive on which
+     * thread (bounded), which is the census that would have answered the question directly.
+     *
+     * Bounded so a device where no export is ever on the UI thread does not pay a Looper check per
+     * shim_call forever: after CUT_MAX_TRIES it gives up once, loudly. */
+    #define CUT_MAX_TRIES 4000
+    if(++tries > CUT_MAX_TRIES){
+        if(tries == CUT_MAX_TRIES+1)
+            LOG("[cutout] giving up after %d attempts: no export ever arrived on the UI thread", CUT_MAX_TRIES);
+        return;
+    }
+    jclass lc = (*env)->FindClass(env,"android/os/Looper");
+    if(!lc){ (*env)->ExceptionClear(env); CUTBAIL(0,"[cutout] bail: no android/os/Looper"); }
+    jmethodID m_my   = (*env)->GetStaticMethodID(env,lc,"myLooper","()Landroid/os/Looper;");
+    jmethodID m_main = (*env)->GetStaticMethodID(env,lc,"getMainLooper","()Landroid/os/Looper;");
+    if(!m_my || !m_main){ (*env)->ExceptionClear(env); CUTBAIL(1,"[cutout] bail: Looper methods missing"); }
+    jobject l_my = (*env)->CallStaticObjectMethod(env,lc,m_my);
+    jobject l_mn = (*env)->CallStaticObjectMethod(env,lc,m_main);
+    if((*env)->ExceptionCheck(env)){ (*env)->ExceptionClear(env); CUTBAIL(10,"[cutout] bail: exception from Looper comparison"); }
+    if(!l_my || !l_mn || !(*env)->IsSameObject(env,l_my,l_mn)){
+        /* census: name each distinct export seen off the UI thread, at most 12 of them */
+        static const char *seen[12]; static int nseen = 0; int i;
+        for(i=0;i<nseen;i++) if(seen[i]==from) return;
+        if(nseen < 12){ seen[nseen++] = from; LOG("[cutout] off-UI-thread: %s", from?from:"?"); }
+        return;
+    }
+
+    jclass gc = (*env)->FindClass(env,"com/rovio/fusion/Globals");
+    if(!gc){ (*env)->ExceptionClear(env); CUTBAIL(3,"[cutout] bail: class com/rovio/fusion/Globals not found"); }
+    jfieldID f_act = (*env)->GetStaticFieldID(env,gc,"m_activity","Landroid/app/Activity;");
+    if(!f_act){ (*env)->ExceptionClear(env); CUTBAIL(4,"[cutout] bail: Globals.m_activity field not found"); }
+    jobject act = (*env)->GetStaticObjectField(env,gc,f_act);
+    if(!act){ (*env)->ExceptionClear(env); CUTBAIL(5,"[cutout] bail: Globals.m_activity is null"); }
+
+    jclass ac = (*env)->GetObjectClass(env,act);
+    jmethodID m_gw = (*env)->GetMethodID(env,ac,"getWindow","()Landroid/view/Window;");
+    if(!m_gw){ (*env)->ExceptionClear(env); CUTBAIL(6,"[cutout] bail: Activity.getWindow missing"); }
+    jobject win = (*env)->CallObjectMethod(env,act,m_gw);
+    if((*env)->ExceptionCheck(env)){ (*env)->ExceptionClear(env); CUTBAIL(11,"[cutout] bail: exception from getWindow"); }
+    if(!win) CUTBAIL(7,"[cutout] bail: getWindow returned null");
+
+    jclass wc = (*env)->GetObjectClass(env,win);
+    jmethodID m_ga = (*env)->GetMethodID(env,wc,"getAttributes","()Landroid/view/WindowManager$LayoutParams;");
+    jmethodID m_sa = (*env)->GetMethodID(env,wc,"setAttributes","(Landroid/view/WindowManager$LayoutParams;)V");
+    if(!m_ga || !m_sa){ (*env)->ExceptionClear(env); CUTBAIL(8,"[cutout] bail: Window get/setAttributes missing"); }
+    jobject lp = (*env)->CallObjectMethod(env,win,m_ga);
+    if((*env)->ExceptionCheck(env)){ (*env)->ExceptionClear(env); CUTBAIL(12,"[cutout] bail: exception from getAttributes"); }
+    if(!lp) CUTBAIL(9,"[cutout] bail: getAttributes returned null");
+
+    jclass pc = (*env)->GetObjectClass(env,lp);
+    jfieldID f_cm = (*env)->GetFieldID(env,pc,"layoutInDisplayCutoutMode","I");
+    if(!f_cm){                       /* pre-API-28: nothing to reclaim, and not a failure */
+        (*env)->ExceptionClear(env);
+        LOG("[cutout] no layoutInDisplayCutoutMode on this platform - nothing to reclaim");
+        done = 1; return;
+    }
+    jint cur = (*env)->GetIntField(env,lp,f_cm);
+    if(cur != 1){                    /* 1 = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES */
+        (*env)->SetIntField(env,lp,f_cm,1);
+        (*env)->CallVoidMethod(env,win,m_sa,lp);
+        if((*env)->ExceptionCheck(env)){
+            (*env)->ExceptionClear(env);
+            LOG("[cutout] setAttributes threw - leaving the window as it was");
+            return;                  /* not done: a later resume may be on a better thread */
+        }
+    }
+    LOG("[cutout] layoutInDisplayCutoutMode %d -> 1 (SHORT_EDGES) from %s after %d attempts; band now drawable",
+        (int)cur, from?from:"?", tries);
+    done = 1;
+    #undef CUTBAIL
+}
+
 #ifdef ABSHIM_SLOWCALL
 /* Own clock helper, OUTSIDE the profiling-only conditional below. ABSHIM_SLOWCALL is a RELEASE build
  * plus a flag, so it cannot borrow jniblk_now_ns() from that block -- the third time in this session a
@@ -165,6 +280,63 @@ static struct jni_bcall {
 static uint64_t slowcall_now_ns(void){
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
     return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* R72's GATE. At engine+0x1dd3c8, inside nativeUpdate, r0 holds the return of the virtual call at
+ * vtable+0x94:
+ *      1dd3c4:  blx r3            ; the virtual call
+ *      1dd3c8:  cmp r0, #0        ; <-- this hook fires here, before the compare
+ *      1dd3cc:  bne 0x1dd3f0      ; non-zero -> render the frame
+ *      1dd3d0:  mov r0, #1        ; zero     -> return true having done nothing
+ *
+ * So r0 IS the engine's own answer to "should I render this frame". Counting yes/no and timing the
+ * refusal run answers the question four previous probes could not: whether the ~1.8 s interaction
+ * latency is the engine declining to render for that long. Every earlier probe measured the shim;
+ * this one measures the engine's decision. */
+/* R72 addendum: nativeUpdate has TWO early exits and I probed the second one first, which never
+ * fired. The instruction stream is explicit:
+ *      1dd3a4:  cmp r2,#0        ; r2 = [r3+0x80]
+ *      1dd3b4:  beq 0x1dd3d0     ; NULL -> jumps STRAIGHT to the early return
+ *      1dd3b8:  ldr r0,[r3,#0x7c]; only reached when r2 != 0
+ *      1dd3c8:  cmp r0,#0        ; the virtual call's answer (my first probe site)
+ * So when the flag at +0x80 is NULL the virtual call never happens. Probing BOTH exits is
+ * non-vacuous: if nativeUpdate runs at all, exactly one of them fires per call.
+ *      0x1dd3d0 = the do-nothing return   0x1dd3f0 = the real frame path  */
+static void diag_updpath(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
+    (void)sz;(void)u;
+    static unsigned long skip=0, work=0; static uint64_t lastlog=0, last_work=0;
+    uint32_t off = (uint32_t)(addr - RG_ENGINE);
+    uint64_t now = slowcall_now_ns();
+    if(off==0x1dd3d0u) skip++;
+    else {
+        uint64_t gap = last_work ? now-last_work : 0;
+        last_work = now; work++;
+        if(gap > 200000000ull)
+            LOG("[updpath] FRAME after %llu ms of skipped updates (frames=%lu skipped=%lu)",
+                (unsigned long long)(gap/1000000ull), work, skip);
+    }
+    if(now-lastlog > 5000000000ull){
+        lastlog = now;
+        LOG("[updpath] nativeUpdate: %lu real frames, %lu skipped (flag@+0x80 NULL or gate said no)", work, skip);
+    }
+}
+static void diag_updgate(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
+    (void)addr;(void)sz;(void)u;
+    uint32_t r0=0; uc_reg_read(uc,UC_ARM_REG_R0,&r0);
+    static unsigned long yes=0, no=0;
+    static uint64_t last_yes=0, lastlog=0;
+    uint64_t now = slowcall_now_ns();
+    if(r0){
+        uint64_t gap = last_yes ? now-last_yes : 0;
+        last_yes = now; yes++;
+        if(gap > 200000000ull)
+            LOG("[updgate] YES after %llu ms of refusals (totals yes=%lu no=%lu)",
+                (unsigned long long)(gap/1000000ull), yes, no);
+    } else no++;
+    if(now-lastlog > 5000000000ull){
+        lastlog = now;
+        LOG("[updgate] gate answers: yes=%lu no=%lu", yes, no);
+    }
 }
 #endif
 
@@ -534,6 +706,19 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
+    /* Reclaim the display-cutout band. Called from EVERY export because which of them lands on the
+     * UI thread is a property of Rovio's Java, not something to assume — nativeResume, the obvious
+     * candidate, measured as NOT the UI thread. One-shot and bounded; see abshim_cutout_fix(). */
+    /* Plain strcmp: no length-indexed fast path. A `name[46]` prefilter reads out of bounds for every
+     * shorter export name, and this file has already shipped one length bug of that family (a char[48]
+     * holding a 52-char name, which made a strcmp never match and re-logged every call). */
+#ifndef ABSHIM_NO_CUTOUT_FIX
+    abshim_cutout_fix(env, name);
+#else
+    /* CONTROL BUILD ONLY (-DABSHIM_NO_CUTOUT_FIX). Exists so the cutout differential has an arm that
+     * is identical except for this call — otherwise "the band went away" could be the overlay, the
+     * skin or the launch, and there would be no way to tell. Never set for a shipping build. */
+#endif
     /* AUDIO ISOLATION (interim — clearly NOT the final state): AudioOutput.nativeMixData runs on ART's
      * audio thread and makes a BLOCKING JNI CallBooleanMethodV (slot 38) into ART while this shim_call
      * holds the coarse BEL + the scheduler GEL -> the render/update thread (which needs the BEL) is
@@ -1559,6 +1744,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     { static uc_hook rbb; uc_hook_add(G.cpu.uc,&rbb,UC_HOOK_BLOCK,(void*)diag_ring_bb,NULL,(uint64_t)1,(uint64_t)0); }     /* DIAG all-block ring (begin>end => all) */
 #else
     (void)diag_ctor_bb;(void)diag_recurse;(void)diag_w;(void)diag_walk;(void)diag_resolve_ret;(void)diag_ring_bb;(void)diag_stackscan;
+#endif
+#ifdef ABSHIM_SLOWCALL
+    /* R72: the render gate inside nativeUpdate. See diag_updgate(). */
+    { static uc_hook hug; uc_hook_add(G.cpu.uc,&hug,UC_HOOK_CODE,(void*)diag_updgate,NULL,
+                                     RG_ENGINE+0x1dd3c8u, RG_ENGINE+0x1dd3c8u); }
+    /* both exits of nativeUpdate - one of these fires per call, so silence here means the function
+     * is not running at all rather than 'no slow path' */
+    { static uc_hook hs; uc_hook_add(G.cpu.uc,&hs,UC_HOOK_CODE,(void*)diag_updpath,NULL,
+                                     RG_ENGINE+0x1dd3d0u, RG_ENGINE+0x1dd3d0u); }
+    { static uc_hook hw; uc_hook_add(G.cpu.uc,&hw,UC_HOOK_CODE,(void*)diag_updpath,NULL,
+                                     RG_ENGINE+0x1dd3f0u, RG_ENGINE+0x1dd3f0u); }
 #endif
     sched_init(&G.sch,&G.cpu); G.disp.sch=&G.sch;       /* real guest threading (pthread_* -> GEL) */
     G.sch.fatal_ext=&G.disp.fatal;                      /* M3: abort()/__stack_chk_fail halts the scheduler */

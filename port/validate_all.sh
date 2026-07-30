@@ -65,11 +65,24 @@ stage "1/5 assertion self-tests (can the checkers themselves fail?)"
 # one session and its describing comment went stale both times. The glob cannot silently match
 # nothing — zero suites is a failure, because "stage 1 passed" from a stage that ran no suites is
 # the exact defect this stage exists to catch.
-SUITES=$(ls port/validation/test_*.sh 2>/dev/null)
+# DISCOVERED BY DECLARATION, not by filename. The glob used to be `test_*.sh`, and
+# `lib_install_test.sh` — which follows the OTHER convention this directory uses, `*_test.sh` — was
+# therefore never run by the gate at all. It was the suite guarding `install_apk`, the function that
+# spent days silently installing a stale APK while printing "install: ok" (R73). A suite that exists
+# but nothing executes is worse than no suite: it reads, in the repo and in the docs, as coverage.
+#
+# A filename glob cannot express the real property, which is "needs no device or emulator" — a blanket
+# `*_test.sh` would drag the arm64/emulator suites into a host-only stage. So each suite DECLARES
+# itself with an `@stage1` marker, and every suite that does not is PRINTED. Adding a suite and
+# forgetting to mark it is then visible in the output instead of silently uncovered.
+ALL_SUITES=$(ls port/validation/test_*.sh port/validation/*_test.sh 2>/dev/null | LC_ALL=C sort -u)
+SUITES=$(grep -l '@stage1' $ALL_SUITES 2>/dev/null)
 NSUITE=$(printf '%s\n' "$SUITES" | grep -c .)
 if [ "$NSUITE" -eq 0 ]; then
-  fail "no self-test suites matched port/validation/test_*.sh — stage 1 tested nothing"
+  fail "no suite declared @stage1 — stage 1 tested nothing"
 fi
+OTHERS=$(grep -L '@stage1' $ALL_SUITES 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')
+[ -n "$OTHERS" ] && echo "    not stage-1 (device/emulator suites, run by their own stages): $OTHERS"
 for t in $SUITES; do
   OUT=$(bash "$t" 2>&1); rc=$?
   NM=$(basename "$t")

@@ -37,7 +37,14 @@ DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || t
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
 MODS="cpu loader dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
-$CC -shared -fPIC -O2 -DABSHIM_RELEASE -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
+# ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
+# the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
+CUTFLAG=""
+if [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ]; then
+  CUTFLAG="-DABSHIM_NO_CUTOUT_FIX"
+  echo "   !! CONTROL BUILD: display-cutout fix DISABLED on purpose"
+fi
+$CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
 echo "   exports: $(readelf --dyn-syms -W /tmp/shim_x86.so 2>/dev/null | grep -cE ' (Java_com_rovio_|JNI_OnLoad$)') JNI entry points"
@@ -67,6 +74,7 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # test has a control to compare against. Never set for a normal build; with the env unset the
 # default output is byte-identical.
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
+[ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
   X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"

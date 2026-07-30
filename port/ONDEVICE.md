@@ -102,7 +102,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-46c607f5f9e41560b6a260d7153670e8cf42014f0eca1f5d4c813b90594b87aa  angrybirds-8.0.3-arm64.apk
+4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c  angrybirds-8.0.3-arm64.apk
 ```
 
 and

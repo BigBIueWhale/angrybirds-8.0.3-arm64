@@ -1,4 +1,5 @@
 #!/bin/bash
+# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
 # test_runlock.sh — prove lib_runlock.sh actually refuses a concurrent evidence run.
 #
 # WHY THIS EXISTS

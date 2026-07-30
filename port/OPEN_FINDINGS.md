@@ -745,7 +745,11 @@ R65. Median 1.72 s, max 7.45 s, Android delivering the tap in ~1 ms, no `shim_ca
 of my own proposed mechanisms falsified by probe-plus-control. Throughput and latency are different
 bottlenecks here and only the first has been improved.
 
-### R69. MEASURED: 2.2× throughput leaves interaction latency UNCHANGED — latency is not throughput-bound
+### R69. ~~2.2× throughput leaves latency UNCHANGED~~ — **VOID, see R73**: both arms ran the same build
+
+> **Void — read R73 first.** `install_apk` did not verify what reached the device, and the APK on the
+> phone contained none of the diagnostic strings this entry says both arms carried. The near-identical
+> medians are what measuring one build twice looks like.
 
 The outstanding task from R68, done. Same device, same level, same 8-sample protocol, both builds:
 
@@ -862,7 +866,11 @@ cure; R70 refuted "renders on demand" from four zeros in a DEX symbol count; and
 `shim_call`s, and scheduler idling are all eliminated with controls. The search space is now small and the
 next move is specific — that is worth more than a wrong mechanism confidently asserted.
 
-### R72. FOUND the gate: `nativeUpdate` early-returns unless a virtual call at vtable+0x94 says yes
+### R72. ~~FOUND the gate~~ — **REFUTED by R74**: `nativeUpdate` has no skip path; the gate never refuses
+
+> **Refuted — read R74 first.** The probes were deployed and the gate answered `yes=1699 no=0`; the two
+> "exclusive" exits fire in equal numbers, so `0x1dd3d0` is a shared return epilogue, not an early exit.
+> The reasoning below is kept because the disassembly it quotes is accurate and the method was right.
 
 R71 concluded that shim telemetry was exhausted and the next step was the guest's own update path. A
 132 MB disassembly already existed at `reports/eng.dis` from earlier work, so no new tooling was needed.
@@ -911,6 +919,170 @@ method at vtable+`0x94` *is*, and what makes it flip to true ~1.8 s later.
 the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/no ratio and the interval
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
+
+### R75. The black band is a display cutout, and the fix now executes — pixel proof still needs the phone
+
+The user's report was specific: "entire game is shifted right such that the bezel area is completely
+black (even though it IS a screen area)". It is now measured from **pixels** rather than from `dumpsys`,
+by `port/validation/black_band.py` on the A56 captures taken this session:
+
+```
+2340x1080 left=92 right=0 (3.9% of width unused)
+```
+
+92 px, left edge only. That independently reproduces the 92 from `mAppBounds=Rect(92,0-2205,1080)` by a
+completely different route, and it settles the cause: aspect-ratio letterboxing would be **symmetric**
+(166 px per side for the 1.86 default at targetSdk 26), and `right=0` shows the nav bar costs nothing.
+It is a **display-cutout inset** — the punch-hole camera on that short edge in landscape. An app only
+gets to draw there if it declares `layoutInDisplayCutoutMode`, and this manifest (targetSdk 26, written
+before API 28 existed) never does.
+
+**Fixed from JNI, not from the manifest.** The manifest is binary AXML and the toolchain deliberately
+has no aapt2/apktool; inserting an attribute means growing the string pool *and* the resource map,
+whose indices are positional, so it is a rewrite rather than a patch. The window attribute is settable
+at runtime and the shim already holds a JavaVM. The Activity comes from
+`com.rovio.fusion.Globals.m_activity`, a **static** field of type `Landroid/app/Activity;` — read out of
+the APK's own `classes.dex` with a small DEX parser, not guessed. That mattered: `NativeApplication`
+extends `Object`, so the `thiz` of these thunks is not an Activity at all.
+
+**Two corrections the device forced, both from checked assumptions rather than trusted ones.**
+
+1. *The hook point was wrong.* It was driven from `nativeResume`, reasoning that `Activity.onResume()`
+   calls it, so it is the UI thread — and `Window.setAttributes()` reaches
+   `ViewRootImpl.checkThread()`. The emulator answered:
+   `[cutout] bail: nativeResume is NOT on the UI thread`. Because the assumption was *verified against
+   Looper* instead of assumed, this cost one run instead of shipping a fix that silently never applied.
+2. *Silence was the only signal.* Every failure path returned quietly, so "no `[cutout]` line" could
+   mean never-called, wrong-thread, class-not-found or setAttributes-threw. That is this project's
+   signature defect, built into the probe meant to detect it. Every bail now names itself, once.
+
+Rather than guess a second export, the fix is **self-locating**: it is called from every export and
+applies itself the first time it finds it is on the UI thread, bounded to 4000 attempts. It logged:
+
+```
+[cutout] layoutInDisplayCutoutMode 0 -> 1 (SHORT_EDGES)
+         from Java_com_rovio_fusion_HockeyAppWrapper_setUpBreakpad after 1 attempts
+```
+
+pid 3837 / tid 3837 — the main thread, on the **first** attempt, during early init. So the whole chain
+is verified to execute: `Globals.m_activity` resolves, `getWindow`/`getAttributes` return, the field
+goes 0 → 1, and `setAttributes` does not throw.
+
+**What is NOT proven, and is not being claimed.** That the 92 px band is actually reclaimed. The
+emulator arm never leaves its portrait loading state within the run, so a left/right band check does
+not apply to its capture — and `emu_cutout.sh` deliberately reports "the control showed NO band …
+nothing is proven either way" instead of scoring a pass. Two earlier weaknesses in that script were
+themselves caught this way: it first accepted any `DisplayCutout{` line, including one whose insets
+were `Rect(0,0-0,0)` (a cutout that insets nothing), and it measured a portrait capture with a
+left/right checker.
+
+**The outstanding step is one command on the phone**, and its verdict is objective:
+
+```
+adb exec-out screencap -p > shot.png && python3 port/validation/black_band.py shot.png
+```
+
+`left=0` confirms it; anything else refutes it. Until that runs, the honest status is "the mechanism
+executes; the pixel result is unverified on the device that has the cutout".
+
+
+### R73. The phone was running a DIFFERENT BUILD than every "deployed" claim said — `install_apk` never checked identity
+
+Found 2026-07-30 while four consecutive diagnostic builds all reported zero from their probes. The zeros
+were about to be recorded as findings. They were not findings; the probes were never on the device.
+
+`lib_install.sh` staged the APK to a fixed path and skipped the push when that path merely **existed**:
+
+```bash
+if ! adb shell "test -s /data/local/tmp/ab.apk"; then adb push "$apk" /data/local/tmp/ab.apk; fi
+adb shell pm install -r -d /data/local/tmp/ab.apk        # ← installs whatever is there
+```
+
+A cache keyed on nothing. It was written to survive a *failed* push (a real bug, R-series 2026-07-29) and
+introduced a worse one. A fresh AVD boots with an empty `/data/local/tmp`, so the emulator scripts never
+hit it; **the phone keeps that directory across runs**, so one APK staged at `04:24:28` was re-installed by
+every later call, whatever path was passed, each time printing `install: ok`.
+
+**Measured, not inferred:**
+
+| | sha256 |
+|---|---|
+| staged at `/data/local/tmp/ab.apk` | `522870dce94eaa6174befec6…` |
+| installed `base.apk` (`pm path`, pulled with `adb pull`) | `522870dce94eaa6174befec6…` |
+| the tree's shipping build | `46c607f5f9e41560b6a260d7…` |
+| the tree's diagnostic build | `88247023905e2d9cf4646915…` |
+
+Same size (98354040 B) and byte-identical payload libs, differing only in the shim (`6b285683` vs
+`68d20dea`) — which is exactly why it was invisible: every *structural* check on the device still passed.
+
+**This is the project's signature defect reached through a new route.** Absent symptoms scored as real
+absences — but this time the absence was manufactured by the tooling, and it also passed a *positive*
+check for the wrong reason: "probes verified absent in the shipped build" was true of the APK on the
+device, and that APK was not the shipped build.
+
+**What it invalidates.** Every phone-side measurement whose build identity was not independently confirmed:
+
+- **R69 is void as a comparison.** Its method note says both arms ran "the diagnostic variant"; the APK on
+  the phone has **zero** `slowcall`/`jgap` strings, so neither arm ran what R69 says it ran. Two 8-sample
+  runs on a distribution spanning 0.79–7.45 s landing at medians 1.77 and 1.79 s is not a robust null
+  result — it is what measuring one build twice looks like. **"Latency and throughput are decoupled" is
+  withdrawn**, and with it the claim that the performance roadmap is ruled out as a cure for the lag.
+- R62/R67/R68's device arms carry the same provenance doubt.
+- "Installed + running clean on the A56" for `46c607f5…` was **false when written**. It became true at
+  `08:46` on 2026-07-30, verified by hash for the first time.
+
+**Fixed** in `lib_install.sh`: staging is keyed on the file's **sha256**, so re-installing the same APK
+still skips a 98 MB push, and a *different* APK always re-stages; and after `Success` the installed
+`pm path` artifact is hashed and required to equal the host file, so `install: ok` now means the device is
+running that artifact. A device without `sha256sum` is reported as UNVERIFIED rather than passed.
+
+**Tested, in both directions.** `lib_install_test.sh` had 21 cases and every one pinned a *pure string
+classifier*; `install_apk` itself — the function that decides what reaches the device — had no test at all,
+which is precisely where the defect lived. It now runs against a stubbed `adb` (no device, no emulator):
+12 new cases covering the stale-stage regression, the content-keyed cache still skipping the push, a device
+that installs something other than what was staged, a missing host file, and a device without `sha256sum`.
+Against the old code **7 of the 12 fail**, including `install: ok` printed while the device runs the stale
+APK — so the suite is not vacuous.
+
+**Standing rule 4c:** a deployment is not evidence until the artifact on the device has been hashed and
+matched. "It installed" is a claim about a command's exit status, not about what is running.
+
+### R74. R72 is REFUTED, and the first honest phone-side frame rate: ~11 fps
+
+Both probes from R72 deployed (after R73 made deployment mean anything). The predicted skip never happens.
+
+**The gate never refuses.** `[updgate]` reads r0 at `1dd3c8`, the answer of the virtual call at vtable+0x94:
+`yes=1699 no=0` over the whole capture. Not once did it decline to render.
+
+**And the "early return" is not one.** Probes at both exits, `0x1dd3d0` and `0x1dd3f0`, report *equal*
+counts at every sample (882/882, 937/937 … 1698/1698). Two mutually-exclusive branches cannot each fire
+once per call — so `0x1dd3d0` is not an early exit but the **shared `mov r0,#1` return epilogue** that the
+render path at `0x1dd3f0` falls back to. R72 read a shared tail as a skip path. The fourth mechanism
+discarded, after async-stop, idle-nap-under-BEL and R67's idle burst.
+
+**What the same capture does establish** — engine-side, from Android's own log timestamps, on hardware:
+
+| phase | frames | wall | rate |
+|---|---|---|---|
+| `frame[1]`→`frame[301]`, loading screen | 300 | 2.55 s | 118 fps |
+| `frame[301]`→`frame[601]`, asset preload | 300 | 197.8 s | **1.5 fps** |
+| `frame[601]`→`frame[901]` | 300 | 35.8 s | 8.4 fps |
+| ten consecutive intervals in a live level | 3000 | 279 s | **10.2–11.5 fps, mean 10.8** |
+
+Measured on the **shipping** build `46c607f5…`, hash-verified on the device, zero probes — so this is the
+artifact the user has, not an instrumented variant. Confirmed in a real level by screenshot (slingshot,
+three birds, `HIGHSCORE 45500`).
+
+**The documented "21.26 fps play-phase" is an emulator-host number and does not transfer.** That figure
+came from x86 emulation on this build host's CPU; the A56's cores are slower, and ~11 fps sits exactly in
+the 6–17 fps band predicted from the measured TCG rate. Both numbers are real; only one of them describes
+the phone, and the docs presented the wrong one as the deliverable's frame rate.
+
+**Boot is asset-bound, and now quantified:** 1464 `AAsset_open` calls, gaps totalling **186.4 s** —
+median 14 ms, p90 297 ms, one 18.0 s stall. The bridge forwards straight to real `libandroid`, so the time
+is guest-side work *between* opens (ogg decode in emulated ARM), consistent with `floor` alone crossing the
+bridge **20.4 million** times at a measured ~770 ns per crossing ≈ 15.7 s.
+
 
 ### R68. Consolidation: R67's idle-burst state is a TRANSIENT; the steady state is one core saturated
 
