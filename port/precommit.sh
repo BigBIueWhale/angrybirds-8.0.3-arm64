@@ -36,7 +36,7 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=55
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=117
+MIN_SELFTEST_CASES=125
 
 echo "== 1/3 host self-test suites (@stage1) =="
 TOT=0
