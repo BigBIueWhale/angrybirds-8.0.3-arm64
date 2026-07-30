@@ -1107,6 +1107,13 @@ in aggregate over many assets (audio's 465, images' 246) and unreliable for a bu
 single phase boundary dominates. The audio and image conclusions are unaffected; a 9-sample bucket
 never should have been read as a per-file cost.
 
+**And audio's headline is median-robust, which is the check this artifact demands.** A phase boundary
+inflates a *total* but not a *median*. Audio's median post-data gap is **0.0540 s** across 465 assets;
+`0.0540 x 465 = 25.1 s` against a measured total of `35.05 s`. The two agree to the order that a
+right-skewed distribution predicts, so the audio cost is spread across hundreds of assets rather than
+concentrated in one boundary — unlike localization, where a single 3.22 s gap *is* the entire bucket.
+The 55.8 % headline survives its own scrutiny.
+
 It is not yet *proof* of decode specifically: "post-data work" is whatever the guest does in that
 window. But the alternative that would have killed the idea — that the cost was loading, not
 processing — is now ruled out by measurement rather than argued about, at the cost of one existing log
