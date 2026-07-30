@@ -445,7 +445,20 @@ sockets it owns.
 ## Four checks that only the phone can settle
 
 Everything above is proven on emulators. These four are **not**, and each has an objective pass/fail so
-neither of us has to judge by eye. Run them once the phone is on USB; each is one command.
+neither of us has to judge by eye.
+
+**All four in one pass** — get the game to a live level first, then:
+
+```bash
+bash port/validation/phone_verify_all.sh
+```
+
+It starts from the installed artifact's hash, prints one `PASS/FAIL/SKIP` table, and exits non-zero
+only on a real failure. **A SKIP is not a pass**: an all-black screen means "not on a level", not "no
+band"; an empty log buffer means "predates this launch", not "the loop is gone". Re-run with the game
+actually playing to turn skips into answers.
+
+The individual checks are below, for when you want just one of them.
 
 **Before any of them, confirm what is actually installed.** This is not ceremony: `install_apk` used to
 skip its push whenever a file was already staged, so the phone ran an APK nobody had pushed while the
