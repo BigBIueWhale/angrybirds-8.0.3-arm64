@@ -947,6 +947,19 @@ chew on.
   behavioural divergence between the two artifacts — and R84 is the reminder that each artifact then
   needs its own evidence.
 
+**The predicate, measured rather than assumed.** Every audio asset in the clean boot capture shares one
+prefix and one extension — `465` opens, all `data/audio/…`, all `.ogg`, no exceptions to special-case:
+
+```
+  465  data/audio/          465  ogg
+```
+
+**And the part that needs a decision, not just an edit.** Serving "nothing" means choosing between
+failing the open — the engine may fault on a missing asset — and letting it succeed with a zero-length
+buffer, which requires tracking those tokens through the existing handle table whose lifetime rules
+R89 showed are load-bearing against OOM (`AAsset_close` frees, deliberately). That is a design choice,
+and picking it carelessly is how R78's nap happened: obviously correct, and it stalled the engine.
+
 **How to test it, in order:** confirm the gap after an audio open is decode (a `[slowcall]`-style probe
 inside the window, not inference); then serve empty buffers for `data/audio/**` behind a build flag;
 then a full playthrough with a contemporaneous control, requiring a win on both arms — the bar R78's
