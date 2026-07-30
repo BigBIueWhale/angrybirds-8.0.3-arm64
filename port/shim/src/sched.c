@@ -229,9 +229,29 @@ static gthread *idle_wait_pick(sched*S){
              * then loop to fire it. gel_cv is a MONOTONIC-clock cond (M1) so this absolute
              * time is in the right clock domain. */
 #ifdef ABSHIM_SLOWCALL
-            /* R65: is THIS the ~1.7 s the user feels as input lag? The BEL is held across this sleep
-             * (shim_call locks it and does not release until it returns), so however long we nap here
-             * is time an incoming tap cannot even enter the shim. Log the nap and WHOSE deadline set
+            /* R65: is THIS the ~1.7 s the user feels as input lag?
+             *
+             * ITS PREMISE WAS WRONG, AND THE CODE THREE LINES BELOW SAYS SO. The probe was written
+             * on the belief that "the BEL is held across this sleep (shim_call locks it and does not
+             * release until it returns), so however long we nap here is time an incoming tap cannot
+             * even enter the shim". The sleep is `pthread_cond_timedwait(&S->gel_cv, &S->gel, ...)`,
+             * and pthread_cond_timedwait ATOMICALLY RELEASES its mutex for the duration of the wait —
+             * that is the whole point of a condition variable, and it is unconditional POSIX
+             * behaviour, not something this scheduler opts into. `S->gel` IS the lock in question
+             * (sched.h: "the Global Emulator Lock"). So the GEL is free while we nap, an incoming tap
+             * CAN enter the shim, and the hazard this probe was built to catch cannot occur.
+             *
+             * The measurement agrees: the mechanism was REFUTED on the device, with [sched-dump] as a
+             * live control. That refutation is now explained rather than merely recorded — it did not
+             * fail to show up, it could not have shown up.
+             *
+             * Kept, because the nap and its owner are still useful facts about an idle engine, and
+             * because deleting it would leave the next person free to re-derive the same false premise
+             * from the same code. Do not resurrect "the BEL is held across the idle nap" as a latency
+             * theory without first showing that this cond_timedwait was replaced by something that
+             * genuinely holds the mutex.
+             *
+             * Log the nap and WHOSE deadline set
              * it: WK_SLEEP comes from l_poll and is capped at 200 ms, but sched_cond_wait takes the
              * GUEST's own deadline and is UNCAPPED, so a game idle-loop cond-wait is the suspect.
              * Rate-limited to 1/s and only for naps over 100 ms, so it cannot flood. */

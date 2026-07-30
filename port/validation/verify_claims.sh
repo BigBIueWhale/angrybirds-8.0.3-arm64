@@ -781,15 +781,15 @@ echo "== CLAIM: every library ANDROID loads is 16 KB page-aligned =="
 # reading the source, not assumed from the file names — and empirically the APK installs on a 16 KB
 # image, so the installer does not object to them either.
 ALIGN_BAD=""; ALIGN_OK=0
-for APK in out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.apk; do
-  [ -f "$APK" ] || continue
-  T=$(mktemp -d); unzip -o -q "$APK" 'lib/arm64-v8a/*.so' -d "$T" 2>/dev/null
+for VARIANT in out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.apk; do
+  [ -f "$VARIANT" ] || continue
+  T=$(mktemp -d); unzip -o -q "$VARIANT" 'lib/arm64-v8a/*.so' -d "$T" 2>/dev/null
   for f in "$T"/lib/arm64-v8a/*.so; do
     [ -f "$f" ] || continue
     readelf -hW "$f" 2>/dev/null | grep -q "AArch64" || continue      # payloads are not Android's to load
     for a in $(readelf -lW "$f" 2>/dev/null | awk '/LOAD/{print $NF}' | sort -u); do
       if [ $(( a )) -lt 16384 ]; then
-        ALIGN_BAD="$ALIGN_BAD $(basename "$APK"):$(basename "$f")=$a"
+        ALIGN_BAD="$ALIGN_BAD $(basename "$VARIANT"):$(basename "$f")=$a"
       else
         ALIGN_OK=$((ALIGN_OK+1))
       fi
@@ -869,9 +869,9 @@ NDK_STUBS=$(ls -d /opt/android-ndk-*/toolchains/llvm/prebuilt/linux-x86_64/sysro
 if [ -z "$NDK_STUBS" ]; then
   skip "import resolvability (no NDK sysroot stubs here - run inside ab-port)"
 else
-  for APK in out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.apk; do
-    [ -f "$APK" ] || continue
-    T=$(mktemp -d); unzip -o -q "$APK" 'lib/arm64-v8a/libAngryBirdsClassic.so' -d "$T" 2>/dev/null
+  for VARIANT in out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.apk; do
+    [ -f "$VARIANT" ] || continue
+    T=$(mktemp -d); unzip -o -q "$VARIANT" 'lib/arm64-v8a/libAngryBirdsClassic.so' -d "$T" 2>/dev/null
     SO="$T/lib/arm64-v8a/libAngryBirdsClassic.so"; [ -f "$SO" ] || { rm -rf "$T"; continue; }
     readelf -dW "$SO" | grep -oE '\[lib[a-zA-Z0-9_]+\.so\]' | tr -d '[]' | sort -u > "$T/needed"
     : > "$T/prov"
@@ -884,7 +884,7 @@ else
     MISS=$(comm -23 "$T/und" "$T/prov")
     NU=$(grep -c . "$T/und"); NM=$(printf '%s' "$MISS" | grep -c . || true)
     if [ "${NM:-0}" -gt 0 ]; then
-      UNRES_REPORT="$UNRES_REPORT $(basename "$APK"): $NM of $NU unresolved [$(printf '%s' "$MISS" | head -4 | tr '\n' ' ')]"
+      UNRES_REPORT="$UNRES_REPORT $(basename "$VARIANT"): $NM of $NU unresolved [$(printf '%s' "$MISS" | head -4 | tr '\n' ' ')]"
     else
       IMPORTS_OK="${IMPORTS_OK:-0}"; IMPORTS_OK=$((IMPORTS_OK + NU))
     fi
@@ -1265,7 +1265,13 @@ else
     ok "the shim source is byte-identical to the state that built the documented artifact ($(grep -ac . "$SRCMAN") files)"
   else
     DRIFT=$(diff <(printf '%s\n' "$ACTUAL") "$SRCMAN" 2>/dev/null | grep -acE '^[<>]')
-    bad "the shim source has DRIFTED from the documented artifact ($DRIFT differing line(s)) — a rebuild would not produce 27548721…; either rebuild+update every documented hash and regenerate $SRCMAN, or revert"
+    # DERIVED, not hardcoded. This message named `27548721…` for several builds after the shipping
+    # artifact had moved on (69cedda8… as of this writing), so the one message whose job is to send you
+    # to the right binary sent you to a retired one. Same failure this session kept finding in the docs
+    # — the machine-maintained half stays correct while the prose beside it rots — and worse here,
+    # because a tripwire is only ever read when something is already wrong. Read it off the artifact.
+    SRCWANT=$(sha256sum "$APK" 2>/dev/null | cut -c1-8)
+    bad "the shim source has DRIFTED from the documented artifact ($DRIFT differing line(s)) — a rebuild would not reproduce ${SRCWANT:-the artifact in out/}…; either rebuild+update every documented hash and regenerate $SRCMAN, or revert"
     printf '%s\n' "$ACTUAL" | diff - "$SRCMAN" 2>/dev/null | grep -E '^[<>]' | head -6 | sed 's/^/           /'
   fi
 fi
