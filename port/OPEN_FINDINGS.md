@@ -920,6 +920,41 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R96. `out/` accumulates artifacts across sessions and nothing marks which are current
+
+R95's guard caught one stale artifact. Sweeping all of them for the `onion-skip` marker — which every
+build from current source must carry — **11 of 20 lack it**:
+
+```
+  CURRENT  arm64 · arm64-audio · x86shim-release · x86shim-audio · x86shim-onionskip · x86shim-noaudiodec
+  STALE    arm64-slowcall · arm64-gpucap · arm64-fbcontrol · offline · x86shim · x86shim-perf
+           x86shim-sdk30 · x86shim-shaders · x86shim-fbcontrol · x86shim-restrace
+  (also stale, but DELIBERATELY — R78/R80 control arms: caponly · naponly · nocutout · throttle)
+```
+
+**The control arms are fine**; being pre-fix is their purpose. The hazard is the **diagnostic** builds,
+because those are the ones a future session reaches for *as if current*:
+
+- **`arm64-slowcall.apk`** — the build deployed to the phone to investigate the interaction lag. Reusing
+  it now would measure a shim predating both the cutout fix and the resolver fix, and produce numbers
+  attributed to the shipping build.
+- **`x86shim.apk`** — `emu_playthrough.sh` names this one (not `-release`), a discrepancy already
+  recorded once. It is now also two fixes behind.
+
+**This is the same family as R73 and R95, at the directory level.** R73: the phone ran an APK nobody
+pushed. R95: `out/` held one nobody rebuilt. R96: `out/` holds *twenty*, and nothing on any of them says
+whether it is current, a deliberate control, or simply old. Filenames encode what a build *was for*,
+never *when* — and mtimes are not evidence, since a rebuild of the same source is byte-identical.
+
+**Not fixed by rebuilding eleven APKs**, most of which are legitimately historical. The cheap correct
+move is what R95's guard already does: every script that consumes an artifact should assert the property
+it depends on, so a stale input fails loudly at use rather than silently at interpretation. `install_apk`
+does this by hash, and `lib_playassert.sh` now does it for the resolver fix.
+
+**Concrete rule until something enforces it: rebuild a diagnostic variant immediately before using it.**
+It costs ~3 minutes and removes the whole class.
+
+
 ### R95. The emulator playthrough has two holes the phone runner now covers — thresholds verified, not implemented
 
 Asking "what does the emulator playthrough assert that the phone runner does not" paid three times
