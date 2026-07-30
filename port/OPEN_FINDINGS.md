@@ -2007,7 +2007,17 @@ under a live cutout, the A56 insets it to `Rect(92,0-2205,1080)`. The obvious gu
 letterboxing policy differs from AOSP's, but **that is a guess and nothing here tests it**; it could
 equally be the AVD's cutout emulation being a display overlay rather than a real hardware cutout. It is
 written down because it is the only unexplained part of an otherwise closed question — not because it
-is believed. Every
+is believed.
+
+**And a third explanation is simpler than both, and better supported.** The emulator's app bounds are
+`1080x2340` — **portrait**. The A56's letterbox appears in **landscape** (`Rect(92,0-2205,1080)`), which
+is the orientation the game plays in. So the emulator app may never have entered the configuration
+where cutout letterboxing applies at all — no Samsung policy required, no doubt about the overlay.
+
+That does not reopen the emulator route: the app not reaching landscape is the *same* blocker the
+landscape polling was added for and did not overcome, because the run window never reaches gameplay.
+But it does mean the leading explanation should be the mundane one — **the app was portrait** — rather
+than a vendor-behaviour theory. Recorded in that order so the next reader weighs them correctly. Every
 earlier explanation was chasing a condition that has never existed on this emulator. Not pursued
 further: four
 attempts have each corrected the previous explanation without reaching the condition, and the phone
