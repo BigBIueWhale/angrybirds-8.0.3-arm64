@@ -1102,6 +1102,36 @@ if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
     rm -f /tmp/vc_po.lst /tmp/vc_pn.lst /tmp/vc_alw.lst
 fi
 
+# ---- the docs are not silently broken -----------------------------------------------------------
+# An unclosed ``` fence renders every section BELOW it as one code block. It is invisible in a diff,
+# survives review, and the docs here are the deliverable's instructions — ONDEVICE.md alone gained ten
+# sections and 48 fences in one session. Counting them is trivial; noticing by eye is not.
+# `git ls-files` returns NOTHING here — the container runs as root against a bind-mounted repo and git
+# refuses it as dubious ownership. The first version used it and reported "all 0 files have balanced
+# fences": a check that inspected nothing and passed. It was caught only because the message printed
+# the COUNT. So: find(1), which has no such opinion, plus a floor — under 10 markdown files means the
+# enumeration broke again, not that the repo shrank.
+# while-read over a pipe, NOT `for f in $(find ...)`. The for-loop version enumerated 2 files where
+# find alone returns 10 — something earlier in this script perturbs word-splitting, and the loop
+# silently saw a fraction of the corpus. Same class as the git-ls-files version before it: an
+# enumeration that quietly under-counts and then passes. The floor below is what makes either visible.
+FENCEBAD=""; FENCEN=0
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    n=$(grep -c '^```' "$f" 2>/dev/null)
+    FENCEN=$((FENCEN+1))
+    [ $(( ${n:-0} % 2 )) -eq 0 ] || FENCEBAD="$FENCEBAD $f(${n})"
+done <<EOF
+$(find . -name '*.md' -not -path './.git/*' -not -path './work803/*' 2>/dev/null)
+EOF
+if [ "$FENCEN" -lt 10 ]; then
+    bad "only $FENCEN markdown files enumerated — the scan is broken, so its pass would be vacuous"
+elif [ -n "$FENCEBAD" ]; then
+    bad "markdown file(s) have an ODD number of code fences — everything below the last one renders as code:$FENCEBAD"
+else
+    ok "all $FENCEN markdown files have balanced code fences"
+fi
+
 # ---- the conversion is LOSSLESS: every original asset survives ------------------------------------
 # The playthroughs prove the game runs, but a win screen cannot reveal an asset missing from content
 # that was never opened - and the game itself padlocks 27 of its 30 episodes, so most of it has never
