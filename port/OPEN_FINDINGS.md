@@ -948,8 +948,28 @@ changing the library *and* extending its suite in the same commit; a partial edi
 asserting something its own test does not cover. That is a coherent piece of work, not a one-liner, and
 better done with room to run the suite than squeezed in at the end of a session.
 
-**Both numbers above are the whole specification.** An implementation adds two checks to
-`lib_playassert.sh`, two cases to `test_playassert.sh`, and raises the `MIN_SELFTEST_CASES` floor.
+**IMPLEMENTED**, and the resolver guard **fired on its first live playthrough**:
+
+```
+  [ OK ]  all 125 constructors ran            [ OK ] no logic/alloc/length errors
+  [ OK ]  rendered to frame[1801]             [ OK ] no wild memory access papered over
+  [ OK ]  no h_fatal                          [ OK ] process alive · WIN CONFIRMED
+  [FAIL]  the resolver loop is BACK: 1851 /etc/hosts opens — R80/R81 regressed
+```
+
+**It was right, and it was not a source regression.** The x86 release artifact on disk had **0**
+`onion-skip` strings: it was built as the *pre-fix control* for R80's A/B and never rebuilt after R81
+made the fix unconditional. The shipping arm64 APK has the fix; the source has it unconditionally. So a
+stale artifact was sitting in `out/` looking current, and the very next comparison to use it as a
+"current" control would have been silently wrong.
+
+**That is R73's defect one level over** — there, the phone ran an APK nobody had pushed; here, a build
+directory held an APK nobody had rebuilt. Both are "the thing under test is not the thing you think",
+and both were invisible until something checked identity rather than presence. Rebuilt:
+`e9f0f0cf…`, `onion-skip` present; the arm64 deliverable untouched at `69cedda8…`.
+
+**Worth stating plainly: a guard's first live run finding a real problem is the outcome to want.** A new
+check that passes immediately teaches you nothing about whether it can fail.
 
 
 ### R94. R93 REFUTED: the engine crashes on the first length-0 audio asset
