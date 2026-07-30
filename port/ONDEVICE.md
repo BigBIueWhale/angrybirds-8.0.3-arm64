@@ -447,6 +447,18 @@ sockets it owns.
 Everything above is proven on emulators. These four are **not**, and each has an objective pass/fail so
 neither of us has to judge by eye.
 
+**If the new build misbehaves, roll back.** `out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk` is the
+build that was on the phone before this one — the last one *verified running on the A56*, rebuilt
+byte-identically from its own commit. Same signer, so it update-installs and your saves survive:
+
+```bash
+adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
+```
+
+It exists because the current build's two changes (display-cutout fix, resolver fix) have only ever run
+on x86 emulation. They pass every offline check and win levels there, but this is the first build going
+onto the phone without hardware evidence behind those specific changes.
+
 **All four in one pass** — get the game to a live level first, then:
 
 ```bash
