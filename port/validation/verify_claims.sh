@@ -1102,12 +1102,19 @@ if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
     rm -f /tmp/vc_po.lst /tmp/vc_pn.lst /tmp/vc_alw.lst
 fi
 
-# ⚠ HAZARD FOR ANYONE ADDING A CHECK TO THIS FILE ⚠
-# `for x in $(command)` UNDER-ENUMERATES here. A find(1) returning 10 paths yielded 2 iterations inside
-# this script while the identical snippet gave 10 in a bare shell — the cause is somewhere in this
-# file's environment and is NOT diagnosed. Use `while IFS= read -r x` over a heredoc instead, and make
-# every check PRINT ITS COUNT: an under-enumerating loop passes silently, and the count is the only
-# thing that reveals it.
+# LESSON FOR ANYONE ADDING A CHECK HERE: MAKE IT PRINT ITS COUNT.
+# Two attempts at the fence check below passed while inspecting almost nothing — `git ls-files '*.md'`
+# returned 0 paths (git refuses this bind-mounted repo as dubious ownership) and a `find` loop
+# enumerated 2 of 10. Both printed "[ OK ]". Only the COUNT in the message exposed them.
+#
+# I first blamed the environment and wrote a warning here about `for x in $(...)` under-enumerating.
+# That was wrong, and probing it said so: IFS is the default space/tab/newline, `set -f` is off, and the
+# same for-loop counts 10 correctly. The real cause was almost certainly an unquoted `*.md` in the
+# inserted code — the shell expands it to the top-level matches (README.md, RELEASE_NOTES.md: exactly
+# two) before find ever sees it. A quoting bug of mine, not a property of this file.
+#
+# Both pre-existing `for x in $(...)` loops here were audited and are safe; each reports a count and
+# each `skip`s rather than passing when it finds nothing. Copy that, and quote your globs.
 #
 # The two pre-existing `for x in $(...)` loops here were audited after this was found and are SAFE —
 # not by luck, but because both report a count and both `skip` rather than pass when they find nothing
