@@ -1999,7 +1999,15 @@ hardware. It does not: the **control**, with the fix compiled out, reports the s
 `mAppBounds=Rect(0, 0 - 1080, 2340)`. The emulator gives the app the whole display either way.
 
 So the emulator can never verify this fix, and the reason is not a flaw in the harness: the platform
-under it does not apply cutout letterboxing to a targetSdk-26 window the way the device does. Every
+under it does not apply cutout letterboxing to a targetSdk-26 window the way the device does.
+
+**An open puzzle, stated as a hypothesis rather than a conclusion:** both machines report **API 36**.
+Same platform version, opposite behaviour — the emulator hands a targetSdk-26 window the whole display
+under a live cutout, the A56 insets it to `Rect(92,0-2205,1080)`. The obvious guess is that Samsung's
+letterboxing policy differs from AOSP's, but **that is a guess and nothing here tests it**; it could
+equally be the AVD's cutout emulation being a display overlay rather than a real hardware cutout. It is
+written down because it is the only unexplained part of an otherwise closed question — not because it
+is believed. Every
 earlier explanation was chasing a condition that has never existed on this emulator. Not pursued
 further: four
 attempts have each corrected the previous explanation without reaching the condition, and the phone
