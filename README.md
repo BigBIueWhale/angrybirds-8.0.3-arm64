@@ -68,8 +68,33 @@ adb install -r angrybirds-8.0.3-arm64.apk        # or copy to the phone and inst
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)
 ```
 
-On first launch a one‑time *"built for an older version of Android"* system dialog appears (the APK
-targets SDK 26 on purpose — see below); tap through it and play.
+**On the A56 you will get three system dialogs, not one**, and this README used to mention only the
+middle one. In dismissal order: *"Viewing full screen"* → **Got it** (Android 16's immersive notice,
+it stacks on top); *"built for an older version of Android"* → **OK** (the APK targets SDK 26 on
+purpose — see below); and later, *"Allow Angry Birds to send you notifications?"* → **Don't allow**.
+
+That third one matters more than it looks: **while it is up the game appears frozen.** Android does
+not resume an activity while a system dialog holds focus, so rendering simply stops until you answer.
+It surfaces when the game returns from the background, not necessarily at launch — so it arrives
+exactly when you are least expecting a dialog and most likely to read a still image as a crash.
+Declining costs nothing; this build has no working push path anyway. Full list in `port/ONDEVICE.md`.
+
+### What it actually feels like to play
+
+Stated up front, because the gap between this and a normal game is the first thing you will notice
+and none of it means the build is broken:
+
+- **Roughly 6–8 fps.** The engine is ARM32 code being emulated instruction‑by‑instruction on an
+  arm64‑only CPU. That number was predicted from host throughput *before* it was measured on the
+  phone, and it landed in the predicted band. A scheduler change worth **2.2×** is in this build.
+- **Tap‑to‑response is around 1.7–1.8 s, occasionally past 7 s.** This is the port's main open
+  defect and it is not the frame rate: the 2.2× throughput win moved the median by 0.02 s, and
+  Android itself delivers the touch in about a millisecond. Latency and throughput turned out to be
+  decoupled here, which rules out "make the emulator faster" as the fix. Cause still open.
+- **No sound** in the recommended build (there is an audio variant — see below).
+
+The game is fully playable in spite of that — levels have been cleared on the A56 with three stars,
+including one of the harder tutorial levels — but it plays deliberately, not briskly.
 
 > The APK is **self‑signed with a throwaway debug key** — "unsigned" in the sense that matters (not
 > Play‑signed, not developer‑signed). Android requires *some* signature to install; a truly unsigned
