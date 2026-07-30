@@ -2043,6 +2043,29 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
      * cannot call anything at all, so removing it would measure a crash rather than a speed. */
     LOG("[nohooks] MEASUREMENT BUILD: UC_HOOK_CODE registrations SKIPPED — de-phone-home and crash "
         "guards are ABSENT. Not a release. Produces one number: what the code hooks cost.");
+#ifdef ABSHIM_ONEHOOK
+    /* ---- IS THE PENALTY PROPORTIONAL, OR BINARY? --------------------------------------------
+     * ABSHIM_NOHOOKS showed 15 hooks cost ~1.55x of load time. That number alone does not say
+     * whether the cost scales with the NUMBER of hooks or is paid in full the moment ANY code hook
+     * exists. In QEMU/TCG the latter is entirely plausible: a single code hook can be enough to stop
+     * the translator emitting direct block-to-block jumps, and the penalty then falls on every block
+     * in the program rather than on the fifteen that are hooked.
+     *
+     * The distinction decides the whole engineering plan. Proportional ⇒ removing the four
+     * diagnostic hooks is worth something on its own and the work can be incremental. Binary ⇒
+     * removing fourteen of fifteen buys NOTHING, and the only thing that pays is eliminating the
+     * last one — which makes load-time guest patching the mandatory approach rather than a tidier
+     * one. Guessing wrong here costs a week of incremental work that measures as zero.
+     *
+     * So: exactly ONE hook, at a real address, doing real work. Everything else stays out. */
+    /* The address is the REAL one this hook uses in the release build (0x8dfc68), read out of the
+     * registration below rather than typed from memory — a hook parked at an address the guest never
+     * executes would still perturb translation, but it would not be the same experiment. */
+    { static uc_hook h1; uc_hook_add(G.cpu.uc,&h1,UC_HOOK_CODE,(void*)neut_onion_check,NULL,
+                                     RG_ENGINE+0x8dfc68u, RG_ENGINE+0x8dfc68u);
+      LOG("[onehook] MEASUREMENT BUILD: exactly ONE UC_HOOK_CODE registered — if this lands at the "
+          "15-hook time, the TCG penalty is BINARY and only total elimination pays."); }
+#endif
 #else
     { static uc_hook gwp; uc_hook_add(G.cpu.uc,&gwp,UC_HOOK_MEM_WRITE,(void*)gobj_wp_shim,NULL,RG_ENGINE+0xabb120u,RG_ENGINE+0xabb12fu); } /* DIAG */
     { static uc_hook dh[12]; int dn=0; /* DIAG: throw-log + scene-ctor path trace */

@@ -989,6 +989,33 @@ behaviour and needs the same discipline as the PNG bridge: a flag, a differentia
 neutralisation still happens (the resolver count and the phone-home checks are exactly that proof,
 and they already exist).
 
+**THE PENALTY IS PROPORTIONAL, NOT BINARY — measured, and it inverted the hypothesis.** The obvious
+worry was that TCG pays the whole cost for the *first* code hook (a single hook being enough to stop
+the translator emitting direct block-to-block jumps), which would mean removing fourteen of fifteen
+buys nothing and only total elimination pays. `ABSHIM_ONEHOOK` keeps exactly one hook, at the real
+address `neut_onion_check` uses, and settles it:
+
+| build | code hooks | time to the game card |
+|---|---|---|
+| `x86shim-release` | 15 | **~70 s** |
+| `x86shim-onehook` | 1 | **~45 s** |
+| `x86shim-nohooks` | 0 | **~45 s** |
+
+**One hook costs the same as none.** So the cost is not paid per hook *registered* — which strongly
+implies it is paid per *execution of a hooked address*. `neut_onion_check` sits on a cold path and is
+free; the expensive ones will be those parked on code the engine runs constantly — `neut_s_construct_null`
+(std::string construction), `guard_tree_walk`, `diag_memcpy` (a memcpy clamp), and the three
+`neut_gamelua_getter` hooks.
+
+**That makes the work targeted instead of wholesale**, and it is a much better position: rather than
+converting all fifteen neutralisers to load-time patches, find the two or three sitting on hot paths
+and convert only those. `ABSHIM_GPROF` already exists to identify hot guest code, so the selection
+can be measured rather than guessed — the same tool that found the PNG filter and the Lua interpreter.
+
+⚠️ Both measurement builds fail by construction (`onehook` exits 3, `nohooks` exits 4: `h_fatal`
+fires, the resolver regresses to 3019 `/etc/hosts` opens, no win). **Neither is a candidate for
+anything.** They exist to produce two numbers, and the numbers are above.
+
 ⚠️ **This is one lever of the several the user is asking for, and it is ~1.5×, not 100×.** An honest
 ceiling: the remaining cost is ARM32 interpreted through TCG under a coarse lock on one CPU thread,
 with gameplay dominated by the Lua interpreter (R102). Two orders of magnitude is not reachable by

@@ -111,6 +111,13 @@ if [ "${ABSHIM_NOHOOKS:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_NOHOOKS"
   echo "   !! MEASUREMENT BUILD: all UC_HOOK_CODE skipped — NOT a release, guards absent"
 fi
+# ABSHIM_ONEHOOK=1 (with NOHOOKS) keeps exactly ONE code hook, to decide whether the TCG penalty is
+# proportional to hook count or paid in full for the first hook. That answer picks the engineering
+# plan: proportional means incremental removal pays; binary means only total elimination does.
+if [ "${ABSHIM_ONEHOOK:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_NOHOOKS -DABSHIM_ONEHOOK"
+  echo "   !! MEASUREMENT BUILD: exactly ONE UC_HOOK_CODE — binary-vs-proportional test"
+fi
 if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"
   echo "   !! EXPERIMENT BUILD: PNG un-filter computed NATIVELY, emulated body skipped"
@@ -156,6 +163,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
+[ "${ABSHIM_ONEHOOK:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-onehook.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
 # name or it would overwrite the plain pngfast APK and the two arms would silently become one.
