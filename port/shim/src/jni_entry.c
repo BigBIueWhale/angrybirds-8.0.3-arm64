@@ -2023,6 +2023,27 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
           "frame rate under it is NOT the shipping frame rate (block chaining is defeated); only the "
           "distribution transfers", (unsigned)span, (unsigned)G.engine_len, uc_strerror(e)); }
 #endif
+#ifdef ABSHIM_NOHOOKS
+    /* ---- MEASUREMENT ONLY: skip every UC_HOOK_CODE below, to PRICE them ------------------------
+     * The shipping build carries 15 live UC_HOOK_CODE hooks (counted by preprocessing this file with
+     * -DABSHIM_RELEASE, not by reading the conditionals). In QEMU/TCG — which is what Unicorn is —
+     * a code hook makes the translator emit an instrumented block, and depending on version can cost
+     * far more than the hooked instruction itself by interfering with block chaining.
+     *
+     * Nobody has ever measured what they cost. That number decides whether this is a dead end or the
+     * biggest lever available: if the 15 hooks are 5%, drop the idea; if they are 3x, the fix is to
+     * stop hooking and PATCH the guest instruction stream at load time instead (a branch to a stub),
+     * which is free at run time and which this shim already has the machinery for (RG_STUB).
+     *
+     * ⚠ THIS BUILD IS NOT SHIPPABLE AND NOT CORRECT: the skipped hooks include the de-phone-home
+     * neutralisers and the crash guards. It exists to produce one number, offline, and must never be
+     * confused with a release. That is why it has its own APK name.
+     *
+     * The MEM hooks and the stub-dispatch hook in dispatch.c stay — without the latter the engine
+     * cannot call anything at all, so removing it would measure a crash rather than a speed. */
+    LOG("[nohooks] MEASUREMENT BUILD: UC_HOOK_CODE registrations SKIPPED — de-phone-home and crash "
+        "guards are ABSENT. Not a release. Produces one number: what the code hooks cost.");
+#else
     { static uc_hook gwp; uc_hook_add(G.cpu.uc,&gwp,UC_HOOK_MEM_WRITE,(void*)gobj_wp_shim,NULL,RG_ENGINE+0xabb120u,RG_ENGINE+0xabb12fu); } /* DIAG */
     { static uc_hook dh[12]; int dn=0; /* DIAG: throw-log + scene-ctor path trace */
       uint64_t pts[]={DIAG_E(0x85a1d0),DIAG_E(0x1de294),DIAG_E(0x1de2f8),DIAG_E(0x1de308),DIAG_E(0x1de310),
@@ -2097,6 +2118,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #else
     (void)diag_ctor_bb;(void)diag_recurse;(void)diag_w;(void)diag_walk;(void)diag_resolve_ret;(void)diag_ring_bb;(void)diag_stackscan;
 #endif
+#endif /* !ABSHIM_NOHOOKS — end of the UC_HOOK_CODE block being priced */
 #ifdef ABSHIM_SLOWCALL
     /* R72: the render gate inside nativeUpdate. See diag_updgate(). */
     { static uc_hook hug; uc_hook_add(G.cpu.uc,&hug,UC_HOOK_CODE,(void*)diag_updgate,NULL,

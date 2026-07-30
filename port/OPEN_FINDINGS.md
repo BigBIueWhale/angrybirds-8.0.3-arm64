@@ -943,6 +943,59 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R105. OUR OWN 15 CODE HOOKS COST ~1.55× OF LOAD TIME — and they don't have to be hooks
+
+**The user's verdict on the port is that it is not playable: ~3 minutes to load, ~10 seconds to
+respond to a tap. That is correct, it matches this repo's own measurements, and the language in these
+documents has been softer than the evidence.** R104's slowcall data — single `nativeUpdate` bodies of
+3735 ms and 6543 ms — *is* the ten-second tap. Steady state at 120–136 ms is 7–8 fps. Nothing here
+should be described as playable.
+
+So: where is a real multiplier? The first one measured is **our own instrumentation**.
+
+Counted by preprocessing `jni_entry.c` with `-DABSHIM_RELEASE` (not by reading conditionals): the
+shipping build registers **15 live `UC_HOOK_CODE` hooks** — `neut_gamelua_getter` ×3,
+`neut_vfs_invalid_scheme`, `neut_s_construct_null`, `neut_rcs_login`, `neut_onion_check`,
+`neut_addlink_scheme`, `guard_tree_walk`, `guard_empty_json`, `diag_u`, `diag_pc_hook`,
+`diag_memcpy`, `diag_badtype`. Unicorn is QEMU/TCG, where a code hook forces instrumented
+translation of the blocks it touches and interferes with block chaining. **Nobody had ever priced
+them.**
+
+`ABSHIM_NOHOOKS=1` compiles every one of them out. Same AVD, same playthrough script, `--network none`:
+
+| build | time to the game card | outcome |
+|---|---|---|
+| `x86shim-release` (15 hooks) | **~70 s** | clean, wins |
+| `x86shim-nohooks` | **~45 s** | broken, as designed |
+
+**~1.55× on load, and that is a LOWER BOUND**, because the no-hooks build was simultaneously doing
+*more* guest work: with the neutralisers gone the resolver loop returned (**3019 `/etc/hosts` opens**
+against 1) and it still beat the release build to the card by 25 seconds.
+
+**The no-hooks build is not a proposal — it is a measurement.** It fails exactly as predicted:
+`h_fatal` fires once, the resolver regresses, the process dies, no win. The hooks are load-bearing;
+this only establishes their price.
+
+**The fix is to stop paying that price for the same behaviour: PATCH THE GUEST INSTRUCTION STREAM AT
+LOAD TIME instead of hooking it at run time.** Every one of these hooks fires at a fixed engine
+address and either neutralises a call or clamps a value. Writing a branch-to-stub into the guest
+image once, at load, costs nothing per execution — and this shim already has the machinery, since
+that is exactly how imported functions are dispatched (`RG_STUB`, `loader_stub_name`). The hooks that
+must remain observational (if any) can stay; the neutralisers should not be hooks at all.
+
+**Expected: up to ~1.55× on load and an unknown share of the frame-rate cost**, since the same
+translation penalty applies during gameplay. **Not attempted here** — it changes the shipping build's
+behaviour and needs the same discipline as the PNG bridge: a flag, a differential run, and proof the
+neutralisation still happens (the resolver count and the phone-home checks are exactly that proof,
+and they already exist).
+
+⚠️ **This is one lever of the several the user is asking for, and it is ~1.5×, not 100×.** An honest
+ceiling: the remaining cost is ARM32 interpreted through TCG under a coarse lock on one CPU thread,
+with gameplay dominated by the Lua interpreter (R102). Two orders of magnitude is not reachable by
+tuning; it would need the guest bytecode not to be emulated at all. What *is* reachable, and now
+measured, is the stack of: hooks (~1.55× load), PNG un-filter (14.7% of load emulation, R102/R103),
+and whatever the same hook penalty is worth in-frame.
+
 ### R104. ON THE PHONE: both fixes confirmed, and R63 is SETTLED — `belwait=0ms` on all 118 samples
 
 The A56 became available. `69cedda8…` — the shipping artifact, whose two changes had only ever run

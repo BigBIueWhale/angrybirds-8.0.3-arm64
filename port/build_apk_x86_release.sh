@@ -102,6 +102,15 @@ fi
 # verification run earned (18000 rows bit-identical, 0 skipped) — kept a separate, opt-in build so
 # the shipping artifact is unaffected and the win can be measured against the untouched proxy
 # instead of asserted.
+# ABSHIM_NOHOOKS=1 compiles out every UC_HOOK_CODE registration, to PRICE them. The shipping build
+# carries 15; nobody has measured what they cost in a TCG-based emulator, and that number decides
+# whether replacing them with load-time guest-code patches is the biggest available speedup or a
+# waste of a week. NOT SHIPPABLE AND NOT CORRECT — the skipped hooks include the de-phone-home
+# neutralisers and the crash guards. One number, offline, then throw the APK away.
+if [ "${ABSHIM_NOHOOKS:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_NOHOOKS"
+  echo "   !! MEASUREMENT BUILD: all UC_HOOK_CODE skipped — NOT a release, guards absent"
+fi
 if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"
   echo "   !! EXPERIMENT BUILD: PNG un-filter computed NATIVELY, emulated body skipped"
@@ -146,6 +155,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
+[ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
 # name or it would overwrite the plain pngfast APK and the two arms would silently become one.
