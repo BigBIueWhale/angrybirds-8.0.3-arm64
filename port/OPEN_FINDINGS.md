@@ -1086,8 +1086,26 @@ explanation and leaves guest-side processing of the buffer, which is what "decod
 The read is free for **every** type (0.00–0.08 s) — that is the bridge behaving as designed across the
 board, not something peculiar to audio. And post-data cost per asset varies **12-fold**, so the split
 discriminates rather than reporting the same number everywhere: audio carries both a high per-asset
-cost and much the highest volume, which is why it dominates. `localization` at 0.36 s/open is the
-dearest per file and remains the small unexplained outlier from R88.
+cost and much the highest volume, which is why it dominates. `localization` at 0.36 s/open looked like the
+dearest per file and was twice noted as an unexplained outlier — **it is an attribution artifact, and
+that is now checked.** Broken down per file:
+
+| file | size | post-data |
+|---|---|---|
+| `TEXTS_DAILY_CHALLENGE.dat` | **4 545 B** | **3.22 s** |
+| `TEXTS_BASIC.dat` | 589 800 B | 0.03 s |
+| `TEXTS_APPRATER.dat` | 2 269 B | 0.00 s |
+
+A 4.5 kB file cannot cost 3.22 s of parsing while a 590 kB file costs 0.03 s. What it *can* do is be
+the **last asset before a phase boundary**: the gap after it absorbs whatever the engine did next,
+which is exactly the limit R87 states — each gap is attributed to the asset opened before it, not to
+that asset's own work.
+
+So the outlier is a boundary effect, not a cost, and `localization` should be struck from any list of
+things to optimise. It also flags a general caution for these tables: **the per-open figure is reliable
+in aggregate over many assets (audio's 465, images' 246) and unreliable for a bucket with 9**, where a
+single phase boundary dominates. The audio and image conclusions are unaffected; a 9-sample bucket
+never should have been read as a per-file cost.
 
 It is not yet *proof* of decode specifically: "post-data work" is whatever the guest does in that
 window. But the alternative that would have killed the idea — that the cost was loading, not
