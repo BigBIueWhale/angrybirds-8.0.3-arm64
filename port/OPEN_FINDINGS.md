@@ -1958,8 +1958,27 @@ timeout, and only then measure**; treat a timeout as SKIP, never as "no band". T
 orientation must be observed rather than inferred — which is the same discipline as everything else
 here.
 
-That would move the bezel from "hardware-gated" to "emulator-verifiable", leaving three device-only
-questions rather than four. Worth doing before the next phone session, not after.
+**RAN IT — and the bezel is hardware-gated after all, for a reason neither earlier guess had.** With
+landscape polling in place, the run reported the emulator's actual cutout geometry:
+
+```
+  DisplayCutout{insets=Rect(0, 48 - ...)}      left=0   TOP=48
+```
+
+**The emulator's `tall` overlay insets the TOP edge.** The A56's punch-hole insets a **short** edge in
+landscape (`left=92`), and `black_band.py` measures left/right only — so no amount of orientation
+polling makes this comparable. The control arm shows no left band because there is no left band to
+show, and the script's guard correctly refuses to score that as a pass.
+
+**Three positions on this question, and the third is the one with a measurement behind it:**
+"the emulator cannot reproduce the cutout" (a misread of a portrait capture) → "the run gave up before
+landscape" (true, but not the blocker) → **the emulator's cutout is on the wrong edge**. Each was
+plausible; only the last quotes the geometry.
+
+**A follow-up exists if it ever matters**: `emu_cutout.sh` already tries `double`, `corner` and `hole`
+after `tall`, so one of those may inset a side — but it accepts the first overlay with any non-zero
+inset, top included. Requiring a LEFT or RIGHT inset specifically would be a two-line change to that
+selection loop. Not done; the bezel check on the phone is one command and settles it directly.
 
 **The outstanding step is one command on the phone**, and its verdict is objective:
 
