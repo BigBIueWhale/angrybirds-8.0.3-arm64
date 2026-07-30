@@ -1975,10 +1975,21 @@ show, and the script's guard correctly refuses to score that as a pass.
 landscape" (true, but not the blocker) → **the emulator's cutout is on the wrong edge**. Each was
 plausible; only the last quotes the geometry.
 
-**A follow-up exists if it ever matters**: `emu_cutout.sh` already tries `double`, `corner` and `hole`
-after `tall`, so one of those may inset a side — but it accepts the first overlay with any non-zero
-inset, top included. Requiring a LEFT or RIGHT inset specifically would be a two-line change to that
-selection loop. Not done; the bezel check on the phone is one command and settles it directly.
+**The side-inset requirement was implemented and run — and the emulator STILL does not reproduce the
+band.** With landscape set before selection, `tall` reports `Rect(48, 0 - 0, 0)`: a genuine **left=48**
+inset (the same overlay gives `top=48` in portrait, so the edge follows rotation). That is the geometry
+the A56 has. The differential then ran both arms and both reported `left band = 0` — **including the
+control, which lacks the fix and should show the band.**
+
+So the blocker is not the overlay, not the orientation, and not the measurement edge. Something else
+about how this emulator composites a cutout means the app's capture never carries the black band, even
+for a build that cannot draw into it. Not diagnosed, and deliberately not pursued further: four
+attempts have each corrected the previous explanation without reaching the condition, and the phone
+answers it in one command with the real hardware that has the real cutout.
+
+**Standing verdict: the cutout fix executes** (`[cutout] layoutInDisplayCutoutMode 0 -> 1` on the main
+thread, first attempt, both here and in every run since) **and its pixel effect is unverified.** The
+script has refused to claim otherwise four times, which is the behaviour to want from it.
 
 **The outstanding step is one command on the phone**, and its verdict is objective:
 
