@@ -979,6 +979,24 @@ zero already said code hooks were not the variable**, and I read it as "proporti
 the level from pixels. The only thing removed is a diagnostic watchpoint nobody needs in a shipping
 build.
 
+**CONFIRMED ON THE A56, WHICH IS THE ONLY MEASUREMENT THAT COUNTS.** Both builds installed back to
+back on the phone, force-stopped, log cleared, launched, timed to `frame[601]`:
+
+| build on the A56 | time to `frame[601]` |
+|---|---|
+| `69cedda8…` (watchpoint shipping) | **191 s** |
+| `f5854f23…` (watchpoint removed) | **119 s** |
+
+**1.61× — 72 seconds off the load, on the user's own device.** The user's report was "about 3 minutes
+to load"; 191 s is 3.2 minutes and 119 s is 2.0. The emulator predicted 1.56× (70 s → 45 s) and the
+phone delivered 1.61×: **two unrelated environments agreeing to within 3%**, which is far stronger
+than either number alone. Each arm is n=1, so the *ratio* is what should be quoted, not the seconds.
+
+The new build's device validation is complete on the same run: build identity `f5854f235c1a…` by
+hash, cutout band reclaimed (`left=0`), **`init_array 125/125`** (every constructor ran), **8
+`/etc/hosts` opens** (the resolver fix holds), all three fault families zero, process alive at the
+end, `FAIL=0`.
+
 ### R105. ~~Our own 15 code hooks cost ~1.55× of load time~~ — **SUPERSEDED BY R106: it was one write watchpoint, not the code hooks**
 
 **The user's verdict on the port is that it is not playable: ~3 minutes to load, ~10 seconds to
