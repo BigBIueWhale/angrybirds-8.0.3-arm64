@@ -1043,10 +1043,91 @@ largest single consumer of emulated instructions across a complete winning playt
 byte-at-a-time PNG predictor loop. That is the opposite of the intuitive answer and could not have
 been reached by reasoning about the engine.
 
+**The function bounds, located rather than assumed** — needed by anything that would intercept it:
+
+| | |
+|---|---|
+| `engine+0x6f538c` | `push {r4,r5,r6,r7,r8,r9,r10,lr}` — entry |
+| `engine+0x6f53f4 … 0x6f544c` | the hot loop (the two profiled blocks) |
+| `engine+0x6f5450` | `pop {r4,…,r10,pc}` — return. 196 bytes total |
+
+**Corroborated by the neighbours.** `0x6f538c` sits in a run of small sibling functions
+(`0x6f5280`, `0x6f5300`, `0x6f538c`), and `0x6f5300` is *also* a Paeth predictor — but it ends its
+loop with `mov r4, r6`, carrying the previous byte forward in a register instead of re-reading it
+through a pointer. That is precisely the difference between libpng's
+`png_read_filter_row_paeth_1byte_pixel` and `png_read_filter_row_paeth_multibyte_pixel`. Two Paeth
+variants side by side, in a family of small row filters, is libpng's row-filter set — statically
+linked and stripped, like Lua. (No `png_*` symbol is exported: `readelf --dyn-syms | grep -c png_`
+returns **0**, while WebP exports 60. The identification rests on the instruction sequences above,
+not on a symbol.)
+
 **Why this is a promising target, and the caveat that outranks it.** Un-filtering is a pure,
-self-contained byte transformation over guest memory with an obvious function boundary (the loop sits
-inside one `push`/`pop` frame ending at `0x6f5450`), which is exactly what R92 found *missing* for
-audio decode when it concluded that could not be bridged. A native implementation called from a
+self-contained byte transformation over guest memory with an obvious function boundary, which is
+exactly what R92 found *missing* for audio decode when it concluded that could not be bridged. A
+`UC_HOOK_CODE` at `0x6f538c` could do the transform natively and return. **Any such change alters the
+shipping build's behaviour, so it needs the discipline this repo already has for that: build behind a
+flag, assert the native output is BIT-IDENTICAL to the emulated output over a real run before it is
+allowed to replace anything, then the full playthrough.** Not attempted here.
+
+---
+
+### AND THE PHASE SPLIT REVERSES IT: gameplay IS Lua, loading is PNG
+
+The cumulative profile above is a profile of **loading**, because that is where the bytes are. Adding
+per-interval dumps (`[gprofd]`, the delta since the previous dump) separates the phases, and the two
+answers are different. Second full run, also **WIN CONFIRMED from pixels, FAIL=0**, `lost=0.000%`:
+
+| phase | interval | top-20 | in the Lua VM | in the PNG filter |
+|---|---|---|---|---|
+| `frame[1]` boot | 2.83 GB | 53.6% | 0.0% | 6.6% |
+| `frame[301]` **asset load** | **40.94 GB** | 48.2% | **0.0%** | **15.2%** |
+| `frame[601…1501]` menu/idle | ~2.3 GB | ~30% | **~27%** | 0.0% |
+| `frame[1801]` | 3.01 GB | 36.8% | **35.6%** | 0.0% |
+| `frame[2101]` **gameplay** | 3.19 GB | 39.9% | **38.5%** | 0.0% |
+| `frame[2401]` level transition | 6.57 GB | 50.5% | 20.4% | 19.6% |
+| `frame[2701]` | 3.70 GB | 26.1% | 22.6% | 0.0% |
+
+**The engine is running Lua for a third to two fifths of every gameplay frame**, and the PNG filter —
+which dominates the run as a whole — contributes **nothing** while playing. The one interval showing
+both (`frame[2401]`, and it is also the largest non-loading interval at 6.57 GB) is the level
+transition: decoding the next level's textures while the game runs.
+
+**Identified from the encoding, not from proximity to `lua_load`.** The hottest gameplay block,
+`engine+0x7d1724`:
+
+```
+7d1724: ubfx  r12, r6, #6, #8    ; A     = bits 6..13   (Lua 5.1 SIZE_A = 8, POS_A = 6)
+7d1728: and   r3,  r6, #63       ; OP    = bits 0..5    (SIZE_OP = 6)
+7d172c: lsl   r11, r12, #3       ; A * 8 = A * sizeof(TValue)
+7d1730: add   r8,  r10, r11      ; RA    = base + A
+7d1734: cmp   r3, #37            ; Lua 5.1 has exactly 38 opcodes, OP_MOVE=0 … OP_VARARG=37
+7d1738: addls pc, pc, r3, lsl #2 ; computed jump into a 38-entry branch table
+7d173c: b …                      ; …the 38 entries follow
+```
+
+Opcode in the low 6 bits, A in the next 8, a 38-way dispatch: that is `luaV_execute`'s instruction
+decode, and the constant 37 is Lua 5.1's opcode count rather than a number that merely fits. The
+known `lua_load` at `0x7cc104` falls inside the same `0x7c5a14…0x7d20c4` cluster, which corroborates
+it — but the encoding is what identifies it.
+
+**⚠️ THE LUA SHARES ARE LOWER BOUNDS.** Each dump prints a top-20, which covers only 26–50% of its
+interval; Lua blocks in the tail are not counted. "38.5%" means *the twenty hottest blocks alone,
+all of them Lua VM, account for 38.5% of that interval* — the true share is higher, not lower.
+
+**This is why the cumulative number was not allowed to answer the FPS question.** Read alone it says
+"image decode dominates, not Lua", which is true of the run and false of gameplay. Had the interval
+dumps not been added, the honest-looking conclusion would have pointed optimisation work at PNG
+decode, which costs nothing during play. **The phase you measure decides the answer you get.**
+
+**Consequence for the two performance symptoms, which now have different targets:**
+- **Load time / the ~10-minute first launch** → PNG un-filtering (`0x6f538c`), bridgeable as above.
+  Note R64 separately measured first launch as ~89% blocked *outside* the shim on shader compilation,
+  so PNG is the guest-CPU half of a cost whose larger half is the GPU driver.
+- **In-play frame rate** → the Lua 5.1 interpreter. There is no bridging trick here: it is the game's
+  own logic, and the only levers are making the emulated dispatch cheaper (Unicorn is already a JIT)
+  or reducing how much Lua runs per frame, neither of which is a small change. **What this does buy
+  is the knowledge that scheduler and bridge work cannot move the frame rate much** — the time is in
+  guest bytecode execution, not in the shim. A native implementation called from a
 `UC_HOOK_CODE` at the function entry would replace ~11% of all emulated instructions with host-speed
 memory work. **BUT: this measures BOOT AND LOAD, which is where 40 of the run's 70 GB of emulated
 bytes are spent — it is not yet evidence about in-play frame rate.** The dumps are cumulative, so the

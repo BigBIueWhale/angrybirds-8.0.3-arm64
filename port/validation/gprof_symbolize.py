@@ -78,10 +78,18 @@ def lookup(syms, off):
 
 
 def main(argv):
-    if len(argv) < 2:
+    # Flags are stripped BEFORE positional parsing. Without this, `... log --delta` bound "--delta"
+    # to the engine path and died with "no such engine: --delta" — an argument bug that reads as a
+    # missing file, i.e. it sends you looking in the wrong place entirely.
+    flags = [a for a in argv[1:] if a.startswith("-")]
+    pos = [a for a in argv[1:] if not a.startswith("-")]
+    unknown = [f for f in flags if f != "--delta"]
+    if unknown:
+        print(f"  unknown flag(s): {' '.join(unknown)}"); return 2
+    if not pos:
         print(__doc__.strip().split("\n\n")[0]); return 2
-    log = argv[1]
-    so = argv[2] if len(argv) > 2 else DEFAULT_SO
+    log = pos[0]
+    so = pos[1] if len(pos) > 1 else DEFAULT_SO
     if not os.path.exists(log):
         print(f"  no such log: {log}"); return 2
     if not os.path.exists(so):
@@ -92,27 +100,43 @@ def main(argv):
         print("  NO SYMBOLS LOADED — every row would be unattributed for the wrong reason. Refusing.")
         return 1
 
-    rows = []
-    pat = re.compile(r"\[gprof\]\s+#(\d+)\s+engine\+0x([0-9a-fA-F]+)\s+([0-9.]+)%\s+bytes=(\d+)\s+hits=(\d+)")
-    seen = set()
+    # TWO STREAMS, and reading the wrong one silently answers a different question. [gprof] is
+    # CUMULATIVE — for this game that is mostly a profile of loading — while [gprofd] is the interval
+    # since the previous dump, which is the only one that can speak to frame rate. Default to the
+    # cumulative stream (the historical behaviour); `--delta` selects the other. A log that contains
+    # no rows of the requested kind says so instead of falling back to the other and looking fine.
+    want = "gprofd" if "--delta" in argv else "gprof"
+    pat = re.compile(r"\[(gprofd?)\]\s+#(\d+)\s+engine\+0x([0-9a-fA-F]+)\s+([0-9.]+)%\s+bytes=(\d+)"
+                     r"(?:\s+hits=(\d+))?")
+    dumps, cur = [], []
     for line in open(log, errors="replace"):
         m = pat.search(line)
-        if not m:
+        if not m or m.group(1) != want:
             continue
-        off = int(m.group(2), 16)
-        key = (off, m.group(3))
-        if key in seen:            # a cumulative dump repeats blocks; keep the last occurrence only
-            continue
-        seen.add(key)
-        rows.append((int(m.group(1)), off, float(m.group(3)), int(m.group(4)), int(m.group(5))))
-    if not rows:
-        print(f"  no [gprof] lines in {log} — nothing to symbolize (was the build ABSHIM_GPROF=1?)")
+        rank = int(m.group(2))
+        if rank == 1 and cur:      # a new dump begins
+            dumps.append(cur); cur = []
+        cur.append((rank, int(m.group(3), 16), float(m.group(4)), int(m.group(5)),
+                    int(m.group(6)) if m.group(6) else 0))
+    if cur:
+        dumps.append(cur)
+    if not dumps:
+        other = "gprofd" if want == "gprof" else "gprof"
+        # The hint must name the stream that IS present and the switch that reaches it. The first
+        # version said "pass --delta" when --delta was exactly what had just been passed, because it
+        # was written from the caller's point of view instead of the log's.
+        if re.search(rf"\[{other}\]", open(log, errors="replace").read()):
+            hint = (f" — the log DOES contain [{other}] rows; "
+                    + ("drop --delta to read them" if want == "gprofd"
+                       else "pass --delta to read them"))
+            if want == "gprofd":
+                hint += " (a log with no [gprofd] came from a build before interval dumps existed)"
+        else:
+            hint = " (was the build ABSHIM_GPROF=1?)"
+        print(f"  no [{want}] rows in {log} — nothing to symbolize{hint}")
         return 1
-
-    # keep only the LAST dump in the file: dumps are cumulative, so the final one is the whole run
-    last = [r for r in rows if r[0] == 1]
-    start = rows.index(last[-1]) if last else 0
-    rows = rows[start:]
+    rows = dumps[-1]               # the LAST dump: whole run for [gprof], final interval for [gprofd]
+    print(f"  stream [{want}] — {len(dumps)} dump(s) in the log; showing the last one")
 
     named = unattr = 0
     print(f"  {len(syms)} FUNC symbols from {so}; {len(rows)} hot blocks from {log}\n")

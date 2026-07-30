@@ -318,8 +318,14 @@ static void abshim_cutout_fix(JNIEnv *env, const char *from){
  * unreachable. The symptom would have been a table that "fills up" at 12% occupancy and starts
  * losing samples, i.e. the exact bug just fixed, wearing a disguise. */
 #define GPROF_HASH(a) (((a) * 2654435761u) >> (32u - GPROF_BITS))
-static struct { uint32_t addr; uint64_t bytes; uint64_t hits; } g_prof[GPROF_SLOTS];
-static uint64_t g_prof_bytes = 0, g_prof_lost = 0, g_prof_blocks = 0;
+/* `prev` is the slot's byte count as of the LAST dump, so each dump can report the interval as well
+ * as the total. Without it the dumps are cumulative-only, and a cumulative profile of this game is a
+ * profile of its LOADING: 40 of one run's 70 GB of emulated bytes land before frame[301]. Gameplay —
+ * the thing the frame rate is about — is a minority of the total and is invisible underneath it.
+ * Differencing two printed top-20 lists does not recover it either, because a block can enter or
+ * leave the top 20 between dumps. Keeping the previous value per slot is 8 MB and exact. */
+static struct { uint32_t addr; uint64_t bytes; uint64_t hits; uint64_t prev; } g_prof[GPROF_SLOTS];
+static uint64_t g_prof_bytes = 0, g_prof_lost = 0, g_prof_blocks = 0, g_prof_prev_total = 0;
 
 static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     (void)uc; (void)user;
@@ -362,6 +368,34 @@ static void gprof_dump(const char *why, unsigned topn){
             100.0 * (double)g_prof[s].bytes / (double)g_prof_bytes,
             (unsigned long long)g_prof[s].bytes, (unsigned long long)g_prof[s].hits);
     }
+
+    /* ---- THE SAME RANKING, FOR THIS INTERVAL ONLY ---------------------------------------------
+     * Tagged [gprofd] so a reader (and gprof_symbolize.py) can never mistake one for the other: the
+     * cumulative list answers "what did this run spend its time on", which for this game is mostly
+     * loading, and the delta list answers "what is it spending its time on NOW", which is the only
+     * one that can speak to frame rate. */
+    uint64_t dtot = g_prof_bytes - g_prof_prev_total;
+    if(dtot){
+        for(unsigned k = 0; k < topn && k < n; k++){
+            unsigned best = k;
+            for(i = k + 1; i < n; i++)
+                if(g_prof[idx[i]].bytes - g_prof[idx[i]].prev > g_prof[idx[best]].bytes - g_prof[idx[best]].prev)
+                    best = i;
+            uint32_t t = idx[k]; idx[k] = idx[best]; idx[best] = t;
+        }
+        LOG("[gprofd] %s: interval = %llu emulated bytes since the last dump", why,
+            (unsigned long long)dtot);
+        for(unsigned k = 0; k < topn && k < n; k++){
+            uint32_t s = idx[k];
+            uint64_t d = g_prof[s].bytes - g_prof[s].prev;
+            if(!d) break;                        /* the tail is all zeroes; do not print 20 of them */
+            LOG("[gprofd] #%02u engine+0x%08x  %6.2f%%  bytes=%llu",
+                k + 1, (unsigned)(g_prof[s].addr - RG_ENGINE),
+                100.0 * (double)d / (double)dtot, (unsigned long long)d);
+        }
+    }
+    for(i = 0; i < n; i++) g_prof[idx[i]].prev = g_prof[idx[i]].bytes;
+    g_prof_prev_total = g_prof_bytes;
 }
 #endif /* ABSHIM_GPROF */
 
