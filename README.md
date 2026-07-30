@@ -10,11 +10,13 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 
 **Read this before believing the screenshots:** the two below were produced with the *same shim
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
-regression‑tested. **The port itself has since been played on the actual Galaxy A56** — three levels
-cleared at three stars, all fault counters zero, 1 h 26 m soak. What has *not* been on hardware is
-**this exact revision** (`69cedda8…`), which adds two emulator‑validated fixes on top of the build
-that was; `46c607f5…` ships beside it as a rollback. An arm64 AVD is impossible on an x86_64 build
-host, so only the phone can close that last gap.
+regression‑tested. **The port has been played on the actual Galaxy A56** — three levels cleared at
+three stars, all fault counters zero, 1 h 26 m soak — and on 2026‑07‑31 the build `69cedda8…` ran
+there with **both of its fixes confirmed on the device**: cutout band reclaimed (`left=0`) and the
+resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `f5854f23…`, which
+differs from that only by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load**
+and removing no functionality (R106). It is installed and hash‑verified on the A56; a full device
+playthrough of this exact revision is still outstanding. `69cedda8…` ships beside it as a rollback.
 Full scope note under [What's verified](#whats-verified).
 
 <p align="center">
@@ -63,7 +65,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219`
+The build is deterministic: it reproduces `f5854f235c1a04d08025d15d7a61675a7f688cc6d63abd96e4657994594592b6`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 Then sideload it:
 
@@ -122,7 +124,7 @@ Everything reachable without the physical phone has been verified against the **
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
 > **What has not been on hardware is this exact revision.** Those device runs were builds
-> `27548721…` and `46c607f5…`; the artifact here is `69cedda8…`, which adds two emulator‑validated
+> `27548721…` and `46c607f5…`; the artifact here is `f5854f23…`, which adds two emulator‑validated
 > fixes (display‑cutout reclaim, resolver short‑circuit). `46c607f5…` ships beside it as a rollback.
 > So: the port is proven on the phone, this revision of it is not yet.
 >
@@ -303,7 +305,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
   screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
-  1 h 26 m soak. This exact revision (`69cedda8…`) is two emulator‑validated fixes newer than the
+  1 h 26 m soak. This exact revision (`f5854f23…`) is two emulator‑validated fixes newer than the
   build that did that, and ships with `46c607f5…` as a rollback.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).

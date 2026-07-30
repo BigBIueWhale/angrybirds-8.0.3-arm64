@@ -114,6 +114,29 @@ fi
 # ABSHIM_ONEHOOK=1 (with NOHOOKS) keeps exactly ONE code hook, to decide whether the TCG penalty is
 # proportional to hook count or paid in full for the first hook. That answer picks the engineering
 # plan: proportional means incremental removal pays; binary means only total elimination does.
+# ABSHIM_NOHOT=1 disables ONLY the six hooks suspected of sitting on hot guest paths (the three
+# device-info getters, guard_tree_walk, neut_s_construct_null, diag_memcpy) and keeps the other nine.
+# R105 showed 1 hook costs the same as 0 while 15 cost 1.55x, so the price is paid per EXECUTION of a
+# hooked address, not per hook. If this lands near the no-hooks time, those six are the whole bill and
+# the fix is to convert exactly them to load-time guest patches. Not shippable: they are guards.
+# ABSHIM_NOPC=1 disables ONLY diag_pc_hook — a path-trace DIAGNOSTIC that registers twelve hooks from
+# a loop and ships in the release build. ABSHIM_NOHOT removed six other hooks and bought nothing, so
+# the 1.55x is in this group. If this alone recovers it, the fix costs nothing: stop shipping it.
+# ABSHIM_NOWP=1 disables ONLY gobj_wp_shim, a 16-byte UC_HOOK_MEM_WRITE watchpoint marked DIAG that
+# ships. Code-hook removals in groups of 6 and 12 bought nothing; removing everything bought 1.55x,
+# and "everything" included this. A write hook is not like a code hook in TCG.
+if [ "${ABSHIM_NOWP:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_NOWP"
+  echo "   !! MEASUREMENT BUILD: gobj_wp_shim write-watchpoint disabled"
+fi
+if [ "${ABSHIM_NOPC:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_NOPC"
+  echo "   !! MEASUREMENT BUILD: diag_pc_hook (12 hooks) disabled"
+fi
+if [ "${ABSHIM_NOHOT:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_NOHOT"
+  echo "   !! MEASUREMENT BUILD: the six hot-path hooks disabled — NOT a release"
+fi
 if [ "${ABSHIM_ONEHOOK:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_NOHOOKS -DABSHIM_ONEHOOK"
   echo "   !! MEASUREMENT BUILD: exactly ONE UC_HOOK_CODE — binary-vs-proportional test"
@@ -164,6 +187,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
 [ "${ABSHIM_ONEHOOK:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-onehook.apk"
+[ "${ABSHIM_NOHOT:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nohot.apk"
+[ "${ABSHIM_NOPC:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nopc.apk"
+[ "${ABSHIM_NOWP:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nowp.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
 # name or it would overwrite the plain pngfast APK and the two arms would silently become one.

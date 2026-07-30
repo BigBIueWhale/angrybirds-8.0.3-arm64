@@ -943,7 +943,43 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R105. OUR OWN 15 CODE HOOKS COST ~1.55× OF LOAD TIME — and they don't have to be hooks
+### R106. IT WAS NEVER THE CODE HOOKS — one shipping DIAG write-watchpoint cost the whole 1.55×
+
+R105 measured that removing all instrumentation was worth ~1.55× of load time and attributed it to
+the 15 `UC_HOOK_CODE` hooks. **That attribution was wrong, and three measurements were needed to find
+out.** Same AVD, same playthrough, `--network none`, one variable each:
+
+| build | what is removed | time to card | run |
+|---|---|---|---|
+| `x86shim-release` | nothing | ~70 s | clean, wins |
+| `x86shim-nohot` | 6 code hooks (the "hot" suspects) | ~70 s | — |
+| `x86shim-nopc` | 12 code hooks (`diag_pc_hook`) | ~70 s | clean, wins |
+| **`x86shim-nowp`** | **one MEM_WRITE watchpoint** | **~45 s** | **clean, wins** |
+
+**Every code-hook removal bought exactly nothing. Removing a single 16-byte write watchpoint bought
+all of it.**
+
+The hook is `gobj_wp_shim`, `UC_HOOK_MEM_WRITE` over `RG_ENGINE+0xabb120..0xabb12f`, tagged DIAG in
+its own trailing comment — **and it ships**. The mechanism is the difference between hook kinds in
+TCG: a code hook instruments the blocks containing its address, and if the guest rarely executes
+there it costs nothing. **A write hook cannot be localised that way** — a store's target address is
+not known at translation time, so instrumenting any write range pushes stores onto a slow path
+program-wide. Sixteen bytes of watchpoint taxes every write the engine makes.
+
+**What the wrong guesses cost, and what caught them.** R105 reasoned that the expensive hooks would
+be the ones on obviously hot code — `std::string` construction, tree walking, a `memcpy` clamp, the
+device-info getters — and that reasoning was entirely plausible and entirely wrong. It was also
+*checkable*, which is the only reason it did not become the plan: two builds, two runs, two flat
+results. **The `onehook` result should have been the tell earlier — one code hook costing the same as
+zero already said code hooks were not the variable**, and I read it as "proportional" instead of
+"not the code hooks at all".
+
+**This is a real, safe win and it is free.** The `nowp` run is not a broken measurement build like
+`nohooks`/`onehook`: it exits 0, `h_fatal` is zero, the resolver stays fixed at 8 opens, and it wins
+the level from pixels. The only thing removed is a diagnostic watchpoint nobody needs in a shipping
+build.
+
+### R105. ~~Our own 15 code hooks cost ~1.55× of load time~~ — **SUPERSEDED BY R106: it was one write watchpoint, not the code hooks**
 
 **The user's verdict on the port is that it is not playable: ~3 minutes to load, ~10 seconds to
 respond to a tap. That is correct, it matches this repo's own measurements, and the language in these

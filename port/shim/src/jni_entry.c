@@ -2023,6 +2023,40 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
           "frame rate under it is NOT the shipping frame rate (block chaining is defeated); only the "
           "distribution transfers", (unsigned)span, (unsigned)G.engine_len, uc_strerror(e)); }
 #endif
+/* HOT_HOOK — the six hooks R105 suspects of sitting on hot guest paths, switchable as a group.
+ * A MACRO, not #ifndef blocks around the call sites: wrapping lines by hand broke brace balance twice
+ * (one registration carried the closing brace of an enclosing block, and an unterminated comment ate
+ * another). A macro cannot move a brace, so the structure is identical in both configurations. */
+#ifdef ABSHIM_NOHOT
+#  define HOT_HOOK(...) ((void)0)
+#else
+#  define HOT_HOOK(...) uc_hook_add(__VA_ARGS__)
+#endif
+/* PC_HOOK — the diag_pc_hook path trace, which registers TWELVE hooks from a loop and therefore does
+ * not look like twelve when you count call sites. It is a DIAGNOSTIC and it ships. Priced separately
+ * because ABSHIM_NOHOT (six other hooks) bought exactly nothing, which puts the cost in this group. */
+#ifdef ABSHIM_NOPC
+#  define PC_HOOK(...) ((void)0)
+#else
+#  define PC_HOOK(...) uc_hook_add(__VA_ARGS__)
+#endif
+/* WP_HOOK - gobj_wp_shim, a UC_HOOK_MEM_WRITE watchpoint over sixteen bytes, tagged as a DIAG
+ * in its own trailing comment, and SHIPPING. Priced separately from the code hooks because removing
+ * code hooks in groups of six and twelve bought nothing while removing everything bought 1.55x, and
+ * 'everything' included this. In TCG a write hook is not like a code hook: a store's target address
+ * is unknown at translation time, so instrumenting any write range can push EVERY store in the
+ * program onto a slow path. (No nested comment terminator here: the first draft of this block
+ * contained one and ended the comment four lines early.) */
+/* SHIPPING BEHAVIOUR CHANGED HERE (R106): the watchpoint is now OFF in release builds, not merely
+ * switchable. It is a diagnostic, and it cost ~1.55x of load time all by itself. ABSHIM_NOWP is kept
+ * so the differential can be re-run, and the watchpoint still compiles into non-release builds where
+ * it is actually used. */
+#if defined(ABSHIM_NOWP) || defined(ABSHIM_RELEASE)
+#  define WP_HOOK(...) ((void)0)
+#else
+#  define WP_HOOK(...) uc_hook_add(__VA_ARGS__)
+#endif
+
 #ifdef ABSHIM_NOHOOKS
     /* ---- MEASUREMENT ONLY: skip every UC_HOOK_CODE below, to PRICE them ------------------------
      * The shipping build carries 15 live UC_HOOK_CODE hooks (counted by preprocessing this file with
@@ -2067,12 +2101,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
           "15-hook time, the TCG penalty is BINARY and only total elimination pays."); }
 #endif
 #else
-    { static uc_hook gwp; uc_hook_add(G.cpu.uc,&gwp,UC_HOOK_MEM_WRITE,(void*)gobj_wp_shim,NULL,RG_ENGINE+0xabb120u,RG_ENGINE+0xabb12fu); } /* DIAG */
+    { static uc_hook gwp; WP_HOOK(G.cpu.uc,&gwp,UC_HOOK_MEM_WRITE,(void*)gobj_wp_shim,NULL,RG_ENGINE+0xabb120u,RG_ENGINE+0xabb12fu); } /* DIAG */
     { static uc_hook dh[12]; int dn=0; /* DIAG: throw-log + scene-ctor path trace */
       uint64_t pts[]={DIAG_E(0x85a1d0),DIAG_E(0x1de294),DIAG_E(0x1de2f8),DIAG_E(0x1de308),DIAG_E(0x1de310),
                       DIAG_E(0x1de318),DIAG_E(0x1de364),DIAG_E(0x1de4f0),DIAG_E(0x726a0),DIAG_E(0x726a4),DIAG_E(0x726ac),
                       DIAG_E(0x1df5b4)};
-      for(unsigned i=0;i<sizeof(pts)/sizeof(pts[0]);i++) uc_hook_add(G.cpu.uc,&dh[dn++],UC_HOOK_CODE,(void*)diag_pc_hook,NULL,pts[i],pts[i]); }
+      for(unsigned i=0;i<sizeof(pts)/sizeof(pts[0]);i++) PC_HOOK(G.cpu.uc,&dh[dn++],UC_HOOK_CODE,(void*)diag_pc_hook,NULL,pts[i],pts[i]); }
     { static uc_hook hmf; uc_hook_add(G.cpu.uc,&hmf,UC_HOOK_MEM_READ_UNMAPPED|UC_HOOK_MEM_WRITE_UNMAPPED|UC_HOOK_MEM_FETCH_UNMAPPED|UC_HOOK_MEM_READ_PROT|UC_HOOK_MEM_WRITE_PROT,
         (void*)diag_memfault,NULL,(uint64_t)1,(uint64_t)0); }   /* DIAG catch a real fault (addr+pc) — cheap (fires only on fault) */
 #ifndef ABSHIM_RELEASE  /* pure-log parse diagnostics — omit from the shipping build */
@@ -2089,10 +2123,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       if(p){ uint32_t rep[4] = { 0u, 0u, 0x40000000u, 0u }; uc_mem_write(G.cpu.uc, p, rep, sizeof rep); g_empty_u32_mp = p + 0xcu;
              LOG("[gamelua-getter-neut] empty char32_t _Rep @0x%x (_M_p=0x%x); hooking getters 0x1112fc/0x111368/0x1113d4", p, g_empty_u32_mp); }
       static uc_hook hg1,hg2,hg3;
-      uc_hook_add(G.cpu.uc,&hg1,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x1112fcu,RG_ENGINE+0x1112fcu);
-      uc_hook_add(G.cpu.uc,&hg2,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x111368u,RG_ENGINE+0x111368u);
-      uc_hook_add(G.cpu.uc,&hg3,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x1113d4u,RG_ENGINE+0x1113d4u); }
-    { static uc_hook htw; uc_hook_add(G.cpu.uc,&htw,UC_HOOK_CODE,(void*)guard_tree_walk,NULL,RG_ENGINE+0x7d2d18u,RG_ENGINE+0x7d2d18u); } /* GRIND BREAKER: clamp a corrupt pointer-valued node-count (r2) at the 0x7d2d18 list/tree walk -> the nondeterministic nativeInit grind returns instead of looping ~billions */
+      HOT_HOOK(G.cpu.uc,&hg1,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x1112fcu,RG_ENGINE+0x1112fcu);
+      HOT_HOOK(G.cpu.uc,&hg2,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x111368u,RG_ENGINE+0x111368u);
+      HOT_HOOK(G.cpu.uc,&hg3,UC_HOOK_CODE,(void*)neut_gamelua_getter,NULL,RG_ENGINE+0x1113d4u,RG_ENGINE+0x1113d4u); }
+    { static uc_hook htw; HOT_HOOK(G.cpu.uc,&htw,UC_HOOK_CODE,(void*)guard_tree_walk,NULL,RG_ENGINE+0x7d2d18u,RG_ENGINE+0x7d2d18u); } /* GRIND BREAKER: clamp a corrupt pointer-valued node-count (r2) at the 0x7d2d18 list/tree walk -> the nondeterministic nativeInit grind returns instead of looping ~billions */
 #ifndef ABSHIM_RELEASE
     { static uc_hook hvfs; uc_hook_add(G.cpu.uc,&hvfs,UC_HOOK_CODE,(void*)diag_vfsopen,NULL,RG_ENGINE+0x6bd4f4u,RG_ENGINE+0x6bd4f4u); } /* DIAG: log VFS-open URIs -> pin the AppConfiguration invalid-scheme phone-home */
 #endif
@@ -2108,7 +2142,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     { uint32_t p = galloc_malloc(G.cpu.heap, 0x10u);
       if(p){ uint32_t rep[4]={0u,0u,0x40000000u,0u}; uc_mem_write(G.cpu.uc,p,rep,sizeof rep); g_empty_str_mp=p+0xcu;
              LOG("[s-construct-null-guard] empty std::string _Rep @0x%x (_M_p=0x%x); hooking _S_construct 0x88dee4", p, g_empty_str_mp); }
-      static uc_hook hsc; uc_hook_add(G.cpu.uc,&hsc,UC_HOOK_CODE,(void*)neut_s_construct_null,NULL,RG_ENGINE+0x88dee4u,RG_ENGINE+0x88dee4u); }
+      static uc_hook hsc; HOT_HOOK(G.cpu.uc,&hsc,UC_HOOK_CODE,(void*)neut_s_construct_null,NULL,RG_ENGINE+0x88dee4u,RG_ENGINE+0x88dee4u); }
     { static uc_hook hon; uc_hook_add(G.cpu.uc,&hon,UC_HOOK_CODE,(void*)neut_onion_check,NULL,
                                       RG_ENGINE+0x8dfc68u, RG_ENGINE+0x8dfc68u); }
 #ifndef ABSHIM_RELEASE  /* pure-log image-load diagnostics — omit from the shipping build */
@@ -2121,7 +2155,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     { static uc_hook hic; uc_hook_add(G.cpu.uc,&hic,UC_HOOK_CODE,(void*)diag_imgcmp,NULL,RG_ENGINE+0x6b2d58u,RG_ENGINE+0x6b2d58u); } /* DIAG: format-detect string compare operands+result */
     { static uc_hook hii; uc_hook_add(G.cpu.uc,&hii,UC_HOOK_CODE,(void*)diag_imginput,NULL,RG_ENGINE+0x6b2fc8u,RG_ENGINE+0x6b2fc8u); }
 #endif
-    { static uc_hook hmc; uc_hook_add(G.cpu.uc,&hmc,UC_HOOK_CODE,(void*)diag_memcpy,NULL,RG_ENGINE+0x7de880u,RG_ENGINE+0x7de880u); } /* GUARD (KEEP): clamp the corrupt-length memcpy */
+    { static uc_hook hmc; HOT_HOOK(G.cpu.uc,&hmc,UC_HOOK_CODE,(void*)diag_memcpy,NULL,RG_ENGINE+0x7de880u,RG_ENGINE+0x7de880u); } /* GUARD (KEEP): clamp the corrupt-length memcpy */
 #ifndef ABSHIM_RELEASE  /* pure-log diagnostics (writes=0) — omit from the shipping build for speed + quiet logcat */
     { static uc_hook hap; uc_hook_add(G.cpu.uc,&hap,UC_HOOK_CODE,(void*)diag_append,NULL,RG_ENGINE+0x7ce73cu,RG_ENGINE+0x7ce73cu); } /* DIAG: append caller + src COW _Rep */
     { static uc_hook hvc; uc_hook_add(G.cpu.uc,&hvc,UC_HOOK_CODE,(void*)diag_vcall,NULL,RG_ENGINE+0xdd258u,RG_ENGINE+0xdd258u); } /* DIAG: PMF call returning corrupt string */
