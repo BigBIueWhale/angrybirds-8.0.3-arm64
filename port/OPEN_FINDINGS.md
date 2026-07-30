@@ -920,6 +920,39 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R85. The gate checks that documented HASHES are true, not that documented CLAIMS still are
+
+R84 is worth generalising, because the rule it produced — *rebuilding an artifact retires every claim
+measured against the old one* — currently lives in a finding and in my memory, and a rule I have to
+remember is not a gate.
+
+**What is already covered.** `verify_claims.sh` re-derives every SHA-256 in the docs against the file
+in `out/` (born from a hand-transcribed digest that matched for eight hex characters and diverged
+after — a reader would have concluded their download was corrupt). That check is sound.
+
+**What is not.** It compares a hash to a file. It cannot tell that
+`"crash-free, plays+wins with audio"` was established against `196053244e92…` and that the artifact now
+offered is `2b2297c533b3…`. When R83 rebuilt that variant, the hash was updated correctly, so the gate
+stayed green while the *sentence* had lost its evidence. **A behavioural claim is attached to an
+artifact by prose only, and prose is not re-derived.**
+
+**The data to close it exists.** `reports/shots/provenance.tsv` records
+`tag → sha256 → artifact → script → avd`, so every capture already names the exact build that produced
+it — the R84 playthrough appears there against the x86 audio build `63254e6f…`.
+
+**Why the obvious check would be wrong, and is therefore not being written today.** Requiring "a
+provenance row whose digest equals the artifact's current hash" would fail correctly-evidenced claims:
+the arm64 audio APK can never appear in provenance, because the emulator refuses arm64 system images
+on an x86_64 host, so its behavioural evidence legitimately comes from its **x86 sibling** built from
+the same source. A check encoding "same source, different ABI" needs a notion of sibling builds that
+does not exist yet, and inventing one in a hurry is how this repo has previously acquired checks that
+cannot fail. Recorded as the next concrete gate improvement rather than half-built.
+
+**Interim rule, applied by hand and stated so a reader can audit it:** any commit that rebuilds a
+documented artifact must, in the same commit, either re-run the evidence for the claims attached to it
+or annotate those claims as pending. R84 did the first.
+
+
 ### R84. Re-validating the audio variant, because rebuilding it retired the claim attached to it
 
 R83 rebuilt the audio APK so it would carry the day's fixes. That silently created the exact problem
