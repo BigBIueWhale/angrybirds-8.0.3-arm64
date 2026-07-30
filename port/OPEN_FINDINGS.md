@@ -920,6 +920,50 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R77. The resolver throttle STAYS reverted — and the reason is the log cap, not the nap
+
+The `/etc/hosts` retry loop is real and still live: **2464 opens in 130.2 s = 18.9/s, 29.3 % of every
+line** in both arms of the 2026-07-30 emulator captures (and 26.92/s in the controlled run below). It is
+a defect this port introduced — the de-phone-home hard-fails sockets and a private resolver in the
+payload retries for the life of the process.
+
+The fix for it was written once and reverted because its verdict was void (a fresh-install arm against
+a warm baseline). `emu_resolver_ab.sh` re-runs that experiment properly: both arms `pm clear`ed, both
+installs hash-verified (R73), arms differing only by `-DABSHIM_RESOLVER_THROTTLE`, and the default
+build verified byte-identical without it (`4d3d1c71…`), so "control" is genuinely the shipping code.
+
+```
+  control    startup 74.1 s to frame[601]   play 35.69 fps   resolver 26.92/s   frame[5701], 11495 fopen
+  throttle   NEVER reached frame[601]       no fps           NO /etc/hosts      frame[301],    210 fopen
+```
+
+**The treatment arm deterministically stalls**, and the re-run is identical to the digit — 5737 lines,
+`frame[301]`, 0 `/etc/hosts`, 210 fopen, twice. Its log ends in a `[sched-dump]` with guest threads
+parked in `wk=7` (WK_SLEEP).
+
+**But the nap never fired.** `res_throttle()` naps only on `/etc/hosts` and `/etc/resolv.conf`, and that
+arm opened neither — it stalled *before* the resolver loop begins. So the mechanism under test cannot
+be the cause, and a one-run "the throttle hangs it" would have been wrong about its own experiment.
+What is left in the patch is the **log cap**: the control logs every one of ~11 500 `fopen`s, the
+treatment logs 210.
+
+**That points at the model this project already established (R61):** faults track *preemption
+frequency*, not mechanism — running faster multiplies interleavings and reaches states the slow
+baseline never did, where the engine's documented latent corruption (COW `_Rep` UAF, corrupt string
+lengths) shows. Per-call logcat writes are accidental serialisation, and removing them is not free.
+**A log cap that looks like a pure win is a scheduling change.**
+
+**Status: the throttle stays opt-in and the resolver loop stays open.** The default artifact is
+untouched and verified so by hash. Narrowing this further needs one more pair of builds — cap-only and
+nap-only — to attribute the stall to one of the two halves; the nap half now has no evidence against
+it at all, and no evidence for it either, because it has still never run.
+
+**Also worth recording: gating a change out of a build is not obvious to get right.** Making the
+default byte-identical again took three iterations, each exposing a separate unconditional leak — the
+log cap, the `sched.c` nap registration, and a 200-line cap on *non*-resolver paths that the patch had
+slipped in alongside. The deliverable hash is what caught every one of them; nothing else would have.
+
+
 ### R76. "Unicorn is untuned" is now closed: one knob does nothing, the other two break the engine
 
 A standing note said the shim calls `uc_open` and then never calls `uc_ctl` — CPU model, TCG

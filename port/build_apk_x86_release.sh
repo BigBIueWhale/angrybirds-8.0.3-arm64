@@ -44,6 +44,13 @@ if [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ]; then
   CUTFLAG="-DABSHIM_NO_CUTOUT_FIX"
   echo "   !! CONTROL BUILD: display-cutout fix DISABLED on purpose"
 fi
+# ABSHIM_RESOLVER_THROTTLE=1 builds the treatment arm of the resolver A/B (emu_resolver_ab.sh).
+# Off by default: the change was tried once and reverted because its verdict was void, so it stays
+# opt-in until a controlled run earns it. With the env unset the output is byte-identical.
+if [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_THROTTLE"
+  echo "   !! TREATMENT BUILD: resolver retry throttle ENABLED"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -75,6 +82,7 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # default output is byte-identical.
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
+[ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
   X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"

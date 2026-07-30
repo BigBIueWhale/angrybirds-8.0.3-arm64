@@ -737,7 +737,22 @@ gthread *sched_host_gthread(sched *S){
 }
 
 sched *g_sched=NULL;   /* the live scheduler (for bridges that must set the CURRENT guest thread's errno) */
+/* bridge_file.c's resolver-retry throttle calls this. It MUST yield the GEL rather than busy-wait:
+ * the loop it throttles reopens /etc/hosts ~8x/second forever (the de-phone-home cut the network, and
+ * a private resolver in the payload retries regardless), and the engine has exactly ONE carrier
+ * thread, so that spin comes straight out of render and input. Same remedy l_poll already applies to
+ * the dead-socket poll spin. */
+#ifdef ABSHIM_RESOLVER_THROTTLE
+static void res_nap_cb(uint64_t ns){
+    if(g_sched && sched_current(g_sched)) sched_sleep(g_sched, ns);
+}
+void bridge_file_set_nap(void (*fn)(uint64_t ns));   /* defined in bridge_file.c */
+#endif
+
 int sched_init(sched *S, cpu_t *cpu){
+#ifdef ABSHIM_RESOLVER_THROTTLE
+    bridge_file_set_nap(res_nap_cb);
+#endif
     memset(S,0,sizeof *S);
     S->cpu=cpu; S->next_id=1; S->key_next=1;   /* stacks/TCBs are per-slot (assign_stack_tcb) */
     g_sched=S;
