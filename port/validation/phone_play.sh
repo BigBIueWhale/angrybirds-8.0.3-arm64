@@ -96,6 +96,30 @@ ABIS=$(adb shell getprop ro.product.cpu.abilist 2>/dev/null | tr -d '\r')
 say "  $MODEL  API $SDK  abilist=$ABIS"
 case "$ABIS" in *armeabi*) bad "this device has 32-bit ARM support, so it is NOT the A56 premise" ;; esac
 
+# WHICH BUILD IS THIS? Every capture below is evidence about an artifact, and R73 is what happens when
+# that is assumed: install_apk skipped its push whenever a file was already staged, so the phone ran an
+# APK nobody had pushed while the install printed "ok", and days of device measurements described the
+# wrong build. This script does not install - it drives whatever is already there - so it has to say
+# what that is, by hash, or its output is unattributable.
+INSTPATH=$(adb shell pm path "$PKG" 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+if [ -z "$INSTPATH" ]; then
+    bad "$PKG is not installed - nothing to drive"
+else
+    INSTSHA=$(adb shell "sha256sum '$INSTPATH' 2>/dev/null" 2>/dev/null | awk 'NF{print $1;exit}' | tr -d '\r')
+    if [ -z "$INSTSHA" ]; then
+        say "  installed APK: $INSTPATH (sha256 UNAVAILABLE on this device - captures are UNATTRIBUTED)"
+    else
+        MATCH=""
+        for f in out/angrybirds-8.0.3-arm64*.apk; do
+            [ -f "$f" ] || continue
+            [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$INSTSHA" ] && MATCH="$f" && break
+        done
+        say "  installed APK: ${INSTSHA%${INSTSHA#????????????}}… ${MATCH:+== $MATCH}"
+        [ -z "$MATCH" ] && say "  !! that digest matches NO build in out/ - this phone is running something this tree did not produce"
+    fi
+fi
+
+
 PID0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
 if [ -z "$PID0" ]; then
   say "  app not running — launching"
