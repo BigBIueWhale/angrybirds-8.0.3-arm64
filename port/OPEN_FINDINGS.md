@@ -950,9 +950,26 @@ and nothing else. Against R88's measured per-open costs (audio 0.076 s, images 0
 plausibly the small half of each, so the honest expectation is a modest win, not a large one, and the
 only way to know is to build it and measure against a contemporaneous control.
 
-**It is still worth recording as a defect** because it is unambiguous waste with a bounded fix, and
-because three assets being opened **22 times** is not a caching question at all — that is the engine
-asking for the same file twenty-two times in one boot, and nobody has looked at why.
+**It is still worth recording** because it is unambiguous waste with a bounded fix.
+
+**But the 22x claim was mine and it is wrong — checked immediately after writing it.** The three assets
+opened twenty-two times are:
+
+```
+  22 data/shaders/gles2/commons/varyings.sh
+  22 data/shaders/gles2/commons/uniforms.sh
+  22 data/shaders/gles2/commons/defines.sh
+  11 data/shaders/gles2/commons/attributes.sh   11 .../functions_vs.sh
+```
+
+Shader **include** files, re-read once per shader program that includes them — ordinary `#include`
+expansion by a preprocessor, not the engine asking pointlessly, and they are small enough to contribute
+almost nothing to the 8.3 MB. "Nobody has looked at why" was an insinuation dressed as a finding; one
+`sort | uniq -c` answered it. The 8.3 MB figure is driven by the large images opened **twice**, which
+remains the real item.
+
+The next reopened file worth a glance is `data/images/1024x768/loadlist.json` at 12x — a manifest, so
+re-reading it per consumer is plausible, but it has not been checked.
 
 Scope as ever: x86 emulator capture; the shape transfers to the phone, the seconds do not.
 
