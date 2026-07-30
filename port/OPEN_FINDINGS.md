@@ -2050,9 +2050,29 @@ forces a portrait-shaped display that the real phone never has, because the phon
 emulator did not (`user_rotation 1` was set and the capture stayed `1080x2340`).
 
 So the fix is a **boot flag**, not a drive sequence: run the cutout differential on a landscape-shaped
-display — either the default skin, or a rotated/landscape skin such as `-skin 2340x1080` — so the app is
-landscape and a side cutout can actually inset it. The drive sequence, landscape poll and side-inset
-selection are all already correct.
+display. Changed to `-skin 2340x1080` and re-run — **and this time it is a real measurement, not a
+skipped one:**
+
+```
+  landscape after ~15s: 2340x1080              <- the app IS landscape
+  DisplayCutout{insets=Rect(48, 0 - 0, 0)}     <- a genuine LEFT-edge cutout
+  control : mAppBounds=Rect(0, 0 - 2340, 1080)   band left=0
+  fixed   : mAppBounds=Rect(0, 0 - 2340, 1080)   band left=0
+```
+
+**Every condition is correct at last — landscape app, side cutout, both arms — and the CONTROL, which
+cannot draw into the cutout, still gets the full display and shows no band.** The landscape poll
+succeeded, so this is a measurement rather than the five non-measurements before it.
+
+**Conclusion, now earned rather than assumed: this emulator does not letterbox a targetSdk-26 window
+for a display cutout, in either orientation, with or without the fix.** The A56 does
+(`Rect(92,0-2205,1080)`). So the platform difference is real, the emulator genuinely cannot reproduce
+the condition, and the bezel is device-only — the same verdict reached three times by accident is now
+reached once on purpose, with a valid experiment behind it.
+
+The path there took six runs and four wrong explanations, every one of them corrected by reading output
+that already existed. The script never once claimed a pass, which is the only reason the wrong
+explanations stayed cheap.
 
 Expected outcome if it works: the **control** shows a left band matching the cutout inset (48 px at the
 emulator's geometry) and the **fixed** arm shows `left=0`. That is the differential the script was
