@@ -64,6 +64,33 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   records and all 8290 `nativeInit` records identical** between the two hosts (sha256
   `a4407f9f28cae7f1…` and `3f7c7bcc30409d06…`).
 
+### 🐢 What it actually feels like, measured — so you can tell normal from a regression
+
+This is the honest state, not a target:
+
+| | measured on the A56 |
+|---|---|
+| frame rate in play | **~11 fps** (10.2–11.5 over ten consecutive 300-frame intervals) |
+| tap → visible response | **median ~1.8 s**, tail to ~7 s |
+| first launch (cold) | ~10 minutes |
+| audio | **silent by design** in the default build |
+
+**The frame rate is explained and is not a bug**: the engine is 73–75 % of frame time, and that is
+Unicorn's TCG interpreting ARM32 instructions on cores that manage 11–17 Minsn/s. ~11 fps sits exactly
+where that predicts. Three separate avenues to improve it were measured and closed — no emulator
+configuration lever exists (R76), the ogg decoder cannot be bridged (R92), and the audio cannot be
+skipped because the engine dies on a zero-length asset (R94). Moving it further means a real dynarec,
+which is a different project.
+
+**The interaction latency is NOT explained.** It is the one open performance question. What is ruled
+out by measurement: Android delivers the tap in ~1 ms, no single `shim_call` exceeds 120 ms, and the
+guest scheduler does not idle-wait after a tap. An earlier finding claiming latency is independent of
+throughput was **withdrawn** — it compared a build against itself (R73/R69).
+
+**So: ~11 fps and a sluggish response are expected today.** If you see markedly worse than that, or a
+freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
+hit a fault while you were playing.
+
 ### 🔒 Most episodes are padlocked. That is the GAME, not the port.
 
 The episode-select screen shows `TUTORIAL 9/45 stars` and nearly everything else locked. **This is
