@@ -64,6 +64,17 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   records and all 8290 `nativeInit` records identical** between the two hosts (sha256
   `a4407f9f28cae7f1…` and `3f7c7bcc30409d06…`).
 
+## What to expect, in the order you will meet it
+
+Three things below look like faults and are not. Read them before deciding the build is broken:
+
+1. **⏳ The first launch takes ~10 minutes** and mostly shows a static splash — not a hang.
+2. **🐢 It runs at ~11 fps with a sluggish response** — measured, explained, and the known state.
+3. **🔒 Nearly every episode is padlocked** — that is the game's own progression, not the port.
+
+The sections are below in that order of importance rather than that order of occurrence; all three are
+short.
+
 ### 🐢 What it actually feels like, measured — so you can tell normal from a regression
 
 This is the honest state, not a target:
