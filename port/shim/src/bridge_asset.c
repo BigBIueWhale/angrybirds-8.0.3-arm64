@@ -39,6 +39,24 @@ static void     abuf_put (uint32_t tok, uint32_t gbuf){ if(g_nabuf<ASSET_BUF_MAX
 static uint32_t abuf_take(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok){ uint32_t g=g_abuf[i].gbuf; g_abuf[i]=g_abuf[--g_nabuf]; return g; } return 0; }
 
 static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for getBuffer correlation */
+#ifdef ABSHIM_SKIP_AUDIO_DECODE
+/* R93: in the SILENT build every ogg decoded at boot becomes PCM that nativeMixData never mixes.
+ * Measured: audio is 55.8% of the boot asset phase, and 99.8% of that is work AFTER the bytes arrive.
+ *
+ * The open must still SUCCEED — the Lua SoundManager raises a lua_longjmp if it fails (see the comment
+ * at AAssetManager_open, learned the hard way before this) — so the intervention is at getLength64 and
+ * getBuffer only: report length 0 and hand back a valid empty buffer, one consistent story across every
+ * asset call the engine can make. All five AAsset entry points are bridged, so there is no unbridged
+ * path through which it could observe a contradiction.
+ *
+ * OFF by default and never in the audio variant: this is a silent-build-only trade. */
+#define AUD_MAX 2048
+static uint32_t g_aud[AUD_MAX]; static int g_naud;
+static int aud_is_audio_path(const char*p){ return p && !strncmp(p,"data/audio/",11); }
+static void aud_mark(uint32_t tok){ if(tok && g_naud<AUD_MAX) g_aud[g_naud++]=tok; }
+static int  aud_has (uint32_t tok){ for(int i=0;i<g_naud;i++) if(g_aud[i]==tok) return 1; return 0; }
+static void aud_drop(uint32_t tok){ for(int i=0;i<g_naud;i++) if(g_aud[i]==tok){ g_aud[i]=g_aud[--g_naud]; return; } }
+#endif
 int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
     if(!strcmp(name,"AAssetManager_fromJava")){
         (void)WA; uint32_t mgrobj=WA;                       /* env, jobject */
@@ -56,11 +74,19 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: log asset opens to logcat */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl(as?4:6,"abshim","[AAsset_open] '%s' -> %s",path,as?"ok":"FAIL(->IOException)"); }
-        set_r0(c, as? ht_new_ref(J->ht,HK_GLOBAL,as):0); return 1;
+        { uint32_t tok = as? ht_new_ref(J->ht,HK_GLOBAL,as):0;
+#ifdef ABSHIM_SKIP_AUDIO_DECODE
+          if(tok && aud_is_audio_path(path)) aud_mark(tok);
+#endif
+          set_r0(c, tok); } return 1;
     }
     if(!strcmp(name,"AAsset_getBuffer")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at);
         uint32_t cached=abuf_find(at); if(cached){ set_r0(c,cached); return 1; }   /* idempotent: reuse the copy */
+#ifdef ABSHIM_SKIP_AUDIO_DECODE
+        if(aud_has(at)){ uint32_t g=galloc_malloc(c->asset_heap,1u); uint8_t z=0;
+                         if(g) uc_mem_write(c->uc,g,&z,1); abuf_put(at,g); set_r0(c,g); return 1; }
+#endif
         RES(getBuffer_t,gb,"AAsset_getBuffer"); RES(getLength64_t,gl,"AAsset_getLength64");
         const void*buf=(gb&&as)?gb(as):0; int64_t len=(gl&&as)?gl(as):0;
         /* galloc len+1 and NUL-terminate: the engine treats text assets (config.json/assets.list/
@@ -76,6 +102,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
     if(!strcmp(name,"AAsset_getLength64")||!strcmp(name,"AAsset_getLength")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at);
         RES(getLength64_t,gl,"AAsset_getLength64"); int64_t len=(gl&&as)?gl(as):0;
+#ifdef ABSHIM_SKIP_AUDIO_DECODE
+        if(aud_has(at)) len=0;
+#endif
         set_r0(c,(uint32_t)len); set_r1(c,(uint32_t)((uint64_t)len>>32)); return 1;
     }
     if(!strcmp(name,"AAsset_close")){
