@@ -980,9 +980,24 @@ families that produced the shipped PROOFs — `deeper_*`, `PHONE_*`, `release_*`
 provenance rows *at all*; provenance.tsv's 18 labels cover a different set of runs entirely.
 
 So the shipped evidence descends from capture runs that were never provenance-tracked, and no amount of
-joining fixes that. Closing this means either re-capturing those families under the tracked scripts, or
-recording the build at promotion time. Stating it plainly because the earlier note here implied the
-remaining work was "write the joiner", and it is not.
+joining fixes that.
+
+**And "just re-capture them under the tracked scripts" does not work either — for at least one family
+there is no script.** `port/validation/README.md` already records it for PROOF_5: `deeper_bird1.png`
+"was captured by ad-hoc `docker exec` driving against a live emulator; no script reproduces it and the
+covering `abshim` log was overwritten." An ad-hoc capture has no producer to add `record_build` to.
+
+That leaves three honest options, and they are different sizes:
+  1. **Record the build at promotion time** — works for every PROOF regardless of origin, and is the
+     only one that covers the `PHONE_*` family (those need the device, so they cannot be re-run here
+     at all). Smallest and most general.
+  2. **Write scripts for the ad-hoc families and re-capture** — real work, and it replaces the
+     evidence rather than attributing it.
+  3. **Retire the un-attributable PROOFs** — honest, but throws away good screenshots.
+
+Not chosen here. Recorded at this resolution because each of the two earlier attempts to state this
+finding understated the work by one level, and each was corrected only by checking rather than
+reasoning.
 
 Some PROOF images *do* carry build information in prose — README says PROOF_15 came from the
 bit-reproducible `45d17484…` proxy — so this is a missing mechanism, not a total absence of
