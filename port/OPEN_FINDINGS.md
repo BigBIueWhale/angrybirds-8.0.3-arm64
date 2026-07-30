@@ -920,6 +920,40 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R81. SHIPPED: the resolver fix is now the default — playthrough + contemporaneous control cleared it
+
+R80 measured the fix at startup and deliberately did not ship it, because an A/B that stops at
+`frame[601]` measures a rendering engine, not a played level, and this port's history contains changes
+that looked clean at startup and failed at a level boundary. That gap is now closed. Full playthroughs,
+the treatment first and a **contemporaneous control** immediately after — the previous control logs had
+been overwritten by the treatment run, so comparing against them would have been comparing a build with
+itself:
+
+| | ctors | frames | h_fatal | THROW | IOException | `/etc/hosts` | win |
+|---|---|---|---|---|---|---|---|
+| control | 125/125 | `frame[1801]` | 0 | 14 | 25 | **1881** | WIN CONFIRMED |
+| onion-skip | 125/125 | `frame[2101]` | 0 | 15 | 26 | **8** | WIN CONFIRMED |
+
+**Both win, from pixels, with `FAIL=0`.** The exception behaviour is the point of this table: a
+`THROW ... IOException` appeared in the treatment playthrough and was the one plausible way this change
+could have done harm — c-ares now failing lookups instantly rather than after reading a file. The
+control shows 25 of them against the treatment's 26, across runs that reached different frame counts.
+**It is baseline behaviour, not something the fix introduced.** A startup-only A/B could not have
+established that, which is exactly why R80 refused to ship on one.
+
+Made unconditional. The deliverable moves **`4d3d1c71…` → `69cedda8b0c9884100472259…`**, two
+`--network none` builds byte-identical, host suite and coverage green, `verify_claims` ALL HOLD.
+
+**What the user gets:** the `/etc/hosts` retry loop — a defect this port introduced by cutting the
+network out from under a resolver that would not stop asking — is gone from the shipping artifact.
+Roughly 19–27 file opens per second, forever, and up to 29 % of every log line, replaced by 8 opens
+total. The log is now legible enough that the next defect has somewhere to show.
+
+**Still to verify on the device.** Nothing here has run on the phone; the emulator is x86 and the
+evidence above is from it. The phone check is the same one already outstanding for the cutout fix, and
+`[onion-skip]` in logcat plus a near-zero `/etc/hosts` count is what confirms it.
+
+
 ### R80. The resolver loop is FIXED — via c-ares' own RFC 7686 branch, 4952 opens down to 8
 
 R79 found the single call site and the pre-check that gates it. Reading that pre-check identified the

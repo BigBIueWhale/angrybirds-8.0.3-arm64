@@ -15,7 +15,10 @@ source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
 source "$(dirname "$0")/lib_selfhash.sh"
 ( sleep 1300; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+# ABSHIM_APK points this at a build VARIANT. Added for R80: the only way to play-test a gated change
+# was to overwrite the release artifact, which makes "the thing tested" and "the thing shipped"
+# indistinguishable afterwards. The default is unchanged, and the script prints what it installed.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthroughR.txt"; : >"$LOG"
 selfhash_begin   # lib_selfhash.sh: detect a mid-run edit of THIS file
 ABLOG="$OUT/playthroughR_abshim.txt"; : >"$ABLOG"

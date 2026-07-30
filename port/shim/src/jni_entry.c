@@ -1601,7 +1601,6 @@ static uint32_t g_empty_str_mp = 0;  /* _M_p of a permanent empty std::string<ch
  * panic == the level-end crash (cont.105). Intercept at the ENTRY (before the prologue push, so no frame to
  * unwind): if beg==NULL, return a shared empty string (r0=empty _M_p, PC=LR) instead of throwing. GENERIC +
  * safe (constructing a string from NULL is always a bug; empty is the graceful result). KEEPER. */
-#ifdef ABSHIM_RESOLVER_SKIP
 /* neut_onion_check — stop the /etc/hosts retry loop using the resolver's OWN fail-fast path.
  *
  * The payload embeds c-ares. `engine+0x8dfc68` is its RFC 7686 guard — `strlen(name)`, bail if
@@ -1621,8 +1620,11 @@ static uint32_t g_empty_str_mp = 0;  /* _M_p of a permanent empty std::string<ch
  *
  * Safe here specifically because the de-phone-home leaves no network at all: a hosts lookup that is
  * skipped and one that succeeds both end in a failed resolution. It would NOT be safe in a build
- * that could reach a network, which is why it is compiled only under ABSHIM_RESOLVER_SKIP until the
- * measurement in emu_resolver_ab.sh earns it.
+ * that could reach a network. It is unconditional as of R81, having earned it: a controlled A/B
+ * (control first, same boot) gave 4952 -> 8 opens with startup and fps indistinguishable, and a full
+ * playthrough against a contemporaneous control gave WIN CONFIRMED on both arms, h_fatal 0, 125/125
+ * constructors, and IOException 25 (control) vs 26 (treatment) — i.e. no new exception behaviour,
+ * which was the one thing a startup-only A/B could not have told us.
  */
 static void neut_onion_check(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
     (void)addr;(void)sz;(void)u;
@@ -1634,7 +1636,6 @@ static void neut_onion_check(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
     if(n++<8 || (n & 0x3ffful)==0ul)
         LOG("[onion-skip] c-ares hosts-file lookup short-circuited (call #%lu) - /etc/hosts not opened", n);
 }
-#endif
 
 static void neut_s_construct_null(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
     (void)addr;(void)sz;(void)u;
@@ -1750,10 +1751,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       if(p){ uint32_t rep[4]={0u,0u,0x40000000u,0u}; uc_mem_write(G.cpu.uc,p,rep,sizeof rep); g_empty_str_mp=p+0xcu;
              LOG("[s-construct-null-guard] empty std::string _Rep @0x%x (_M_p=0x%x); hooking _S_construct 0x88dee4", p, g_empty_str_mp); }
       static uc_hook hsc; uc_hook_add(G.cpu.uc,&hsc,UC_HOOK_CODE,(void*)neut_s_construct_null,NULL,RG_ENGINE+0x88dee4u,RG_ENGINE+0x88dee4u); }
-#ifdef ABSHIM_RESOLVER_SKIP
     { static uc_hook hon; uc_hook_add(G.cpu.uc,&hon,UC_HOOK_CODE,(void*)neut_onion_check,NULL,
                                       RG_ENGINE+0x8dfc68u, RG_ENGINE+0x8dfc68u); }
-#endif
 #ifndef ABSHIM_RELEASE  /* pure-log image-load diagnostics — omit from the shipping build */
     { static uc_hook himf; uc_hook_add(G.cpu.uc,&himf,UC_HOOK_CODE,(void*)diag_imgfmt,NULL,RG_ENGINE+0x67a034u,RG_ENGINE+0x67a034u); } /* DIAG: image-format dispatcher -> pin the FONT_BASIC.pvr 'unsupported format' (new draws=0 blocker) */
     { static uc_hook hims; uc_hook_add(G.cpu.uc,&hims,UC_HOOK_CODE,(void*)diag_imgsrc,NULL,RG_ENGINE+0x6b2f20u,RG_ENGINE+0x6b2f20u); } /* DIAG: image-format MAPPER -> dump the REAL source stream (identify class + whether it holds the file data) */

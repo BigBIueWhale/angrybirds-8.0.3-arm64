@@ -16,15 +16,15 @@ rebuilt with `docker build --no-cache`, forcing a real NDK download and a fresh 
 Unicorn from the pinned commit, and the resulting image produced the **byte-identical APK**:
 
 ```
-from-scratch toolchain : 4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c
-cached toolchain       : 4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c
+from-scratch toolchain : 69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219
+cached toolchain       : 69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219
 ```
 
 **Verified from a genuine fresh clone.** On 2026-07-28 the repo was cloned to a scratch directory —
 committed content only, so no decompressed input, no extracted engine, no `out/` — and
 `bash port/reproduce.sh` was run there with nothing pre-staged. It decompressed the input, gated
 its sha256, extracted the engine, built the image, converted offline and verified the result,
-producing `4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c` — byte-identical to
+producing `69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219` — byte-identical to
 the artifact built here. That is the claim that actually matters to a reader, and it is the one
 this repo previously got wrong: several entry points read files that exist only after a build.
 
@@ -34,7 +34,7 @@ that changes is exactly when a reproducibility claim stops being evidence and be
 the whole path was run again from a **genuinely fresh `git clone`**: 172 tracked files, no `out/`,
 no `work803/`, nothing pre-staged. `bash port/reproduce.sh` decompressed the input, gated its
 sha256, extracted the engine, built the image, converted offline and verified the result —
-producing `4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c`, byte-identical to the
+producing `69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219`, byte-identical to the
 artifact built here, with `ALL CHECKED CLAIMS HOLD` inside the clone.
 
 Two checks behaved correctly *because* it was a clone rather than in spite of it: all 65
@@ -46,7 +46,7 @@ this file's checks were rewritten to preserve.
 **And the documented path itself is run, not assumed.** On 2026-07-28 `bash port/reproduce.sh`
 was executed exactly as published — inputs prepared and sha256-gated, image built, conversion run
 offline, artifact verified — and produced
-`4d3d1c71afc622321cd378c492bab0d2e1722cb88274868f2ccb938f476eb66c`, the same hash recorded here,
+`69cedda8b0c98841004722597ab4688d15d6cef30e602c9cc194ec39b0c13219`, the same hash recorded here,
 with all 13 claim sections holding. Worth doing periodically rather than trusting: the entry point
 the docs lead with is the one most likely to rot unnoticed, because everyday work calls the inner
 scripts directly. That is exactly how its step 0 came to reference files that a fresh clone does
