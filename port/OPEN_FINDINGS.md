@@ -955,6 +955,26 @@ nap failed and R80/R81's resolver fix cleared.
 **Honest prior:** plausible enough to test, and the payoff would be large for first launch — but the
 first bullet could kill it outright, and it should be checked before any code is written.
 
+**UPDATE — bullet (1) checked, and it survives.** No new run was needed: the clean boot log carries
+both `AAsset_open` and `AAsset_getBuffer` timestamps, so each gap splits into the **read**
+(open→getBuffer) and the **post-data work** (getBuffer→next open). For the 465 audio assets:
+
+```
+  open -> getBuffer      (READ)        n=465   total =  0.08 s   median = 0.0000 s
+  getBuffer -> next open (POST-DATA)   n=465   total = 35.05 s   median = 0.0540 s
+                                       post-data work = 99.8 % of the audio asset phase
+```
+
+**The bytes arrive free** — 0.08 s across 465 assets, which is what a native bridge should cost — and
+**99.8 % of the time is spent after the engine already has the data.** That eliminates file I/O as the
+explanation and leaves guest-side processing of the buffer, which is what "decode" means here.
+
+It is not yet *proof* of decode specifically: "post-data work" is whatever the guest does in that
+window. But the alternative that would have killed the idea — that the cost was loading, not
+processing — is now ruled out by measurement rather than argued about, at the cost of one existing log
+and no new runs. The remaining bullets (does the engine survive empty audio; artifact divergence) are
+unchanged and still gate any implementation.
+
 
 ### R92. Audio decode — 55.8 % of boot — CANNOT be bridged: there is no symbol boundary to intercept
 
