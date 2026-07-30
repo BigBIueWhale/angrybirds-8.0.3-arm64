@@ -1981,9 +1981,22 @@ inset (the same overlay gives `top=48` in portrait, so the edge follows rotation
 the A56 has. The differential then ran both arms and both reported `left band = 0` — **including the
 control, which lacks the fix and should show the band.**
 
-So the blocker is not the overlay, not the orientation, and not the measurement edge. Something else
-about how this emulator composites a cutout means the app's capture never carries the black band, even
-for a build that cannot draw into it. Not diagnosed, and deliberately not pursued further: four
+**DIAGNOSED.** A fifth run reported the one fact that settles it:
+
+```
+  DisplayCutout{insets=Rect(48, 0 - 0, 0)}     left=48 — a real side inset DOES exist
+  app bounds: mAppBounds=Rect(0, 0 - 1080, 2340)
+  display   : 1080x2340
+```
+
+**`mAppBounds` is the entire display.** The emulator hands the app the full screen *despite* the cutout
+inset, so the window is never letterboxed there — no band exists for either arm, and `left=0` was the
+correct answer both times. The A56 does the opposite: `mAppBounds=Rect(92,0-2205,1080)`.
+
+So the emulator can never verify this fix, and the reason is not a flaw in the harness: the platform
+under it does not apply cutout letterboxing to a targetSdk-26 window the way the device does. Every
+earlier explanation was chasing a condition that has never existed on this emulator. Not pursued
+further: four
 attempts have each corrected the previous explanation without reaching the condition, and the phone
 answers it in one command with the real hardware that has the real cutout.
 
