@@ -25,6 +25,8 @@ cd "$(dirname "$0")/.."
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=53
+# Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
+MIN_SELFTEST_CASES=110
 
 echo "== 1/3 host self-test suites (@stage1) =="
 TOT=0
@@ -39,8 +41,13 @@ for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh
         FAIL=$((FAIL+1))
     fi
 done
-[ "$TOT" -gt 0 ] || { echo "  [FAIL] no cases ran — a suite glob matched nothing"; FAIL=$((FAIL+1)); }
-echo "  $TOT cases"
+if [ "${TOT:-0}" -lt "$MIN_SELFTEST_CASES" ]; then
+    # >0 was the old bar, which a suite silently dropping out of discovery would still clear. The
+    # @stage1 marker means a file can leave the set by losing one comment line; the count is what
+    # notices. Raise this when suites are added; lower it only deliberately.
+    echo "  [FAIL] only $TOT cases ran, expected >= $MIN_SELFTEST_CASES — a suite is not being discovered"
+    FAIL=$((FAIL+1))
+else echo "  $TOT cases (floor $MIN_SELFTEST_CASES)"; fi
 
 echo "== 2/3 prose-in-command-position =="
 OUT=$(bash port/validation/test_prose.sh 2>&1)
