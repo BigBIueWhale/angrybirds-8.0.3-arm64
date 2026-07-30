@@ -1087,7 +1087,7 @@ if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
     rm -f /tmp/vc_in.lst /tmp/vc_out.lst
 else
     # Not silently skipped: an absent input means this claim is unchecked, and saying so is the point.
-    say "  [note] input APK not extracted here, so asset-completeness was NOT checked (run port/prepare_inputs.sh)"
+    echo "  [note] input APK not extracted here, so asset-completeness was NOT checked (run port/prepare_inputs.sh)"
 fi
 
 # ---- the shim SOURCE still produces the documented artifact ---------------------------------------
