@@ -970,7 +970,25 @@ handles a missing asset" is the tempting one. Checked against every healthy log 
 
 **The engine has never, in any healthy run, had an asset open fail.** That does not prove it would
 crash — it proves the path is completely unexercised, so "surely handles it" is an assumption with
-nothing behind it. The zero-length-buffer route at least keeps the open succeeding, which is a path the
+nothing behind it.
+
+**CORRECTION — it is not merely untested; it was tried, and it breaks the game.** `bridge_asset.c`
+already carries the answer, in a comment at `AAssetManager_open` written during earlier work:
+
+> *"(Audio is silenced by the nativeMixData no-op, but the Lua SoundManager ERRORS (lua_longjmp) if
+> the audio open FAILS, so we must let audio open normally; the 256MB heap absorbs the decoded PCM.)"*
+
+So failing an audio open raises a Lua error in the SoundManager. The "zero failed opens" measurement
+above is the *consequence* of that lesson, not evidence the case was never considered — someone hit it
+and made opens succeed unconditionally. **The fail-the-open route is closed, by experiment, already.**
+
+That comment also independently confirms two of this entry's premises, from a source written before it:
+audio **is** silenced, and the engine **does** decode to PCM ("the 256MB heap absorbs the decoded PCM").
+
+**So only the zero-length-buffer route remains**, which is where the reasoning above independently
+landed — and the open must still succeed, so an implementation intervenes at `getLength64`/`getBuffer`
+and never at `open`. Worth noting how nearly this was re-derived from scratch: the answer was sitting
+in the file that would have been edited. The zero-length-buffer route at least keeps the open succeeding, which is a path the
 engine demonstrably takes thousands of times; only the length is novel. That is the weaker leap of the
 two, and it is where an implementation should start.
 
