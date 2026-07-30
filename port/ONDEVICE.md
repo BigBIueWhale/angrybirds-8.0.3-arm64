@@ -64,6 +64,19 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   records and all 8290 `nativeInit` records identical** between the two hosts (sha256
   `a4407f9f28cae7f1…` and `3f7c7bcc30409d06…`).
 
+### 🔒 Most episodes are padlocked. That is the GAME, not the port.
+
+The episode-select screen shows `TUTORIAL 9/45 stars` and nearly everything else locked. **This is
+Angry Birds' own progression gating** — episodes unlock as you earn stars — and it behaves exactly as
+it did in 2013. The port unlocks nothing and locks nothing.
+
+It was checked rather than assumed: six distinct level files from `0_Tutorial` were played through the
+shim across four bird types, five wins in eighteen cycles, and the remaining 27 episodes were confirmed
+locked *by the game's own UI*, not by a load failure. If a level file could not be read you would get a
+crash or a black screen, not a padlock.
+
+So a screen full of padlocks means the game is working normally. Play to unlock.
+
 ### ⏳ The first launch is SLOW. It is not frozen.
 
 **Expect roughly ten minutes from tapping the icon to a playable level on a fresh install**, most of it
