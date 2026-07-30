@@ -23,6 +23,8 @@
 set +e
 cd "$(dirname "$0")/.."
 FAIL=0
+# Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
+MIN_CLAIM_CHECKS=53
 
 echo "== 1/3 host self-test suites (@stage1) =="
 TOT=0
@@ -49,9 +51,18 @@ echo "== 3/3 claim gate =="
 if command -v docker >/dev/null && docker image inspect ab-port >/dev/null 2>&1; then
     OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-port \
           bash port/validation/verify_claims.sh 2>&1)
-    if printf '%s' "$OUT" | grep -q 'ALL CHECKED CLAIMS HOLD'; then
-        echo "  $(printf '%s' "$OUT" | grep -c '\[ OK \]') checks hold"
-    else printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1)); fi
+    N=$(printf '%s' "$OUT" | grep -c '\[ OK \]')
+    if ! printf '%s' "$OUT" | grep -q 'ALL CHECKED CLAIMS HOLD'; then
+        printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1))
+    elif [ "${N:-0}" -lt "$MIN_CLAIM_CHECKS" ]; then
+        # A SILENTLY-SKIPPED CHECK STILL PRINTS "ALL CHECKED CLAIMS HOLD". That happened: a new check
+        # was added above the variable it guarded on, so its `if` tested an empty path, it never ran,
+        # and the verdict line was identical to a real pass. The only tell was the count not moving.
+        # So the count is pinned. If a check legitimately goes away, lower this DELIBERATELY.
+        echo "  [FAIL] only $N claim checks ran, expected >= $MIN_CLAIM_CHECKS — a check is silently"
+        echo "         not running; the verdict line cannot distinguish that from a pass"
+        FAIL=$((FAIL+1))
+    else echo "  $N checks hold (floor $MIN_CLAIM_CHECKS)"; fi
 else
     # NOT a pass. An unavailable gate is an unchecked commit, and saying so is the entire point.
     echo "  [FAIL] ab-port image unavailable — the claim gate did NOT run, so this commit is unchecked"
