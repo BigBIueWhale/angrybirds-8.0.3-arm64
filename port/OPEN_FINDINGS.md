@@ -920,6 +920,35 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R84. Re-validating the audio variant, because rebuilding it retired the claim attached to it
+
+R83 rebuilt the audio APK so it would carry the day's fixes. That silently created the exact problem
+this session keeps finding: `RELEASE_NOTES.md` says the audio build is "crash-free, plays+wins with
+audio", and that had been established for `196053244e92…` — a build that no longer exists. The
+sentence was true of an artifact nobody can obtain and unproven of the one being offered.
+
+Re-ran it. The x86 audio variant rebuilt from current source (`cutout=3`, `onion=1`,
+`nativeMixData ENABLED` present) and play-tested end to end:
+
+```
+  [ OK ] all 125 constructors ran
+  [ OK ] rendered to frame[1501] (>= 601)
+  [ OK ] no h_fatal during the playthrough
+  [ OK ] the process was still alive at the end
+  win check:  WIN CONFIRMED from pixels
+  DONE (FAIL=0)
+  nativeMixData ENABLED: 8 log lines      /etc/hosts opens: 8
+```
+
+The mixer line matters: it proves the run took the **audio** path and not the silent no-op, so
+"plays+wins with audio" describes what actually executed. `/etc/hosts` at 8 confirms the resolver fix
+is live in this variant too. The claim is now true of the artifact currently offered.
+
+**Unchanged:** whether playback is *continuous* on real hardware is still device-only and still
+untested (R9/R83). "Crash-free and wins a level with the mixer running" is a smaller claim than "the
+audio sounds right", and only the first is supported.
+
+
 ### R83. The shipped game is SILENT by design, and the audio variant had fallen behind
 
 Worth stating plainly because it is a gap in the deliverable rather than a defect in it, and it has
