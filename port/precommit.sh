@@ -34,7 +34,7 @@ set +e
 cd "$(dirname "$0")/.."
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
-MIN_CLAIM_CHECKS=54
+MIN_CLAIM_CHECKS=55
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
 MIN_SELFTEST_CASES=117
 

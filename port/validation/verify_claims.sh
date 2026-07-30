@@ -1150,6 +1150,41 @@ else
     ok "all $FENCEN markdown files have balanced code fences"
 fi
 
+# ---- the release notes do not deny evidence that is sitting on disk -------------------------------
+# RELEASE_NOTES.md opened, in bold, under a heading that says "read this first", with:
+#
+#     **The arm64 APK in this release has not been executed on hardware.**
+#
+# while captures of the game running on the A56 sat in reports/shots/, and the project record
+# described three levels cleared on it. (Nine files match `PHONE_*.png`, which is what the check
+# below counts; 23 names contain "PHONE" if you also sweep in the PROOF_*_PHONE_* series and two
+# directories. Both numbers are real and they are not the same number — the first draft of this comment
+# quoted the 23 next to a check that counts the 9, which is the identical sloppiness the check exists
+# to catch, committed inside the check itself.)
+#
+# The document had been HASH-BUMPED through many builds —
+# mechanically, correctly, every time — and nobody re-read the prose above the hash. That is the
+# failure mode worth catching: the part of a document that updates automatically stays right while the
+# part that needs a human goes stale, and the stale part is the one the reader reaches first.
+#
+# It is the project's usual defect (a verdict outrunning its evidence) pointed BACKWARDS — evidence
+# outrunning a verdict nobody revisited. It costs the reader either way.
+#
+# Asserted as a POSITIVE. The obvious form — grep for the false sentence and fail on it — would break
+# the moment the sentence is quoted in its own retraction, which is exactly how the fix was written.
+# So: if the phone captures exist, the notes must SAY the port ran on the device. A retraction that
+# quotes the old wording passes; a document that silently reverts to denying it does not.
+PHN=$(ls reports/shots/ 2>/dev/null | grep -ac '^PHONE_.*\.png$')
+if [ "${PHN:-0}" -lt 5 ]; then
+    skip "only ${PHN:-0} PHONE_*.png captures — too few to assert what the notes must acknowledge"
+elif [ ! -f RELEASE_NOTES.md ]; then
+    skip "RELEASE_NOTES.md not present"
+elif grep -aq 'has\*\* run on the target device' RELEASE_NOTES.md; then
+    ok "the release notes acknowledge the hardware run that $PHN PHONE_*.png captures document"
+else
+    bad "$PHN PHONE_*.png captures exist but RELEASE_NOTES.md does not say the port ran on the device — the notes are denying evidence in the repo"
+fi
+
 # ---- the conversion is LOSSLESS: every original asset survives ------------------------------------
 # The playthroughs prove the game runs, but a win screen cannot reveal an asset missing from content
 # that was never opened - and the game itself padlocks 27 of its 30 episodes, so most of it has never
