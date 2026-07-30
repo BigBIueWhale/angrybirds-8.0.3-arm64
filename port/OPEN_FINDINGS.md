@@ -2009,7 +2009,32 @@ equally be the AVD's cutout emulation being a display overlay rather than a real
 written down because it is the only unexplained part of an otherwise closed question — not because it
 is believed.
 
-**And a third explanation is simpler than both, and better supported.** The emulator's app bounds are
+**CONFIRMED — and the script had been saying so all along.** The landscape poll's own output, which I
+did not read until after writing the two paragraphs above:
+
+```
+  !! still PORTRAIT (1080x2340) after 10 min — the run never reached gameplay,
+     so the band was NOT measured (treat as SKIP, not as absence)
+```
+
+**Both arms.** The app never entered landscape, so cutout letterboxing never applied, so there was
+nothing to measure — exactly as the third explanation below predicts. No vendor-behaviour theory is
+needed and the `mAppBounds` reading is fully explained: a portrait window on a display whose cutout
+insets a side.
+
+**And I reported the unmeasured number as a result — twice.** "Both arms reported `left band = 0`,
+including the control" was written from the `band:` line while the line directly above it said the band
+was NOT measured and to treat it as SKIP. The guard did its job; I read past it. That is the session's
+signature defect committed against the one mechanism built to prevent it, and it is worth recording at
+full strength: **a script that says "not measured" is not reporting a measurement of zero.**
+
+**The route is therefore not closed on principle — only on run length.** Reaching a level takes ~10
+minutes on this emulator, and the poll starts only after `frame[601]`. A longer window, or driving the
+game further before polling, could still put the app in landscape under a side cutout. Whether that is
+worth 30+ minutes of emulator time versus one command on the phone is a judgement call, but "the
+emulator cannot do this" is now known to be **unproven** rather than established.
+
+**A third explanation, now the confirmed one:** The emulator's app bounds are
 `1080x2340` — **portrait**. The A56's letterbox appears in **landscape** (`Rect(92,0-2205,1080)`), which
 is the orientation the game plays in. So the emulator app may never have entered the configuration
 where cutout letterboxing applies at all — no Samsung policy required, no doubt about the overlay.
