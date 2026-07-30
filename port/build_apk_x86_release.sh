@@ -146,6 +146,11 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
+# GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
+# wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
+# name or it would overwrite the plain pngfast APK and the two arms would silently become one.
+[ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_PNGFAST:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-gprof-pngfast.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"

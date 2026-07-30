@@ -516,6 +516,21 @@ static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
             (unsigned long long)pngv_ok, (unsigned long long)pngv_bad,
             (unsigned long long)pngv_skipped);
 }
+
+/* THE EXACT TOTALS. The cadence above reports every 2000 rows and nothing reported the remainder, so
+ * the first verification run's true count was only knowable as "somewhere in [18000, 20000)".
+ *
+ * ⚠ REGISTERED WITH atexit() AND THAT IS NOT ENOUGH — MEASURED, NOT ASSUMED. The first version relied
+ * on atexit alone; the A/B run then finished with no FINAL line in the log at all, because Android
+ * SIGKILLs the app rather than letting it return from main. An exit handler that never runs is the
+ * same defect as a check that never fires, so the totals are ALSO printed from the frame heartbeat,
+ * which demonstrably executes while the process is alive. atexit stays for the orderly-shutdown case;
+ * the heartbeat is what actually delivers the number. */
+static void pngv_final(void){
+    LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
+        (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
+        (unsigned long long)pngv_fast, (unsigned long long)pngv_fallback);
+}
 #endif /* ABSHIM_PNGVERIFY */
 
 #ifdef ABSHIM_SLOWCALL
@@ -1170,6 +1185,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * distribution, and a single run-total would average them into something describing
              * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 20u); }
+#endif
+#ifdef ABSHIM_PNGVERIFY
+            pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */
 #endif
         } } }
     /* convert return per shorty[0] */
@@ -1983,6 +2001,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       LOG("[pngverify] armed on png_read_filter_row_paeth_multibyte_pixel "
           "(engine+0x6f538c entry, +0x6f5450 exit) — OBSERVATION ONLY, behaviour unchanged");
 #endif
+      atexit(pngv_final);
     }
 #endif
 #ifdef ABSHIM_GPROF

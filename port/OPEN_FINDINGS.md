@@ -1169,10 +1169,17 @@ That is the evidence which makes replacing the body defensible. **It has not bee
 is a separate change, and it should keep this harness as its regression test rather than retire it.
 
 ⚠️ **Gap in the instrument, stated rather than left to be tripped over: the counter prints every 2000
-rows and nothing prints at teardown, so the true total is somewhere in [18000, 20000) and the last
-partial batch is unreported.** The verdict is unaffected — "zero mismatches in ≥18000 rows" is a
-lower bound and holds — but the exact figure is not recoverable from the log. A dump at exit fixes it,
-and it is the same "make it print its count" rule that this repo keeps re-learning.
+rows and nothing printed the remainder, so the true total was only knowable as "somewhere in
+[18000, 20000)".** The verdict is unaffected — "zero mismatches in ≥18000 rows" is a lower bound and
+holds — but the exact figure was not recoverable from the log.
+
+**And the obvious fix did not work, which is worth more than the fix.** A total printed from an
+`atexit()` handler looked complete and correct; the next run then finished with **no FINAL line in
+the log at all**, because Android **SIGKILLs** the app rather than letting it return from `main`. An
+exit handler that never runs is the same defect as a check that never fires, and it would have been
+invisible except that the line it was supposed to print was missing from a log I was reading anyway.
+The totals are now also emitted from the **frame heartbeat**, which demonstrably executes while the
+process is alive; `atexit` stays for the orderly-shutdown case but is not what delivers the number.
 
 ---
 
@@ -1199,13 +1206,35 @@ win check:  WIN CONFIRMED from pixels          DONE (FAIL=0)
 pixels, and no fault counter moved. Combined with the separate ≥18000-row bit-identity run, the
 native implementation is doing the same arithmetic on the same data.
 
-**Speed: NOT ESTABLISHED, and the number below is not a result.** Time-to-`frame[601]` was **~65 s**
-against **~70 s** for the verification build. That is **one sample per arm, logged at 5-second
-granularity** — R62 settled this exact question for latency and the same reasoning applies: two draws
+**Speed, first attempt: NOT ESTABLISHED, and that number is not a result.** Time-to-`frame[601]` was
+**~65 s** against **~70 s** for the verification build — **one sample per arm, logged at 5-second
+granularity**. R62 settled this exact question for latency and the same reasoning applies: two draws
 from a noisy distribution can show anything, and a 5 s difference read off a 5 s-resolution log is
-indistinguishable from nothing. **Quoting "7% faster loading" from this would be the project's
-signature defect.** What a real answer needs is the same protocol R62 used — repeated samples on both
-arms, compared on median and max.
+indistinguishable from nothing. **Quoting "7% faster loading" from that would be the project's
+signature defect.**
+
+**Speed, measured properly — change the instrument, not the sample size.** Wall-clock is the wrong
+quantity here: it is noisy, coarsely logged, and confounded by emulator startup and the GPU driver.
+The quantity the change actually acts on is **emulated work**, and the profiler already counts it
+exactly. Building `ABSHIM_GPROF=1 ABSHIM_PNGFAST=1` together gives both arms the same frame
+milestones and the same guest work apart from the skipped un-filter, so the delta is the effect:
+
+| at `frame[301]` (boot + asset load) | baseline `ABSHIM_GPROF` | `+ABSHIM_PNGFAST` | reduction |
+|---|---|---|---|
+| emulated bytes | 43,765,931,926 | **37,331,872,482** | **14.70%** |
+| blocks executed | 1,275,657,109 | 1,135,676,911 | 10.97% |
+| at `frame[1]` (boot only) | 2,826,775,078 | 2,613,055,322 | 7.56% |
+
+**6.43 GB of emulated instruction bytes removed from boot-plus-load**, and 14.70% lands almost exactly
+on the 15.2% PNG share measured independently by the phase split — two different measurements of the
+same thing agreeing, which is the check that makes either believable. One run per arm suffices here
+because this counter is deterministic work, not a wall-clock draw.
+
+**What that does NOT license is a wall-clock claim.** How much of a 14.7% emulation-work reduction a
+user feels depends on how much of loading is CPU-bound, and R64 measured cold first launch as ~89%
+blocked outside the shim on shader compilation. The honest statement is: *the emulator does 14.7% less
+work during load; the visible share of that is bounded above by whatever fraction of load is not
+already waiting on the GPU driver.*
 
 There is also a ceiling worth knowing before spending that time: R64 measured the ~10-minute cold
 first launch as **~89% blocked outside the shim** on shader compilation. PNG un-filtering is the
