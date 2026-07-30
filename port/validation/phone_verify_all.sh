@@ -95,13 +95,18 @@ say "== 3b. engine fault counters (the invariant, not a symptom) =="
 # "wild memory access absorbed into fresh zero pages" is the shim papering over an out-of-bounds
 # guest access so the run SURVIVES - quietly. Both markers ship in the release shim, so a phone run
 # can see them; nothing was looking.
-HF=$(adb logcat -d -s abshim 2>/dev/null | grep -ac 'h_fatal')
-UAF=$(adb logcat -d -s abshim 2>/dev/null | grep -acE 'uaf-survive|zero page|wild')
-say "  h_fatal markers: ${HF:-0}   wild-access/uaf markers: ${UAF:-0}"
-if [ "${HF:-0}" -eq 0 ] && [ "${UAF:-0}" -eq 0 ]; then
-    ok "no caught fatals and no absorbed wild accesses in the current log buffer"
+LG=$(adb logcat -d -s abshim 2>/dev/null)
+HF=$(printf '%s' "$LG" | grep -ac 'h_fatal')
+UAF=$(printf '%s' "$LG" | grep -acE 'uaf-survive|zero page|wild')
+# The same list the playthrough asserts on. St11logic_error / St9bad_alloc / St12length_error are all
+# CORRUPT-LENGTH symptoms of the engine's documented COW _Rep hazard: the run can continue for minutes
+# after one, so "the game still looks fine" is not evidence against them.
+LGE=$(printf '%s' "$LG" | grep -acE 'logicerr|St11logic_error|St9bad_alloc|St12length_error')
+say "  h_fatal: ${HF:-0}   wild-access/uaf: ${UAF:-0}   logic/alloc/length errors: ${LGE:-0}"
+if [ "${HF:-0}" -eq 0 ] && [ "${UAF:-0}" -eq 0 ] && [ "${LGE:-0}" -eq 0 ]; then
+    ok "all three fault families are zero in the current log buffer"
 else
-    bad "the engine hit ${HF:-0} fatal(s) and ${UAF:-0} wild-access marker(s) - the session is degraded even if it looks fine"
+    bad "faults present - h_fatal ${HF:-0}, wild ${UAF:-0}, logic/alloc/length ${LGE:-0}; the session is degraded even if it looks fine"
 fi
 
 say
