@@ -56,6 +56,12 @@ if [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_FOPEN_LOGCAP"
   echo "   !! TREATMENT BUILD: fopen log cap ENABLED"
 fi
+# ABSHIM_RESOLVER_TRACE=1 logs the guest LR at the first 12 resolver-path opens, to identify the code
+# driving the retry loop. Diagnostic only; never a shipping build.
+if [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_TRACE"
+  echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
+fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
@@ -89,6 +95,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-naponly.apk"
 [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-caponly.apk"
+[ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]       && X86R_APK="angrybirds-8.0.3-x86shim-restrace.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"

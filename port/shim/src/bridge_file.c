@@ -108,6 +108,24 @@ static void res_throttle(const char*path){
 static uint64_t f_fopen(cpu_t*c,mcur*u){ uint32_t p=W(c,u),m=W(c,u); char path[1024],mode[16]; gstr(c,p,path,sizeof path); gstr(c,m,mode,sizeof mode);
     if(getenv("ABSHIM_DET_URANDOM") && (!strcmp(path,"/dev/urandom")||!strcmp(path,"/dev/random"))) strcpy(path,"/dev/zero"); /* DIAG: deterministic randomness */
     FILE*h=fopen(path,mode);
+#ifdef ABSHIM_RESOLVER_TRACE
+    /* WHO is retrying? R78 established the loop is real and that napping the calling thread stalls
+     * engine init, so the remaining direction is to make the retry itself stop — which requires
+     * knowing which guest code drives it. The string '/etc/hosts' lives in the payload's .rodata at
+     * 0xa81058, but reports/eng.dis disassembles executable sections only and carries no literal
+     * pools, so the reference cannot be resolved statically. The guest LR at the call is the direct
+     * answer: subtract RG_ENGINE (0x40000000) to get a payload offset that eng.dis can be searched
+     * for. Bounded to the first 12 so this cannot itself become a log flood. */
+    if(res_is_resolver_path(path)){
+        static unsigned lr_n=0;
+        if(lr_n++ < 12u){
+            uint32_t lr = c->mem.reg_get(&c->mem, 14);
+            uint32_t pc = c->mem.reg_get(&c->mem, 15);
+            flog("[restrace] '%s' open #%u  LR=0x%08x (engine+0x%x)  PC=0x%08x",
+                 path, lr_n, lr, (unsigned)(lr - 0x40000000u), pc);
+        }
+    }
+#endif
     /* Log cap. This site was UNCAPPED and produced 95.5% of a release capture's lines (24,976 of
      * 26,141), which both drowns every other signal in logcat and is per-call diagnostic work in a
      * shipping build. The loop paths are capped hard; everything else keeps its first 200 lines,

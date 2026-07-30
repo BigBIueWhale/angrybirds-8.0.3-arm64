@@ -920,6 +920,65 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R79. The resolver loop has ONE call site, and the engine already contains the fail-fast branch
+
+R78 ended with "a usable fix must make the retry fail fast without sleeping the calling thread —
+untried". Locating the caller took a runtime trace, because the static route does not work here: the
+string `/etc/hosts` is in the payload's `.rodata` at file offset `0xa81058` (single occurrence,
+`/dev/urandom` 0x75 bytes later in the same block, `/etc/resolv.conf` absent entirely), but
+`reports/eng.dis` disassembles executable sections only and contains **zero** literal pools, so nothing
+references that address in it. `libengine32.so` was first confirmed byte-identical to the binary
+`eng.dis` was generated from, so offsets are directly comparable.
+
+A gated build (`-DABSHIM_RESOLVER_TRACE`) logs the guest LR at the first 12 resolver-path opens. All
+twelve are the **same site**:
+
+```
+[restrace] '/etc/hosts' open #1..#12   LR=0x408dec5c  (engine+0x8dec5c)
+```
+
+One call site, not many. The code around it:
+
+```
+8dec1c:  push {r4-r9,r11,lr}      ; function entry, three args in r0/r1/r2
+8dec30:  bl   0x8dfc68            ; a PRE-CHECK
+8dec34:  mov  r5, #4              ; default return value
+8dec38:  cmp  r0, #0
+8dec3c:  beq  0x8dec48            ; pre-check == 0  -> go open the file
+8dec40:  mov  r0, r5              ; pre-check != 0  -> return 4, WITHOUT opening
+8dec44:  pop  {r4-r9,r11,pc}
+8dec48:  ldr  r0,[pc,#0xe4]       ; -> "/etc/hosts"
+8dec58:  bl   <plt fopen>
+8dec5c:  mov  r9, r0              ; <- the captured LR
+8dec60:  cmp  r0, #0
+8dec64:  bne  0x8dec98            ; opened -> parse
+```
+
+and its caller treats 0 as success:
+
+```
+8debf8:  bl   0x8dec1c
+8debfc:  cmp  r0, #0
+8dec00:  bne  0x8dec10            ; non-zero -> store 0 and return
+```
+
+**The engine already has the branch the fix needs.** If the pre-check at `0x8dfc68` returns non-zero,
+this function returns 4 and never touches the file — no sleep, no thread parked, no invented control
+flow. Forcing that is the same shape as the port's existing guest-address hooks
+(`neut_s_construct_null`, `guard_empty_json`), and it is semantically safe *here* specifically because
+there is no network at all: a hosts lookup that is skipped and a hosts lookup that succeeds both end in
+a failed resolution.
+
+**Not yet done, and deliberately not claimed.** What `0x8dfc68` computes has not been read, and whether
+suppressing the file read stops the *retry* (which lives further up the call chain) or merely removes
+the I/O from each iteration is unmeasured — removing 18.9–26.9 opens/s of bridged file I/O is worth
+something either way, but only the first is a fix for the loop. The next step is a hook forcing that
+pre-check non-zero, measured against a contemporaneous control with `emu_resolver_ab.sh`, and it must
+clear the bar R78's nap failed: startup and fps indistinguishable from control.
+
+Default artifact untouched (`4d3d1c71…`); the trace is diagnostic-only and never ships.
+
+
 ### R78. Attribution, done properly: the NAP stalls the engine, the log cap is innocent — and R77's evidence was fabricated by my own cap
 
 R77 concluded the stall belonged to the log cap because the treatment arm logged **zero** `/etc/hosts`

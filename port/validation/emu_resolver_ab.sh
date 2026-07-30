@@ -37,13 +37,14 @@ CTL=/work/out/angrybirds-8.0.3-x86shim-release.apk
 TRT=/work/out/angrybirds-8.0.3-x86shim-throttle.apk
 NAP=/work/out/angrybirds-8.0.3-x86shim-naponly.apk    # R77 follow-up: the nap half alone
 CAP=/work/out/angrybirds-8.0.3-x86shim-caponly.apk    # R77 follow-up: the log-cap half alone
+RTR=/work/out/angrybirds-8.0.3-x86shim-restrace.apk   # R79: which guest code drives the retry
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/resolver_ab.txt"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 WINDOW="${ABSHIM_WINDOW:-120}"        # seconds of steady-state measurement per arm
 
 NEED="$CTL $TRT"
-case "${ABSHIM_RES_ARM:-both}" in split) NEED="$NAP $CAP";; naponly) NEED="$NAP";; caponly) NEED="$CAP";; esac
+case "${ABSHIM_RES_ARM:-both}" in split) NEED="$NAP $CAP";; naponly) NEED="$NAP";; caponly) NEED="$CAP";; restrace) NEED="$RTR";; esac
 for f in $NEED; do
   [ -f "$f" ] || { say "  [FAIL] missing $f — build both arms:"; \
                    say "    ab-port bash /work/port/build_apk_x86_release.sh"; \
@@ -130,6 +131,7 @@ case "${ABSHIM_RES_ARM:-both}" in
   throttle) arm "$TRT" throttle ;;
   naponly)  arm "$NAP" naponly ;;
   caponly)  arm "$CAP" caponly ;;
+  restrace) arm "$RTR" restrace ;;
   # ATTRIBUTION RUN. The combined build stalled deterministically while the nap provably never fired,
   # so the two halves are run separately, in ONE boot, to find which one does it. Expected outcomes are
   # stated in advance so neither result can be rationalised after the fact:
