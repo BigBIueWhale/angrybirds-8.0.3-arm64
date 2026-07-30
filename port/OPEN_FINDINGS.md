@@ -1946,6 +1946,21 @@ themselves caught this way: it first accepted any `DisplayCutout{` line, includi
 were `Rect(0,0-0,0)` (a cutout that insets nothing), and it measured a portrait capture with a
 left/right checker.
 
+**IT MAY BE VERIFIABLE WITHOUT THE PHONE — the emulator run gave up too early.** `emu_cutout.sh`
+waits for `frame[601]` and then screenshots, but `frame[601]` is still the *loading* phase: both arms
+captured `1080x2340`, i.e. **portrait**, and a left/right band check does not apply to a portrait frame.
+The game is demonstrably landscape once playing — every phone capture is `2340x1080` — so the emulator
+never reached the state under test rather than failing it.
+
+Fix, which needs no device: **poll `screencap` until the capture is landscape (width > height), with a
+timeout, and only then measure**; treat a timeout as SKIP, never as "no band". The manifest does declare
+`screenOrientation`, but its value is an AXML integer constant that `strings` cannot read, so the
+orientation must be observed rather than inferred — which is the same discipline as everything else
+here.
+
+That would move the bezel from "hardware-gated" to "emulator-verifiable", leaving three device-only
+questions rather than four. Worth doing before the next phone session, not after.
+
 **The outstanding step is one command on the phone**, and its verdict is objective:
 
 ```
