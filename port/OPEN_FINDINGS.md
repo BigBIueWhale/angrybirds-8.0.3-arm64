@@ -920,6 +920,36 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R97. `emu_a56_screen.sh` presents the A56's geometry ROTATED 90° from how the game runs
+
+R75's boot-skin discovery has a corollary. `emu_cutout.sh` booted `-skin 1080x2340` — the A56's natural
+portrait resolution — and the app followed the display shape, never reaching landscape.
+**`emu_a56_screen.sh` does the same thing**: `W=1080; H=2340`.
+
+That script exists specifically to test "at the A56's ACTUAL screen geometry", and its own header gives
+three reasons, one of which is:
+
+> *"the SPLASH tier is chosen by aspect and the 1024x768_splash set has never been loaded in any run"*
+
+**But the aspect it presents is inverted from the one the phone uses.** Every phone capture is
+`2340x1080` — aspect **2.17**. That script presents `1080x2340` — aspect **0.46**. If the engine picks
+asset tiers by aspect, it is being asked a question the device never asks.
+
+**Flagged, not proven.** I have not confirmed the app renders portrait under that script — only that the
+display is portrait-shaped and that, in `emu_cutout.sh`, the app followed the display shape rather than
+rotating. Its captures would settle it in one command, the same way `playthroughR_end.png` (640x320)
+settled the cutout question.
+
+**If it does render portrait, the affected conclusions are its own three**: whether the game is
+letterboxed at A56 geometry, which splash tier loads, and the largest texture uploaded — each measured
+against an aspect the phone never presents. The fix is the same one-token change R75 needed:
+`W=2340; H=1080`.
+
+Recorded rather than fixed because that script produces PROOF captures, and changing its geometry
+invalidates the comparison basis for anything already measured with it — that is a deliberate decision
+with evidence to re-take, not a typo to correct.
+
+
 ### R96. `out/` accumulates artifacts across sessions and nothing marks which are current
 
 R95's guard caught one stale artifact. Sweeping all of them for the `onion-skip` marker — which every
