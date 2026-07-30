@@ -17,6 +17,16 @@
 # Fast checks only — the ones with no Docker build and no emulator, so there is no excuse to skip
 # them. The heavy stages (arm64 cross suite, playthroughs, reproducibility) stay in validate_all.sh.
 #
+# ⚠ WHAT THIS DOES NOT DO: it never builds the arm64 APK. The host suite compiles the shim sources for
+# x86 with the test harness, so a syntax error is caught — but a change that breaks only the NDK/arm64
+# build, or that alters the deliverable's bytes, passes here silently. After ANY edit under
+# port/shim/src, run the real build and check the hash before believing anything:
+#
+#     docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk.sh
+#     sha256sum out/angrybirds-8.0.3-arm64.apk     # must be the documented hash, or bump it deliberately
+#
+# That is how every shim change this session was verified not to disturb the shipping artifact.
+#
 #   bash port/precommit.sh && git commit ...
 #
 # Exits non-zero if anything fails, so && actually protects the commit.
