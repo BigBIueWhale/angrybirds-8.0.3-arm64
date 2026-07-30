@@ -413,6 +413,31 @@ mut_manifest() {
     rm -rf "$tmp"; return 0
 }
 
+# THE LOSSLESS-CONVERSION CLAIM HAD NO MUTANT. Every other guarantee in the gate was covered here;
+# "all 3521 original asset entries are present in the deliverable" was not, so the one check standing
+# between the user and a silently lossy repack had never been shown a lossy repack. It is an easy gap
+# to leave: the claim reads like an inventory rather than a behaviour, and it passes trivially on
+# every build that is in fact fine.
+#
+# Drop exactly ONE entry, not a directory. A mutation that removes a lot is caught by many things
+# (size, structure, a failed unzip) and so proves little about the check under test; removing a single
+# localisation file is the realistic shape of a lossy conversion — a filter that quietly skips one
+# pattern — and it must still be caught. Verified by hand before being written down: the gate reports
+# "the conversion DROPPED 1 of 3521 original asset entries" and names the file.
+#
+# Copy-then-replace, like mut_manifest above, because the artifact is written by root inside the
+# container: `zip -d` on it in place fails with EACCES even though the directory is this user's.
+mut_asset() {
+    local tree="$1"
+    local apk="$tree/out/angrybirds-8.0.3-arm64.apk"
+    local victim; victim=$(unzip -Z1 "$apk" 'assets/*' 2>/dev/null | head -1)
+    [ -n "$victim" ] || return 1
+    rm -f "$apk.new"; cp "$apk" "$apk.new" || return 1
+    zip -q -d "$apk.new" "$victim" || { rm -f "$apk.new"; return 1; }
+    rm -f "$apk"; mv "$apk.new" "$apk"
+    return 0
+}
+
 # An allocation whose result is dereferenced without a NULL check.
 mut_alloc() {
     local f="$1/port/shim/src/galloc.c"
@@ -571,13 +596,21 @@ case_run perf          "contains perf instrumentation"                  mut_perf
 case_run payload       "libAngryBirdsClassic.so != libengine32.so"      mut_payload
 case_run sockets       "the socket-import scan failed"                 mut_sockets
 case_run manifest      "STILL LIVE in the shipped manifest"            mut_manifest
+case_run asset         "DROPPED 1 of"                                  mut_asset
 # The SAME mutation, asserted against the OTHER check it must trip. Restoring Rovio's manifest
 # removes the layer-4 kill-switches as well as un-mangling the permissions, and case_run greps for
 # ONE string, so each check needs its own case or one of them is covered only by accident.
 case_run killswitch    "kill-switch MISSING"                           mut_manifest
 case_run alloc         "shim allocations used without a NULL check"     mut_alloc
 case_run docref        "docs reference files that are NOT in the repo"  mut_docref
-case_run stale         "capture(s) are from builds that are no longer current" mut_stale
+# WAS: "capture(s) are from builds that are no longer current" — which this script's own vacuity audit
+# flagged, correctly. 16 captures legitimately predate the current build, so the CLEAN gate already
+# prints that sentence: the case reported "detected" whether or not the mutation ran, and would have
+# gone on doing so if every capture were perfectly current. mut_stale rewrites one provenance row's
+# build hash to deadbeef…, and the gate echoes the recorded hash back ("captured on deadbeefdead…"),
+# so that string is something ONLY the mutation can produce. Assert on the mutation's fingerprint,
+# never on a message the unmutated system also emits.
+case_run stale         "deadbeefdead"                                  mut_stale
 case_run missing_proof "the index names proofs that do not exist"     mut_missing_proof
 case_run extra_proof   "proofs exist that the index never describes"    mut_extra_proof
 
