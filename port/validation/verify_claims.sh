@@ -1067,6 +1067,41 @@ else
   ok "all $RCN committed capture(s) are single captures, and the pinned known-recapture still holds (R50)"
 fi
 
+# ---- the de-phone-home is COMPLETE against the input, not merely executed ------------------------
+# The permission checks prove the eleven TARGETED permissions are present-but-mangled, i.e. that the
+# strip ran. They do not prove the target list is the whole of what the input declares. If Rovio's APK
+# were ever re-pinned, or the list drifted, a network permission could exist in the input, never be
+# targeted, and sail through every existing check intact.
+#
+# So close it from the other side: intersect the permission strings of the INPUT with those of the
+# DELIVERABLE. Whatever survives untouched must be exactly the justified allowlist.
+#   WAKE_LOCK                 screen stays on during play; no network, no identity
+#   WRITE_EXTERNAL_STORAGE    saves
+#   INSTALL_PACKAGES          Rovio's own, signature|privileged, ungrantable to this APK (R91)
+# IN_APK is set here rather than relied upon: the first version of this block sat ABOVE the
+# assignment further down, so the guard tested an empty path, the whole check was skipped, and the
+# gate still said "ALL CHECKED CLAIMS HOLD". The tell was the check COUNT not moving from 52 - a
+# silently-skipped check and a passing check are indistinguishable in the verdict line.
+IN_APK=apks/com.rovio.angrybirds@8.0.3.apk
+if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
+    PERM_RE='(android|com)\.[a-z0-9_.]*permission[a-zA-Z0-9_.]*'
+    unzip -p "$IN_APK" AndroidManifest.xml 2>/dev/null | strings | grep -aoE "$PERM_RE" | LC_ALL=C sort -u > /tmp/vc_po.lst
+    unzip -p "$APK"    AndroidManifest.xml 2>/dev/null | strings | grep -aoE "$PERM_RE" | LC_ALL=C sort -u > /tmp/vc_pn.lst
+    printf '%s\n' android.permission.INSTALL_PACKAGES android.permission.WAKE_LOCK \
+                  android.permission.WRITE_EXTERNAL_STORAGE | LC_ALL=C sort > /tmp/vc_alw.lst
+    NPO=$(grep -c . /tmp/vc_po.lst)
+    SURV=$(comm -12 /tmp/vc_po.lst /tmp/vc_pn.lst)
+    UNEXP=$(printf '%s\n' "$SURV" | grep -v '^$' | LC_ALL=C sort | comm -23 - /tmp/vc_alw.lst)
+    if [ "${NPO:-0}" -lt 5 ]; then
+        bad "only ${NPO:-0} permission strings parsed from the input manifest — the comparison would be vacuous"
+    elif [ -n "$UNEXP" ]; then
+        bad "an input permission survives the de-phone-home un-mangled and is NOT on the justified allowlist:$(printf '%s' "$UNEXP" | tr '\n' ' ')"
+    else
+        ok "de-phone-home is complete: of $NPO input permissions only the 3 justified ones survive intact"
+    fi
+    rm -f /tmp/vc_po.lst /tmp/vc_pn.lst /tmp/vc_alw.lst
+fi
+
 # ---- the conversion is LOSSLESS: every original asset survives ------------------------------------
 # The playthroughs prove the game runs, but a win screen cannot reveal an asset missing from content
 # that was never opened - and the game itself padlocks 27 of its 30 episodes, so most of it has never
