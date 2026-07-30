@@ -2034,12 +2034,25 @@ game further before polling, could still put the app in landscape under a side c
 worth 30+ minutes of emulator time versus one command on the phone is a judgement call, but "the
 emulator cannot do this" is now known to be **unproven** rather than established.
 
-**The concrete fix, for whoever picks it up.** `emu_cutout.sh` waits for `frame[601]` and then taps
-twice — which is enough to reach the tutorial card, not a level. `emu_playthrough_release.sh` *does*
-reach a playable level and win one, on the same emulator, in roughly fifteen minutes; its drive
-sequence is the thing to reuse. So: drive to a level exactly as the playthrough does, **then** poll for
-landscape, then measure. The landscape poll and the side-inset overlay selection are already correct and
-already in place — the only missing piece is getting the game far enough for either to matter.
+**The concrete fix — and it is NOT the drive sequence.** The first guess was that `emu_cutout.sh` does
+not drive the game far enough, and that `emu_playthrough_release.sh`'s taps and swipes were the thing to
+copy. Checking the playthrough's own captures kills that:
+
+```
+  playthroughR_end.png       640x320     <- LANDSCAPE, default AVD skin
+  cutout_*.png              1080x2340    <- PORTRAIT, booted with -skin 1080x2340
+```
+
+**`emu_cutout.sh` boots `-skin 1080x2340` — a portrait-shaped display — and the app follows the display
+shape.** The playthrough boots the default AVD, whose display is landscape-shaped, and its app is
+landscape throughout. The A56 skin was added to match the device's *resolution*; nobody noticed it also
+forces a portrait-shaped display that the real phone never has, because the phone rotates and this
+emulator did not (`user_rotation 1` was set and the capture stayed `1080x2340`).
+
+So the fix is a **boot flag**, not a drive sequence: run the cutout differential on a landscape-shaped
+display — either the default skin, or a rotated/landscape skin such as `-skin 2340x1080` — so the app is
+landscape and a side cutout can actually inset it. The drive sequence, landscape poll and side-inset
+selection are all already correct.
 
 Expected outcome if it works: the **control** shows a left band matching the cutout inset (48 px at the
 emulator's geometry) and the **fixed** arm shows `left=0`. That is the differential the script was
