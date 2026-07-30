@@ -561,6 +561,19 @@ root, and the advice collapses to **never uninstall**.
 If it comes back empty, the saves need root, and the advice collapses to **never uninstall** — the
 update-install path below keeps them indefinitely.
 
+**How to confirm your saves actually survived** — do not take the claim on faith, it is checkable in
+five seconds. The episode-select screen shows a star total (`TUTORIAL 9/45 stars` when this was last
+looked at). Note it **before** you install, and check it after:
+
+```bash
+adb exec-out screencap -p > before.png     # then install, then:
+adb exec-out screencap -p > after.png      # same star total = data preserved
+```
+
+A bare star total proves nothing on its own — app data predates any single session — but a total that
+is *unchanged across an install* is exactly the thing you want to see. If it reset to zero, you did an
+uninstall somewhere, and no rollback recovers it.
+
 > ⚠️ **Do not `adb uninstall` first.** `install -r` replaces the app in place and your saves survive,
 > because every build here shares one signing key. **Uninstalling deletes the app's data** — settings,
 > highscores, and the stars you earned — and no rollback brings those back. If an install is refused,
