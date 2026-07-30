@@ -73,9 +73,17 @@ for o in com.android.internal.display.cutout.emulation.tall \
   # A DisplayCutout with all-zero insets is not a cutout. The first version accepted any line
   # matching 'DisplayCutout{' and selected an overlay that inset nothing, so the control could not
   # possibly show a band — the run cost 30 minutes to prove nothing.
+  # AND IT MUST INSET A SIDE. `tall` reports Rect(0, 48 - ...) — left 0, TOP 48 — so it passed the
+  # all-zero test while insetting an edge black_band.py does not measure, and the run again proved
+  # nothing. The A56's punch-hole insets a SHORT edge in landscape (left=92), so only a LEFT or RIGHT
+  # inset makes the emulator comparable to the device.
   INS=$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -ao 'DisplayCutout{insets=Rect([^)]*)' | head -1)
-  if [ -n "$INS" ] && ! echo "$INS" | grep -qE 'Rect\(0, *0 *- *0, *0\)'; then CUT="$o"; say "  $o -> $INS"; break; fi
-  say "  $o -> no usable inset ${INS:+($INS)}"
+  SIDE=$(printf '%s' "$INS" | sed -n 's/.*Rect(\([0-9]*\), *[0-9]* *- *\([0-9]*\).*/\1 \2/p')
+  L=${SIDE% *}; R=${SIDE#* }
+  if [ -n "$INS" ] && { [ "${L:-0}" -gt 0 ] 2>/dev/null || [ "${R:-0}" -gt 0 ] 2>/dev/null; }; then
+      CUT="$o"; say "  $o -> $INS  (left=${L:-?} right=${R:-?} — insets a side, comparable to the A56)"; break
+  fi
+  say "  $o -> no SIDE inset (left=${L:-?} right=${R:-?}) ${INS:+($INS)}"
   adb shell cmd overlay disable "$o" >/dev/null 2>&1
 done
 if [ -z "$CUT" ]; then
