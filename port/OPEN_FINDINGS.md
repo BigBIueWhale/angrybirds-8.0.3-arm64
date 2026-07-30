@@ -1178,8 +1178,22 @@ holds — but the exact figure was not recoverable from the log.
 the log at all**, because Android **SIGKILLs** the app rather than letting it return from `main`. An
 exit handler that never runs is the same defect as a check that never fires, and it would have been
 invisible except that the line it was supposed to print was missing from a log I was reading anyway.
-The totals are now also emitted from the **frame heartbeat**, which demonstrably executes while the
-process is alive; `atexit` stays for the orderly-shutdown case but is not what delivers the number.
+The totals are now also emitted from the **frame heartbeat**; `atexit` stays for the orderly-shutdown
+case but is not what delivers the number.
+
+**✅ AND THAT REPLACEMENT WAS THEN VERIFIED BY OBSERVATION, NOT BY INSPECTION.** Having just been
+caught by a mechanism that was present in the source and dead at runtime, "the call is in the right
+place" was not an acceptable stopping point. Re-run on the rebuilt binary:
+
+```
+[pngverify] FINAL: 687 rows match, 0 MISMATCH, 0 skipped, 0 native, 0 handed back      <- frame[1]
+[pngverify] FINAL: 19679 rows match, 0 MISMATCH, 0 skipped, 0 native, 0 handed back    <- last heartbeat
+```
+
+**19,679** is the exact figure the 2000-row cadence could only bound as *[18000, 20000)* — and `687`
+at the first heartbeat is precisely the sort of partial count the old scheme could never emit. The
+run also **WON the level from pixels, `FAIL=0`**. So the bit-identity result now stands on an exact
+count on the current source: **19,679 rows, zero mismatches, zero skipped.**
 
 ---
 
