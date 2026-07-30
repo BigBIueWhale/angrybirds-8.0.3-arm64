@@ -522,6 +522,21 @@ byte-identically from its own commit. Same signer, so it update-installs and you
 adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
+**Back your saves up first if you care about them.** Two routes, neither guaranteed on Android 16:
+
+```bash
+# 1. Works if the app is debuggable (unverified — this command tells you in one second):
+adb shell run-as com.rovio.angrybirds ls files
+adb exec-out run-as com.rovio.angrybirds tar c files 2>/dev/null > ab-saves.tar
+
+# 2. Otherwise try the platform backup. allowBackup is absent from the manifest, so it defaults to
+#    ON — but adb backup is deprecated since Android 12 and Samsung often disables it outright:
+adb backup -f ab-saves.ab -noapk com.rovio.angrybirds
+```
+
+If neither works, the saves are only reachable with root — in which case simply **never uninstall**, and
+the update-install path below keeps them safe indefinitely.
+
 > ⚠️ **Do not `adb uninstall` first.** `install -r` replaces the app in place and your saves survive,
 > because every build here shares one signing key. **Uninstalling deletes the app's data** — settings,
 > highscores, and the stars you earned — and no rollback brings those back. If an install is refused,
