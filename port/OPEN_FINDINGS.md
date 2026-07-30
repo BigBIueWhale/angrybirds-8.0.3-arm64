@@ -920,7 +920,49 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R93. UNTESTED IDEA: the silent build decodes audio it will never play — the lever is the asset bridge, not the decoder
+### R94. R93 REFUTED: the engine crashes on the first length-0 audio asset
+
+R93 reasoned its way to a well-supported idea — audio is 55.8 % of boot, 99.8 % of that is post-data
+work, the silent build never plays any of it, all five AAsset entry points are bridged so the contract
+can be answered consistently, and the one route already known to fail (`open` returning NULL → Lua
+`lua_longjmp`) was avoided. It was implemented exactly to that design: open succeeds, `getLength64`
+reports 0, `getBuffer` returns a valid empty buffer, `AAsset_close` frees it and drops the flag.
+
+Built and play-tested against the standard criteria:
+
+```
+  [ OK ]  all 125 constructors ran
+  [FAIL]  only reached frame '1', below the 601 this test requires
+  [FAIL]  h_fatal during the playthrough (1 occurrence)
+  [FAIL]  1 wild memory access absorbed into fresh zero pages
+  [FAIL]  the process was gone by the end of the run
+          win check: NOT a win screen
+  DONE (FAIL=5)                       audio assets opened before death: 1
+```
+
+**One** audio asset was opened and the process was dead. Not a level-boundary failure, not a slow
+degradation — immediate. The engine does not tolerate a zero-length sound; something downstream of
+`getBuffer` reads or indexes it without checking the length, which is also what the wild memory access
+reports.
+
+**So the idea is dead, and both routes with it.** Failing the open raises a Lua error (recorded in
+`bridge_asset.c` before this work); succeeding with an empty buffer crashes the engine. There is no
+third way to serve "no audio" through the asset bridge, because the bridge is not where the assumption
+lives — the engine assumes a decodable ogg, and the only place to change that is inside Rovio's binary,
+which this port does not patch.
+
+**The code stays, compiled out.** `ABSHIM_SKIP_AUDIO_DECODE` remains in `bridge_asset.c` with this
+result recorded beside it, because the next person to notice that 55.8 % of boot is decoding unheard
+audio will have exactly R93's idea, and should find out in one commit message rather than one build,
+one emulator run and one crash.
+
+**Boot time is therefore closed as far as this port can take it.** R92: the decoder cannot be bridged
+(statically linked, stripped). R76: no Unicorn configuration lever remains. R94: the audio cannot be
+skipped. The ~10-minute first launch stands unless someone writes a dynarec — and that is now three
+independent dead ends, not an untried backlog.
+
+
+### R93. ~~Silent-build audio skip~~ — **TESTED AND REFUTED by R94: the engine dies on the first empty sound**
 
 R92 shows the ogg decoder has no symbol boundary, so it cannot be bridged. But that is the wrong place
 to look for *this* build, because of R83: **the shipping APK is silent by design.** `nativeMixData` is
