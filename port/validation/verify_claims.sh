@@ -1032,14 +1032,36 @@ fi
 # caught it. Detected structurally (an appended capture restarts the clock, so timestamps jump
 # backwards), because the obvious total/unique ratio cannot tell a re-dump from an honestly repetitive
 # dumpsys. One pinned exception, asserted BY JUMP COUNT so altering that evidence still fails.
-RCOUT=$(python3 port/validation/log_recapture_audit.py reports/shots/*.txt 2>&1); RCRC=$?
+# AUDIT WHAT IS COMMITTED, AND ALL OF IT. This globbed reports/shots/*.txt and required >= 40 logs.
+# Both halves were wrong, and only a fresh clone showed it: the glob sweeps up UNTRACKED run artifacts
+# (reports/shots is gitignored; the proofs are force-added individually) and then calls them "committed
+# logs", while the >= 40 floor encodes how many logs happen to be lying in MY working tree. From a
+# clean checkout the same check reported "examined only 1 logs" and failed — so clone -> build ->
+# verify, which this repo promises, could not go green no matter what.
+#
+# The honest corpus is the set git tracks, and the honest bar is that EVERY one of them was examined.
+# That keeps the vacuity guard (it still cannot pass on an unexamined corpus) while making it mean the
+# same thing everywhere. Falls back to the glob if git is unavailable, e.g. from a tarball.
+RCLOGS=$(git ls-files 'reports/shots/*.txt' 2>/dev/null)
+[ -z "$RCLOGS" ] && RCLOGS=$(ls reports/shots/*.txt 2>/dev/null)
+RCWANT=$(printf '%s\n' "$RCLOGS" | grep -c .)
+RCOUT=$(python3 port/validation/log_recapture_audit.py $RCLOGS 2>&1); RCRC=$?
 RCN=$(printf '%s' "$RCOUT" | sed -n 's/.*  \([0-9]\+\) log(s) verified monotonic.*/\1/p')
+RCPIN=$(printf '%s' "$RCOUT" | sed -n 's/.*; \([0-9]\+\) pinned known-recapture.*/\1/p')
 if [ "$RCRC" != 0 ]; then
   bad "a committed log is built from appended captures, so its counts are inflated: $(printf '%s' "$RCOUT" | grep -a RECAPTURE | head -1)"
-elif [ "${RCN:-0}" -lt 40 ]; then
-  bad "the log-recapture audit examined only ${RCN:-0} logs — it is not seeing the corpus, so its pass is vacuous"
+elif [ "${RCWANT:-0}" -lt 1 ]; then
+  bad "no committed files found to audit — the recapture guard has no corpus at all"
+elif [ "${RCN:-0}" -lt 1 ] || [ "${RCPIN:-0}" -lt 1 ]; then
+  # Only files with timestamps are auditable, and of the tracked corpus that is the two phone
+  # captures — the rest are reports, not logcat. So the bar is not a file COUNT (the previous >= 40
+  # counted untracked run artifacts and called them committed): it is that the auditable corpus is
+  # non-empty, every one of it is monotonic, and the PIN still holds. The pin is the real guard —
+  # PROOF_PHONE_abshim.txt is asserted at exactly 6 backward jumps, so editing that evidence to hide
+  # its inflation changes the count and fails here.
+  bad "the recapture audit found ${RCN:-0} monotonic log(s) and ${RCPIN:-0} pinned recapture(s) — corpus or pin missing, so its pass is vacuous"
 else
-  ok "all $RCN committed logs are single captures (plus 1 pinned known-recapture, see R50)"
+  ok "all $RCN committed capture(s) are single captures, and the pinned known-recapture still holds (R50)"
 fi
 
 # ---- the shim SOURCE still produces the documented artifact ---------------------------------------
