@@ -920,7 +920,50 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R77. The resolver throttle STAYS reverted — and the reason is the log cap, not the nap
+### R78. Attribution, done properly: the NAP stalls the engine, the log cap is innocent — and R77's evidence was fabricated by my own cap
+
+R77 concluded the stall belonged to the log cap because the treatment arm logged **zero** `/etc/hosts`
+opens, which read as "the loop never started, so the nap it throttles cannot have fired". Both halves
+were then built separately and run in one boot:
+
+```
+  control    74.1 s to frame[601]   35.69 fps   26.92 opens/s   frame[5701]
+  cap-only   74.0 s to frame[601]   36.09 fps   -               frame[601]+
+  nap-only   NEVER reached 601      -           0.51 opens/s    frame[301]
+  nap + cap  NEVER reached 601      -           -               frame[301]
+```
+
+**The nap is the cause.** Both nap-containing builds stall at `frame[301]`; cap-only is
+indistinguishable from control (74.0 vs 74.1 s, 36.09 vs 35.69 fps). And in nap-only the nap plainly
+**did** fire: **26.92 → 0.51 opens/s, a 53× throttle, working exactly as designed — and stalling the
+app anyway.** The loop evidently runs on a thread engine initialisation depends on, so napping it
+250 ms→2 s per iteration is not a throttle, it is a stall.
+
+**The zero that misled R77 was manufactured by the cap itself.** The counter was shared across
+`/etc/hosts`, `/etc/resolv.conf` *and* `/dev/urandom`; urandom consumed all 8 first-lines, so every
+later `/etc/hosts` open was silently dropped. The log showed zero, and I read zero as "did not happen".
+That is this project's signature defect **committed by the very mechanism I added to prevent it** — the
+periodic summary was written specifically so that silence could not mean two different things, and it
+still hid one signal behind another. Counters are now per path-class.
+
+**It also invalidates R77's other reading.** "cap-only shows no resolver opens, so the loop is
+nondeterministic across runs" was the same artifact; nothing can be concluded about whether the loop
+ran in the capped arms, because the capped arms could not have reported it.
+
+**Where this leaves the defect.** The `/etc/hosts` retry loop is real, measured at 18.9–26.9/s and up
+to 29.3 % of log lines, and it remains **open**. What is now known that was not before:
+
+- the nap throttles it effectively (53×) and is **not shippable** — it stalls startup, reproducibly;
+- the log cap is **safe** on its own — same startup and fps as control — so the 29 % log-volume
+  problem can be fixed independently of the loop, and R77's "a log cap is a scheduling change and is
+  not free" was wrong: measured, it costs nothing;
+- a usable fix must make the *retry* stop or fail fast without sleeping the calling thread — a
+  cheaper direction than a nap, and untried.
+
+Default artifact untouched throughout (`4d3d1c71…`, verified by hash after every variant build).
+
+
+### R77. ~~The resolver throttle stays reverted — the cause is the log cap~~ — **ATTRIBUTION CORRECTED BY R78: it is the nap**
 
 The `/etc/hosts` retry loop is real and still live: **2464 opens in 130.2 s = 18.9/s, 29.3 % of every
 line** in both arms of the 2026-07-30 emulator captures (and 26.92/s in the controlled run below). It is

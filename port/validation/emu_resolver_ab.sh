@@ -35,12 +35,16 @@ source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null
 
 CTL=/work/out/angrybirds-8.0.3-x86shim-release.apk
 TRT=/work/out/angrybirds-8.0.3-x86shim-throttle.apk
+NAP=/work/out/angrybirds-8.0.3-x86shim-naponly.apk    # R77 follow-up: the nap half alone
+CAP=/work/out/angrybirds-8.0.3-x86shim-caponly.apk    # R77 follow-up: the log-cap half alone
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/resolver_ab.txt"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 WINDOW="${ABSHIM_WINDOW:-120}"        # seconds of steady-state measurement per arm
 
-for f in "$CTL" "$TRT"; do
+NEED="$CTL $TRT"
+case "${ABSHIM_RES_ARM:-both}" in split) NEED="$NAP $CAP";; naponly) NEED="$NAP";; caponly) NEED="$CAP";; esac
+for f in $NEED; do
   [ -f "$f" ] || { say "  [FAIL] missing $f — build both arms:"; \
                    say "    ab-port bash /work/port/build_apk_x86_release.sh"; \
                    say "    ABSHIM_RESOLVER_THROTTLE=1 ab-port bash /work/port/build_apk_x86_release.sh"; exit 1; }
@@ -124,6 +128,14 @@ PY
 case "${ABSHIM_RES_ARM:-both}" in
   control)  arm "$CTL" control ;;
   throttle) arm "$TRT" throttle ;;
+  naponly)  arm "$NAP" naponly ;;
+  caponly)  arm "$CAP" caponly ;;
+  # ATTRIBUTION RUN. The combined build stalled deterministically while the nap provably never fired,
+  # so the two halves are run separately, in ONE boot, to find which one does it. Expected outcomes are
+  # stated in advance so neither result can be rationalised after the fact:
+  #   cap-only stalls  -> per-call logcat writes were accidental serialisation (R61's model)
+  #   nap-only runs AND its resolver rate collapses -> the nap alone is a viable fix for the loop
+  split)    arm "$CAP" caponly; arm "$NAP" naponly ;;
   *)        arm "$CTL" control; arm "$TRT" throttle ;;
 esac
 

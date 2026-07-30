@@ -49,7 +49,12 @@ fi
 # opt-in until a controlled run earns it. With the env unset the output is byte-identical.
 if [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_THROTTLE"
-  echo "   !! TREATMENT BUILD: resolver retry throttle ENABLED"
+  echo "   !! TREATMENT BUILD: resolver retry nap ENABLED"
+fi
+# The two halves of the reverted patch, buildable independently so R77's stall can be attributed.
+if [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_FOPEN_LOGCAP"
+  echo "   !! TREATMENT BUILD: fopen log cap ENABLED"
 fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
@@ -82,7 +87,9 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # default output is byte-identical.
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
-[ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
+[ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-naponly.apk"
+[ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-caponly.apk"
+[ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
   X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"

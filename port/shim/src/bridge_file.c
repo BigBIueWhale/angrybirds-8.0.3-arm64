@@ -112,16 +112,26 @@ static uint64_t f_fopen(cpu_t*c,mcur*u){ uint32_t p=W(c,u),m=W(c,u); char path[1
      * 26,141), which both drowns every other signal in logcat and is per-call diagnostic work in a
      * shipping build. The loop paths are capped hard; everything else keeps its first 200 lines,
      * which is what the save/asset checks in lib_saveassert.sh actually read. */
-#ifdef ABSHIM_RESOLVER_THROTTLE
+#ifdef ABSHIM_FOPEN_LOGCAP
     /* Log volume. This site is UNCAPPED by default and produced 95.5% of one release capture's lines
      * (24,976 of 26,141) and 29.3% of the emulator captures taken 2026-07-30 — it drowns every other
      * signal in logcat. Under the throttle the resolver paths report every 512th open WITH the running
      * total (a periodic summary, never a hard cap: silence must not be able to mean either "stopped"
      * or "still going"), and other paths keep their first 200 lines, which is what lib_saveassert.sh
-     * reads. */
-    { static unsigned long ln_res=0, ln_oth=0;
+     * reads.
+     *
+     * SEPARATE MACRO FROM THE NAP ON PURPOSE (R77). Enabling both together produced a deterministic
+     * stall at frame[301] in which the nap provably never fired — the arm never opened /etc/hosts at
+     * all — so the two halves have to be buildable independently or the stall cannot be attributed to
+     * either of them. */
+    { static unsigned long ln_res=0, ln_rnd=0, ln_oth=0;
       if(res_is_resolver_path(path)||!strcmp(path,"/dev/urandom")||!strcmp(path,"/dev/random")){
-          unsigned long n = ++ln_res;
+          /* PER-PATH-CLASS COUNTERS. One shared counter for hosts+resolv.conf+urandom manufactured a
+           * false absence: /dev/urandom consumed all 8 first-lines, so every later /etc/hosts open was
+           * dropped, the log showed ZERO of them, and R77 concluded from that the resolver loop had
+           * never started and therefore the nap could not be the cause. It was the cause (R78). A cap
+           * that can hide one signal behind another is not a cap, it is a fabricated measurement. */
+          unsigned long n = res_is_resolver_path(path) ? ++ln_res : ++ln_rnd;
           if(n<=8u || (n & 511u)==0u)
               flog("[fopen] '%s' (%s) -> %s [resolver path, open #%lu; summarised every 512]",
                    path,mode,h?"ok":"FAIL(->IOException)",n);
