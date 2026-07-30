@@ -968,8 +968,15 @@ almost nothing to the 8.3 MB. "Nobody has looked at why" was an insinuation dres
 `sort | uniq -c` answered it. The 8.3 MB figure is driven by the large images opened **twice**, which
 remains the real item.
 
-The next reopened file worth a glance is `data/images/1024x768/loadlist.json` at 12x — a manifest, so
-re-reading it per consumer is plausible, but it has not been checked.
+`data/images/1024x768/loadlist.json` at 12x was the last unchecked reopen. Also a non-issue: the
+loadlist manifests are **144-1136 bytes** (12 x 1136 B = 13.6 kB in total), re-read once per consumer.
+
+**So the finding reduces to a short, specific list.** Nearly all of the 8.3 MB is four files:
+`BUTTONS_SHEET_1_1.pvr` (3.4 MB) and `PARTICLES_1.png` (1.4 MB) and `POPUPS_SHEET_1_1.png` (0.9 MB)
+each opened **twice**, and `TEXTS_BASIC.dat` (590 kB) opened **three times**. Everything else that
+repeats is either a shader include or a tiny manifest. That is a much better-shaped target than "95
+assets are reopened": a cache would only need to hold a handful of large buffers to capture almost all
+of it — and it still only removes the read, not the decode.
 
 Scope as ever: x86 emulator capture; the shape transfers to the phone, the seconds do not.
 
