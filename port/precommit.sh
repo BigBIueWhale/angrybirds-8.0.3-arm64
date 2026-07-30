@@ -1,0 +1,63 @@
+#!/bin/bash
+# precommit.sh — the checks that must pass before a commit, in one command.
+#
+# WHY THIS EXISTS
+# --------------
+# Twice in one session I committed after running only PART of the gate, and both times the full gate
+# then caught something real:
+#
+#   * a doc-reference regex that read `shim_sources.sha256` as a script named `shim_sources.sh`,
+#     failing on prose that was correct;
+#   * a call to say() in verify_claims.sh, which defines no say() — a latent failure sitting in the
+#     error path of a check, where it would have fired only in the situation it exists to explain.
+#
+# Both were found by a gate I had chosen not to run yet. The lesson is not "remember to run it": I
+# wrote that lesson down after the first one and then repeated it. So it is a command.
+#
+# Fast checks only — the ones with no Docker build and no emulator, so there is no excuse to skip
+# them. The heavy stages (arm64 cross suite, playthroughs, reproducibility) stay in validate_all.sh.
+#
+#   bash port/precommit.sh && git commit ...
+#
+# Exits non-zero if anything fails, so && actually protects the commit.
+set +e
+cd "$(dirname "$0")/.."
+FAIL=0
+
+echo "== 1/3 host self-test suites (@stage1) =="
+TOT=0
+for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh 2>/dev/null | LC_ALL=C sort -u); do
+    OUT=$(timeout 300 bash "$t" 2>&1); rc=$?
+    n=$(printf '%s' "$OUT" | grep -c '^  \[ OK \]')
+    f=$(printf '%s' "$OUT" | grep -c '^  \[FAIL\]')
+    TOT=$((TOT+n))
+    if [ "$rc" -ne 0 ] || [ "$f" -gt 0 ]; then
+        echo "  [FAIL] $(basename "$t") ($f failures)"
+        printf '%s\n' "$OUT" | grep '^  \[FAIL\]' | head -3 | sed 's/^/      /'
+        FAIL=$((FAIL+1))
+    fi
+done
+[ "$TOT" -gt 0 ] || { echo "  [FAIL] no cases ran — a suite glob matched nothing"; FAIL=$((FAIL+1)); }
+echo "  $TOT cases"
+
+echo "== 2/3 prose-in-command-position =="
+OUT=$(bash port/validation/test_prose.sh 2>&1)
+if printf '%s' "$OUT" | grep -q 'ALL PROSE-DETECTOR CASES BEHAVE'; then echo "  clean"
+else printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1)); fi
+
+echo "== 3/3 claim gate =="
+if command -v docker >/dev/null && docker image inspect ab-port >/dev/null 2>&1; then
+    OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-port \
+          bash port/validation/verify_claims.sh 2>&1)
+    if printf '%s' "$OUT" | grep -q 'ALL CHECKED CLAIMS HOLD'; then
+        echo "  $(printf '%s' "$OUT" | grep -c '\[ OK \]') checks hold"
+    else printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1)); fi
+else
+    # NOT a pass. An unavailable gate is an unchecked commit, and saying so is the entire point.
+    echo "  [FAIL] ab-port image unavailable — the claim gate did NOT run, so this commit is unchecked"
+    FAIL=$((FAIL+1))
+fi
+
+echo
+[ "$FAIL" -eq 0 ] && echo "PRECOMMIT OK" || echo "PRECOMMIT FAILED ($FAIL stage(s)) — do not commit"
+exit "$FAIL"
