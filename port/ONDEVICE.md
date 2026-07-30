@@ -64,6 +64,33 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   records and all 8290 `nativeInit` records identical** between the two hosts (sha256
   `a4407f9f28cae7f1…` and `3f7c7bcc30409d06…`).
 
+### ⏳ The first launch is SLOW. It is not frozen.
+
+**Expect roughly ten minutes from tapping the icon to a playable level on a fresh install**, most of it
+on an apparently static splash screen. This is normal and it is not a hang. Measured on the A56 itself
+(2026-07-30, from the engine's own frame counter):
+
+| phase | rate |
+|---|---|
+| `frame[1]`→`frame[301]`, loading screen | 118 fps |
+| `frame[301]`→`frame[601]`, **asset preload** | **1.5 fps** — 300 frames in 198 s |
+| `frame[601]`→`frame[901]` | 8.4 fps |
+| steady play | ~11 fps |
+
+The asset phase alone is **1464 file loads totalling 186 s**, and it is dominated by ogg decoding that
+runs as emulated ARM32 — closed as unfixable within this port (R76/R92/R94: the decoder is statically
+linked and unbridgeable, no emulator tuning lever remains, and the audio cannot be skipped because the
+engine dies on a zero-length asset).
+
+**An update-install over an existing copy is much faster** — the ~10 minutes is the cold case.
+If you want to watch it progress rather than stare at a splash:
+
+```bash
+adb logcat -s abshim | grep --line-buffered 'frame\['
+```
+
+`frame[N]` climbing means it is working.
+
 **On first launch the A56 will show you TWO system dialogs, stacked**, and a THIRD may appear later.
 All are normal and none means anything is wrong:
 
