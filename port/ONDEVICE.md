@@ -522,6 +522,13 @@ byte-identically from its own commit. Same signer, so it update-installs and you
 adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
+> ⚠️ **Do not `adb uninstall` first.** `install -r` replaces the app in place and your saves survive,
+> because every build here shares one signing key. **Uninstalling deletes the app's data** — settings,
+> highscores, and the stars you earned — and no rollback brings those back. If an install is refused,
+> read the triage table below rather than reaching for uninstall; the usual cause is Rovio's original
+> Angry Birds still being present, which is a different package clash and is fixable without losing
+> anything.
+
 Its digest is recorded here so the claim gate verifies the artifact is intact — a corrupted rollback
 would be worse than no rollback, since it would only be discovered at the moment it was needed:
 
