@@ -920,6 +920,39 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R92. Audio decode — 55.8 % of boot — CANNOT be bridged: there is no symbol boundary to intercept
+
+R88 measured audio as **55.8 %** of the asset phase at boot, the single largest cost in first launch.
+The shim's whole performance strategy is bridging: anything the engine *imports* runs as native arm64
+instead of emulated ARM32, which is why GL, libc and the asset layer cost so little. So the obvious
+question is whether the ogg decoder is bridgeable.
+
+It is not:
+
+```
+  undefined imports in libAngryBirdsClassic.so : 351
+  of those matching vorbis|ogg|opus|mp3|tremor :   0
+  exported symbols matching the same           :   0
+```
+
+**The decoder is statically linked into the engine and stripped.** There is no `UND` symbol for the
+shim to resolve to a host library, and no exported one either — so no interception point exists at any
+boundary the port controls. Every sample is decoded by guest ARM32 instructions under TCG.
+
+**What that rules out.** "Bridge ogg decoding to a native library" was the highest-value-looking
+optimisation available for boot time, and it is not available at all — not hard, not risky,
+*impossible* without patching Rovio's binary, which this port deliberately does not do (the payloads
+are byte-for-byte theirs, and that is a checked claim).
+
+**What is left for boot time**, honestly: nothing cheap. The cost is guest instruction throughput,
+which R76 established has no configuration lever left (CPU model and TLB knobs break the engine; the
+TCG buffer is already 1 GB and its apparent gain was warm-up drift). Moving it means a different
+execution strategy — a real dynarec — which is a different project, not a tuning pass.
+
+So first launch stays ~10 minutes on the phone unless that changes. That is worth stating plainly
+rather than leaving as an open "performance" item implying someone will get to it.
+
+
 ### R91. `INSTALL_PACKAGES` is in the shipped manifest, unmangled — checked, and it is Rovio's and inert
 
 Printing the deliverable's permission strings shows eleven mangled entries (`XNTERNET`,
