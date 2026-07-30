@@ -1993,6 +1993,11 @@ control, which lacks the fix and should show the band.**
 inset, so the window is never letterboxed there — no band exists for either arm, and `left=0` was the
 correct answer both times. The A56 does the opposite: `mAppBounds=Rect(92,0-2205,1080)`.
 
+**Both arms confirmed, so the diagnosis is not an artifact of testing only one.** The obvious hope was
+that the fixed arm gets the full display *because* of the fix — which would have verified it without
+hardware. It does not: the **control**, with the fix compiled out, reports the same
+`mAppBounds=Rect(0, 0 - 1080, 2340)`. The emulator gives the app the whole display either way.
+
 So the emulator can never verify this fix, and the reason is not a flaw in the harness: the platform
 under it does not apply cutout letterboxing to a targetSdk-26 window the way the device does. Every
 earlier explanation was chasing a condition that has never existed on this emulator. Not pursued
