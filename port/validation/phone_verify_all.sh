@@ -17,6 +17,16 @@
 #
 # Exit 0 only if every check that COULD run passed. A check that cannot run (no level on screen, no
 # sha256sum on the device) reports SKIP and is never counted as a pass.
+#
+# HAPPY PATH VALIDATED WITHOUT A DEVICE. Nine checks that have only ever exercised their refusal path
+# are nine untested checks, and the first real run is the worst time to find a parsing bug. Driven
+# against a stubbed `adb` (fake pm path + matching sha256 + an `init_array 125/125` log + a real PNG),
+# every check produced its intended verdict: build resolved by hash, fault families zero, constructor
+# count parsed, liveness seen, SKIPs where the stub had no data.
+#
+# The useful part: the stub was fed PROOF_22_PHONE_splash.png — a PRE-FIX capture carrying the real
+# 92 px band — and the bezel check FAILED on it, as it must. A detector only ever shown a passing input
+# is indistinguishable from one that always passes.
 set +e
 cd "$(dirname "$0")/../.." 2>/dev/null
 source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
