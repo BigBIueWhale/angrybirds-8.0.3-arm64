@@ -1191,6 +1191,23 @@ for d in RELEASE_NOTES.md README.md; do
     # itself, not the file. Newlines and blockquote markers collapse to spaces first.
     tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | grep -aq 'has\*\* run on the target device' \
         || PHBAD="$PHBAD $d"
+    # AND NO SURVIVING DENIAL. Asserting only the positive was not enough: README.md acknowledged the
+    # hardware run in one blockquote while still DENYING it in two other sections — a document that
+    # contradicts itself, which is worse than one that is merely stale, and the check passed it. Four
+    # instances existed; fixing one satisfied a positive-only assertion.
+    # A denial is treated as LIVE unless it is inside quotation marks, because every retraction here
+    # quotes the sentence it is retracting. That is a heuristic, not a parser — but it is the exact
+    # distinction that matters, and erring toward FAIL on an unquoted denial is the safe direction.
+    LIVE=$(tr '\n' ' ' < "$d" | sed 's/> / /g; s/  */ /g' | python3 -c '
+import sys,re
+t=sys.stdin.read()
+pat=re.compile(r"(?:not yet been run|never been executed|has not been executed|not been executed|never been run|not yet been executed)\s+on\s+hardware",re.I)
+live=0
+for m in pat.finditer(t):
+    pre=t[max(0,m.start()-90):m.start()]
+    if not re.search(r"[\"“‘][^\"“”]{0,90}$",pre): live+=1
+print(live)' 2>/dev/null)
+    [ "${LIVE:-0}" -gt 0 ] && PHBAD="$PHBAD $d(${LIVE}-unretracted-denial)"
 done
 PHN_DOCS=$(printf '%s' "$PHDOCS" | wc -w)
 if [ "${PHN:-0}" -lt 5 ]; then
@@ -1198,7 +1215,7 @@ if [ "${PHN:-0}" -lt 5 ]; then
 elif [ "$PHN_DOCS" -lt 2 ]; then
     bad "expected 2 reader-facing docs to check, found $PHN_DOCS ($PHDOCS) — the scan is broken, so a pass would be vacuous"
 elif [ -n "$PHBAD" ]; then
-    bad "$PHN PHONE_*.png captures exist but these docs do not say the port ran on the device:$PHBAD — they deny evidence in the repo"
+    bad "$PHN PHONE_*.png captures document a hardware run these docs contradict:$PHBAD — a bare filename means the acknowledgment is MISSING; '(N-unretracted-denial)' means it is present but the doc still denies it N times elsewhere, which is self-contradiction rather than staleness"
 else
     ok "both reader-facing docs ($PHN_DOCS:$PHDOCS) acknowledge the hardware run that $PHN PHONE_*.png captures document"
 fi

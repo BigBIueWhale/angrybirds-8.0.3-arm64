@@ -8,9 +8,13 @@ The game plays and wins levels — boot → slingshot physics → level‑comple
 Android generations, including Android 16 — the phone's own OS version. The APK is authentic (the game code is byte‑for‑byte Rovio's original 8.0.3),
 signed for sideload, and installs on modern Android including 16 KB‑page devices.
 
-**Read this before believing the screenshots:** that gameplay was validated with the *same shim
-source compiled for x86_64*, in x86_64 Android emulators. **The arm64 APK has not yet been run on
-hardware** — an arm64 AVD is impossible on an x86_64 build host, so only the phone can settle it.
+**Read this before believing the screenshots:** the two below were produced with the *same shim
+source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
+regression‑tested. **The port itself has since been played on the actual Galaxy A56** — three levels
+cleared at three stars, all fault counters zero, 1 h 26 m soak. What has *not* been on hardware is
+**this exact revision** (`69cedda8…`), which adds two emulator‑validated fixes on top of the build
+that was; `46c607f5…` ships beside it as a rollback. An arm64 AVD is impossible on an x86_64 build
+host, so only the phone can close that last gap.
 Full scope note under [What's verified](#whats-verified).
 
 <p align="center">
@@ -284,8 +288,10 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 **Highlights**
 - Original 32‑bit engine runs unmodified inside an ARM32→ARM64 Unicorn shim, loaded natively by ART.
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
-  screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) — **on the x86_64 proxy
-  build**; the arm64 APK has not yet been run on hardware.
+  screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
+  on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
+  1 h 26 m soak. This exact revision (`69cedda8…`) is two emulator‑validated fixes newer than the
+  build that did that, and ships with `46c607f5…` as a rollback.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).
 - **De‑phone‑home** — four independent layers; no INTERNET permission, and the shim imports no
