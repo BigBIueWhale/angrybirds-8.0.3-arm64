@@ -920,6 +920,41 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R82. The gate passed in my tree and FAILED from a clean clone — three ways
+
+The artifact has moved four times today, so the repo's central promise to the user — a clean checkout
+rebuilds it — was worth re-testing rather than assuming. Cloned from committed history (251 files, the
+only input being the tracked `.xz`), built, and verified:
+
+- **The build is byte-identical.** `69cedda8b0c9884100472259…` from the clone, matching the shipped
+  artifact exactly. That part held.
+- **`verify_claims.sh` did not.** It failed with three errors it *cannot produce* in my working tree.
+
+**1 & 2. Evidence the index cited was never in the repo.** `.gitignore:32` ignores all of
+`reports/shots/`, and the 34 tracked proofs had each been force-added; `PROOF_PHONE_abshim.txt`
+(3.7 MB), `PROOF_PHONE_soak_clean.txt` (2.0 MB) and `PROOF_11_modern_win_reproduced.log` (668 kB) never
+were. So the proof index named evidence no clone could see. Committed.
+
+**3. The recapture guard was measuring my working tree.** It globbed `reports/shots/*.txt` — sweeping
+up *untracked* run artifacts — and then called them "committed logs", and required `>= 40` of them, a
+floor that encodes how many logs happen to be lying around locally. From a clone it reported
+"examined only 1 logs" and failed, so **clone → build → verify could not go green no matter what.**
+
+Of the 131 tracked `.txt` files only **two** contain timestamps at all (the phone captures); the rest
+are reports, not logcat. A file count was never the right bar. The guard now requires the audit to exit
+clean, the auditable corpus to be non-empty, and the **pin** to hold — `PROOF_PHONE_abshim.txt`
+asserted at exactly 6 backward jumps, so editing that evidence to hide its 4.33× inflation changes the
+count and fails. That means the same thing from a clone as from a working tree.
+
+**This is the session's defect one level up.** Every individual check was sound; the *gate* was
+validating local state that was not in the repo. A gate that only passes where the evidence happens to
+sit is not a gate — the same shape as R73, where `install: ok` described a command's exit status rather
+than what was on the device.
+
+**Now proven end to end from committed state:** fresh clone → build → byte-identical `69cedda8…` →
+`verify_claims` ALL HOLD → host suite and coverage green.
+
+
 ### R81. SHIPPED: the resolver fix is now the default — playthrough + contemporaneous control cleared it
 
 R80 measured the fix at startup and deliberately did not ship it, because an A/B that stops at
