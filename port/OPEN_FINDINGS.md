@@ -978,6 +978,18 @@ repeats is either a shader include or a tiny manifest. That is a much better-sha
 assets are reopened": a cache would only need to hold a handful of large buffers to capture almost all
 of it — and it still only removes the read, not the decode.
 
+**And the bytes really are re-read.** A repeated `AAsset_open` could have been handle churn with no
+second read, which would have made the whole 8.3 MB an accounting artifact. It is not: every one of the
+four is matched open-for-`getBuffer` —
+
+```
+  BUTTONS_SHEET_1_1.pvr   opens=2  getBuffer=2      POPUPS_SHEET_1_1.png  opens=2  getBuffer=2
+  PARTICLES_1.png         opens=2  getBuffer=2      TEXTS_BASIC.dat       opens=3  getBuffer=3
+```
+
+so the payload is fetched every time. This is the one check in this thread that **confirmed** the claim
+rather than shrinking it, and it was worth running precisely because the three before it did not.
+
 Scope as ever: x86 emulator capture; the shape transfers to the phone, the seconds do not.
 
 
