@@ -920,6 +920,43 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R89. Boot re-reads 8.3 MB of assets it has already read — quantified, with the catch stated
+
+Chasing R88's `localization` outlier (nine opens, 0.362 s each) found it is three files opened **three
+times each**, one of which — `TEXTS_BASIC.dat` — is **590 kB**. That generalises. Over the clean boot
+capture (1464 opens, 1218 distinct assets):
+
+```
+  opened  1x : 1123 assets        opened  8x :  2
+  opened  2x :   48               opened 11x :  3
+  opened  3x :   36               opened 12x :  1
+  opened  4x :    1               opened 22x :  3
+  opened  6x :    1
+```
+
+95 assets are opened more than once, and the bytes re-read — `(opens-1) x size` — total **8.3 MB**:
+
+| opens | size | wasted | asset |
+|---|---|---|---|
+| 2 | 3 369 268 B | 3.4 MB | `data/images/1024x768/BUTTONS_SHEET_1_1.pvr` |
+| 2 | 1 366 513 B | 1.4 MB | `data/images/base/PARTICLES_1.png` |
+| 2 | 906 419 B | 0.9 MB | `data/images/base/POPUPS_SHEET_1_1.png` |
+| 3 | 589 800 B | 1.2 MB | `data/localization/TEXTS_BASIC.dat` |
+
+**The catch, which decides whether this is worth fixing.** The shim bridges `AAssetManager_open` and
+`AAsset_getBuffer` straight to real `libandroid`, so those are native calls — the *decode* happens in
+guest code afterwards. A path-keyed buffer cache in `bridge_asset.c` would eliminate the re-**read**
+and nothing else. Against R88's measured per-open costs (audio 0.076 s, images 0.053 s), the read is
+plausibly the small half of each, so the honest expectation is a modest win, not a large one, and the
+only way to know is to build it and measure against a contemporaneous control.
+
+**It is still worth recording as a defect** because it is unambiguous waste with a bounded fix, and
+because three assets being opened **22 times** is not a caching question at all — that is the engine
+asking for the same file twenty-two times in one boot, and nobody has looked at why.
+
+Scope as ever: x86 emulator capture; the shape transfers to the phone, the seconds do not.
+
+
 ### R88. Measured at BOOT, audio dominates — R87's ordering was an artifact of profiling a soak
 
 R87 ended by naming its own weakness: its clean log was a **soak**, not a boot capture, "the shape may
