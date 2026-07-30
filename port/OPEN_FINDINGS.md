@@ -920,6 +920,37 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R87. Asset-phase time is dominated by IMAGES, not audio — and I nearly reported it from a duplicated log
+
+Boot on the phone is asset-bound (R74: 1464 `AAsset_open`, 186.4 s of gaps), and the interleaved ogg
+filenames made audio decode the obvious suspect. It is not the biggest one.
+
+**First attempt was invalid, and its own output said so.** I profiled `PROOF_PHONE_abshim.txt` — the log
+this repo *pins* as seven appended `adb logcat` captures, 4.33× duplicated, with a standing rule never
+to quote a count from it. The result showed the identical 21.07 s interval five times, which is the
+duplication signing its own work. Absolute totals from it (9560 intervals, 2208 s) are meaningless.
+
+Redone on `PROOF_PHONE_soak_clean.txt`, first re-audited (`1 log verified monotonic; 0 unexpected
+appended capture(s)`):
+
+| bucket | time between opens | share | opens | per open |
+|---|---|---|---|---|
+| `data/images/…` | 196.2 s | **63.9 %** | 325 | ~0.60 s |
+| `data/scripts/…` | 110.6 s | 36.0 % | 43 | **~2.57 s** |
+| `data/levels/…` | 0.1 s | 0.0 % | 2 | — |
+
+**Two things worth carrying forward.** Images dominate by total time, so PNG decode and texture upload
+in emulated ARM32 — not ogg decode — is where the asset phase goes. And *scripts* are the most
+expensive per open by four times, which fits Lua chunks being parsed and executed under TCG rather
+than merely read.
+
+**Stated limits, because this is a lead and not a result.** The measurement attributes each gap to the
+asset opened *before* it, so it captures all work between opens, not that asset's own decode. And the
+clean log is a **soak**, not a boot capture — the shape may differ during first launch, which is the
+10-minute case that actually matters to the user. A boot-phase capture with a clean single `adb logcat
+-T` run is what would settle it, and none of the committed logs is one.
+
+
 ### R86. Foundation for linking claims to evidence: provenance now records a source-state id
 
 R85 named the missing piece — a way to say "these two artifacts came from the same source" — and
