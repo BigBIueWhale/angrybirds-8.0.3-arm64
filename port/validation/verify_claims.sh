@@ -1102,6 +1102,17 @@ if [ -f "$IN_APK" ] && [ -f "$APK" ]; then
     rm -f /tmp/vc_po.lst /tmp/vc_pn.lst /tmp/vc_alw.lst
 fi
 
+# ⚠ HAZARD FOR ANYONE ADDING A CHECK TO THIS FILE ⚠
+# `for x in $(command)` UNDER-ENUMERATES here. A find(1) returning 10 paths yielded 2 iterations inside
+# this script while the identical snippet gave 10 in a bare shell — the cause is somewhere in this
+# file's environment and is NOT diagnosed. Use `while IFS= read -r x` over a heredoc instead, and make
+# every check PRINT ITS COUNT: an under-enumerating loop passes silently, and the count is the only
+# thing that reveals it.
+#
+# The two pre-existing `for x in $(...)` loops here were audited after this was found and are SAFE —
+# not by luck, but because both report a count and both `skip` rather than pass when they find nothing
+# ("2 LOAD segment(s) checked", "all 36 proof image(s)"). That is the discipline; copy it.
+#
 # ---- the docs are not silently broken -----------------------------------------------------------
 # An unclosed ``` fence renders every section BELOW it as one code block. It is invisible in a diff,
 # survives review, and the docs here are the deliverable's instructions — ONDEVICE.md alone gained ten
