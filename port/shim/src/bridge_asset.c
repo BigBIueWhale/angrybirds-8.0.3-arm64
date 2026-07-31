@@ -45,6 +45,69 @@ static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for 
  * Compiled only into the probe build so the deliverable is byte-identical without it. */
 const char *abshim_last_asset(void){ return g_last_asset; }
 #endif
+#ifdef ABSHIM_WAVSUB
+/* ---- R114 MECHANISM PROBE: will the engine accept a WAV where an .ogg was expected? -------------
+ * R113 confirmed engine+0x732000..0x73c000 is the Ogg decoder's MDCT and that it is 23.3% of asset
+ * load; R88 measured audio at 55.8% of boot. Transliterating ~10 FFT kernels bit-exactly is a large
+ * project. There may be a far cheaper route: the engine ships a format table containing both OGG and
+ * WAV/RIFF/WAVEfmt, so if it sniffs by CONTENT we can hand it PCM and no Vorbis decode ever runs.
+ *
+ * That hinges on content-vs-extension, which cannot be settled by reading .rodata -- so this probe
+ * settles it by experiment, and deliberately does the CHEAP half first: it serves SILENCE with the
+ * right format and the right duration, parsed from the ogg's own headers. If the engine plays along
+ * (boots, reaches a level, wins) the mechanism exists and real decoding is worth building. If it
+ * rejects or dies, the avenue is closed for one build instead of for a decoder port.
+ *
+ * Duration is taken from the LAST Ogg page's granule position (total PCM samples) and the format from
+ * the vorbis identification header, so the substitute is the right length -- R94 died because a
+ * length-0 asset is not a valid story, and "valid but wrong duration" is a different lie that could
+ * fail for reasons that have nothing to do with the question being asked.
+ *
+ * NEVER a deliverable: silence is not the shipped behaviour. This build exists to answer one question. */
+#define WAVSUB_MAX (24u*1024u*1024u)      /* refuse absurd substitutes; fall back to the real ogg */
+static uint32_t g_wav[2048]; static uint32_t g_wavlen[2048]; static int g_nwav;
+static void wav_mark(uint32_t tok, uint32_t len){ if(g_nwav<2048){ g_wav[g_nwav]=tok; g_wavlen[g_nwav]=len; g_nwav++; } }
+static int wav_len_of(uint32_t tok, uint32_t *len){
+    for(int i=0;i<g_nwav;i++) if(g_wav[i]==tok){ if(len)*len=g_wavlen[i]; return 1; } return 0;
+}
+static int wav_is_ogg_path(const char *p){ size_t n=p?strlen(p):0; return n>4 && !strcmp(p+n-4,".ogg"); }
+
+/* Parse channels / rate / total-samples out of an Ogg Vorbis stream. 0 on failure. */
+static int ogg_probe(const unsigned char *d, size_t n, int *ch, int *rate, uint64_t *samples){
+    size_t i; int okhdr=0;
+    for(i=0;i+30<n;i++){                                  /* vorbis identification header */
+        if(d[i]==1 && !memcmp(d+i+1,"vorbis",6)){
+            *ch   = d[i+11];
+            *rate = (int)(d[i+12] | (d[i+13]<<8) | (d[i+14]<<16) | ((unsigned)d[i+15]<<24));
+            okhdr=1; break; }
+    }
+    if(!okhdr || *ch<1 || *ch>2 || *rate<8000 || *rate>96000) return 0;
+    uint64_t gp=0; int okgp=0;
+    for(i=0;i+14<n;i++){                                  /* last OggS page's granule position */
+        if(!memcmp(d+i,"OggS",4)){
+            uint64_t g=0; for(int k=0;k<8;k++) g |= (uint64_t)d[i+6+k] << (8*k);
+            if(g!=0xFFFFFFFFFFFFFFFFull){ gp=g; okgp=1; } }
+    }
+    if(!okgp || gp==0 || gp > 100ull*96000ull) return 0;   /* >100 s of audio: not this game's assets */
+    *samples=gp; return 1;
+}
+
+/* Build a 16-bit PCM RIFF/WAVE of `samples` frames of silence. Caller frees. */
+static unsigned char *wav_silence(int ch, int rate, uint64_t samples, uint32_t *out_len){
+    uint64_t data = samples * (uint64_t)ch * 2ull;
+    if(data + 44ull > WAVSUB_MAX) return 0;
+    uint32_t total = (uint32_t)(44ull + data);
+    unsigned char *w = (unsigned char*)calloc(1,total); if(!w) return 0;
+    uint32_t byterate = (uint32_t)rate*(uint32_t)ch*2u;
+    memcpy(w,"RIFF",4);  *(uint32_t*)(w+4)  = total-8u;
+    memcpy(w+8,"WAVEfmt ",8); *(uint32_t*)(w+16) = 16u;
+    *(uint16_t*)(w+20)=1; *(uint16_t*)(w+22)=(uint16_t)ch;
+    *(uint32_t*)(w+24)=(uint32_t)rate; *(uint32_t*)(w+28)=byterate;
+    *(uint16_t*)(w+32)=(uint16_t)(ch*2); *(uint16_t*)(w+34)=16;
+    memcpy(w+36,"data",4); *(uint32_t*)(w+40)=(uint32_t)data;
+    *out_len = total; return w;                            /* calloc already zeroed = silence */
+}
+#endif
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
 /* R93: in the SILENT build every ogg decoded at boot becomes PCM that nativeMixData never mixes.
  * Measured: audio is 55.8% of the boot asset phase, and 99.8% of that is work AFTER the bytes arrive.
@@ -84,6 +147,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
           if(tok && aud_is_audio_path(path)) aud_mark(tok);
 #endif
+#ifdef ABSHIM_WAVSUB
+          if(tok && wav_is_ogg_path(path)) wav_mark(tok,0);
+#endif
           set_r0(c, tok); } return 1;
     }
     if(!strcmp(name,"AAsset_getBuffer")){
@@ -92,6 +158,31 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
         if(aud_has(at)){ uint32_t g=galloc_malloc(c->asset_heap,1u); uint8_t z=0;
                          if(g) uc_mem_write(c->uc,g,&z,1); abuf_put(at,g); set_r0(c,g); return 1; }
+#endif
+#ifdef ABSHIM_WAVSUB
+        /* Substitute a same-duration silent WAV for an .ogg. Any failure to parse falls through to
+         * serving the REAL ogg: a probe that silently served something else would answer a different
+         * question than the one asked. */
+        if(wav_len_of(at,0)){
+            RES(getBuffer_t,gb0,"AAsset_getBuffer"); RES(getLength64_t,gl0,"AAsset_getLength64");
+            const void*ob=(gb0&&as)?gb0(as):0; int64_t ol=(gl0&&as)?gl0(as):0;
+            int ch=0,rate=0; uint64_t smp=0; unsigned char *w=0; uint32_t wl=0;
+            if(ob && ol>0 && ogg_probe((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp))
+                w = wav_silence(ch,rate,smp,&wl);
+            { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+              if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+              if(rl) rl(w?4:6,"abshim","[wavsub] '%s' ogg=%lld -> %s ch=%d rate=%d samples=%llu wav=%u",
+                        g_last_asset,(long long)ol,w?"WAV":"PASSTHROUGH(parse failed)",ch,rate,
+                        (unsigned long long)smp,wl); }
+            if(w){
+                uint32_t g=galloc_malloc(c->asset_heap,wl+1u);
+                if(g){ uc_mem_write(c->uc,g,w,wl); uint8_t z=0; uc_mem_write(c->uc,g+wl,&z,1); }
+                free(w);
+                if(g){ for(int i=0;i<g_nwav;i++) if(g_wav[i]==at) g_wavlen[i]=wl;   /* length must agree */
+                       abuf_put(at,g); set_r0(c,g); return 1; }
+            }
+            for(int i=0;i<g_nwav;i++) if(g_wav[i]==at) g_wav[i]=0;   /* un-mark: serve the real ogg */
+        }
 #endif
         RES(getBuffer_t,gb,"AAsset_getBuffer"); RES(getLength64_t,gl,"AAsset_getLength64");
         const void*buf=(gb&&as)?gb(as):0; int64_t len=(gl&&as)?gl(as):0;
@@ -110,6 +201,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         RES(getLength64_t,gl,"AAsset_getLength64"); int64_t len=(gl&&as)?gl(as):0;
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
         if(aud_has(at)) len=0;
+#endif
+#ifdef ABSHIM_WAVSUB
+        { uint32_t wl=0; if(wav_len_of(at,&wl) && wl) len=(int64_t)wl; }
 #endif
         set_r0(c,(uint32_t)len); set_r1(c,(uint32_t)((uint64_t)len>>32)); return 1;
     }

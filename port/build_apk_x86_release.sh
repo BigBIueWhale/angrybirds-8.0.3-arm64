@@ -86,6 +86,10 @@ fi
 # ABSHIM_MDCTPROBE=1 — R111: identify the load-exclusive float cluster at engine+0x73a780 by logging
 # which asset was open when it ran. Hypothesis is Ogg/Vorbis decode; this is what would confirm it.
 if [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MDCTPROBE"; fi
+# ABSHIM_WAVSUB=1 — R114: serve a same-duration SILENT WAV in place of every .ogg, to find out whether
+# the engine sniffs audio format by CONTENT (in which case native decoding can replace Vorbis entirely,
+# worth 55.8% of boot) or by EXTENSION (in which case the avenue is closed). Never a deliverable.
+if [ "${ABSHIM_WAVSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAVSUB"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -204,6 +208,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # it is slower by construction and any frame number from it would be a false regression.
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
 [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-mdctp.apk"
+[ "${ABSHIM_WAVSUB:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-wavsub.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

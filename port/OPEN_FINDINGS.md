@@ -943,6 +943,50 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R114. Before porting an FFT: is the Ogg decode avoidable entirely? A probe, built and queued
+
+R113 identified the Ogg MDCT and showed one kernel (`engine+0x73a578`) is a pure transform. The
+obvious next move is to bridge it natively, as R107 did for PNG. Measuring first changes the plan:
+
+| | share of asset load |
+|---|---|
+| the one pure kernel `0x73a578…0x73ae08` | 9.77% (5 hot blocks) |
+| the whole decoder cluster `0x732000…0x73c000` | 23.29% (13 blocks) |
+
+So the decode is spread over roughly ten functions, not one. Bridging the single clean kernel buys
+about **42% of the audio cost**; the rest needs nine more transliterations, each of which must
+reproduce its float operation order exactly to stay bit-identical. That is a large project, and worth
+pausing before starting.
+
+**There may be a much cheaper route, and it turns on one fact nobody has established.** The engine
+carries a format table listing `BMP TGA JPG DDS PSD PNG GIF TIF PVR WAV MP3 WEBP ZIP OGG` alongside
+the content magics `RIFF`, `WAVEfmt`, `OggS`. If it selects a decoder by **content**, the asset bridge
+can hand it PCM and the Vorbis path never executes — worth the whole 55.8% of boot (R88), not 42% of
+23%. If it selects by **extension**, the avenue does not exist.
+
+Static analysis cannot settle it: none of the magics appear as immediates or literals in `.text` (0
+hits for `OggS`, `RIFF`, `WAVE`, `PNG` as 32-bit constants), so the comparison goes through the
+`.rodata` table and reading the table does not say which key is used.
+
+**So it is settled by experiment, cheap half first.** `ABSHIM_WAVSUB` serves a **silent** WAV in place
+of every `.ogg` — right channel count, right sample rate, right duration, all three parsed from the
+ogg itself (format from the vorbis identification header, total samples from the last Ogg page's
+granule position). Silence is enough to answer *"will the engine take a WAV here?"* without first
+porting a Vorbis decoder. If it boots, reaches a level and wins, the mechanism exists and native
+decoding is worth building; if it refuses or dies, the avenue closes for the price of one build.
+
+The duration is parsed rather than invented deliberately. R94 died because a length-0 asset is not a
+coherent story to tell the engine, and "valid WAV of the wrong length" is a *different* lie that could
+fail for reasons unrelated to the question being asked.
+
+Any parse failure serves the **real ogg** instead, and says so in the log — a probe that quietly
+substituted something else would be answering a different question. `ABSHIM_WAVSUB` is never a
+deliverable: silence is not the shipped behaviour, and the artifact hash is unchanged
+(`c1cdfb89…` with and without the code present), which is the evidence that it is compiled out.
+
+**Built and queued, not yet run** — the emulator is occupied re-earning the proof images that the
+R110/R112 deliverable change invalidated. No result is claimed here.
+
 ### R113. The load-exclusive cluster IS the Ogg decoder's MDCT — and R92's "cannot be bridged" is wrong
 
 R111 hypothesised that the float cluster taking 23.3% of asset load was audio decode, and said plainly
