@@ -122,8 +122,12 @@ Not defects — limits of the environment. Stated so they are never implied to b
 
   **The content is 44.1 kHz**, so a 44.1 kHz output rate is no longer assumed but grounded.
 
-  **What is still assumed is the OUTPUT CHANNEL COUNT, and it flips the answer**, so it is stated as
-  a fork rather than resolved by preference:
+  ✅ **RESOLVED 2026-08-01 (R136aj): THE FORMAT IS MEASURED — `44100 Hz, 2 channels, 16-bit`.**
+  The fork below is kept because it is what made the question decidable, but the STEREO row is no
+  longer a branch: it is the measured one. Superseded text follows, not deleted.
+
+  **[SUPERSEDED] What is still assumed is the OUTPUT CHANNEL COUNT, and it flips the answer**, so it
+  is stated as a fork rather than resolved by preference:
 
   | output format | 8192 bytes is | proxy (22.9 ms) | A56 at ~2.3x slower |
   |---|---|---|---|
@@ -148,6 +152,20 @@ Not defects — limits of the environment. Stated so they are never implied to b
   evidence for it. **The right probe is now obvious**: `AudioOutput` is constructed with a native
   pointer as its first argument, so it is created FROM native across the JNI boundary the shim
   passes through — which is where those four values can simply be logged.
+
+  ✅ **THAT PROBE WAS BUILT AND RUN (R136aj, `ABSHIM_AUDIOFMT=1`).** It logs at the `slot>=28 &&
+  slot<=30` NewObject path in `jni_entry.c`, where the arguments are already decoded into `av[]`.
+  Every NewObject is logged with its signature, not only ones matching a guess, so "the ctor never
+  appeared" stays distinguishable from "it appeared and was filtered out":
+
+  ```
+    4 [audiofmt] NewObject sig=()V (not the (JIIII)V AudioOutput ctor)
+    3 [audiofmt] NewObject sig=(Ljava/lang/String;IIIII)V (not the (JIIII)V AudioOutput ctor)
+    1 [audiofmt] NewObject sig=(JZ)V (not the (JIIII)V AudioOutput ctor)
+    1 [audiofmt] AudioOutput.<init> rate=44100 channels=2 bits=16 bufSize=65536 => STEREO / PCM_16BIT
+  ```
+
+  Three independent playthroughs, same line, `DONE (FAIL=0)` with a pixel-confirmed win each time.
 
   ⚠ **A hand-rolled DEX parser produced confident nonsense first**, reporting identical constant hits
   for every method and names like `AnimatorSet.removeListener` inside `AudioOutput`. Its instruction-
@@ -184,15 +202,43 @@ Not defects — limits of the environment. Stated so they are never implied to b
     **Recorded because the retracted version was more useful-sounding than the truth** — "the rig
     can't do audio at all" would have quietly justified never testing audio on the rig again.
 
+    ✅ **AND IT IS NOW RESOLVED, as a side effect of the format probe (R136aj).** The tension came
+    from reading `jni_passthrough.c` case 29, which does discard arguments and hand back a synthetic
+    ref. That is not the only NewObject path. `jni_entry.c` handles slots 28–30 by converging on the
+    **real** `(*e)->NewObjectA(e,rc,rm,jv)` with arguments rebuilt from the captured `<init>`
+    signature — and the `[audiofmt]` line above is printed from inside that branch, immediately
+    before that call. **So `AudioOutput` is constructed for real, through the shim's JNI bridge, by
+    the guest itself.** Nothing in Java constructs it because nothing in Java needs to: native asks,
+    and the bridge performs the construction against ART. All three "facts in tension" hold
+    simultaneously once the second NewObject path is accounted for.
+
   **UNAFFECTED EITHER WAY:** the throughput measurement. `nativeMixData` runs the real engine mixer
   under real emulation, 1201 times, and 22.9 ms per 8192 bytes is what that work costs — that holds
   whatever creates the object, because the timer wraps the call itself.
 
-  **What still settles it fastest:** `ABSHIM_AUDIOTIME=1` on the device, where the measured
-  ms-per-8192-bytes is compared against the real playback budget **without needing to know the format
-  at all** — the arm64 build is already made. **If the ratio really is >100% on the phone, no audio-stack work
-  can fix it; the mixer itself has to get faster, which is the same emulation-throughput problem the
-  native Lua VM addresses.**
+  **WHAT REMAINS, AND IT IS NOW ONE COMMAND (R136ak).** With the format measured, the only missing
+  quantity is the mixer's steady-state cost per byte on Exynos silicon.
+  **`bash port/validation/phone_audio_check.sh`** installs the waiting probe
+  (`angrybirds-8.0.3-arm64-audiofmt.apk` = `850c07f7b6d1ae9e…`, carrying `ABSHIM_AUDIOFMT` *and*
+  `ABSHIM_AUDIOTIME`), verifies by on-device sha256 that the probe is what is actually running,
+  polls for enough samples, applies `lib_audioassert.sh`, and restores the deliverable on every exit
+  path with an on-device sha256 check. Exit `0` = beats real time · `2` = does not · `1` = not
+  measured, conclude nothing.
+
+  ⚠️ **THE STATISTIC MATTERS AND THE FIRST VERSION OF THAT GATE GOT IT WRONG (R136ak).** The
+  `ns/unit=` field is CUMULATIVE and `nativeMixData`'s startup stall dominates it — one call measured
+  at 19.45 s of 29.8 s total, giving 8926 ns/byte = **157% of real time on the PROXY**, which this
+  very bullet had already measured at ~49%. The MARGINAL rate between consecutive dumps is the
+  honest one (this bullet said so; the gate ignored it anyway until a real capture exposed it). Now
+  computed from the last two samples, and guarded by a test case where the two statistics disagree
+  in opposite directions.
+
+  **PREDICTION ON RECORD, before the phone returns:** the proxy is ~45–51% of real time (three
+  derivations: 49.3% here, 45.1%, 50.8%), so against R132's ~2.3x proxy→device factor the A56 lands
+  at **104–117% — predicted NOT to keep up, but by as little as 4%.** Thin enough that the device
+  genuinely decides it. **If the ratio really is >100% on the phone, no audio-stack work can fix it;
+  the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
+  VM addresses.** The shipped SILENT default is unaffected either way.
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
   that no de-phone-home layer can block, it is measured at **zero** across a full playthrough, and
   raters typically gate on session count or elapsed days — which one automated run cannot represent.

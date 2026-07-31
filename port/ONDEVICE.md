@@ -348,6 +348,19 @@ is the failure point.
 > work and it is **not done**: it needs a Vorbis decoder vendored into the shim, and full-rate PCM for
 > 465 assets is ~206 MB against a 128 MB asset arena, so the arena would have to grow too. Written
 > down so the next person sees a scoped task rather than an unexplained slowdown.
+>
+> ⚠️ **AND THERE IS A SECOND PROBLEM WITH THE AUDIO VARIANT, MEASURED 2026-08-01 — it may not be able
+> to keep up at all, independently of load time.** Continuous playback requires the engine to MIX a
+> buffer faster than that buffer takes to PLAY, and mixing runs under ARM32 emulation. The output
+> format is no longer guessed: the shim now logs the constructor the engine actually calls, and it is
+> **44100 Hz, 2 channels, 16-bit** = 176,400 bytes of audio per second (R136aj). Against the mixer's
+> measured steady-state cost that is ~45–51% of real time **on the x86 proxy** — comfortable — but the
+> A56 is roughly 2.3× slower than that proxy, which puts it at **104–117%, i.e. predicted NOT to keep
+> up.** That is a prediction with a thin margin, not a measurement: it is settled by
+> `bash port/validation/phone_audio_check.sh`, which needs the phone and restores your build
+> afterwards. **So if you try the audio build and hear stutter, that is the expected failure and not a
+> misconfiguration** — the fix would have to make the mixer itself faster, which is the same emulation
+> throughput problem the frame rate has.
 
 
 The default APK above is **silent** (the audio mixer is a no-op) — that's the fully-validated,
