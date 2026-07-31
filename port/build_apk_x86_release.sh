@@ -126,6 +126,17 @@ if [ "${ABSHIM_LUAOP:-0}" = 1 ];    then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP";    f
 # mean opcodes retired per bail (a bail costs ~770ns, emulating the opcode costs ~200-500ns), and
 # whether OP_CALL lands on a Lua closure or a C function (the latter forces a transition regardless).
 if [ "${ABSHIM_LUACALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -DABSHIM_LUACALL"; fi
+# ABSHIM_HGETVERIFY=1 — R129: native luaH_get computed ALONGSIDE the emulated one, both pointers
+# asserted identical. Skips nothing. This is R107's PNG order and the only reason that substitution
+# could be trusted: a wrong pointer here does not crash, it silently returns the wrong table value.
+if [ "${ABSHIM_HGETVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY"; fi
+# ABSHIM_HGETFAST=1 — R129: native luaH_get SKIPS the emulated body. Earned by HGETVERIFY reporting
+# 21,466,486 calls verified identical with 0 mismatches and 0 re-entrant entries.
+if [ "${ABSHIM_HGETFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST"; fi
+# ABSHIM_GTVERIFY / ABSHIM_GTFAST — R129b: native luaV_gettable, which subsumes luaH_get and covers
+# GETTABLE+GETGLOBAL+SELF = 42.60% of all executed bytecodes through ONE hook. Verify before fast.
+if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"; fi
+if [ "${ABSHIM_GTFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -261,6 +272,10 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LUATIME:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luatime.apk"
 [ "${ABSHIM_LUAOP:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-luaop.apk"
 [ "${ABSHIM_LUACALL:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luacall.apk"
+[ "${ABSHIM_HGETVERIFY:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-hgetverify.apk"
+[ "${ABSHIM_HGETFAST:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-hgetfast.apk"
+[ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
+[ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

@@ -98,6 +98,15 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
      "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strcmp"
   "$OUT/test_strcmp"
   echo
+  # R130: the last five fixed-buffer handlers. strcpy/strncpy/strcat used the 8192-byte buffer only
+  # to compute a LENGTH and then copied guest->guest, so a long source moved the WRONG NUMBER OF
+  # BYTES; strchr/strrchr searched the host copy and missed matches past 8191; and stpcpy was bound
+  # to h_strcpy, returning dest instead of dest+strlen(src).
+  echo "== strcpy/stpcpy/strncpy/strcat/strchr/strrchr past their old caps (device: real stub dispatch) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_strcpy.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strcpy"
+  "$OUT/test_strcpy"
+  echo
   echo "== boot (device: load real engine into Unicorn) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_boot.c" \
      "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \

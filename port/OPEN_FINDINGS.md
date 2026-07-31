@@ -1000,6 +1000,86 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**REFUTED, BY MEASUREMENT, AND IT WAS MY OWN PLAN: fine-grained native substitution LOSES to the
+emulator.** Native `luaH_get` is correct (21,466,486 calls, 0 mismatches) and demonstrably active
+(23,935,329 native answers), and it made the game *slower*:
+
+```
+load  frame[1]->frame[601]     release  19.9 20.1 20.5   hgetfast  20.9 22.3
+fps   frame[601]->frame[2401]  release  37.04 38.63 40.66  hgetfast  37.19 33.95
+```
+
+Both arms went the wrong way. `ab_verdict.py` reports **INSUFFICIENT** for both (the fast arm has 2
+usable samples; one run was refused because it reached only frame[301]) so **no ratio is quoted** —
+but the direction is not ambiguous and it is not being dressed up.
+
+**Why, measured rather than guessed.** Two microbenchmarks, because the first suspect was wrong:
+
+| operation | cost |
+|---|---|
+| emulated ARM instruction, hot chained TCG block | **~0.35-1 ns** |
+| `uc_mem_read`, 4 bytes | **11.7 ns** |
+| `uc_mem_read`, 256-byte bulk | 13.6 ns/call = **0.21 ns per word** |
+| direct host pointer | **0.9 ns** |
+| `UC_HOOK_CODE`, empty callback | **+1.20 ns** |
+| `UC_HOOK_CODE`, callback reads one register | **+2.87 ns** |
+
+I expected the hook to be the cost. It is not — it is ~3 ns. **Unicorn runs straight-line guest code
+at roughly a nanosecond an instruction.** What is expensive is reading guest memory from host code one
+field at a time. So emulated `luaH_get` (20-40 instructions in a very hot block, ~20-80 ns) beats a
+native version that spends ~94 ns on eight `uc_mem_read` calls before doing anything useful.
+
+**This explains the entire history of substitution attempts in this project, and it is the general
+rule:** a host-side substitution pays only when the work per crossing is LARGE and the memory access
+is BULK. PNG un-filter wins on both counts (thousands of bytes per call, bulk reads at 0.21 ns/word).
+`adler32` was a null result, `inflate_fast` was refused, and `luaH_get` loses — all fine-grained.
+
+**It also predicts native `luaV_gettable` would lose**, since it needs strictly more individual reads
+than `luaH_get`. It is written but will NOT be built as-is. The earlier plan of a native interpreter
+is refuted on the same arithmetic: an interpreter touches guest memory constantly, and at 11.7 ns an
+access it cannot approach the emulator's ~1 ns an instruction.
+
+**THE ENABLING CHANGE, IF THERE IS ONE: `uc_mem_map_ptr`.** `cpu.c` maps every region with
+`uc_mem_map`, so Unicorn owns the backing store and host code has no pointer into it. Mapping
+host-allocated memory instead would cut guest reads from 11.7 ns to 0.9 ns — **13x** — which is worth
+far more than any single substitution, because *every* bridge in `dispatch.c` pays this tax on every
+argument it touches, and bridges are 17-21% of frame time. That is the next thing to measure, and it
+must be measured before it is believed.
+
+**VERIFIED: native `luaH_get` agrees with the emulated one over 21.5 million calls.** `ABSHIM_HGETVERIFY`
+computes the native answer, lets the emulated body run anyway, and compares the returned pointers.
+Full playthrough-to-win, FAIL=0, pixel-confirmed win:
+
+```
+21,859,972 calls: 21,466,486 verified identical, 0 MISMATCH, 393,486 handed back
+                  (98.2% answered natively), 0 re-entrant
+```
+
+**The implementation was checked against the guest's own loop, instruction for instruction**, rather
+than against memory of Lua's sources — which is how the field offsets were confirmed a second time:
+
+```
+7c5abc: ldr r0, [r0, #0x10]   n = gnext(n)          Node+16
+7c5ac4: beq -> 0x7c5a88       n == 0 -> luaO_nilobject
+7c5ac8: ldr r3, [r0, #0xc]    key tt = Node+12
+7c5acc: cmp r3, #4            LUA_TSTRING
+7c5ad4: ldr r3, [r0, #0x8]    key value = Node+8
+7c5ad8: cmp r2, r3            == the TString being looked up
+7c5ae0: b   0x7c5a70          found -> return n     (gval(n) == n)
+```
+
+The default path independently confirms two of those: `add r0, r4, #8` is `key2tval(n)` (key at
+Node+8) and `mov r0, r4` returns the node itself, so `gval(n) == n`.
+
+**`0 re-entrant` matters as much as `0 MISMATCH`.** The shim runs green threads, so a context switch
+inside `luaH_get` would have clobbered the saved native answer and compared the wrong pair. Rather
+than assume that could not happen, the entry hook detects and counts it. It never occurred.
+
+**Coverage is 98.2%, and the 1.8% is handed back rather than approximated:** table/function/userdata
+keys (which need `mainposition`), `luaH_getnum`'s hash fallback (which needs `luai_hashnum`'s frexp
+bit manipulation), unreadable pages, `lsizenode > 31`, and absurd chains. Each returns 0 from
+`hg_native` and the unmodified emulated body runs.
+
 **MEASURED: run length between bails, the callee split, and the cost of a hook.** `ABSHIM_LUACALL`,
 same playthrough-to-win, `unreadable=0` (every `OP_CALL` callee decoded, which validates the
 `Closure+6`/`isC` read rather than assuming it):

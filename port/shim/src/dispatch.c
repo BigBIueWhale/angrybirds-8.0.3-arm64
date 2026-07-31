@@ -418,11 +418,61 @@ static int gstrcmp_n(dispatch_t*d, uint32_t a, uint32_t b, uint32_t limit){
 }
 static uint64_t h_strcmp (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,0xFFFFFFFFu); }
 static uint64_t h_strncmp(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,n); }
-static uint64_t h_strcpy (dispatch_t*d,mcur*c){ TRUNC_WHO("strcpy"); heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }
-static uint64_t h_strncpy(dispatch_t*d,mcur*c){ TRUNC_WHO("strncpy"); heap_pin(d,"before","strncpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); uint32_t k=((uint32_t)L<n)?(uint32_t)L:n; em_copy(d->cpu,a,b,k); if(k<n) em_set(d->cpu,a+k,0,n-k);  uint64_t _r_=a; heap_pin(d,"after","strncpy"); return _r_; }
-static uint64_t h_strcat (dispatch_t*d,mcur*c){ TRUNC_WHO("strcat"); heap_pin(d,"before","strcat"); uint32_t a=W(d,c),b=W(d,c); char dd[8192]; int dl=em_str(d->cpu,a,dd,sizeof dd); char s[8192]; int sl=em_str(d->cpu,b,s,sizeof s); em_copy(d->cpu,a+dl,b,sl+1);  uint64_t _r_=a; heap_pin(d,"after","strcat"); return _r_; }
-static uint64_t h_strchr (dispatch_t*d,mcur*c){ TRUNC_WHO("strchr"); uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
-static uint64_t h_strrchr(dispatch_t*d,mcur*c){ TRUNC_WHO("strrchr"); uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strrchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
+/* R130: the last five fixed-buffer string bridges. R126b fixed strlen/strcmp/strncmp/strstr and
+ * recorded these as LATENT — the shape was wrong but no instance had been observed. Reading them
+ * again shows the defect is worse than "truncation":
+ *
+ *   strcpy/strncpy/strcat used the 8192-byte buffer ONLY to compute a LENGTH; the copy itself is
+ *   guest->guest via em_copy. So a source longer than 8191 produced a SHORT COPY, silently — not a
+ *   truncated host buffer but a wrong number of bytes moved between two guest addresses.
+ *
+ *   strchr/strrchr genuinely searched the host copy, so any match past byte 8191 was missed and the
+ *   function returned NULL for a character that IS present.
+ *
+ * All five now work in guest memory via gstrlen_at (already used by strlen) or a chunked, page-clamped
+ * scan, with the same 16 MB bound: an unterminated string is a bug, not a licence to hang. */
+static uint32_t gstrnlen_at(dispatch_t*d, uint32_t p, uint32_t max){
+    /* Bounded scan for strncpy: POSIX allows the source to have NO terminator within n bytes, so
+     * scanning for one past n could fault on a page that was never part of the string. */
+    uint32_t n=0; uint8_t chunk[256];
+    while(n<max){
+        uint32_t topage = 0x1000u - ((p+n) & 0xFFFu);
+        uint32_t k = topage < sizeof chunk ? topage : (uint32_t)sizeof chunk;
+        if (k > max-n) k = max-n;
+        if (uc_mem_read(d->cpu->uc, p+n, chunk, k) != UC_ERR_OK) return n;
+        for (uint32_t i=0;i<k;i++) if (!chunk[i]) return n+i;
+        n += k;
+    }
+    return max;
+}
+/* Shared by strchr/strrchr. last!=0 selects "remember the final match" (strrchr).
+ * NOTE both must handle ch==0 by returning the address of the TERMINATOR, which the order of the
+ * two tests below gives for free: the match test runs before the NUL test. */
+static uint32_t gstrchr_at(dispatch_t*d, uint32_t a, uint8_t want, int last){
+    uint32_t n=0, hit=0; int found=0; uint8_t chunk[256];
+    for(;;){
+        uint32_t topage = 0x1000u - ((a+n) & 0xFFFu);
+        uint32_t k = topage < sizeof chunk ? topage : (uint32_t)sizeof chunk;
+        if (uc_mem_read(d->cpu->uc, a+n, chunk, k) != UC_ERR_OK) break;
+        for (uint32_t i=0;i<k;i++){
+            if (chunk[i]==want){ hit=a+n+i; found=1; if(!last) return hit; }
+            if (!chunk[i]) return found?hit:0;
+        }
+        n += k;
+        if (n >= (1u<<24)) break;
+    }
+    return found?hit:0;
+}
+static uint64_t h_strcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); uint32_t L=gstrlen_at(d,b); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }
+/* stpcpy is NOT strcpy: it returns a pointer to the terminating NUL in the DESTINATION, i.e.
+ * dest+strlen(src). It had been bound to h_strcpy, which returns dest — so any guest that used the
+ * return value got a pointer 'strlen(src)' bytes too low. Latent (nothing observed calling it), but
+ * wrong, and sharing a handler is exactly how it stayed invisible. */
+static uint64_t h_stpcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","stpcpy"); uint32_t a=W(d,c),b=W(d,c); uint32_t L=gstrlen_at(d,b); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a+L; heap_pin(d,"after","stpcpy"); return _r_; }
+static uint64_t h_strncpy(dispatch_t*d,mcur*c){ heap_pin(d,"before","strncpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); uint32_t k=gstrnlen_at(d,b,n); em_copy(d->cpu,a,b,k); if(k<n) em_set(d->cpu,a+k,0,n-k);  uint64_t _r_=a; heap_pin(d,"after","strncpy"); return _r_; }
+static uint64_t h_strcat (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcat"); uint32_t a=W(d,c),b=W(d,c); uint32_t dl=gstrlen_at(d,a), sl=gstrlen_at(d,b); em_copy(d->cpu,a+dl,b,sl+1);  uint64_t _r_=a; heap_pin(d,"after","strcat"); return _r_; }
+static uint64_t h_strchr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),ch=W(d,c); return gstrchr_at(d,a,(uint8_t)ch,0); }
+static uint64_t h_strrchr(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),ch=W(d,c); return gstrchr_at(d,a,(uint8_t)ch,1); }
 /* R126c: size the haystack from the string itself. MEASURED: this was the one remaining live
  * truncation — em_str hit the 8192-byte cap once per playthrough, and the caller was strstr, so a
  * match beyond byte 8191 was reported as NO MATCH. Read-only, so a missed find rather than corruption,
@@ -444,7 +494,12 @@ static uint64_t h_strstr (dispatch_t*d,mcur*c){
     }
     free(h); free(q); return r;
 }
-static uint64_t h_strdup (dispatch_t*d,mcur*c){ TRUNC_WHO("strdup"); heap_pin(d,"before","strdup"); uint32_t a=W(d,c); char b[8192]; int L=em_str(d->cpu,a,b,sizeof b); uint32_t p=galloc_malloc(d->cpu->heap,L+1); if(p) em_copy(d->cpu,p,a,L+1);  uint64_t _r_=p; heap_pin(d,"after","strdup"); return _r_; }
+/* R130: strdup was the worst of the family. The 8192-byte buffer computed L, then it allocated L+1
+ * and copied L+1 RAW GUEST BYTES. For a source longer than 8191 that allocates 8192 bytes and copies
+ * 8192 bytes of original data — byte 8191 is real content, NOT the NUL that em_str put in the host
+ * buffer. The result is an UNTERMINATED string sitting in a heap allocation, so the next strlen on
+ * it reads past the allocation. Truncation would have been the benign version of this. */
+static uint64_t h_strdup (dispatch_t*d,mcur*c){ heap_pin(d,"before","strdup"); uint32_t a=W(d,c); uint32_t L=gstrlen_at(d,a); uint32_t p=galloc_malloc(d->cpu->heap,L+1); if(p) em_copy(d->cpu,p,a,L+1);  uint64_t _r_=p; heap_pin(d,"after","strdup"); return _r_; }
 static uint64_t h_zero   (dispatch_t*d,mcur*c){ (void)d;(void)c; return 0; }
 static uint64_t h_errno  (dispatch_t*d,mcur*c){ (void)c; return (d->sch && sched_current(d->sch)) ? sched_errno_addr(d->sch) : d->errno_slot; }
 static uint64_t h_setloc (dispatch_t*d,mcur*c){ (void)c; return d->c_locale; }
@@ -551,6 +606,21 @@ static uint64_t h_find_exidx(dispatch_t*d,mcur*c){
 static uint64_t h_printf (dispatch_t*d,mcur*c){ uint32_t fmt=W(d,c); char hb[1024]; uint32_t hl; return fmt_to_host(M(d),hb,sizeof hb,fmt,*c,&hl); }
 static uint64_t h_sprintf(dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),fmt=W(d,c); return fmt_to_guest(M(d),buf,0xFFFFFFFFu,fmt,*c); }
 static uint64_t h_snprintf(dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),sz=W(d,c),fmt=W(d,c); return fmt_to_guest(M(d),buf,sz,fmt,*c); }
+/* R130: vsnprintf/vsprintf are NOT snprintf/sprintf. Their last argument is a va_list, so the values
+ * to format are NOT inline at the call cursor — they live in guest memory at that pointer.
+ * `vsnprintf` was bound to h_snprintf, which formats from the cursor, so it consumed the va_list
+ * POINTER ITSELF as the first conversion argument and everything after it was garbage. `vsprintf`
+ * was imported by the guest but bound to nothing at all.
+ *
+ * The fix uses the marshalling cursor as-is: AAPCS32 va_list IS a pointer into a linear argument
+ * area, and marshal_pull_word with ncrn>=4 reads gm_rd32(nsaa) and advances (marshal.c:23-24), while
+ * marshal_pull_dword 8-aligns nsaa first (marshal.c:36-37) — which is also what va_arg does for a
+ * double. So {ncrn=4, nsaa=ap} replays the va_list correctly for %d, %s, %f and %lld alike.
+ *
+ * Both are in port/imports.txt, i.e. the guest links against them. stpcpy, by contrast, is NOT
+ * imported — that binding was wrong but unreachable. */
+static uint64_t h_vsnprintf(dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),sz=W(d,c),fmt=W(d,c),ap=W(d,c); mcur va={4,ap}; return fmt_to_guest(M(d),buf,sz,fmt,va); }
+static uint64_t h_vsprintf (dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),fmt=W(d,c),ap=W(d,c);        mcur va={4,ap}; return fmt_to_guest(M(d),buf,0xFFFFFFFFu,fmt,va); }
 /* libm (double in r0:r1) */
 static uint64_t h_ceil (dispatch_t*d,mcur*c){ return d_out(ceil (d_in(DW(d,c)))); }
 #ifdef ABSHIM_FLOORVERIFY
@@ -694,14 +764,14 @@ static const bent BR[] = {
     {"__aeabi_memmove",0,h_ae_move},{"__aeabi_memmove4",0,h_ae_move},{"__aeabi_memmove8",0,h_ae_move},
     {"__aeabi_memset",0,h_ae_set},{"__aeabi_memset4",0,h_ae_set},{"__aeabi_memset8",0,h_ae_set},
     {"__aeabi_memclr",0,h_ae_clr},{"__aeabi_memclr4",0,h_ae_clr},{"__aeabi_memclr8",0,h_ae_clr},
-    {"strlen",1,h_strlen},{"strcmp",1,h_strcmp},{"strncmp",1,h_strncmp},{"strcpy",1,h_strcpy},{"stpcpy",1,h_strcpy},
+    {"strlen",1,h_strlen},{"strcmp",1,h_strcmp},{"strncmp",1,h_strncmp},{"strcpy",1,h_strcpy},{"stpcpy",1,h_stpcpy},
     {"strncpy",1,h_strncpy},{"strcat",1,h_strcat},{"strchr",1,h_strchr},{"strrchr",1,h_strrchr},{"strstr",1,h_strstr},{"strdup",1,h_strdup},
     {"__cxa_atexit",1,h_zero},{"atexit",1,h_zero},{"__cxa_finalize",0,h_zero},{"__register_atfork",1,h_zero},
     {"__gnu_Unwind_Find_exidx",2,h_find_exidx},{"dl_unwind_find_exidx",2,h_find_exidx},   /* C++ exidx finder */
     {"__errno",1,h_errno},{"setlocale",1,h_setloc},{"sysconf",1,h_sysconf},{"getpagesize",1,h_pagesz},{"getauxval",1,h_getaux},{"syscall",1,h_syscall},
     {"__android_log_print",1,h_log},{"__android_log_write",1,h_logw},
     {"abort",0,h_fatal},{"__stack_chk_fail",0,h_fatal},{"exit",0,h_fatal},{"_exit",0,h_fatal},{"raise",0,h_fatal},
-    {"printf",1,h_printf},{"sprintf",1,h_sprintf},{"snprintf",1,h_snprintf},{"vsnprintf",1,h_snprintf},
+    {"printf",1,h_printf},{"sprintf",1,h_sprintf},{"snprintf",1,h_snprintf},{"vsnprintf",1,h_vsnprintf},{"vsprintf",1,h_vsprintf},
     {"ceil",2,h_ceil},{"floor",2,h_floor},
     {"btowc",1,h_btowc},{"wctob",1,h_wctob},{"wctype",1,h_wctype},
     {"pthread_create",1,h_pcreate},{"pthread_join",1,h_pjoin},{"pthread_detach",1,h_pdetach},

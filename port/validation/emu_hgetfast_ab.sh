@@ -1,0 +1,91 @@
+#!/bin/bash
+# emu_hgetfast_ab.sh — does native luaH_get actually make the game faster? Measured, both arms, N runs.
+#
+# WHY THIS EXISTS
+# ---------------
+# HGETVERIFY proved the native luaH_get returns the same pointer as the emulated one over 21,466,486
+# calls with 0 mismatches. That is a CORRECTNESS result and says nothing about speed. The first
+# attempt to measure speed produced no evidence at all: the coverage dump was gated on
+# ABSHIM_HGETVERIFY, so the fast build printed its "armed" line and nothing else, and a run in which
+# the native path skipped ZERO calls would have looked identical to a working one. This script exists
+# so that failure cannot recur silently — it ASSERTS the coverage line is present and non-zero before
+# it will report any timing.
+#
+# WHAT IT MEASURES, and why two metrics
+#   load  frame[1]   -> frame[601]   (load_metric.py)  — dominated by asset decode, NOT by Lua.
+#   fps   frame[601] -> frame[2401]  (fps_metric.py)   — gameplay, where Lua is 65-71% of wall clock.
+# A Lua change that works should move the second and barely touch the first. Reporting only load
+# would report "no effect" for a change that works, which is how this measurement goes wrong.
+#
+# ARMS ALTERNATE WITHIN EACH ITERATION (release, hgetfast, release, hgetfast, ...) rather than running
+# all of one arm then all of the other. The box runs the user's own services and their load varies over
+# hours; blocking the arms would alias that drift straight into the result.
+#
+# NOT A PREDICTION FOR THE PHONE. x86_64 host under SwiftShader; the A56 has a different CPU, memory
+# system and a real GPU. R107 is the precedent for a proxy ratio NOT transferring.
+#
+# HOST script — it shells into the emulator container, exactly like precommit.sh does. It deliberately
+# contains no pkill/kill of its own: the inner playthrough script has a watchdog that does
+# `pkill -9 -f qemu`, which is why that script must only ever run INSIDE the container.
+#
+#   bash port/validation/emu_hgetfast_ab.sh [N]      # N iterations per arm, default 3
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+N="${1:-3}"
+OUT=reports/shots; mkdir -p "$OUT"
+KVM=$(getent group kvm | cut -d: -f3)
+say(){ echo "$@"; }
+
+REL=out/angrybirds-8.0.3-x86shim-release.apk
+FAST=out/angrybirds-8.0.3-x86shim-hgetfast.apk
+for f in "$REL" "$FAST"; do
+  [ -f "$f" ] || { say "FATAL: $f missing — build both arms from the SAME tree before measuring"; exit 1; }
+done
+say "== arms =="
+say "   release  $(sha256sum "$REL"  | cut -c1-16)…"
+say "   hgetfast $(sha256sum "$FAST" | cut -c1-16)…"
+
+run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
+  local arm="$1" apk="$2" i="$3"
+  local dst="$OUT/ab_${arm}_${i}_abshim.txt"
+  docker run --rm --network none --device /dev/kvm --group-add "$KVM" -v "$PWD":/work \
+     -e ABSHIM_APK="/work/$apk" ab-emu-34 \
+     bash /work/port/validation/emu_playthrough_release.sh > "$OUT/ab_${arm}_${i}_run.log" 2>&1
+  if ! grep -q "DONE (FAIL=0)" "$OUT/ab_${arm}_${i}_run.log"; then
+    say "   [$arm #$i] RUN FAILED — not usable as a sample"; return 1
+  fi
+  cp -f "$OUT/playthroughR_abshim.txt" "$dst" 2>/dev/null || { say "   [$arm #$i] no log captured"; return 1; }
+  # The gate that the first attempt lacked: for the fast arm, refuse to count a run that cannot
+  # PROVE the native path did work. An absent symptom is not a good one.
+  if [ "$arm" = "hgetfast" ]; then
+    local cov; cov=$(grep -aoE '\[hgetfast\] [0-9]+ calls answered natively' "$dst" | tail -1 | grep -oE '[0-9]+' | head -1)
+    if [ -z "$cov" ] || [ "$cov" -eq 0 ] 2>/dev/null; then
+      say "   [$arm #$i] REFUSED: no non-zero [hgetfast] coverage in the log — the fast path proved nothing"
+      return 1
+    fi
+    say "   [$arm #$i] ok — $cov calls answered natively"
+  else
+    say "   [$arm #$i] ok"
+  fi
+  return 0
+}
+
+for i in $(seq 1 "$N"); do
+  say "== iteration $i/$N =="
+  run_one release  "$REL"  "$i"
+  run_one hgetfast "$FAST" "$i"
+done
+
+say
+say "== LOAD  frame[1] -> frame[601]  (expected: little or no change; load is asset-decode bound) =="
+say "-- release --";  python3 port/validation/load_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
+say "-- hgetfast --"; python3 port/validation/load_metric.py "$OUT"/ab_hgetfast_*_abshim.txt 2>/dev/null
+say
+say "== GAMEPLAY FPS  frame[601] -> frame[2401]  (this is where a Lua change should show) =="
+say "-- release --";  python3 port/validation/fps_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
+say "-- hgetfast --"; python3 port/validation/fps_metric.py "$OUT"/ab_hgetfast_*_abshim.txt 2>/dev/null
+say
+say "READ IT LIKE THIS: quote a speedup only if the two arms' sample RANGES do not overlap — that is"
+say "the bar R114 used for the 2.01x load win. Overlapping ranges with a better median is noise until"
+say "more samples say otherwise."
+say "DONE"

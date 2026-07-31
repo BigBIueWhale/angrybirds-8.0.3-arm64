@@ -16,7 +16,7 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
 > R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
 > moved the artifact from `b628d003…` to
-> **`afc9e5cd0167ed7961392083d70608f5beabc31f12b5cf6c4134300e72deb628`**. The repo was cloned to a
+> **`b141c2fd1b5670a9be1ada14fac6cd1222ca955d668faff2d1fcead3eacfaaea`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
 > **byte-identically** to the artifact built in the working tree.

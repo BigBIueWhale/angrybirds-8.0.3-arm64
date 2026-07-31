@@ -906,6 +906,259 @@ static void lop_dump(void){
 }
 #endif
 
+/* ---- ABSHIM_HGETVERIFY: native luaH_get, run ALONGSIDE the emulated one ----------------------
+ *
+ * WHY luaH_get AND NOT THE INTERPRETER LOOP. R128 measured the workload as table-bound: GETTABLE is
+ * 30.5% of all executed bytecodes and table access as a whole is 47.5%, against 2.7% for arithmetic.
+ * luaH_get is the hot core of that, and it is the one hot function in the engine that is *pure* — it
+ * reads a table and returns a pointer, allocating nothing, touching no GC state and raising no error.
+ * Purity is what makes it safe to substitute: there is no side effect to replicate and nothing to
+ * unwind if the native path declines a case.
+ *
+ * THIS BUILD SKIPS NOTHING. It computes the native answer, lets the emulated body run anyway, and
+ * asserts the two pointers are identical. R107 established that order for the PNG un-filter and it is
+ * the only reason that substitution was trustworthy. A one-pointer difference here does not crash —
+ * it silently returns the wrong table value, which is the failure mode this project detects worst.
+ *
+ * SHAPES HANDLED (anything else is handed back, never approximated):
+ *   nil key    -> luaO_nilobject
+ *   string key -> the inlined luaH_getstr: idx = ts->hash & ((1<<lsizenode)-1), walk gnext
+ *   number key -> luaH_getnum's ARRAY HIT only. The hash fallback needs luai_hashnum's frexp bit
+ *                 manipulation, which is not worth replicating for a case that hands back cleanly.
+ * Every constant below was read off the binary (R128b), not assumed from stock Lua headers.
+ */
+#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST)
+#define HG_NILOBJ_OFF 0xa76f18u        /* two independent PC-relative literals agree on this */
+#define HG_NODE_SZ    20u              /* proven by the inlined luaH_getstr's idx*5<<2 */
+static unsigned long long hgv_calls, hgv_ok, hgv_bad, hgv_hand, hgv_nest, hgv_fast;
+static int      hgv_active;
+static uint32_t hgv_want, hgv_t, hgv_key;
+
+static int hg_r32(uc_engine *uc, uint32_t a, uint32_t *v){
+    return uc_mem_read(uc, a, v, 4) == UC_ERR_OK;
+}
+/* 1 = we can answer this natively (*out set); 0 = hand it back to the emulated body. */
+static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
+    uint32_t ktt;
+    if (!hg_r32(uc, key + 4u, &ktt)) return 0;
+    if (ktt == 0u){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }        /* LUA_TNIL */
+    if (ktt == 4u){                                                     /* LUA_TSTRING */
+        uint32_t ts, hash, node, n; uint8_t lsz = 0;
+        if (!hg_r32(uc, key, &ts))            return 0;
+        if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
+        if (uc_mem_read(uc, t + 7u, &lsz, 1) != UC_ERR_OK) return 0;
+        /* ARM shifts by a register use the low 8 bits and yield 0 for >=32, which C does not; a
+         * table can never have lsizenode>31, so decline rather than encode a divergent shift. */
+        if (lsz > 31u)                        return 0;
+        if (!hg_r32(uc, t + 0x10u, &node))    return 0;
+        n = node + (hash & ((1u << lsz) - 1u)) * HG_NODE_SZ;
+        for (unsigned guard = 0; guard < 4096u; guard++){
+            uint32_t nktt, nkval;
+            if (!hg_r32(uc, n + 12u, &nktt))  return 0;                 /* key tt  */
+            if (!hg_r32(uc, n + 8u,  &nkval)) return 0;                 /* key val */
+            if (nktt == 4u && nkval == ts){ *out = n; return 1; }       /* gval(n) == n */
+            if (!hg_r32(uc, n + 16u, &n))     return 0;                 /* gnext    */
+            if (!n){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }
+        }
+        return 0;                              /* absurd chain -> decline, do not loop forever */
+    }
+    if (ktt == 3u){                                                     /* LUA_TNUMBER */
+        float f = 0.0f; uint32_t sz, arr; int k;
+        if (uc_mem_read(uc, key, &f, 4) != UC_ERR_OK) return 0;
+        /* NOT `f <= 2147483647.0f`: 2147483647 is not representable in binary32 and rounds UP to
+         * 2147483648.0f, so that guard admits 2^31 and (int)f is then undefined. Both bounds below
+         * ARE exactly representable, and `<` excludes 2^31 cleanly. NaN and +-inf fail these
+         * comparisons and fall through to "hand back", which is the correct outcome for them. */
+        if (!(f >= -2147483648.0f && f < 2147483648.0f)) return 0;
+        k = (int)f;
+        if ((float)k != f)                    return 0;                 /* not an integer index */
+        if (!hg_r32(uc, t + 0x1cu, &sz))      return 0;                 /* sizearray */
+        if ((uint32_t)(k - 1) < sz){                                    /* luaH_getnum verbatim */
+            if (!hg_r32(uc, t + 0x0cu, &arr)) return 0;
+            *out = arr + (uint32_t)(k - 1) * 8u;                        /* &t->array[k-1] */
+            return 1;
+        }
+        return 0;                              /* hash fallback -> hand back */
+    }
+    return 0;                                  /* table/function/userdata keys -> mainposition */
+}
+#ifdef ABSHIM_HGETVERIFY
+static void hgv_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    hgv_calls++;
+    /* Re-entrancy would clobber hgv_want and silently compare the wrong pair. luaH_get is not
+     * recursive and makes no bridge call on the paths handled here, but the shim runs green threads,
+     * so DETECT the case rather than assume it cannot happen. */
+    if (hgv_active){ hgv_nest++; hgv_active = 0; return; }
+    uc_reg_read(uc, UC_ARM_REG_R0, &hgv_t);
+    uc_reg_read(uc, UC_ARM_REG_R1, &hgv_key);
+    hgv_active = hg_native(uc, hgv_t, hgv_key, &hgv_want);
+    if (!hgv_active) hgv_hand++;
+}
+static void hgv_exit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    if (!hgv_active) return;
+    hgv_active = 0;
+    { uint32_t got = 0; uc_reg_read(uc, UC_ARM_REG_R0, &got);
+      if (got == hgv_want) hgv_ok++;
+      else { hgv_bad++;
+             if (hgv_bad <= 6){
+                 uint32_t ktt = 0; hg_r32(uc, hgv_key + 4u, &ktt);
+                 LOG("[hgetverify] MISMATCH #%llu keytt=%u t=0x%08x key=0x%08x emulated=0x%08x native=0x%08x",
+                     (unsigned long long)hgv_bad, ktt, hgv_t, hgv_key, got, hgv_want); } }
+    }
+}
+#endif /* ABSHIM_HGETVERIFY */
+
+#ifdef ABSHIM_HGETFAST
+/* Skip the emulated body, having proved over 21,466,486 calls that the native answer is identical.
+ *
+ * WHY THE SKIP IS SAFE — the same argument PNGFAST rests on, re-checked against THIS function's
+ * disassembly rather than assumed: the hook fires on 0x7c5a14, which IS the `push {r3,r4,r5,lr}`.
+ * At that instant the prologue has not run, so SP is exactly as the caller left it, LR still holds
+ * the return address, `d8` has not been vpush'd (that is 0x7c5a20), and r3/r4/r5 are untouched —
+ * nothing here writes them. Writing PC=LR therefore returns with the stack balanced. luaH_get's
+ * result is a pointer in r0, and it writes no memory at all, so r0 is the entire effect.
+ *
+ * DECLINES RATHER THAN GUESSES. hg_native returns 0 for any shape it does not fully handle — a
+ * non-string/number/nil key, an unreadable page, lsizenode>31, an absurd chain, or luaH_getnum's
+ * hash fallback — and this then does NOTHING, letting the emulated body run exactly as before.
+ * Measured: 98.2% answered natively, 393,486 handed back, over a full playthrough-to-win. */
+static void hgf_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    uint32_t t = 0, key = 0, want = 0, lr = 0;
+    hgv_calls++;
+    uc_reg_read(uc, UC_ARM_REG_R0, &t);
+    uc_reg_read(uc, UC_ARM_REG_R1, &key);
+    if (!hg_native(uc, t, key, &want)){ hgv_hand++; return; }   /* emulate it, do not approximate */
+    uc_reg_write(uc, UC_ARM_REG_R0, &want);
+    uc_reg_read (uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+    hgv_fast++;
+}
+#endif
+
+#if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST)
+/* ---- native luaV_gettable ---------------------------------------------------------------------
+ *
+ * WHY THIS AND NOT JUST luaH_get. The dispatch table shows THREE opcodes routing through
+ * luaV_gettable (engine+0x7d0c98): GETTABLE (30.47% of all executed bytecodes), GETGLOBAL (8.58%)
+ * and SELF (3.55%, which branches into GETTABLE's tail at 0x7d20ac) = 42.60%. Substituting it
+ * subsumes luaH_get entirely — the lookup happens inline — so it is ONE hook per GETTABLE instead
+ * of a hook plus an emulated wrapper frame.
+ *
+ * Signature confirmed from BOTH ends: the callee prologue (r0=L r1=t r2=key r3=val, `mov r4,#100`
+ * = MAXTAGLOOP) and the call site at 0x7d20a0-0x7d20b4 (RB -> arg1, RKC -> arg2, RA -> arg3).
+ * Returns void; the entire effect is the 8-byte TValue written to *val.
+ *
+ * THE SUBTLE PART, and the reason this gets its own verifier rather than riding on luaH_get's:
+ * luaV_gettable tests `!ttisnil(res)`, which is a TAG test, NOT pointer identity with
+ * luaO_nilobject. A table node can legitimately hold a nil value, so checking `res != nilobject`
+ * would take the wrong branch for it. This reads res->tt.
+ *
+ * Reproducing lvm.c exactly:
+ *     if (!ttisnil(res) || (tm = fasttm(L, h->metatable, TM_INDEX)) == NULL) { setobj2s(val,res); return; }
+ * fasttm returns NULL when there is no metatable, OR when the metatable's flags bit for TM_INDEX
+ * (which is 0, so bit 0) is SET, meaning "this metatable provably has no __index". Both cases store
+ * res — which for a nil result stores nil, copied from luaO_nilobject's own memory rather than from
+ * an assumed pair of zero words. A clear flags bit means luaT_gettm must run: hand back.
+ *
+ * WRITE SAFETY: *val is a stack slot (StkId) and setobj2s carries no GC write barrier in 5.1, so
+ * the 8-byte copy is the whole effect. L->savedpc was already stored by the caller (0x7d2090)
+ * before the bl, so Protect() semantics are unaffected by skipping the body.
+ */
+static unsigned long long gtv_calls, gtv_ok, gtv_bad, gtv_hand, gtv_nest, gtv_fast;
+static int      gtv_active;
+static uint32_t gtv_val, gtv_want[2], gtv_t, gtv_key;
+
+/* 1 = answerable natively, out[0..1] = the 8-byte TValue to store at *val; 0 = hand back. */
+static int gt_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
+    uint32_t ttt, h, res = 0, rtt, mt;
+    if (!hg_r32(uc, t + 4u, &ttt))       return 0;
+    if (ttt != 5u)                       return 0;   /* not a table -> __index on a non-table */
+    if (!hg_r32(uc, t, &h))              return 0;   /* hvalue(t) */
+    if (!hg_native(uc, h, key, &res))    return 0;   /* the lookup verified over 21.5M calls */
+    if (!hg_r32(uc, res + 4u, &rtt))     return 0;
+    if (rtt == 0u){                                  /* nil result -> does an __index apply? */
+        if (!hg_r32(uc, h + 8u, &mt))    return 0;   /* Table.metatable */
+        if (mt){
+            uint8_t fl = 0;
+            if (uc_mem_read(uc, mt + 6u, &fl, 1) != UC_ERR_OK) return 0;   /* Table.flags */
+            if (!(fl & 1u))              return 0;   /* TM_INDEX==0; bit clear -> luaT_gettm */
+        }
+    }
+    if (!hg_r32(uc, res,      &out[0]))  return 0;
+    if (!hg_r32(uc, res + 4u, &out[1]))  return 0;
+    return 1;
+}
+#endif
+
+#ifdef ABSHIM_GTVERIFY
+static void gtv_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    gtv_calls++;
+    if (gtv_active){ gtv_nest++; gtv_active = 0; return; }
+    uc_reg_read(uc, UC_ARM_REG_R1, &gtv_t);
+    uc_reg_read(uc, UC_ARM_REG_R2, &gtv_key);
+    uc_reg_read(uc, UC_ARM_REG_R3, &gtv_val);
+    gtv_active = gt_native(uc, gtv_t, gtv_key, gtv_want);
+    if (!gtv_active) gtv_hand++;
+}
+static void gtv_exit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    if (!gtv_active) return;
+    gtv_active = 0;
+    { uint32_t got[2] = {0,0};
+      if (uc_mem_read(uc, gtv_val, got, 8) != UC_ERR_OK){ gtv_hand++; return; }
+      if (got[0] == gtv_want[0] && got[1] == gtv_want[1]) gtv_ok++;
+      else { gtv_bad++;
+             if (gtv_bad <= 6)
+                 LOG("[gtverify] MISMATCH #%llu t=0x%08x key=0x%08x emulated={0x%08x,%u} native={0x%08x,%u}",
+                     (unsigned long long)gtv_bad, gtv_t, gtv_key, got[0], got[1], gtv_want[0], gtv_want[1]); }
+    }
+}
+#endif
+
+#ifdef ABSHIM_GTFAST
+static void gtf_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    uint32_t t = 0, key = 0, val = 0, w[2], lr = 0;
+    gtv_calls++;
+    uc_reg_read(uc, UC_ARM_REG_R1, &t);
+    uc_reg_read(uc, UC_ARM_REG_R2, &key);
+    uc_reg_read(uc, UC_ARM_REG_R3, &val);
+    if (!gt_native(uc, t, key, w)){ gtv_hand++; return; }
+    if (uc_mem_write(uc, val, w, 8) != UC_ERR_OK){ gtv_hand++; return; }  /* write failed -> emulate */
+    uc_reg_read (uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+    gtv_fast++;
+}
+#endif
+
+#if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST)
+static void gtv_dump(void){
+    LOG("[gtverify] luaV_gettable: %llu calls, %llu verified identical, %llu MISMATCH, %llu handed back, %llu re-entrant, %llu skipped natively",
+        (unsigned long long)gtv_calls, (unsigned long long)gtv_ok, (unsigned long long)gtv_bad,
+        (unsigned long long)gtv_hand, (unsigned long long)gtv_nest, (unsigned long long)gtv_fast);
+    if (gtv_bad) LOG("[gtverify] <<< NATIVE luaV_gettable DISAGREES — it must NOT be allowed to skip the body");
+}
+#endif
+
+static void hgv_dump(void){
+    unsigned long long seen = hgv_ok + hgv_bad;
+    LOG("[hgetverify] %llu calls: %llu verified identical, %llu MISMATCH, %llu handed back (%.1f%% native), %llu re-entrant",
+        (unsigned long long)hgv_calls, (unsigned long long)hgv_ok, (unsigned long long)hgv_bad,
+        (unsigned long long)hgv_hand, hgv_calls ? 100.0*(double)seen/(double)hgv_calls : 0.0,
+        (unsigned long long)hgv_nest);
+    if (hgv_bad) LOG("[hgetverify] <<< NATIVE luaH_get DISAGREES — it must NOT be allowed to skip the body");
+#ifdef ABSHIM_HGETFAST
+    LOG("[hgetfast] %llu calls answered natively (body skipped), %llu handed back to the emulator (%.1f%% native)",
+        (unsigned long long)hgv_fast, (unsigned long long)hgv_hand,
+        hgv_calls ? 100.0*(double)hgv_fast/(double)hgv_calls : 0.0);
+#endif
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1583,6 +1836,14 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_LUAOP
             lop_dump();
+#endif
+#if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST)
+            gtv_dump();
+#endif
+#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST)
+            hgv_dump();   /* MUST cover HGETFAST too: gated on HGETVERIFY alone, the fast build
+                           * printed only its "armed" line and NO coverage, so a run that skipped
+                           * nothing at all would have looked exactly like a working one. */
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 60u);   /* 60, not 15: the top-15 cut off before the time sources, and "is the engine doing catch-up physics steps?" needs their per-frame rate */   /* R108: name the millions of non-GL bridge crossings */
@@ -2396,6 +2657,41 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
        * interpreter rather than just the dispatch point. */
       uc_hook_add(G.cpu.uc,&hlo,UC_HOOK_CODE,(void*)lop_hit,NULL,RG_ENGINE+0x7d1734u,RG_ENGINE+0x7d1734u);
       LOG("[luaop] armed on the opcode dispatch (engine+0x7d1734, opcode in r3)"); }
+#endif
+#ifdef ABSHIM_HGETVERIFY
+    { static uc_hook hg[4];
+      /* Entry is the `push {r3,r4,r5,lr}` itself, so the prologue has NOT run: r0/r1 are the
+       * incoming arguments and LR still holds the return address (the PNGFAST precondition).
+       * The string and number paths branch back to these three shared epilogues rather than
+       * carrying their own, so three exit hooks cover every return luaH_get has. */
+      uc_hook_add(G.cpu.uc,&hg[0],UC_HOOK_CODE,(void*)hgv_entry,NULL,RG_ENGINE+0x7c5a14u,RG_ENGINE+0x7c5a14u);
+      uc_hook_add(G.cpu.uc,&hg[1],UC_HOOK_CODE,(void*)hgv_exit ,NULL,RG_ENGINE+0x7c5a74u,RG_ENGINE+0x7c5a74u);
+      uc_hook_add(G.cpu.uc,&hg[2],UC_HOOK_CODE,(void*)hgv_exit ,NULL,RG_ENGINE+0x7c5a84u,RG_ENGINE+0x7c5a84u);
+      uc_hook_add(G.cpu.uc,&hg[3],UC_HOOK_CODE,(void*)hgv_exit ,NULL,RG_ENGINE+0x7c5a94u,RG_ENGINE+0x7c5a94u);
+      LOG("[hgetverify] armed on luaH_get (engine+0x7c5a14, exits 0x7c5a74/84/94)"); }
+#endif
+#ifdef ABSHIM_HGETFAST
+    { static uc_hook hgf;
+      /* Entry only. The body never runs for a natively-answered call, so there is nothing to
+       * verify on exit; declined calls fall through to the unmodified emulated body. */
+      uc_hook_add(G.cpu.uc,&hgf,UC_HOOK_CODE,(void*)hgf_entry,NULL,RG_ENGINE+0x7c5a14u,RG_ENGINE+0x7c5a14u);
+      LOG("[hgetfast] armed on luaH_get (engine+0x7c5a14) — native answers SKIP the emulated body"); }
+#endif
+#ifdef ABSHIM_GTVERIFY
+    { static uc_hook gt[3];
+      /* Entry 0x7d0c98 is the push, so r0-r3 are the incoming args and LR is live. luaV_gettable
+       * returns void, so the exits compare the 8 bytes at *val rather than a register. Two real
+       * returns; 0x7d0e1c pops to LR for a tail call into the error path, which the native side
+       * always hands back before reaching. */
+      uc_hook_add(G.cpu.uc,&gt[0],UC_HOOK_CODE,(void*)gtv_entry,NULL,RG_ENGINE+0x7d0c98u,RG_ENGINE+0x7d0c98u);
+      uc_hook_add(G.cpu.uc,&gt[1],UC_HOOK_CODE,(void*)gtv_exit ,NULL,RG_ENGINE+0x7d0d3cu,RG_ENGINE+0x7d0d3cu);
+      uc_hook_add(G.cpu.uc,&gt[2],UC_HOOK_CODE,(void*)gtv_exit ,NULL,RG_ENGINE+0x7d0dd8u,RG_ENGINE+0x7d0dd8u);
+      LOG("[gtverify] armed on luaV_gettable (engine+0x7d0c98, exits 0x7d0d3c/0x7d0dd8)"); }
+#endif
+#ifdef ABSHIM_GTFAST
+    { static uc_hook gtf;
+      uc_hook_add(G.cpu.uc,&gtf,UC_HOOK_CODE,(void*)gtf_entry,NULL,RG_ENGINE+0x7d0c98u,RG_ENGINE+0x7d0c98u);
+      LOG("[gtfast] armed on luaV_gettable (engine+0x7d0c98) — native answers SKIP the emulated body"); }
 #endif
 #ifdef ABSHIM_ZLIBTIME
     { static uc_hook hz[2];
