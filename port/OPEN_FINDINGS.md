@@ -1458,6 +1458,25 @@ shape-dependent, not a constant: straight-line guest code runs at 0.184 ns/insn 
 dispatch-shaped code at ~0.96 — a 5.2x span. The ~1 ns figure happens to describe the dispatch-shaped
 case, which is why it has been predictive for Lua and should not be applied to anything else.
 
+**AND THE ONE CHEAP ALTERNATIVE IS ELIMINATED TOO.** Everything above assumed the only way to recover
+the 3.50 ns is deep TCG surgery. There was one cheaper candidate worth killing first: QEMU resolves an
+indirect branch through `tb_jmp_cache`, a **direct-mapped** array indexed by a hash of the guest PC.
+Direct-mapped means collisions evict, and Lua dispatches to ~38 handler addresses in a tight loop — if
+those collide, every dispatch misses, and the fix would be a one-line size/hash change in the vendored
+QEMU rather than surgery. Measured by holding the work fixed and sweeping how many DISTINCT targets the
+same dispatch instruction reaches:
+
+| distinct targets | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+|---|---|---|---|---|---|---|---|---|
+| ns/iter | 12.05 | 12.15 | 12.24 | 13.72 | 13.97 | 13.21 | 13.39 | 13.50 |
+| vs 1 target | 1.00x | 1.01x | 1.02x | 1.14x | 1.16x | 1.10x | 1.11x | 1.12x |
+
+**Essentially flat.** 128 distinct targets cost 1.45 ns more than one — while the indirect branch itself
+costs 3.50 ns whether it has one target or a hundred. Lua's 38 sits at ~1.10x. So the tax is inherent to
+*leaving generated code and doing a lookup*, not to cache pressure from many targets. **`tb_jmp_cache`
+is not the mechanism and there is no cheap fix.** That was the last non-surgical option; the 1.13x..1.31x
+ceiling now stands against the full cost of patching TCG chaining inside a vendored QEMU.
+
 Host-only, no phone, 2.5 s:
 ```
   cc -O2 -Iport/shim/vendor/unicorn/include port/shim/test/test_dispatch_tax.c \

@@ -68,7 +68,9 @@
 #define DATA 0x20000000u
 #define STK  0x30000000u
 
-#define NH   38            /* handler count == Lua 5.1's opcode count, so the table is realistic */
+#define NH   128           /* jump-table slots ALLOCATED. Lua 5.1 has 38 opcodes; the table is
+                            * oversized so the distinct-target sweep can go past 38 without changing
+                            * the code layout between points -- only how many entries get REACHED. */
 #define MASK 31            /* index mask. MUST be 2^k-1: `and r0,#37` yields only {0,1,4,5,32,33,36,37},
                             * i.e. 8 distinct targets, so it would UNDER-SAMPLE the table while looking
                             * like it swept all 38. 31 gives all of 0..31, every one a valid index. */
@@ -101,12 +103,12 @@ static uint32_t work_insn(int i){ return (i & 1) ? I_ADD_R4_1 : I_EOR_R4_R0; }
  *   mode 3: `b handler0`                 -- a direct branch, which TCG chains with goto_tb
  *   mode 1: `ldr pc, [pc, r3, lsl #2]`   -- an indirect branch, which it cannot
  * Same blocks, same layout, same target, same instruction count. One instruction different. */
-static uint32_t build(uint32_t *p, int mode, int work, uint32_t *end_off)
+static uint32_t build(uint32_t *p, int mode, int work, int ntargets, uint32_t *end_off)
 {
     uint32_t o = 0;
 
     if (mode == 0) {
-        p[o/4] = I_AND_R3_R0(NH-1);            o += 4;   /* [1] index computation, kept for parity */
+        p[o/4] = I_AND_R3_R0(ntargets-1);      o += 4;   /* [1] index computation, kept for parity */
         p[o/4] = I_ADD_R3_0;                   o += 4;   /* [1] stands in for the `ldr pc` */
         for (int i = 0; i < work; i++){ p[o/4] = work_insn(i); o += 4; }   /* [work] */
         p[o/4] = I_ADD_R3_0;                   o += 4;   /* [1] stands in for the handler's `b tail` */
@@ -121,7 +123,7 @@ static uint32_t build(uint32_t *p, int mode, int work, uint32_t *end_off)
     /* Dispatch arms. Layout is forced by the encoding: at the `ldr pc` (offset 4) the ARM PC reads
      * as 4+8=12, so the jump table MUST begin at offset 12 and offset 8 is dead space. This is the
      * same layout Rovio's binary has -- dispatch at 0x7d1734, table at 0x7d1740, 12 bytes apart. */
-    p[0] = (mode == 2) ? I_AND_R3_R0(MASK)     /* opcode index varies, as a real bytecode stream does */
+    p[0] = (mode == 2) ? I_AND_R3_R0(ntargets-1) /* opcode index varies, as a real bytecode stream does */
                        : I_MOV_R3(0);          /* constant target: isolates "varies" from "indirect" */
     p[2] = I_NOP;                              /* never executed; the table starts at offset 12 */
 
@@ -157,7 +159,7 @@ static uint32_t build(uint32_t *p, int mode, int work, uint32_t *end_off)
  * Fixed by warming up first (translate everything, untimed) and reporting the MIN of several timed
  * repetitions on the SAME uc instance -- min being the right statistic for a throughput microbench,
  * since noise can only ever add time. */
-static double run_arm(const char *name, int mode, int work, uint64_t iters, double *ref, uint32_t *r4_out)
+static double run_arm(const char *name, int mode, int work, int ntargets, uint64_t iters, double *ref, uint32_t *r4_out)
 {
     uc_engine *uc;
     if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &uc)) { printf("  uc_open failed\n"); return 0; }
@@ -166,7 +168,7 @@ static double run_arm(const char *name, int mode, int work, uint64_t iters, doub
     uc_mem_map(uc, STK,  0x10000, UC_PROT_READ|UC_PROT_WRITE);
 
     uint32_t *prog = calloc(0x20000, 1); uint32_t end_off = 0;
-    build(prog, mode, work, &end_off);
+    build(prog, mode, work, ntargets, &end_off);
     uc_mem_write(uc, CODE, prog, end_off);
     free(prog);
 
@@ -176,6 +178,7 @@ static double run_arm(const char *name, int mode, int work, uint64_t iters, doub
     /* WARMUP, untimed: forces translation of every block this arm will ever reach. For DISP-VAR that
      * is all MASK+1 handlers, so it must run at least that many iterations to touch each one. */
     uint32_t w0 = (uint32_t)(iters < 200000u ? iters : 200000u), w4 = 0;
+    if (w0 < (uint32_t)ntargets * 4u) w0 = (uint32_t)ntargets * 4u;   /* every target must be translated */
     uc_reg_write(uc, UC_ARM_REG_R0, &w0);
     uc_reg_write(uc, UC_ARM_REG_R4, &w4);
     if (uc_emu_start(uc, CODE, CODE + end_off, 0, 0) != UC_ERR_OK) {
@@ -232,10 +235,10 @@ int main(void)
         uint64_t iters = 40000000ull / (uint64_t)(work + 5);   /* ~40M guest insns per arm */
         double ref = 0.0;
         uint32_t r4[4] = {0,0,0,0};
-        double st = run_arm("STRAIGHT",     0, work, iters, &ref, &r4[0]);
-        double ch = run_arm("DIRECT-CHAIN", 3, work, iters, &ref, &r4[1]);
-        double fx = run_arm("DISP-FIXED",   1, work, iters, &ref, &r4[2]);
-        double vr = run_arm("DISP-VAR",     2, work, iters, &ref, &r4[3]);
+        double st = run_arm("STRAIGHT",     0, work, MASK+1, iters, &ref, &r4[0]);
+        double ch = run_arm("DIRECT-CHAIN", 3, work, MASK+1, iters, &ref, &r4[1]);
+        double fx = run_arm("DISP-FIXED",   1, work, MASK+1, iters, &ref, &r4[2]);
+        double vr = run_arm("DISP-VAR",     2, work, MASK+1, iters, &ref, &r4[3]);
         /* THE CROSS-CHECK. All four arms apply the same ALU sequence to r4 over the same r0 values,
          * so a differing r4 means an arm skipped its handler body -- which would otherwise show up
          * as a wonderful instruction rate rather than as an error. */
@@ -298,5 +301,30 @@ int main(void)
     printf("   assumes a perfect fix inside a vendored QEMU, against a byte-identical build.\n");
     printf("   Bounded either way. The lever that is NOT bounded like this is the one that does not\n");
     printf("   dispatch at all -- it skips the whole %.2f ns per bytecode, not the %.2f.\n", 12.05, mean);
+
+    /* ---------------------------------------------------------------------------------------------
+     * SECOND QUESTION, and the reason it is worth asking: the ceiling above assumed the only way to
+     * recover the 3.50 ns is deep TCG surgery. There is one cheap alternative worth eliminating first.
+     * QEMU resolves an indirect branch through `tb_jmp_cache`, a DIRECT-MAPPED array indexed by a hash
+     * of the guest PC. Direct-mapped means collisions evict, and Lua dispatches to ~38 handler
+     * addresses in a tight loop. If those 38 collide, every dispatch misses and takes the slow path --
+     * and the fix would be a one-line size/hash change in the vendored QEMU, not surgery.
+     *
+     * So: hold the work fixed and sweep how many DISTINCT targets the same dispatch reaches. Flat
+     * means the cache is not the problem and the cheap fix does not exist. Degrading at or before 38
+     * means it is, and it does. */
+    printf("\n== is it the jump cache? distinct dispatch targets, work fixed at 8 ==\n");
+    printf("   (Lua 5.1 has 38 opcodes. Flat => tb_jmp_cache is NOT the mechanism, no cheap fix.)\n");
+    const int tgts[] = {1, 2, 4, 8, 16, 32, 64, 128};
+    double one = 0.0;
+    for (unsigned i = 0; i < sizeof(tgts)/sizeof(tgts[0]); i++){
+        uint32_t r4 = 0; double r = 0.0;
+        uint64_t it = 40000000ull / 13ull;
+        double ns = run_arm("DISP-VAR", 2, 8, tgts[i], it, &r, &r4);
+        if (ns <= 0) { printf("  [FAIL] target sweep arm failed\n"); return 1; }
+        if (i == 0) one = ns;
+        printf("        ^ %3d distinct target(s): %6.2f ns/iter   %.3fx vs a single target%s\n",
+               tgts[i], ns, ns/one, tgts[i] >= 32 && tgts[i] <= 64 ? "   <-- Lua's 38 sits here" : "");
+    }
     return 0;
 }
