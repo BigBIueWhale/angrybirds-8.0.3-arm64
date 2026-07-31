@@ -1000,6 +1000,38 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**CORRECTION (R131f): my own root-cause claim below is WRONG, and `uc_mem_map_ptr` is EXONERATED.**
+`port/shim/test/test_mapptr.c` tests the assumption directly and it holds — **5 checks, 0 failures**:
+
+```
+uc_mem_write   -> visible through the host pointer     PASS
+host write     -> visible through uc_mem_read          PASS
+GUEST CODE store (str r1,[r0] under uc_emu_start)
+               -> visible through uc_mem_read          PASS
+               -> visible through the host pointer     PASS
+```
+
+The third case is the one that matters and the one a naive test omits: host-side writes could alias
+while the emulator's own stores went elsewhere. They do not. **`uc_mem_map_ptr` aliases correctly on
+this Unicorn build.**
+
+So the two measured facts stand — the bypass breaks `test_sched` (7 failures vs 0), and it returned
+different bytes than `uc_mem_read` 3035 times — but **the explanation I gave for them does not.** The
+divergence must come from something in MY implementation, and the cause is now UNKNOWN rather than
+settled. Ruled out so far: mapping order, `sched.c` remapping or calling `uc_mem_read/write`,
+`UC_CTL_CONTEXT_MODE`, guard frames (0 refusals), multiple `cpu_create` calls (there is exactly one
+call site), and now `uc_mem_map_ptr` aliasing itself.
+
+**One real defect found while checking:** `cpu_destroy` never resets `g_hb`/`g_hb_n` and never
+`munmap`s, so a second `cpu_create` in one process would inherit the first CPU's pointers and
+`hb_find` would return the OLD buffer. Not the cause here (single CPU), but wrong.
+
+**Status: `ABSHIM_HOSTMEM` stays opt-in and unshipped — that decision is unchanged and correct,
+because the breakage is measured.** What changed is that the approach is NOT proven dead; it has a
+bug I have not found. The prerequisite for reopening it is unchanged: 0 read divergences across a
+full run, not "few". I asserted a root cause from one complex run instead of the seconds-long
+targeted test that contradicts it — the same sequencing error that let the regression ship.
+
 **ROOT CAUSE, MEASURED: the host buffer is NOT authoritative for guest memory.** Instrumenting the
 bypass to compare every read against `uc_mem_read` on the same address, during `test_sched`:
 
