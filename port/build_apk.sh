@@ -123,6 +123,28 @@ fi
 if [ "${ABSHIM_LUATIME_ONLY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME"; OUT_APK="angrybirds-8.0.3-arm64-luatime.apk"
 fi
+# ABSHIM_GTVERIFY / ABSHIM_GTFAST — native luaV_gettable on arm64. VERIFY computes the native answer
+# and lets the emulated body run anyway, asserting both agree; FAST skips the body. Verify before
+# fast, every time — the ordering R107 established for the PNG un-filter.
+#
+# WHY THESE EXIST ON arm64 NOW. R134 put the probes on R131's host pointer and R135 measured the
+# result on the x86 proxy: 42.93 -> 49.74 fps median, ranges disjoint, ~1.16x. R129 had measured the
+# same substitution as a LOSS, against a memory crossing that cost 13x more. **That number is from
+# the proxy and is not a prediction for the phone** — R107 is the precedent for a proxy ratio not
+# transferring, and R133 showed the A56 weights Lua far more heavily than x86 does (81% of wall
+# against 65-71%), which if anything means the device should gain MORE. Neither direction is
+# established until it is measured on the device, which is what these builds are for.
+#
+# NOT SHIPPED. These write their own APK names, so the deliverable stays byte-identical until an
+# on-device A/B earns the promotion.
+if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"
+    OUT_APK="angrybirds-8.0.3-arm64-gtverify.apk"
+fi
+if [ "${ABSHIM_GTFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"
+    OUT_APK="angrybirds-8.0.3-arm64-gtfast.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

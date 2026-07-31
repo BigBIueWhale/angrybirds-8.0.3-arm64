@@ -943,6 +943,55 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R135. Native `luaV_gettable` is now a WIN — 42.93 -> 49.74 fps, disjoint ranges. R129 measured the same code as a LOSS, against a memory crossing that cost 13x more
+
+R129 built native `luaH_get` and `luaV_gettable`, verified both, measured them SLOWER, and declined
+to ship. That verdict was correct for its cost model: `hg_r32` used `uc_mem_read` at 11.7 ns a word,
+and `gt_native` does 12-14 reads per GETTABLE. **R131 then shipped `uc_mem_map_ptr` and made the same
+read 0.9 ns — and wired it into `m_read`/`m_write` ONLY**, so the probes kept paying the old price
+for four entries while their verdict stood. R134 put them on the host pointer; this is the A/B.
+
+**CORRECTNESS FIRST, unchanged discipline (R107's ordering), one playthrough-to-win, `FAIL=0`:**
+
+```
+  luaV_gettable  21,209,092 calls   0 MISMATCH   2,358,505 handed back   0 re-entrant
+  luaH_get       24,725,230 calls   0 MISMATCH     436,144 handed back   (98.2% native)
+```
+
+Which independently re-confirms R131g: no host-pointer read divergence, over 46M reads-worth of
+lookups. **SPEED, x86 proxy, arms ALTERNATING within each iteration, 3 each:**
+
+| arm | samples (fps) | median | range |
+|---|---|---|---|
+| release (`e4db7f29…`) | 38.78, 42.93, 44.48 | 42.93 | 38.78-44.48 |
+| **gtfast (`9df80a08…`)** | 46.12, 49.74, 49.95 | **49.74** | **46.12-49.95** |
+
+**Ranges disjoint, so it clears the bar this rig uses: ~1.16x median, and a worst-case bound of
+1.037x (slowest variant / fastest baseline).** Load moved as predicted — barely — which is the
+control that says the win is in the Lua path and not in something global.
+
+**⚠️ THE HARNESS INFLATED THIS AND I ALMOST QUOTED THE INFLATED NUMBER.** `emu_hgetfast_ab.sh`
+globbed `ab_release_*_abshim.txt`, which matches every release capture ANY earlier invocation left
+behind. A 3-iteration run therefore reported "median of 5" for release: two of the samples were
+25 minutes old, from a differently-loaded box, and slower (36.85, 37.15). They dragged the baseline
+median from 42.93 to 38.78 and turned 1.16x into an apparent **1.28x**. **The contamination
+flattered the variant — the direction nobody checks.** The tell was arithmetic, not suspicion: a
+3-iteration run cannot have 5 samples. Fixed by counting explicit per-iteration files that PASSED
+this run, never a glob; a refused sample cannot sneak in either.
+
+**THIS IS THE PROXY, NOT THE PHONE, AND THE DISTINCTION IS NOW LOAD-BEARING.** R107 is the precedent
+for a proxy ratio failing to transfer, and R133 measured the A56 weighting Lua far more heavily than
+x86 does — 81% of wall against 65-71% — so the device could plausibly gain MORE. **That is a reason
+to measure it, not to assume it.** `ABSHIM_GTVERIFY=1` / `ABSHIM_GTFAST=1` now build the arm64
+variants under their own APK names; **the deliverable is untouched** (`6910c2815b38deec…`) until an
+on-device A/B earns the promotion. The phone was disconnected before this could run.
+
+**WHAT IT SAYS ABOUT THE BIG QUESTION.** GETTABLE+GETGLOBAL+SELF is 42.6% of executed bytecodes, and
+substituting their *bodies* — while every one of them still goes through the emulated dispatch —
+buys ~1.16x. **That is consistent with the user's point that the cost is concentrated in the hot-path
+switch rather than in the opcode bodies**, and it puts a floor under the native-VM case rather than
+replacing it: a VM removes the dispatch too, which this change cannot.
+
 ### R133. Lua is 81% of WALL CLOCK on the phone, not 68% — the native-VM prize is 4.5-5.3x, and every number that priced it came from the wrong machine
 
 R127 measured Lua at 65-71% of wall clock and priced a native VM at ~3x. That measurement was

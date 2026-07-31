@@ -77,20 +77,32 @@ run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
   return 0
 }
 
+# EXPLICIT FILE LISTS, NOT A GLOB. `"$OUT"/ab_release_*_abshim.txt` matches every release capture any
+# EARLIER invocation left behind — different labels (ab_release_q1/q2/q3 from a quick run), a
+# different tree, a differently-loaded box — and the metric scripts average them in as if they were
+# samples of the build now under test. That happened on this script's first real use (R135): a
+# 3-iteration run reported "median of 5" for release, the two extra samples were 25 minutes old and
+# slower, and they pulled the baseline median from 42.93 down to 38.78 — turning a 1.16x result into
+# an apparent 1.28x. The contamination flattered the variant, which is the direction nobody checks.
+# Only iterations that actually PASSED this run are counted, so a refused sample cannot sneak in
+# either.
+RELF=""; VARF=""
 for i in $(seq 1 "$N"); do
   say "== iteration $i/$N =="
-  run_one release  "$REL"  "$i"
-  run_one "$VLABEL" "$FAST" "$i"
+  run_one release   "$REL"  "$i" && RELF="$RELF $OUT/ab_release_${i}_abshim.txt"
+  run_one "$VLABEL" "$FAST" "$i" && VARF="$VARF $OUT/ab_${VLABEL}_${i}_abshim.txt"
 done
+[ -n "$RELF" ] || { say "FATAL: no release sample survived — nothing to compare against"; exit 1; }
+[ -n "$VARF" ] || { say "FATAL: no $VLABEL sample survived — the variant proved nothing"; exit 1; }
 
 say
 say "== LOAD  frame[1] -> frame[601]  (expected: little or no change; load is asset-decode bound) =="
-say "-- release --";  python3 port/validation/load_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
-say "-- $VLABEL --"; python3 port/validation/load_metric.py "$OUT"/ab_${VLABEL}_*_abshim.txt 2>/dev/null
+say "-- release --"; python3 port/validation/load_metric.py $RELF 2>/dev/null
+say "-- $VLABEL --"; python3 port/validation/load_metric.py $VARF 2>/dev/null
 say
 say "== GAMEPLAY FPS  frame[601] -> frame[2401]  (this is where a Lua change should show) =="
-say "-- release --";  python3 port/validation/fps_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
-say "-- $VLABEL --"; python3 port/validation/fps_metric.py "$OUT"/ab_${VLABEL}_*_abshim.txt 2>/dev/null
+say "-- release --"; python3 port/validation/fps_metric.py $RELF 2>/dev/null
+say "-- $VLABEL --"; python3 port/validation/fps_metric.py $VARF 2>/dev/null
 say
 say "READ IT LIKE THIS: quote a speedup only if the two arms' sample RANGES do not overlap — that is"
 say "the bar R114 used for the 2.01x load win. Overlapping ranges with a better median is noise until"
