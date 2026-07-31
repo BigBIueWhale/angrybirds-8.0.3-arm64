@@ -190,8 +190,9 @@ What these still do **not** establish:
 
 - **This exact artifact on hardware.** The device runs were builds `27548721…` and `46c607f5…`; the
   shipping artifact is `c1cdfb89…`, which adds the display-cutout reclaim, the resolver short-circuit,
-  the `floor()` synthesis (R110) and the chunked `memcmp`/`em_str` guest reads (R112) on top of the
-  latter. All were validated only in the emulator.
+  the `floor()` synthesis (R110), the chunked `memcmp`/`em_str` guest reads (R112) and the silent-build
+  WAV substitution that halves load by skipping Ogg decode entirely (R114) on top of the latter. All
+  were validated only in the emulator.
 - **Audio continuity on real audio hardware.** The shipped build is the silent one; the audio
   variant's wins (`PROOF_10`, `PROOF_17`) are emulator captures.
 - **The display-cutout fix and the resolver fix on the device** — see `port/ONDEVICE.md`, automated

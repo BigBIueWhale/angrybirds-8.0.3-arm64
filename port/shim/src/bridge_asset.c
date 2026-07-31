@@ -45,6 +45,19 @@ static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for 
  * Compiled only into the probe build so the deliverable is byte-identical without it. */
 const char *abshim_last_asset(void){ return g_last_asset; }
 #endif
+/* ---- R114: SHIPPED IN THE SILENT BUILD --------------------------------------------------------
+ * The default APK is built without -DABSHIM_AUDIO and nativeMixData is a no-op, so it never plays a
+ * sample -- yet the engine still decodes all 465 Ogg assets at load, and R88 measured that at 55.8%
+ * of the boot asset phase. Substituting a same-duration silent WAV skips the decode entirely.
+ * MEASURED, three runs per arm on the x86 proxy, load timed frame[1]->frame[601]:
+ *     substituted 19.5 / 19.8 / 20.1 s   median 19.8 s
+ *     baseline    39.3 / 39.8 / 59.5 s   median 39.8 s      => 2.01x, ranges not overlapping
+ * The run boots, plays and WINS from pixels with 465/465 substituted and h_fatal=0.
+ * OFF in the audio variant, which needs real PCM rather than zeros; ABSHIM_NO_WAVSUB forces it off. */
+#if defined(ABSHIM_RELEASE) && !defined(ABSHIM_AUDIO) && !defined(ABSHIM_NO_WAVSUB)
+#  define ABSHIM_WAVSUB 1
+#endif
+
 #ifdef ABSHIM_WAVSUB
 /* ---- R114 MECHANISM PROBE: will the engine accept a WAV where an .ogg was expected? -------------
  * R113 confirmed engine+0x732000..0x73c000 is the Ogg decoder's MDCT and that it is 23.3% of asset
