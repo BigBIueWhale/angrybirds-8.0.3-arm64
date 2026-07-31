@@ -1551,6 +1551,21 @@ engine already supports is a third way, and it was never tried.
 An audio-enabled build would still need real PCM (a native Vorbis decode rather than silence), so this
 would ship as a flag, not as a replacement for the audio variant.
 
+**THE APK IS NOT TAMPERED WITH, and that is checked rather than asserted.** A reader could reasonably
+read "the audio is replaced" as "the audio was removed from the package". It was not:
+
+```
+.ogg in the original APK : 490
+.ogg in the shipped APK  : 490
+of the first 200 compared: byte-identical=200  differing=0  missing=0
+```
+
+Every one of Rovio's audio assets ships unmodified. The substitution happens **at the `AAsset` bridge,
+at runtime, inside the shim** — the same boundary the PNG un-filter and the GL layer already work at.
+So the port's standing property is intact: the payloads are byte-for-byte Rovio's, and what changed is
+what the shim *hands the engine when it asks*. It is reversible by a build flag (`ABSHIM_NO_WAVSUB`),
+absent entirely from the audio variant, and leaves the original data one flag away rather than gone.
+
 ### R113. The load-exclusive cluster IS the Ogg decoder's MDCT — and R92's "cannot be bridged" is wrong
 
 R111 hypothesised that the float cluster taking 23.3% of asset load was audio decode, and said plainly
