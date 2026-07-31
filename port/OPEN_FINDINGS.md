@@ -1247,6 +1247,43 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136x. The phone verdict is now a tested lib — 9 cases, each proven to reject
+
+`phone_luavm_ab.sh` gates the last open question about the native VM, and it runs **once**, in a
+window that has already closed mid-session twice. Its verdict was four inline `if`s: an assertion
+nobody can perturb, which in this project's experience means an assertion nobody has tested. Two
+entries ago that exact shape produced a script that would have burned the whole window printing
+"INSUFFICIENT SAMPLES" while looking like it worked (R136w+).
+
+So the verdict moved to `lib_luavmassert.sh` and `test_luavmassert.sh` (@stage1, ~1 second, no phone)
+drives every branch of it against synthetic logs. **The cases are failures this project has actually
+had, not invented ones:**
+
+```
+  [ OK ] clean log accepted
+  [ OK ] predicted=0 rejected (a skip is not a pass)        <- R129: an "armed" line and no coverage
+  [ OK ] MISMATCH=1 rejected                                 <- the divergence x86 cannot rule out (R136s)
+  [ OK ] INCOMPLETE rejected                                 <- R136m: soundness without completeness
+  [ OK ] non-closing accounting rejected                     <- R136c: counts that describe nothing
+  [ OK ] empty capture rejected
+  [ OK ] capture without a heartbeat rejected
+  [ OK ] return code is non-zero when it prints [FAIL]
+  [ OK ] return code is zero on the clean log
+ALL NATIVE-VM VERDICT CASES BEHAVE (9 checks)
+```
+
+**`predicted=0` is the one that matters most**, and it is why the whole file exists: a build that
+models nothing reports **zero mismatches**, so it passes every check that only looks for failure. It
+looks *perfect*. R129's first `hgetfast` measurement was exactly that and proved nothing while
+appearing to succeed.
+
+**The last two cases are not padding.** A gate that prints `[FAIL]` and returns 0 is worse than no
+gate, because the caller proceeds while the log says it should not — and nothing else in the suite
+would notice.
+
+`MIN_SELFTEST_CASES` raised 151 -> 160, so a suite that stops being discovered drops the count and
+fails precommit rather than passing quietly.
+
 ### R136w. `phone_luavm_ab.sh` — the whole on-device question in one command, because the phone comes and goes
 
 Exactly one question about the native VM is unanswered, and it is the only one a proxy structurally

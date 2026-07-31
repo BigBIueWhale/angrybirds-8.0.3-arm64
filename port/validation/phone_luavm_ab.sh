@@ -33,6 +33,7 @@ set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 source "$HERE/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
 source "$HERE/lib_install.sh"
+source "$HERE/lib_luavmassert.sh"
 N="${1:-3}"
 PKG=com.rovio.angrybirds
 OUT=reports/shots; mkdir -p "$OUT"
@@ -99,23 +100,13 @@ for i in $(seq 1 "$(( ${ABSHIM_VERIFY_SECS:-420} / 30 ))"); do
 done
 adb logcat -d -s abshim > "$OUT/phone_luavm_verify.txt" 2>/dev/null
 
-LAST=$(grep -a '\[luavm\] loop-head' "$OUT/phone_luavm_verify.txt" | tail -1)
-ARITH=$(grep -a '\[luavm\] arithmetic' "$OUT/phone_luavm_verify.txt" | tail -1)
-say "  $(printf '%s' "$LAST"  | sed 's/.*abshim  ://')"
-say "  $(printf '%s' "$ARITH" | sed 's/.*abshim  ://')"
-PRED=$(printf '%s' "$LAST" | grep -oE 'predicted=[0-9]+' | cut -d= -f2)
-MIS=$(printf  '%s' "$LAST" | grep -oE 'MISMATCH=[0-9]+'  | cut -d= -f2)
-INC=$(grep -ac 'INCOMPLETE' "$OUT/phone_luavm_verify.txt")
-if [ -z "$PRED" ] || [ "${PRED:-0}" -eq 0 ] 2>/dev/null; then
-  say "  [FAIL] no predictions on the device — the probe proved NOTHING (a skip is not a pass)"; FAIL=1
-elif [ "${MIS:-1}" -ne 0 ] 2>/dev/null || [ "${INC:-1}" -ne 0 ]; then
-  say "  [FAIL] the model DIVERGES on real silicon: MISMATCH=${MIS} INCOMPLETE=${INC}"
-  say "         Do NOT run the A/B and do NOT ship. This is the case R136m warned about."; FAIL=1
-elif ! printf '%s' "$ARITH" | grep -q 'CLOSES'; then
-  say "  [FAIL] the decline accounting does not close — the counts are not trustworthy"; FAIL=1
-else
-  say "  [ OK ] ${PRED} predictions on the A56, 0 MISMATCH, 0 INCOMPLETE, accounting closes"
-fi
+say "  $(grep -a '\[luavm\] loop-head'  "$OUT/phone_luavm_verify.txt" | tail -1 | sed 's/.*abshim  ://')"
+say "  $(grep -a '\[luavm\] arithmetic' "$OUT/phone_luavm_verify.txt" | tail -1 | sed 's/.*abshim  ://')"
+# The verdict lives in lib_luavmassert.sh so test_luavmassert.sh can drive every branch of it against
+# synthetic logs with no phone. It gates a measurement that happens once, in a window that has closed
+# mid-session twice — the worst place to find out a gate does not gate.
+luavm_verify_check "$OUT/phone_luavm_verify.txt" 2>&1 | tee -a "$LOG"
+[ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
 [ "$FAIL" -eq 0 ] || { say; say "DONE (FAIL=$FAIL) — verification failed, A/B skipped deliberately"; exit 1; }
 
 # ---------------------------------------------------------------- 2. A/B, alternating, same session
