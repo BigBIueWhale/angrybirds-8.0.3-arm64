@@ -943,6 +943,38 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R107. The PNG bridge SHIPS — 11% more off load, and the emulated-byte estimate was 3× optimistic
+
+R102/R103 measured the native PNG un-filter at **14.7% of emulated bytes** during boot-plus-load and
+proved it bit-identical over **19,679 rows, 0 skipped**. It was deliberately not shipped: the emulated
+byte count is not wall-clock, and R64 had measured cold first launch as ~89% blocked *outside* the
+shim. Now that the phone is available the question is answerable rather than arguable.
+
+**On the A56, three launches per arm, force-stop + log-clear between each, timed to `frame[601]`:**
+
+| build | samples | median |
+|---|---|---|
+| `f5854f23…` (no PNG bridge) | 119, 128, 132 s | **128 s** |
+| `b628d003…` (PNG bridge) | 113, 114, 116 s | **114 s** |
+
+**Every PNGFAST sample beat every baseline sample**, which is what makes ~11% believable at n=3 —
+the ranges do not overlap. 16,000 rows were un-filtered natively with **0 handed back**.
+
+**And the 14.7% figure was 3× optimistic about wall-clock, exactly as warned.** Removing 14.7% of the
+load phase's *emulated bytes* bought ~11% of *load time*… and only because loading is more CPU-bound
+than R64's cold-launch measurement suggested. The general lesson stands and is now quantified:
+**a reduction in emulated work is an upper bound on the wall-clock win, not an estimate of it.**
+
+**SHIPPED.** `ABSHIM_PNGFAST` is now implied by `ABSHIM_RELEASE` (escape hatch `ABSHIM_NO_PNGFAST`,
+and `ABSHIM_PNGVERIFY` alone still builds the differential harness). Deliverable moves
+`f5854f23…` → **`b628d003e5862d22b142dfcaf7c3537928636e43879e81cd33554886335ba644`**, with the
+outgoing build kept as `out/angrybirds-8.0.3-arm64-ROLLBACK-f5854f23.apk`. The default build's bytes
+are identical to the explicitly-flagged `-pngfast` variant that was measured, which is the check that
+the promotion changed nothing else.
+
+**Cumulative, measured on the A56: 191 s → 114 s to first gameplay, ~1.68×.** Both steps were single
+mechanisms found by profiling and confirmed by A/B on the device, not by tuning.
+
 ### R106. IT WAS NEVER THE CODE HOOKS — one shipping DIAG write-watchpoint cost the whole 1.55×
 
 R105 measured that removing all instrumentation was worth ~1.55× of load time and attributed it to

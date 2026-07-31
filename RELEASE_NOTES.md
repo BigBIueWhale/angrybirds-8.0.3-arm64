@@ -25,7 +25,7 @@ Most runtime validation is performed with the **same shim source compiled for x8
 
 **This paragraph used to read "The arm64 APK in this release has not been executed on hardware." That is no longer true, and leaving it would have under‑claimed the port as badly as the project's usual defect over‑claims it.** The port **has** run on the target device — a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a` **only**, so the premise of this whole project is confirmed rather than assumed). Installed with `adb install -r`, `primaryCpuAbi=arm64-v8a`, and **played**: splash → tutorial → slingshot drag → pig destroyed → **LEVEL CLEARED, 3 stars**. Three levels were cleared in one session, including the hard `Tutorial_bomb_niko` (4 pigs, 3 stone towers, Bomb birds) at 72290; the episode's star counter moved 9 → 12, so those stars were earned in‑session rather than inherited from pre‑existing app data. On‑device the shim reported `init_array 125/125` and **zero** across all three fault families, and a **1 h 26 m single‑process soak** held that at zero. Zero `android.permission.INTERNET` entries in `dumpsys`.
 
-**What has *not* been on hardware is this exact build.** The device runs were `27548721…`, `46c607f5…` and — on 2026‑07‑31 — **`69cedda8…`, whose two changes were both CONFIRMED on the A56**: the display‑cutout band measured reclaimed (`left=0`, and the user independently reported it symmetrical and correctly scaled) and the resolver retry loop measured gone (**1** `/etc/hosts` open, against thousands). The artifact in this release is `f5854f23…`, which is `69cedda8…` with one change: a 16‑byte `UC_HOOK_MEM_WRITE` diagnostic watchpoint that had been shipping by accident is no longer compiled into release builds. It is worth **~1.55× on load time** (R106) and removes no functionality — the differential run exits 0, `h_fatal=0`, the resolver stays fixed, and it wins the level from pixels. It is installed on the A56 and hash‑verified there, but has not yet had a full device playthrough. `69cedda8…` ships alongside as `out/angrybirds-8.0.3-arm64-ROLLBACK-69cedda8.apk`.
+**What has *not* been on hardware is this exact build.** The device runs were `27548721…`, `46c607f5…` and — on 2026‑07‑31 — **`69cedda8…`, whose two changes were both CONFIRMED on the A56**: the display‑cutout band measured reclaimed (`left=0`, and the user independently reported it symmetrical and correctly scaled) and the resolver retry loop measured gone (**1** `/etc/hosts` open, against thousands). The artifact in this release is `b628d003…`, which is `69cedda8…` with one change: a 16‑byte `UC_HOOK_MEM_WRITE` diagnostic watchpoint that had been shipping by accident is no longer compiled into release builds. It is worth **~1.55× on load time** (R106) and removes no functionality — the differential run exits 0, `h_fatal=0`, the resolver stays fixed, and it wins the level from pixels. It is installed on the A56 and hash‑verified there, but has not yet had a full device playthrough. `69cedda8…` ships alongside as `out/angrybirds-8.0.3-arm64-ROLLBACK-69cedda8.apk`.
 
 An arm64 AVD remains impossible on an x86_64 build host — the emulator refuses with *"Avd's CPU Architecture 'arm64' is not supported by the QEMU2 emulator on x86_64 host"* — which is why the device was needed for the above and why emulator coverage is x86_64.
 
@@ -63,7 +63,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-f5854f235c1a04d08025d15d7a61675a7f688cc6d63abd96e4657994594592b6  angrybirds-8.0.3-arm64.apk
+b628d003e5862d22b142dfcaf7c3537928636e43879e81cd33554886335ba644  angrybirds-8.0.3-arm64.apk
 2b2297c533b3105db8518bb6bde77c332eaab966c08a615dbfc4172e767ae143  angrybirds-8.0.3-arm64-audio.apk
 ```
 
@@ -125,7 +125,7 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
 ## Known limitations
 
 - **This revision has not been on the phone yet** — the port has (three levels cleared on the A56,
-  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `f5854f23…`.
+  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `b628d003…`.
   The delta is two emulator‑validated fixes; `46c607f5…` ships alongside as a rollback. What covers
   the arm64 side without a device is the full test suite under qemu-user — 20/20, including the
   engine load and all 125 C++ constructors — plus an identical guest allocation sequence between

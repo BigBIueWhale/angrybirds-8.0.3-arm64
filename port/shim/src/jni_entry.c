@@ -399,6 +399,20 @@ static void gprof_dump(const char *why, unsigned topn){
 }
 #endif /* ABSHIM_GPROF */
 
+/* SHIPPING BEHAVIOUR (R107): the native PNG un-filter is ON in release builds. Earned by evidence,
+ * not by argument — 19,679 rows bit-identical with 0 skipped (R103), 0 rows handed back over a full
+ * winning playthrough, and an on-device A/B where every PNGFAST sample beat every baseline sample
+ * (113/114/116 s against 119/128/132 s to first gameplay on the A56). The verification harness stays
+ * compiled in and reachable via ABSHIM_PNGVERIFY alone, so the differential can always be re-run. */
+#if defined(ABSHIM_RELEASE) && !defined(ABSHIM_NO_PNGFAST)
+#  ifndef ABSHIM_PNGVERIFY
+#    define ABSHIM_PNGVERIFY 1
+#  endif
+#  ifndef ABSHIM_PNGFAST
+#    define ABSHIM_PNGFAST 1
+#  endif
+#endif
+
 #ifdef ABSHIM_PNGVERIFY
 /* ---- PNGVERIFY: prove a native PNG un-filter would be BIT-IDENTICAL, before anything uses one ----
  *

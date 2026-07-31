@@ -58,6 +58,14 @@ if [ "${ABSHIM_AUDIO:-0}" = 1 ]; then AUDIO_FLAG="-DABSHIM_AUDIO"; OUT_APK="angr
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"; OUT_APK="angrybirds-8.0.3-arm64-slowcall.apk"
 fi
+# ABSHIM_PNGFAST=1 — the native PNG Paeth un-filter. R102 measured that function at 15.2% of the
+# 41 GB asset-load interval, and R103's verification run proved the native result BIT-IDENTICAL to the
+# emulated one over 19,679 rows with 0 skipped, on a run that also won the level. Implies PNGVERIFY
+# because it reuses that arithmetic; it does NOT double-compute, since the comparison hook is only
+# registered when PNGFAST is off. Separately named until an on-device A/B earns it a promotion.
+if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"; OUT_APK="angrybirds-8.0.3-arm64-pngfast.apk"
+fi
 if [ "${ABSHIM_GPUCAP:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHADERDUMP"; OUT_APK="angrybirds-8.0.3-arm64-gpucap.apk"
 fi

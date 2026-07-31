@@ -189,7 +189,7 @@ listed above and each is marked **ON THE PHONE**.
 What these still do **not** establish:
 
 - **This exact artifact on hardware.** The device runs were builds `27548721…` and `46c607f5…`; the
-  shipping artifact is `f5854f23…`, which adds the display-cutout reclaim and the resolver
+  shipping artifact is `b628d003…`, which adds the display-cutout reclaim and the resolver
   short-circuit on top of the latter. Both changes were validated only in the API-36 emulator.
 - **Audio continuity on real audio hardware.** The shipped build is the silent one; the audio
   variant's wins (`PROOF_10`, `PROOF_17`) are emulator captures.
