@@ -1001,7 +1001,15 @@ skipped, and client-vertex geometry silently stops being set up. Identical shape
 correct for ten minutes, degrades over a session, silent when it does.
 
 Fixed the same way, and the way the code fifty lines above already did it — swap-with-last, plus
-`free()` on the snapshot. **The correct pattern was already in this file and in `bridge_asset.c` and in
+`free()` on the snapshot.
+
+> **Deliberately not done, and why.** The WAV fix also added a `g_wavfull` counter that *logs* if the
+> table ever fills; the VBO fix does not have the equivalent. With reclaim in place, filling it now
+> requires **32 index VBOs live at once**, which this engine does not do — and adding the log line
+> would cost another deliverable hash and another eight emulator runs to re-earn the proofs. That
+> trade is not worth it for a condition that reclaim already makes unreachable. Recorded rather than
+> silently skipped, so the asymmetry between the two fixes is a decision on the record instead of an
+> oversight someone finds later. **The correct pattern was already in this file and in `bridge_asset.c` and in
 `bridge_file.c`; both defects were written by not looking at the neighbours.**
 
 **Host allocations audited too, and those come out clean.** The same "what happens after an hour"
