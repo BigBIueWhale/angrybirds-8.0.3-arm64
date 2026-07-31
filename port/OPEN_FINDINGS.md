@@ -1605,8 +1605,42 @@ synthesis does not apply, because the code is *already* guest code and running i
 exactly what is slow. Small and hot is the worst possible shape for a bridge, and Lua is small and
 hot.
 
-**So the honest position on frame rate is unchanged and now has its supporting measurement.** The
-38.5% that is Lua is not reachable by any technique this port has. It is reachable only by executing
+**⚠️ THE 38.5% WAS A TOP-20 ARTEFACT — IT IS ACTUALLY ~71% OF GAMEPLAY BYTES.** R114 established that a
+cluster reading low in a top-20 may simply be spread across the tail, and this entry was built on
+exactly such a table. Re-profiled at **200 blocks** per interval and aggregated by function (79.2%
+coverage of the gameplay interval):
+
+| function | share of gameplay emulated bytes |
+|---|---|
+| `0x7d1604` `luaV_execute` core | **24.81%** |
+| `0x7c5a14` `luaH_get` | **12.34%** |
+| `0x7d0c98` | 10.54% |
+| `0x7c8348` | 8.78% |
+| `0x7c800c` | 4.45% |
+| rest of the Lua cluster | ~9.7% |
+| **Lua total** | **70.66%** |
+
+Nearly double what the top-20 implied. Every conclusion in this entry about *bridging* still holds —
+the crossing arithmetic does not care about the share — but the **stakes** were understated by 1.8x.
+
+**And the time share is NOT 70.66%, which R118 forbids me from assuming.** Bytes are not seconds. Lua's
+dispatch is an indirect computed jump per bytecode, and `test_tcgceiling.c` measures the INDIRECT shape
+at **580 Minsn/s** against MEMORY's **270** — so Lua is likely *cheaper per byte* than the average
+guest code, and its share of the clock is lower than its share of the instructions. A rough weighting
+puts it near ~50% of emulation time rather than 71%. **That is an estimate, not a measurement**, and
+the honest way to settle it is a stopwatch like R119 put on `inflate_fast` — complicated here because
+`luaV_execute` is entered far more often than 31,447 times, so the hooks would distort what they
+measure.
+
+**What actually changes.** Not the verdict on piecewise bridging: `luaH_get` at 12.34% is still 7,169
+calls per frame, and 1.66 s of crossings to replace 2.43 s of emulation is still a bad trade. What
+changes is the size of the prize for the one approach that avoids crossings altogether — running the
+**whole bytecode loop natively**, entering at `luaV_execute` and only returning to the emulator for C
+calls. Against 38.5% that looked marginal. Against ~50-70% it is the single largest identified lever
+in the project, and the only one that could move frame rate rather than load.
+
+**So the honest position on frame rate is unchanged in its conclusion and wrong in its magnitude.** The
+Lua share is not reachable by any technique this port *currently* has. It is reachable only by executing
 guest code faster, which means a different execution engine, not a bridge, a hook or a synthesis.
 Load time is where the remaining headroom is (R113/R114).
 
