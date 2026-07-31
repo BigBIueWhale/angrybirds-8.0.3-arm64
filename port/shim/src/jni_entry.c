@@ -540,6 +540,36 @@ static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
  * same defect as a check that never fires, so the totals are ALSO printed from the frame heartbeat,
  * which demonstrably executes while the process is alive. atexit stays for the orderly-shutdown case;
  * the heartbeat is what actually delivers the number. */
+/* ---- R111 MDCTPROBE: identify the load-exclusive float cluster at engine+0x73a780 -------------
+ * The cluster is 23.3% of asset load and 0.0% of every other interval, and its inner loop is an
+ * FFT/MDCT butterfly. That makes "Ogg/Vorbis decode" a good hypothesis and nothing more. This
+ * probe answers it directly: on each hit, look at which asset the shim most recently opened. If
+ * the cluster is audio decode, essentially every hit lands while a .ogg is open.
+ * Classification is sampled (every 4096th hit) because the block runs ~10^7 times; the hit COUNT
+ * is exact. A wrong answer here is one that reports a tie, not one that reports silence. */
+#ifdef ABSHIM_MDCTPROBE
+extern const char *abshim_last_asset(void);
+static unsigned long mdctp_hits, mdctp_ogg, mdctp_png, mdctp_lua, mdctp_other, mdctp_none;
+static char mdctp_first[320];
+static void mdctp_cb(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
+    (void)uc; (void)addr; (void)sz; (void)ud;
+    if ((mdctp_hits++ & 0xFFFu) != 0) return;          /* sample 1 in 4096 for the classification */
+    const char *p = abshim_last_asset(); size_t n = p ? strlen(p) : 0;
+    if (!mdctp_first[0] && n) snprintf(mdctp_first, sizeof mdctp_first, "%s", p);
+    if (!n)                                   mdctp_none++;
+    else if (n>4 && !strcmp(p+n-4, ".ogg"))   mdctp_ogg++;
+    else if (n>4 && !strcmp(p+n-4, ".png"))   mdctp_png++;
+    else if (n>4 && !strcmp(p+n-4, ".lua"))   mdctp_lua++;
+    else                                      mdctp_other++;
+}
+static void mdctp_dump(void){
+    unsigned long c = mdctp_ogg+mdctp_png+mdctp_lua+mdctp_other+mdctp_none;
+    dbg_log(4,"[mdctp] hits=%lu sampled=%lu | ogg=%lu png=%lu lua=%lu other=%lu none=%lu | first='%s'",
+            mdctp_hits, c, mdctp_ogg, mdctp_png, mdctp_lua, mdctp_other, mdctp_none,
+            mdctp_first[0]?mdctp_first:"(none)");
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1205,6 +1235,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 15u);   /* R108: name the millions of non-GL bridge crossings */
+#endif
+#ifdef ABSHIM_MDCTPROBE
+            mdctp_dump();   /* R111: which asset is open while the load-exclusive cluster runs */
 #endif
         } } }
     /* convert return per shorty[0] */
@@ -2074,6 +2107,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #  define WP_HOOK(...) uc_hook_add(__VA_ARGS__)
 #endif
 
+/* R111 probe: installed BEFORE the NOHOOKS/RELEASE conditionals below, deliberately. Placed among
+ * the diag hooks it compiled out under -DABSHIM_RELEASE, and a probe that reports nothing because it
+ * was never installed is indistinguishable from one that reports "the cluster is not audio". */
+#ifdef ABSHIM_MDCTPROBE
+    { static uc_hook hmd; uc_hook_add(G.cpu.uc,&hmd,UC_HOOK_CODE,(void*)mdctp_cb,NULL,RG_ENGINE+0x73a780u,RG_ENGINE+0x73a780u); }
+#endif
 #ifdef ABSHIM_NOHOOKS
     /* ---- MEASUREMENT ONLY: skip every UC_HOOK_CODE below, to PRICE them ------------------------
      * The shipping build carries 15 live UC_HOOK_CODE hooks (counted by preprocessing this file with

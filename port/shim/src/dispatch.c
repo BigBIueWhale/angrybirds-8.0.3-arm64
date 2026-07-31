@@ -283,7 +283,37 @@ static uint64_t h_ae_move(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d
 static uint64_t h_memset (dispatch_t*d,mcur*c){ heap_pin(d,"before","memset"); uint32_t a=W(d,c),v=W(d,c),n=W(d,c); em_set(d->cpu,a,(int)(v&0xff),n);  uint64_t _r_=a; heap_pin(d,"after","memset"); return _r_; }
 static uint64_t h_ae_set (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),n=W(d,c),v=W(d,c); em_set(d->cpu,a,(int)(v&0xff),n); return 0; } /* (dst,n,c) reversed L1 */
 static uint64_t h_ae_clr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),n=W(d,c); em_set(d->cpu,a,0,n); return 0; }
-static uint64_t h_memcmp (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d,c); for(uint32_t i=0;i<n;i++){ uint8_t x,y; uc_mem_read(d->cpu->uc,a+i,&x,1); uc_mem_read(d->cpu->uc,b+i,&y,1); if(x!=y) return (uint32_t)((int)x-(int)y); } return 0; }
+/* R112: memcmp is 25.5% of all bridge traffic (16,625,865 calls). The original read the guest
+ * ONE BYTE AT A TIME -- two uc_mem_read calls per byte -- so its cost scaled with operand length
+ * on top of the crossing itself, and each uc_mem_read is a full Unicorn entry with bounds checks.
+ * Chunked reads change no semantics: the first differing byte still decides the result and its
+ * sign, and if a bulk read fails (a range straddling the end of a mapping) the original byte loop
+ * runs for the remainder, so the unmapped-memory edge behaves exactly as before.
+ * ABSHIM_SLOWMEMCMP restores the old path so the difference can be priced against it. */
+static uint64_t memcmp_bytewise(dispatch_t*d,uint32_t a,uint32_t b,uint32_t from,uint32_t n){
+    for(uint32_t i=from;i<n;i++){ uint8_t x=0,y=0;
+        uc_mem_read(d->cpu->uc,a+i,&x,1); uc_mem_read(d->cpu->uc,b+i,&y,1);
+        if(x!=y) return (uint32_t)((int)x-(int)y); }
+    return 0;
+}
+static uint64_t h_memcmp (dispatch_t*d,mcur*c){
+    uint32_t a=W(d,c),b=W(d,c),n=W(d,c);
+#ifdef ABSHIM_SLOWMEMCMP
+    return memcmp_bytewise(d,a,b,0,n);
+#else
+    uint8_t xa[1024], xb[1024];
+    for(uint32_t off=0; off<n; ){
+        uint32_t k = n-off; if(k>sizeof xa) k=(uint32_t)sizeof xa;
+        if(uc_mem_read(d->cpu->uc,a+off,xa,k)!=UC_ERR_OK ||
+           uc_mem_read(d->cpu->uc,b+off,xb,k)!=UC_ERR_OK)
+            return memcmp_bytewise(d,a,b,off,n);          /* exact original behaviour from here */
+        if(memcmp(xa,xb,k))
+            for(uint32_t i=0;i<k;i++) if(xa[i]!=xb[i]) return (uint32_t)((int)xa[i]-(int)xb[i]);
+        off+=k;
+    }
+    return 0;
+#endif
+}
 static uint64_t h_memchr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),v=W(d,c),n=W(d,c); for(uint32_t i=0;i<n;i++){ uint8_t ch=0; if(uc_mem_read(d->cpu->uc,a+i,&ch,1)!=UC_ERR_OK) break; if(ch==(v&0xff)) return a+i; } return 0; }
 static uint64_t h_strlen (dispatch_t*d,mcur*c){ char b[8192]; return em_str(d->cpu,W(d,c),b,sizeof b); }
 static uint64_t h_strcmp (dispatch_t*d,mcur*c){ char x[4096],y[4096]; em_str(d->cpu,W(d,c),x,sizeof x); em_str(d->cpu,W(d,c),y,sizeof y); return (uint32_t)strcmp(x,y); }

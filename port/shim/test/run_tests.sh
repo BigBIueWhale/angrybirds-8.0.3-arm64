@@ -69,10 +69,25 @@ run fdtable      "$SRC/fdtable.c"
 # ---- Phase B device-layer tests (need Unicorn; emulate ARM32 on x86) ----
 UNI="${ABSHIM_UNICORN:-$HERE/../vendor/unicorn}"
 if [ -f "$UNI/lib/libunicorn.a" ]; then
-  DEV_SRCS="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+  DEV_SRCS="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+  # The synthesised ARM32 floor() that gets bound to the guest's floor import.
+  # Executed, not disassembled: the first version read correctly and was wrong on
+  # -0.0 and on every fractional value between 2^31 and 2^52.
+  echo "== floor_arm (device: execute the synthesised ARM32 floor) =="
+  cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/floor_arm_test.c" \
+     "$SRC/syncode.c" "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_floor_arm"
+  "$OUT/test_floor_arm"
+  echo
+  # R112: the memcmp bridge, driven through the real stub path. Chunked reads replaced a
+  # byte-at-a-time loop; the boundary cases are what chunking can break and a byte loop cannot.
+  echo "== memcmp bridge (device: real stub dispatch) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_memcmp.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_memcmp"
+  "$OUT/test_memcmp"
+  echo
   echo "== boot (device: load real engine into Unicorn) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_boot.c" \
-     "$SRC/cpu.c" "$SRC/loader.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
+     "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
      "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_boot"
   "$OUT/test_boot"
   echo

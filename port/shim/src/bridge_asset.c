@@ -39,6 +39,12 @@ static void     abuf_put (uint32_t tok, uint32_t gbuf){ if(g_nabuf<ASSET_BUF_MAX
 static uint32_t abuf_take(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok){ uint32_t g=g_abuf[i].gbuf; g_abuf[i]=g_abuf[--g_nabuf]; return g; } return 0; }
 
 static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for getBuffer correlation */
+#ifdef ABSHIM_MDCTPROBE
+/* R111: lets a diagnostic probe ask WHICH asset was open when a hot block ran, which is what
+ * distinguishes "this cluster is audio decode" from "this cluster runs at load".
+ * Compiled only into the probe build so the deliverable is byte-identical without it. */
+const char *abshim_last_asset(void){ return g_last_asset; }
+#endif
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
 /* R93: in the SILENT build every ogg decoded at boot becomes PCM that nativeMixData never mixes.
  * Measured: audio is 55.8% of the boot asset phase, and 99.8% of that is work AFTER the bytes arrive.

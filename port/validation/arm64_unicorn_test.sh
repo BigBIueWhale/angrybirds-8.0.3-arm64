@@ -31,11 +31,11 @@ SRC=/shim/src; T=/shim/test
 export ABSHIM_ENGINE_SO=/work803/libv7/libAngryBirdsClassic.so
 echo "== build + run test_boot (load real engine into Unicorn) ON ARM64 =="
 gcc -Wall -O2 -iquote "$SRC" -I"$U/include" "$T/test_boot.c" \
-    "$SRC/cpu.c" "$SRC/loader.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
+    "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
     -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -o /tmp/t_boot 2>&1 | grep -iE 'error|undefined' | head -8 || true
 [ -x /tmp/t_boot ] && /tmp/t_boot 2>&1 | tail -6 || echo "test_boot did not link"
 echo "== build + run test_ctors (execute 125 C++ ctors under emulation) ON ARM64 — heavy =="
-DEV="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+DEV="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
 gcc -Wall -O2 -iquote "$SRC" -I"$U/include" -D_GNU_SOURCE "$T/test_ctors.c" $DEV \
     -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -ldl -o /tmp/t_ctors 2>&1 | grep -iE 'error|undefined' | head -8 || true
 [ -x /tmp/t_ctors ] && { timeout 900 /tmp/t_ctors 2>&1 | tail -8; } || echo "test_ctors did not link"

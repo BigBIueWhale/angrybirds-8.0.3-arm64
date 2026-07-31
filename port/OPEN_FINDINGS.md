@@ -943,6 +943,163 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R112. `memcmp` was reading the guest ONE BYTE AT A TIME — two Unicorn calls per byte
+
+With `floor` gone (R110), `memcmp` is the #1 bridge at **13,780,640 calls, 43.3% of all crossings**.
+Reading the handler explains more than the call count does:
+
+```c
+for(uint32_t i=0;i<n;i++){ uint8_t x,y;
+    uc_mem_read(d->cpu->uc,a+i,&x,1); uc_mem_read(d->cpu->uc,b+i,&y,1);   /* per BYTE */
+    if(x!=y) return ...; }
+```
+
+Two full `uc_mem_read` entries — each with its own bounds and mapping checks — **per byte compared**.
+So the cost scaled with operand length *on top of* the ~770 ns crossing, and the crossing count alone
+understated it. `em_str` (behind `strlen`, 4.05 M calls, 12.7%) and `h_memchr` have the same shape.
+
+**The fix is host-side, not synthesis.** Chunked `uc_mem_read` into a 1 KB buffer, host `memcmp` over
+the chunk, and the first differing byte still decides the sign. No guest code, no ABI question, no
+placement question — the three things that made R110 delicate do not arise. `ABSHIM_SLOWMEMCMP`
+restores the old path so the two can be priced against each other.
+
+**Semantics are held to the old implementation, not to my reading of the spec.** A failed bulk read
+(a range straddling the end of a mapping) falls back to the original byte loop for the remainder, so
+the unmapped-memory edge behaves exactly as it did.
+
+**Tested through the real path, and the test is proven able to fail.** `test_memcmp.c` installs a stub
+slot named `memcmp`, executes it in the emulator, and dispatches through `stub_cb` into the shipped
+handler — testing a re-implementation of the chunking would have proved nothing about the shipped one.
+34 cases, chosen for what chunking can break and a byte loop cannot: differences landing exactly on,
+just before and just after the 1024-byte boundary; operands spanning four chunks; a difference one
+byte past the compared length; and unsigned ordering (0x80 > 0x7f).
+
+| | result |
+|---|---|
+| chunked (shipped) | 34/34 pass |
+| byte-at-a-time (`-DABSHIM_SLOWMEMCMP`) | 34/34 pass — the two agree |
+| mutant: signed char comparison | **20/34 fail** |
+| mutant: chunk advance off by one | **2/34 fail** |
+
+**Not yet priced.** The call count is known and the per-call work is now O(n/1024) Unicorn entries
+instead of O(n), but *how much wall clock that buys depends on the operand-size distribution, which
+has not been measured*. Do not quote a speedup for this until an A/B run exists.
+
+### R111. A float cluster that runs ONLY during asset load is 23.3% of it — bigger than PNG
+
+R109/R107 took the PNG un-filter out of loading. Re-reading the same `[gprofd]` interval dumps for what
+is *left* shows a second cluster, and it is larger: thirteen of the asset-load top-20 blocks sit inside
+`engine+0x732000…0x73b400` and together account for **23.29% of that interval**, against 15.2% for the
+PNG filter. Asset load is 40.94 GB of emulated bytes — 13x any other interval — and on the phone it is
+the 197.8 s at 1.5 fps that the user experiences as "3 minutes to load". 23.3% of it is **~46 seconds**.
+
+**It is load-exclusive, and that is measured, not assumed.** Summing the cluster's share per interval
+across the whole run:
+
+| interval | cluster share |
+|---|---|
+| `frame[1]` boot | 0.00% |
+| `frame[301]` **asset load** | **23.29%** |
+| `frame[601…2701]` (eight intervals: menu, gameplay, level transition) | 0.00% each |
+
+Zero in all nine other intervals. That rules out the obvious confound: `frame[2401]`, the level
+transition, is 19.6% PNG filter, so if this cluster were part of image decoding it would show there.
+It does not, so it is not image work.
+
+**What the code is.** Disassembling the hottest block (`0x73a780`, the #02 entry) shows add/sub pairs
+feeding a complex multiply, with the multiplier reloaded from a table whose pointer advances by a
+register each iteration:
+
+```
+73a7b8: vadd.f32 s11, s14, s15      @ butterfly: sum
+73a7c4: vsub.f32 s14, s14, s15      @            difference
+73a7cc: vadd.f32 s15, s13, s15
+73a7d4: vsub.f32 s12, s13, s12
+73a7e4: vmul.f32 s13, s14, s13      @ complex multiply by a twiddle
+73a7ec: vmla.f32 s13, s12, s11      @   loaded from [r1], r1 += r6
+```
+
+Sum/difference pairs plus a twiddle-factor multiply is an **FFT/MDCT butterfly**. Float, so not zlib.
+
+**The hypothesis, stated as one: this is audio (Ogg/Vorbis) decode, done once at preload.** Supporting
+it: the butterfly shape is what an inverse MDCT looks like; `OggS` (the Ogg page magic) is present in
+the engine; the package carries 490 `.ogg` assets; and R74 independently described the preload gaps as
+"ogg decode in emulated ARM". **None of that is proof** — it is four consistent circumstances, and this
+project's recurring defect is exactly that kind of agreement being read as confirmation.
+
+**The test that would settle it** (not yet run): a `UC_HOOK_CODE` at `0x73a780` that logs the asset
+name currently open — the shim already bridges `AAsset_open`, so it knows. If the cluster is Vorbis,
+every hit lands while a `.ogg` is open. One diagnostic run, one line of output, and it distinguishes
+"audio decode" from "some other transform that happens to run at load".
+
+**Why it matters even before it is confirmed.** The shipped APK is built *without* `-DABSHIM_AUDIO`
+(`build_apk.sh:34`), so it does not play sound. If this is audio decode, the deliverable is spending
+~46 s of its load decoding audio it will never play. Two responses, and their order matters:
+
+1. **Bridge it natively**, exactly as the PNG un-filter was — behaviour-preserving, works whether or
+   not audio is enabled, verified bit-identical against the emulated output before it replaces
+   anything. This is the correct first move.
+2. **Skip or defer the decode** when audio is off. A bigger win and a *behaviour change*: the engine
+   may depend on the decoded buffers existing. Not to be attempted before (1) is measured.
+
+Do not act on either until the asset-correlation test above has actually identified the cluster.
+
+### R110. `floor()` now runs inside the emulator — and the first attempt at it was a silent tax
+
+R109 measured `floor()` at 42.7% of all bridge traffic: 27.8 M host crossings to compute what is a
+handful of ARM instructions. The fix is to stop crossing — assemble `floor` as native ARM32 and bind
+the guest's import straight to it.
+
+**The arithmetic was settled separately, by execution.** `port/shim/test/floor_arm_test.c` runs the
+bytes under host Unicorn against a chosen corpus: 20,037 cases match the host bit-for-bit, 0 differ.
+That test is proven able to fail — against the first version it reports 14,987 of 20,029 differing.
+
+**The bytes are now a single definition.** They live in `port/shim/src/syncode.c` and the test
+`#include`s that header rather than carrying its own copy. Before this, a green test proved something
+about a duplicate; the shipped array could have drifted and the test would not have noticed.
+
+**The binding is checked, not assumed** — the algorithm being right does not prove the import points
+at it. Measured from the real engine image, A/B against `-DABSHIM_NOSYN`:
+
+| | stub slots | `floor` bound to | `floor` in a trapping stub |
+|---|---|---|---|
+| synthesis on | 343 | `0x13000000` (RG_SYN) | no |
+| synthesis off | 344 | a stub slot | yes |
+
+Exactly one slot moves, and with synthesis off RG_SYN holds only `bx lr`. Executing the corpus **at
+the address relocation actually produced, inside the fully loaded image**, gives 18/18 bit-identical.
+
+**The first placement was correct and would have made things slower.** RG_SYN initially sat in the
+tail of the import-stub arena — free space, already mapped R-X, and the in-situ test passed there.
+But the shipped build carries a `UC_HOOK_CODE` over that whole arena (`dispatch.c` `stub_cb`), and a
+`UC_HOOK_CODE` forces per-instruction translation granularity across every address it spans. Every
+one of the 22 synthesised instructions would have trapped to the host and run `slice_check()` — far
+more expensive than the single bridge crossing it was replacing. **The correctness test could not
+see this, because the code was still correct.** Only the placement was wrong.
+
+RG_SYN is now its own region at `0x13000000`, and `syncode.c` carries compile-time assertions that it
+lies outside both hook-covered arenas, so the mistake is a build error rather than a silent tax.
+
+**Failure degrades to the old path**: `syn_addr()` hands out no address unless the mapping and the
+write both succeeded, so a failed install leaves the import bridged — slower, but correct — instead
+of binding `floor` to unmapped memory.
+
+**CONFIRMED end-to-end.** A `-DABSHIM_BRPROF` playthrough on the x86 proxy, full boot to a win
+scored from pixels (`FAIL=0`):
+
+| | before (R109) | after |
+|---|---|---|
+| `floor` bridge calls | **27,778,888 (#1, 42.7%)** | **absent** — 0 occurrences across 177 symbols |
+| total bridge crossings | ~65 M | **31,827,571** |
+| top bridge symbol | `floor` | `memcmp`, 13,780,640 (43.3%) |
+
+`floor` does not appear anywhere in the profile, and the new total is consistent with its removal.
+The game still plays and wins, so this is not a crossing eliminated by breaking the caller.
+
+**What it is worth, honestly.** R74 priced `floor` at 20.4 M crossings x ~770 ns = ~15.7 s of load,
+and bridges are 16-19% of frame time. So this is a real cut to load and a small one to frame rate —
+it does not touch the ~70% of frame time that is raw emulation of the game's own bytecode.
+
 ### R109. 42.7% of ALL bridge traffic is `floor()` — 27.8 million host crossings for ~6 instructions
 
 R108 measured the bridges at 16–19% of frame time across millions of calls and noted that **nothing

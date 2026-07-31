@@ -2,7 +2,7 @@
 # build + run the scheduler-faithful render harness inside ab-render (mesa GLES2, surfaceless).
 set -e
 SRC=/shim/src; UNI=/shim/vendor/unicorn
-DEV_SRCS="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c \
+DEV_SRCS="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c \
 $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c \
 $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c $SRC/jni_passthrough.c \
 $SRC/jni_argbuild.c $SRC/utf.c"

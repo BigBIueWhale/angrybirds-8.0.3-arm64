@@ -15,27 +15,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include "../src/syncode.h"
 
 #define CODE 0x10000000u
 #define STK  0x20000000u
 #define RET  0x30000000u          /* LR sentinel: emulation stops when PC reaches here */
 
-static const unsigned char FLOOR_ARM[] = {
-    /* Corrected sequence (the first one failed this very test on -0.0 and on every fractional
-     * value between 2^31 and 2^52). Assembled by the NDK from port/shim/test/floor_arm.S, not
-     * hand-encoded. Key choices, each of which the test below exercises:
-     *   - the range guard is 2^52, not 2^31: below 2^52 a double can still have a fraction;
-     *   - NaN exits via the same guard, because an unordered VCMP clears N so BPL is taken;
-     *   - +-0.0 returns x UNCHANGED, so -0.0 keeps its sign (the first version returned +0.0);
-     *   - rounding is +-2^52 add/subtract (round-to-nearest-even) then a conditional step down,
-     *     because ARMv7 VFP has neither VRINTM nor a 64-bit integer conversion. */
-    0x10,0x0b,0x41,0xec,0x11,0x3b,0x9f,0xed,0xc0,0x1b,0xb0,0xee,0x43,0x1b,0xb4,0xee,
-    0x10,0xfa,0xf1,0xee,0x0c,0x00,0x00,0x5a,0x40,0x0b,0xb5,0xee,0x10,0xfa,0xf1,0xee,
-    0x09,0x00,0x00,0x0a,0x03,0x1b,0x30,0xce,0x43,0x1b,0x31,0xce,0x43,0x1b,0x30,0xbe,
-    0x03,0x1b,0x31,0xbe,0x40,0x1b,0xb4,0xee,0x10,0xfa,0xf1,0xee,0x00,0x2b,0xb7,0xee,
-    0x42,0x1b,0x31,0xce,0x11,0x0b,0x51,0xec,0x1e,0xff,0x2f,0xe1,0x1e,0xff,0x2f,0xe1,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x30,0x43,      /* 2^52 */
-};
+/* The bytes are NOT duplicated here: this is the same array the shim links and
+ * installs into the guest (port/shim/src/syncode.c). A private copy would let the
+ * shipped code drift while this test stayed green. */
 
 static uc_engine *uc;
 
@@ -56,7 +44,7 @@ int main(void){
     cpacr|=(0xfu<<20); uc_reg_write(uc,UC_ARM_REG_C1_C0_2,&cpacr);
     uint32_t fpexc=0x40000000u; uc_reg_write(uc,UC_ARM_REG_FPEXC,&fpexc);
     uc_mem_map(uc,CODE,0x1000,UC_PROT_ALL); uc_mem_map(uc,STK,0x2000,UC_PROT_ALL);
-    uc_mem_write(uc,CODE,FLOOR_ARM,sizeof FLOOR_ARM);
+    uc_mem_write(uc,CODE,SYN_FLOOR_ARM,SYN_FLOOR_ARM_LEN);
 
     static const double cases[]={
         0.0,-0.0,1.0,-1.0,0.5,-0.5,1.5,-1.5,2.5,-2.5,

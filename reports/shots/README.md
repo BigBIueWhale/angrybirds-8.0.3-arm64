@@ -189,8 +189,9 @@ listed above and each is marked **ON THE PHONE**.
 What these still do **not** establish:
 
 - **This exact artifact on hardware.** The device runs were builds `27548721…` and `46c607f5…`; the
-  shipping artifact is `b628d003…`, which adds the display-cutout reclaim and the resolver
-  short-circuit on top of the latter. Both changes were validated only in the API-36 emulator.
+  shipping artifact is `95a91adf…`, which adds the display-cutout reclaim, the resolver short-circuit,
+  the `floor()` synthesis (R110) and the `memcmp` chunking (R112) on top of the latter. All four were
+  validated only in the emulator.
 - **Audio continuity on real audio hardware.** The shipped build is the silent one; the audio
   variant's wins (`PROOF_10`, `PROOF_17`) are emulator captures.
 - **The display-cutout fix and the resolver fix on the device** — see `port/ONDEVICE.md`, automated

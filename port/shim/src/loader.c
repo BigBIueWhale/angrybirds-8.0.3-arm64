@@ -1,6 +1,7 @@
 /* loader.c — engine load + relocate. See loader.h. */
 #include "loader.h"
 #include "regions.h"
+#include "syncode.h"
 #include "ctype_tables.h"
 #include <stdlib.h>
 #include <string.h>
@@ -26,10 +27,23 @@ static uint32_t resolve_sym(loader_t *L, uint32_t si){
         else { gd_zero(L, base, 256); L->gd_next += 256; addr = base; }                /* unknown obj: zeroed */
         break; }
     case SC_UND_FUNC:
-    default:
+    default: {
+#ifndef ABSHIM_NOSYN
+        /* Hot libm imports we assemble as native ARM32: bind straight to the
+         * guest code so the call never leaves the emulator.  Recorded in
+         * syn_bound[] so the self-test checks the address relocation really
+         * produced -- the algorithm being right does not prove the binding is. */
+        uint32_t syn = syn_addr(r.name);
+        if (syn){
+            if (L->syn_count < LOADER_MAX_SYN){
+                L->syn_name[L->syn_count] = r.name; L->syn_bound[L->syn_count] = syn; L->syn_count++;
+            }
+            addr = syn; break;
+        }
+#endif
         if (L->stub_count < LOADER_MAX_STUBS){ addr = RG_STUB + L->stub_count * 4u; L->stub_name[L->stub_count] = r.name; L->stub_count++; }
         else { L->err = 1; addr = RG_STUB; }
-        break;
+        break; }
     }
     if (si < L->img.symcount){ L->sym_addr[si] = addr; L->sym_done[si] = 1; }
     return addr;
@@ -62,6 +76,11 @@ int loader_load(loader_t *L, cpu_t *cpu, const uint8_t *elf, size_t len){
         if (p->p_type == PT_LOAD)
             uc_mem_write(cpu->uc, RG_ENGINE + p->p_vaddr, elf + p->p_offset, p->p_filesz);
     }
+#ifndef ABSHIM_NOSYN
+    /* Must precede relocation: syn_addr() only hands out addresses once the code
+     * is mapped and written, so a failure here leaves the imports bridged. */
+    syn_install(cpu->uc);
+#endif
     elf32_foreach_reloc(&L->img, reloc_cb, L);
     if (L->err) return -3;
 

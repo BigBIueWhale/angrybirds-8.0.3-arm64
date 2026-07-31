@@ -36,7 +36,7 @@ cd /work
 . /work/port/prepare_inputs.sh; REPO=/work prepare_inputs >/dev/null
 export ABSHIM_ENGINE_SO=/work/work803/libv7/libAngryBirdsClassic.so
 SRC=/work/port/shim/src; T=/work/port/shim/test; U="${ABSHIM_UNICORN:-/work/port/shim/vendor/unicorn}"
-DEV="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+DEV="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
 # same flags as run_tests.sh - notably NO -D_GNU_SOURCE, which breaks the glibc headers here
 cc -w -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$U/include" "$T/test_$TEST.c" $DEV ${EXTRA:+$SRC/$EXTRA} "$U/lib/libunicorn.a" \
    -lpthread -lm -ldl -o /tmp/tc
@@ -50,7 +50,7 @@ cd /work
 export ABSHIM_ENGINE_SO=/work/work803/libv7/libAngryBirdsClassic.so
 CC=aarch64-linux-gnu-gcc; SRC=/work/port/shim/src; T=/work/port/shim/test
 U=/opt/unicorn-b; USRC=/opt/unicorn-src; UL=$(ls $U/libunicorn*.a | tr '\n' ' ')
-DEV="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+DEV="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
 $CC -w -O2 -iquote "$SRC" -I"$USRC/include" -D_GNU_SOURCE -DRTLD_DEFAULT=0 "$T/test_$TEST.c" $DEV ${EXTRA:+$SRC/$EXTRA} \
     -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -ldl -o /tmp/tc
 ABSHIM_ALLOC_TRACE=/out/trace_a64_$TEST.txt qemu-aarch64-static -L /usr/aarch64-linux-gnu /tmp/tc >/dev/null 2>&1

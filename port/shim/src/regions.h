@@ -9,6 +9,15 @@
 #define RG_JNI_SZ     0x00010000u
 #define RG_GUESTDATA  0x12000000u   /* ctype/__sF/canary + JNI sentinels+glGetString cache (RW) */
 #define RG_GUESTDATA_SZ 0x00010000u
+/* Synthesised ARM32 guest code (syncode.c) — its OWN R-X mapping, deliberately
+ * not a corner of the stub or JNI arena.  Both of those carry a UC_HOOK_CODE over
+ * their whole range (dispatch.c stub_cb / jni_passthrough jni_hook_cb), and a
+ * UC_HOOK_CODE forces per-instruction translation granularity for every address
+ * it spans.  Code placed there would fire stub_cb -> slice_check() once per
+ * instruction, which is far more expensive than the host bridge it replaces —
+ * it would still be CORRECT, so only a placement rule catches it. */
+#define RG_SYN        0x13000000u
+#define RG_SYN_SZ     0x00001000u
 #define RG_ENGINE     0x40000000u   /* relocated 32-bit engine        (per-seg) */
 #define RG_ENGINE_MAX 0x08000000u   /* reserve window to 0x47FFFFFF */
 #define RG_TCB        0x48000000u   /* per-GEC TCB pages (errno+tls+keys) (RW) */

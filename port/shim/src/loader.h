@@ -15,6 +15,13 @@ typedef struct loader {
     uint32_t    stub_count;
     uint32_t    gd_next;                  /* GUESTDATA bump for object mirrors */
     uint32_t    init_va, init_count;      /* init_array */
+    /* Imports bound to synthesised guest code (syncode.c) rather than to a
+     * trapping stub.  Recorded as it happens so verification can check the
+     * binding that the relocation actually produced, not the one we intended. */
+#define LOADER_MAX_SYN 8
+    const char *syn_name[LOADER_MAX_SYN];
+    uint32_t    syn_bound[LOADER_MAX_SYN];
+    uint32_t    syn_count;
     int         err;
 } loader_t;
 

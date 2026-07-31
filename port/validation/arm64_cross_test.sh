@@ -59,7 +59,7 @@ echo "pinned commit: $(cat /IMAGE_VERSIONS 2>/dev/null | head -1)"
 echo
 echo "== build test_boot (load the real engine into Unicorn) for AArch64 =="
 $CC -Wall -O2 -D_GNU_SOURCE -iquote "$SRC" -I"$USRC/include" "$T/test_boot.c" \
-    "$SRC/cpu.c" "$SRC/loader.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
+    "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
     -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -o /tmp/t_boot 2>/tmp/boot.err
 if [ -x /tmp/t_boot ]; then
   file /tmp/t_boot | grep -qi "ARM aarch64" && ok "test_boot is an AArch64 binary" || bad "test_boot is not AArch64: $(file /tmp/t_boot)"
@@ -72,7 +72,7 @@ fi
 
 echo
 echo "== build test_ctors (execute the 125 C++ static ctors under emulation) for AArch64 =="
-DEV="$SRC/cpu.c $SRC/loader.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
+DEV="$SRC/cpu.c $SRC/loader.c $SRC/syncode.c $SRC/dispatch.c $SRC/sched.c $SRC/galloc.c $SRC/elf32.c $SRC/ctype_tables.c $SRC/marshal.c $SRC/format.c $SRC/bridge_gl.c $SRC/bridge_asset.c $SRC/bridge_libc.c $SRC/bridge_file.c $SRC/handle_table.c"
 $CC -Wall -O2 -iquote "$SRC" -I"$USRC/include" -D_GNU_SOURCE -DRTLD_DEFAULT=0 "$T/test_ctors.c" $DEV \
     -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -ldl -o /tmp/t_ctors 2>/tmp/ctors.err
 if [ -x /tmp/t_ctors ]; then

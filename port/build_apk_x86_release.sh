@@ -35,7 +35,7 @@ echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
 S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
-MODS="cpu loader dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
+MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -83,6 +83,9 @@ fi
 # defeats Unicorn's block chaining, so the build is slower by construction. Only the DISTRIBUTION is
 # meaningful — and that part is host-independent, because the guest instruction stream is the same
 # ARM32 code on x86_64 here and on the A56. That is what lets this run without the phone.
+# ABSHIM_MDCTPROBE=1 — R111: identify the load-exclusive float cluster at engine+0x73a780 by logging
+# which asset was open when it ran. Hypothesis is Ogg/Vorbis decode; this is what would confirm it.
+if [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MDCTPROBE"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -200,6 +203,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # Separately named so a profiler build can never be mistaken for the proxy the playthroughs measure —
 # it is slower by construction and any frame number from it would be a false regression.
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
+[ "${ABSHIM_MDCTPROBE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-mdctp.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
