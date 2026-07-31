@@ -112,6 +112,15 @@ unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
  * smaller than 13x and could vanish. R129 is the standing reminder that this arithmetic can come out
  * backwards: measure load and gameplay fps, 3 runs per arm, disjoint ranges (ab_verdict.py), before
  * this becomes the default. */
+/* DEFAULT ON as of R131, which measured it CONFIRMED FASTER on gameplay fps (release 36.84-39.00
+ * vs hostmem 39.75-45.13, disjoint ranges, n=5/6, 1.019x-1.225x). Defaulted HERE rather than by
+ * adding a flag to each build script: R121 shipped four scripts that silently missed `syncode` and
+ * produced shims that installed fine and never rendered, behind green build logs. A source-level
+ * default cannot be missed by a script. ABSHIM_NO_HOSTMEM opts out, which is what the A/B arm used. */
+#if !defined(ABSHIM_NO_HOSTMEM) && !defined(ABSHIM_HOSTMEM)
+#  define ABSHIM_HOSTMEM 1
+#endif
+
 #ifdef ABSHIM_HOSTMEM
 #include <sys/mman.h>
 static struct { uint32_t lo, hi; unsigned char *host; } g_hb[8];
