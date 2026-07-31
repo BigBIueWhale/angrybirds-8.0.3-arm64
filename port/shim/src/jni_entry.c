@@ -1097,11 +1097,13 @@ static int      gtv_active;
 static uint32_t gtv_val, gtv_want[2], gtv_t, gtv_key;
 
 /* 1 = answerable natively, out[0..1] = the 8-byte TValue to store at *val; 0 = hand back. */
-static int gt_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
-    uint32_t ttt, h, res = 0, rtt, mt;
-    if (!hg_r32(uc, t + 4u, &ttt))       return 0;
-    if (ttt != 5u)                       return 0;   /* not a table -> __index on a non-table */
-    if (!hg_r32(uc, t, &h))              return 0;   /* hvalue(t) */
+/* Split out so a caller that already HAS the Table* can use it: GETGLOBAL's table is the closure's
+ * env (`ldr r7,[r5,#0xc]`), which the handler wraps in a throwaway TValue on the stack purely to
+ * satisfy luaV_gettable's signature. Building that temporary just to take it apart again would be
+ * modelling the compiler's calling convention rather than the semantics. Behaviour of gt_native is
+ * unchanged — it is now the pointer-taking wrapper. */
+static int gt_native_h(uc_engine *uc, uint32_t h, uint32_t key, uint32_t *out){
+    uint32_t res = 0, rtt, mt;
     if (!hg_native(uc, h, key, &res))    return 0;   /* the lookup verified over 21.5M calls */
     if (!hg_r32(uc, res + 4u, &rtt))     return 0;
     if (rtt == 0u){                                  /* nil result -> does an __index apply? */
@@ -1115,6 +1117,13 @@ static int gt_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
     if (!hg_r32(uc, res,      &out[0]))  return 0;
     if (!hg_r32(uc, res + 4u, &out[1]))  return 0;
     return 1;
+}
+static int gt_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
+    uint32_t ttt, h;
+    if (!hg_r32(uc, t + 4u, &ttt)) return 0;
+    if (ttt != 5u)                 return 0;   /* not a table -> __index on a non-table */
+    if (!hg_r32(uc, t, &h))        return 0;   /* hvalue(t) */
+    return gt_native_h(uc, h, key, out);
 }
 #endif
 
@@ -1334,6 +1343,41 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         lvm_wa[1] = base + A * 8u;
         lvm_ww[0] = 4u;                 /* savedpc is one word, not a TValue */
         lvm_nw = 2; break; }
+    case 5: {                                   /* GETGLOBAL R(A) = Gbl[K(Bx)]   -- 8.9% of bytecodes
+        * 7d20c4: ldr r7,[r5,#0xc] / ldr r1,[sp,#8] / str r4,[r9,#0x18] / add r2,r1,Bx*8 /
+        *         add r1,sp,#52 / str r7,[sp,#0x34] / mov r12,#5 / str r12,[sp,#0x38] / bl 0x7d0c98
+        * The table is the CLOSURE'S ENV at closure+0x0c, wrapped in a throwaway TValue at sp+52
+        * only to satisfy luaV_gettable's signature. That temporary is a calling-convention artifact
+        * with no semantic content, so it is deliberately NOT predicted — a native loop would never
+        * build it. The two writes that ARE state get predicted. */
+        uint32_t Bx = i >> 14, cl = 0, env = 0, kk = 0;
+        uc_reg_read(uc, UC_ARM_REG_R5, &cl);
+        if (!lvm_r32(uc, cl + 0x0cu, &env))          goto lvm_declined;
+        if (!lvm_r32(uc, sp + 8u, &kk))              goto lvm_declined;
+        if (!gt_native_h(uc, env, kk + Bx * 8u, lvm_wv[1])) goto lvm_declined;
+        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
+        lvm_wa[1] = base + A * 8u;
+        lvm_nw = 2; break; }
+    case 11: {                                  /* SELF  R(A+1) = R(B); R(A) = R(B)[RK(C)]  -- 3.0%
+        * 7d21ac writes R(A+1) FIRST (`str r2,[r8,#8]` / `str r3,[r8,#0xc]`), then savedpc, then
+        * branches into GETTABLE's shared tail at 0x7d20ac for the luaV_gettable call.
+        *
+        * ORDERING HAZARD, LEFT FOR THE VERIFIER TO CATCH RATHER THAN ASSUMED AWAY: the guest reads
+        * the key AFTER storing R(A+1), so if the key register C were A+1 the guest would read the
+        * NEW value while this predicts from the OLD one. Lua's code generator should never emit
+        * that, but "should never" is what this probe exists to disbelieve — and the failure mode is
+        * a counted mismatch naming op 11, not a corrupted run. */
+        uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu, key, kk = 0;
+        if (C & 0x100u){
+            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            key = kk + (C & 0xFFu) * 8u;
+        } else key = base + C * 8u;
+        if (!lvm_tv(uc, base + B * 8u, lvm_wv[0]))          goto lvm_declined;  /* R(A+1) = R(B) */
+        if (!gt_native(uc, base + B * 8u, key, lvm_wv[2]))  goto lvm_declined;
+        lvm_wa[0] = base + (A + 1u) * 8u;
+        lvm_wa[1] = L + 0x18u; lvm_wv[1][0] = pc + 4u; lvm_ww[1] = 4u;  /* savedpc */
+        lvm_wa[2] = base + A * 8u;
+        lvm_nw = 3; break; }
     case 22: {                                  /* JMP       pc += sBx */
         uint32_t Bx = i >> 14;
         next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4); break; }
@@ -1367,7 +1411,7 @@ lvm_declined:
 static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
-        if (o==0u||o==1u||o==2u||o==4u||o==6u||o==22u||o==26u) enc += lvm_opseen[o];
+        if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==22u||o==26u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1379,7 +1423,7 @@ static void lvm_dump(void){
      * build without it, so the two can be enabled independently. */
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
-                         (o==6u)?"GETTABLE":(o==22u)?"JMP":(o==26u)?"TEST":0;
+                         (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==22u)?"JMP":(o==26u)?"TEST":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);

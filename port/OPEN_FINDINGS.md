@@ -981,6 +981,19 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 4, +GETGLOBAL +SELF -> 60.1% of executed bytecodes:
+[luavm] loop-head hits=52004435, predicted=31268878, MATCH=31268878, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=33465462 = predicted 31268878 + declined 2196584 -> CLOSES
+        MOVE 4,631,230  LOADK 2,257,986  LOADBOOL 315,830  GETUPVAL 244,733
+        GETGLOBAL 4,472,786  GETTABLE 15,625,794  SELF 1,872,483
+        JMP 1,008,647   TEST 3,035,973                             (each mismatch=0)
+
+**DECLINES ROSE 346,504 -> 2,196,584 (6.6% of encounters), and that is a real cost, not noise.**
+Nearly all of it is GETGLOBAL reaching `gt_native`'s nil-result-with-metatable path, which is handed
+back rather than approximated. It changes nothing about correctness and everything about the eventual
+executing loop, where a decline IS a bail: effective native coverage is the 60.1% PREDICTED figure,
+not the 64.3% encountered. Recorded here so the run-length arithmetic later uses the right number.
+
 run 3, +GETTABLE -> 51.6% of executed bytecodes, and the totals now RECONCILE THEMSELVES:
 [luavm] loop-head hits=47049166, predicted=24262564, MATCH=24262564, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters(modelled ops)=24609068 = predicted 24262564 + declined 346504 -> CLOSES
@@ -1025,7 +1038,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Seven opcodes so far, deliberately: these are the ones whose
+**Nine opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 
