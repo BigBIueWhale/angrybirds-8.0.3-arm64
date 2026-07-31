@@ -180,6 +180,42 @@ static void hb_reset(void){
 }
 #endif
 
+/* ---- cpu_hostmem: a DIRECT host pointer, for the native-substitution probes only --------------
+ *
+ * WHY IT IS NEEDED. R131 mapped the data regions with uc_mem_map_ptr but wired the host pointer
+ * into m_read/m_write only. hg_native/gt_native reach guest memory through their own hg_r32, which
+ * calls uc_mem_read — 11.7 ns a word against 0.9 ns for a host load. gt_native does 12-14 such
+ * reads per GETTABLE, so it was paying ~150 ns of pure crossing tax per call while being measured
+ * to decide whether substitution is worth shipping. R129 concluded "slower". That conclusion was
+ * correct for its cost model and is not evidence about this one.
+ *
+ * WHY NOT gm_rd32, WHICH ALREADY TAKES THE HOST PATH. m_read ZERO-FILLS on a failed read and
+ * returns void. hg_native must DECLINE on an unreadable page — handing the case back to the
+ * emulated body — and with gm_rd32 it would instead compute a confident answer out of zeros. That
+ * is a wrong table value rather than a crash, which this project detects worst. The probes need a
+ * read that can say "no", so they need the pointer and their own fallback.
+ *
+ * A POINTER, NOT A read32 WRAPPER: a caller walking a Node chain resolves the region once and then
+ * does ordinary loads, instead of paying hb_find's linear scan (~2-5 ns) per field.
+ *
+ * NULL MEANS "ASK UNICORN", NEVER "THE READ FAILED". Regions uc_mem_map_ptr refused fall back to
+ * uc_mem_map (hb_map) and never enter the table, and ABSHIM_NO_HOSTMEM removes the table entirely.
+ *
+ * COMPILED ONLY FOR THE PROBE BUILDS, so the shipped shim is byte-identical: an exported function
+ * is not dead-stripped by this build (no -ffunction-sections/--gc-sections), so an unconditional
+ * definition WOULD move the artifact. It did — the claim gate caught exactly that and the first
+ * version of this was reverted. */
+#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
+    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)
+unsigned char *cpu_hostmem(uint32_t a, uint32_t n){
+#ifdef ABSHIM_HOSTMEM
+    return hb_find(a, n);
+#else
+    (void)a; (void)n; return NULL;
+#endif
+}
+#endif
+
 static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
     { unsigned char *h = hb_find(a, n); if (h){ memcpy(d, h, n); g_hb_hit++; return; } g_hb_miss++; }

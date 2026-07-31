@@ -934,8 +934,30 @@ static unsigned long long hgv_calls, hgv_ok, hgv_bad, hgv_hand, hgv_nest, hgv_fa
 static int      hgv_active;
 static uint32_t hgv_want, hgv_t, hgv_key;
 
+/* R134: the host-backed read. R129 priced this substitution with uc_mem_read at 11.7 ns a word and
+ * concluded "slower"; R131 then shipped uc_mem_map_ptr and made the same read 0.9 ns, which is the
+ * one input that verdict turned on. hg_native does 7-8 of these per call and gt_native 12-14, so
+ * the tax being re-priced is ~90 ns and ~150 ns per call respectively.
+ *
+ * FALLS BACK RATHER THAN TRUSTING: a NULL from cpu_hostmem means "not host-backed", not "failed",
+ * so the uc_mem_read path still runs and still reports failure. Returning 0 is what makes
+ * hg_native DECLINE an unreadable page instead of answering from garbage, and that path is load-
+ * bearing — R129 measured 393,486 hand-backs over a playthrough.
+ *
+ * NOT ASSUMED CORRECT. R131e saw 3035 reads disagree between the host pointer and uc_mem_read, and
+ * R131g proved that was stale bookkeeping (g_hb never reset in cpu_destroy, so a second cpu_create
+ * left hb_find returning the dead CPU's buffer) rather than a property of uc_mem_map_ptr. The
+ * shipped app maps once and m_read/m_write have used this pointer since R131 — but the guard here
+ * is not that argument, it is ABSHIM_HGETVERIFY: it computes both answers and asserts they match,
+ * so a divergent host read shows up as a mismatch instead of a wrong table value. Run VERIFY before
+ * FAST, every time. */
 static int hg_r32(uc_engine *uc, uint32_t a, uint32_t *v){
+    { const unsigned char *h = cpu_hostmem(a, 4); if (h){ memcpy(v, h, 4); return 1; } }
     return uc_mem_read(uc, a, v, 4) == UC_ERR_OK;
+}
+static int hg_r8(uc_engine *uc, uint32_t a, uint8_t *v){
+    { const unsigned char *h = cpu_hostmem(a, 1); if (h){ *v = *h; return 1; } }
+    return uc_mem_read(uc, a, v, 1) == UC_ERR_OK;
 }
 /* 1 = we can answer this natively (*out set); 0 = hand it back to the emulated body. */
 static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
@@ -946,7 +968,7 @@ static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
         uint32_t ts, hash, node, n; uint8_t lsz = 0;
         if (!hg_r32(uc, key, &ts))            return 0;
         if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
-        if (uc_mem_read(uc, t + 7u, &lsz, 1) != UC_ERR_OK) return 0;
+        if (!hg_r8(uc, t + 7u, &lsz)) return 0;
         /* ARM shifts by a register use the low 8 bits and yield 0 for >=32, which C does not; a
          * table can never have lsizenode>31, so decline rather than encode a divergent shift. */
         if (lsz > 31u)                        return 0;
@@ -963,8 +985,11 @@ static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
         return 0;                              /* absurd chain -> decline, do not loop forever */
     }
     if (ktt == 3u){                                                     /* LUA_TNUMBER */
-        float f = 0.0f; uint32_t sz, arr; int k;
-        if (uc_mem_read(uc, key, &f, 4) != UC_ERR_OK) return 0;
+        float f = 0.0f; uint32_t sz, arr, fbits = 0; int k;
+        /* Read the bits, then memcpy — NOT a float* read. Same bytes either way (memops.h: little-
+         * endian both sides), and it keeps every guest read in this function on the one path. */
+        if (!hg_r32(uc, key, &fbits)) return 0;
+        memcpy(&f, &fbits, 4);
         /* NOT `f <= 2147483647.0f`: 2147483647 is not representable in binary32 and rounds UP to
          * 2147483648.0f, so that guard admits 2^31 and (int)f is then undefined. Both bounds below
          * ARE exactly representable, and `<` excludes 2^31 cleanly. NaN and +-inf fail these
@@ -1083,7 +1108,7 @@ static int gt_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
         if (!hg_r32(uc, h + 8u, &mt))    return 0;   /* Table.metatable */
         if (mt){
             uint8_t fl = 0;
-            if (uc_mem_read(uc, mt + 6u, &fl, 1) != UC_ERR_OK) return 0;   /* Table.flags */
+            if (!hg_r8(uc, mt + 6u, &fl)) return 0;                        /* Table.flags */
             if (!(fl & 1u))              return 0;   /* TM_INDEX==0; bit clear -> luaT_gettm */
         }
     }

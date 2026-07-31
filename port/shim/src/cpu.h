@@ -30,6 +30,13 @@ int           cpu_hw_find(uint32_t want, uint32_t *addr, uint32_t *val, uint32_t
 unsigned long cpu_hw_count(void);
 #endif
 
+/* Direct host pointer to n guest bytes at a, or NULL if that range is not host-backed (see cpu.c).
+ * Probe builds only — defining it unconditionally moves the shipped artifact. */
+#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
+    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)
+unsigned char *cpu_hostmem(uint32_t a, uint32_t n);
+#endif
+
 uc_err cpu_call(cpu_t *c, uint32_t addr, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint64_t insn_budget);
 
 /* Run the guest from `start` until it returns to RG_RET, honouring a pending
