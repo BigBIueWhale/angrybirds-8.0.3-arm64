@@ -1247,6 +1247,38 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136o. The runs are ended by opcodes I ALREADY IMPLEMENTED — 57.8% of bails are runtime declines, not missing opcodes
+
+R136j established that the payoff tracks RUN LENGTH, not coverage. The obvious next move was
+therefore "add the next-biggest opcode", and by frequency that is `TFORLOOP` (3.19%). **Measured
+instead of assumed**, by counting which opcode ENDS each run:
+
+```
+[luavmbail] CALL      op 28 ended 2064444 runs (20.7% of bails)    <- MODELLED, declines at runtime
+[luavmbail] TFORLOOP  op 33 ended 1936559 runs (19.4%)             <- unmodelled
+[luavmbail] SELF      op 11 ended 1804121 runs (18.1%)             <- MODELLED, declines
+[luavmbail] SETTABLE  op 9  ended 1502755 runs (15.1%)             <- MODELLED, declines
+[luavmbail] NEWTABLE  op 10 ended  570546 runs ( 5.7%)             <- unmodelled (allocates)
+[luavmbail] GETTABLE  op 6  ended  392120 runs ( 3.9%)             <- MODELLED, declines
+[luavmbail] TAILCALL  op 29 ended  303615 runs ( 3.0%)
+[luavmbail] LEN LT FORPREP                       ~2% each
+```
+
+**CALL + SELF + SETTABLE + GETTABLE = 57.8% of all bails are opcodes ALREADY IMPLEMENTED that
+DECLINED at runtime.** Adding new opcodes attacks the smaller half of the problem. This is the third
+time in this work that frequency has nominated the wrong target and a direct measurement has
+corrected it (CALL and SETTABLE were the first two, each worth far more than their share implied).
+
+**And the dominant cause is one mechanism.** `SELF` is `obj:method()` — method dispatch — and it
+declines for the same reason `GETTABLE` and part of `SETTABLE` do: `gt_native` hands back whenever a
+raw lookup misses and the table has a metatable whose `TM_INDEX` flag bit is clear, i.e. whenever
+`__index` might apply. In object-oriented Lua that is not an edge case, it is how every inherited
+method is found. **Implementing the `__index` CHAIN WALK (the table case; the function case must
+still decline) is therefore worth more than every remaining unmodelled opcode combined.**
+
+`CALL`'s 20.7% is different and largely irreducible: 39.4% of its callees are C functions, which
+`precall` actually invokes and which no model can predict.
+
 ### R136n. The native Lua VM is FASTER: 42.33 -> 52.65 fps, ranges disjoint, 1.244x
 
 Executing correctly is not executing faster, so R136m claimed nothing. A/B on the x86 proxy, arms

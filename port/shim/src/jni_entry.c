@@ -1288,6 +1288,13 @@ static uint32_t lvm_cur_cl, lvm_cur_k, lvm_cur_nex, lvm_last_op;
  * of an unmodelled write, so they are now expected to be UNCHANGED unless a modelled opcode wrote
  * them, and a violation names the opcode. */
 static uint32_t lvm_ptop, lvm_pci, lvm_psave;
+/* WHICH OPCODE ENDED THE RUN. R136j established that the payoff tracks RUN LENGTH, not coverage —
+ * so the opcode worth implementing next is the one that BAILS most, which is not the same as the one
+ * that EXECUTES most. Frequency would nominate TFORLOOP (3.19%); this counter nominates whatever is
+ * actually chopping runs, and the two have already disagreed twice (CALL and SETTABLE were each
+ * worth far more than their share implied). Counted for BOTH kinds of stop: an unmodelled opcode and
+ * a modelled one that declined at runtime. */
+static unsigned long long lvm_bailop[64];
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* 1 iff `bits` is a zero or a NORMAL float -- i.e. not NaN, not infinity, not denormal.
@@ -1402,7 +1409,8 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
 
     uint32_t next = 0;
     int mr = lvm_model(uc, pc, L, base, sp, &next);
-    if (mr <= 0){ if (mr == 0) lvm_decl++; return; }
+    if (mr <= 0){ if (lvm_last_op < 64u) lvm_bailop[lvm_last_op]++;
+                  if (mr == 0) lvm_decl++; return; }
     lvm_op = lvm_last_op; lvm_pred_pc = next; lvm_pending = 1; lvm_pred++;
 }
 #endif  /* ABSHIM_LUAVM_VERIFY: lvm_hook */
@@ -1855,6 +1863,14 @@ lvm_declined:
 #ifdef ABSHIM_LUAVM_FAST
 #define LVM_MAXRUN 256u
 static unsigned long long lvmf_runs, lvmf_ops, lvmf_zero, lvmf_runh[12];
+static const char *lvm_opname(unsigned o){
+    static const char *const N[38] = {
+        "MOVE","LOADK","LOADBOOL","LOADNIL","GETUPVAL","GETGLOBAL","GETTABLE","SETGLOBAL","SETUPVAL",
+        "SETTABLE","NEWTABLE","SELF","ADD","SUB","MUL","DIV","MOD","POW","UNM","NOT","LEN","CONCAT",
+        "JMP","EQ","LT","LE","TEST","TESTSET","CALL","TAILCALL","RETURN","FORLOOP","FORPREP",
+        "TFORLOOP","SETLIST","CLOSE","CLOSURE","VARARG" };
+    return o < 38u ? N[o] : "?";
+}
 static void lvm_w32(uc_engine *uc, uint32_t a, uint32_t v){
     { unsigned char *h = cpu_hostmem(a, 4); if (h){ memcpy(h, &v, 4); return; } }
     uc_mem_write(uc, a, &v, 4);
@@ -1878,7 +1894,10 @@ static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     if (!lvm_r32(uc, sp + 0x0cu,  &lvm_cur_nex)) return;
     for (;;){
         uint32_t next = 0;
-        if (lvm_model(uc, pc, L, base, sp, &next) != 1) break;   /* decline or unmodelled -> hand back */
+        if (lvm_model(uc, pc, L, base, sp, &next) != 1){
+            if (lvm_last_op < 64u) lvm_bailop[lvm_last_op]++;
+            break;                                   /* decline or unmodelled -> hand back */
+        }
         for (int i = 0; i < lvm_nw; i++){
             if      (lvm_ww[i] == 1u) lvm_w8 (uc, lvm_wa[i], (uint8_t)lvm_wv[i][0]);
             else if (lvm_ww[i] == 4u) lvm_w32(uc, lvm_wa[i], lvm_wv[i][0]);
@@ -1899,7 +1918,18 @@ static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         lvm_w32(uc, sp + 0x0cu, lvm_cur_nex);
     }
 }
+static const char *lvm_opname(unsigned o);
 static void lvmf_dump(void){
+    { unsigned ord[64]; unsigned n = 0;
+      for (unsigned o = 0; o < 64u; o++) if (lvm_bailop[o]) ord[n++] = o;
+      for (unsigned a = 0; a + 1 < n; a++)
+        for (unsigned b = a + 1; b < n; b++)
+          if (lvm_bailop[ord[b]] > lvm_bailop[ord[a]]){ unsigned t = ord[a]; ord[a] = ord[b]; ord[b] = t; }
+      unsigned long long tot = 0;
+      for (unsigned a = 0; a < n; a++) tot += lvm_bailop[ord[a]];
+      for (unsigned a = 0; a < n && a < 10u; a++)
+        LOG("[luavmbail] %-9s op %-2u ended %llu runs (%.1f%% of bails)", lvm_opname(ord[a]), ord[a],
+            lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0); }
     LOG("[luavmfast] runs=%llu retiring %llu opcodes = MEAN %.2f per bail, zero-length %llu (%.1f%%)",
         lvmf_runs, lvmf_ops, lvmf_runs ? (double)lvmf_ops/(double)lvmf_runs : 0.0,
         lvmf_zero, lvmf_runs ? 100.0*(double)lvmf_zero/(double)lvmf_runs : 0.0);
