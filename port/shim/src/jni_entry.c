@@ -1302,6 +1302,12 @@ static uint32_t lvm_ptop, lvm_pci, lvm_psave;
  * worth far more than their share implied). Counted for BOTH kinds of stop: an unmodelled opcode and
  * a modelled one that declined at runtime. */
 static unsigned long long lvm_bailop[64];
+/* WHY SETTABLE declines. It is now the top REDUCIBLE bail (18.6%, R136p) and its three causes need
+ * completely different work: an absent key means luaH_set INSERTS (rehash + allocate, likely
+ * unreachable); a present-but-nil slot may just need the __newindex check and is then an ordinary
+ * write; a firing GC barrier means luaC_barrierback re-greys the table. Guessing which dominates has
+ * been wrong three times in this work already. */
+static unsigned long long lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other;
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
@@ -1866,15 +1872,20 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         val = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
         if (!lvm_r32(uc, base + A * 8u + 4u, &ttt) || ttt != 5u) goto lvm_declined;
         if (!lvm_r32(uc, base + A * 8u, &h))                     goto lvm_declined;
-        if (!hg_native(uc, h, key, &slot))                       goto lvm_declined;
-        if (!lvm_r32(uc, slot + 4u, &stt) || stt == 0u)          goto lvm_declined;  /* insert/__newindex */
-        if (!lvm_r32(uc, val + 4u, &vtt))                        goto lvm_declined;
+        if (!hg_native(uc, h, key, &slot)){ lvm_st_other++;      goto lvm_declined; }
+        if (!lvm_r32(uc, slot + 4u, &stt)){ lvm_st_other++;      goto lvm_declined; }
+        if (stt == 0u){                          /* nil value: insert, or __newindex, or both */
+            if (slot == RG_ENGINE + HG_NILOBJ_OFF) lvm_st_absent++;  /* luaH_set would INSERT */
+            else                                   lvm_st_nilslot++; /* slot exists; __newindex? */
+            goto lvm_declined;
+        }
+        if (!lvm_r32(uc, val + 4u, &vtt)){ lvm_st_other++;       goto lvm_declined; }
         if (vtt >= 4u){                                          /* collectable -> barrier? */
             uint32_t gv; uint8_t vm = 0, hm = 0;
-            if (!lvm_r32(uc, val, &gv))          goto lvm_declined;
-            if (!lvm_r8(uc, gv + 5u, &vm))       goto lvm_declined;   /* value->marked */
-            if (!lvm_r8(uc, h + 5u, &hm))        goto lvm_declined;   /* table->marked */
-            if ((vm & 3u) && (hm & 4u))          goto lvm_declined;   /* luaC_barrierback */
+            if (!lvm_r32(uc, val, &gv)){ lvm_st_other++;  goto lvm_declined; }
+            if (!lvm_r8(uc, gv + 5u, &vm)){ lvm_st_other++; goto lvm_declined; }
+            if (!lvm_r8(uc, h + 5u, &hm)){ lvm_st_other++;  goto lvm_declined; }
+            if ((vm & 3u) && (hm & 4u)){ lvm_st_barrier++; goto lvm_declined; }
         }
         if (!lvm_tv(uc, val, lvm_wv[1]))                         goto lvm_declined;
         lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
@@ -2003,6 +2014,8 @@ static void lvmf_dump(void){
       for (unsigned a = 0; a < n && a < 10u; a++)
         LOG("[luavmbail] %-9s op %-2u ended %llu runs (%.1f%% of bails)", lvm_opname(ord[a]), ord[a],
             lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0); }
+    LOG("[luavmst] SETTABLE declines: absent-key(insert)=%llu  nil-slot(__newindex?)=%llu  GC-barrier=%llu  other=%llu",
+        lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other);
     LOG("[luavmfast] runs=%llu retiring %llu opcodes = MEAN %.2f per bail, zero-length %llu (%.1f%%)",
         lvmf_runs, lvmf_ops, lvmf_runs ? (double)lvmf_ops/(double)lvmf_runs : 0.0,
         lvmf_zero, lvmf_runs ? 100.0*(double)lvmf_zero/(double)lvmf_runs : 0.0);

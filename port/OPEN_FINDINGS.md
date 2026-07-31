@@ -1247,6 +1247,45 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136q. SETTABLE's declines are 98.6% INSERTS — the native VM is at its structural ceiling, and the remaining bails all ALLOCATE or CALL
+
+With `SELF` recovered, `SETTABLE` became the top reducible bail (18.6%). Its declines have three
+causes needing three different fixes, so they were counted rather than guessed:
+
+```
+[luavmst] SETTABLE declines: absent-key(insert)=1692744  nil-slot(__newindex?)=10630
+                             GC-barrier=47               other=11029
+```
+
+**98.6% are absent-key inserts.** `luaH_set` adds the key, which can rehash the whole table and
+ALLOCATE. The two cases worth implementing on the `__index` precedent — a present-but-nil slot
+needing only a `__newindex` check (0.6%), and a firing GC barrier (0.003%, forty-seven times in an
+entire playthrough) — are noise. **Two iterations of plausible work priced at nothing before writing
+any of it.**
+
+**AND THAT CLOSES THE PATTERN FOR EVERY REMAINING BAIL:**
+
+| bail | share | why it is irreducible for a predict-and-write model |
+|---|---|---|
+| `CALL` | 26.6% | 39.4% of callees are C functions; `precall` INVOKES them |
+| `TFORLOOP` | 25.4% | calls the iterator through `luaD_call` — a nested call, not a step |
+| `SETTABLE` | 18.6% | 98.6% insert -> rehash + allocate |
+| `NEWTABLE` | 7.2% | allocates by definition |
+
+**Every one of them either ALLOCATES or CALLS.** A model that predicts writes and applies them
+cannot do either without becoming a full Lua runtime — its own allocator, its own GC, and a way to
+re-enter guest code mid-instruction. That is a categorically bigger thing than this VM, and it is
+where the approach ends rather than a step it has not taken yet.
+
+**So the native VM's measured position is its structural ceiling, not a waypoint:** 19 opcodes,
+85.0% of executed bytecodes, 5.85 opcodes retired per bail, 50.2M bytecodes natively per
+playthrough, **1.293x on the proxy with disjoint ranges** — arrived at without a single unverified
+write, and with the one real divergence it found (R136e's NaN) fixed rather than papered over.
+
+The honest next moves are therefore NOT more opcodes. They are: measure it **on the A56**, where
+R133 says Lua is 81% of wall rather than x86's 65-71%; and decide whether it is worth shipping given
+that the deliverable's whole value is being byte-reproducible and provably correct.
+
 ### R136p. The `__index` walk: SELF drops out of the bail table, run length 4.29 -> 5.85, 43.91 -> 56.79 fps
 
 R136o measured that 57.8% of bails were already-modelled opcodes declining at runtime, and named one
