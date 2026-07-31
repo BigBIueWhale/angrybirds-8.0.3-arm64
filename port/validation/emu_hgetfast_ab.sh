@@ -36,14 +36,20 @@ OUT=reports/shots; mkdir -p "$OUT"
 KVM=$(getent group kvm | cut -d: -f3)
 say(){ echo "$@"; }
 
+# Parameterised so the SAME driver measures any variant against release. ABSHIM_VARIANT names the
+# APK, ABSHIM_VLABEL names the arm in the output and log filenames, and ABSHIM_COVERAGE is an
+# optional grep that a run must satisfy to COUNT — the gate that caught hgetfast printing only its
+# "armed" line. A variant with no such marker (e.g. hostmem, which changes mapping rather than
+# behaviour) simply leaves ABSHIM_COVERAGE unset and every FAIL=0 run counts.
 REL=out/angrybirds-8.0.3-x86shim-release.apk
-FAST=out/angrybirds-8.0.3-x86shim-hgetfast.apk
+FAST="${ABSHIM_VARIANT:-out/angrybirds-8.0.3-x86shim-hgetfast.apk}"
+VLABEL="${ABSHIM_VLABEL:-hgetfast}"
 for f in "$REL" "$FAST"; do
   [ -f "$f" ] || { say "FATAL: $f missing — build both arms from the SAME tree before measuring"; exit 1; }
 done
 say "== arms =="
 say "   release  $(sha256sum "$REL"  | cut -c1-16)…"
-say "   hgetfast $(sha256sum "$FAST" | cut -c1-16)…"
+say "   $VLABEL $(sha256sum "$FAST" | cut -c1-16)…"
 
 run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
   local arm="$1" apk="$2" i="$3"
@@ -57,13 +63,13 @@ run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
   cp -f "$OUT/playthroughR_abshim.txt" "$dst" 2>/dev/null || { say "   [$arm #$i] no log captured"; return 1; }
   # The gate that the first attempt lacked: for the fast arm, refuse to count a run that cannot
   # PROVE the native path did work. An absent symptom is not a good one.
-  if [ "$arm" = "hgetfast" ]; then
-    local cov; cov=$(grep -aoE '\[hgetfast\] [0-9]+ calls answered natively' "$dst" | tail -1 | grep -oE '[0-9]+' | head -1)
+  if [ "$arm" != "release" ] && [ -n "${ABSHIM_COVERAGE:-}" ]; then
+    local cov; cov=$(grep -aoE "$ABSHIM_COVERAGE" "$dst" | tail -1 | grep -oE '[0-9]+' | head -1)
     if [ -z "$cov" ] || [ "$cov" -eq 0 ] 2>/dev/null; then
-      say "   [$arm #$i] REFUSED: no non-zero [hgetfast] coverage in the log — the fast path proved nothing"
+      say "   [$arm #$i] REFUSED: log does not satisfy ABSHIM_COVERAGE — the variant proved nothing"
       return 1
     fi
-    say "   [$arm #$i] ok — $cov calls answered natively"
+    say "   [$arm #$i] ok — coverage $cov"
   else
     say "   [$arm #$i] ok"
   fi
@@ -73,17 +79,17 @@ run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
 for i in $(seq 1 "$N"); do
   say "== iteration $i/$N =="
   run_one release  "$REL"  "$i"
-  run_one hgetfast "$FAST" "$i"
+  run_one "$VLABEL" "$FAST" "$i"
 done
 
 say
 say "== LOAD  frame[1] -> frame[601]  (expected: little or no change; load is asset-decode bound) =="
 say "-- release --";  python3 port/validation/load_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
-say "-- hgetfast --"; python3 port/validation/load_metric.py "$OUT"/ab_hgetfast_*_abshim.txt 2>/dev/null
+say "-- $VLABEL --"; python3 port/validation/load_metric.py "$OUT"/ab_${VLABEL}_*_abshim.txt 2>/dev/null
 say
 say "== GAMEPLAY FPS  frame[601] -> frame[2401]  (this is where a Lua change should show) =="
 say "-- release --";  python3 port/validation/fps_metric.py "$OUT"/ab_release_*_abshim.txt  2>/dev/null
-say "-- hgetfast --"; python3 port/validation/fps_metric.py "$OUT"/ab_hgetfast_*_abshim.txt 2>/dev/null
+say "-- $VLABEL --"; python3 port/validation/fps_metric.py "$OUT"/ab_${VLABEL}_*_abshim.txt 2>/dev/null
 say
 say "READ IT LIKE THIS: quote a speedup only if the two arms' sample RANGES do not overlap — that is"
 say "the bar R114 used for the 2.01x load win. Overlapping ranges with a better median is noise until"

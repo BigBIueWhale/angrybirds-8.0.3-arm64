@@ -137,6 +137,10 @@ if [ "${ABSHIM_HGETFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST"; f
 # GETTABLE+GETGLOBAL+SELF = 42.60% of all executed bytecodes through ONE hook. Verify before fast.
 if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"; fi
 if [ "${ABSHIM_GTFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"; fi
+# ABSHIM_HOSTMEM=1 — R131: back the DATA regions with host memory via uc_mem_map_ptr so m_read/
+# m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
+# bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
+if [ "${ABSHIM_HOSTMEM:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HOSTMEM"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -276,6 +280,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_HGETFAST:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-hgetfast.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
+[ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

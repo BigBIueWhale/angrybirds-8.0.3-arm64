@@ -1000,6 +1000,38 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**CONFIRMED: host-backed guest memory (`uc_mem_map_ptr`) makes the game measurably faster.** This is
+the change R129's failure pointed at, and unlike `luaH_get` it wins:
+
+| | release (n=5) | hostmem (n=6) | verdict |
+|---|---|---|---|
+| gameplay fps | 36.84-39.00, median 37.79 | 39.75-45.13, median **42.05** | **disjoint -> CONFIRMED FASTER** |
+| load (s) | 19.8-21.2, median 20.2 | 18.2-28.5, median 18.8 | overlapping -> INCONCLUSIVE |
+
+`ab_verdict.py`: **1.019x .. 1.225x** (worst..best pairing of observed samples; median ratio ~1.11x).
+The ratio is reported as a RANGE deliberately — median/median is one number with false precision.
+
+**Load is NOT claimed.** Five of six hostmem samples fall below release's *minimum* (19.8 s), which is
+suggestive, but a single 28.5 s outlier overlaps the ranges and the rule says inconclusive. It stays
+inconclusive rather than being explained away.
+
+**What the change is.** `cpu.c` mapped every region with `uc_mem_map`, so Unicorn owned the backing
+store and host code had no pointer into guest memory — every bridge argument cost a `uc_mem_read`.
+The five DATA regions (HEAP 512M, STACK 256M, ASSET 128M, TCB 16M, GUESTDATA 64K) are now `mmap`'d
+with `MAP_NORESERVE` and mapped via `uc_mem_map_ptr`, so `m_read`/`m_write` `memcpy` directly.
+
+Deliberate limits, each for a reason:
+- **Data regions only.** The four `READ|EXEC` regions stay on `uc_mem_map`: written once at init by
+  `fill_bxlr`, no bridge traffic, and host-backing executable pages raises TB-invalidation questions
+  that buy nothing.
+- **Busiest region first** — `hb_find` is a linear scan, so `RG_HEAP` is found on the first compare.
+- **Falls back rather than failing** — a region whose `mmap` or `uc_mem_map_ptr` is refused is mapped
+  the ordinary way and never enters the lookup table, so it behaves exactly as before.
+
+**Why this wins where `luaH_get` lost, in one line:** it removes the 11.7 ns tax from *every* bridge
+crossing rather than trying to out-run the emulator at a single small function. The measured cost
+model (~1 ns/emulated instruction vs 11.7 ns per `uc_mem_read`) predicted both outcomes correctly.
+
 **REFUTED, BY MEASUREMENT, AND IT WAS MY OWN PLAN: fine-grained native substitution LOSES to the
 emulator.** Native `luaH_get` is correct (21,466,486 calls, 0 mismatches) and demonstrably active
 (23,935,329 native answers), and it made the game *slower*:

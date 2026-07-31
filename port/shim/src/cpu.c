@@ -88,7 +88,63 @@ unsigned long cpu_hw_count(void){ return 0; }
  * counted and the first few logged, so a real occurrence shows up in `logcat -s abshim` instead of
  * silently changing a decision. Cost on the success path is one comparison. */
 unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
+/* ---- ABSHIM_HOSTMEM: back the DATA regions with host memory ------------------------------------
+ *
+ * WHY. R129 measured the real cost model: an emulated ARM instruction in a hot chained TCG block is
+ * ~0.35-1 ns, but uc_mem_read of 4 bytes costs 11.7 ns and a direct host pointer costs 0.9 ns — 13x.
+ * Every bridge in dispatch.c reaches guest memory through m_read/m_write below, and bridges are
+ * 17-21% of frame time (R122), so this tax is paid continuously. uc_mem_map_ptr lets Unicorn use a
+ * buffer we allocated, which means m_read/m_write can memcpy directly instead of calling into it.
+ *
+ * DATA REGIONS ONLY. The four READ|EXEC regions (RG_STUB/RG_JNI/RG_RET/RG_KUSER) stay on uc_mem_map:
+ * they are written once at init by fill_bxlr, carry no bridge traffic, and host-backing executable
+ * pages raises translation-block invalidation questions that buy nothing here.
+ *
+ * mmap with MAP_NORESERVE, not posix_memalign: the five regions total ~912 MB of address space
+ * (HEAP 512M + STACK 256M + ASSET 128M + TCB 16M + GUESTDATA 64K) and only the touched pages should
+ * ever be committed — which is what Unicorn's own mapping does today, so this is not a new cost.
+ *
+ * FALLS BACK RATHER THAN FAILING. If mmap or uc_mem_map_ptr fails for a region, that region is
+ * mapped the ordinary way and simply never appears in the lookup table, so m_read/m_write use the
+ * uc_mem_* path for it exactly as before.
+ *
+ * NOT YET PROVEN TO HELP. hb_find is a linear scan, ~2-5 ns of the ~10.8 ns saved, so the win is
+ * smaller than 13x and could vanish. R129 is the standing reminder that this arithmetic can come out
+ * backwards: measure load and gameplay fps, 3 runs per arm, disjoint ranges (ab_verdict.py), before
+ * this becomes the default. */
+#ifdef ABSHIM_HOSTMEM
+#include <sys/mman.h>
+static struct { uint32_t lo, hi; unsigned char *host; } g_hb[8];
+static int g_hb_n;
+static unsigned long g_hb_hit, g_hb_miss;
+static inline unsigned char *hb_find(uint32_t a, uint32_t n){
+    for (int i = 0; i < g_hb_n; i++)
+        if (a >= g_hb[i].lo && (uint64_t)a + n <= (uint64_t)g_hb[i].hi)
+            return g_hb[i].host + (a - g_hb[i].lo);
+    return NULL;
+}
+/* Map `size` bytes at `base` host-backed. Returns 0 on success (either way the region IS mapped). */
+static int hb_map(uc_engine *uc, uint32_t base, uint32_t size, uint32_t prot){
+    void *p = mmap(NULL, (size_t)size, PROT_READ|PROT_WRITE,
+                   MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE, -1, 0);
+    if (p != MAP_FAILED){
+        if (uc_mem_map_ptr(uc, base, size, prot, p) == UC_ERR_OK){
+            if (g_hb_n < 8){ g_hb[g_hb_n].lo = base; g_hb[g_hb_n].hi = base + size;
+                             g_hb[g_hb_n].host = (unsigned char*)p; g_hb_n++; }
+            return 0;
+        }
+        munmap(p, (size_t)size);            /* map_ptr refused it — fall back, do not leak */
+    }
+    return uc_mem_map(uc, base, size, prot) == UC_ERR_OK ? 0 : -1;
+}
+unsigned long cpu_hb_hits(void){ return g_hb_hit; }
+unsigned long cpu_hb_misses(void){ return g_hb_miss; }
+#endif
+
 static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
+#ifdef ABSHIM_HOSTMEM
+    { unsigned char *h = hb_find(a, n); if (h){ memcpy(d, h, n); g_hb_hit++; return; } g_hb_miss++; }
+#endif
     if (uc_mem_read((uc_engine*)m->ctx, a, d, n) != UC_ERR_OK){
         memset(d, 0, n);
         /* first 16 in detail, then every 256th: enough to see the magnitude without flooding the
@@ -101,6 +157,9 @@ static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
     }
 }
 static void     m_write(guest_mem *m, uint32_t a, const void *s, uint32_t n){
+#ifdef ABSHIM_HOSTMEM
+    { unsigned char *h = hb_find(a, n); if (h){ memcpy(h, s, n); g_hb_hit++; return; } g_hb_miss++; }
+#endif
     if (uc_mem_write((uc_engine*)m->ctx, a, (void*)s, n) != UC_ERR_OK){
         if (g_gm_wfail++ < 16) clog("[gm] write FAIL a=%08x n=%u -> dropped (#%lu)", a, n, g_gm_wfail);
     }
@@ -182,11 +241,21 @@ int cpu_create(cpu_t *c){
     /* core regions (engine image is mapped by the loader at its exact size) */
     uc_mem_map(c->uc, RG_STUB,      RG_STUB_SZ,      UC_PROT_READ|UC_PROT_EXEC);
     uc_mem_map(c->uc, RG_JNI,       RG_JNI_SZ,       UC_PROT_READ|UC_PROT_EXEC);
+#ifdef ABSHIM_HOSTMEM
+    /* Host-backed, busiest FIRST: hb_find is a linear scan, so the region carrying the most bridge
+     * traffic should be found on the first comparison. RG_HEAP is where the allocator arena lives. */
+    uc_err mr_heap = hb_map(c->uc, RG_HEAP, RG_HEAP_SZ, UC_PROT_READ|UC_PROT_WRITE) == 0 ? UC_ERR_OK : UC_ERR_NOMEM;
+    hb_map(c->uc, RG_ASSET,     RG_ASSET_SZ,     UC_PROT_READ|UC_PROT_WRITE);   /* AAsset copy arena */
+    hb_map(c->uc, RG_STACK,     RG_STACK_SZ,     UC_PROT_READ|UC_PROT_WRITE);
+    hb_map(c->uc, RG_TCB,       RG_TCB_SZ,       UC_PROT_READ|UC_PROT_WRITE);   /* per-thread TCB/errno */
+    hb_map(c->uc, RG_GUESTDATA, RG_GUESTDATA_SZ, UC_PROT_READ|UC_PROT_WRITE);
+#else
     uc_mem_map(c->uc, RG_GUESTDATA, RG_GUESTDATA_SZ, UC_PROT_READ|UC_PROT_WRITE);
     uc_mem_map(c->uc, RG_TCB,       RG_TCB_SZ,       UC_PROT_READ|UC_PROT_WRITE);  /* per-thread TCB/errno */
     uc_err mr_heap = uc_mem_map(c->uc, RG_HEAP, RG_HEAP_SZ, UC_PROT_READ|UC_PROT_WRITE);
     uc_mem_map(c->uc, RG_ASSET,     RG_ASSET_SZ,     UC_PROT_READ|UC_PROT_WRITE);  /* dedicated AAsset copy arena */
     uc_mem_map(c->uc, RG_STACK,     RG_STACK_SZ,     UC_PROT_READ|UC_PROT_WRITE);
+#endif
     uc_mem_map(c->uc, RG_RET,       RG_RET_SZ,       UC_PROT_READ|UC_PROT_EXEC);
     uc_mem_map(c->uc, RG_KUSER,     RG_KUSER_SZ,     UC_PROT_READ|UC_PROT_EXEC);
 
