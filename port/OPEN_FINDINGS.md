@@ -1279,6 +1279,31 @@ still decline) is therefore worth more than every remaining unmodelled opcode co
 `CALL`'s 20.7% is different and largely irreducible: 39.4% of its callees are C functions, which
 `precall` actually invokes and which no model can predict.
 
+**RECONNAISSANCE FOR THE `__index` WALK — everything it needs, read off the binary:**
+
+```
+luaV_gettable 0x7d0c98:  mov r4,#100            MAXTAGLOOP = 100
+                         bl 0x7c5a14            luaH_get
+  ldr r0,[r5,#0x8]       mt = h->metatable ; 0 -> the nil result stands
+  ldrb r1,[r0,#0x6] / ands r1,r1,#1             mt->flags & (1<<TM_INDEX), TM_INDEX = 0
+                         set  -> no __index, return nil
+                         clear-> 0x7d0ddc:
+     ldr r3,[r7,#0x10]   L->l_G          (confirms l_G at L+0x10)
+     ldr r2,[r3,#0xa0]   G->tmname[TM_INDEX]     <- the interned "__index" TString
+     bl 0x7cb240         luaT_gettm(mt, 0, ename)
+  tm table -> t = tm and LOOP;  tm function -> call it (DECLINE);  tm nil -> nil result
+```
+
+**`luaT_gettm` HAS A SIDE EFFECT that a naive model would drop:** when the lookup misses it writes
+`events->flags |= 1<<event` to cache "this metatable has no `__index`". That is a `lu_byte` write to
+`mt+6`, the same field `SETTABLE` already predicts, and omitting it would leave the guest re-doing a
+lookup the engine believes it has cached — silently slower, never wrong, and therefore invisible
+without the completeness probe R136m added.
+
+So the walk is: raw miss -> read `mt` -> if `flags & 1` stop -> else `luaH_get(mt, tmname)` (the
+string path `hg_native` already verifies over 24.7M calls) -> table means recurse, function means
+decline, nil means predict the flags write and stop. Bounded at 100 iterations, as the engine is.
+
 ### R136n. The native Lua VM is FASTER: 42.33 -> 52.65 fps, ranges disjoint, 1.244x
 
 Executing correctly is not executing faster, so R136m claimed nothing. A/B on the x86 proxy, arms
