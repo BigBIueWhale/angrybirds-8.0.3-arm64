@@ -1025,6 +1025,26 @@ clang-17: error: linker command failed with exit code 1
 buys the guarantee without changing the artifact. Four diagnostic build scripts have been silently
 producing broken shims since R110; any run of them in that window measured nothing, and none was.
 
+**All six then re-run, because a fix nobody exercises is a hope:**
+
+| script | result |
+|---|---|
+| `build_apk.sh` | `00aa6404…`, byte-identical |
+| `build_apk_x86_release.sh` | links |
+| `build_apk_x86_perf.sh` | links **and renders** — `frame[1201]`, *"rendering at ~25s frame[601]"* |
+| `build_apk_x86.sh` | 73 JNI entry points |
+| `build_apk_x86_shaders.sh` | 73 JNI entry points |
+| `build_apk_x86_audio.sh` | 73 JNI entry points |
+
+The perf row is the direct confirmation: the same script that hung for eleven minutes without
+rendering now reaches `frame[1201]`, and the only change is the module it was missing.
+
+**And verifying them cost two proofs.** Rebuilding `angrybirds-8.0.3-x86shim-audio.apk` invalidated
+`PROOF_10_audio_levelwin` and `PROOF_13_heapfix_still_wins`, which are attributed to those exact bytes
+— so they were re-captured rather than re-pointed. Checking that a build script works costs two
+emulator runs here, because evidence is tied to exact bytes. That property is what made R121 findable,
+so the cost is the feature rather than a tax on it.
+
 ### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
 
 R116 measured Unicorn's raw throughput, found `MEMORY` at 270 Minsn/s against the shim's ~129 in

@@ -1,4 +1,4 @@
-audioplay	63254e6fbbc71de44e68ff158cbad4940aaaabdcbd3dab7badc3446074555b22	angrybirds-8.0.3-x86shim-audio.apk	emu_audio_playthrough.sh	abtest	00ae2888a0b1575e
+audioplay	98a601e59645a1deb45f06dbd74cf437dfdb5eb5d8c3246a57d5a20c3be9f161	angrybirds-8.0.3-x86shim-audio.apk	emu_audio_playthrough.sh	abtest	8c4201f5d885ddcd
 progR	25c9d9059eb192839c588dc0bce937970559a099f2c3af731c4132e3ab9300c5	angrybirds-8.0.3-x86shim-release.apk	emu_progress_release.sh	abtest	a388fc356bef029a
 playthroughR	63254e6fbbc71de44e68ff158cbad4940aaaabdcbd3dab7badc3446074555b22	angrybirds-8.0.3-x86shim-audio.apk	emu_playthrough_release.sh	ab36	7afd29919e4ba8a8
 modprog	25c9d9059eb192839c588dc0bce937970559a099f2c3af731c4132e3ab9300c5	angrybirds-8.0.3-x86shim-release.apk	emu_modern_progress.sh	abtest34	a388fc356bef029a
