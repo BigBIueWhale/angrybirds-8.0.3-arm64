@@ -1384,6 +1384,43 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136af. THE SHIPPING GATE for the native Lua VM, stated explicitly so it cannot be argued away
+
+The VM's evidence is strong enough that "why not just ship it?" is a fair question, and the answer
+should be a fact rather than caution. Everything below is measured:
+
+| | |
+|---|---|
+| lockstep predictions, zero divergence | **>1e9**, 2 Android versions, 5 scenarios (R136u/R136v) |
+| float semantics x86 vs AArch64 | **bit-identical**, 5,776 pairs (R136aa) |
+| 20-minute soak | clean, and no leak against a same-session control (R136v) |
+| background/resume (process trimming) | clean (R136u) |
+| speed | **1.293x**, disjoint ranges (R136p) |
+| one real bug found and fixed | the `0.0/0.0` NaN (R136e) |
+
+**And yet it must not ship, for one specific reason: the arm64 build of the EXECUTING loop has never
+run anywhere, and cannot be made to run on this box.**
+
+* The arm64 Android emulator **cannot boot here** — `Avd's CPU Architecture 'arm64' is not supported
+  by the QEMU2 emulator on x86_64 host`. Not a matter of effort (R136s).
+* The arm64 **cross suite cannot reach it either**: `jni_entry.c`, where `lvm_model` and the whole VM
+  live, is **not in the cross suite's source list** — the host tests deliberately exclude the Android
+  JNI entry point. Verified: `grep -c jni_entry port/validation/arm64_cross_test.sh` = 0.
+
+So every execution of this VM to date has been x86. **R136m is the precedent that makes that
+disqualifying rather than pedantic:** the executing build aborted the engine in `nativeInit` on its
+first run *while the lockstep build was reporting 38M clean checks*. Verified-in-predict-mode is not
+verified-in-execute-mode, and the gap was found by running it, not by reasoning about it.
+
+**The gate, then:** `bash port/validation/phone_luavm_ab.sh` — on-device VERIFY must be clean
+(`predicted>0`, `MISMATCH=0`, `INCOMPLETE=0`, accounting CLOSES) before the A/B runs, and the A/B
+must show disjoint ranges in the right direction. Until that exists, the deliverable keeps the
+emulated interpreter, which has been played to a win on the actual phone.
+
+**What shipping would additionally cost, so the trade is explicit:** the artifact hash moves, which
+invalidates the proof images tied to it (~12 emulator re-captures via `reproof.sh`). That is a real
+price and it should be paid for a device-measured win, not a proxy-measured one.
+
 ### R136aa. R136s's transfer argument is now a MEASUREMENT — 5,776 float pairs, bit-identical on x86 and AArch64
 
 R136s argued that the native VM's x86 verification transfers to the phone, because `lvm_fp_plain`
