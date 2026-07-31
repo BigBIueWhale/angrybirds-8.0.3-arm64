@@ -943,6 +943,59 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R116. The 42 Minsn/s everyone quotes is a COLD-code number, and the real gap is ~2x, not 100x
+
+R56 measured the shim at **42 Minsn/s** on real engine code and used it to predict the frame rate. The
+prediction held (6-17 fps predicted, 6-8 observed) and the number has been quoted ever since as *the*
+throughput of this port. It was never once compared against what Unicorn can actually do, so "42 is
+what this costs" and "42 is what Unicorn is capable of" were never separated — and they imply opposite
+next steps. `port/shim/test/test_tcgceiling.c` separates them: hand-assembled ARM32 in a bare `uc`
+instance, no hooks, no bridges, no scheduler, no engine image, on the same host.
+
+| shape | Minsn/s |
+|---|---|
+| ALU — register-only, tiny hot loop | **4482** |
+| BRANCHY — a taken branch per iteration | 2676 |
+| INDIRECT — `blx rX` call + return per iteration | 580 |
+| MEMORY — loads/stores | 270 |
+| **FOOTPRNT — 4 MB of code, translated once, run once** | **9.5** |
+
+**The last row is the finding.** Run-once code goes at **9.5 Minsn/s** — *below* the 42 the port was
+credited with — because translation, not execution, is what a cold instruction costs (~105 ns each,
+which is ordinary for TCG). Hot code is 30-470x faster than cold code on the same engine.
+
+**Which means R56's 42 was measured in the cold regime and applied to the hot one.** It timed the 125
+C++ constructors, and constructors run **once**. Using it to characterise steady-state gameplay mixes
+two regimes that differ by a factor of fifty here.
+
+**Steady-state, measured on the same host from the same logs:**
+
+| | frame[1801]→frame[2101] | fps | throughput |
+|---|---|---|---|
+| GPROF-instrumented run (3.19 GB emulated) | 10.0 s | 30.1 | **80.1 Minsn/s** |
+| release build, R110+R112 | 6.2 s | **48.6** | **~129 Minsn/s** (est.) |
+
+The release figure scales the instrumented one by the 1.61x frame-rate ratio, on the assumption that
+the guest does the *same work* either way and only the emulator's speed differs — the GPROF block hook
+changes how fast blocks run, not which blocks run. Stated as an estimate because that assumption,
+though sound, is not separately measured.
+
+**So the honest gap is about 2x, not two orders of magnitude.** Steady-state gameplay runs at roughly
+half the memory-bound ceiling for this host (129 against 270), and real code is a mix of the MEMORY and
+INDIRECT shapes, both of which sit far below the ALU headline. There is no hidden 10x in the emulator
+configuration; R76 already found no configuration lever, and this says why that was the right answer.
+
+**What this DOES explain, and it is the useful half.** Loading is disproportionately slow because it is
+the cold regime: boot and asset load execute large spans of engine code once, where the floor is ~9.5
+Minsn/s rather than ~129. That is not a tuning problem and not a bridging problem — it is the price of
+translating ~9 MB of ARM32 — and it is a further reason the remaining load-time wins have to come from
+*doing less work* (R113/R114: not decoding Ogg in the guest at all) rather than from doing the same
+work faster.
+
+**Correcting the record rather than the arithmetic:** R56's prediction was right and its measurement
+was sound for what it measured. What was wrong is the reuse — one number, taken from constructors,
+carried into every later statement about frame rate as though the two regimes were one.
+
 ### R115. The Lua 38.5% is FIVE functions — and none of them can be bridged, with the arithmetic
 
 The user asked for the Lua engine specifically, and "Lua is 38.5% of gameplay frames" was never
