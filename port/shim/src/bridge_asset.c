@@ -32,10 +32,25 @@ static void *asym(const char *n){ void *p=dlsym(RTLD_DEFAULT,n); if(!p){ static 
  * asset load would leak the guest heap to OOM — and freeing at close also faithfully mirrors
  * the device, where close unmaps the asset and the buffer becomes invalid. Single guest under
  * the BEL, so a plain array is fine. */
-#define ASSET_BUF_MAX 1024
+/* 4096, raised from 1024: a single playthrough makes 1020 getBuffer calls, and assets are not closed
+ * until a load phase ends (R119), so the live count comes within FOUR entries of the old cap. Overflow
+ * here is worse than R124's silently-degraded substitution — abuf_put drops the entry, abuf_find then
+ * misses, the next getBuffer for that asset ALLOCATES A SECOND BUFFER, and AAsset_close's abuf_take
+ * cannot find either, so both leak into the guest heap. Bounded by simultaneously-open assets, and the
+ * table is 8 bytes per entry, so 4096 costs 32 KB to remove a cliff we were sitting on the edge of. */
+#define ASSET_BUF_MAX 4096
 static struct { uint32_t tok, gbuf; } g_abuf[ASSET_BUF_MAX]; static int g_nabuf;
 static uint32_t abuf_find(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok) return g_abuf[i].gbuf; return 0; }
-static void     abuf_put (uint32_t tok, uint32_t gbuf){ if(g_nabuf<ASSET_BUF_MAX){ g_abuf[g_nabuf].tok=tok; g_abuf[g_nabuf].gbuf=gbuf; g_nabuf++; } }
+static unsigned long g_abuffull;   /* overflow must announce itself: silently it is a heap leak */
+static void     abuf_put (uint32_t tok, uint32_t gbuf){
+    if(g_nabuf<ASSET_BUF_MAX){ g_abuf[g_nabuf].tok=tok; g_abuf[g_nabuf].gbuf=gbuf; g_nabuf++; return; }
+    g_abuffull++;
+    { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+      if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+      if(rl && (g_abuffull==1 || (g_abuffull%128)==0))
+        rl(6,"abshim","[abuf] table FULL at %d entries (%lu dropped) — repeat getBuffer will re-allocate and LEAK",
+           ASSET_BUF_MAX, g_abuffull); }
+}
 static uint32_t abuf_take(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok){ uint32_t g=g_abuf[i].gbuf; g_abuf[i]=g_abuf[--g_nabuf]; return g; } return 0; }
 
 static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for getBuffer correlation */

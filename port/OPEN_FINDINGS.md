@@ -943,6 +943,31 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R125. The asset-buffer table was four entries from overflowing, and overflow is a heap LEAK
+
+Following R114's arena measurement produced a number that mattered more than the one being measured:
+**1020 `getBuffer` calls in a single playthrough, against `ASSET_BUF_MAX = 1024`.** Assets are not
+closed until a load phase ends (R119), so the live count sits within **four entries** of the cap.
+
+**And overflow here is worse than R124's.** `abuf_put` drops silently when full, so:
+
+1. `abuf_find` then misses for that asset;
+2. the next `getBuffer` for it takes the allocate path and creates a **second** guest buffer;
+3. `AAsset_close`'s `abuf_take` cannot find either, so **both leak** into the guest heap.
+
+A degraded substitution (R124) costs speed. This costs memory, permanently, on the hot asset path —
+and the shipped build was one slightly larger level away from it.
+
+Raised to **4096** (8 bytes per entry: 32 KB to remove a cliff we were standing on), plus a
+`g_abuffull` counter that **logs** if it is ever reached, because a silent leak is the failure this
+project is worst at seeing. Validated: **0 overflow events**, load 19.8 s (unchanged), suite green.
+
+> **How it was found is the point.** Not by a failing test — every test passed with four entries to
+> spare, and would have kept passing until a level pushed it over. It came from measuring something
+> *else* (what R114 costs in arena memory), noticing 1020 sitting next to 1024, and asking what
+> happens at 1025. **The third defect today of the same shape, and the third found by reading a number
+> rather than by anything going red.**
+
 ### R124. The WAV substitution silently stopped after 2048 opens — found by reading, not by a test
 
 R114 shipped, validated and measured. It also carried a defect no test here could reach.
