@@ -341,7 +341,24 @@ static uint64_t h_memcmp (dispatch_t*d,mcur*c){
 #endif
 }
 static uint64_t h_memchr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),v=W(d,c),n=W(d,c); for(uint32_t i=0;i<n;i++){ uint8_t ch=0; if(uc_mem_read(d->cpu->uc,a+i,&ch,1)!=UC_ERR_OK) break; if(ch==(v&0xff)) return a+i; } return 0; }
-static uint64_t h_strlen (dispatch_t*d,mcur*c){ char b[8192]; return em_str(d->cpu,W(d,c),b,sizeof b); }
+/* R126: strlen must not be bounded by a scratch buffer. The old body copied through char b[8192] and
+ * returned em_str's count, so any string longer than 8191 bytes reported 8191 — a WRONG NUMBER, not a
+ * truncated copy. The package contains 223 text assets above that size (font JSONs up to 155 KB), and
+ * bridge_asset.c NUL-terminates text assets precisely because the engine treats them as C strings, so
+ * the path is reachable. Failures would land in CJK font parsing first, which an English playthrough
+ * cannot see. Now it SCANS guest memory instead of copying: correct at any length, no buffer, and
+ * fewer bytes moved. Page-clamped like em_str, and bounded so an unterminated string cannot spin. */
+static uint64_t h_strlen (dispatch_t*d,mcur*c){
+    uint32_t p=W(d,c), n=0; uint8_t chunk[256];
+    for(;;){
+        uint32_t topage = 0x1000u - ((p+n) & 0xFFFu);
+        uint32_t k = topage < sizeof chunk ? topage : (uint32_t)sizeof chunk;
+        if (uc_mem_read(d->cpu->uc, p+n, chunk, k) != UC_ERR_OK) return n;
+        for (uint32_t i=0;i<k;i++) if (!chunk[i]) return n+i;
+        n += k;
+        if (n >= (1u<<24)) return n;      /* 16 MB: an unterminated string is a bug, not a hang */
+    }
+}
 static uint64_t h_strcmp (dispatch_t*d,mcur*c){ char x[4096],y[4096]; em_str(d->cpu,W(d,c),x,sizeof x); em_str(d->cpu,W(d,c),y,sizeof y); return (uint32_t)strcmp(x,y); }
 static uint64_t h_strncmp(dispatch_t*d,mcur*c){ char x[4096],y[4096]; uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_str(d->cpu,a,x,sizeof x); em_str(d->cpu,b,y,sizeof y); return (uint32_t)(n?strncmp(x,y,n):0); }
 static uint64_t h_strcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }

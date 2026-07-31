@@ -943,6 +943,42 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R126. `strlen` returned 8191 for every string longer than that — a wrong NUMBER, not a truncation
+
+Auditing a class I had not looked at — fixed stack buffers that silently truncate — turned up a live
+correctness bug in a bridge that has shipped in every build of this port:
+
+```c
+static uint64_t h_strlen(dispatch_t*d,mcur*c){ char b[8192]; return em_str(d->cpu,W(d,c),b,sizeof b); }
+```
+
+`em_str` copies at most `max-1` bytes and returns what it copied, so **any string of 8192 bytes or more
+reported 8191**. Not a truncated copy that a caller might survive — a *wrong length*, returned to the
+guest as fact.
+
+**It is reachable, and the package says so.** 223 text assets exceed 8191 bytes, the largest being
+**155 KB font JSONs**, and `bridge_asset.c` NUL-terminates text assets *precisely because* "the engine
+treats text assets (config.json/assets.list/*.lua) as C strings". A bridge that lies about the length
+of a C string the engine is about to walk is exactly the shape of defect that does not crash.
+
+> **And look at which assets are largest: `FONT_BASIC_JA`, `FONT_BASIC_CHINESE`,
+> `FONT_BASIC_TRADITIONAL_CHINESE`.** If this bug bites, it bites CJK font parsing first — invisible in
+> every English playthrough this project has ever run, and in all eight proof images. That is why it
+> survived: not because nothing exercised it, but because what it would break is not on screen.
+
+**Fixed by not having a buffer.** `h_strlen` now *scans* guest memory for the terminator rather than
+copying it out: correct at any length, page-clamped like `em_str`, bounded at 16 MB so an unterminated
+string is a bug rather than a hang, and moving fewer bytes than before.
+
+**Proven both ways.** `test_strlen.c` extended past the old cap (8191 / 8192 / 8193, then 8000→40000):
+**38 cases pass** with the fix; restoring the old body fails **6 of 38**, reporting `strlen=8191` where
+8192 and 8193 were expected.
+
+**The lesson is about where to look.** Three audits had already swept this file for table reclaim,
+table headroom, host allocations and guest allocations — and all four missed this, because a `char
+b[8192]` is not a table and leaks nothing. It was found by asking a *fifth* question: what does this
+code do when its input is larger than the author assumed?
+
 ### R125. The asset-buffer table was four entries from overflowing, and overflow is a heap LEAK
 
 Following R114's arena measurement produced a number that mattered more than the one being measured:

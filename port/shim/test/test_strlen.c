@@ -77,6 +77,16 @@ int main(void){
         check_at("short string near the unmapped edge",               last + 0x0FF0u, 8);
     }
 
+    /* R126: lengths beyond the old 8192-byte scratch buffer. These are the cases that returned a
+     * WRONG NUMBER rather than a truncated copy, and the package has 223 assets in this range. */
+    for (uint32_t L = 8000; L <= 40000; L += 8000) {
+        char nm[64]; snprintf(nm, sizeof nm, "len %u (past the old 8192 buffer)", L);
+        check_at(nm, base, L);
+    }
+    check_at("len 8191 (old cap - 1)", base, 8191);
+    check_at("len 8192 (old cap)",     base, 8192);
+    check_at("len 8193 (old cap + 1)", base, 8193);
+
     printf(fails ? "\n=== %d/%d FAILED ===\n" : "\n=== strlen/em_str OK — %d cases, %d failures ===\n",
            fails ? fails : checks, fails ? checks : fails);
     return fails ? 1 : 0;
