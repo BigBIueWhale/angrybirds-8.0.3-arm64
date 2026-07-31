@@ -318,6 +318,21 @@ is the failure point.
 
 ## Optional: experimental audio build
 
+> ⚠️ **Enabling audio costs you the load-time improvement, and that trade is not obvious — so it is
+> stated here rather than discovered.** The default build is silent, and *because* it is silent it no
+> longer decodes the 465 Ogg assets it would never play: each is served as a same-duration silent WAV
+> and Rovio's Ogg decoder never runs, which is where the **2.01×** load improvement comes from (R114).
+> The audio variant needs the real audio, so it gets the real Ogg data and decodes it in emulated
+> ARM32 exactly as before — **its load time is the old, slow one**.
+>
+> Audio was measured at **55.8% of the boot asset phase** on the A56 (R88), so this is not a small
+> difference. Fixing it properly means decoding Ogg *natively* in the shim and handing the engine real
+> PCM — the same substitution path, with actual samples instead of silence. That is a real piece of
+> work and it is **not done**: it needs a Vorbis decoder vendored into the shim, and full-rate PCM for
+> 465 assets is ~206 MB against a 128 MB asset arena, so the arena would have to grow too. Written
+> down so the next person sees a scoped task rather than an unexplained slowdown.
+
+
 The default APK above is **silent** (the audio mixer is a no-op) — that's the fully-validated,
 shipped build. There is also an **experimental audio-enabled variant** you can try on the phone:
 
