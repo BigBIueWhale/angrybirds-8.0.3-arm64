@@ -991,11 +991,31 @@ render call is still occasionally blocked for seconds by guest work that is not 
 "no mechanism" claim survives contact with evidence, which is worth more than the claim was.
 
 ⚠️ **The single biggest number in this port is now visible: an 80-SECOND `nativeUpdate`.** The engine
-runs its asset preload *inside one render call*, so for 80 seconds there is nothing to schedule and
-no input can be serviced — the app is not slow during that window, it is unresponsive by construction.
-That reframes "3 minutes to load": most of it is one uninterruptible guest call, which is also why no
-amount of frame-rate work would make loading feel better. Whether that call can be broken up is an
-engine-behaviour question nobody has asked yet, and it is a better lead than anything in R105/R106.
+runs its asset preload *inside one render call*, so for 80 seconds there is nothing to schedule — the
+app is not slow during that window, it is unresponsive by construction. That reframes "3 minutes to
+load": most of it is one uninterruptible guest call, which is also why no amount of frame-rate work
+would make loading feel better.
+
+**AND THE OBVIOUS FIX IS RULED OUT — measured, not reasoned.** The natural theory is R63's: input
+arrives, calls into the shim, and blocks on the BEL that the 80-second render call is holding. If
+true, releasing the BEL periodically inside long calls would make the app responsive during loading
+without making it any faster — a large user-visible win for a contained change. **It is false.**
+Launched fresh and tapped **25 times during the preload window**:
+
+```
+calls that waited on the BEL (belwait > 0):   (none)
+total slowcall lines: 4        belwait=0ms belwait=0ms belwait=0ms
+```
+
+**Not one call waited on the lock, and only four calls crossed the threshold at all.** Taps during
+loading never reach `shim_call` — Android delivers them to the UI thread, the engine consumes input
+from inside `nativeUpdate`, and while it is busy the events simply queue in Java. There is no shim
+lock to release, because nothing of ours is holding anything the input needs.
+
+So the unresponsiveness during load belongs entirely to the guest's own preload loop, which would
+have to yield of its own accord. Changing that means modifying Rovio's code, which this port does not
+do — the whole design is that the engine runs unmodified. **This closes the "make loading responsive"
+avenue rather than leaving it as a hopeful next step**, and it cost one build and one run to close.
 
 ### R106. IT WAS NEVER THE CODE HOOKS — one shipping DIAG write-watchpoint cost the whole 1.55×
 
