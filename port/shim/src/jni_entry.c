@@ -689,6 +689,24 @@ static void zt_final(void){
 }
 #endif
 
+/* ---- R125 TABLEHW: peak occupancy of every bounded table -------------------------------------
+ * The headroom audit could only read TOTALS out of the logs, and a total says nothing about a table
+ * that reclaims — g_abuf sat at 1020 of 1024 and no log line showed it. This records high-water marks
+ * so "peak unmeasured" stops being an entry in the audit. Diagnostic only. */
+#ifdef ABSHIM_TABLEHW
+static struct { const char *nm; int hw; } g_tblhw[8];
+static int g_ntblhw;
+void abshim_tblhw(const char *name, int n){
+    for (int i=0;i<g_ntblhw;i++) if (g_tblhw[i].nm==name || !strcmp(g_tblhw[i].nm,name)) {
+        if (n > g_tblhw[i].hw) g_tblhw[i].hw = n; return; }
+    if (g_ntblhw < 8) { g_tblhw[g_ntblhw].nm = name; g_tblhw[g_ntblhw].hw = n; g_ntblhw++; }
+}
+static void tblhw_dump(void){
+    for (int i=0;i<g_ntblhw;i++)
+        LOG("[tblhw] %-6s peak=%d", g_tblhw[i].nm, g_tblhw[i].hw);
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1357,6 +1375,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_ZLIBTIME
             zt_final();
+#endif
+#ifdef ABSHIM_TABLEHW
+            tblhw_dump();
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 60u);   /* 60, not 15: the top-15 cut off before the time sources, and "is the engine doing catch-up physics steps?" needs their per-frame rate */   /* R108: name the millions of non-GL bridge crossings */

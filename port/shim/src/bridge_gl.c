@@ -1,3 +1,9 @@
+#ifdef ABSHIM_TABLEHW
+extern void abshim_tblhw(const char *name, int n);
+#  define TBLHW(nm,n) abshim_tblhw(#nm,(n))
+#else
+#  define TBLHW(nm,n) ((void)0)
+#endif
 /* bridge_gl.c — GLES2 forwarding to the real arm64 libGLESv2 (Audit 07).
  * Real functions are resolved at runtime via dlsym (RTLD_DEFAULT) — so this
  * compiles for both host (dlsym -> NULL -> no-op) and device (real driver).
@@ -98,7 +104,7 @@ static int gl_any_client(void){ for(int i=0;i<GL_MAX_VA;i++) if(g_va[i].en && g_
 static uint32_t gl_idx_at(const uint8_t*p,uint32_t isz,uint32_t k){ return isz==1?p[k] : isz==2?((const uint16_t*)p)[k] : ((const uint32_t*)p)[k]; }
 static gl_evbo_t *evbo_get(uint32_t id){
     for(int i=0;i<g_nevbo;i++) if(g_evbo[i].id==id) return &g_evbo[i];
-    if(g_nevbo<GL_MAX_EVBO){ g_evbo[g_nevbo].id=id; g_evbo[g_nevbo].data=0; g_evbo[g_nevbo].size=0; return &g_evbo[g_nevbo++]; }
+    if(g_nevbo<GL_MAX_EVBO){ g_evbo[g_nevbo].id=id; g_evbo[g_nevbo].data=0; g_evbo[g_nevbo].size=0; TBLHW(evbo,g_nevbo+1); return &g_evbo[g_nevbo++]; }
     return 0; }
 /* copy every enabled CLIENT attrib's guest data [0,vhi) to a host buffer and point the
  * driver at it as a client array; VBO-backed attribs are left as the driver already has them. */

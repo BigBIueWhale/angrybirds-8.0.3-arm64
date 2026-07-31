@@ -32,6 +32,16 @@ static int  gstr(cpu_t*c, uint32_t p, char*o, int max){
 }
 
 /* ---- guest FILE* <-> host FILE* side table + bionic __sFILE struct ---- */
+/* R125: PEAK occupancy, not totals. The headroom audit could only see totals in the logs, and a total
+ * says nothing about a table that reclaims — g_abuf sat at 1020 of 1024 and no log showed it. This
+ * records the high-water mark so the two gaps R125 named can be closed by measurement rather than by
+ * "likely small". Diagnostic only: the deliverable is byte-identical without ABSHIM_TABLEHW. */
+#ifdef ABSHIM_TABLEHW
+extern void abshim_tblhw(const char *name, int n);
+#  define TBLHW(nm,n) abshim_tblhw(#nm,(n))
+#else
+#  define TBLHW(nm,n) ((void)0)
+#endif
 #define SFILE_SZ  88
 #define OFF_FILE  0x0e
 static struct { uint32_t gf; FILE* hf; } g_ft[64]; static int g_nft;
@@ -41,7 +51,7 @@ static uint32_t mk_gfile(cpu_t*c, FILE* hf){
     uint32_t g=galloc_malloc(c->heap, SFILE_SZ); if(!g){ fclose(hf); return 0; }
     uint8_t z[SFILE_SZ]; memset(z,0,sizeof z); gwr(c,g,z,SFILE_SZ);
     uint16_t fd=(uint16_t)fileno(hf); gwr(c,g+OFF_FILE,&fd,2);
-    if(g_nft<64){ g_ft[g_nft].gf=g; g_ft[g_nft].hf=hf; g_nft++; } else { fclose(hf); galloc_free(c->heap,g); return 0; }
+    if(g_nft<64){ g_ft[g_nft].gf=g; g_ft[g_nft].hf=hf; g_nft++; TBLHW(ft,g_nft); } else { fclose(hf); galloc_free(c->heap,g); return 0; }
     return g;
 }
 
@@ -269,7 +279,7 @@ static uint64_t f_mmap(cpu_t*c,mcur*u){ uint32_t hint=W(c,u),len=W(c,u),prot=W(c
     uint8_t buf[8192];
     if((flags&MAP_ANON_BIT) || fd<0){ memset(buf,0,sizeof buf); uint32_t o=0,rem=len; while(rem){ uint32_t k=rem<sizeof buf?rem:sizeof buf; gwr(c,g+o,buf,k); o+=k; rem-=k; } }
     else { uint32_t o=0,rem=len; while(rem){ uint32_t k=rem<sizeof buf?rem:sizeof buf; ssize_t got=pread(fd,buf,k,(off_t)off+o); if(got<=0){ memset(buf,0,k); got=(ssize_t)k; } gwr(c,g+o,buf,(uint32_t)got); o+=k; rem-=k; } }
-    if(g_nmaps<64){ g_maps[g_nmaps].base=base; g_maps[g_nmaps].addr=g; g_maps[g_nmaps].len=len; g_nmaps++; }
+    if(g_nmaps<64){ g_maps[g_nmaps].base=base; g_maps[g_nmaps].addr=g; g_maps[g_nmaps].len=len; g_nmaps++; TBLHW(maps,g_nmaps); }
     return g; }
 static uint64_t f_munmap(cpu_t*c,mcur*u){ uint32_t a=W(c,u); (void)W(c,u); for(int i=0;i<g_nmaps;i++) if(g_maps[i].addr==a){ galloc_free(c->heap,g_maps[i].base); g_maps[i]=g_maps[--g_nmaps]; return 0; } return 0; }
 

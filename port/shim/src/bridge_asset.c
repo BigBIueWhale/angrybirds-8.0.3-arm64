@@ -1,3 +1,9 @@
+#ifdef ABSHIM_TABLEHW
+extern void abshim_tblhw(const char *name, int n);
+#  define TBLHW(nm,n) abshim_tblhw(#nm,(n))
+#else
+#  define TBLHW(nm,n) ((void)0)
+#endif
 /* bridge_asset.c — AAssetManager/AAsset forwarding to the real libandroid
  * (Audit 07). dlsym-based with void* typedefs (compiles host + device). The
  * engine reads whole assets via getBuffer (no read/seek). getBuffer returns a
@@ -43,7 +49,7 @@ static struct { uint32_t tok, gbuf; } g_abuf[ASSET_BUF_MAX]; static int g_nabuf;
 static uint32_t abuf_find(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok) return g_abuf[i].gbuf; return 0; }
 static unsigned long g_abuffull;   /* overflow must announce itself: silently it is a heap leak */
 static void     abuf_put (uint32_t tok, uint32_t gbuf){
-    if(g_nabuf<ASSET_BUF_MAX){ g_abuf[g_nabuf].tok=tok; g_abuf[g_nabuf].gbuf=gbuf; g_nabuf++; return; }
+    if(g_nabuf<ASSET_BUF_MAX){ g_abuf[g_nabuf].tok=tok; g_abuf[g_nabuf].gbuf=gbuf; g_nabuf++; TBLHW(abuf,g_nabuf); return; }
     g_abuffull++;
     { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
       if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
