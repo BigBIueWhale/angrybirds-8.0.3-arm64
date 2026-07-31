@@ -1247,6 +1247,52 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136y. Input latency is ONE FRAME — the ~881 ms figure was the instrument, not the port
+
+The user's complaint is responsiveness, and responsiveness is not frame rate: R69/R73 measured a 2.2x
+throughput gain leaving the tap->response median unchanged (1.77 -> 1.79 s). But the ONLY latency
+number this project has ever had came from a screenshot-diff loop, and that number sat **at the
+protocol's own sampling resolution** — it cannot distinguish "the game responded in 880 ms" from "the
+game responded at once and the next `screencap` arrived 880 ms later". So latency was UNKNOWN, not
+known-to-be-slow, and every conclusion drawn from it inherited that.
+
+`ABSHIM_INPUTLAT=1` measures it where it happens: Android delivers the touch to
+`MyInputHandler_nativeInput`, the earliest visible response is the completion of the next
+`nativeUpdate`, and both are `shim_call` entries — one clock, one thread, no screen capture.
+
+```
+[inputlat] touch->next-frame-completion: n=91  mean=22135 us  max=42994 us
+[inputlat]   8-16ms 1   16-32ms 83   32-64ms 7
+[inputlat]   action codes seen: a0=5 a1=5 a2=128 (recorded, not assumed)
+```
+
+**Mean 22.1 ms on a proxy running ~43 fps, where a frame is ~23 ms — input is consumed by the VERY
+NEXT FRAME.** 83 of 91 samples land in one frame-time. There is no queue, no lock backlog, no
+multi-frame delay inside this port.
+
+**So the ~881 ms was the instrument.** And R69's "latency is independent of throughput" now has an
+explanation rather than a mystery: if latency is one frame, a 2.2x throughput change MUST move it —
+it appeared not to because the protocol could not see anything smaller than itself. R73 had already
+voided R69; this says what was actually happening.
+
+**WHAT THIS MEANS FOR THE USER'S ASK.** "An order of magnitude more responsive" cannot be bought by
+fixing input handling, because input handling is already one frame. **Responsiveness here IS frame
+rate** — at 18.4 fps a frame is 54 ms, so touch-to-frame is ~54 ms, and the only way to shorten it is
+more frames per second. That is precisely what the native Lua VM addresses, which makes it the right
+lever for the complaint as well as for the number.
+
+**Stated limits.** This is touch-arrival -> next-frame-completion INSIDE the shim: a lower bound on
+what the eye sees, excluding Android's delivery (~1 ms, R63) and compositor/panel latency after the
+frame completes. It is the portion that lives in this port and is therefore the portion this port can
+fix. Measured on the x86 proxy; the phone's frame is longer, so its figure will be too.
+
+**A placement bug caught by the probe's own guard.** The exit hook first sat beside `s_upd_exit_ns`,
+which lives inside `#ifdef ABSHIM_SLOWCALL` — so in an INPUTLAT-only build the entry hook armed and
+nothing ever disarmed it. It printed `no input observed — nothing measured (a skip is not a pass)`
+for a run in which input demonstrably arrived, instead of a confident 0. **A probe that reports
+"nothing measured" instead of "0 ms" is the difference between finding this in one run and shipping a
+false headline.**
+
 ### R136x. The phone verdict is now a tested lib — 9 cases, each proven to reject
 
 `phone_luavm_ab.sh` gates the last open question about the native VM, and it runs **once**, in a

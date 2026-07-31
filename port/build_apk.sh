@@ -163,6 +163,14 @@ fi
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_FAST"; OUT_APK="angrybirds-8.0.3-arm64-luavmfast.apk"
 fi
+# ABSHIM_INPUTLAT=1 — input->frame latency measured INSIDE the shim. The user's complaint is
+# RESPONSIVENESS, and the only latency figure this project has (~881 ms) sits at the screenshot-diff
+# protocol's own sampling resolution, so it cannot tell "responded in 880 ms" from "responded at once
+# and the next capture arrived 880 ms later". This times touch-arrival -> next-frame-completion with
+# one clock inside the shim, which that method structurally cannot do.
+if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INPUTLAT"; OUT_APK="angrybirds-8.0.3-arm64-inputlat.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

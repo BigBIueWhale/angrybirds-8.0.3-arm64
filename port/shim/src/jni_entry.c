@@ -2486,11 +2486,56 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 }
 static jvalue shim_call_inner(JNIEnv *env, jobject thiz, const char *name, const char *shorty, jvalue *args, int nargs){
 #else
+/* ---- ABSHIM_INPUTLAT: input->frame latency, measured INSIDE the shim ------------------------
+ *
+ * WHY. The user's complaint is responsiveness, not frame rate, and those are NOT the same axis —
+ * R69/R73 measured a 2.2x throughput gain leaving the tap->response median unchanged (1.77 -> 1.79 s).
+ * Yet the only latency number this project has is ~881 ms from a screenshot-diff loop, and that
+ * figure sits AT THAT PROTOCOL'S OWN SAMPLING RESOLUTION. It cannot distinguish "the game responded
+ * in 880 ms" from "the game responded instantly and the next screencap arrived 880 ms later". A
+ * measurement whose error bar is the size of its result is not a measurement, so latency is
+ * currently UNKNOWN rather than known-to-be-881ms.
+ *
+ * This measures it where it actually happens: Android delivers the touch to
+ * MyInputHandler_nativeInput, and the earliest the user can SEE a response is the completion of the
+ * next nativeUpdate. Both are shim_call entries, so the interval is timed with one clock, on one
+ * thread, with no screen capture involved and no dependence on how fast adb can pull a PNG.
+ *
+ * WHAT IT IS AND IS NOT. It is touch-arrival -> next-frame-completion: a LOWER BOUND on what the eye
+ * sees, because the pixels still have to reach the panel. It is not the whole story and does not
+ * pretend to be; it is the part that lives inside this port and is therefore the part this port can
+ * fix. The action code is recorded rather than assumed — Rovio's encoding for DOWN/MOVE/UP is not
+ * documented here, and filtering on a guessed constant would silently measure the wrong events.
+ *
+ * Diagnostic build only; the shipped APK is byte-identical without it. */
+#ifdef ABSHIM_INPUTLAT
+static uint64_t il_t0; static int il_pending; static int il_act;
+static unsigned long long il_n, il_sum_us, il_max_us, il_hist[10], il_actseen[8];
+static uint64_t il_now(void){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec; }
+static void il_dump(void){
+    if(!il_n){ LOG("[inputlat] no input observed — nothing measured (a skip is not a pass)"); return; }
+    LOG("[inputlat] touch->next-frame-completion: n=%llu  mean=%llu us  max=%llu us",
+        il_n, il_sum_us/il_n, il_max_us);
+    { const char *B[10]={"<1ms","1-2","2-4","4-8","8-16","16-32","32-64","64-128","128-256",">=256ms"};
+      for(int i=0;i<10;i++) if(il_hist[i]) LOG("[inputlat]   %-8s %llu", B[i], il_hist[i]); }
+    { char b[128]; int o=0;
+      for(int i=0;i<8;i++) if(il_actseen[i]) o+=snprintf(b+o,sizeof b-o,"a%d=%llu ",i,il_actseen[i]);
+      if(o) LOG("[inputlat]   action codes seen: %s(recorded, not assumed)", b); }
+}
+#endif
 jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty, jvalue *args, int nargs){
 #endif
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
+#ifdef ABSHIM_INPUTLAT
+    if(name && strstr(name,"nativeInput") && !strstr(name,"nativeInputAxis")){
+        il_t0 = il_now(); il_pending = 1;
+        il_act = (nargs>=1)? args[0].i : -1;
+        if(il_act>=0 && il_act<8) il_actseen[il_act]++;
+    }
+#endif
     /* Reclaim the display-cutout band. Called from EVERY export because which of them lands on the
      * UI thread is a property of Rovio's Java, not something to assume — nativeResume, the obvious
      * candidate, measured as NOT the UI thread. One-shot and bounded; see abshim_cutout_fix(). */
@@ -2710,6 +2755,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 200u);   /* 200, not 20: the top-20 covered only 44% of the load interval, and the audio that R114 removed was in the TAIL of frame[2401] — a subsystem spread over many small blocks is invisible to a top-N */ }
 #endif
+#ifdef ABSHIM_INPUTLAT
+            il_dump();
+#endif
 #ifdef ABSHIM_PNGVERIFY
             pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */
 #endif
@@ -2773,6 +2821,17 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
                 name, bel_ms + body_ms, bel_ms, body_ms,
                 bel_ms > body_ms ? "WAITED for the BEL - another call held it"
                                  : "THIS call was slow - not lock contention");
+    }
+#endif
+#ifdef ABSHIM_INPUTLAT
+    /* AT THE REAL EXIT, outside every diagnostic guard. This block first sat beside s_upd_exit_ns,
+     * which lives inside #ifdef ABSHIM_SLOWCALL — so in an INPUTLAT-only build the entry hook armed
+     * il_pending and nothing ever disarmed it, and the probe reported "no input observed" for a run
+     * in which input demonstrably arrived. Caught by its own guard refusing to print a zero. */
+    if(il_pending && name && strstr(name,"nativeUpdate")){
+        uint64_t d_us = (il_now() - il_t0)/1000ull;
+        il_pending = 0; il_n++; il_sum_us += d_us; if(d_us>il_max_us) il_max_us=d_us;
+        { unsigned b=0; uint64_t ms=d_us/1000ull; while(ms && b<9){ ms>>=1; b++; } il_hist[b]++; }
     }
 #endif
     pthread_mutex_unlock(&G.bel);
