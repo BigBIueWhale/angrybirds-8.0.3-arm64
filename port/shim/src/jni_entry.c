@@ -808,7 +808,12 @@ static unsigned long long g_call_lua, g_call_c, g_call_bad;
 static unsigned long long g_runh[12], g_runs, g_runopc;
 static unsigned g_run;
 static void run_end(void){
-    unsigned b = 0, v = g_run; while (v >>= 1) b++;      /* floor(log2), bucketed */
+    /* Bucket 0 is reserved for a ZERO-length run — two unsupported opcodes back to back. Folding
+     * that into the same bucket as a length-1 run would hide the single most important case: a
+     * native loop that bails, retires nothing, and bails again pays a transition for no work. */
+    unsigned b;
+    if (g_run == 0) b = 0;
+    else { unsigned v = g_run; b = 1; while (v >>= 1) b++; }   /* b>=1 covers [2^(b-1), 2^b - 1] */
     if (b > 11) b = 11;
     g_runh[b]++; g_runs++; g_runopc += g_run; g_run = 0;
 }
@@ -876,6 +881,28 @@ static void lop_dump(void){
         100.0*(double)(pure+fast)/(double)g_loptot, 100.0*(double)other/(double)g_loptot);
     LOG("[luaop] out-of-range opcodes: %llu %s", (unsigned long long)bogus,
         bogus ? "<<< HISTOGRAM INVALID — wrong register or address" : "(0 = hook site verified)");
+#ifdef ABSHIM_LUACALL
+    { unsigned long long ct = g_call_lua + g_call_c + g_call_bad;
+      LOG("[luacall] OP_CALL callees: lua=%llu (%.1f%%)  C=%llu (%.1f%%)  unreadable=%llu",
+          (unsigned long long)g_call_lua, ct?100.0*(double)g_call_lua/(double)ct:0.0,
+          (unsigned long long)g_call_c,   ct?100.0*(double)g_call_c  /(double)ct:0.0,
+          (unsigned long long)g_call_bad);
+      /* The decision number. A bail costs one guest transition (~770ns); emulating the opcode
+       * outright costs ~200-500ns. So a native loop only pays for itself if it retires enough
+       * opcodes per bail to cover the transition — mean run length is exactly that quantity. */
+      LOG("[luacall] native runs: %llu runs retiring %llu opcodes = MEAN %.2f opcodes per bail",
+          (unsigned long long)g_runs, (unsigned long long)g_runopc,
+          g_runs ? (double)g_runopc/(double)g_runs : 0.0);
+      for (unsigned b = 0; b < 12; b++){
+          if (!g_runh[b]) continue;
+          if (b == 0) LOG("[luacall]   run len 0 (bail->bail, no work): %llu  (%.1f%% of runs)",
+                          (unsigned long long)g_runh[0], g_runs?100.0*(double)g_runh[0]/(double)g_runs:0.0);
+          else LOG("[luacall]   run len %5u-%-5u : %llu  (%.1f%% of runs)", 1u<<(b-1),
+                   (b>=12)?0u:((1u<<b)-1u), (unsigned long long)g_runh[b],
+                   g_runs?100.0*(double)g_runh[b]/(double)g_runs:0.0);
+      }
+    }
+#endif
 }
 #endif
 

@@ -1000,6 +1000,56 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**MEASURED: run length between bails, the callee split, and the cost of a hook.** `ABSHIM_LUACALL`,
+same playthrough-to-win, `unreadable=0` (every `OP_CALL` callee decoded, which validates the
+`Closure+6`/`isC` read rather than assuming it):
+
+- **mean 10.38 opcodes retired per bail**; 42,941,336 of 46,965,309 bytecodes (**91.4%**) fall inside
+  native-able runs. 6.7% of runs are zero-length (bail straight into another bail), 22.4% length 1,
+  53.4% are <=3 — but the mass is in the tail, and the mean is what prices a transition.
+- **`OP_CALL`: 60.6% Lua closures, 39.4% C functions.** 1,449,496 calls force a transition no matter
+  how good the native loop is.
+- **A Unicorn code-hook callback costs <= ~78 ns.** Load under the per-opcode hook was 20.5 s against
+  R114's 19.8 s baseline, over 8,987,401 opcodes in that interval (9,133,436 at frame[601] minus
+  146,035 at frame[1]). *Caveat, stated because it matters:* that is one run against a three-run
+  median from another session, so the 0.7 s gap is partly noise and 78 ns is an upper bound, not a
+  measurement of the callback itself. It is nonetheless decisive for the only question being asked —
+  is hooking a function called ~20M times affordable? Yes.
+
+**The complete native `luaH_get` design, every constant read off the binary rather than assumed:**
+
+```
+entry            engine+0x7c5a14    push {r3,r4,r5,lr} -- hook here, prologue unrun, LR live
+signature        r0 = Table *t, r1 = TValue *key  ->  r0 = const TValue *
+luaO_nilobject   engine+0xa76f18    (two independent PC-relative literals agree)
+mainposition     engine+0x7c53f8    (the default/other-key path -- NOT substituted, hand it back)
+tags             NIL=0 NUMBER=3 STRING=4 TABLE=5 FUNCTION=6
+TValue           value@0, tt@4                     (8 bytes)
+TString          hash@8
+Table            lsizenode@7, array@0x0c, node@0x10, sizearray@0x1c
+Node             20 bytes: gval = n+0, key value = n+8, key tt = n+12, gnext = n+16
+string path      idx = ts->hash & ((1<<lsizenode)-1); n = node + idx*20;
+                 do { if (n.key.tt==4 && n.key.value==ts) return n; n = *(u32*)(n+16); } while (n);
+                 return luaO_nilobject
+```
+
+`sizeof(Node) = 20` is not assumed either — the inlined `luaH_getstr` computes `idx*5` then `<<2`:
+
+```
+7c5a98: ldr  r2, [r1]        rawtsvalue(key)
+7c5aa0: ldrb r1, [r0, #0x7]  t->lsizenode
+7c5aa4: ldr  r3, [r0, #0x10] t->node
+7c5aa8: ldr  r0, [r2, #0x8]  ts->tsv.hash          <- precomputed; NO hashing to replicate
+7c5aac: bic  r0, r0, r12, lsl r1   r12=~0  ->  hash & ((1<<lsizenode)-1)
+7c5ab0: add  r0, r0, r0, lsl #2    idx*5
+7c5ab4: add  r0, r3, r0, lsl #2    node + idx*20
+```
+
+**Why `luaH_get` and not the interpreter loop first:** it is *pure* — it reads a table and returns a
+pointer, allocating nothing, touching no GC state, and raising no error — so the PNGFAST pattern
+applies unchanged (hook the `push`, compute, set `PC = LR`, and hand unhandled shapes back to the
+emulated body instead of approximating them). **Not yet built or measured; no speedup is claimed.**
+
 **MEASURED: the workload is TABLE-bound, not arithmetic-bound — and that redirects the plan.**
 `ABSHIM_LUAOP` counted every executed bytecode over a full playthrough-to-win. 46,965,309 of them,
 with `out-of-range opcodes: 0`, so the hook site is verified rather than assumed:

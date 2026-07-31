@@ -122,6 +122,10 @@ if [ "${ABSHIM_LUATIME:-0}" = 1 ];  then CUTFLAG="$CUTFLAG -DABSHIM_LUATIME";  f
 # into the emulator. This counts the executed mix at the dispatch point so the VM's scope is chosen
 # from data. Per-opcode hook: enormously slow, counts only, its timings mean nothing.
 if [ "${ABSHIM_LUAOP:-0}" = 1 ];    then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP";    fi
+# ABSHIM_LUACALL=1 — R128: implies LUAOP. Adds the two numbers that actually PRICE a native VM:
+# mean opcodes retired per bail (a bail costs ~770ns, emulating the opcode costs ~200-500ns), and
+# whether OP_CALL lands on a Lua closure or a C function (the latter forces a transition regardless).
+if [ "${ABSHIM_LUACALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -DABSHIM_LUACALL"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -256,6 +260,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-trunc.apk"
 [ "${ABSHIM_LUATIME:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luatime.apk"
 [ "${ABSHIM_LUAOP:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-luaop.apk"
+[ "${ABSHIM_LUACALL:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luacall.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
