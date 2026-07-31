@@ -117,9 +117,37 @@ H_NEW=$(field ok_script 2)
   || bad "the recorded sha256 did not follow the file ($H_OLD -> $H_NEW)"
 
 echo
+echo "== 5. 'depicts' and 'revalidated' are different claims and must not be merged =="
+# The defect this guards: the build column is joined label -> LATEST provenance row, so a re-capture
+# moves the row to the new build while the shipped PNG still holds the previous run's bytes. On
+# 2026-07-31 seven real rows named e4db7f29 while the images were 10:56 files from 335de127 and
+# matched none of the 15:05 captures. Both relations are true and useful; only one of them is "this
+# image is a picture of that build", and printing the weaker one under the stronger one's name is
+# how a reader gets told something false.
+#
+# lblA is the label behind BOTH ok_outpfx and ok_script. Give lblA a capture whose bytes equal
+# ok_outpfx and nothing else: the same label, the same build, one tie each way. A joiner that keyed
+# on the label alone -- the plausible wrong implementation -- would call both of them 'depicts'.
+cp "$R/reports/shots/PROOF_ok_outpfx.png" "$R/reports/shots/lblA_1_shot.png"
+OUT5=$(bash "$R/port/validation/proof_provenance.sh" --write 2>&1)
+T_DEP=$(field ok_outpfx 8); T_REV=$(field ok_script 8); T_NONE=$(field unlisted 8)
+[ "$T_DEP" = "depicts" ] \
+  && ok "a proof whose bytes equal a capture of that label is tied 'depicts'" \
+  || bad "expected tie='depicts' for the byte-identical capture, got '$T_DEP'"
+[ "$T_REV" = "revalidated" ] \
+  && ok "same label, same build, different bytes is tied 'revalidated', not 'depicts'" \
+  || bad "expected tie='revalidated' for the stale image, got '$T_REV' — the two claims are merged"
+[ "$T_NONE" = "-" ] \
+  && ok "a proof with no build carries no tie either" \
+  || bad "an untied proof reported tie='$T_NONE'"
+printf '%s' "$OUT5" | grep -q '1 depicts' \
+  && ok "the summary states how many are depicts rather than implying all of them are" \
+  || bad "the summary did not split the tie counts: $(printf '%s' "$OUT5" | grep -a 'depicts' | head -1)"
+
+echo
 echo "PASS=$PASS FAIL=$FAIL"
-# Vacuity guard: 3 resolving + 3 negative + 3 counts + 1 hash = 10 assertions on the healthy path.
-EXPECT_CHECKS=10
+# Vacuity guard: 3 resolving + 3 negative + 3 counts + 1 hash + 4 tie = 14 assertions on the healthy path.
+EXPECT_CHECKS=14
 TOT=$((PASS+FAIL))
 if [ "$TOT" -ne "$EXPECT_CHECKS" ]; then
   echo "  [FAIL] expected $EXPECT_CHECKS assertions, ran $TOT — update EXPECT_CHECKS deliberately"

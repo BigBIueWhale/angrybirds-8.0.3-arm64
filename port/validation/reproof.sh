@@ -59,6 +59,9 @@ done <<< "$MAP"
 say
 say "== ran $RAN, failed $FAILED =="
 say "Now regenerate the ledger and re-gate:"
-say "  docker run --rm --network none -v \"\$PWD\":/work ab-port bash /work/port/validation/proof_provenance.sh"
+# --write is NOT optional here. Without it the script prints a complete, plausible mapping and
+# changes nothing on disk, so the next precommit re-reports the same stale rows and the obvious
+# reading is "the gate is broken" rather than "the file was never written".
+say "  docker run --rm --network none -v \"\$PWD\":/work ab-port bash /work/port/validation/proof_provenance.sh --write"
 say "  bash port/precommit.sh"
 say "DONE"

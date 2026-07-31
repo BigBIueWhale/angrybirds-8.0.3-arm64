@@ -122,7 +122,7 @@ unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
  * detection). The playthrough still boots/plays/WINS with it enabled, which is precisely why that
  * was not enough evidence to ship on — the green-thread scheduler is exercised by the test suite in
  * ways one tutorial playthrough is not. OPT-IN ONLY until the scheduler interaction is understood. */
-#if 0   /* was: default-on */
+#if !defined(ABSHIM_NO_HOSTMEM) && !defined(ABSHIM_HOSTMEM)   /* R131g: re-enabled after the g_hb fix */
 #  define ABSHIM_HOSTMEM 1
 #endif
 

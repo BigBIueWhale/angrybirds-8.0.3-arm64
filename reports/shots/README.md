@@ -147,6 +147,16 @@ and each named build still matches its APK's current bytes), and **prints the 18
 letting a green line imply zero**. It does not guess: a proof whose producer cannot be resolved is
 recorded as unresolved, never attached to a plausible build.
 
+**A tied row states HOW it is tied, because the two ways are not the same claim.** The join runs
+label → *latest* provenance row, and re-capturing a label moves that row to the new build while the
+shipped PNG still holds the previous run's bytes — on 2026-07-31 seven rows moved to `e4db7f29…`
+while the images were the 10:56 files from `335de127…` and matched none of the 15:05 captures. So
+the `tie` column separates them: **`depicts`** means this PNG's sha256 equals a capture of that
+build still on disk, **`revalidated`** means the capturing script was re-run against that build and
+passed but these bytes are from an earlier run — the claim is current, the pixels are older. Working
+captures are gitignored, so **a fresh clone can only ever prove `revalidated`**; that is a limit of
+the evidence a clone receives, and it is printed rather than rounded up.
+
 As of the 2026-07-30 regeneration, **18 capture labels are recorded and all 18 match the current
 build** (0 stale, was 16):
 

@@ -797,7 +797,7 @@ elif [ "${PROOFN2:-0}" -eq 0 ]; then
   skip "shipped-proof attribution (no PROOF_*.png present)"
 else
   PPROWS=$(grep -ac '^PROOF_' "$PPROV")
-  PPMISS=""; PPSTALE=""; PPTIED=0; PPCHECKED=0
+  PPMISS=""; PPSTALE=""; PPTIED=0; PPCHECKED=0; PPDEP=0; PPREV=0
   # Loop variable is PF, not f. `f` is the loop/read variable in several other checks in this file,
   # and adding one more `for f in ...` here made loopvar_clobber.py flag a `$f` read 150 lines below.
   # That finding was a FALSE POSITIVE — the read is fed by the `while read -r h f` on the line
@@ -815,6 +815,14 @@ else
       bsha=$(printf '%s' "$row" | cut -f6); bapk=$(printf '%s' "$row" | cut -f5)
       if [ "$bsha" != "-" ] && [ -n "$bsha" ]; then
           PPTIED=$((PPTIED+1))
+          # HOW it is tied, reported separately. The join is label -> LATEST provenance row, so after
+          # a re-capture a row names the new build while the shipped PNG still holds the previous
+          # run's bytes. Both are worth asserting; collapsing them into one number is what let
+          # "depicts" be printed for images that demonstrably were not captured from that build.
+          case "$(printf '%s' "$row" | cut -f8)" in
+            depicts)     PPDEP=$((PPDEP+1));;
+            revalidated) PPREV=$((PPREV+1));;
+          esac
           if [ -f "out/$bapk" ]; then
               PPCHECKED=$((PPCHECKED+1))
               [ "$(sha256sum "out/$bapk" | cut -d' ' -f1)" = "$bsha" ] || PPSTALE="$PPSTALE $PF(build)"
@@ -826,7 +834,7 @@ else
   elif [ -n "$PPSTALE" ]; then
       bad "attribution no longer matches the bytes it describes:$PPSTALE — '(build)' means the named APK has been rebuilt since; a bare name means the proof image itself changed"
   else
-      ok "all $PROOFN2 shipped proof(s) carry a row ($PPROWS in $PPROV); $PPTIED tied to a build, $PPCHECKED of those re-verified against an APK present here; $((PROOFN2-PPTIED)) declared untied (R98)"
+      ok "all $PROOFN2 shipped proof(s) carry a row ($PPROWS in $PPROV); $PPTIED tied to a build ($PPDEP depicts = these bytes are a capture of it, $PPREV revalidated = script re-run against it, bytes older), $PPCHECKED of those re-verified against an APK present here; $((PROOFN2-PPTIED)) declared untied (R98)"
   fi
 fi
 

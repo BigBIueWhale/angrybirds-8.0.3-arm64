@@ -141,6 +141,10 @@ if [ "${ABSHIM_GTFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST -DA
 # m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
 # bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
 if [ "${ABSHIM_HOSTMEM:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HOSTMEM"; fi
+# ABSHIM_NO_HOSTMEM=1 — the OPT-OUT. Hostmem is default-on in cpu.c (R131g), so this is the only way
+# to build a control arm for an A/B. Without this wired up, `-e ABSHIM_NO_HOSTMEM=1` is silently
+# ignored and BOTH arms get hostmem — which is exactly the meaningless comparison it caused once.
+if [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NO_HOSTMEM"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -281,6 +285,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
+[ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

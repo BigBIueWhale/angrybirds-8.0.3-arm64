@@ -41,7 +41,8 @@ say(){ echo "$@"; }
 # optional grep that a run must satisfy to COUNT — the gate that caught hgetfast printing only its
 # "armed" line. A variant with no such marker (e.g. hostmem, which changes mapping rather than
 # behaviour) simply leaves ABSHIM_COVERAGE unset and every FAIL=0 run counts.
-REL=out/angrybirds-8.0.3-x86shim-release.apk
+REL="${ABSHIM_BASELINE:-out/angrybirds-8.0.3-x86shim-release.apk}"   # overridable: with a default-on
+                                                                     # feature the CONTROL is the opt-out build
 FAST="${ABSHIM_VARIANT:-out/angrybirds-8.0.3-x86shim-hgetfast.apk}"
 VLABEL="${ABSHIM_VLABEL:-hgetfast}"
 for f in "$REL" "$FAST"; do
