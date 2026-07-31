@@ -986,7 +986,13 @@ pattern — a fixed array with an append guard — turns up eight, and checking 
 | `g_maps` (mmap, 64) | yes — `f_munmap` |
 | `g_strkey` (glGetString cache, 16) | bounded by the number of distinct GL strings |
 | `c->ncrn` (AAPCS register counter) | per-call |
+| `handle_table` pools (JNI refs, AAssets) | yes — a free-list *and* geometric growth; the most heavily used structure here and the best-built |
 | **`g_evbo` (index-VBO snapshots, 32)** | **NO** |
+
+> The handle table did not appear in the grep, because it does not use the pattern being searched for
+> — it grows (`cap*2`) and reuses (`fl[--fl_len]`) rather than capping. That is worth noting as a limit
+> of the audit: **grepping for a known-bad shape finds instances of that shape, not all instances of
+> the problem.** It was checked by reading, like the two defects were.
 
 `h_glDeleteBuffers` forwarded the delete to the real driver and **kept the `g_evbo` entry forever**.
 Its host allocation leaked, and — the part that matters — the 32-slot table filled with dead ids. Once
