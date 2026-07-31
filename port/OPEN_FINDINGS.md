@@ -943,6 +943,50 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R123. The engine does NOT do catch-up physics steps — tested from data already on disk
+
+One performance hypothesis survived every measurement so far because nothing addressed it. Many game
+engines run a fixed-timestep accumulator:
+
+```c
+while (accumulator >= dt) { step(); accumulator -= dt; }
+```
+
+On a platform too slow to hit `dt`, that does **more** work precisely because it is slow — a 90 ms
+frame runs five or six physics steps trying to catch up. If this engine did that, a large fraction of
+the guest work would be duplicated simulation, and none of R115/R116/R120/R122 would have seen it:
+the emulator, the bridges and the split all measure *how fast the work runs*, not *whether the work
+needed doing*.
+
+**It is decidable from two profile runs already on disk, with no new build and no new run.** If catch-up
+is happening, guest work per frame RISES as the frame rate FALLS. The R114 change gave a natural
+experiment — the same build, the same level, at two very different speeds:
+
+| run | steady gameplay `frame[2101]` | work per frame |
+|---|---|---|
+| pre-WAVSUB | 30.1 fps | **10.62 MB** |
+| post-WAVSUB | **41.5 fps** | **10.16 MB** |
+
+**A 38% frame-rate difference produces a 4% difference in work per frame — in the wrong direction for
+catch-up** (the faster run does slightly *less*, which is noise, not a trend). The engine runs in slow
+motion: game time tracks the frame rate rather than wall clock. There is no duplicated simulation to
+reclaim.
+
+> The `frame[2401]` interval shows 21.91 vs 10.57 MB/frame across the same two runs, which looks like
+> the opposite until you notice what it is: the level transition, where the pre-WAVSUB run is decoding
+> the next level's Ogg audio and the post-WAVSUB run is not. That is R114 working, not catch-up — and
+> it is exactly the kind of number that would have "confirmed" the hypothesis if read without checking
+> which interval it came from.
+
+**Corroborating, independently:** the frame rate is *stable* on both platforms (48.6 fps proxy, ~11 fps
+phone). An unbounded accumulator on a platform that cannot keep up produces a spiral, not a plateau.
+And the user's own description — bird flight "sort of smooth" but everything slow — is what slow motion
+looks like, not what catch-up looks like.
+
+**So the last speculative avenue is closed too, and it cost one query against existing logs.** Every
+remaining route to a faster frame rate requires executing guest instructions faster, which R120 says
+Unicorn already does at its ceiling.
+
 ### R122. The split, re-measured after the build fix: emulator 69-70%, bridges 17-21% — unchanged
 
 With `build_apk_x86_perf.sh` correctly linked (R121), the frame-time split runs. Six samples across a
