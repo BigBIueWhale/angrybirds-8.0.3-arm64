@@ -188,7 +188,7 @@ if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
   echo "   !! EXPERIMENT BUILD: PNG un-filter computed NATIVELY, emulated body skipped"
 fi
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
-  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
+  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
 echo "   exports: $(readelf --dyn-syms -W /tmp/shim_x86.so 2>/dev/null | grep -cE ' (Java_com_rovio_|JNI_OnLoad$)') JNI entry points"
 # A build that emits a shim with no JNI entry points is a build that produces an APK which dies at

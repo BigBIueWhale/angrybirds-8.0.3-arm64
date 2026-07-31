@@ -958,10 +958,41 @@ WAVSUB renders in 20 s, wins from pixels, and passed 7/7 proof runs. So this is 
 issue, not a deliverable one.
 
 **Why it is written down anyway.** The split would have been confirmatory only: R108 already measured
-it, and R120 settles the conclusion either way — emulation dominates and emulation is at its ceiling.
-Dropping it silently would leave a reader assuming the post-R114 split had been measured. It has not.
-If it matters later, the first thing to check is whether `ABSHIM_PERF` and `ABSHIM_WAVSUB` are
-compatible, which is one build with `ABSHIM_NO_WAVSUB=1` to answer.
+it, and R120 settles the conclusion either way. Dropping it silently would leave a reader assuming the
+post-R114 split had been measured.
+
+**CAUSE FOUND, and it was mine.** Not `ABSHIM_PERF` versus `ABSHIM_WAVSUB` at all. When R110 added
+`syncode.c`, it was added to the module list of the two build scripts I happened to be using —
+`build_apk.sh` and `build_apk_x86_release.sh` — and to **none of the other four**:
+
+| script | `syncode` in `MODS` |
+|---|---|
+| `build_apk.sh` | yes |
+| `build_apk_x86_release.sh` | yes |
+| `build_apk_x86.sh` | **no** |
+| `build_apk_x86_shaders.sh` | **no** |
+| `build_apk_x86_perf.sh` | **no** |
+| `build_apk_x86_audio.sh` | **no** |
+
+**And the build did not fail, which is the actual defect.** The shim is linked `-shared`, and a shared
+library is permitted to carry undefined symbols — they resolve at load time or not at all. So the perf
+build linked cleanly, packaged a `libshim.so` with `syn_install` and `syn_addr` unresolved, installed
+fine, and then never rendered. A missing module produced a **runtime** failure that looks like a hang,
+with a green build log.
+
+**Fixed at the root rather than by adding the module back.** All six scripts now link with
+`-Wl,--no-undefined`, so a missing module is a link error. Mutation-tested by removing `syncode`
+again:
+
+```
+ld.lld: error: undefined symbol: syn_install
+ld.lld: error: undefined symbol: syn_addr
+clang-17: error: linker command failed with exit code 1
+```
+
+**The deliverable is byte-identical with the flag added** (`00aa6404…`, rebuilt and checked), so this
+buys the guarantee without changing the artifact. Four diagnostic build scripts have been silently
+producing broken shims since R110; any run of them in that window measured nothing, and none was.
 
 ### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
 

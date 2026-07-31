@@ -83,14 +83,14 @@ DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || t
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
 MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
-# -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
+# -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
 # devices (Android 15+ / newer arm64 SoCs like the A56's Exynos 1580) as well as 4 KB ones — a
 # 4 KB-aligned .so fails to load on a 16 KB-page device, and 16 KB alignment is harmless on 4 KB.
 # NDK r26d defaults to 4 KB; NDK r27+ made 16 KB the default. Same class of modern-Android launch
 # fix as -lm. (The 32-bit engine payload is data the shim maps itself, so only the shim needs this.)
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl \
-  -Wl,-z,max-page-size=16384 -o /tmp/shim.so
+  -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim.so
 echo "   arch: $(readelf -h /tmp/shim.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be AArch64)"
 echo "   exports: $(readelf --dyn-syms -W /tmp/shim.so 2>/dev/null | grep -cE ' (Java_com_rovio_|JNI_OnLoad$)') JNI entry points"
 # A build that emits a shim with no JNI entry points is a build that produces an APK which dies at
