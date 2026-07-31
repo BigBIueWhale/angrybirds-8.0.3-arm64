@@ -62,6 +62,12 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE -DABSHIM_SHADERDUMP -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
+# ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
+# R121: four scripts had been producing shims with undefined symbols since R110, and finding
+# that out by rebuilding the real APKs invalidated SEVEN proof images attributed to those exact
+# bytes — seven emulator runs to re-earn, for a question the linker had already answered above.
+# Verification must not clobber the artifact it is vouching for.
+[ "${ABSHIM_LINKCHECK:-0}" = 1 ] && { echo "   LINKCHECK OK: linked, stopping before package"; exit 0; }
 echo "   arch: $(readelf -h /tmp/shim_x86.so 2>/dev/null | sed -n 's/.*Machine: *//p') (must be X86-64)"
 echo "   exports: $(readelf --dyn-syms -W /tmp/shim_x86.so 2>/dev/null | grep -cE ' (Java_com_rovio_|JNI_OnLoad$)') JNI entry points"
 # A build that emits a shim with no JNI entry points is a build that produces an APK which dies at

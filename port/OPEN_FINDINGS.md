@@ -1061,6 +1061,26 @@ filename prefix, because `lib_provenance.sh` documents that exact trap: a stale 
 cost thirteen minutes running `emu_interactive.sh`, which records no provenance at all — the row comes
 from `emu_interactive_capture.sh`.
 
+**So the lesson is now enforced rather than remembered.** All six scripts take `ABSHIM_LINKCHECK=1`,
+which stops immediately after the link and before packaging:
+
+```
+build_apk.sh: LINKCHECK OK   x86: OK   x86_release: OK   x86_shaders: OK   x86_perf: OK   x86_audio: OK
+deliverable before: 00aa64042dce6d8d   after: 00aa64042dce6d8d   UNTOUCHED
+```
+
+Six scripts verified, `out/` not written, zero proofs invalidated — the same question that cost seven
+emulator runs to answer the wrong way. Mutation-tested by removing `syncode` again:
+
+```
+ld.lld: error: undefined symbol: syn_install
+ld.lld: error: undefined symbol: syn_addr
+clang-17: error: linker command failed with exit code 1
+```
+
+so the check reports a real failure rather than passing quietly, which is the property `-shared`
+denied it for the entire window between R110 and R121.
+
 ### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
 
 R116 measured Unicorn's raw throughput, found `MEMORY` at 270 Minsn/s against the shim's ~129 in
