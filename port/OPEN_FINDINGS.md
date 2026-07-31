@@ -962,6 +962,27 @@ Raised to **4096** (8 bytes per entry: 32 KB to remove a cliff we were standing 
 `g_abuffull` counter that **logs** if it is ever reached, because a silent leak is the failure this
 project is worst at seeing. Validated: **0 overflow events**, load 19.8 s (unchanged), suite green.
 
+**The audit had been asking the wrong second question, so here is the right one.** R124b checked every
+bounded table for a *reclaim path*. A table can reclaim correctly and still be **too small** — which is
+exactly what `g_abuf` was. Observed usage against each cap, from the shipped build's own playthrough:
+
+| table | cap | observed | reclaimed? | failure mode when full |
+|---|---|---|---|---|
+| `g_abuf` asset buffers | 1024 → **4096** | **1020 calls** | yes | **silent → double-allocate → LEAK** (fixed here) |
+| `g_ft` open FILEs | 64 | 3542 calls total | yes, `ft_del` | **clean** — `fclose`, free, `fopen` returns NULL |
+| `g_maps` mmaps | 64 | **0 in this workload** | yes | silent, but unreachable here |
+| `g_wav` substitutions | 2048 | 465 opens, high-water **1** | yes (R124) | logs |
+| `g_evbo` index VBOs | 32 | unmeasured | yes (R124b) | silent |
+| loader stub slots | 512 | **343** | n/a, fixed at load | `L->err = 1`, loud |
+| `handle_table` | grows | — | free-list + `cap*2` | cannot fill |
+
+**Two honest gaps, named rather than papered over.** `g_ft`'s and `g_evbo`'s *peak simultaneous* counts
+are unmeasured — only totals are visible in the logs, and a total says nothing about a table that
+reclaims. Both are lower-risk than `g_abuf` was: `g_ft` fails **cleanly** (a failed `fopen` the game can
+see) rather than leaking, and `g_evbo` is now reclaimed on delete. Neither is worth a deliverable churn
+to instrument; both are worth writing down so the next `GALLOC-FAIL` or missing-geometry report has a
+list to check.
+
 > **How it was found is the point.** Not by a failing test — every test passed with four entries to
 > spare, and would have kept passing until a level pushed it over. It came from measuring something
 > *else* (what R114 costs in arena memory), noticing 1020 sitting next to 1024, and asking what
