@@ -981,6 +981,35 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 8, +CALL -> 74.6%, AND THE FRAME PUSH IS CORRECT 3,204,284 TIMES:
+[luavm] loop-head hits=41498757, predicted=30946607, MATCH=30946607, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=34247708 = predicted 30946607 + declined 3301101 -> CLOSES
+        CALL 3,204,284 mismatch=0
+
+**This is the opcode R136f named as the one bounding run length, and it lands with ZERO divergence
+over 3.2 MILLION frame pushes.** Every offset in the object model is confirmed simultaneously,
+because a single wrong field would corrupt the callee's very first instruction:
+
+```
+  lua_State   top@0x08 base@0x0c ci@0x14 savedpc@0x18 stack_last@0x1c end_ci@0x24
+  CallInfo    24 bytes: base@0 func@4 top@8 savedpc@0x0c nresults@0x10 tailcalls@0x14
+  LClosure    isC@6  env@0x0c  p@0x10  upvals@0x14
+  Proto       code@0x0c  numparams@0x49  is_vararg@0x4a  maxstacksize@0x4b
+```
+
+None of these were taken from Lua headers on faith: `hookmask@0x38` and `hookcount@0x40` come from the
+loop head, `ci@0x14`/`ci->top@+8` from OP_CALL's own PCRC path, `isC@6` from R128b, `env@0x0c` from
+GETGLOBAL and `upvals@0x14` from GETUPVAL — each already verified by an opcode before CALL relied on
+it. The prediction covers ten scalar writes plus a variable tag-only nil-fill, and jumps to
+`p->code`.
+
+**FAST PATH ONLY, and the declines are the cases that CANNOT be modelled rather than caution:**
+callee tag != 6 (`tryfuncTM` inserts `__call` and shifts the stack), `cl->isC` (precall CALLS the C
+function — unpredictable by construction, 39.4% of calls), `p->is_vararg` (`adjust_varargs` moves the
+frame), CallInfo growth (`growCI` reallocates), and stack growth (`luaD_growstack` REALLOCATES THE
+STACK, moving every guest pointer at once). Declines rose to 3,301,101, which is what those cases
+cost and is counted rather than hidden.
+
 run 7, +EQ -> 70.8% of executed bytecodes:
 [luavm] loop-head hits=47375869, predicted=33552593, MATCH=33552593, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=35501284 = predicted 33552593 + declined 1948691 -> CLOSES
@@ -1080,7 +1109,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Fifteen opcodes so far, deliberately: these are the ones whose
+**Sixteen opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 

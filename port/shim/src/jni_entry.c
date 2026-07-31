@@ -1252,7 +1252,7 @@ static void hgv_dump(void){
  * these four are the ones whose handlers were read instruction by instruction, and the machinery has
  * to be proven on opcodes I can check by hand before it is trusted on ones I cannot. */
 #ifdef ABSHIM_LUAVM_VERIFY
-#define LVM_MAXW 3
+#define LVM_MAXW 32   /* CALL predicts ~10 scalar writes plus a variable nil-fill */
 static int      lvm_pending, lvm_nw;
 static uint32_t lvm_pred_pc, lvm_op, lvm_wa[LVM_MAXW], lvm_wv[LVM_MAXW][2];
 /* bytes to compare per predicted write: 8 for a TValue, 4 for a lone word such as L->savedpc. */
@@ -1541,6 +1541,73 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
             next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
         }
         break; }
+    case 28: {                                  /* CALL  R(A)(R(A+1)..R(A+B-1))  -- 7.25%, and the
+        * opcode that BOUNDS RUN LENGTH (R136f: 2.36 vs the 10.41 a native loop needs).
+        *
+        * 7d1c38: lsrs r3,r6,#23(B) / ubfx r6,r6,#0xe,#9(C) / sub r6,r6,#1(nresults) /
+        *         addne r3,r8,r3,lsl#3 / str r4,[r9,#0x18] / mov r1,r8(func=RA) /
+        *         strne r3,[r9,#8](L->top = RA+B*8, only when B!=0) / bl luaD_precall(0x7c8348)
+        *
+        * ONLY THE FAST PATH IS MODELLED, and the declines are not conservatism, they are the
+        * cases that CANNOT be modelled cheaply:
+        *   - callee tag != 6            -> tryfuncTM(0x7cb274) inserts __call AND SHIFTS THE STACK
+        *   - cl->isC                    -> precall CALLS the C function; side effects are
+        *                                   unpredictable by construction (39.4% of calls, R136f)
+        *   - p->is_vararg               -> adjust_varargs moves the frame
+        *   - CallInfo array would grow  -> growCI reallocates every CallInfo
+        *   - stack would grow           -> luaD_growstack REALLOCATES THE STACK, moving every
+        *                                   guest pointer at once
+        *   - nil-fill wider than the prediction table
+        *
+        * Layouts are stock 5.1 with 4-byte pointers, and every offset used here is already
+        * cross-confirmed by an opcode that verified: L->hookmask@0x38 and L->hookcount@0x40 (the
+        * loop head), L->ci@0x14 with ci->top@+8 (this handler's own PCRC path), closure->isC@+6
+        * (R128b), closure->env@+0x0c (GETGLOBAL), closure->upvals@+0x14 (GETUPVAL).
+        *   lua_State: top@0x08 base@0x0c ci@0x14 savedpc@0x18 stack_last@0x1c end_ci@0x24
+        *   CallInfo (24 bytes): base@0 func@4 top@8 savedpc@0x0c nresults@0x10 tailcalls@0x14
+        *   LClosure: isC@6 env@0x0c p@0x10 upvals@0x14
+        *   Proto: code@0x0c numparams@0x49 is_vararg@0x4a maxstacksize@0x4b
+        *
+        * Only the FINAL value per address is predicted: precall writes L->top and L->savedpc more
+        * than once, and the verifier compares state at the next loop head, not a write trace. */
+        uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu;
+        uint32_t func = base + A * 8u, ftt, cl, ci, endci, stklast, top, p, code;
+        uint8_t isC = 0, nparams = 0, isva = 0, maxss = 0;
+        uint32_t nres = C - 1u, nbase, nci, citop, w = 0;
+        if (!lvm_r32(uc, func + 4u, &ftt) || ftt != 6u)      goto lvm_declined;
+        if (!lvm_r32(uc, func, &cl))                          goto lvm_declined;
+        if (!lvm_r8 (uc, cl + 6u, &isC) || isC)               goto lvm_declined;
+        if (!lvm_r32(uc, cl + 0x10u, &p))                     goto lvm_declined;
+        if (!lvm_r8 (uc, p + 0x4au, &isva) || isva)           goto lvm_declined;
+        if (!lvm_r8 (uc, p + 0x49u, &nparams))                goto lvm_declined;
+        if (!lvm_r8 (uc, p + 0x4bu, &maxss))                  goto lvm_declined;
+        if (!lvm_r32(uc, p + 0x0cu, &code))                   goto lvm_declined;
+        if (!lvm_r32(uc, L + 0x14u, &ci) || !lvm_r32(uc, L + 0x24u, &endci)) goto lvm_declined;
+        if (!lvm_r32(uc, L + 0x1cu, &stklast))                goto lvm_declined;
+        if (!lvm_r32(uc, L + 0x08u, &top))                    goto lvm_declined;
+        if (B != 0u) top = func + B * 8u;                     /* OP_CALL set L->top */
+        if (stklast - top <= (uint32_t)maxss * 8u)            goto lvm_declined;  /* would grow */
+        if (ci + 24u >= endci)                                goto lvm_declined;  /* growCI */
+        nbase = func + 8u;                                    /* base = func + 1 */
+        if (top > nbase + (uint32_t)nparams * 8u) top = nbase + (uint32_t)nparams * 8u;
+        nci   = ci + 24u;
+        citop = nbase + (uint32_t)maxss * 8u;
+        if (citop < top || (citop - top) / 8u > (uint32_t)(LVM_MAXW - 10)) goto lvm_declined;
+        /* old ci keeps the return address OP_CALL just stored in L->savedpc */
+        lvm_wa[w] = ci + 0x0cu;  lvm_wv[w][0] = pc + 4u;  lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = nci + 0x04u; lvm_wv[w][0] = func;     lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = nci + 0x00u; lvm_wv[w][0] = nbase;    lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = nci + 0x08u; lvm_wv[w][0] = citop;    lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = nci + 0x10u; lvm_wv[w][0] = nres;     lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = nci + 0x14u; lvm_wv[w][0] = 0u;       lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = L + 0x14u;   lvm_wv[w][0] = nci;      lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = L + 0x0cu;   lvm_wv[w][0] = nbase;    lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = L + 0x18u;   lvm_wv[w][0] = code;     lvm_ww[w] = 4u; w++;
+        lvm_wa[w] = L + 0x08u;   lvm_wv[w][0] = citop;    lvm_ww[w] = 4u; w++;
+        for (uint32_t st = top; st < citop; st += 8u){      /* setnilvalue: TAG ONLY */
+            lvm_wa[w] = st + 4u; lvm_wv[w][0] = 0u; lvm_ww[w] = 4u; w++;
+        }
+        lvm_nw = (int)w; next = code; break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
@@ -1572,7 +1639,7 @@ static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
         if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
-            o==15u||o==22u||o==23u||o==26u||o==31u) enc += lvm_opseen[o];
+            o==15u||o==22u||o==23u||o==26u||o==28u||o==31u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1585,7 +1652,7 @@ static void lvm_dump(void){
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
                          (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
-                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
+                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);
