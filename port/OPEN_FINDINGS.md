@@ -1464,6 +1464,25 @@ of a scan that in practice does not happen.**
 back at `6910c2815b38deec…`. Recorded so the next session does not re-derive the same plausible
 theory: **before optimising a scan, check what order it scans in.**
 
+🐛 **TWO PROCESS FAILURES WHILE DOING THIS, BOTH WORTH KEEPING.**
+
+1. **I committed onto a failing gate again.** The guard is supposed to be `precommit && git commit`,
+   and it was — but written as `precommit | tail -2 && git commit`, so `&&` chained on **`tail`'s**
+   exit status, not `precommit`'s. The pipeline reported success while the gate printed
+   `PRECOMMIT FAILED`. This is the same defect as the earlier `;`-instead-of-`&&` commit, and the
+   same root cause as the `tee` masking in `phone_audio_check.sh` (R136ak+): **a pipe discards the
+   exit status of everything but its last stage.** Never pipe a gate whose status you are about to
+   branch on — capture to a file, or read `${PIPESTATUS[0]}`.
+
+2. **The A/B overwrote the artifact the proofs describe.** The variant arm was the DEFAULT build, so
+   it was written to `out/angrybirds-8.0.3-x86shim-release.apk` — the canonical name that 7 proof
+   PNGs are attributed against. The claim gate caught it exactly as designed:
+   `attribution no longer matches the bytes it describes … '(build)' means the named APK has been
+   rebuilt since`. Rebuilding from the reverted source restored `e4db7f29833d4d36…` and the gate
+   passed. **A/B a default-on feature by building the OPT-OUT arm under a variant name, not by
+   rebuilding the canonical release into place.** Nothing tracked was wrong — only an untracked
+   artifact — but the gate could not know that, which is why it is right to refuse.
+
 ### R136am. The headline claim is now a GATE, not a hand-run sequence — and it still holds
 
 The user's actual requirement is that the conversion be *"a reproducible automated process that
