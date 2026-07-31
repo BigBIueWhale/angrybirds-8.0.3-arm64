@@ -1363,7 +1363,18 @@ It fails on arithmetic, before any code:
 | the same assets uncompressed as RGBA | **~2049 MB** |
 | `RG_ASSET` arena | **128 MB** |
 
-**A 48x inflation into an arena that R114 already overran at 206 MB.** Compression is not incidental
+**A 48x inflation into an arena that R114 already overran at 206 MB.**
+
+> **The total is the right number here, and that is not obvious — it holds only if assets ACCUMULATE
+> rather than being freed as they are consumed.** They do, and R114's own failure proves it: the arena
+> exhausted at **exactly the total of all 465 substituted WAVs (206.4 MB)**, which can only happen if
+> every one of them was still resident. The asset bridge frees a guest buffer on `AAsset_close`, and
+> across 1,485 opens in that run the arena never shrank — so during load, nothing is closed. Images go
+> through the same bridge, so the same accumulation applies to them. **Had assets been freed promptly
+> the peak would be a handful of megabytes and this idea would be viable**, which is why the assumption
+> is worth stating instead of leaving buried in a total.
+
+Compression is not incidental
 here — it is why the assets fit at all, and PNG is doing a job that WAV's silence did not have to do.
 The audio case worked precisely because the substitute could be made *smaller* than the original
 (11 kHz silence, 51.6 MB); the image case makes it dramatically larger, and no rate reduction rescues
