@@ -155,6 +155,25 @@ Not defects — limits of the environment. Stated so they are never implied to b
   **It was discarded rather than interpreted** — the tell was that all seven methods returned exactly
   the same answer, which no real code does. A real tool was sitting in the SDK the whole time.
 
+  **TWO THINGS THE DEX DID SETTLE, AND ONE THAT LIMITS THE RIG FURTHER.**
+
+  * **The unit is definitively BYTES.** `nativeMixData:(J[BI)V` — `(long, byte[], int)`, a Java byte
+    array and a length. That was inferred from 65536/8192 being powers of two; it is now read off the
+    signature. So "22.9 ms per 8192 bytes" is exact, and only the bytes→milliseconds conversion
+    (i.e. the format) is open.
+  * **`AudioOutput` is constructed from NATIVE, and nothing in Java constructs it** — there is no
+    `new-instance Lcom/rovio/fusion/AudioOutput;` anywhere in `classes.dex`, and its constructor
+    takes a native pointer. Its own methods call `nativeMixData`, so it drives its own mix loop.
+  * ⚠ **But the shim FAKES `NewObjectV`** (`jni_passthrough.c` case 29 discards the arguments and
+    returns a synthetic ref), so on the rig no real `AudioOutput` — and therefore no real
+    `AudioTrack` — is ever constructed. **That is a further, independent reason the emulator cannot
+    answer the continuous-playback question**, and it strengthens rather than weakens the original
+    device-only verdict.
+
+  **What this does NOT invalidate:** the throughput measurement. `nativeMixData` runs the real engine
+  mixer under real emulation, 1201 times, and 22.9 ms per 8192 bytes is what that work costs. The
+  faked object affects the PLUMBING around the mixer, not the mixer.
+
   **What still settles it fastest:** `ABSHIM_AUDIOTIME=1` on the device, where the measured
   ms-per-8192-bytes is compared against the real playback budget **without needing to know the format
   at all** — the arm64 build is already made. **If the ratio really is >100% on the phone, no audio-stack work
