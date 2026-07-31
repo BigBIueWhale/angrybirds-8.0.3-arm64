@@ -974,6 +974,23 @@ string is a bug rather than a hang, and moving fewer bytes than before.
 **38 cases pass** with the fix; restoring the old body fails **6 of 38**, reporting `strlen=8191` where
 8192 and 8193 were expected.
 
+**AND THE REST OF THE FAMILY IS NOT LATENT — IT IS LIVE.** `em_str`'s truncation was instrumented
+before rewriting anything (R126b), and one playthrough reports:
+
+```
+[trunc] em_str hit its 4096-byte cap (4672 times)
+```
+
+**4096 is `strcmp`/`strncmp`.** So the shipped build compared only the first 4095 bytes, 4672 times per
+playthrough — two strings sharing that prefix returned **equal**. `test_strcmp.c` drives the real stub
+path with differences placed at 4096, 7999, 11999 and 15999 bytes: the fix passes 10/10, and restoring
+the old body fails **4 of 10** with `bridge=0 host=-1` — reporting *equal* for strings that differ.
+
+Both now compare **in guest memory**, chunked and page-clamped like `h_memcmp`, with no buffer and no
+length limit. The 8192-byte handlers (`strcpy`, `strdup`, `strcat`, `strchr`, `strrchr`, `strstr`) did
+**not** trip their cap in this run, so they remain a latent risk with no live instance — recorded as
+such rather than rewritten on suspicion.
+
 **The lesson is about where to look.** Three audits had already swept this file for table reclaim,
 table headroom, host allocations and guest allocations — and all four missed this, because a `char
 b[8192]` is not a table and leaks nothing. It was found by asking a *fifth* question: what does this
@@ -997,6 +1014,18 @@ and the shipped build was one slightly larger level away from it.
 Raised to **4096** (8 bytes per entry: 32 KB to remove a cliff we were standing on), plus a
 `g_abuffull` counter that **logs** if it is ever reached, because a silent leak is the failure this
 project is worst at seeing. Validated: **0 overflow events**, load 19.8 s (unchanged), suite green.
+
+> ⚠️ **MEASURED AFTERWARDS: THE PEAK WAS 37, AND THIS ENTRY MADE THE EXACT ERROR IT WARNS ABOUT.**
+> `ABSHIM_TABLEHW` records high-water marks directly: **`abuf peak=37`** against a 1024 cap, and
+> **`ft peak=2`** against 64. The "four entries from overflow" reasoning used **1020 total calls** —
+> and this entry's own next paragraph says *"a total says nothing about a table that reclaims"*.
+> `abuf_take` reclaims on every close, so the totals never described the occupancy.
+>
+> **The raise to 4096 was therefore unnecessary.** It is harmless (32 KB, and the overflow log is still
+> worth having), and it stays rather than churning the artifact a fifth time to undo a no-op. But the
+> defect claimed here **was not real**, and the entry says so at the top rather than in a footnote.
+> What survives: `abuf_put`'s silent-drop-then-double-allocate *failure mode* is genuine and now logs;
+> only the claim that we were about to hit it was wrong.
 
 **The audit had been asking the wrong second question, so here is the right one.** R124b checked every
 bounded table for a *reclaim path*. A table can reclaim correctly and still be **too small** — which is

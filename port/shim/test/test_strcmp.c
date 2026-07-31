@@ -1,0 +1,44 @@
+/* strcmp/strncmp bridge through the real stub path, past the old 4096-byte cap.
+ * MEASURED live: em_str hit that cap 4672 times in one playthrough. */
+#include "cpu.h"
+#include "loader.h"
+#include "dispatch.h"
+#include "regions.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+static cpu_t CPU; static loader_t LD; static dispatch_t D;
+static int fails=0, checks=0;
+#define A (RG_HEAP+0x1000u)
+#define B (RG_HEAP+0x20000u)
+static int sgn(int v){ return v<0?-1:(v>0?1:0); }
+static int g_strcmp(uint32_t a,uint32_t b){
+    if(cpu_call(&CPU,RG_STUB+0u,a,b,0,0,4000000)){ printf("  emu error\n"); fails++; return 0; }
+    uint32_t r=0; uc_reg_read(CPU.uc,UC_ARM_REG_R0,&r); return (int32_t)r;
+}
+static void ck(const char*what,const char*x,const char*y){
+    uc_mem_write(CPU.uc,A,x,strlen(x)+1); uc_mem_write(CPU.uc,B,y,strlen(y)+1);
+    int want=sgn(strcmp(x,y)), got=sgn(g_strcmp(A,B));
+    checks++; if(want!=got){ fails++; printf("  [FAIL] %s: bridge=%d host=%d\n",what,got,want); }
+}
+int main(void){
+    setvbuf(stdout,NULL,_IONBF,0);
+    printf("=== strcmp bridge past the old 4096 cap ===\n");
+    if(cpu_create(&CPU)) return 1;
+    memset(&LD,0,sizeof LD); LD.cpu=&CPU; LD.stub_name[0]="strcmp"; LD.stub_count=1;
+    if(dispatch_install(&D,&CPU,&LD)) return 1;
+    static char x[20000], y[20000];
+    /* identical 4095-byte prefix, differing AFTER the old cap — the live failure */
+    for(int L=4000; L<=16000; L+=4000){
+        memset(x,'a',L); x[L]=0; memcpy(y,x,L+1);
+        y[L-1]='b';                                  /* differs at the very end */
+        char nm[64]; snprintf(nm,sizeof nm,"differ at byte %d",L-1); ck(nm,x,y);
+        y[L-1]='a'; ck("equal at that length",x,y);
+    }
+    memset(x,'a',5000); x[5000]=0; memcpy(y,x,5001); y[4096]='b';
+    ck("differ just past the 4096 cap",x,y);
+    ck("short strings still fine","apple","apply");
+    printf(fails?"\n=== %d/%d FAILED ===\n":"\n=== strcmp OK — %d cases, %d failures ===\n",
+           fails?fails:checks, fails?checks:fails);
+    return fails?1:0;
+}

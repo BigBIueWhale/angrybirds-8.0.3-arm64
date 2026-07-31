@@ -15,7 +15,7 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > them.** R110 (`floor()` bound to synthesised ARM32), R112 (chunked `memcmp`/`em_str`), R114 (the
 > silent build no longer decoding Ogg audio it never plays — load halves) and R124/R124b (two tables
 > that were never reclaimed) moved the artifact from `b628d003…` to
-> **`7add8ddfc1357881f6852726d5cb4eb02668ada3028452b24b762a9465574f3d`**. The repo was cloned to a
+> **`b17a56d206fda29c6f1892574c1671d8afd80ef5916beeb287dbf8b93f4ce078`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash **byte-identically**
 > to the artifact built in the working tree.

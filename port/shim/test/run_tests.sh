@@ -91,6 +91,13 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
      "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strlen"
   "$OUT/test_strlen"
   echo
+  # R126b: strcmp/strncmp compared only the first 4095 bytes — MEASURED live at 4672 truncations per
+  # playthrough, returning "equal" for strings that differ past the cap.
+  echo "== strcmp bridge past the old 4096 cap (device: real stub dispatch) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_strcmp.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strcmp"
+  "$OUT/test_strcmp"
+  echo
   echo "== boot (device: load real engine into Unicorn) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_boot.c" \
      "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \

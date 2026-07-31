@@ -382,8 +382,28 @@ static uint64_t h_strlen (dispatch_t*d,mcur*c){
         if (n >= (1u<<24)) return n;      /* 16 MB: an unterminated string is a bug, not a hang */
     }
 }
-static uint64_t h_strcmp (dispatch_t*d,mcur*c){ char x[4096],y[4096]; em_str(d->cpu,W(d,c),x,sizeof x); em_str(d->cpu,W(d,c),y,sizeof y); return (uint32_t)strcmp(x,y); }
-static uint64_t h_strncmp(dispatch_t*d,mcur*c){ char x[4096],y[4096]; uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_str(d->cpu,a,x,sizeof x); em_str(d->cpu,b,y,sizeof y); return (uint32_t)(n?strncmp(x,y,n):0); }
+/* R126b: compare in guest memory instead of copying into 4096-byte stack buffers. MEASURED: em_str
+ * hit that cap 4672 times in ONE playthrough, so this was live — two strings sharing a 4095-byte
+ * prefix compared EQUAL. Chunked and page-clamped like h_memcmp; the first differing byte still
+ * decides, and a NUL in either operand ends it with the same sign rule as libc. */
+static int gstrcmp_n(dispatch_t*d, uint32_t a, uint32_t b, uint32_t limit){
+    uint8_t xa[256], xb[256];
+    for (uint32_t off=0; off<limit; ){
+        uint32_t k = limit-off; if(k>256u) k=256u;
+        uint32_t pa = 0x1000u-((a+off)&0xFFFu), pb = 0x1000u-((b+off)&0xFFFu);
+        if(k>pa) k=pa; if(k>pb) k=pb;
+        if(uc_mem_read(d->cpu->uc,a+off,xa,k)!=UC_ERR_OK) return 0;
+        if(uc_mem_read(d->cpu->uc,b+off,xb,k)!=UC_ERR_OK) return 0;
+        for(uint32_t i=0;i<k;i++){
+            if(xa[i]!=xb[i]) return (int)xa[i]-(int)xb[i];
+            if(!xa[i]) return 0;                     /* both NUL here: equal */
+        }
+        off += k;
+    }
+    return 0;
+}
+static uint64_t h_strcmp (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,0xFFFFFFFFu); }
+static uint64_t h_strncmp(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,n); }
 static uint64_t h_strcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }
 static uint64_t h_strncpy(dispatch_t*d,mcur*c){ heap_pin(d,"before","strncpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); uint32_t k=((uint32_t)L<n)?(uint32_t)L:n; em_copy(d->cpu,a,b,k); if(k<n) em_set(d->cpu,a+k,0,n-k);  uint64_t _r_=a; heap_pin(d,"after","strncpy"); return _r_; }
 static uint64_t h_strcat (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcat"); uint32_t a=W(d,c),b=W(d,c); char dd[8192]; int dl=em_str(d->cpu,a,dd,sizeof dd); char s[8192]; int sl=em_str(d->cpu,b,s,sizeof s); em_copy(d->cpu,a+dl,b,sl+1);  uint64_t _r_=a; heap_pin(d,"after","strcat"); return _r_; }
