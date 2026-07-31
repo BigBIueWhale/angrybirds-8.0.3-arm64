@@ -943,6 +943,53 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R109. 42.7% of ALL bridge traffic is `floor()` — 27.8 million host crossings for ~6 instructions
+
+R108 measured the bridges at 16–19% of frame time across millions of calls and noted that **nothing
+had ever profiled which bridges**. `ABSHIM_BRPROF` counts per stub slot (the slot index is already
+computed for dispatch, so the per-call cost is one array increment; names are resolved once, at dump
+time, because `loader_stub_name` is a scan and doing it per call would profile the profiler).
+
+**One winning playthrough, 65,128,957 bridge calls across 178 distinct symbols:**
+
+| # | symbol | calls | share |
+|---|---|---|---|
+| 1 | **`floor`** | **27,778,888** | **42.7%** |
+| 2 | `memcmp` | 16,625,865 | 25.5% |
+| 3 | `strlen` | 4,933,528 | 7.6% |
+| 4 | `free` | 4,612,223 | 7.1% |
+| 5 | `memcpy` | 1,857,848 | 2.9% |
+| 6–7 | `realloc`, `malloc` | 3,030,531 | 4.6% |
+| 8–11 | `cosf`, `sinf`, `sin`, `cos` | 2,958,858 | 4.6% |
+| 14–15 | `glEnableVertexAttribArray`, `glVertexAttribPointer` | 478,456 | 0.8% |
+
+**Graphics is nowhere near the top.** The GL calls that R108 measured at 53–146 ms are ~0.4% each of
+the call count, which is why the bridge cost is not rendering. **Two symbols — `floor` and `memcmp` —
+are 68.2% of every crossing the port makes.**
+
+**`floor` at 27.8 million calls is the single clearest inefficiency in the port.** It is bridged to the
+host like `fopen` or `glTexImage2D`, so each call pays a full guest→host crossing (~0.36 µs by R108's
+arithmetic) to compute something that is a few ARM instructions. The count is also *diagnostic*: 27.8
+million calls in one playthrough is the signature of Lua's number→integer conversions, which fits
+R102/R108 finding gameplay dominated by the Lua VM. **The interpreter is not just slow to emulate —
+it is calling out of the emulator tens of millions of times.**
+
+**The fix is the load-time guest patch R105 proposed for the wrong target.** Instead of trapping the
+stub, write a real ARM32 implementation *into the guest image* at that stub's address, so the call
+never leaves the emulator. Emulating ~6 instructions costs far less than a crossing. ARMv7 has no
+`VRINTM`, so `floor` needs the truncate-compare-adjust sequence rather than a single instruction —
+correctness here is not optional, because this feeds the physics.
+
+⚠️ **THIS MUST BE PROVEN BIT-IDENTICAL BEFORE IT SHIPS, exactly like the PNG bridge (R103).** A
+`floor` that differs from the host's in one ULP changes trajectories, and the failure would look like
+"the physics feels wrong" rather than like a bug. The harness pattern already exists: compute both,
+compare, count, and only then replace.
+
+**Expected value, stated honestly: bridges are 16–19% of frame time; `floor`+`memcmp` are ~68% of the
+calls.** Removing them entirely is therefore worth ~10–13% of frame time at the very most — a real
+win, the largest one left, and still not the order of magnitude the user asked for. **The 70% that is
+raw emulation (R108) remains untouched by any of this.**
+
 ### R108. The frame-rate ceiling, measured: ~70% is emulation itself — and 2.6–4.3 M bridge calls per interval
 
 "The frame rate is the Lua interpreter and there is no mechanism" had been asserted three times in

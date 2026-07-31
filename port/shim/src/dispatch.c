@@ -664,6 +664,33 @@ static inline int slice_check(uc_engine *uc){
     return 1;                      /* caller MUST return immediately; see above */
 }
 
+/* OUTSIDE the `#if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)` block below. The first
+ * version of this landed INSIDE it and vanished from the release build — which is the exact
+ * hazard jni_entry.c records having hit three times. The profiler is for RELEASE builds; it
+ * has to live where a release build can see it. */
+#ifdef ABSHIM_BRPROF
+uint64_t g_stub_hits[LOADER_MAX_STUBS];
+/* Top-N bridge symbols by call count. Called from the frame heartbeat, on the render thread under
+ * the BEL, so no locking is needed — the same reasoning as gprof_dump(). */
+void brprof_dump(struct dispatch *d, unsigned topn){
+    uint64_t tot=0; unsigned n=0;
+    static uint32_t idx[LOADER_MAX_STUBS];
+    for(unsigned i=0;i<LOADER_MAX_STUBS;i++){ if(g_stub_hits[i]){ idx[n++]=i; tot+=g_stub_hits[i]; } }
+    if(!tot){ dbg_log("[brprof] no bridge calls recorded"); return; }
+    for(unsigned k=0;k<topn && k<n;k++){
+        unsigned best=k;
+        for(unsigned i=k+1;i<n;i++) if(g_stub_hits[idx[i]]>g_stub_hits[idx[best]]) best=i;
+        uint32_t t=idx[k]; idx[k]=idx[best]; idx[best]=t;
+    }
+    dbg_log("[brprof] %llu bridge calls across %u distinct symbols", (unsigned long long)tot, n);
+    for(unsigned k=0;k<topn && k<n;k++){
+        const char *nm = loader_stub_name(d->ld, RG_STUB + (idx[k]<<2));
+        dbg_log("[brprof] #%02u %-28s %10llu  %5.1f%%", k+1, nm?nm:"<unnamed>",
+            (unsigned long long)g_stub_hits[idx[k]], 100.0*(double)g_stub_hits[idx[k]]/(double)tot);
+    }
+}
+#endif
+
 #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)
 /* Time spent inside the NATIVE BRIDGES — every stub, i.e. GL + asset + libc + file + the bent
  * table. This is the second half of the frame-time split. The first measurement established that
@@ -727,6 +754,14 @@ static void stub_cb_body(uc_engine *uc, uint64_t address, uint32_t size, void *u
     abshim_bridge_calls++;
     dispatch_t *d=(dispatch_t*)user;
     uint32_t slot=((uint32_t)address - RG_STUB) >> 2;
+#ifdef ABSHIM_BRPROF
+    /* R108 measured 2.6-4.3 MILLION bridge calls per interval costing 16-19% of frame time, with GL
+     * under 10% of that — so the cost is millions of small NON-GL crossings and nothing has ever
+     * said which. `slot` is already computed here for dispatch, so counting per slot is free; the
+     * name lookup is deliberately NOT done here (loader_stub_name is a scan, and doing it per call
+     * would profile the profiler). Names are resolved once, at dump time. */
+    if (slot < LOADER_MAX_STUBS) g_stub_hits[slot]++;
+#endif
     /* watchdog op-marker: mark bridge calls CHEAPLY (no per-call loader_stub_name lookup — that
      * linear scan over 344 stubs, run on every memcpy/str/fopen bridge, slowed the grind ~15x). The
      * JNI mark in env_dispatch_real is what pins the deadlocks; here just bump the progress seq. */

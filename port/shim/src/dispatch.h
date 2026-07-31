@@ -41,4 +41,9 @@ int  dispatch_install(dispatch_t *d, cpu_t *cpu, loader_t *ld);
  * Returns the number that completed cleanly; *total = non-sentinel count. */
 int  dispatch_run_init_array(dispatch_t *d, int *total);
 
+#ifdef ABSHIM_BRPROF
+/* R108: which bridge symbols account for the millions of non-GL crossings. Diagnostic only. */
+void brprof_dump(struct dispatch *d, unsigned topn);
+#endif
+
 #endif /* ABSHIM_DISPATCH_H */

@@ -1203,6 +1203,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #ifdef ABSHIM_PNGVERIFY
             pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */
 #endif
+#ifdef ABSHIM_BRPROF
+            brprof_dump(&G.disp, 15u);   /* R108: name the millions of non-GL bridge crossings */
+#endif
         } } }
     /* convert return per shorty[0] */
     uint32_t r0=0,r1=0; uc_reg_read(G.cpu.uc,UC_ARM_REG_R0,&r0); uc_reg_read(G.cpu.uc,UC_ARM_REG_R1,&r1);

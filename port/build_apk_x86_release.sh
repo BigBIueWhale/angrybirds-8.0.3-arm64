@@ -125,6 +125,14 @@ fi
 # ABSHIM_NOWP=1 disables ONLY gobj_wp_shim, a 16-byte UC_HOOK_MEM_WRITE watchpoint marked DIAG that
 # ships. Code-hook removals in groups of 6 and 12 bought nothing; removing everything bought 1.55x,
 # and "everything" included this. A write hook is not like a code hook in TCG.
+# ABSHIM_BRPROF=1 counts bridge calls PER SYMBOL and names the top 15 at each frame heartbeat.
+# R108 measured 2.6-4.3 million bridge crossings per interval at 16-19% of frame time, with GL under
+# 10% of that — so the cost is millions of small NON-GL calls and nothing has ever said which. The
+# per-call cost is one array increment; the name lookup happens once, at dump time.
+if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_BRPROF"
+  echo "   !! DIAGNOSTIC BUILD: per-symbol bridge call profiler ENABLED"
+fi
 if [ "${ABSHIM_NOWP:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_NOWP"
   echo "   !! MEASUREMENT BUILD: gobj_wp_shim write-watchpoint disabled"
@@ -190,6 +198,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOHOT:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nohot.apk"
 [ "${ABSHIM_NOPC:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nopc.apk"
 [ "${ABSHIM_NOWP:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nowp.apk"
+[ "${ABSHIM_BRPROF:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brprof.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
 # name or it would overwrite the plain pngfast APK and the two arms would silently become one.
