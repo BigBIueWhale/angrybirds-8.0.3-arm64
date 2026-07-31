@@ -1149,6 +1149,23 @@ far larger and more fragile job than adler32's three register arguments. The cei
 **≤10% of load, ≤1.1x**. Compare R114: two orders of magnitude less work, and it halved the same
 number. This is not where the remaining time is.
 
+**The rest of the load profile, identified so the account is complete rather than open-ended.**
+`engine+0x768dc0` (5.01%) is **LZMA's range decoder**, and the constants leave no room for doubt:
+
+```
+769824: cmp  r3, #16777216   @ kTopValue  = 2^24, the normalisation threshold
+76982c: lsllo r3, r3, #8     @ range <<= 8 when below it
+769830: ldrblo r0, [r9]      @ ... pulling the next input byte
+769850: rsb  r10, r1, #2048  @ kBitModelTotal = 2^11
+76984c: lsr  r0, r3, #11     @ kNumBitModelTotalBits = 11
+769854: mul  r0, r1, r0      @ bound = (range >> 11) * prob
+```
+
+which matches the **26 `.7z` assets** in the package (`INGAME_PIGS_OLD_SHEET_0_1.stream.7z` and
+friends). So the post-WAVSUB load is: zlib `inflate_fast` (~10% of *time*), LZMA range decode (~5% of
+bytes), zlib `adler32` (~1% of time), the PNG un-filter's other stages (4.25%), `luaV_execute` (1.98%),
+and a long tail. **Nothing left is above ~10%, and each would be a fragile bridge.**
+
 **What that means for load, stated plainly.** The big one is banked (R114, 2.01x). What remains is
 spread thin — `inflate_fast` ≤10%, `adler32` ~1%, `luaV_execute` ~2%, and a long tail — and R116
 explains why there is no second big one: loading is the **cold** regime, floored by translating ~9 MB
