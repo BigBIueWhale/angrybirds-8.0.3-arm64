@@ -1247,7 +1247,7 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
-### R136z. LEAD (not a finding): ~14% of a late-playthrough interval is zlib — and both bridges were priced during LOAD
+### R136z. ~~LEAD: ~14% of gameplay is zlib~~ — **REFUTED by its own clean test. Steady gameplay is 0.19% zlib, and R118/R119 were right**
 
 R136y settled that responsiveness IS frame rate here, so the remaining question is whether any frame
 time exists that has not been examined. Lua is ~81% of wall; the other ~19% is Rovio's emulated C++
@@ -1280,6 +1280,34 @@ exists, ~14% is an observation about one interval, not a property of gameplay.
 
 If it does hold, the work is unusually cheap: the adler32 bridge already exists and is already
 verified bit-identical.
+
+---
+
+**IT DOES NOT HOLD. The clean test was run and it refutes the lead.** A 20-minute soak — continuous
+play, blind timed input, never reaching a win screen — produced 88 mid/late gameplay intervals:
+
+```
+  interval        adler32  inflate  zlib tot   Lua(top200)
+  frame[24901]      0.00%    0.00%    0.00%        60.88%
+  frame[25501]      0.00%    0.00%    0.00%        60.02%
+  frame[26401]      0.00%    0.00%    0.00%        60.75%
+  frame[27001]      0.00%    0.00%    0.00%        59.47%
+  mean over 88 intervals:  adler32 0.06%  inflate 0.13%  zlib TOTAL 0.19%
+```
+
+**Steady gameplay is 0.19% zlib, and the last eight intervals are exactly 0.00%.** The 4.73% + 9.6%
+came entirely from the final pre-win interval — the results card and the assets behind it — which is
+precisely the contamination the lead was filed with. **R118's "~1%" and R119's refusal to bridge
+`inflate_fast` were correct decisions, and this is now confirmation rather than doubt.**
+
+**Lua is ~60% of the top-200 blocks during real gameplay**, consistent with R133's 81% of wall (the
+top 200 do not cover the tail). **No new lever exists. The native Lua VM remains the only one, and
+R136q established it is at its structural ceiling.**
+
+**The process point, which is the reusable part:** the caveat written when filing the lead — "that
+interval ends at a win, so it may contain the results card" — turned out to be the entire
+explanation. Publishing the 14% as a finding would have sent the next iteration to build a bridge for
+0.19% of gameplay, and the ~1% figure it would have "corrected" was right all along.
 
 ### R136y. Input latency is ONE FRAME — the ~881 ms figure was the instrument, not the port
 
