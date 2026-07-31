@@ -943,6 +943,26 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R121. The frame-time split did NOT re-run — recorded as a gap, not as a result
+
+R120 closed the frame-rate question, and the natural confirmation was to re-run `emu_perf_split.sh`
+and see the emulator/bridge split with `floor` bridged (R110) and Ogg decode gone (R114). It was
+launched and **it never rendered**: eleven minutes past install with `perfsplit_abshim.txt` still at
+**0 bytes** and the script stuck at *"wait for render, then drive a real workload"*, against a release
+build that reaches `frame[601]` in 20 s. It was stopped rather than left to the watchdog.
+
+**No cause is claimed.** What is known: `build_apk_x86_perf.sh` compiles `-DABSHIM_RELEASE -DABSHIM_PERF`,
+so it now carries R114's WAV substitution too, and that *combination* has never run before. What is
+also known, and matters more: **the shipped configuration is unaffected** — the release build with
+WAVSUB renders in 20 s, wins from pixels, and passed 7/7 proof runs. So this is a diagnostic-build
+issue, not a deliverable one.
+
+**Why it is written down anyway.** The split would have been confirmatory only: R108 already measured
+it, and R120 settles the conclusion either way — emulation dominates and emulation is at its ceiling.
+Dropping it silently would leave a reader assuming the post-R114 split had been measured. It has not.
+If it matters later, the first thing to check is whether `ABSHIM_PERF` and `ABSHIM_WAVSUB` are
+compatible, which is one build with `ABSHIM_NO_WAVSUB=1` to answer.
+
 ### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
 
 R116 measured Unicorn's raw throughput, found `MEMORY` at 270 Minsn/s against the shim's ~129 in
