@@ -1261,6 +1261,16 @@ static void hgv_dump(void){
  * bytecodes). Anything else is counted as "not predicted" and skipped. Starting narrow is the point:
  * these four are the ones whose handlers were read instruction by instruction, and the machinery has
  * to be proven on opcodes I can check by hand before it is trusted on ones I cannot. */
+#if defined(ABSHIM_LUAVM_VERIFY) && defined(ABSHIM_LUAVM_FAST)
+/* Both at once LINKS but is meaningless, which is the dangerous combination. Each installs a
+ * UC_HOOK_CODE at the same loop head (0x7d1680): FAST writes guest state and advances the pc, VERIFY
+ * predicts the NEXT instruction and compares at the following hit. Run together, VERIFY is comparing
+ * against state FAST already produced, so its verdict describes nothing — and "0 MISMATCH" from that
+ * build would read exactly like the real thing. Caught by a link matrix over the flag combinations
+ * (R136ah); made impossible here rather than documented, because a comment cannot fail a build. */
+#error "ABSHIM_LUAVM_VERIFY and ABSHIM_LUAVM_FAST are mutually exclusive: VERIFY predicts and must not execute; FAST executes and cannot be verified in the same run."
+#endif
+
 #if defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)
 #define LVM_MAXW 32   /* CALL predicts ~10 scalar writes plus a variable nil-fill */
 static int      lvm_pending, lvm_nw;

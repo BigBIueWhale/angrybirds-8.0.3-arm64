@@ -1384,6 +1384,42 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ah. A flag combination that LINKED and should not have — and the matrix that now catches it
+
+`validate_all.sh` stage 6 links the six build SCRIPTS with their DEFAULT flags. This session added a
+dozen opt-in diagnostic flags (`INPUTLAT`, `AUDIOTIME`, `GLEXT_VBO`, `LUAVM_VERIFY`, `LUAVM_FAST`,
+`LUAVM_RUNLEN`, `LUAPROF`, `LUATIME_ONLY`, `PERF`) and **every one had only ever been built ALONE**.
+A combination that fails to compile is a latent defect that surfaces at the worst possible moment —
+when someone reaches for two probes at once to chase a live problem. R121 is the precedent: four
+build scripts produced shims with undefined symbols for an entire session, behind green logs.
+
+All 17 combinations link. **But one of them should NOT have:**
+
+```
+  [ OK ] -DABSHIM_LUAVM_VERIFY -DABSHIM_LUAVM_FAST      <- linked cleanly, and is MEANINGLESS
+```
+
+Each installs a `UC_HOOK_CODE` at the same interpreter loop head. FAST writes guest state and advances
+the pc; VERIFY predicts the next instruction and compares at the following hit. Run together, VERIFY
+compares against state FAST already produced — **and that build's "0 MISMATCH" would read exactly like
+a real verification.** Given how much of this VM's credibility rests on that one line, a silently
+meaningless version of it is the worst available failure.
+
+`jni_entry.c` now `#error`s on the pair, with the reason in the message rather than in a comment
+somewhere else. **And because a guard nobody checks is a guard that quietly disappears**,
+`flag_matrix_link.sh` asserts the REFUSAL as carefully as it asserts the 17 successes — a negative
+control, the same shape as `emu_dlopen_pagesize.sh`'s 4 KB-aligned tester. Wired in as
+`validate_all.sh` stage 5a.
+
+Its own path bug is worth one line: the script first did `cd "$(dirname "$0")/.."`, which lands in
+`port/`, not the repo root, so nothing mounted and every build failed. **The negative control behaved
+correctly under that fault** — the invalid combination did fail, but not with the guard's message, so
+the check refused to credit it and reported the guard as missing. A negative control that only passes
+for the right reason is the point of having one.
+
+Deliverable unchanged (`6910c2815b38deec…`, rebuilt and compared), manifest regenerated, full suite
+green.
+
 ### R136af. THE SHIPPING GATE for the native Lua VM, stated explicitly so it cannot be argued away
 
 The VM's evidence is strong enough that "why not just ship it?" is a fair question, and the answer

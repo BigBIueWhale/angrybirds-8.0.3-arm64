@@ -174,6 +174,21 @@ elif need_image ab-port port/docker/Dockerfile.ab-port; then
   echo "$OUT" | grep -q "ALL CHECKED CLAIMS HOLD" && pass "documented claims" || fail "documented claims"
 fi
 
+stage "5a/6 diagnostic flag COMBINATIONS link, and the invalid one is refused"
+# Stage 6 links the six build SCRIPTS with their DEFAULT flags. The shim now carries a dozen opt-in
+# diagnostic flags that had only ever been built ALONE, so a broken COMBINATION would surface only
+# when someone reaches for two probes at once to chase a live problem. R121 is the precedent: four
+# scripts produced shims with undefined symbols for a whole session behind green logs.
+# It also asserts a NEGATIVE: LUAVM_VERIFY+LUAVM_FAST must be REFUSED, because that build links but
+# its "0 MISMATCH" would be meaningless (both hook the same loop head).
+OUT=$(bash port/validation/flag_matrix_link.sh 2>&1)
+echo "$OUT" | grep -E "^  \[FAIL\]|^  \[SKIP\]" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'FLAGMATRIX FAIL=0'; then
+  pass "flag combinations link; invalid combination refused ($(printf '%s' "$OUT" | grep -c '^  \[ OK \]') checks)"
+else
+  fail "flag matrix: no FLAGMATRIX FAIL=0 marker — combinations unproven"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared
