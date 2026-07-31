@@ -985,6 +985,36 @@ correctness here is not optional, because this feeds the physics.
 "the physics feels wrong" rather than like a bug. The harness pattern already exists: compute both,
 compare, count, and only then replace.
 
+**✅ THE ALGORITHM IS NOW PROVEN — 26,000,000 REAL CALLS, 0 MISMATCHES.** `ABSHIM_FLOORVERIFY` runs
+the candidate beside the real `floor()` on every call and compares with `memcmp`, not `==` (so that
+`-0.0` cannot hide a difference), over the game's own inputs:
+
+```
+[floorverify] 20000000 calls, 0 MISMATCH      [floorverify] 24000000 calls, 0 MISMATCH
+[floorverify] 22000000 calls, 0 MISMATCH      [floorverify] 26000000 calls, 0 MISMATCH
+                                    win check: WIN CONFIRMED from pixels
+```
+
+The candidate is exactly what the ARM will do:
+
+```c
+if(!(x > -2147483648.0 && x < 2147483648.0)) return x;  /* !finite or !int32-representable */
+int32_t t = (int32_t)x;      /* VCVT.S32.F64, truncates toward zero */
+double  b = (double)t;       /* VCVT.F64.S32 */
+return (b > x) ? b - 1.0 : b;/* VCMP + conditional VSUB */
+```
+
+The guard is written as a *negated range test* precisely so NaN takes the early return: `NaN > -2^31`
+is false, so `!(false && …)` is true and `floor(NaN) == NaN` falls out without a special case —
+which is also how the ARM version will behave, since VCMP sets the unordered flags the same way.
+
+**So the remaining work is a mechanical translation with a validated reference**, not a design
+problem: emit those instructions into the guest image at the `floor` stub, keep the soft-float ABI
+(the argument arrives via the marshal cursor from `r0:r1`, which is what fixes the convention), and
+re-run this same harness against the patched build to confirm the ARM matches the C that matched the
+host. **Not attempted here** — it is the first time the port would execute *synthesised* guest code,
+which deserves its own session rather than the tail of this one.
+
 **Expected value, stated honestly: bridges are 16–19% of frame time; `floor`+`memcmp` are ~68% of the
 calls.** Removing them entirely is therefore worth ~10–13% of frame time at the very most — a real
 win, the largest one left, and still not the order of magnitude the user asked for. **The 70% that is

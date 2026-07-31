@@ -129,6 +129,15 @@ fi
 # R108 measured 2.6-4.3 million bridge crossings per interval at 16-19% of frame time, with GL under
 # 10% of that — so the cost is millions of small NON-GL calls and nothing has ever said which. The
 # per-call cost is one array increment; the name lookup happens once, at dump time.
+# ABSHIM_FLOORVERIFY=1 runs the CANDIDATE ARM32 floor algorithm (truncate-compare-adjust, the only
+# form ARMv7 can express without VRINTM) beside the real floor() on every call, and counts
+# disagreements. R109: floor is 42.7% of all bridge traffic, so moving it into the guest is the
+# largest remaining win — but it feeds the physics, so the algorithm gets proved against the game's
+# own inputs before any assembly is written. Accelerates nothing; it only produces evidence.
+if [ "${ABSHIM_FLOORVERIFY:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_FLOORVERIFY"
+  echo "   !! DIAGNOSTIC BUILD: floor() candidate-vs-real verification ENABLED"
+fi
 if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_BRPROF"
   echo "   !! DIAGNOSTIC BUILD: per-symbol bridge call profiler ENABLED"
@@ -199,6 +208,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOPC:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nopc.apk"
 [ "${ABSHIM_NOWP:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nowp.apk"
 [ "${ABSHIM_BRPROF:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brprof.apk"
+[ "${ABSHIM_FLOORVERIFY:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-floorv.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
 # name or it would overwrite the plain pngfast APK and the two arms would silently become one.

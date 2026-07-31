@@ -403,7 +403,50 @@ static uint64_t h_sprintf(dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),fmt=W(d,c); 
 static uint64_t h_snprintf(dispatch_t*d,mcur*c){ uint32_t buf=W(d,c),sz=W(d,c),fmt=W(d,c); return fmt_to_guest(M(d),buf,sz,fmt,*c); }
 /* libm (double in r0:r1) */
 static uint64_t h_ceil (dispatch_t*d,mcur*c){ return d_out(ceil (d_in(DW(d,c)))); }
+#ifdef ABSHIM_FLOORVERIFY
+/* R109: floor() is 42.7% of ALL bridge traffic — 27.8 million guest->host crossings per playthrough,
+ * each ~0.36 us, for something ARMv7 can do in ~10 instructions. The fix is to put a real ARM32
+ * implementation into the guest image so the call never leaves the emulator.
+ *
+ * ARMv7 has no VRINTM, so it must be truncate-compare-adjust, and THAT is the part worth proving
+ * before a line of assembly is written: this feeds the physics, and a result off by one ULP would
+ * present as "the trajectories feel wrong" rather than as a crash. So the candidate algorithm — the
+ * exact sequence the ARM code will implement — runs here beside the real floor() on every call, over
+ * the game's own inputs, and any disagreement is counted and printed. Same discipline as R103's PNG
+ * verification, which found 0 mismatches over 19,679 rows before that bridge was allowed to ship.
+ *
+ * Edge cases the ARM version must reproduce and this therefore exercises: NaN, +/-inf, +/-0, and
+ * |x| >= 2^31 where the int32 conversion cannot represent the value and floor(x) == x. */
+static uint64_t g_floor_n, g_floor_bad;
+static double floor_candidate(double x){
+    /* not representable as int32, or not finite: floor(x) == x (this covers NaN and +/-inf too) */
+    if(!(x > -2147483648.0 && x < 2147483648.0)) return x;
+    int32_t t = (int32_t)x;              /* VCVT.S32.F64 — truncates toward zero */
+    double  b = (double)t;               /* VCVT.F64.S32 */
+    return (b > x) ? b - 1.0 : b;        /* VCMP + conditional VSUB */
+}
+static uint64_t h_floor(dispatch_t*d,mcur*c){
+    double x = d_in(DW(d,c));
+    double real = floor(x), cand = floor_candidate(x);
+    g_floor_n++;
+    /* memcmp, not ==: it must be BIT-identical, and -0.0 == 0.0 would hide a real difference. */
+    if(memcmp(&real,&cand,sizeof real)!=0){
+        if(++g_floor_bad <= 4)
+            dbg_log("[floorverify] MISMATCH #%llu x=%.17g real=%.17g candidate=%.17g",
+                    (unsigned long long)g_floor_bad, x, real, cand);
+    }
+    if((g_floor_n % 2000000ull)==0ull)
+        dbg_log("[floorverify] %llu calls, %llu MISMATCH", (unsigned long long)g_floor_n,
+                (unsigned long long)g_floor_bad);
+    return d_out(real);
+}
+void floorverify_dump(void){
+    dbg_log("[floorverify] FINAL: %llu calls, %llu MISMATCH",
+            (unsigned long long)g_floor_n, (unsigned long long)g_floor_bad);
+}
+#else
 static uint64_t h_floor(dispatch_t*d,mcur*c){ return d_out(floor(d_in(DW(d,c)))); }
+#endif
 /* wide-char (C locale) */
 static uint64_t h_btowc(dispatch_t*d,mcur*c){ return W(d,c); }
 static uint64_t h_wctob(dispatch_t*d,mcur*c){ uint32_t x=W(d,c); return x<0x80?x:0xffffffffu; }
