@@ -1136,6 +1136,22 @@ correct for ten minutes, degrades over a session, silent when it does.
 Fixed the same way, and the way the code fifty lines above already did it — swap-with-last, plus
 `free()` on the snapshot.
 
+> ⚠️ **MEASURED AFTERWARDS: `g_evbo` IS NEVER POPULATED IN THIS WORKLOAD, so the defect described above
+> is not reachable.** `ABSHIM_TABLEHW` instruments `evbo_get`'s append path, and across a full
+> playthrough that reaches a level and wins it reports **nothing at all** — `abuf` and `ft` appear,
+> `evbo` does not. `evbo_get` is only called when an index VBO is bound (`g_elembuf != 0`); this game
+> draws with **client-side index arrays**, so the snapshot machinery is dead code here.
+>
+> The leak is real *in the code* and unreachable *in practice*. The fix stays — it is two lines, it is
+> correct, and a future engine build or a different draw path could reach it — but the wording above
+> ("silently stops being set up") describes a failure nothing has been shown to produce. **Second false
+> alarm of the day, and the second caught by measuring rather than by reasoning harder.** The first was
+> `g_abuf` at "four entries from overflow" (actual peak: 37 of 1024).
+>
+> What this says about the audit that produced both: reading code finds *shapes* — a table that never
+> reclaims is a real shape. Whether that shape is ever *entered* is a different question, and only a
+> measurement answers it. Two of the four table findings were shapes without instances.
+
 > **Deliberately not done, and why.** The WAV fix also added a `g_wavfull` counter that *logs* if the
 > table ever fills; the VBO fix does not have the equivalent. With reclaim in place, filling it now
 > requires **32 index VBOs live at once**, which this engine does not do — and adding the log line
