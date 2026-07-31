@@ -38,6 +38,22 @@ int main(void){
     memset(x,'a',5000); x[5000]=0; memcpy(y,x,5001); y[4096]='b';
     ck("differ just past the 4096 cap",x,y);
     ck("short strings still fine","apple","apply");
+    /* Prefix cases: the comparison ends on a NUL in ONE operand, not on a difference. gstrcmp_n
+     * returns at the first mismatch, and a NUL vs a letter IS a mismatch — but only if the NUL is
+     * read as data rather than treated as an early exit. Classic place to get the sign backwards. */
+    ck("prefix, shorter first", "app", "apple");
+    ck("prefix, longer first",  "apple", "app");
+    ck("empty vs non-empty",    "", "a");
+    ck("non-empty vs empty",    "a", "");
+    ck("both empty",            "", "");
+    /* A prefix boundary that lands exactly on a chunk edge (the 256-byte read granularity). */
+    {
+        static char p1[600], p2[600];
+        memset(p1,'z',256); p1[256]=0;              /* ends exactly at the chunk boundary */
+        memcpy(p2,p1,257); p2[256]='z'; p2[257]=0;  /* one byte longer */
+        ck("prefix ending on the 256-byte chunk edge", p1, p2);
+        ck("and the reverse", p2, p1);
+    }
     /* R126c: strstr past its old 8192-byte haystack cap. MEASURED live once per playthrough. */
     {
         /* stub slot 1, NOT a second dispatch_install: the first install already owns the hook over
