@@ -32,6 +32,7 @@ source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_dialogs.sh"
 source "$(dirname "$0")/lib_metrics.sh"
+source "$(dirname "$0")/lib_install.sh"   # wait_for_pm: boot_completed=1 is NOT package-service-ready
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_provenance.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
@@ -61,6 +62,13 @@ adb uninstall com.rovio.angrybirds >/dev/null 2>&1
 
 say
 say "== 1. the ORIGINAL game on this device =="
+# `sys.boot_completed=1` does NOT mean the package service can answer: for a window after boot,
+# `pm` returns "cmd: Can't find service: package". Step 1 EXPECTS an install failure, so without
+# this wait a not-yet-published service is indistinguishable from the NO_MATCHING_ABIS refusal the
+# premise rests on — and the script rightly fails rather than guessing. It failed exactly that way
+# on 2026-07-31 in a back-to-back run. lib_install.sh already solved this for the installs that
+# expect success; the one that expects failure needs the same readiness, for the same reason.
+wait_for_pm 120 || say "  WARNING: package service never became ready; the refusal below is not evidence"
 adb push "$ORIG" /data/local/tmp/orig.apk >/dev/null 2>&1
 O="$(adb shell pm install -r -d /data/local/tmp/orig.apk 2>&1 | tr -d '\r')"
 say "  pm install says: $O"
