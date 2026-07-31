@@ -1639,8 +1639,33 @@ changes is the size of the prize for the one approach that avoids crossings alto
 calls. Against 38.5% that looked marginal. Against ~50-70% it is the single largest identified lever
 in the project, and the only one that could move frame rate rather than load.
 
-**So the honest position on frame rate is unchanged in its conclusion and wrong in its magnitude.** The
-Lua share is not reachable by any technique this port *currently* has. It is reachable only by executing
+**AND THE PRIZE IS BOUNDED BEFORE ANYONE PROPOSES THE WORK.** "Largest lever in the project" is not a
+size. Combining the corrected byte share with R122's measured frame-time split (emulator = 69-70% of
+frame):
+
+| | |
+|---|---|
+| Lua share of **frame time**, upper bound (Lua costs the same per byte as everything else) | **≤ 49.1%** |
+| a **perfect** native Lua VM, upper bound | **≤ 1.96×** |
+| Lua share weighted by shape (INDIRECT 580 vs MEMORY 270 Minsn/s) | ~37% of frame |
+| native Lua VM, likelier | **~1.58×** |
+
+**So the ceiling on the single biggest remaining idea is about 2x, and realistically ~1.5x.** That is
+worth having and it is not what the user asked for — they want the game to feel normal, and 11 fps
+becoming 17 fps does not deliver that. It should be proposed as "50% faster, weeks of work, real risk
+of subtle divergence in game logic", never as "the big fix".
+
+**What the work would actually involve, so the estimate is not hand-waving:** enter at `luaV_execute`
+and run the whole bytecode loop natively, returning to the emulator only for C calls — crossings are
+what killed every piecewise idea, so the loop has to stay native across opcodes. That requires
+replicating Lua 5.1's structures exactly as *this* build lays them out: `TValue` is 8 bytes with the
+tag at +4 (so `lua_Number` is **float**, confirmed two ways in this entry), plus `Table`, `Node`,
+`Closure`, `lua_State` and the string-interning table. A one-ULP or one-field difference does not
+crash — it changes physics, which is the failure mode this project is worst at detecting.
+
+**So the honest position on frame rate: the conclusion stands, the magnitude was wrong, and the one
+remaining idea is bounded at ~2x.** The Lua share is not reachable by any technique this port
+*currently* has, and the technique that would reach it buys ~1.5x for a large, risky project. It is reachable only by executing
 guest code faster, which means a different execution engine, not a bridge, a hook or a synthesis.
 Load time is where the remaining headroom is (R113/R114).
 
