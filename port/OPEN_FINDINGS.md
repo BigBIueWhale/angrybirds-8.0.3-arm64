@@ -1118,6 +1118,22 @@ passthrough not been logged, "the engine rejects WAV" would have been recorded a
 and this avenue closed on my own defect. Fixed: `wav_unmark()` on close, and a cleared slot (0) can no
 longer match a live handle. Re-running for a clean answer; **no verdict is claimed for R114 yet.**
 
+**AND IF IT WORKS, THIS IS NOT ONLY A PROBE — IT IS THE FIX FOR THE SILENT BUILD.** The shipped APK is
+built without `-DABSHIM_AUDIO` and `nativeMixData` is a no-op, so it *never plays a sample*. Serving a
+same-duration silent WAV therefore changes nothing a user of that build can perceive, while removing
+the Vorbis decode that R88 measured at **55.8% of boot**.
+
+That is R93's idea, which R94 killed — and the difference is exactly why R94 died. R93 reported
+**length 0**, and the engine does not tolerate a zero-length sound: it died on the *first* audio asset.
+A valid WAV of the correct duration is a *coherent* story rather than an absent one, and this run
+already shows the engine consuming **465 of them** before anything went wrong (and what went wrong was
+mine). R94's conclusion — "there is no third way to serve no-audio through the asset bridge" — assumed
+the only alternatives were failing the open or emptying the buffer. Substituting a decodable format the
+engine already supports is a third way, and it was never tried.
+
+An audio-enabled build would still need real PCM (a native Vorbis decode rather than silence), so this
+would ship as a flag, not as a replacement for the audio variant.
+
 ### R113. The load-exclusive cluster IS the Ogg decoder's MDCT — and R92's "cannot be bridged" is wrong
 
 R111 hypothesised that the float cluster taking 23.3% of asset load was audio decode, and said plainly
