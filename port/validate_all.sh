@@ -189,6 +189,21 @@ else
   fail "flag matrix: no FLAGMATRIX FAIL=0 marker — combinations unproven"
 fi
 
+stage "5b/6 a BARE CLONE reproduces the deliverable byte-for-byte, offline"
+# The user's actual requirement is that the conversion be a reproducible automated process inside
+# Docker. That is the one claim the working tree cannot test, because the working tree is where an
+# uncommitted file hides -- and `git status` stays clean if it is also gitignored. Checked by hand at
+# R136r and then not again for ten commits, which is exactly how a manual step rots.
+OUT=$(bash port/validation/clean_clone_repro.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'BYTE-IDENTICAL'; then
+  pass "a bare clone rebuilds the deliverable byte-for-byte with no network"
+elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
+  echo "  [SKIP] clone reproduction not run (see above) — this is NOT a pass"
+else
+  fail "the clone did not reproduce the deliverable — the build depends on uncommitted state"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared

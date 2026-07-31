@@ -1430,6 +1430,41 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136am. The headline claim is now a GATE, not a hand-run sequence — and it still holds
+
+The user's actual requirement is that the conversion be *"a reproducible automated process that
+happens inside the docker container"*. That is the one claim the working tree cannot test, because
+the working tree is precisely where an uncommitted file hides — and `git status` stays clean if the
+file is also gitignored. It was verified by hand at R136r and then **not again for ten commits**,
+which is how a manual step rots.
+
+`clean_clone_repro.sh` clones tracked content only (`--no-hardlinks`, so the clone does not share
+objects with the source), builds it under `--network none`, and compares sha256 against the shipped
+artifact. Wired in as `validate_all.sh` stage 5b.
+
+```
+  == cloning tracked content only ==
+     source tree has 671 ignored path(s); none of them are in the clone by construction
+  == building OFFLINE inside Docker (--network none) ==
+     expected 6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+     clone    6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+    [ OK ] BYTE-IDENTICAL — a bare clone reproduces the deliverable offline
+```
+
+**671 ignored paths exist locally and none are needed.** Reproduced twice. `validate_all.sh` is now
+8 stages in 424 s.
+
+What this catches that nothing else did: a source or asset present locally but uncommitted; a build
+step reaching the network; an input prepared by an earlier run and silently reused; and packaging
+non-determinism that an in-place rebuild cannot show, because the in-place rebuild reuses the same
+paths.
+
+🐛 **Its first version leaked ~700 MB per run.** The build runs as root inside the container, so the
+artifacts it writes into the clone are root-owned and the host user cannot delete them — cleanup
+emitted three `Permission denied` lines that read as harmless noise while the clone stayed on disk.
+Now deleted from inside a container (the uid that created them) before removing the tree. **A failing
+cleanup announces itself only as noise, which is the easiest kind of output to skim past.**
+
 ### R136al. Frame rate has SATURATED with respect to run length — R136q's "stop adding opcodes" is now MEASURED, not argued
 
 R136q declared the native Lua VM at a "structural ceiling" and said to stop adding opcodes, because

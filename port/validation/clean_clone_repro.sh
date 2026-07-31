@@ -1,0 +1,94 @@
+#!/bin/bash
+# clean_clone_repro.sh — the headline claim, re-checked end to end: a BARE CLONE of this repository,
+# built offline inside Docker, produces the shipped APK BYTE FOR BYTE.
+#
+# WHY THIS EXISTS AS A SCRIPT
+# ---------------------------
+# This is the user's actual requirement -- "the process of converting the existing APK to the
+# resulting APK should be a reproducible automated process that happens inside the docker container"
+# -- and it is the one claim that cannot be verified by looking at the working tree, because the
+# working tree is exactly where an untracked file hides. It has been checked before (R136r) but only
+# as a hand-run sequence, so it was re-done from memory each time and skipped whenever the session
+# was busy. Ten commits landed after the last check.
+#
+# WHAT IT WOULD CATCH THAT NOTHING ELSE DOES
+#   * a source or asset that is present locally and NOT COMMITTED -- the build works here forever and
+#     fails for anyone else, and `git status` stays clean because the file is also gitignored
+#   * a build step that reaches the network (the clone builds under --network none)
+#   * an input prepared by a previous run and silently reused
+#   * non-determinism in the packaging (timestamps, ordering) that a rebuild-in-place would not show,
+#     because the in-place rebuild reuses the same paths
+#
+# It clones from the LOCAL repo rather than a remote on purpose: the question is whether the COMMITTED
+# CONTENT is sufficient, not whether a network host is reachable. `git clone` copies only tracked
+# objects, which is exactly the property under test.
+#
+#   bash port/validation/clean_clone_repro.sh
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+REPO="$(pwd)"
+git rev-parse --show-toplevel >/dev/null 2>&1 || {
+  echo "  [SKIP] not a git repository — a clone test needs commits, and nothing was verified"; exit 0; }
+EXPECT="$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -d' ' -f1)"
+[ -n "$EXPECT" ] || { echo "  [FAIL] no local deliverable to compare against"; exit 1; }
+docker image inspect ab-port >/dev/null 2>&1 || {
+  echo "  [SKIP] ab-port image absent — nothing was built, which is not a pass"; exit 0; }
+
+WORK="${ABSHIM_CLONE_DIR:-$(mktemp -d)}"
+# The build runs as root inside the container, so the artifacts it writes into the clone are
+# root-owned and the host user CANNOT delete them -- the first version left ~700 MB of clone behind
+# on every run with three "Permission denied" lines that are easy to read as harmless noise. Delete
+# from inside a container (same uid that created them), then remove the now-empty tree on the host.
+cleanup(){
+  [ -n "${ABSHIM_KEEP_CLONE:-}" ] && { echo "   (clone kept at $WORK)"; return; }
+  docker run --rm -v "$WORK":/w ab-port rm -rf /w/repo >/dev/null 2>&1
+  rm -rf "$WORK"
+}
+trap cleanup EXIT INT TERM
+
+echo "== cloning tracked content only =="
+git clone --quiet --no-hardlinks "$REPO" "$WORK/repo" || { echo "  [FAIL] clone failed"; exit 1; }
+# --no-hardlinks matters: a hardlinked clone shares .git objects with the source, and this test is
+# about whether the clone stands alone.
+UNTRACKED=$(cd "$REPO" && git status --porcelain --ignored 2>/dev/null | grep -c '^!!')
+echo "   source tree has $UNTRACKED ignored path(s); none of them are in the clone by construction"
+
+echo "== building OFFLINE inside Docker (--network none) =="
+docker run --rm --network none -v "$WORK/repo":/work ab-port \
+    bash /work/port/build_apk.sh > "$WORK/build.log" 2>&1
+rc=$?
+if [ $rc -ne 0 ]; then
+  echo "  [FAIL] the clone did not build (exit $rc). Last lines:"
+  tail -15 "$WORK/build.log" | sed 's/^/         /'
+  echo "         THIS IS THE FAILURE THAT MATTERS: it means the committed content is not sufficient"
+  echo "         to reproduce the deliverable, however well it builds in the working tree."
+  exit 1
+fi
+
+GOT="$(sha256sum "$WORK/repo/out/angrybirds-8.0.3-arm64.apk" 2>/dev/null | cut -d' ' -f1)"
+if [ -z "$GOT" ]; then
+  echo "  [FAIL] the clone's build produced no APK at out/angrybirds-8.0.3-arm64.apk"; exit 1
+fi
+echo "   expected $EXPECT"
+echo "   clone    $GOT"
+if [ "$GOT" = "$EXPECT" ]; then
+  echo "  [ OK ] BYTE-IDENTICAL — a bare clone reproduces the deliverable offline"
+  exit 0
+fi
+echo "  [FAIL] the clone produced a DIFFERENT APK. The build is not reproducible from committed"
+echo "         content alone, which is the whole claim. Diffing member lists may localise it:"
+command -v python3 >/dev/null 2>&1 && python3 - "$REPO/out/angrybirds-8.0.3-arm64.apk" \
+  "$WORK/repo/out/angrybirds-8.0.3-arm64.apk" <<'PY'
+import sys, zipfile
+a, b = (zipfile.ZipFile(p) for p in sys.argv[1:3])
+ia = {i.filename: (i.file_size, i.CRC) for i in a.infolist()}
+ib = {i.filename: (i.file_size, i.CRC) for i in b.infolist()}
+only_a, only_b = sorted(set(ia) - set(ib)), sorted(set(ib) - set(ia))
+diff = sorted(k for k in set(ia) & set(ib) if ia[k] != ib[k])
+for label, items in (("only in local", only_a), ("only in clone", only_b), ("differing", diff)):
+    if items:
+        print("         %s (%d): %s" % (label, len(items), ", ".join(items[:8])))
+if not (only_a or only_b or diff):
+    print("         members identical -> the difference is in the archive framing, not the content")
+PY
+exit 1
