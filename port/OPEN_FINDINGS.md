@@ -1405,8 +1405,8 @@ blocks, same layout, same target. Every arm applies the same ALU sequence to r4,
 all four end with an identical r4 — without that, an arm that skipped its handler body would report a
 magnificent instruction rate instead of an error.
 
-**RESULT: making one branch indirect costs 3.51 ns per execution, spread 0.09 ns over five work
-sizes (3.46 .. 3.55).**
+**RESULT: making one branch indirect costs ~3.50 ns per execution** — 3.51 ns spread 0.09 on the
+first run, 3.50 ns spread 0.04 on a rerun (3.48 .. 3.52). Reproducible across invocations.
 
 **What I do NOT claim, and why.** The absolute ns/iter of the CHAIN and DISP arms is unusable. A fine
 sweep found a sharp step between work=4 and work=5, after which time is COMPLETELY INDEPENDENT of
@@ -1425,13 +1425,33 @@ that shrinks as work grows — manufacturing a flat curve that looked like the r
 masked the opcode index with `and r0,#37`, which yields only {0,1,4,5,32,33,36,37}: eight distinct
 targets while appearing to sweep all 38.
 
-**THE CONSEQUENCE, which is why this entry exists.** A dispatch costs ~12.05 ns in that regime, so the
-indirect branch is ~29% of it. Removing it ENTIRELY — a perfect fix nobody has — would make the
-interpreter 1.41x faster and the whole frame **1.126x**. That is the hard CEILING on any Unicorn-level
-indirect-branch work: patching TCG's chaining inside a vendored QEMU, at the cost of the byte-identical
-reproducible build, to buy at most 12.6% and realistically far less. **Closed. Not worth it.** The
-native Lua VM already measures 1.293x on the proxy precisely because it does not make dispatch cheaper
-— it does not dispatch at all, skipping the whole 12.05 ns per bytecode rather than 3.51 of it.
+**THE CONSEQUENCE — and I got the denominator wrong first, which is the part worth reading.** A
+dispatch costs ~12.05 ns in that regime, so the indirect branch is ~29% of it, and removing it
+entirely makes the interpreter 1.41x. Converting that to a frame-rate ceiling needs Lua's share of
+the frame, and **my first version of this entry used R102's 38.5%, which is measured ON x86.** R133
+already established that this exact substitution is wrong: Lua is 80.6–81.4% of wall clock on the
+A56 against the 65–71% x86 showed, and the user was told *"10x is not available, ~3x is"* on the
+strength of the x86 number. Same trap, same session, one entry later.
+
+Both bounds, neither called the answer:
+
+| Lua share | where it comes from | whole-frame ceiling |
+|---|---|---|
+| 38.5% | guest PC samples, interpreter only, **on x86** | **1.126x** |
+| 81%   | wall clock, all of Lua, **on the A56** | **1.308x** |
+
+Neither is the right number. 38.5% is the right *scope* (the interpreter, excluding Lua's C runtime,
+which the dispatch tax genuinely does not touch) on the wrong *machine*; 81% is the right machine on
+too broad a scope, since it includes `luaH_get`/`luaD_poscall`/`luaV_gettable` time that no dispatch
+fix can reach. **The quantity actually wanted — the dispatch loop's wall-clock share on the device —
+lies between them and has never been measured.**
+
+So the ceiling is **1.13x..1.31x**, and it is a CEILING: it assumes a *perfect* fix, implemented by
+patching TCG's chaining inside the vendored QEMU, against a build whose value is that it is
+byte-identical from a bare clone. **Not worth it at the low end, and not obviously worth it at the
+high end either — but it is NOT the flat 12% dismissal I first wrote.** The native Lua VM already
+measures 1.293x on the proxy precisely because it does not make dispatch cheaper — it does not
+dispatch at all, skipping the whole 12.05 ns per bytecode rather than 3.50 of it.
 
 **It also corrects the standing cost model.** "Unicorn runs hot guest code at ~1 ns/instruction" is
 shape-dependent, not a constant: straight-line guest code runs at 0.184 ns/insn on this host and

@@ -267,16 +267,36 @@ int main(void)
     }
     printf("  [ OK ] stable across work sizes, so it IS a fixed per-dispatch cost\n\n");
 
-    /* What it means, stated in the only terms that matter: how much frame rate could removing it buy?
-     * Guarded by Amdahl against the measured gameplay share of the Lua interpreter (R102: 38.5%). */
+    /* What it means. THE DENOMINATOR IS THE WHOLE ARGUMENT, and picking the convenient one is a
+     * mistake this project has already made once: R133 found Lua is 80.6-81.4% of WALL CLOCK on the
+     * A56 against the 65-71% x86 had shown, and the user was told "10x is not available, ~3x is" on
+     * the strength of the x86 figure. That was wrong. So both bounds are printed, neither is called
+     * the answer, and the honest denominator is named as unmeasured.
+     *
+     *   R102  38.5% -- share of GUEST PC SAMPLES in the interpreter, measured ON x86. Interpreter
+     *                  only, so it correctly excludes Lua's C runtime -- but it is the wrong machine.
+     *   R133  81%   -- share of WALL CLOCK in Lua, measured ON THE A56. Right machine, but it counts
+     *                  the whole of Lua including luaH_get/luaD_poscall/luaV_gettable, and the
+     *                  dispatch tax does NOT apply to time spent inside those.
+     *
+     * The quantity actually wanted -- wall-clock share of the interpreter's DISPATCH LOOP on the
+     * device -- lies between them and has never been measured. Report the interval, not a point. */
     printf("== what that is worth, before anyone builds anything ==\n");
-    printf("   R102 measured the Lua interpreter at 38.5%% of gameplay. A dispatch costs ~%.1f ns\n", 12.05);
-    printf("   in the same regime, so the indirect branch is ~%.0f%% of it.\n", 100.0*mean/12.05);
+    printf("   A dispatch costs ~%.2f ns in the same regime, so the indirect branch is ~%.0f%% of it,\n",
+           12.05, 100.0*mean/12.05);
     double lua_speedup = 12.05 / (12.05 - mean);
-    double overall = 1.0 / (0.615 + 0.385 / lua_speedup);
-    printf("   Removing it ENTIRELY -- a perfect fix, which nobody has -- would make the interpreter\n");
-    printf("   %.2fx faster and the whole frame %.3fx faster.\n", lua_speedup, overall);
-    printf("   That is the CEILING on any Unicorn-level indirect-branch work, and it is why the\n");
-    printf("   lever that matters is not making dispatch cheaper but not dispatching at all.\n");
+    printf("   and removing it ENTIRELY -- a perfect fix, which nobody has -- makes the interpreter %.2fx.\n\n",
+           lua_speedup);
+    const double lo_share = 0.385, hi_share = 0.81;
+    double lo_gain = 1.0 / ((1.0 - lo_share) + lo_share / lua_speedup);
+    double hi_gain = 1.0 / ((1.0 - hi_share) + hi_share / lua_speedup);
+    printf("   whole-frame effect, against the two Lua shares on record:\n");
+    printf("     R102  38.5%% (guest PC samples, interpreter only, ON x86)  -> %.3fx\n", lo_gain);
+    printf("     R133  81%%   (wall clock, all of Lua, ON THE A56)          -> %.3fx\n", hi_gain);
+    printf("   The true denominator -- dispatch-loop wall-clock share on the DEVICE -- is between\n");
+    printf("   these and is NOT measured. So the ceiling is %.2fx..%.2fx, and it is a CEILING: it\n", lo_gain, hi_gain);
+    printf("   assumes a perfect fix inside a vendored QEMU, against a byte-identical build.\n");
+    printf("   Bounded either way. The lever that is NOT bounded like this is the one that does not\n");
+    printf("   dispatch at all -- it skips the whole %.2f ns per bytecode, not the %.2f.\n", 12.05, mean);
     return 0;
 }
