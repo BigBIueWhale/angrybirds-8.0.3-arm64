@@ -981,6 +981,38 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 6, +ADD/SUB/MUL/DIV +FORLOOP, AFTER the IEEE fix below -> 66.0%:
+[luavm] loop-head hits=46823198, predicted=30904615, MATCH=30904615, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=32851221 = predicted 30904615 + declined 1946606 -> CLOSES
+        ADD 369,530  SUB 259,032  MUL 480,640  DIV 124,169  FORLOOP 1,466,696   (each mismatch=0)
+
+**THE VERIFIER EARNED ITS KEEP HERE: run 5 reported `op 15 DIV seen=124316 mismatch=1`.** One
+divergence in 124,316, on a build that otherwise looked perfect and on a playthrough that still won.
+The diagnostic it now prints named the case exactly rather than leaving it to inference:
+
+```
+MISMATCH #1 op=15 insn=0402420f  operands a=00000000 b=00000000
+                                 predicted=ffc00000  actual=7fc00000
+```
+
+**`0.0 / 0.0`.** Both results are quiet NaNs; they differ in the SIGN BIT. The guest's VFP division
+runs through QEMU's ARM softfloat, whose default NaN is `0x7FC00000`; the prediction ran on host
+x86 SSE, which produces `0xFFC00000`. **Arithmetic cannot see that difference — `NaN != NaN` — but
+the bytes land in guest memory, where a save file or a bitwise compare can.** This is exactly the
+failure R127 named as the one this project detects worst: it does not crash, it changes state.
+
+**Fixed by DECLINING, not by emitting ARM's NaN ourselves.** `lvm_fp_plain()` now hands back any
+operand or result that is not a zero or a normal float — NaN, infinity, and denormals, the last
+because ARM flushes them under `FPSCR.FZ` while SSE does not and that is the same divergence one
+step away. Cost: a bail on roughly 1 operation in 100,000. Reproducing `FPSCR.DN` and NaN payload
+propagation from the binary would be a research project in exchange for arithmetic the engine does a
+few hundred thousand times in a whole playthrough.
+
+**Generalised, because it outlives this opcode: ANY host-side float arithmetic substituted for
+emulated VFP is exposed to this. The native VM must either decline IEEE corner cases or reproduce
+ARM's exact NaN/denormal behaviour — and "the values are always ordinary in practice" is not
+evidence, it is the assumption that produced a 1-in-124,316 defect no test would have caught.**
+
 run 4, +GETGLOBAL +SELF -> 60.1% of executed bytecodes:
 [luavm] loop-head hits=52004435, predicted=31268878, MATCH=31268878, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=33465462 = predicted 31268878 + declined 2196584 -> CLOSES
@@ -1038,7 +1070,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Nine opcodes so far, deliberately: these are the ones whose
+**Fourteen opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 

@@ -1237,6 +1237,33 @@ static int      lvm_pending, lvm_nw;
 static uint32_t lvm_pred_pc, lvm_op, lvm_wa[LVM_MAXW], lvm_wv[LVM_MAXW][2];
 /* bytes to compare per predicted write: 8 for a TValue, 4 for a lone word such as L->savedpc. */
 static uint32_t lvm_ww[LVM_MAXW];
+/* Operands kept ONLY so a mismatch can name itself. R136e's DIV divergence (1 in 124,316) could be
+ * explained three plausible ways -- NaN payload, signed zero, denormal flush -- and guessing which
+ * would have meant 'fixing' it by declining a case that was never the problem. */
+static uint32_t lvm_dbg_a, lvm_dbg_b, lvm_dbg_i;
+/* 1 iff `bits` is a zero or a NORMAL float -- i.e. not NaN, not infinity, not denormal.
+ *
+ * WHY THIS EXISTS, MEASURED RATHER THAN FEARED. The verifier caught a DIV divergence at 1 in
+ * 124,316: operands 00000000/00000000, i.e. 0.0/0.0, where this predicted ffc00000 and the guest
+ * produced 7fc00000. Both are quiet NaNs; they differ in the SIGN BIT, because the guest's VFP
+ * division runs through QEMU's ARM softfloat (ARM default NaN = 0x7FC00000) while the prediction
+ * ran on host x86 SSE (0xFFC00000). Arithmetic cannot see that difference -- NaN != NaN -- but the
+ * bytes land in guest memory, where a save file or a bitwise compare can.
+ *
+ * Denormals are declined for the same reason before they cost a second run: ARM flushes them under
+ * FPSCR.FZ while SSE does not, so a denormal result is the next divergence of this exact shape.
+ * Infinities are declined because they are the inputs that MAKE NaNs (inf/inf, inf-inf).
+ *
+ * The cost is a bail on ~1 operation in 100,000. The alternative -- emitting ARM's default NaN
+ * ourselves -- means reproducing FPSCR.DN and payload propagation from the binary, which is a
+ * research project in exchange for arithmetic the engine performs a few hundred thousand times in a
+ * whole playthrough. Decline, do not approximate, is what this file does everywhere else. */
+static int lvm_fp_plain(uint32_t bits){
+    uint32_t e = (bits >> 23) & 0xFFu;
+    if (e == 0xFFu) return 0;                       /* NaN or +-inf */
+    if (e == 0u && (bits & 0x7FFFFFu) != 0u) return 0;  /* denormal */
+    return 1;
+}
 static unsigned long long lvm_seen, lvm_pred, lvm_ok, lvm_bad, lvm_hookskip, lvm_decl;
 static unsigned long long lvm_badop[64], lvm_opseen[64];
 
@@ -1276,7 +1303,17 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
                 if (got[1] != lvm_wv[i][1]) bad = 1;
             }
         }
-        if (bad){ lvm_bad++; if (lvm_op < 64u) lvm_badop[lvm_op]++; }
+        if (bad){
+            lvm_bad++; if (lvm_op < 64u) lvm_badop[lvm_op]++;
+            if (lvm_bad <= 8u){
+                uint32_t g0 = 0, g1 = 0;
+                lvm_r32(uc, lvm_wa[0], &g0); lvm_r32(uc, lvm_wa[0] + 4u, &g1);
+                LOG("[luavm] MISMATCH #%llu op=%u insn=%08x  operands a=%08x b=%08x  "
+                    "predicted=%08x/%08x actual=%08x/%08x  pc pred=%08x actual=%08x",
+                    (unsigned long long)lvm_bad, lvm_op, lvm_dbg_i, lvm_dbg_a, lvm_dbg_b,
+                    lvm_wv[0][0], lvm_wv[0][1], g0, g1, lvm_pred_pc, pc);
+            }
+        }
         else      lvm_ok++;
         lvm_pending = 0;
     }
@@ -1378,9 +1415,70 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         lvm_wa[1] = L + 0x18u; lvm_wv[1][0] = pc + 4u; lvm_ww[1] = 4u;  /* savedpc */
         lvm_wa[2] = base + A * 8u;
         lvm_nw = 3; break; }
+    case 12: case 13: case 14: case 15: {       /* ADD SUB MUL DIV -- number+number FAST PATH only
+        * 7d1ea4 (ADD) resolves RKB (`tst r2,#256` / `bic r2,r2,#256`) and RKC (`uxtb`), then
+        * REQUIRES BOTH TAGS == 3 (`ldr r1,[r2,#4] / cmp r1,#3 / bne slow` twice) before branching
+        * to 0x7d2784: `vldr s14,[r2] / vldr s15,[r3] / str r1,[r8,#4] / vadd.f32 / vstr s15,[r8]`.
+        * So the fast path is exactly {float(b op c), tt=3} at RA, next = pc+4, and anything else is
+        * Arith + a metamethod, which is declined rather than approximated.
+        *
+        * LUA_NUMBER is FLOAT here (R127 established that two ways), so the arithmetic is done in
+        * `float`, not double: computing in double and narrowing afterwards would differ in the last
+        * bit for the same inputs, and R127's warning is that a one-ULP difference does not crash,
+        * it changes physics. */
+        uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, rb, rc, kk = 0, tb, tc, bb, cb;
+        if ((Bf & 0x100u) || (Cf & 0x100u)){
+            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+        }
+        rb = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
+        rc = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
+        if (!lvm_r32(uc, rb + 4u, &tb) || !lvm_r32(uc, rc + 4u, &tc)) goto lvm_declined;
+        if (tb != 3u || tc != 3u) goto lvm_declined;          /* -> Arith/metamethod */
+        if (!lvm_r32(uc, rb, &bb) || !lvm_r32(uc, rc, &cb))   goto lvm_declined;
+        lvm_dbg_a = bb; lvm_dbg_b = cb; lvm_dbg_i = i;
+        if (!lvm_fp_plain(bb) || !lvm_fp_plain(cb)) goto lvm_declined;
+        { float fb, fc, fr; uint32_t rbits;
+          memcpy(&fb, &bb, 4); memcpy(&fc, &cb, 4);
+          fr = (op == 12u) ? fb + fc : (op == 13u) ? fb - fc : (op == 14u) ? fb * fc : fb / fc;
+          memcpy(&rbits, &fr, 4);
+          if (!lvm_fp_plain(rbits)) goto lvm_declined;   /* 0.0/0.0 -> NaN, and ARM's differs */
+          lvm_wv[0][0] = rbits; }
+        lvm_wv[0][1] = 3u; lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
     case 22: {                                  /* JMP       pc += sBx */
         uint32_t Bx = i >> 14;
         next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4); break; }
+    case 31: {                                  /* FORLOOP -- 3.3% of bytecodes
+        * 7d199c: vldr s15,[r8,#16](step) / vldr s14,[r8](idx) / vcmpe.f32 s15,#0 /
+        *         vldr s13,[r8,#8](limit) / vadd.f32 s15,s15,s14 /
+        *         vcmpegt.f32 s15,s13 | vcmpele.f32 s13,s15 / ... / beq 0x7d1858 (exit)
+        * tail 7d19e0: vstr s15,[r8] / str #3,[r8,#4] / str #3,[r8,#0x1c] / vstr s15,[r8,#24]
+        * so on CONTINUE it writes idx+step to BOTH the internal index at RA and the visible loop
+        * variable at RA+3, each tagged 3, and jumps pc += sBx. On EXIT it writes nothing.
+        *
+        * NaN IS DECLINED, not modelled: the VFP sequence decides via conditional compares
+        * (vcmpegt/vcmpele) whose unordered results feed an LS test, and reproducing that from C
+        * comparison operators is exactly the kind of "looks equivalent" step this file keeps
+        * finding to be wrong. Loop counters are not NaN in practice; declining costs a bail. */
+        uint32_t iv, lv, sv, ti, tl, ts;
+        if (!lvm_r32(uc, base + A*8u + 4u, &ti) || !lvm_r32(uc, base + (A+1u)*8u + 4u, &tl) ||
+            !lvm_r32(uc, base + (A+2u)*8u + 4u, &ts))                        goto lvm_declined;
+        if (ti != 3u || tl != 3u || ts != 3u)                                goto lvm_declined;
+        if (!lvm_r32(uc, base + A*8u, &iv) || !lvm_r32(uc, base + (A+1u)*8u, &lv) ||
+            !lvm_r32(uc, base + (A+2u)*8u, &sv))                             goto lvm_declined;
+        { float fi, fl, fs, fn; int go;
+          memcpy(&fi,&iv,4); memcpy(&fl,&lv,4); memcpy(&fs,&sv,4);
+          if (!lvm_fp_plain(iv) || !lvm_fp_plain(lv) || !lvm_fp_plain(sv)) goto lvm_declined;
+          fn = fi + fs;
+          { uint32_t nb; memcpy(&nb, &fn, 4); if (!lvm_fp_plain(nb)) goto lvm_declined; }
+          go = (fs > 0.0f) ? (fn <= fl) : (fl <= fn);
+          if (go){
+              uint32_t Bx = i >> 14;
+              next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4);
+              memcpy(&lvm_wv[0][0], &fn, 4); lvm_wv[0][1] = 3u; lvm_wa[0] = base + A * 8u;
+              memcpy(&lvm_wv[1][0], &fn, 4); lvm_wv[1][1] = 3u; lvm_wa[1] = base + (A + 3u) * 8u;
+              lvm_nw = 2;
+          }                                        /* else: exit, no writes, next = pc+4 */
+        } break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
@@ -1411,7 +1509,8 @@ lvm_declined:
 static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
-        if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==22u||o==26u) enc += lvm_opseen[o];
+        if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
+            o==15u||o==22u||o==26u||o==31u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1423,7 +1522,8 @@ static void lvm_dump(void){
      * build without it, so the two can be enabled independently. */
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
-                         (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==22u)?"JMP":(o==26u)?"TEST":0;
+                         (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
+                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);
