@@ -943,7 +943,38 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
-### R121. The frame-time split did NOT re-run — recorded as a gap, not as a result
+### R122. The split, re-measured after the build fix: emulator 69-70%, bridges 17-21% — unchanged
+
+With `build_apk_x86_perf.sh` correctly linked (R121), the frame-time split runs. Six samples across a
+real workload, all invariants holding (no accounting violation, IN%+OUT% within 90-110 so no
+cross-thread double-counting, entries >= 300 per sample):
+
+| | share of frame |
+|---|---|
+| **emulator** (Unicorn TCG on guest ARM32) | **69-70%** |
+| **bridges** | **17-21%** — 4.0-4.8 M calls per 300 frames, of which GL is only ~150 ms |
+| JNI passthrough | 1% |
+| outside the shim (Java, GL, vsync) | ~10% |
+
+**The finding is what did NOT change.** R108 measured bridges at 16-19% before R110 eliminated
+`floor` — **27,778,888 crossings per playthrough, 42.7% of all bridge traffic**. Removing them moved
+the bridge share of frame time by nothing measurable. Same lesson as R112 (chunked guest reads: no
+gain) and R118 (adler32: 11% of bytes, ~1% of seconds), now visible in the split itself: **bridge time
+is not proportional to bridge count.** `floor` was 42.7% of the calls and a small fraction of the
+cost, because the remaining traffic — `memcmp`, `malloc`/`free`, `realloc` — does far more work per
+call.
+
+**So the frame-rate accounting is closed and consistent.** 69-70% is emulation, which R120 established
+is already at Unicorn's ceiling for a realistic working set. 17-21% is bridges, and the three
+independent attempts to reduce that (eliminate the commonest call, chunk the guest reads, bridge a hot
+leaf) each measured at approximately zero. Even a *perfect* bridge layer — every crossing free — would
+be **~1.2x**, and nothing in the measurements suggests that is reachable.
+
+GL being ~150 ms of a 1537-1943 ms bridge total is worth stating separately, because "graphics engine"
+keeps being named as a suspect: **rendering is about 2% of bridge time and ~10% of the frame sits
+outside the shim entirely.** The graphics path is not where this port spends its time.
+
+### R121. The frame-time split did not run — cause found: four build scripts, and a link that did not care
 
 R120 closed the frame-rate question, and the natural confirmation was to re-run `emu_perf_split.sh`
 and see the emulator/bridge split with `floor` bridged (R110) and Ogg decode gone (R114). It was
