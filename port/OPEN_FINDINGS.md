@@ -1350,6 +1350,28 @@ threshold that would justify replicating `inflate_state` or an LZMA decoder.
 > direction: had R119 reasoned from the top-20 alone it would have under-ranked LZMA by 2x, and had it
 > reasoned from the corrected profile without timing anything it would have over-ranked both.
 
+**THE OBVIOUS GENERALISATION OF R114 DOES NOT WORK, AND IT IS CHEAPER TO SAY SO THAN TO HAVE SOMEONE
+TRY IT.** R114 worked by handing the engine a format it already supports (WAV) so a decoder never ran.
+The engine's sniffer also lists `BMP TGA RAW PVR`, so the same trick should skip **zlib** — serve each
+PNG pre-decoded and `inflate` never runs. zlib is 36.1% of load bytes, so it looks like the next R114.
+
+It fails on arithmetic, before any code:
+
+| | |
+|---|---|
+| 1015 PNG assets, as shipped | **42.6 MB** |
+| the same assets uncompressed as RGBA | **~2049 MB** |
+| `RG_ASSET` arena | **128 MB** |
+
+**A 48x inflation into an arena that R114 already overran at 206 MB.** Compression is not incidental
+here — it is why the assets fit at all, and PNG is doing a job that WAV's silence did not have to do.
+The audio case worked precisely because the substitute could be made *smaller* than the original
+(11 kHz silence, 51.6 MB); the image case makes it dramatically larger, and no rate reduction rescues
+that without visibly degrading what is on screen.
+
+Recorded because the pattern is genuinely attractive and the failure is not obvious until the numbers
+are in front of you.
+
 **What that means for load, stated plainly.** The big one is banked (R114, 2.01x). What remains is
 spread thin — `inflate_fast` ≤10%, `adler32` ~1%, `luaV_execute` ~2%, and a long tail — and R116
 explains why there is no second big one: loading is the **cold** regime, floored by translating ~9 MB
