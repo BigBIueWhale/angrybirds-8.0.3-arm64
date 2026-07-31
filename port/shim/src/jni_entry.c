@@ -1184,6 +1184,137 @@ static void hgv_dump(void){
 }
 #endif
 
+/* ---- ABSHIM_LUAVM_VERIFY: a native Lua interpreter, checked in LOCKSTEP against the emulated one --
+ *
+ * WHY A VM AT ALL, when R135 just shipped a 1.16x from substituting opcode BODIES. Because that
+ * 1.16x is the ceiling of that approach and it says so: GETTABLE+GETGLOBAL+SELF are 42.6% of executed
+ * bytecodes, their bodies were replaced wholesale, and every one of them still went through the
+ * EMULATED DISPATCH. The user's point is that this engine is essentially one hot-path switch whose
+ * cost is dominated by that dispatch on real silicon — `addls pc, pc, r3, lsl #2` at 0x7d1738 is a
+ * single indirect branch, which is the one shape TCG cannot chain, so every bytecode ends a
+ * translation block. A native loop is the only thing that removes it. R133 measured the prize on the
+ * hardware: Lua is 80.6-81.4% of wall clock on the A56, so 4.5-5.3x.
+ *
+ * THE ENTRY POINT, read off the binary rather than guessed. 0x7d1680 is the interpreter loop head:
+ *     7d1680: ldrb r3, [r9, #0x38]   L->hookmask
+ *     7d1684: add  r4, r7, #4        r4 = next sequential pc
+ *     7d1688: ldr  r6, [r7]          i = *pc
+ *     7d168c: tst  r3, #12           line/count hook armed?
+ *     7d1690: beq  0x7d1724          no -> decode A/OP (ubfx r12,r6,#6,#8 / and r3,r6,#63) and dispatch
+ * so at this address: r7 = pc, r9 = L, r10 = base, k = *(sp+8), and r10 is LIVE ACROSS ITERATIONS
+ * (only the hook path at 0x7d1720 reloads it). Field extraction confirms stock 5.1 encoding:
+ * A = bits 6..13, C = bits 14..22 (`ubfx r3,r6,#0xe,#9`), B = bits 23..31 (`lsr #23`), Bx = bits
+ * 14..31 (`lsr #14`). sBx's bias is confirmed too: JMP computes r4 + (Bx + 0x3ffe0001)*4, and
+ * 4*0x3ffe0001 wraps to 0xFFF80004 = -524284, i.e. exactly (Bx - 131071)*4.
+ *
+ * A hook here fires ONCE PER BAIL in the eventual fast build, not once per opcode, because a native
+ * run consumes many bytecodes before handing back — R128/R133 measured mean run length 10.41.
+ *
+ * WHAT THIS BUILD DOES, AND WHAT IT DELIBERATELY DOES NOT. It PREDICTS and never writes. At each
+ * loop head it decodes the instruction about to execute, computes the guest bytes that instruction
+ * should produce, and stores that prediction. At the NEXT loop head it compares the prediction
+ * against what the emulator actually did. Guest state is untouched, so there is no double-execution
+ * problem and no way for a wrong prediction to corrupt the game — the same reason R107's PNG
+ * verifier was trustworthy, applied to something with side effects by running BESIDE it instead of
+ * INSTEAD of it. A mismatch here is a finding, not a crash.
+ *
+ * ONLY FOUR OPCODES SO FAR (MOVE 9.17%, LOADK 3.89%, JMP 1.83%, LOADBOOL 0.81% = ~15.7% of executed
+ * bytecodes). Anything else is counted as "not predicted" and skipped. Starting narrow is the point:
+ * these four are the ones whose handlers were read instruction by instruction, and the machinery has
+ * to be proven on opcodes I can check by hand before it is trusted on ones I cannot. */
+#ifdef ABSHIM_LUAVM_VERIFY
+#define LVM_MAXW 2
+static int      lvm_pending, lvm_nw;
+static uint32_t lvm_pred_pc, lvm_op, lvm_wa[LVM_MAXW], lvm_wv[LVM_MAXW][2];
+static unsigned long long lvm_seen, lvm_pred, lvm_ok, lvm_bad, lvm_hookskip;
+static unsigned long long lvm_badop[64], lvm_opseen[64];
+
+static int lvm_r32(uc_engine *uc, uint32_t a, uint32_t *v){
+    { const unsigned char *h = cpu_hostmem(a, 4); if (h){ memcpy(v, h, 4); return 1; } }
+    return uc_mem_read(uc, a, v, 4) == UC_ERR_OK;
+}
+/* Its own byte read rather than hg_r8: that one lives behind ABSHIM_HGETVERIFY/HGETFAST, and this
+ * probe must build on its own so the two can be measured independently. */
+static int lvm_r8(uc_engine *uc, uint32_t a, uint8_t *v){
+    { const unsigned char *h = cpu_hostmem(a, 1); if (h){ *v = *h; return 1; } }
+    return uc_mem_read(uc, a, v, 1) == UC_ERR_OK;
+}
+/* Read the 8-byte TValue at `a` into out[2]. */
+static int lvm_tv(uc_engine *uc, uint32_t a, uint32_t *out){
+    return lvm_r32(uc, a, &out[0]) && lvm_r32(uc, a + 4u, &out[1]);
+}
+static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
+    (void)addr;(void)sz;(void)ud;
+    uint32_t pc = 0, L = 0, base = 0, sp = 0;
+    uc_reg_read(uc, UC_ARM_REG_R7,  &pc);
+    uc_reg_read(uc, UC_ARM_REG_R9,  &L);
+    uc_reg_read(uc, UC_ARM_REG_R10, &base);
+    uc_reg_read(uc, UC_ARM_REG_SP,  &sp);
+    lvm_seen++;
+
+    /* 1. SETTLE THE PREVIOUS PREDICTION. `pc` here is the emulator's actual next pc, which is
+     *    exactly what the previous instruction decided — so no separate probe is needed for it. */
+    if (lvm_pending){
+        int bad = (pc != lvm_pred_pc);
+        for (int i = 0; i < lvm_nw && !bad; i++){
+            uint32_t got[2];
+            if (!lvm_tv(uc, lvm_wa[i], got)){ bad = 1; break; }
+            if (got[0] != lvm_wv[i][0] || got[1] != lvm_wv[i][1]) bad = 1;
+        }
+        if (bad){ lvm_bad++; if (lvm_op < 64u) lvm_badop[lvm_op]++; }
+        else      lvm_ok++;
+        lvm_pending = 0;
+    }
+
+    /* 2. PREDICT THE INSTRUCTION ABOUT TO RUN. Skipped entirely when a line/count hook is armed
+     *    (hookmask & 12): that path reloads r10 and can call out, so the loop is not the simple one
+     *    this predicts, and guessing there would manufacture mismatches that mean nothing. */
+    { uint8_t hm = 0;
+      if (!lvm_r8(uc, L + 0x38u, &hm)) return;
+      if (hm & 12u){ lvm_hookskip++; return; } }
+
+    uint32_t i = 0; if (!lvm_r32(uc, pc, &i)) return;
+    uint32_t op = i & 63u, A = (i >> 6) & 0xFFu, next = pc + 4u;
+    if (op < 64u) lvm_opseen[op]++;
+    lvm_nw = 0;
+    switch (op){
+    case 0: {                                   /* MOVE      R(A) = R(B) */
+        uint32_t B = i >> 23;
+        if (!lvm_tv(uc, base + B * 8u, lvm_wv[0])) return;
+        lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
+    case 1: {                                   /* LOADK     R(A) = K(Bx) */
+        uint32_t Bx = i >> 14, k = 0;
+        if (!lvm_r32(uc, sp + 8u, &k)) return;
+        if (!lvm_tv(uc, k + Bx * 8u, lvm_wv[0])) return;
+        lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
+    case 2: {                                   /* LOADBOOL  R(A) = (Bool)B; if (C) pc++ */
+        uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu;
+        lvm_wa[0] = base + A * 8u; lvm_wv[0][0] = B; lvm_wv[0][1] = 1u; /* LUA_TBOOLEAN */
+        lvm_nw = 1; if (C) next = pc + 8u; break; }
+    case 22: {                                  /* JMP       pc += sBx */
+        uint32_t Bx = i >> 14;
+        next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4); break; }
+    default: return;                            /* not predicted -> nothing asserted */
+    }
+    lvm_op = op; lvm_pred_pc = next; lvm_pending = 1; lvm_pred++;
+}
+static void lvm_dump(void){
+    LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
+        (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
+        (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
+        (unsigned long long)lvm_hookskip);
+    /* Its own names, not LOPN: that table lives inside the ABSHIM_LUAOP block and this probe has to
+     * build without it, so the two can be enabled independently. */
+    for (unsigned o = 0; o < 64u; o++){
+        const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==22u)?"JMP":0;
+        if (nm && lvm_opseen[o])
+            LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
+                (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);
+    }
+    if (lvm_bad) LOG("[luavm] <<< the native prediction DISAGREES — it must NOT be allowed to execute");
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1864,6 +1995,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST)
             gtv_dump();
+#endif
+#ifdef ABSHIM_LUAVM_VERIFY
+            lvm_dump();
 #endif
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST)
             hgv_dump();   /* MUST cover HGETFAST too: gated on HGETVERIFY alone, the fast build
@@ -2682,6 +2816,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
        * interpreter rather than just the dispatch point. */
       uc_hook_add(G.cpu.uc,&hlo,UC_HOOK_CODE,(void*)lop_hit,NULL,RG_ENGINE+0x7d1734u,RG_ENGINE+0x7d1734u);
       LOG("[luaop] armed on the opcode dispatch (engine+0x7d1734, opcode in r3)"); }
+#endif
+#ifdef ABSHIM_LUAVM_VERIFY
+    { static uc_hook hlv;
+      /* The LOOP HEAD, not the dispatch: at 0x7d1680 the pc (r7) still points AT the instruction
+       * about to run, which is what a prediction needs. By 0x7d1734 the fetch has happened and r7
+       * has already been superseded. Single address, for the granularity reason LUAOP records. */
+      uc_hook_add(G.cpu.uc,&hlv,UC_HOOK_CODE,(void*)lvm_hook,NULL,RG_ENGINE+0x7d1680u,RG_ENGINE+0x7d1680u);
+      LOG("[luavm] armed on the interpreter loop head (engine+0x7d1680) — PREDICT ONLY, no guest writes"); }
 #endif
 #ifdef ABSHIM_HGETVERIFY
     { static uc_hook hg[4];

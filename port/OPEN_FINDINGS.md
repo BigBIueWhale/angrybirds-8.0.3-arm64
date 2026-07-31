@@ -943,6 +943,62 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R136. The native Lua VM has a foundation: 7,227,028 lockstep predictions, 0 mismatches — and it writes nothing
+
+R135 ended by naming its own ceiling: substituting the *bodies* of 42.6% of executed bytecodes buys
+1.16x, because every one of those opcodes still goes through the emulated dispatch. The user's point
+is that the cost is the dispatch — `luaV_execute` is one hot-path switch, `addls pc, pc, r3, lsl #2`
+at `0x7d1738`, a single indirect branch and the one shape TCG cannot chain. Only a native loop
+removes it, and R133 priced that at 4.5-5.3x on the A56.
+
+**THE INTERPRETER'S STATE, READ OFF THE BINARY.** The loop head is `0x7d1680`:
+
+```
+7d1680: ldrb r3, [r9, #0x38]   L->hookmask
+7d1684: add  r4, r7, #4        next sequential pc
+7d1688: ldr  r6, [r7]          i = *pc
+7d168c: tst  r3, #12           line/count hook armed?
+7d1690: beq  0x7d1724          no -> ubfx r12,r6,#6,#8 / and r3,r6,#63 / add r8,r10,r11 / dispatch
+```
+
+so `r7`=pc, `r9`=L, `r10`=base (LIVE ACROSS ITERATIONS — only the hook path at `0x7d1720` reloads
+it), and `k` is `*(sp+8)`, from `LOADK`'s `ldr r2,[sp,#8]`. Encoding is stock 5.1, confirmed by the
+extractions themselves: A=`ubfx #6,#8`, C=`ubfx #0xe,#9`, B=`lsr #23`, Bx=`lsr #14`. The `sBx` bias
+is confirmed arithmetically rather than assumed — `JMP` computes `r4 + (Bx + 0x3ffe0001)*4`, and
+`4*0x3ffe0001` wraps to `0xFFF80004` = -524284, i.e. exactly `(Bx - 131071)*4`.
+
+**IT PREDICTS; IT DOES NOT EXECUTE.** At each loop head it decodes the instruction about to run and
+records the guest bytes that instruction should produce plus the next pc. At the FOLLOWING loop head
+it compares against what the emulator actually did. Guest memory is never written, so there is no
+double-execution problem and a wrong prediction cannot corrupt a run — it is a counted mismatch.
+This is R107's PNG discipline applied to something that has side effects, by running BESIDE the real
+thing instead of instead of it.
+
+**RESULT, full playthrough-to-win on the x86 proxy, `FAIL=0`:**
+
+```
+[luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
+        MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
+```
+
+**Two independent consistency checks, because a verifier that agrees with itself proves nothing:**
+47,511,810 loop-head hits against R128's independently-counted 46,965,309 executed bytecodes (same
+order, different probe at a different address); and the four per-opcode counts sum to exactly
+7,227,028, the predicted total — 15.2% of bytecodes, against ~15.7% predicted from R128's histogram.
+
+**WHAT IS NOW ESTABLISHED, and it is the part that was in doubt:** the register mapping, the
+instruction decode, the `TValue` layout, the register-file addressing and the `sBx` bias are correct
+against the real interpreter over 7.2M executions — not against stock Lua headers, which is what R127
+warned the whole project turns on. **Only four opcodes so far, deliberately: these are the ones whose
+handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
+could be checked by hand before being trusted on ones that cannot.**
+
+**NOT A SPEEDUP, AND NOT CLAIMED AS ONE.** This build writes nothing and skips nothing; it costs a
+hook per bytecode and is slower than release by construction. The next step is the executing loop —
+retire a run of opcodes, write back `r7`/base, hand control back at `0x7d1680` — where a hook fires
+once per BAIL rather than per opcode (mean run length 10.41, R133 on-device). Deliverable untouched:
+`6910c2815b38deec…`, rebuilt and compared.
+
 ### R135. Native `luaV_gettable` is now a WIN — 42.93 -> 49.74 fps, disjoint ranges. R129 measured the same code as a LOSS, against a memory crossing that cost 13x more
 
 R129 built native `luaH_get` and `luaV_gettable`, verified both, measured them SLOWER, and declined

@@ -33,7 +33,8 @@ unsigned long cpu_hw_count(void);
 /* Direct host pointer to n guest bytes at a, or NULL if that range is not host-backed (see cpu.c).
  * Probe builds only — defining it unconditionally moves the shipped artifact. */
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
-    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)
+    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)  || \
+    defined(ABSHIM_LUAVM_VERIFY)
 unsigned char *cpu_hostmem(uint32_t a, uint32_t n);
 #endif
 

@@ -206,7 +206,8 @@ static void hb_reset(void){
  * definition WOULD move the artifact. It did — the claim gate caught exactly that and the first
  * version of this was reverted. */
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
-    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)
+    defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)  || \
+    defined(ABSHIM_LUAVM_VERIFY)
 unsigned char *cpu_hostmem(uint32_t a, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
     return hb_find(a, n);
