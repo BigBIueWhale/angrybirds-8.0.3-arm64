@@ -1304,6 +1304,26 @@ precisely the contamination the lead was filed with. **R118's "~1%" and R119's r
 top 200 do not cover the tail). **No new lever exists. The native Lua VM remains the only one, and
 R136q established it is at its structural ceiling.**
 
+**AND THE SAME CLEAN PROFILE ANSWERS THE QUESTION THE LEAD WAS REALLY ASKING — "is there another
+lever?" — WITH NO.** Classifying the last uncontaminated gameplay dump (`frame[33601]`):
+
+```
+  Lua VM address ranges              59.9%
+  everything else in the top 200     21.5%
+  hottest non-Lua blocks: 0x7de8b4 1.32% | 0x7c800c 1.15% | 0x7c8038 1.15%
+                          0x7c8070 0.75% | 0x89bef4 (__udivsi3) 0.57% | ...
+```
+
+**Most of that 21.5% is Lua's own C runtime, not engine code.** `0x7c800c` + `0x7c8038` + `0x7c8070`
++ `0x7c80bc` = **3.56% is `luaD_poscall`** — the function the native VM's `RETURN` already models, so
+the VM subsumes it whenever it retires a return natively. `0x7c59b0`, `0x7c8b34` and `0x7ccad8` sit in
+the same `luaH_*`/`luaS_*` band.
+
+**What is left is spread thin and has no peak worth bridging: the hottest genuinely non-Lua block is
+1.32%, and after that it is `__udivsi3` at 0.57% and a long tail.** That is the same shape R119
+recorded for the load phase, now confirmed for gameplay on a clean window. **There is no second
+lever. R136q's "structural ceiling" is not an assumption any more.**
+
 **The process point, which is the reusable part:** the caveat written when filing the lead — "that
 interval ends at a win, so it may contain the results card" — turned out to be the entire
 explanation. Publishing the 14% as a finding would have sent the next iteration to build a bridge for
