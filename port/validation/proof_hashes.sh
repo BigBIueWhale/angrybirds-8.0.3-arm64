@@ -30,8 +30,16 @@ awk -v m="$MARK" 'index($0,m){exit} {print}' "$IDX" > "$TMP"
   printf 'ARCHIVED SNAPSHOT — re-running its capture script legitimately produces different pixels, so\n'
   printf 'these hashes pin the evidence itself rather than any relationship to a current working file.\n\n'
   printf '```\n'
-  ( cd reports/shots && sha256sum PROOF_*.png )
+  # .txt as well as .png: verify_claims.sh requires EVERY PROOF_* on disk to be listed, and it
+  # matches `PROOF_....(png|txt)`. Globbing only *.png silently dropped PROOF_PHONE_abshim.txt and
+  # PROOF_PHONE_soak_clean.txt from the block, so running this script turned a passing gate into
+  # two `(unlisted)` failures — the regenerator disagreeing with the verifier about what a proof is.
+  ( cd reports/shots && sha256sum PROOF_*.png $(ls PROOF_*.txt 2>/dev/null) )
   printf '```\n'
 } >> "$TMP"
+# Preserve the index's mode: mktemp creates 0600, so a plain mv silently made a tracked, readable
+# file owner-only — which then reads as "permission denied" to anything running as another user.
+MODE=$(stat -c %a "$IDX")
 mv "$TMP" "$IDX"
-echo "  wrote $(ls reports/shots/PROOF_*.png | wc -l) proof hashes into $IDX"
+chmod "$MODE" "$IDX"
+echo "  wrote $(ls reports/shots/PROOF_*.png reports/shots/PROOF_*.txt 2>/dev/null | wc -l) proof hashes into $IDX"
