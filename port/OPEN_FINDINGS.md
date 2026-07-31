@@ -1004,6 +1004,20 @@ Fixed the same way, and the way the code fifty lines above already did it — sw
 `free()` on the snapshot. **The correct pattern was already in this file and in `bridge_asset.c` and in
 `bridge_file.c`; both defects were written by not looking at the neighbours.**
 
+**Host allocations audited too, and those come out clean.** The same "what happens after an hour"
+question applies to `malloc` as to tables:
+
+| site | verdict |
+|---|---|
+| `g_tmp`, `g_vabuf[]`, `g_idxbuf` (`bridge_gl.c`) | growing scratch buffers, bounded by high-water — not leaks |
+| `glShaderSource`'s `hs`/`hl`/`hs[i]` | freed on **every** exit, including both error branches |
+| `jni_entry.c` region + string temporaries | both freed on their own line |
+| `bridge_asset.c` WAV buffer | freed after the guest copy |
+| `g_evbo[].data` | leaked until R124b; now freed on delete |
+
+So the leak surface was one site, and it was the same site as the exhaustion. **Two defects, one cause:
+an entry that was created and never destroyed.**
+
 **What this says about the testing here.** Every check in this repo runs a *playthrough*, and a
 playthrough is ten minutes. Defects that need an hour of play are structurally invisible to all of
 them. This one was found by re-reading shipped code with the question "what happens on the ten
