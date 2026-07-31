@@ -1407,6 +1407,27 @@ run anywhere, and cannot be made to run on this box.**
   live, is **not in the cross suite's source list** — the host tests deliberately exclude the Android
   JNI entry point. Verified: `grep -c jni_entry port/validation/arm64_cross_test.sh` = 0.
 
+**AND THE OBVIOUS FIX WAS MEASURED BEFORE BEING ATTEMPTED — IT BUYS NOTHING.** The natural response to
+the second bullet is "extract the VM from `jni_entry.c` into its own translation unit so the cross
+suite can link it". That is ~700 lines moved across six build scripts, and R121 is the precedent for
+that going wrong silently (four scripts shipped shims with undefined symbols behind green logs). So
+the premise was tested first: `port/shim/test/test_luareach.c` is the existing `test_native_init`
+harness plus a single `UC_HOOK_CODE` at the interpreter loop head, built for AArch64 and run under
+`qemu-aarch64-static`:
+
+```
+/tmp/lr: ELF 64-bit LSB pie executable, ARM aarch64
+  JNI env slots exercised: 8 ... heap valid after nativeInit; in-use=650032
+=== nativeInit drive complete ===
+  LUA LOOP-HEAD HITS: 0
+  VERDICT: NO Lua executed — extracting the VM buys nothing for arm64
+```
+
+**`nativeInit` completes on this path without executing a single Lua bytecode** — it stops at the
+JVM-dependency boundary before the interpreter runs. So there is nothing for an extracted VM to
+execute here, and the refactor was not started. The gate is phone-only for a measured reason, not an
+assumed one.
+
 So every execution of this VM to date has been x86. **R136m is the precedent that makes that
 disqualifying rather than pedantic:** the executing build aborted the engine in `nativeInit` on its
 first run *while the lockstep build was reporting 38M clean checks*. Verified-in-predict-mode is not
