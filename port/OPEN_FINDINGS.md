@@ -943,6 +943,49 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R117. A PREDICTION, written before the run: the 0x74/0x75 cluster is also audio
+
+R114 removed the Ogg decode and load halved (39.8 s → 19.8 s). R111 had attributed only **23.29%** of
+the asset-load interval to the MDCT cluster, so a 2x improvement is *more* than that accounts for. The
+arithmetic only closes if audio was a larger share than the MDCT alone — which is what R88's
+independent **55.8% of the boot asset phase** always said.
+
+There is an unidentified cluster in the old profile that would close the gap: `0x7485ec`, `0x75b970`,
+`0x75097c`, `0x750860`, together **8.62%**. Disassembling the hottest of them:
+
+```
+7485f0: vldr    s14, [r1]          @ sample
+748604: movgt   r2, r3             @ circular index fixup
+74860c: vldr    s15, [r3]          @ coefficient, wrapped
+748610: vmul.f32 s15, s14, s15     @ sample * coefficient
+748614: vstmia  r1!, {s15}         @ store, advance
+```
+
+A float multiply against a wrapping coefficient table is a **window function**, and windowing with
+overlap-add is exactly what Vorbis does *after* the inverse MDCT. So the reading is that this is the
+same decoder, one stage later.
+
+**That is an inference from twenty instructions, not a measurement, so it is written here as a
+prediction with a stated test rather than as a finding.** The post-WAVSUB profile run
+(`ABSHIM_GPROF=1`, which now carries the substitution too) is queued behind the proof re-capture:
+
+> **PREDICTION.** In the `frame[301]` asset-load interval of the post-WAVSUB profile, the
+> `0x732000–0x73c000` MDCT cluster and the `0x748000–0x75c000` cluster will BOTH be **absent** (0.00%),
+> exactly as the MDCT cluster was absent from all nine non-load intervals in R111.
+>
+> If the `0x74/0x75` cluster is still present, this identification is wrong and the 2x has a different
+> explanation that has not been found yet — in which case the number stands (it was measured three
+> times per arm) but the account of *why* does not.
+
+Whatever remains at the top of that interval is the next load-time target, and it is now a much larger
+share of a much smaller total.
+
+**Incidental finding while looking for other avoidable work:** the 2058 `.lua` assets are neither
+source nor Lua bytecode — they are high-entropy, i.e. **encrypted** (`birds.lua` begins
+`8c b8 4c 96 9e ac c5 a2`, and 400 of 400 sampled files lack the `\x1bLua` bytecode signature). So the
+engine decrypts them at load, precompiling them is not available as an optimisation, and the
+decryption itself is a candidate pure transform for a PNG-style bridge if the profile puts it high.
+
 ### R116. The 42 Minsn/s everyone quotes is a COLD-code number, and the real gap is ~2x, not 100x
 
 R56 measured the shim at **42 Minsn/s** on real engine code and used it to predict the frame rate. The
