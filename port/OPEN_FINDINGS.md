@@ -84,7 +84,39 @@ Not defects — limits of the environment. Stated so they are never implied to b
   verified at the mechanism and inferred at the outcome — worth stating because every other
   'installs on modern Android' claim in these docs IS backed by a run.
 - **Continuous audio on real audio hardware.** The audio variant plays through and wins on the
-  proxy, but sustained playback needs real hardware.
+  proxy, but sustained playback needs real hardware. **NARROWED, AND THE NEWS IS NOT GOOD (R136ac).**
+  The reason this was device-only is sound — the emulator's audio backend cannot init headless, so
+  the buffer never drains and silence/stutter here proves nothing about CADENCE. But cadence is not
+  the only way continuous playback fails: **if the engine cannot MIX a buffer faster than that buffer
+  takes to PLAY, playback cannot be continuous on any hardware**, and mixing runs under ARM32
+  emulation. That is throughput, unaffected by whether the backend drains, and it IS measurable here.
+
+  `ABSHIM_AUDIOTIME=1` times `nativeMixData` against the byte count it is handed:
+
+  ```
+  n=1     units=65536  13.3 ms                 (one-off warm-up buffer)
+  n=1001  mean 41.3 ms   n=1201  mean 38.3 ms  (cumulative, still falling)
+  MARGINAL between those dumps: 4.57 s / 200 calls = 22.9 ms per call
+                                (9895936-8257536)/200 = exactly 8192 bytes per call
+  ```
+
+  `units` is **bytes** — 65536 then a fixed 8192, both powers of two — and the marginal rate is the
+  honest one, because the cumulative mean is still dominated by expensive early calls (one took
+  19.1 s, almost certainly first-use decode or a BEL block).
+
+  **So the proxy mixes 8192 bytes in ~22.9 ms.** What that means depends on the format, and **the
+  format is ASSUMED, not measured**: at 16-bit stereo 44.1 kHz, 8192 bytes is 2048 frames = 46.4 ms
+  of audio, so the proxy runs at **~49% of real time** — comfortable. **But the A56 is ~2.3x slower
+  than this proxy (18.4 fps against ~43), which puts the same work at ~53 ms against a 46 ms budget:
+  ~114% of real time, i.e. NOT keeping up.** That is a prediction, not a measurement, and it lands
+  close enough to the line that it explains exactly why this item has never resolved.
+
+  **What would settle it:** confirm the audio format (sample rate, channels, depth) rather than
+  assuming 44.1/2/16 — the byte count alone cannot distinguish 46 ms of audio from 93 ms — and then
+  run `ABSHIM_AUDIOTIME=1` on the device, where the marginal ms-per-8192-bytes can be compared
+  against the real budget directly. **If the ratio really is >100% on the phone, no audio-stack work
+  can fix it; the mixer itself has to get faster, which is the same emulation-throughput problem the
+  native Lua VM addresses.**
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
   that no de-phone-home layer can block, it is measured at **zero** across a full playthrough, and
   raters typically gate on session count or elapsed days — which one automated run cannot represent.

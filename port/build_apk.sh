@@ -171,6 +171,13 @@ fi
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INPUTLAT"; OUT_APK="angrybirds-8.0.3-arm64-inputlat.apk"
 fi
+# ABSHIM_AUDIOTIME=1 — can the mixer beat real time? Implies ABSHIM_AUDIO (nothing to time when
+# nativeMixData is a no-op). R136ac measured ~22.9 ms per 8192-byte buffer on the x86 proxy and
+# predicts the A56 will NOT keep up; this is the build that checks that on the device.
+if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOTIME"
+    OUT_APK="angrybirds-8.0.3-arm64-audiotime.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

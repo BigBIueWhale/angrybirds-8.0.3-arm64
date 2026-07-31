@@ -2579,6 +2579,29 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
       * stutter on the host proves nothing either way. See OPEN_FINDINGS R9.
       *
       * The default (silent) build remains the shipping choice, byte-identical to the deliverable. */
+#ifdef ABSHIM_AUDIOTIME
+    /* ---- CAN THE MIXER BEAT REAL TIME? -------------------------------------------------------
+     * "Continuous audio on real hardware" is filed as device-only, and the reason given is sound:
+     * the emulator's audio backend cannot init headless, so the buffer never drains and silence or
+     * stutter on the host proves nothing about CADENCE.
+     *
+     * But cadence is not the only way continuous playback fails, and the other way IS measurable
+     * here. If the engine cannot MIX a buffer faster than that buffer takes to PLAY, playback
+     * cannot be continuous on any hardware, however good the audio stack — and mixing runs under
+     * ARM32 emulation, which is precisely the thing in this port that could be too slow. That is a
+     * throughput question, unaffected by whether the backend drains.
+     *
+     * So: time the call, record the requested count, and report ns per unit. A ratio below real
+     * time is a NECESSARY condition for continuous audio, not a sufficient one — it cannot show the
+     * callback is scheduled promptly, only that the work fits. Stated that way in the dump so it is
+     * never read as "audio verified". */
+    static unsigned long long at_n, at_ns, at_max, at_units;
+    uint64_t at_t0 = 0;
+    if(name && strstr(name,"nativeMixData")){
+        struct timespec _t; clock_gettime(CLOCK_MONOTONIC,&_t);
+        at_t0 = (uint64_t)_t.tv_sec*1000000000ull + (uint64_t)_t.tv_nsec;
+    }
+#endif
     if(name && strstr(name,"nativeMixData")){
 #ifndef ABSHIM_AUDIO
         static int am=0; if(am++<3) LOG("[audio-isolate] nativeMixData no-op (unblock render thread; BEL/audio fix pending)"); return ret;
@@ -2821,6 +2844,19 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
                 name, bel_ms + body_ms, bel_ms, body_ms,
                 bel_ms > body_ms ? "WAITED for the BEL - another call held it"
                                  : "THIS call was slow - not lock contention");
+    }
+#endif
+#ifdef ABSHIM_AUDIOTIME
+    if(at_t0){
+        struct timespec _t; clock_gettime(CLOCK_MONOTONIC,&_t);
+        uint64_t d = ((uint64_t)_t.tv_sec*1000000000ull + (uint64_t)_t.tv_nsec) - at_t0;
+        at_n++; at_ns += d; if(d>at_max) at_max=d;
+        at_units += (nargs>=3 && args[2].i>0) ? (unsigned)args[2].i : 0u;
+        if((at_n % 200ull)==1ull)
+            LOG("[audiotime] nativeMixData n=%llu mean=%llu us max=%llu us units=%llu meanunits=%llu "
+                "ns/unit=%llu  (throughput only: a pass is NECESSARY, not sufficient, for continuous audio)",
+                at_n, at_ns/at_n/1000ull, at_max/1000ull, at_units,
+                at_n?at_units/at_n:0ull, at_units?at_ns/at_units:0ull);
     }
 #endif
 #ifdef ABSHIM_INPUTLAT
