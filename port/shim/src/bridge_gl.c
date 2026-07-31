@@ -363,7 +363,15 @@ DEF(h_glGenBuffers){ REAL(void,(int,uint32_t*),"glGenBuffers"); int n=(int)W; ui
 DEF(h_glGenTextures){ REAL(void,(int,uint32_t*),"glGenTextures"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; f(n,h); WR(c,g,h,n*4); return 0; }
 DEF(h_glGenFramebuffers){ REAL(void,(int,uint32_t*),"glGenFramebuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; f(n,h); WR(c,g,h,n*4); return 0; }
 DEF(h_glGenRenderbuffers){ REAL(void,(int,uint32_t*),"glGenRenderbuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; f(n,h); WR(c,g,h,n*4); return 0; }
-DEF(h_glDeleteBuffers){ REAL(void,(int,const uint32_t*),"glDeleteBuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; RD(c,g,h,n*4); f(n,h); return 0; }
+/* R124b: release the index-VBO snapshot too. The delete was forwarded to the real driver but the
+ * g_evbo entry was kept forever, so its host allocation leaked AND — the part that matters — the
+ * 32-slot table filled with dead ids. Once full, a NEW index VBO gets no slot, evbo_get() returns
+ * NULL, the index scan in glDrawElements is skipped and client-vertex geometry silently stops
+ * being set up. Same shape as R124: correct for a ten-minute playthrough, degrades in a long
+ * session, and says nothing when it does. Reclaimed swap-with-last, like abuf_take/ft_del. */
+DEF(h_glDeleteBuffers){ REAL(void,(int,const uint32_t*),"glDeleteBuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; RD(c,g,h,n*4);
+    for(int k=0;k<n;k++) for(int i=0;i<g_nevbo;i++) if(g_evbo[i].id==h[k]){ free(g_evbo[i].data); g_evbo[i]=g_evbo[--g_nevbo]; break; }
+    f(n,h); return 0; }
 DEF(h_glDeleteTextures){ REAL(void,(int,const uint32_t*),"glDeleteTextures"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; RD(c,g,h,n*4); f(n,h); return 0; }
 DEF(h_glDeleteFramebuffers){ REAL(void,(int,const uint32_t*),"glDeleteFramebuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; RD(c,g,h,n*4); f(n,h); return 0; }
 DEF(h_glDeleteRenderbuffers){ REAL(void,(int,const uint32_t*),"glDeleteRenderbuffers"); int n=(int)W; uint32_t g=W; uint32_t*h=(uint32_t*)tmp(n*4); if(!h) return 0; RD(c,g,h,n*4); f(n,h); return 0; }

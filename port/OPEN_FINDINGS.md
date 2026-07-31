@@ -975,6 +975,29 @@ making the test `#include` the real array. The shipped function is six lines and
 test line by line, and the playthrough exercises the real path — but this is a weaker guarantee than
 `floor` has, and it should be called what it is.
 
+**AND THE AUDIT IT PROMPTED FOUND A SECOND ONE.** If a ten-minute playthrough cannot see table
+exhaustion, then *every* bounded table in the shim deserves the same question. Grepping for the
+pattern — a fixed array with an append guard — turns up eight, and checking each for a reclaim path:
+
+| table | reclaimed? |
+|---|---|
+| `g_abuf` (AAsset → guest buffer, 1024) | yes — `abuf_take`, swap-with-last |
+| `g_ft` (FILE table, 64) | yes — `ft_del`; and the full case fails cleanly rather than silently |
+| `g_maps` (mmap, 64) | yes — `f_munmap` |
+| `g_strkey` (glGetString cache, 16) | bounded by the number of distinct GL strings |
+| `c->ncrn` (AAPCS register counter) | per-call |
+| **`g_evbo` (index-VBO snapshots, 32)** | **NO** |
+
+`h_glDeleteBuffers` forwarded the delete to the real driver and **kept the `g_evbo` entry forever**.
+Its host allocation leaked, and — the part that matters — the 32-slot table filled with dead ids. Once
+full, a *new* index VBO gets no slot, `evbo_get()` returns NULL, the index scan in `glDrawElements` is
+skipped, and client-vertex geometry silently stops being set up. Identical shape to the WAV table:
+correct for ten minutes, degrades over a session, silent when it does.
+
+Fixed the same way, and the way the code fifty lines above already did it — swap-with-last, plus
+`free()` on the snapshot. **The correct pattern was already in this file and in `bridge_asset.c` and in
+`bridge_file.c`; both defects were written by not looking at the neighbours.**
+
 **What this says about the testing here.** Every check in this repo runs a *playthrough*, and a
 playthrough is ten minutes. Defects that need an hour of play are structurally invisible to all of
 them. This one was found by re-reading shipped code with the question "what happens on the ten
