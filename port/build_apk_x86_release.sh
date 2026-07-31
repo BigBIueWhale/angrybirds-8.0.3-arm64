@@ -90,6 +90,10 @@ if [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MDCTPROBE";
 # the engine sniffs audio format by CONTENT (in which case native decoding can replace Vorbis entirely,
 # worth 55.8% of boot) or by EXTENSION (in which case the avenue is closed). Never a deliverable.
 if [ "${ABSHIM_WAVSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAVSUB"; fi
+# ABSHIM_SLOWBRIDGE=1 — R112's CONTROL ARM: restores the byte-at-a-time guest reads in memcmp and
+# em_str that the chunked versions replaced. Exists so the change can be PRICED against itself rather
+# than asserted; R112 currently records the call counts and explicitly refuses to quote a speedup.
+if [ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWMEMCMP -DABSHIM_SLOWSTR"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -209,6 +213,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GPROF:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-gprof.apk"
 [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-mdctp.apk"
 [ "${ABSHIM_WAVSUB:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-wavsub.apk"
+[ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-slowbridge.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
