@@ -1573,6 +1573,19 @@ bridged" and that "first launch stays ~10 minutes on the phone unless that chang
 plays and *wins* with every Ogg asset replaced, and the load phase halves — which is what R88's
 independent "audio is 55.8% of the boot asset phase" predicts.
 
+**A CROSS-PLATFORM CONSISTENCY CHECK, which is not the same as a phone measurement but is not nothing
+either.** R88 measured audio at **55.8% of the boot asset phase on the A56 itself** — hardware, months
+before this change existed and for an unrelated purpose. If that work disappears, the arithmetic
+predicts **1/(1-0.558) = 2.26x**. The proxy delivered **2.01x**.
+
+They agree to 12.6%, and the residual is in the direction it should be: 2.26x assumes the asset phase
+is the *entire* `frame[1]`→`frame[601]` interval, and it is not — boot precedes it — so the real figure
+must come out somewhat lower than the ceiling R88 implies. Two measurements, different platforms,
+different years, different purposes, agreeing on the size of the same mechanism.
+
+That raises confidence that the improvement transfers. It does **not** make it measured on the phone,
+and `phone_load_ab.sh` still has to be run before any phone number is quoted.
+
 ⚠️ **What is NOT yet established.** The WAVSUB arm is **n=1** against a baseline median of 3 (one of
 whose samples was a 59.5 s outlier of my own making), so the ratio is provisional until the arm is
 replicated — that is running. This is the **x86 proxy**, not the A56, and R107 showed a proxy ratio need
