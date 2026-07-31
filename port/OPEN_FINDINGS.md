@@ -1014,10 +1014,36 @@ compare, count, and only then replace.
 > not a substitute for choosing inputs adversarially — and the only reason it was caught is that I
 > insisted on *executing* the ARM rather than trusting an assembly listing that reads correctly.
 >
-> `port/shim/test/floor_arm_test.c` is the test that caught it and is kept: 29 hand-chosen edge cases
+> `port/shim/test/floor_arm_test.c` is the test that caught it and is kept: hand-chosen edge cases
 > (signed zeros, ±inf, NaN, both sides of 2^31 and 2^52, values just under 1) plus a deterministic
 > 20,000-value sweep. **A corrected algorithm must pass THAT before any further claim, and the
 > `floor` bridge is NOT to be replaced until it does.**
+>
+> ### ✅ CORRECTED, AND IT PASSES THE TEST THAT KILLED THE FIRST ONE — 20,037 / 0
+>
+> ```
+> [  OK  ] synthesised ARM32 floor: 20037 cases match the host, 0 differ
+> ```
+>
+> Three changes, each aimed at one of the defects above, and each exercised by the corpus:
+> * **the range guard is 2^52, not 2^31** — below 2^52 a double can still carry a fraction, which is
+>   precisely what let `6813283208.1667547` through unfloored;
+> * **±0.0 returns `x` unchanged**, so `-0.0` keeps its sign instead of becoming `+0.0`;
+> * **rounding is ±2^52 add/subtract** (round-to-nearest-even) followed by a conditional step down,
+>   because ARMv7 VFP has neither `VRINTM` nor a 64-bit integer conversion — so the int32 route that
+>   caused defect 2 is not merely fixed, it is gone.
+>
+> NaN still exits through the range guard rather than a special case: an unordered `VCMP` clears N,
+> so `BPL` is taken. That is a property of the encoding, which is why it has to be tested by
+> execution and not by reading.
+>
+> **The test is proven able to fail**: run against the previous byte sequence it reports
+> **14,987 of 20,029 differing**. A passing verdict from it therefore means something.
+>
+> **Still not shipped, and the remaining step is integration, not arithmetic**: the bytes must be
+> written into the guest image and the `floor` import bound to them instead of to a trapping stub,
+> then `ABSHIM_FLOORVERIFY` re-run against the patched build so the *installed* path is checked too —
+> the algorithm being right does not prove the binding is.
 
 **~~THE ALGORITHM IS NOW PROVEN — 26,000,000 REAL CALLS, 0 MISMATCHES.~~** (retracted above.)
 `ABSHIM_FLOORVERIFY` runs the candidate beside the real `floor()` on every call and compares with
