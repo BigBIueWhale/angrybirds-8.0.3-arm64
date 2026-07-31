@@ -11,14 +11,15 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 
 ## Reproducibility: verified from scratch (2026-07-27)
 
-> **2026-07-31 — the deliverable changed three times, and this is what was re-earned for the last of
-> them.** R110 (`floor()` bound to synthesised ARM32), R112 (chunked `memcmp`/`em_str`), R114 (the
-> silent build no longer decoding Ogg audio it never plays — load halves) and R124/R124b (two tables
-> that were never reclaimed) moved the artifact from `b628d003…` to
+> **2026-07-31 — the deliverable changed repeatedly, and this is what was re-earned for the last of
+> them.** R110 (synthesised `floor()`), R112 (chunked `memcmp`/`em_str`), R114 (the silent build no
+> longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
+> R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
+> moved the artifact from `b628d003…` to
 > **`afc9e5cd0167ed7961392083d70608f5beabc31f12b5cf6c4134300e72deb628`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
-> — and `port/build_apk.sh` was run there in the pinned image. It produced that hash **byte-identically**
-> to the artifact built in the working tree.
+> — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
+> **byte-identically** to the artifact built in the working tree.
 >
 > **What was NOT re-run for this revision: the `docker build --no-cache` toolchain rebuild.** The
 > from-scratch row below is evidence about `b628d003…` on 2026-07-27, and it is left saying so rather
