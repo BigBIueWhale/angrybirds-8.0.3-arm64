@@ -1247,6 +1247,38 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136s. The arm64 Android emulator cannot run here — and why the x86 verification covers ARM anyway
+
+The native VM is verified on the x86 proxy. R136e's one real divergence was ARCHITECTURE-specific
+(`0.0/0.0` giving x86's `0xFFC00000` where emulated ARM VFP gives ARM's `0x7FC00000`), so "verified on
+x86" is not automatically "verified for the phone". `emu_arm64_real_artifact.sh` was pointed at the
+LUAVM_VERIFY build to close that:
+
+```
+MILESTONE: 0 (emulator cannot run an arm64 image on this host)
+```
+
+**It cannot run at all** — no nested arm64 virtualisation available — so that check is unavailable,
+not merely slow. Recorded so it is not attempted a third time.
+
+**THE X86 VERIFICATION NEVERTHELESS COVERS THE ARM CASE, BY CONSTRUCTION RATHER THAN BY LUCK.** After
+`lvm_fp_plain` (R136e), every float that reaches an arithmetic or comparison path is a ZERO OR A
+NORMAL, with zero/normal results — NaN, infinity and denormals are all declined. For those operands
+IEEE 754 `+ - * /` and comparison are EXACTLY specified: same result, bit for bit, on x86 SSE, on ARM
+VFP, and in QEMU's softfloat, given the same rounding mode (round-to-nearest-even is the default on
+both, and the guest never changes it). The arithmetic is computed in `float`, not `double`, so there
+is no excess-precision path either. **Everything else `lvm_model` does is integer and pointer work,
+which has no architecture dependence.**
+
+So the decline that R136e added to fix a bug also removed the only architecture-sensitive surface in
+the model. **This is an ARGUMENT, not a measurement, and it is labelled as one** — but it is a sound
+one, and it is stated in terms of what the code declines rather than what the values "usually" are,
+which is the form this project has repeatedly found to be the reliable kind.
+
+What still needs the phone is the SPEED question, which is not arch-independent at all: R133 measured
+Lua at 81% of wall on the A56 against x86's 65-71%, and R132 caught the two machines disagreeing 4x
+about a bridge crossing.
+
 ### R136r. Whole-system re-verification after the VM work — and the clone still builds the same bytes
 
 The native-VM work changed `cpu.c`, `cpu.h` and `jni_entry.c` across a dozen entries. `precommit`
