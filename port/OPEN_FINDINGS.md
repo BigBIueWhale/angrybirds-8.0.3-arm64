@@ -975,6 +975,28 @@ the promotion changed nothing else.
 **Cumulative, measured on the A56: 191 s → 114 s to first gameplay, ~1.68×.** Both steps were single
 mechanisms found by profiling and confirmed by A/B on the device, not by tuning.
 
+**AND IT DOES NOT TOUCH THE SPIKES — tested rather than asserted.** Twice I had written that the tap
+latency has "no mechanism available", which is a claim, and R102's interval profile gave a reason to
+doubt it: the largest non-loading interval was a *level transition* at 19.6% PNG. If the multi-second
+`nativeUpdate` bodies were level-transition decode, the bridge should have shortened them. Rebuilt
+`ABSHIM_SLOWCALL` on top of the shipped configuration (`bee5945f…`, hash-verified on device) and
+played:
+
+```
+total=80339ms  total=8619ms  total=4483ms  total=4026ms  total=2558ms  total=2479ms   (49 calls over threshold)
+```
+
+**The spikes are still there.** So the PNG work bought load *throughput* and nothing else — the
+render call is still occasionally blocked for seconds by guest work that is not image decode. The
+"no mechanism" claim survives contact with evidence, which is worth more than the claim was.
+
+⚠️ **The single biggest number in this port is now visible: an 80-SECOND `nativeUpdate`.** The engine
+runs its asset preload *inside one render call*, so for 80 seconds there is nothing to schedule and
+no input can be serviced — the app is not slow during that window, it is unresponsive by construction.
+That reframes "3 minutes to load": most of it is one uninterruptible guest call, which is also why no
+amount of frame-rate work would make loading feel better. Whether that call can be broken up is an
+engine-behaviour question nobody has asked yet, and it is a better lead than anything in R105/R106.
+
 ### R106. IT WAS NEVER THE CODE HOOKS — one shipping DIAG write-watchpoint cost the whole 1.55×
 
 R105 measured that removing all instrumentation was worth ~1.55× of load time and attributed it to
