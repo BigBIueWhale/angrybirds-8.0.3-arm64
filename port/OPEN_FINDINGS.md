@@ -1430,6 +1430,50 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ap. The product audited from its own bytes — every promise to the user re-derived from the two APKs alone
+
+Everything else in this repo checks the BUILD PROCESS: that a step ran, that a gate exists, that a
+proof matches what it describes. All of those are statements about how the artifact was produced.
+`artifact_audit.sh` asks the question a user actually has: **given only the APK I am about to
+install, and the APK it came from, what is in it?** It reads no build log, no ledger, and no
+build-produced hash manifest — so a build that lied, a step that silently no-opped, or a file edited
+afterwards cannot pass it.
+
+```
+  [ OK ] no android.permission.* string survives in the manifest
+  [ OK ] INTERNET rewritten to XNTERNET — positive evidence the strip ran, not just an absence
+         libadcolony32.so         <- lib/armeabi-v7a/libadcolony.so (identical)
+         libengine32.so           <- lib/armeabi-v7a/libAngryBirdsClassic.so (identical)
+         libjs32.so               <- lib/armeabi-v7a/libjs.so (identical)
+  [ OK ] 3 shipped native libraries are byte-identical to the input, matched by content hash
+  [ OK ] exactly one binary is ours: the shim (named for the engine so loadLibrary resolves to it)
+  [ OK ] all 3521 input assets present with identical CRC (0 changed, 0 missing)
+  [ OK ] exactly one asset is ours: data/script_paths.json
+```
+
+**Three details worth stating, because each is where a weaker check would have passed for free.**
+
+*Matching by CONTENT, not filename.* The payloads are renamed on the way in — `libjs.so` becomes
+`libjs32.so`, `libadcolony.so` becomes `libadcolony32.so`, and `libAngryBirdsClassic.so` becomes
+`libengine32.so` while the SHIM takes the name `libAngryBirdsClassic.so` so
+`System.loadLibrary("AngryBirdsClassic")` resolves to it. A name-based comparison would have compared
+the shim against the engine and proved nothing. Hashing every input library and looking the outputs
+up by digest is what makes "Rovio's payloads, unmodified" a measurement.
+
+*Requiring `XNTERNET` to be PRESENT.* Checking only that `INTERNET` is absent would pass for an APK
+that never had the permission — an absent symptom read as a good one, this project's signature defect.
+The length-preserving rewrite leaves positive evidence that the strip executed.
+
+*Accounting for additions exhaustively.* The audit does not ask "are the expected things present"; it
+asks "is anything present that is not accounted for", and names exactly one binary and exactly one
+asset as ours. The one added asset is `data/script_paths.json`, the level-script VFS manifest the
+game normally runtime-stages — without it `AAssetManager_open` fails.
+
+**Mutation-tested, both directions proven to fire:** injecting a stray `assets/sneaky.txt` →
+`[FAIL] unexpected added/absent assets`; flipping one byte of a real asset →
+`[FAIL] 1 input asset(s) CHANGED, e.g. assets/assets/erasure/pt`. Wired in as `validate_all.sh`
+stage 5d.
+
 ### R136ao. The gate is now MECHANICAL — three shell slips in a row was enough
 
 The rule has always been `bash port/precommit.sh && git commit`. It has been broken **three times**,

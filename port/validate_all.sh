@@ -189,6 +189,21 @@ else
   fail "flag matrix: no FLAGMATRIX FAIL=0 marker — combinations unproven"
 fi
 
+stage "5d/6 the SHIPPED APK audited against the INPUT APK, from the bytes alone"
+# Every other stage checks the BUILD PROCESS. This asks what a user actually cares about: given only
+# the APK about to be installed and the one it came from, what is in it? It reads no build log, no
+# ledger, no build-produced hash manifest — so a build that lied, a step that silently no-opped, or a
+# file hand-edited afterwards cannot pass it.
+OUT=$(bash port/validation/artifact_audit.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'ARTIFACT AUDIT FAIL=0'; then
+  pass "shipped APK matches the input: payloads and assets unmodified, no permissions, nothing unexplained added"
+elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
+  echo "  [SKIP] artifact audit not run (see above) — this is NOT a pass"
+else
+  fail "the shipped APK does not audit clean against its input"
+fi
+
 stage "5c/6 the pre-commit gate is actually in force (or honestly reported absent)"
 # core.hooksPath is a PER-CLONE git config, not a tracked setting, so a fresh clone has the hook file
 # and not the wiring — the guard is absent and every commit still looks normal. Reports [INFO] when
