@@ -1687,6 +1687,25 @@ bridged" and that "first launch stays ~10 minutes on the phone unless that chang
 plays and *wins* with every Ogg asset replaced, and the load phase halves — which is what R88's
 independent "audio is 55.8% of the boot asset phase" predicts.
 
+**AND IT IS NOT ONLY THE FIRST LOAD — LEVEL TRANSITIONS IMPROVE TOO, WHICH IS THE COMPLAINT THAT WAS
+ACTUALLY MADE.** The user's words were "reaching the level takes minutes", and the load metric
+(`frame[1]`→`frame[601]`) only covers the *first* load. The level-transition interval, measured on the
+same two GPROF-instrumented runs so the comparison is like for like:
+
+| | `frame[2101]`→`frame[2401]` (a level transition) |
+|---|---|
+| pre-WAVSUB | **13.6 s** |
+| post-WAVSUB | **7.8 s** |
+
+**1.74×.** Guest work per frame across that interval halves as well (21.91 → 10.57 MB), which says the
+saving is the decode disappearing rather than the frames merely arriving faster.
+
+> This corrects something I nearly concluded. R111's interval table shows `frame[2401]` at 19.6% PNG
+> and 20.4% Lua with **0.00%** of the MDCT cluster, and I read that as "level transitions do not decode
+> audio, so R114 will not help them". The top-20 covers only ~50% of that interval — the audio was in
+> the **tail**, invisible to the table but not to the clock. *A cluster reading 0.00% in a top-20 means
+> it is not in the top twenty, not that it is absent.*
+
 **A CROSS-PLATFORM CONSISTENCY CHECK, which is not the same as a phone measurement but is not nothing
 either.** R88 measured audio at **55.8% of the boot asset phase on the A56 itself** — hardware, months
 before this change existed and for an unrelated purpose. If that work disappears, the arithmetic
