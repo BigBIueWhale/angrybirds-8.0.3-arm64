@@ -97,9 +97,18 @@ Declining costs nothing; this build has no working push path anyway. Full list i
 Stated up front, because the gap between this and a normal game is the first thing you will notice
 and none of it means the build is broken:
 
-- **Roughly 6–8 fps.** The engine is ARM32 code being emulated instruction‑by‑instruction on an
-  arm64‑only CPU. Confirmed on the A56 by per‑call timing: a steady `nativeUpdate` body of
-  **120–136 ms**. A scheduler change worth **2.2×** is in this build.
+- **~18.4 fps, measured on the A56.** The engine is ARM32 code being emulated
+  instruction‑by‑instruction on an arm64‑only CPU. **Measured 2026‑07‑31 from the shim's own frame
+  heartbeats: 7200 frames between `frame[9001]` and `frame[16201]`, 391.1 s apart** (R132). *This
+  section previously said "roughly 6–8 fps", from R51/R54; that figure predated the loading, audio,
+  PNG and host‑memory work and was stale by roughly 3×. It is corrected here rather than left to
+  flatter the older measurements.*
+- **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
+  `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
+  vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls
+  per frame rising 22 → 51 between scenes with *no* change in frame rate. **CPU core placement is
+  already optimal**: the engine thread sits on the 2.91 GHz prime core, 10 of 10 samples, unrestricted.
+  So the frame rate is bounded by ARM32 emulation and nothing else.
 - **Loading has been cut twice, and the second cut is larger than the first.** Measured on the A56,
   force‑stop → first gameplay: **191 s → 114 s** (~1.68×), from a diagnostic memory watchpoint that
   had been taxing every guest store and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
@@ -362,6 +371,32 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 **Assets**
 - `angrybirds-8.0.3-arm64.apk` — the deliverable (silent, fully validated). Sideload and play.
 - `angrybirds-8.0.3-arm64-audio.apk` — experimental audio‑enabled variant.
+- `angrybirds-8.0.3-arm64-luavmverify.apk` / `‑luavmfast.apk` — the native Lua VM, verify and
+  executing builds. **Diagnostics, not deliverables**: they exist to answer the on‑device question
+  above, and the shipped APK is byte‑identical with or without them present.
 
-**Known limitation (needs the physical device):** real‑time performance under the emulation lock and
-the real Mali/Xclipse GPU shader path. Send `adb logcat -s abshim` from the A56 to iterate.
+**In progress, and deliberately NOT in the deliverable — a native Lua 5.1 interpreter.** The engine
+spends **80.6–81.4% of wall clock inside `luaV_execute` on the A56** (measured on the phone; the x86
+proxy says 65–71%, which is why it was measured on the phone), so the interpreter is essentially the
+whole frame. A native replacement runs 19 opcodes — 85% of executed bytecodes — and hands the rest
+back to the emulator untouched.
+
+It is verified by running **beside** the real interpreter and predicting every write before comparing:
+**over one billion lockstep predictions across two Android versions and five scenarios, zero
+divergence, zero incompleteness** — including a 20‑minute soak (832 M predictions) and a
+background/resume cycle. It found one real bug doing so: `0.0/0.0` produces a different NaN bit
+pattern on x86 than the emulated ARM VFP does, which would have written a wrong value into a save
+file without ever crashing. That case, and every other IEEE corner, is now declined rather than
+approximated.
+
+**On the x86 proxy it measures 1.293× frame rate** (42.99–47.78 → 56.54–57.14 fps, non‑overlapping
+ranges). **That number is NOT claimed for the phone** and is not shipped: this project has a
+precedent for a proxy ratio failing to transfer, and the A56 weights Lua far more heavily than x86
+does, which could push it either way. `bash port/validation/phone_luavm_ab.sh` settles it in one
+command when the device is attached — it verifies on‑device first, refuses to measure if the model
+diverges, runs both arms alternating in the same session, and restores this deliverable on every
+exit path.
+
+**Known limitation (needs the physical device):** whether that 1.293× is real on your hardware;
+continuous audio playback; and the real Mali/Xclipse GPU shader path. Send `adb logcat -s abshim`
+from the A56 to iterate.
