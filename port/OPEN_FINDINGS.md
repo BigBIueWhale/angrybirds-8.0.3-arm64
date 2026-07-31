@@ -1000,6 +1000,47 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**REVERTED, AND LOCALIZED: the speedup was real, the change was not correct.** R131b shipped
+`ABSHIM_HOSTMEM` on by default. `validate_all.sh` stage 2 then failed, and the same test built both
+ways settles it:
+
+```
+test_sched WITH hostmem     -> 7 failures      (cond_wait, preemption, Thumb worker,
+test_sched WITHOUT hostmem  -> 0 failures       300 create+join cycles, deadlock detection)
+```
+
+**WHY THE PLAY-TEST DID NOT CATCH IT, stated because the mistake is the lesson:** the ship was
+validated with a playthrough — boots, plays, pixel-confirmed win, `h_fatal=0`. That is real evidence
+and it is not sufficient: a tutorial playthrough exercises none of `cond_wait`, preemption, or 300
+thread create/join cycles. `precommit.sh` does not run the host suite; only `validate_all.sh` stage 2
+does, and it was run AFTER committing rather than before. The same suite had passed BEFORE the
+change, so this was detectable and mine.
+
+**LOCALIZED BY BISECTION — the mapping is innocent, the accessor bypass is guilty:**
+
+| variant | test_sched |
+|---|---|
+| `uc_mem_map_ptr` + `m_read`/`m_write` memcpy bypass | **7 failures** |
+| `uc_mem_map_ptr`, bypass disabled (accessors still call `uc_mem_read/write`) | **0 failures** |
+| original mapping order, bypass enabled | 7 failures (so ORDER is not the cause) |
+| no hostmem at all | 0 failures |
+
+So `uc_mem_map_ptr` itself is safe. Routing bridge traffic *around* `uc_mem_read`/`uc_mem_write` is
+what breaks the green-thread scheduler. Three further hypotheses are already disproven: `sched.c`
+never remaps guest memory (no `uc_mem_map`/`unmap`/`protect`), never calls `uc_mem_read`/`uc_mem_write`
+directly, and contexts are register-only (the shim sets no `UC_CTL_CONTEXT_MODE`).
+
+**The most likely remaining mechanism, untested:** `hb_find` succeeds for any address inside a
+region's declared bounds, so a read or write that Unicorn would have REFUSED now silently succeeds.
+`m_read`'s failure path zero-fills and logs; `m_write`'s drops the write and logs. Any scheduler
+logic that depends on an access failing — guard frames between per-thread stacks are the obvious
+candidate, RG_STACK is described as "per-GEC guard-framed stacks" — would change behaviour. That
+would also explain the shape of the failure: T1 (single create/join) passes and everything after it
+fails, consistent with slot/guard state being corrupted rather than memory being unreadable.
+
+**Status: `ABSHIM_HOSTMEM` is opt-in only. Do not re-enable until the mechanism is found.** The
+1.019x-1.225x measurement stands as a correct A/B; it just does not license shipping.
+
 **CONFIRMED: host-backed guest memory (`uc_mem_map_ptr`) makes the game measurably faster.** This is
 the change R129's failure pointed at, and unlike `luaH_get` it wins:
 
