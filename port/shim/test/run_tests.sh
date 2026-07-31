@@ -93,7 +93,7 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
   echo
   # R126b: strcmp/strncmp compared only the first 4095 bytes — MEASURED live at 4672 truncations per
   # playthrough, returning "equal" for strings that differ past the cap.
-  echo "== strcmp bridge past the old 4096 cap (device: real stub dispatch) =="
+  echo "== strcmp + strstr past their old caps (device: real stub dispatch) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_strcmp.c" $DEV_SRCS \
      "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strcmp"
   "$OUT/test_strcmp"

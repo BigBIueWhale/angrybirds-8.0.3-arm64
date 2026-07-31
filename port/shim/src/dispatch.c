@@ -66,8 +66,10 @@ static void trunc_hit(int max){
         dbg_log("[trunc] em_str hit its %d-byte cap (%lu times) — last caller %s", max, g_trunc, g_trunc_who);
 }
 #  define TRUNC_CHECK(i,max) do{ if((i) >= (max)-1) trunc_hit(max); }while(0)
+#  define TRUNC_WHO(w) abshim_trunc_who(w)
 #else
 #  define TRUNC_CHECK(i,max) ((void)0)
+#  define TRUNC_WHO(w) ((void)0)
 #endif
 static int em_str_bytewise(cpu_t *c, uint32_t p, char *o, int max, int i){
     for(;i<max-1;i++){ uint8_t ch=0; if(uc_mem_read(c->uc,p+i,&ch,1)!=UC_ERR_OK||!ch) break; o[i]=(char)ch; }
@@ -371,6 +373,18 @@ static uint64_t h_memchr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),v=W(d,c),n=W(d
  * the path is reachable. Failures would land in CJK font parsing first, which an English playthrough
  * cannot see. Now it SCANS guest memory instead of copying: correct at any length, no buffer, and
  * fewer bytes moved. Page-clamped like em_str, and bounded so an unterminated string cannot spin. */
+/* the scan h_strlen uses, shared so other handlers can size a buffer instead of capping one */
+static uint32_t gstrlen_at(dispatch_t*d, uint32_t p){
+    uint32_t n=0; uint8_t chunk[256];
+    for(;;){
+        uint32_t topage = 0x1000u - ((p+n) & 0xFFFu);
+        uint32_t k = topage < sizeof chunk ? topage : (uint32_t)sizeof chunk;
+        if (uc_mem_read(d->cpu->uc, p+n, chunk, k) != UC_ERR_OK) return n;
+        for (uint32_t i=0;i<k;i++) if (!chunk[i]) return n+i;
+        n += k;
+        if (n >= (1u<<24)) return n;
+    }
+}
 static uint64_t h_strlen (dispatch_t*d,mcur*c){
     uint32_t p=W(d,c), n=0; uint8_t chunk[256];
     for(;;){
@@ -404,13 +418,33 @@ static int gstrcmp_n(dispatch_t*d, uint32_t a, uint32_t b, uint32_t limit){
 }
 static uint64_t h_strcmp (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,0xFFFFFFFFu); }
 static uint64_t h_strncmp(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d,c); return (uint32_t)gstrcmp_n(d,a,b,n); }
-static uint64_t h_strcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }
-static uint64_t h_strncpy(dispatch_t*d,mcur*c){ heap_pin(d,"before","strncpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); uint32_t k=((uint32_t)L<n)?(uint32_t)L:n; em_copy(d->cpu,a,b,k); if(k<n) em_set(d->cpu,a+k,0,n-k);  uint64_t _r_=a; heap_pin(d,"after","strncpy"); return _r_; }
-static uint64_t h_strcat (dispatch_t*d,mcur*c){ heap_pin(d,"before","strcat"); uint32_t a=W(d,c),b=W(d,c); char dd[8192]; int dl=em_str(d->cpu,a,dd,sizeof dd); char s[8192]; int sl=em_str(d->cpu,b,s,sizeof s); em_copy(d->cpu,a+dl,b,sl+1);  uint64_t _r_=a; heap_pin(d,"after","strcat"); return _r_; }
-static uint64_t h_strchr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
-static uint64_t h_strrchr(dispatch_t*d,mcur*c){ uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strrchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
-static uint64_t h_strstr (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c); char h[8192],q[1024]; em_str(d->cpu,a,h,sizeof h); em_str(d->cpu,b,q,sizeof q); char*p=strstr(h,q); return p?a+(uint32_t)(p-h):0; }
-static uint64_t h_strdup (dispatch_t*d,mcur*c){ heap_pin(d,"before","strdup"); uint32_t a=W(d,c); char b[8192]; int L=em_str(d->cpu,a,b,sizeof b); uint32_t p=galloc_malloc(d->cpu->heap,L+1); if(p) em_copy(d->cpu,p,a,L+1);  uint64_t _r_=p; heap_pin(d,"after","strdup"); return _r_; }
+static uint64_t h_strcpy (dispatch_t*d,mcur*c){ TRUNC_WHO("strcpy"); heap_pin(d,"before","strcpy"); uint32_t a=W(d,c),b=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); em_copy(d->cpu,a,b,L+1);  uint64_t _r_=a; heap_pin(d,"after","strcpy"); return _r_; }
+static uint64_t h_strncpy(dispatch_t*d,mcur*c){ TRUNC_WHO("strncpy"); heap_pin(d,"before","strncpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); char t[8192]; int L=em_str(d->cpu,b,t,sizeof t); uint32_t k=((uint32_t)L<n)?(uint32_t)L:n; em_copy(d->cpu,a,b,k); if(k<n) em_set(d->cpu,a+k,0,n-k);  uint64_t _r_=a; heap_pin(d,"after","strncpy"); return _r_; }
+static uint64_t h_strcat (dispatch_t*d,mcur*c){ TRUNC_WHO("strcat"); heap_pin(d,"before","strcat"); uint32_t a=W(d,c),b=W(d,c); char dd[8192]; int dl=em_str(d->cpu,a,dd,sizeof dd); char s[8192]; int sl=em_str(d->cpu,b,s,sizeof s); em_copy(d->cpu,a+dl,b,sl+1);  uint64_t _r_=a; heap_pin(d,"after","strcat"); return _r_; }
+static uint64_t h_strchr (dispatch_t*d,mcur*c){ TRUNC_WHO("strchr"); uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
+static uint64_t h_strrchr(dispatch_t*d,mcur*c){ TRUNC_WHO("strrchr"); uint32_t a=W(d,c),ch=W(d,c); char b[8192]; em_str(d->cpu,a,b,sizeof b); char*p=strrchr(b,(int)ch); return p?a+(uint32_t)(p-b):0; }
+/* R126c: size the haystack from the string itself. MEASURED: this was the one remaining live
+ * truncation — em_str hit the 8192-byte cap once per playthrough, and the caller was strstr, so a
+ * match beyond byte 8191 was reported as NO MATCH. Read-only, so a missed find rather than corruption,
+ * but wrong either way. Uses gstrlen_at(), the same scan h_strlen was rewritten to use, then one
+ * heap buffer of exactly the right size — simpler and far less error-prone than a chunked substring
+ * search with overlap, which is the other way to do this and the way to introduce a new bug. */
+static uint64_t h_strstr (dispatch_t*d,mcur*c){
+    uint32_t a=W(d,c), b=W(d,c);
+    uint32_t hl=gstrlen_at(d,a), ql=gstrlen_at(d,b);
+    if(ql==0) return a;                                   /* libc: empty needle matches at the start */
+    if(ql>hl) return 0;
+    char *h=(char*)malloc((size_t)hl+1), *q=(char*)malloc((size_t)ql+1);
+    if(!h||!q){ free(h); free(q); return 0; }
+    uint64_t r=0;
+    if(uc_mem_read(d->cpu->uc,a,h,hl)==UC_ERR_OK && uc_mem_read(d->cpu->uc,b,q,ql)==UC_ERR_OK){
+        h[hl]=0; q[ql]=0;
+        char *pp=strstr(h,q);
+        r = pp ? (uint64_t)(a+(uint32_t)(pp-h)) : 0;
+    }
+    free(h); free(q); return r;
+}
+static uint64_t h_strdup (dispatch_t*d,mcur*c){ TRUNC_WHO("strdup"); heap_pin(d,"before","strdup"); uint32_t a=W(d,c); char b[8192]; int L=em_str(d->cpu,a,b,sizeof b); uint32_t p=galloc_malloc(d->cpu->heap,L+1); if(p) em_copy(d->cpu,p,a,L+1);  uint64_t _r_=p; heap_pin(d,"after","strdup"); return _r_; }
 static uint64_t h_zero   (dispatch_t*d,mcur*c){ (void)d;(void)c; return 0; }
 static uint64_t h_errno  (dispatch_t*d,mcur*c){ (void)c; return (d->sch && sched_current(d->sch)) ? sched_errno_addr(d->sch) : d->errno_slot; }
 static uint64_t h_setloc (dispatch_t*d,mcur*c){ (void)c; return d->c_locale; }

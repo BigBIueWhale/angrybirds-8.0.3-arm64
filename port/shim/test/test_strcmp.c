@@ -25,7 +25,7 @@ int main(void){
     setvbuf(stdout,NULL,_IONBF,0);
     printf("=== strcmp bridge past the old 4096 cap ===\n");
     if(cpu_create(&CPU)) return 1;
-    memset(&LD,0,sizeof LD); LD.cpu=&CPU; LD.stub_name[0]="strcmp"; LD.stub_count=1;
+    memset(&LD,0,sizeof LD); LD.cpu=&CPU; LD.stub_name[0]="strcmp"; LD.stub_name[1]="strstr"; LD.stub_count=2;
     if(dispatch_install(&D,&CPU,&LD)) return 1;
     static char x[20000], y[20000];
     /* identical 4095-byte prefix, differing AFTER the old cap — the live failure */
@@ -38,7 +38,29 @@ int main(void){
     memset(x,'a',5000); x[5000]=0; memcpy(y,x,5001); y[4096]='b';
     ck("differ just past the 4096 cap",x,y);
     ck("short strings still fine","apple","apply");
-    printf(fails?"\n=== %d/%d FAILED ===\n":"\n=== strcmp OK — %d cases, %d failures ===\n",
+    /* R126c: strstr past its old 8192-byte haystack cap. MEASURED live once per playthrough. */
+    {
+        /* stub slot 1, NOT a second dispatch_install: the first install already owns the hook over
+         * the whole stub arena, so a second one leaves slot 0 resolving to strcmp and the strstr
+         * cases silently measure the wrong bridge — which is exactly what the first version did. */
+        {
+            static char big[20000];
+            const char *needle="NEEDLE_XYZ";
+            for(int L=6000; L<=16000; L+=5000){
+                memset(big,'a',L); memcpy(big+L-strlen(needle),needle,strlen(needle)); big[L]=0;
+                uc_mem_write(CPU.uc,A,big,L+1);
+                uc_mem_write(CPU.uc,B,needle,strlen(needle)+1);
+                uint32_t r=0;
+                if(!cpu_call(&CPU,RG_STUB+4u,A,B,0,0,8000000)) uc_reg_read(CPU.uc,UC_ARM_REG_R0,&r);
+                uint32_t want=A+(uint32_t)(L-strlen(needle));
+                checks++;
+                if(r!=want){ fails++; printf("  [FAIL] strstr match at byte %zu: got 0x%x want 0x%x\n",
+                                             (size_t)(L-strlen(needle)),r,want); }
+            }
+        }
+    }
+
+    printf(fails?"\n=== %d/%d FAILED ===\n":"\n=== strcmp/strstr OK — %d cases, %d failures ===\n",
            fails?fails:checks, fails?checks:fails);
     return fails?1:0;
 }
