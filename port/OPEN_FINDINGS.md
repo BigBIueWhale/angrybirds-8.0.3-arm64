@@ -943,6 +943,82 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R133. Lua is 81% of WALL CLOCK on the phone, not 68% — the native-VM prize is 4.5-5.3x, and every number that priced it came from the wrong machine
+
+R127 measured Lua at 65-71% of wall clock and priced a native VM at ~3x. That measurement was
+`ABSHIM_LUATIME` on the **x86 emulator**. R132 had just shown that x86 and the A56 disagree by 4x
+about the cost of a bridge crossing, so the one number the whole native-VM decision rests on was
+overdue for the same treatment. `ABSHIM_LUATIME_ONLY=1` now builds the arm64 equivalent — the same
+probe, the same release configuration, a different host CPU.
+
+```
+  x86 emulator (R127, ABSHIM_LUATIME)        65-71% of wall clock
+  A56 / Exynos 1580 (this entry, same probe) 80.6-81.4%
+      outer-calls=645818  total=540704 ms over 664627 ms = 81.4%
+```
+
+**Cross-read against R132's split, both release builds on the same device: the emulator is ~86% of
+the frame and Lua is ~81% of wall, so Lua is roughly 94% of ALL emulated work.** There is almost
+nothing else in there.
+
+| | prize for a native Lua VM |
+|---|---|
+| R127's estimate, from x86 | ~3x → ~30-37 fps |
+| **measured on the A56, Lua 25x faster than emulated** | **4.5x** |
+| **measured on the A56, Lua free** | **5.3x** |
+
+Against R132's 18.4 fps that is **~83 fps, i.e. display-capped 60**. The user's ask this session was
+"about an order of magnitude more responsive", and I answered it from the x86 figure — "10x is not
+available, ~3x is". **On the hardware it is ~4.5-5.3x, and measured from the ~6 fps this port ran at
+when the user last called it unplayable, reaching 60 fps IS the order of magnitude.** The earlier
+answer was wrong because it was measured on the wrong machine, which is R132's lesson recurring one
+entry later.
+
+**WHAT TRANSFERS EXACTLY, AND IT IS THE STRUCTURE.** The device disagrees with x86 about *cost* and
+agrees about *shape*, which is what makes the existing design work reusable rather than suspect:
+
+```
+                              x86 (R128)     A56 (this entry)
+  GETTABLE, share of bytecodes   30.47%        29.7-30.3%
+  mean opcodes retired per bail  10.38         10.41
+  OP_CALL: Lua / C               60.6/39.4     60.8/39.2
+  native-able share              91.4%         94.1%
+  out-of-range opcodes           0             0          (hook site verified on hardware too)
+```
+
+**THE MECHANISM IS THE USER'S, AND I AM NOT CLAIMING TO HAVE PROVEN IT.** They pointed out that the
+Lua engine is essentially one hot-path switch whose performance characteristics depend heavily on
+real silicon. `luaV_execute`'s dispatch is a single indirect branch — `addls pc, pc, r3, lsl #2` at
+`0x7d1738` — which is the worst case for TCG: an indirect branch cannot be chained the way a direct
+one can, so every executed bytecode ends a translation block and pays a jump-cache probe plus a host
+indirect jump with 38 targets, where real silicon would simply predict it. That would concentrate the
+emulation penalty on the single most frequent operation in the workload and explain a ~40x slowdown
+where QEMU normally costs 5-15x.
+
+**But the x86-vs-device gap is NOT evidence for that mechanism, and saying otherwise would be the
+error this document is full of.** A competing explanation fits the same numbers: the x86 arm renders
+through SwiftShader in software, which adds non-Lua work to the denominator and mechanically lowers
+Lua's share, while the device renders on a real GPU that R132 measured at 1-2% of wall. Both effects
+push the same direction. **What is established is the device number itself — Lua is ~81% of wall on
+the hardware that ships — and that is the only number the decision needs.**
+
+**THREE PROCESS FAILURES THIS RUN, ALL CAUGHT, ALL WORTH THE SPACE.**
+
+1. **I combined `LUATIME` with the per-opcode hook in one build "for efficiency" and confounded the
+   headline.** That hook fires once per bytecode and its cost lands *inside* `luaV_execute` — inside
+   the numerator. It reported 83.3-86.8%. The clean build reports 80.6-81.4%, so the confound was
+   worth ~3-5 points, close to the ~3 I estimated from 31M bytecodes x ~78 ns. The estimate was
+   sound and it still had no business standing in for a measurement. `ABSHIM_LUATIME_ONLY` exists so
+   it never has to again.
+2. **I nearly reported the confounded numbers AS the clean ones.** The clean run's `phone_play.sh`
+   had refused to start — a killed run left its `adb logcat` child holding the flock — so `logcat -d`
+   re-dumped the *previous* build's lines, which looked entirely plausible and were trending the
+   right way. The tell was that `pidof` returned empty: **the app was not running at all.** This is
+   R50's ring-buffer trap arriving through a new door, and the check that caught it was asking what
+   process produced the bytes rather than whether the bytes looked right.
+3. **`pgrep -f <pattern>` from a shell whose own command line contains that pattern kills the
+   shell.** Twice, once taking an `adb install` with it. Use `phone_pla[y].sh`.
+
 ### R132. The frame budget, measured ON THE A56 for the first time — 18.4 fps, 86% emulator, and the display is idle waiting for us
 
 Every `[perf-split]` number in this document came from the x86 emulator. That is the wrong instrument

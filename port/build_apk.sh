@@ -91,6 +91,38 @@ fi
 if [ "${ABSHIM_PERF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PERF"; OUT_APK="angrybirds-8.0.3-arm64-perf.apk"
 fi
+# ABSHIM_LUAPROF=1 — the LUA-COST variant, on arm64: luatime (share of wall clock) + the per-opcode
+# histogram + the run-length/callee split, together in one build so a single device run prices the
+# native-VM question end to end.
+#
+# WHY IT EXISTS. R127/R128 measured all three ON x86 — Lua at 65-71% of wall, GETTABLE at 30.47%,
+# mean run length 10.38 — and every downstream decision rests on them, including two native
+# substitutions that were written and then declined. R132 has since shown that x86 and the device
+# disagree about cost by 4x on the one figure that was checked (bridge crossings: 2.1 us on the
+# emulator, 545 ns on the A56), because the emulator was partly measuring its own instrument. So
+# these three numbers are unverified on the hardware that matters, and they are load-bearing.
+#
+# ITS WALL-CLOCK NUMBERS ARE NOT COMPARABLE TO A RELEASE RUN and the file says so at the hook: the
+# opcode probe fires once per executed bytecode (~47M of them in a playthrough). luatime's own share
+# is a RATIO measured under that same load, which is what makes it still meaningful here; the fps
+# is not. Do not quote a frame rate from this build.
+if [ "${ABSHIM_LUAPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME -DABSHIM_LUAOP -DABSHIM_LUACALL"
+    OUT_APK="angrybirds-8.0.3-arm64-luaprof.apk"
+fi
+# ABSHIM_LUATIME_ONLY=1 — luatime WITHOUT the per-opcode hook, and it exists because combining them
+# is a confound rather than a convenience.
+#
+# ABSHIM_LUAPROF builds all three probes together, so `luatime`'s share is measured while the
+# per-opcode hook is firing once per executed bytecode — and that hook's cost lands INSIDE
+# luaV_execute, i.e. inside the very numerator being reported. On the A56 that build reported Lua at
+# 83.3-86.8% of wall against 65-71% from x86, and ~31M bytecodes x ~78 ns accounts for only ~3 of
+# those points — but "only ~3 points" is an estimate standing between a measurement and a conclusion,
+# which is the shape of error this project keeps paying for (R76's drift, R132's 2.1us bridge call).
+# So the comparison against x86's LUATIME-only figure gets its own LUATIME-only build.
+if [ "${ABSHIM_LUATIME_ONLY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME"; OUT_APK="angrybirds-8.0.3-arm64-luatime.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is
