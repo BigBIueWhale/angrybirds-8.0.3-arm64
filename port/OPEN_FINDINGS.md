@@ -1247,6 +1247,36 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136n. The native Lua VM is FASTER: 42.33 -> 52.65 fps, ranges disjoint, 1.244x
+
+Executing correctly is not executing faster, so R136m claimed nothing. A/B on the x86 proxy, arms
+ALTERNATING within each iteration, 3 each, coverage gate asserting ~47.5M opcodes retired per run:
+
+| arm | fps samples | median | range |
+|---|---|---|---|
+| release (`e4db7f29…`) | 41.19, 42.33, 44.19 | 42.33 | 41.19-44.19 |
+| **luavmfast (`0f3b3f29…`)** | 52.05, 52.65, 53.37 | **52.65** | **52.05-53.37** |
+
+**Ranges disjoint: 1.244x median, 1.178x worst-case bound** (slowest variant / fastest baseline).
+Load moved too and also disjoint — 19.2 s -> 17.7 s — which is a bonus rather than the target; the
+loading phase is asset-decode bound (R114) and only benefits because Lua runs during it.
+
+**AND THIS IS AT 18 OPCODES, 80.8% COVERAGE, RUN LENGTH 4.28 — not at the ceiling.** The remaining
+opcodes (`TFORLOOP` 3.19%, `NEWTABLE`, `CONCAT`, `LT`/`LE`, the tail) each lengthen runs, and R136j
+showed run length is what the payoff tracks, not coverage. The 1.244x is a floor for this approach,
+not its limit.
+
+**NOT A PREDICTION FOR THE PHONE, and the distinction has teeth here.** R107 is the precedent for a
+proxy ratio failing to transfer. R133 measured the A56 weighting Lua at 81% of wall against x86's
+65-71%, which argues the device should gain MORE — and R132 measured x86 and the device disagreeing
+4x about the cost of a bridge crossing, which argues nothing about this ratio can be assumed either
+way. `ABSHIM_LUAVM_VERIFY=1` and `ABSHIM_LUAVM_FAST=1` now build arm64 variants
+(`b5839c9a879695c8`, `719740774d8f1ad1`) so the device can answer it: **VERIFY first — R136m's
+executing build aborted the engine while the lockstep build reported 38M clean checks, and only a
+run on the hardware can say whether that class of gap exists there too.**
+
+Deliverable untouched: `6910c2815b38deec…`.
+
 ### R136m. THE NATIVE LUA VM EXECUTES — 47,297,872 bytecodes run natively, level won. And the lockstep verifier was SOUND BUT NOT COMPLETE
 
 `ABSHIM_LUAVM_FAST=1` runs the same `lvm_model()` the verifier proved, but WRITES its results and

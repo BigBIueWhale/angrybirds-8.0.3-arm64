@@ -145,6 +145,24 @@ if [ "${ABSHIM_GTFAST:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"
     OUT_APK="angrybirds-8.0.3-arm64-gtfast.apk"
 fi
+# ABSHIM_LUAVM_VERIFY / ABSHIM_LUAVM_FAST — the native Lua 5.1 interpreter, on arm64.
+#
+# VERIFY predicts each instruction and checks it against the emulator at the next loop head, writing
+# nothing; FAST runs the SAME lvm_model() but WRITES, restoring r7/r10/r5/[sp+8]/[sp+0xc] before
+# handing control back. Verify before fast, on the device as well as the proxy — R136m's executing
+# build aborted the engine while the lockstep build was reporting 38M clean checks, and only a run on
+# the hardware can say whether that class of gap exists here too.
+#
+# MEASURED ON THE x86 PROXY (R136n): 42.33 -> 52.65 fps median, ranges disjoint, 1.244x (worst-case
+# bound 1.178x), with 47.3M bytecodes retired natively per run. **NOT a prediction for the phone** —
+# R107 is the precedent for a proxy ratio failing to transfer, and R133 measured the A56 weighting
+# Lua far more heavily than x86 does (81% of wall vs 65-71%), which could push it either way.
+if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_VERIFY"; OUT_APK="angrybirds-8.0.3-arm64-luavmverify.apk"
+fi
+if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_FAST"; OUT_APK="angrybirds-8.0.3-arm64-luavmfast.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is
