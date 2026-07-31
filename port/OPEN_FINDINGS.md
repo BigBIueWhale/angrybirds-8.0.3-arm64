@@ -1247,6 +1247,48 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136v. A 20-minute soak: 832,802,346 predictions with zero divergence — and a "leak" the same-session control refuted
+
+Long-run behaviour was the last dimension a 10-minute playthrough cannot reach: a model that is
+correct for 184M instructions could still drift once the collector has cycled and tables have
+rehashed hundreds of times. That is precisely the failure `emu_soak.sh` was written to catch for
+`galloc`.
+
+```
+[luavm] loop-head hits=956335991, predicted=832802346, MATCH=832802346, MISMATCH=0
+        0 INCOMPLETE, 0 DISAGREES        DONE (FAIL=0)
+```
+
+**832,802,346 lockstep predictions in one run — 4.5x the entire prior verification body — with zero
+divergence.** Cumulative across every scenario: **over one billion predictions, no mismatch, no
+incompleteness.**
+
+**AND A SECOND NEAR-MISS OF THE SAME SHAPE AS R136t's.** The soak reported the VM build at **115% of
+its first RSS sample**, against **101% recorded in this document** for the shipping build. A 15x
+worse growth rate in a build about to be proposed for shipping is exactly the kind of finding that
+gets written up immediately.
+
+**The same-session control says the shipping build grows 113%.**
+
+| build | RSS start -> end | growth | frames at 20 min |
+|---|---|---|---|
+| shipping (control, THIS session) | 495,132 -> 561,136 kB | **113%** | 44,101 |
+| native VM (candidate) | 497,716 -> 576,268 kB | **115%** | 49,501 |
+
+The recorded 101% came from a run starting at 614 MB and reaching frame[21601]; these started near
+496 MB and reached 44-49k frames. **Different starting state, different progress, different number —
+it was never a control.** 115% against 113%, with the VM running 12% MORE frames in the same wall
+time, is no evidence of a VM-introduced leak.
+
+**TWICE IN TWO ENTRIES A CROSS-SESSION COMPARISON HAS NEARLY PRODUCED A FALSE FINDING** (R136t's 16 KB
+"failure", this one's "leak"), and both times the fix was the same: run the control in the same
+session. `emu_soak.sh` now says so at the RSS assertion, because a recorded percentage sitting in a
+document is the most inviting wrong control there is.
+
+*(The 12% frame difference is directionally consistent with the measured fps win but is NOT a
+throughput measurement: the soak's input is blind timed taps, so much of the run is menus and
+loading. R136n/R136p are the fps evidence.)*
+
 ### R136u. 184,906,503 lockstep predictions across two Android versions and four scenarios, zero divergence
 
 Everything up to R136t verified the VM through ONE kind of run: a scripted playthrough of the same

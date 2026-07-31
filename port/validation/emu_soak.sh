@@ -46,6 +46,13 @@
 #   VmRSS      — the process's resident memory, straight from /proc/<pid>/status
 #   h_fatal    — must stay 0 for the whole session, not just at the end
 #
+# ⚠ DO NOT COMPARE THIS RUN'S RSS % AGAINST A FIGURE RECORDED IN ANOTHER SESSION. It nearly
+# produced a false leak report: a native-Lua-VM build measured 115% of its first sample against
+# "101%" from the record, which looks like a 15x regression — and the SAME-SESSION control of the
+# SHIPPING build measured 113%. The recorded 101% came from a run that started at 614 MB and reached
+# frame[21601]; these started near 496 MB and reached 44k-49k frames. Different starting state,
+# different progress, different number. RUN THE CONTROL IN THE SAME SESSION OR CONCLUDE NOTHING.
+#
 # The RSS assertion is deliberately loose (end < 2x the first steady sample) because no baseline
 # existed before this script: the point of the first run is to ESTABLISH the trend, and a threshold
 # invented ahead of the data would either fire on correct behaviour or never fire at all. The raw
@@ -67,7 +74,12 @@ source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_camera.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk   # the SHIPPING configuration, not a diagnostic build
+# Defaults to the SHIPPING configuration, not a diagnostic build. Overridable because long-run
+# behaviour is the one dimension a 10-minute playthrough cannot reach, and the native Lua VM
+# (R136m+) writes guest memory directly — a model that is correct for 184M instructions could still
+# drift once the collector has cycled and tables have rehashed a few hundred times. That is exactly
+# the failure this script was written to catch for galloc.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 MINUTES="${SOAK_MINUTES:-10}"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/soak.txt"; : >"$LOG"
