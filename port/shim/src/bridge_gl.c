@@ -423,6 +423,29 @@ static uint32_t g_strcache[16]; static uint32_t g_strkey[16]; static int g_nstr;
 DEF(h_glGetString){ REAL(const char*,(uint32_t),"glGetString"); uint32_t name=W;
     for(int i=0;i<g_nstr;i++) if(g_strkey[i]==name) return g_strcache[i];
     const char*s=f(name); if(!s) return 0; uint32_t L=strlen(s);
+#ifdef ABSHIM_GLEXT_VBO
+    /* ---- FORCE the one advertised-extension branch nothing here has ever executed --------------
+     * The engine contains exactly three GL extension names and selects a texture/geometry path from
+     * what the driver advertises. The rig advertises two of them; it does NOT advertise
+     * GL_OES_vertex_buffer_object (reports/gl_extensions_rig.txt). OPEN_FINDINGS records the
+     * consequence: if the A56's Mali/Xclipse advertises it, the engine takes a VBO path NOTHING in
+     * this project has run, and the device runs cannot say which branch they took because the
+     * extension string was never captured there.
+     *
+     * That was filed as needing the phone. It does not: this bridge is the single place the value
+     * the guest sees is produced, so appending the name here forces the engine down that branch on
+     * the rig. If a full playthrough still renders and wins with it advertised, then BOTH branches
+     * are covered and which one the phone picks stops mattering.
+     *
+     * Appends rather than replaces, so every other capability the engine may key on is untouched —
+     * the question is what ONE additional name does, not what a synthetic string does. Diagnostic
+     * build only; the shipped APK never defines this. */
+    static char s_ext[4096];
+    if (name == 0x1F03u && !strstr(s, "GL_OES_vertex_buffer_object")) {
+        int n = snprintf(s_ext, sizeof s_ext, "%s GL_OES_vertex_buffer_object", s);
+        if (n > 0 && (unsigned)n < sizeof s_ext) { s = s_ext; L = (uint32_t)n; }
+    }
+#endif
 #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_SHADERDUMP)
     /* GL CAPABILITY DUMP — same gate, and the same reason, as the shader dump above (R9: the GPU is
      * one of only two surfaces no emulator here stands in for). The engine imports glGetString and

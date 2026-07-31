@@ -60,7 +60,13 @@ DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || t
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
 MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
-$CC -shared -fPIC -O2 -DABSHIM_RELEASE -DABSHIM_SHADERDUMP -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
+# ABSHIM_GLEXT_VBO=1 rides along here because this is the build whose [gl-str] dump can PROVE the
+# extension string the guest actually saw. Without that proof a passing playthrough shows only that
+# the build ran, not that the branch under test was taken — which is how a flag that does nothing
+# produces a clean, believable result (R131).
+VBOFLAG=""; VBONAME=""
+if [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]; then VBOFLAG="-DABSHIM_GLEXT_VBO"; VBONAME="-glextvbo"; fi
+$CC -shared -fPIC -O2 -DABSHIM_RELEASE -DABSHIM_SHADERDUMP $VBOFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
@@ -95,7 +101,7 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # ABSHIM_FIREBASE_CONTROL=1 skips the layer-4 injection and renames the output, so the layer-4
 # test has a control to compare against. Never set for a normal build; with the env unset the
 # default output is byte-identical.
-X86R_APK="angrybirds-8.0.3-x86shim-shaders.apk"
+X86R_APK="angrybirds-8.0.3-x86shim-shaders${VBONAME}.apk"   # VBONAME set above when ABSHIM_GLEXT_VBO=1
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
   X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"

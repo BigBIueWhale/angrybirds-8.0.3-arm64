@@ -150,6 +150,9 @@ if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -D
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
+# ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
+# extension branch the rig has never executed (OPEN_FINDINGS filed it as needing the phone).
+if [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GLEXT_VBO"; fi
 # ABSHIM_HOSTMEM=1 — R131: back the DATA regions with host memory via uc_mem_map_ptr so m_read/
 # m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
 # bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
@@ -300,6 +303,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-luavmfast.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
+[ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"

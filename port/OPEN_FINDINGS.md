@@ -48,9 +48,28 @@ Not defects — limits of the environment. Stated so they are never implied to b
   one branch remains unobserved.** This was recorded as "the most likely way this port fails on the
   device". It did not fail: the A56 rendered menus, three levels, both level-end transitions and the
   fail screen, so its compiler accepted the shaders the rig screened. Still genuinely unrun:
-  - the **`GL_EXTENSIONS` answer**. The engine branches on three names; the rig advertises two of
-    them and not `GL_OES_vertex_buffer_object`. If the A56 advertises that one, the engine takes a
-    VBO path nothing here has run — and the device runs cannot say which branch they took, because
+  - ~~the **`GL_EXTENSIONS` answer**~~ — **THE RISK IS CLOSED (R136ab); only the observation is
+    still outstanding.** The engine branches on three names; the rig advertises two and not
+    `GL_OES_vertex_buffer_object`. This was filed as needing the phone, and it did not: the shim
+    BRIDGES `glGetString`, so it is the single place the value the guest sees is produced.
+    `ABSHIM_GLEXT_VBO=1` appends the name to the advertised string, and a full playthrough on the rig
+    then **took the VBO branch and won**:
+
+    ```
+    [gl-str] name=0x1f03(EXTENSIONS) c=1 len=899 : … GL_OES_vertex_buffer_object   <- premise PROVEN
+    frame[2701] GL draws=75917 (+18160 since last) useProgram=25904                <- it really rendered
+    [ OK ] the end screen is a win, scored from pixels        DONE (FAIL=0)
+    ```
+
+    **So BOTH branches are now exercised and which one the A56 picks no longer matters** — the
+    unrun-path risk this bullet existed for is gone. What remains is merely the observation of which
+    it picks, which is a `diff` on the device and no longer gates anything.
+
+    ⚠ **The first attempt at this passed while proving nothing.** The plain release build won, but
+    its `[gl-str]` dump is gated behind a different flag, so the extension string was never logged —
+    a green run with no evidence the flag did anything, which is exactly how a no-op flag produces a
+    clean believable result (R131). The premise had to be printed before the outcome meant anything.
+    Old text follows: if the A56 advertises that one, the engine takes a VBO path nothing here has run — and the device runs cannot say which branch they took, because
     the extension string was never captured. Note this is now a question of *which path already
     worked*, not of whether one fails. Still the one-command `diff` on the device against
     `reports/gl_extensions_rig.txt` — see `ONDEVICE.md` and R11. **Not covered by
