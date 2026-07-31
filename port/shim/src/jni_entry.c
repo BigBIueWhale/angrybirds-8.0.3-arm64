@@ -647,6 +647,48 @@ static void adl_final(void){
 }
 #endif
 
+/* ---- R119: how much WALL CLOCK does inflate_fast actually cost? --------------------------------
+ * R118 is the reason this exists. adler32 was 11.00% of emulated BYTES and bridging it perfectly --
+ * 29,213 calls, bit-identical, zero mismatches -- moved load by ~1%, because a tight register loop is
+ * TCG's best case (4482 Minsn/s measured) and eleven percent of the instructions was one percent of
+ * the seconds. inflate_fast is 17.54% of emulated bytes and would be a far larger project to bridge
+ * (it reads zlib's internal inflate_state, which is not a public layout). So measure the TIME first.
+ *
+ * Deliberately a stopwatch and not a bridge: the question is whether the target is worth the work,
+ * and that is answerable in one run for the cost of two hooks. The hooks themselves perturb -- so the
+ * number is an UPPER bound on the share, which is the safe direction for a go/no-go.
+ */
+#ifdef ABSHIM_ZLIBTIME
+/* Its own clock, not slowcall_now_ns(): that one lives inside #ifdef ABSHIM_SLOWCALL, and this build
+ * does not set it. The comment above that helper warns that additions to this file keep landing in
+ * the wrong conditional and vanishing; borrowing it here would have been the same mistake with the
+ * polarity reversed -- a compile error rather than a silent absence, which is the lucky direction. */
+static uint64_t zt_now_ns(void){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec;
+}
+static uint64_t zt_calls, zt_ns, zt_t0, zt_first_ns;
+static int      zt_in;
+static void zt_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)uc;(void)a;(void)sz;(void)ud;
+    if (zt_in) return;                       /* not re-entrant in zlib, but do not assume it */
+    zt_in = 1; zt_calls++; zt_t0 = zt_now_ns();
+    if (!zt_first_ns) zt_first_ns = zt_t0;
+}
+static void zt_exit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)uc;(void)a;(void)sz;(void)ud;
+    if (!zt_in) return;
+    zt_in = 0; zt_ns += zt_now_ns() - zt_t0;
+}
+static void zt_final(void){
+    uint64_t span = zt_first_ns ? (zt_now_ns() - zt_first_ns) : 0;
+    LOG("[zlibtime] inflate_fast: calls=%llu total=%llu ms over a %llu ms span = %.1f%% of it",
+        (unsigned long long)zt_calls, (unsigned long long)(zt_ns/1000000ull),
+        (unsigned long long)(span/1000000ull),
+        span ? (100.0 * (double)zt_ns / (double)span) : 0.0);
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1312,6 +1354,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
             adl_final();
+#endif
+#ifdef ABSHIM_ZLIBTIME
+            zt_final();
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 15u);   /* R108: name the millions of non-GL bridge crossings */
@@ -2112,6 +2157,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */
+#ifdef ABSHIM_ZLIBTIME
+    { static uc_hook hz[2];
+      uc_hook_add(G.cpu.uc,&hz[0],UC_HOOK_CODE,(void*)zt_entry,NULL,RG_ENGINE+0x75b40cu,RG_ENGINE+0x75b40cu);
+      uc_hook_add(G.cpu.uc,&hz[1],UC_HOOK_CODE,(void*)zt_exit, NULL,RG_ENGINE+0x75b900u,RG_ENGINE+0x75b900u);
+      LOG("[zlibtime] armed on inflate_fast (engine+0x75b40c, exit 0x75b900)"); }
+#endif
 #if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
     /* Entry plus ALL FOUR exits: adler32 has four `pop {..,pc}` sites (0x750838, 0x750abc, 0x750af0,
      * 0x750af8) and hooking only the first would leave three paths unverified while reporting a

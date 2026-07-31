@@ -943,6 +943,38 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R119. inflate_fast timed rather than inferred: ~1.95 s of a 20 s load. NOT worth the bridge
+
+R118 cost two runs to learn that a byte share is not a time share. So `inflate_fast` — the next target,
+17.54% of emulated bytes — was **timed before anything was built**, with two hooks instead of a bridge:
+
+```
+[zlibtime] inflate_fast: calls=31447 total=1954 ms over a 14362 ms span = 13.6% of it
+                                                    over a 20706 ms span =  9.4% of it
+```
+
+**~1.95 s of a ~20 s load, and that is an UPPER bound** — two `UC_HOOK_CODE` fire per call across
+31,447 calls and their cost is charged to the function being measured. Load itself was 20.0 s in this
+run, matching the un-instrumented baseline, so the probe did not distort the run as a whole.
+
+**The prediction R118 wrote down held.** adler32 was 11.00% of bytes and ~1% of seconds because it is a
+register-only loop (TCG's best case, 4482 Minsn/s). `inflate_fast` is 17.54% of bytes and ~10% of
+seconds because it is byte-at-a-time `ldrb`/`strb` — the MEMORY shape, 270 Minsn/s, sixteen times
+slower per instruction. Shape predicted the ratio in both directions.
+
+**And it is still a NO.** Bridging `inflate_fast` means replicating zlib's `inflate_state` — a private
+layout, version-specific, not part of the public API, read field-by-field by the function — which is a
+far larger and more fragile job than adler32's three register arguments. The ceiling on that work is
+**≤10% of load, ≤1.1x**. Compare R114: two orders of magnitude less work, and it halved the same
+number. This is not where the remaining time is.
+
+**What that means for load, stated plainly.** The big one is banked (R114, 2.01x). What remains is
+spread thin — `inflate_fast` ≤10%, `adler32` ~1%, `luaV_execute` ~2%, and a long tail — and R116
+explains why there is no second big one: loading is the **cold** regime, floored by translating ~9 MB
+of ARM32 at ~9.5 Minsn/s, and translation is not something a bridge can remove. **Load optimisation has
+reached diminishing returns**; further work here buys single-digit percentages for large, fragile
+changes, and saying so is more useful than a queue of them.
+
 ### R118. adler32 bridged, bit-identical over 29,213 calls — and it buys nothing. NOT SHIPPED
 
 R117 left zlib as the dominant remaining load cost and named two functions, both identified from their

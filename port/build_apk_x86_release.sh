@@ -105,6 +105,9 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; f
 # before anything is allowed to replace anything.
 if [ "${ABSHIM_ADLERVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ADLERVERIFY"; fi
 if [ "${ABSHIM_ADLERFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ADLERFAST";   fi
+# ABSHIM_ZLIBTIME=1 — R119: time inflate_fast rather than infer its cost from a byte share, which is
+# the mistake R118 made and paid two runs to discover.
+if [ "${ABSHIM_ZLIBTIME:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ZLIBTIME";   fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -228,6 +231,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"
 [ "${ABSHIM_ADLERVERIFY:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-adlerv.apk"
 [ "${ABSHIM_ADLERFAST:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-adlerfast.apk"
+[ "${ABSHIM_ZLIBTIME:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-zlibtime.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
