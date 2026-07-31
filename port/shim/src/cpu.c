@@ -108,21 +108,35 @@ unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
  * mapped the ordinary way and simply never appears in the lookup table, so m_read/m_write use the
  * uc_mem_* path for it exactly as before.
  *
- * NOT YET PROVEN TO HELP. hb_find is a linear scan, ~2-5 ns of the ~10.8 ns saved, so the win is
- * smaller than 13x and could vanish. R129 is the standing reminder that this arithmetic can come out
- * backwards: measure load and gameplay fps, 3 runs per arm, disjoint ranges (ab_verdict.py), before
- * this becomes the default. */
-/* DEFAULT ON as of R131, which measured it CONFIRMED FASTER on gameplay fps (release 36.84-39.00
- * vs hostmem 39.75-45.13, disjoint ranges, n=5/6, 1.019x-1.225x). Defaulted HERE rather than by
- * adding a flag to each build script: R121 shipped four scripts that silently missed `syncode` and
- * produced shims that installed fine and never rendered, behind green build logs. A source-level
- * default cannot be missed by a script. ABSHIM_NO_HOSTMEM opts out, which is what the A/B arm used. */
-/* !! DEFAULT REVERTED (R131c). Enabling this broke test_sched: 7 of its cases fail with hostmem on
- * and 0 with it off (cond_wait, preemption, Thumb worker, 300 create+join cycles, deadlock
- * detection). The playthrough still boots/plays/WINS with it enabled, which is precisely why that
- * was not enough evidence to ship on — the green-thread scheduler is exercised by the test suite in
- * ways one tutorial playthrough is not. OPT-IN ONLY until the scheduler interaction is understood. */
-#if !defined(ABSHIM_NO_HOSTMEM) && !defined(ABSHIM_HOSTMEM)   /* R131g: re-enabled after the g_hb fix */
+ * hb_find is a linear scan, ~2-5 ns of the ~10.8 ns saved, so the win was never going to be the
+ * full 13x and could have vanished entirely — R129 proved a correct substitution can still be
+ * slower. It did not vanish; the measurement is below.
+ *
+ * DEFAULT ON, and this is the measurement that says so (R131, 2026-07-31). Control = a build with
+ * ABSHIM_NO_HOSTMEM=1 (335de12766bfd067), variant = e4db7f29833d4d36, arms ALTERNATING within each
+ * iteration so the box's own load cannot block into one arm, 5 iterations each, both ranges disjoint:
+ *     load  19.8/20.7/21.1/21.2/21.3 s  ->  18.2/18.6/18.8/19.0/19.4 s   (1.021x .. 1.170x)
+ *     fps   36.16/36.85/37.15/38.28     ->  40.38/41.21/42.43/43.01/43.18 (1.055x .. 1.194x)
+ *
+ * AN EARLIER A/B OF THIS SAME CHANGE WAS INVALID AND ITS NUMBERS USED TO SIT IN THIS COMMENT.
+ * ABSHIM_NO_HOSTMEM was not wired into build_apk_x86_release.sh, so `-e ABSHIM_NO_HOSTMEM=1` was
+ * silently ignored and BOTH ARMS HAD HOSTMEM — a flag that does nothing produces a clean, believable
+ * result. Verify the two arms' sha256 differ before believing any A/B here.
+ *
+ * Defaulted HERE rather than by adding a flag to each build script: R121 shipped four scripts that
+ * silently missed `syncode` and produced shims that installed fine and never rendered, behind green
+ * build logs. A source-level default cannot be missed by a script. ABSHIM_NO_HOSTMEM opts out.
+ *
+ * HISTORY, kept because it is the reason the tests below exist. This shipped once and was REVERTED
+ * (R131c): enabling it broke 7 of test_sched's cases (cond_wait, preemption, Thumb worker, 300
+ * create+join cycles, deadlock detection) while the playthrough still booted, played and WON — which
+ * is exactly why one playthrough was not evidence enough to ship on. The cause was not uc_mem_map_ptr
+ * (test_mapptr.c disproves that: a store executed by GUEST CODE is visible through the host pointer).
+ * It was g_hb: file-static, and cpu_destroy never reset it, so each cpu_create appended 5 more
+ * entries while hb_find returns the FIRST match — always the dead first CPU's buffer. test_sched
+ * builds SIX CPUs from ONE source line via setup()/teardown(), which is why `grep -c` on the call
+ * site said "one" and the mechanism was wrongly dismissed. hb_reset() below is the fix. */
+#if !defined(ABSHIM_NO_HOSTMEM) && !defined(ABSHIM_HOSTMEM)
 #  define ABSHIM_HOSTMEM 1
 #endif
 
