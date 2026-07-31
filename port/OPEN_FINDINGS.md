@@ -979,6 +979,34 @@ measured today was worth 1-10%. It should have been presented as "here is a week
 ~3x, do you want it", and instead it was filed under not-worth-it on the strength of a figure I made
 up.
 
+**FIRST STEP DONE: the guest's Lua layout is STOCK 5.1 with 4-byte pointers and `float` numbers.**
+The whole project turns on reproducing these structures exactly, so they are derived from the binary
+rather than assumed. `luaV_execute`'s prologue (`r0` = `L`):
+
+```
+7d166c: ldr r10, [r9, #0xc]    @ L+0x0c -> r10, which R102 identified as the register-file base
+7d1618: ldr r7,  [r0, #0x14]   @ L+0x14
+7d1664: ldr r3,  [r7, #0x4]    @   ...+4
+7d1670: ldr r5,  [r3]          @   ...deref -> the Closure pointer
+7d1644: ldr r1,  [r0, #0x18]   @ L+0x18
+```
+
+Read against stock `lua_State` with 4-byte pointers — `next@0, tt@4, marked@5, status@6, top@8,
+base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
+
+| offset | field | why that field |
+|---|---|---|
+| `L+0x0c` (12) | **`base`** | goes to `r10`, the register file `RA = base + A` uses (R102) |
+| `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
+| `L+0x18` (24) | **`savedpc`** | |
+
+So the engine's Lua is **stock 5.1**, not a fork with rearranged structures, and the only configuration
+difference is `LUA_NUMBER = float` (established twice in R115: the type tag sits at `TValue+4`, and
+`luaV_execute` scales register indices by 8 with `lsl #3`). **A native VM can therefore be built
+against the reference 5.1 sources with `LUA_NUMBER` changed to `float` and pointers at 4 bytes**,
+rather than reverse-engineering a bespoke object model — which is the difference between a large
+project and an impossible one.
+
 **What the work requires, unchanged from R115's scoping and still the real difficulty:** enter at
 `luaV_execute` and run the whole bytecode loop natively, returning to the emulator only for C calls.
 That means reproducing Lua 5.1's structures exactly as *this* build lays them out — `TValue` at 8 bytes
