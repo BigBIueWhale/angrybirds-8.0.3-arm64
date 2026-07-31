@@ -1247,6 +1247,39 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136aa. R136s's transfer argument is now a MEASUREMENT — 5,776 float pairs, bit-identical on x86 and AArch64
+
+R136s argued that the native VM's x86 verification transfers to the phone, because `lvm_fp_plain`
+declines every IEEE corner (NaN, infinity, denormals) and IEEE 754 is exactly specified for the
+zero/normal operands that survive. **It said plainly that this was an ARGUMENT, not a measurement.**
+That is a weak place to leave the one property standing between a proxy-verified VM and the user's
+device, so it is measured now.
+
+`float_semantics_compare.sh` builds `port/shim/test/float_semantics.c` for both ABIs and diffs the
+output byte for byte: `+ - * /`, the ordered comparisons `FORLOOP`/`EQ` depend on, and
+`lvm_fp_plain`'s own accept/reject decision, over a deterministic sweep of zeros, one normal per
+exponent stride, both denormal boundaries, both infinities and both default NaNs.
+
+```
+   x86 lines: 5783   AArch64 lines: 5783
+  [ OK ] PAIRS 5776  REJECTED 6  CHECKSUM 202c5f9f5750862c
+  [ OK ] every arithmetic result, comparison and rejection is BIT-IDENTICAL on x86 and AArch64
+```
+
+**The pairing is the point.** The AArch64 side runs under `qemu-aarch64-static`, so this compares
+**native x86 FP against QEMU's ARM softfloat** — which is exactly the pair that diverged in R136e
+(the host's `0.0/0.0` giving `0xFFC00000` where the emulated ARM VFP gave `0x7FC00000`). It measures
+the real divergence surface, not an analogue of it.
+
+**Two guards, because a cross-ABI comparison is easy to pass vacuously.** The first version invoked
+bare `qemu-aarch64` with no sysroot, produced an EMPTY AArch64 file, and the empty-output check
+reported *"one or both runs produced nothing — the comparison proves nothing"* rather than a pass.
+The second guard greps `jni_entry.c` for `lvm_fp_plain`'s own constants: the test carries a copy of
+the predicate, and a copy that drifts from the shipped one keeps passing while describing code that
+no longer exists. Wired into `validate_all.sh` as stage 4a, demanding the bit-identical marker rather
+than the absence of a failure — the inversion that stage 4's comment records as this project's most
+repeated defect.
+
 ### R136z. ~~LEAD: ~14% of gameplay is zlib~~ — **REFUTED by its own clean test. Steady gameplay is 0.19% zlib, and R118/R119 were right**
 
 R136y settled that responsiveness IS frame rate here, so the remaining question is whether any frame

@@ -115,6 +115,25 @@ if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   echo "$OUT" | grep -q "ARM64 CROSS TEST PASSED" && pass "arm64 suite" || fail "arm64 suite"
 fi
 
+stage "4a/6 native-VM float semantics: x86 vs AArch64"
+# The native Lua VM is verified on the x86 proxy and the phone is AArch64. R136e proved that gap is
+# real (0.0/0.0 gave x86's NaN where the emulated ARM VFP gave ARM's), and R136s argued the decline
+# of every IEEE corner makes the verification transfer. That was an ARGUMENT; this measures it.
+# Compares native x86 FP against QEMU's ARM softfloat — the exact pair that diverged.
+if docker image inspect ab-hosttest >/dev/null 2>&1 && docker image inspect ab-arm64x >/dev/null 2>&1; then
+  OUT=$(bash port/validation/float_semantics_compare.sh 2>&1)
+  echo "$OUT" | grep -E "^  \[ OK \]|^  \[FAIL\]|^  \[SKIP\]" | sed 's/^/  /'
+  # Positive evidence required, for the reason spelled out in the stage below: an absent [FAIL] is
+  # not a pass. Demand the bit-identical marker itself.
+  if printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL on x86 and AArch64'; then
+    pass "float semantics identical across ABIs"
+  else
+    fail "float semantics: no bit-identical marker — nothing was proven"
+  fi
+else
+  echo "  [SKIP] ab-hosttest or ab-arm64x absent — not a pass"
+fi
+
 stage "4/6 guest allocation sequence: x86 vs AArch64"
 # Wired in because anything not run here goes stale - which is how the claim this checks became
 # wrong twice (first "bit-identical across hosts", false; then a true-but-unrepeatable
