@@ -1347,7 +1347,7 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * run a profile belongs to — boot, asset load and gameplay have no reason to share a
              * distribution, and a single run-total would average them into something describing
              * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
-            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 20u); }
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 200u);   /* 200, not 20: the top-20 covered only 44% of the load interval, and the audio that R114 removed was in the TAIL of frame[2401] — a subsystem spread over many small blocks is invisible to a top-N */ }
 #endif
 #ifdef ABSHIM_PNGVERIFY
             pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */

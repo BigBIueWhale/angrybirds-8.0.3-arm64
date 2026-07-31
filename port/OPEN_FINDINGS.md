@@ -1324,6 +1324,32 @@ friends). So the post-WAVSUB load is: zlib `inflate_fast` (~10% of *time*), LZMA
 bytes), zlib `adler32` (~1% of time), the PNG un-filter's other stages (4.25%), `luaV_execute` (1.98%),
 and a long tail. **Nothing left is above ~10%, and each would be a fragile bridge.**
 
+**THE TOP-20 WAS UNDERSTATING THESE, AND R114's TAIL LESSON SAYS WHY.** A top-20 of *blocks* covered
+only **44.1%** of the post-WAVSUB load interval — the other 55.9% sat in the tail, which is exactly
+where the audio hid in `frame[2401]`. Re-profiled with **200 blocks per interval** and aggregated **by
+function** (52 distinct functions, **80.7%** coverage):
+
+| function | top-20 of blocks said | aggregated over 200 |
+|---|---|---|
+| `0x75b40c` `inflate_fast` | 17.54% | **22.97%** |
+| `0x7506c4` `adler32` | 11.00% | 11.00% |
+| `0x768dc0` LZMA range decoder | 5.01% | **10.61%** — doubled |
+| `0x7d1604` `luaV_execute` | 1.98% | 4.28% |
+| `0x755870` `inflate` (outer) | — | 2.11% |
+
+**zlib in total is 36.1% of load bytes; decompression including LZMA is ~46.7%.**
+
+**And the conclusion survives, for a reason worth stating.** R119 did not rest on the byte share — it
+**timed** `inflate_fast` directly at **~1.95 s of a 20 s load**, and that measurement is immune to the
+top-N problem. The byte-vs-time ratio is roughly 2.3:1 here (22.97% of bytes, ~10% of seconds), so
+LZMA's 10.61% of bytes is likely ~4-5% of seconds. Nothing in the corrected picture reaches the
+threshold that would justify replicating `inflate_state` or an LZMA decoder.
+
+> So: the *shares* were wrong and the *decision* was right — because it was made on a stopwatch rather
+> than on a profile. That is the whole argument of R118 arriving a second time, from the other
+> direction: had R119 reasoned from the top-20 alone it would have under-ranked LZMA by 2x, and had it
+> reasoned from the corrected profile without timing anything it would have over-ranked both.
+
 **What that means for load, stated plainly.** The big one is banked (R114, 2.01x). What remains is
 spread thin — `inflate_fast` ≤10%, `adler32` ~1%, `luaV_execute` ~2%, and a long tail — and R116
 explains why there is no second big one: loading is the **cold** regime, floored by translating ~9 MB
