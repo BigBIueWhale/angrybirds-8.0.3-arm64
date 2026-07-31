@@ -1247,6 +1247,49 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136p. The `__index` walk: SELF drops out of the bail table, run length 4.29 -> 5.85, 43.91 -> 56.79 fps
+
+R136o measured that 57.8% of bails were already-modelled opcodes declining at runtime, and named one
+mechanism — a raw lookup missing on a table whose metatable might define `__index`. `lvm_index()` now
+walks that chain, reproduced from `luaV_gettable` rather than from `lvm.c`.
+
+**Verified first, unchanged discipline — 35,613,577 predictions, 0 MISMATCH, 0 INCOMPLETE**, declines
+5,934,872 -> 3,049,544, coverage 80.8% -> 85.0%.
+
+**The bail table confirms the mechanism was the right one. `SELF` was 18.1% of bails (1,804,121 runs);
+after the walk it is not in the top four at all:**
+
+```
+  before                          after
+  CALL      20.7%                 CALL      26.6%   (largely irreducible: 39.4% C callees)
+  TFORLOOP  19.4%                 TFORLOOP  25.4%   (unmodelled; needs a nested call)
+  SELF      18.1%   <- gone       SETTABLE  18.6%   (insert / __newindex / GC barrier)
+  SETTABLE  15.1%                 NEWTABLE   7.2%   (allocates)
+```
+
+**Run length 4.29 -> 5.85 per bail (+36%)**, 50,188,292 opcodes retired natively per playthrough (up
+from 42,815,320), level won.
+
+**A/B, arms alternating, 3 each, coverage gate asserting ~50.9M opcodes retired:**
+
+| arm | fps samples | median | range |
+|---|---|---|---|
+| release | 42.99, 43.91, 47.78 | 43.91 | 42.99-47.78 |
+| **native VM + `__index`** | 56.54, 56.79, 57.14 | **56.79** | **56.54-57.14** |
+
+**Disjoint: 1.293x median, 1.183x worst-case bound.** The previous A/B measured 1.244x, but its
+baseline median differed (42.33 vs 43.91), so the two RATIOS are not comparable across runs — what
+each run establishes is its own disjoint comparison, not a trend.
+
+**`luaT_gettm`'s cache write is modelled, not dropped.** On a miss it sets `mt->flags |= 1<<event`;
+omitting that lu_byte would leave the guest repeating a lookup the engine believes it has cached —
+silently slower, never wrong, and invisible to every check here except R136m's completeness probe,
+which reports 0.
+
+`lvm_index` is deliberately SEPARATE from `gt_native`: that function backs the GTVERIFY/GTFAST
+candidate builds, which were measured and hash-recorded without this walk, and changing it under them
+would silently redefine what those numbers referred to.
+
 ### R136o. The runs are ended by opcodes I ALREADY IMPLEMENTED — 57.8% of bails are runtime declines, not missing opcodes
 
 R136j established that the payoff tracks RUN LENGTH, not coverage. The obvious next move was

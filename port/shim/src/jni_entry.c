@@ -981,30 +981,37 @@ static int hg_r8(uc_engine *uc, uint32_t a, uint8_t *v){
     { const unsigned char *h = cpu_hostmem(a, 1); if (h){ *v = *h; return 1; } }
     return uc_mem_read(uc, a, v, 1) == UC_ERR_OK;
 }
+/* The string path, taking the TString DIRECTLY rather than a TValue holding it. Extracted from
+ * hg_native (whose behaviour is unchanged — it now calls this) because the __index walk needs to look
+ * up G->tmname[TM_INDEX], which IS a TString and has no TValue anywhere in guest memory to point at.
+ * Duplicating the chain walk to get around that would mean two copies of the one function this
+ * project has verified 24.7M times. */
+static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
+    uint32_t hash, node, n; uint8_t lsz = 0;
+    if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
+    if (!hg_r8(uc, t + 7u, &lsz))         return 0;
+    if (lsz > 31u)                        return 0;
+    if (!hg_r32(uc, t + 0x10u, &node))    return 0;
+    n = node + (hash & ((1u << lsz) - 1u)) * HG_NODE_SZ;
+    for (unsigned guard = 0; guard < 4096u; guard++){
+        uint32_t nktt, nkval;
+        if (!hg_r32(uc, n + 12u, &nktt))  return 0;
+        if (!hg_r32(uc, n + 8u,  &nkval)) return 0;
+        if (nktt == 4u && nkval == ts){ *out = n; return 1; }
+        if (!hg_r32(uc, n + 16u, &n))     return 0;
+        if (!n){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }
+    }
+    return 0;
+}
 /* 1 = we can answer this natively (*out set); 0 = hand it back to the emulated body. */
 static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
     uint32_t ktt;
     if (!hg_r32(uc, key + 4u, &ktt)) return 0;
     if (ktt == 0u){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }        /* LUA_TNIL */
     if (ktt == 4u){                                                     /* LUA_TSTRING */
-        uint32_t ts, hash, node, n; uint8_t lsz = 0;
+        uint32_t ts;
         if (!hg_r32(uc, key, &ts))            return 0;
-        if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
-        if (!hg_r8(uc, t + 7u, &lsz)) return 0;
-        /* ARM shifts by a register use the low 8 bits and yield 0 for >=32, which C does not; a
-         * table can never have lsizenode>31, so decline rather than encode a divergent shift. */
-        if (lsz > 31u)                        return 0;
-        if (!hg_r32(uc, t + 0x10u, &node))    return 0;
-        n = node + (hash & ((1u << lsz) - 1u)) * HG_NODE_SZ;
-        for (unsigned guard = 0; guard < 4096u; guard++){
-            uint32_t nktt, nkval;
-            if (!hg_r32(uc, n + 12u, &nktt))  return 0;                 /* key tt  */
-            if (!hg_r32(uc, n + 8u,  &nkval)) return 0;                 /* key val */
-            if (nktt == 4u && nkval == ts){ *out = n; return 1; }       /* gval(n) == n */
-            if (!hg_r32(uc, n + 16u, &n))     return 0;                 /* gnext    */
-            if (!n){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }
-        }
-        return 0;                              /* absurd chain -> decline, do not loop forever */
+        return hg_str(uc, t, ts, out);
     }
     if (ktt == 3u){                                                     /* LUA_TNUMBER */
         float f = 0.0f; uint32_t sz, arr, fbits = 0; int k;
@@ -1297,6 +1304,60 @@ static uint32_t lvm_ptop, lvm_pci, lvm_psave;
 static unsigned long long lvm_bailop[64];
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
+/* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
+ *
+ * R136o measured where the native runs actually stop: 57.8% of bails are opcodes ALREADY modelled
+ * that declined at runtime, and the single largest cause is this one — `gt_native` hands back the
+ * moment a raw lookup misses on a table carrying a metatable that might define `__index`. SELF is
+ * `obj:method()`, so in object-oriented Lua that is how EVERY inherited method resolves; it alone
+ * ended 18.1% of runs.
+ *
+ * Reproduced from luaV_gettable (0x7d0c98) rather than from lvm.c:
+ *   mt = h->metatable ([h+8]); 0            -> the nil result stands
+ *   mt->flags & (1<<TM_INDEX)  (mt+6, bit0) -> set means "cached: no __index", nil stands
+ *   otherwise luaT_gettm(mt, TM_INDEX, G->tmname[TM_INDEX]) where G = [L+0x10], tmname = [G+0xa0]
+ *   result: a TABLE  -> t = that table and LOOP (bounded by MAXTAGLOOP = 100, `mov r4,#100`)
+ *           a FUNCTION -> the engine CALLS it; unpredictable, so DECLINE
+ *           nil      -> luaT_gettm CACHES the miss: mt->flags |= 1<<event
+ *
+ * THAT CACHE WRITE IS REPORTED, NOT DROPPED. It is a lu_byte at mt+6 and it changes nothing an
+ * assertion would notice — omitting it leaves the guest repeating a lookup the engine believes it
+ * has already cached: silently slower, never wrong, and invisible to every check here except the
+ * completeness probe. `*fw` returns the address to write 0-or-more flags bytes to; the caller adds
+ * it to the prediction so the verifier proves it.
+ *
+ * DELIBERATELY SEPARATE from gt_native: that function backs the shipped-candidate GTVERIFY/GTFAST
+ * builds, which were measured and hash-recorded without this walk. Changing it under them would
+ * silently redefine what those A/B numbers referred to. */
+static int lvm_index(uc_engine *uc, uint32_t L, uint32_t h, uint32_t key,
+                     uint32_t *out, uint32_t *fw, uint32_t *fwv){
+    uint32_t res = 0, rtt = 0, mt = 0, g = 0, tmn = 0, tmslot = 0, tmtt = 0;
+    *fw = 0;
+    for (int loop = 0; loop < 100; loop++){          /* MAXTAGLOOP, as the engine bounds it */
+        if (!hg_native(uc, h, key, &res))     return 0;
+        if (!hg_r32(uc, res + 4u, &rtt))      return 0;
+        if (rtt != 0u) break;                        /* found a non-nil value */
+        if (!hg_r32(uc, h + 8u, &mt))         return 0;
+        if (!mt) break;                              /* no metatable -> nil stands */
+        uint8_t fl = 0;
+        if (!hg_r8(uc, mt + 6u, &fl))         return 0;
+        if (fl & 1u) break;                          /* cached: no __index -> nil stands */
+        if (!hg_r32(uc, L + 0x10u, &g))       return 0;   /* L->l_G */
+        if (!hg_r32(uc, g + 0xa0u, &tmn))     return 0;   /* G->tmname[TM_INDEX] */
+        if (!hg_str(uc, mt, tmn, &tmslot))    return 0;   /* luaH_getstr(mt, "__index") */
+        if (!hg_r32(uc, tmslot + 4u, &tmtt))  return 0;
+        if (tmtt == 0u){                             /* no __index: luaT_gettm caches the miss */
+            if (*fw) return 0;                       /* one cache write per instruction is enough */
+            *fw = mt + 6u; *fwv = (uint32_t)(fl | 1u); break;
+        }
+        if (tmtt != 5u) return 0;                    /* a FUNCTION __index -> engine calls it */
+        if (!hg_r32(uc, tmslot, &h))          return 0;   /* recurse into the metatable */
+        res = 0; rtt = 0;
+    }
+    if (!hg_r32(uc, res,      &out[0])) return 0;
+    if (!hg_r32(uc, res + 4u, &out[1])) return 0;
+    return 1;
+}
 /* 1 iff `bits` is a zero or a NORMAL float -- i.e. not NaN, not infinity, not denormal.
  *
  * WHY THIS EXISTS, MEASURED RATHER THAN FEARED. The verifier caught a DIV divergence at 1 in
@@ -1481,11 +1542,15 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
             kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
             key = kk + (C & 0xFFu) * 8u;
         } else key = base + C * 8u;
-        if (!gt_native(uc, base + B * 8u, key, lvm_wv[1])) goto lvm_declined;
-        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u;          /* savedpc, and only this word */
-        lvm_wa[1] = base + A * 8u;
-        lvm_ww[0] = 4u;                 /* savedpc is one word, not a TValue */
-        lvm_nw = 2; break; }
+        { uint32_t tt2 = 0, hh = 0, fw = 0, fwv = 0;
+          if (!lvm_r32(uc, base + B * 8u + 4u, &tt2) || tt2 != 5u) goto lvm_declined;
+          if (!lvm_r32(uc, base + B * 8u, &hh))                    goto lvm_declined;
+          if (!lvm_index(uc, L, hh, key, lvm_wv[1], &fw, &fwv))    goto lvm_declined;
+          lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
+          lvm_wa[1] = base + A * 8u;
+          lvm_nw = 2;
+          if (fw){ lvm_wa[2] = fw; lvm_wv[2][0] = fwv; lvm_ww[2] = 1u; lvm_nw = 3; } }
+        break; }
     case 5: {                                   /* GETGLOBAL R(A) = Gbl[K(Bx)]   -- 8.9% of bytecodes
         * 7d20c4: ldr r7,[r5,#0xc] / ldr r1,[sp,#8] / str r4,[r9,#0x18] / add r2,r1,Bx*8 /
         *         add r1,sp,#52 / str r7,[sp,#0x34] / mov r12,#5 / str r12,[sp,#0x38] / bl 0x7d0c98
@@ -1496,10 +1561,13 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         uint32_t Bx = i >> 14, cl = lvm_cur_cl, env = 0, kk = 0;
         if (!lvm_r32(uc, cl + 0x0cu, &env))          goto lvm_declined;
         kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
-        if (!gt_native_h(uc, env, kk + Bx * 8u, lvm_wv[1])) goto lvm_declined;
-        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
-        lvm_wa[1] = base + A * 8u;
-        lvm_nw = 2; break; }
+        { uint32_t fw = 0, fwv = 0;
+          if (!lvm_index(uc, L, env, kk + Bx * 8u, lvm_wv[1], &fw, &fwv)) goto lvm_declined;
+          lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
+          lvm_wa[1] = base + A * 8u;
+          lvm_nw = 2;
+          if (fw){ lvm_wa[2] = fw; lvm_wv[2][0] = fwv; lvm_ww[2] = 1u; lvm_nw = 3; } }
+        break; }
     case 11: {                                  /* SELF  R(A+1) = R(B); R(A) = R(B)[RK(C)]  -- 3.0%
         * 7d21ac writes R(A+1) FIRST (`str r2,[r8,#8]` / `str r3,[r8,#0xc]`), then savedpc, then
         * branches into GETTABLE's shared tail at 0x7d20ac for the luaV_gettable call.
@@ -1514,12 +1582,17 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
             kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
             key = kk + (C & 0xFFu) * 8u;
         } else key = base + C * 8u;
-        if (!lvm_tv(uc, base + B * 8u, lvm_wv[0]))          goto lvm_declined;  /* R(A+1) = R(B) */
-        if (!gt_native(uc, base + B * 8u, key, lvm_wv[2]))  goto lvm_declined;
-        lvm_wa[0] = base + (A + 1u) * 8u;
-        lvm_wa[1] = L + 0x18u; lvm_wv[1][0] = pc + 4u; lvm_ww[1] = 4u;  /* savedpc */
-        lvm_wa[2] = base + A * 8u;
-        lvm_nw = 3; break; }
+        { uint32_t tt2 = 0, hh = 0, fw = 0, fwv = 0;
+          if (!lvm_tv(uc, base + B * 8u, lvm_wv[0]))               goto lvm_declined; /* R(A+1)=R(B) */
+          if (!lvm_r32(uc, base + B * 8u + 4u, &tt2) || tt2 != 5u) goto lvm_declined;
+          if (!lvm_r32(uc, base + B * 8u, &hh))                    goto lvm_declined;
+          if (!lvm_index(uc, L, hh, key, lvm_wv[2], &fw, &fwv))    goto lvm_declined;
+          lvm_wa[0] = base + (A + 1u) * 8u;
+          lvm_wa[1] = L + 0x18u; lvm_wv[1][0] = pc + 4u; lvm_ww[1] = 4u;  /* savedpc */
+          lvm_wa[2] = base + A * 8u;
+          lvm_nw = 3;
+          if (fw){ lvm_wa[3] = fw; lvm_wv[3][0] = fwv; lvm_ww[3] = 1u; lvm_nw = 4; } }
+        break; }
     case 12: case 13: case 14: case 15: {       /* ADD SUB MUL DIV -- number+number FAST PATH only
         * 7d1ea4 (ADD) resolves RKB (`tst r2,#256` / `bic r2,r2,#256`) and RKC (`uxtb`), then
         * REQUIRES BOTH TAGS == 3 (`ldr r1,[r2,#4] / cmp r1,#3 / bne slow` twice) before branching
