@@ -109,6 +109,13 @@ and none of it means the build is broken:
   per frame rising 22 → 51 between scenes with *no* change in frame rate. **CPU core placement is
   already optimal**: the engine thread sits on the 2.91 GHz prime core, 10 of 10 samples, unrestricted.
   So the frame rate is bounded by ARM32 emulation and nothing else.
+- **The adaptive slice-preemption scheduler change is in this build**, verified at **2.2× play-phase
+  frame rate** (21.26 vs 9.57 fps on the x86 proxy) and 2.1× on load. *This bullet was accidentally
+  dropped when the stale "6–8 fps" line above it was rewritten, and is restored: correcting one claim
+  is not a licence to delete the one next to it.* ⚠️ Note what it does **not** buy — R73 voided R69's
+  reading, but the honest version stands: a 2.2× throughput gain left the measured tap→response
+  median essentially unchanged (1.77 → 1.79 s at the time). Frame rate and input latency are not the
+  same axis.
 - **Loading has been cut twice, and the second cut is larger than the first.** Measured on the A56,
   force‑stop → first gameplay: **191 s → 114 s** (~1.68×), from a diagnostic memory watchpoint that
   had been taxing every guest store and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
