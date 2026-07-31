@@ -1384,6 +1384,68 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ai. The user's hint, measured: an emulated indirect branch costs 3.51 ns — and that CLOSES Unicorn-level dispatch work
+
+The hint was: *"the lua engine is based essentially entirely on a hot path switch statement, with very
+specific performance characteristics that are highly dependent on running on real silicon."* That is a
+statement about a BRANCH, and it cuts the opposite way under emulation than on hardware. On silicon,
+one indirect branch per bytecode is FAST because the core has an indirect predictor that learns the
+opcode sequence. Under TCG an indirect branch is the one transfer that cannot be statically chained:
+`goto_tb` patches a direct jump between translation blocks, an indirect jump has no static target.
+
+R102 said the Lua interpreter is 38.5% of gameplay but attributed it to "the interpreter" as a whole —
+which cannot separate the bytecode HANDLERS doing work from the DISPATCH getting to them. Those imply
+completely different fixes, so the split is worth measuring. `port/shim/test/test_dispatch_tax.c`.
+
+**The design is one control.** Four ARM32 loops, identical arithmetic, identical executed-instruction
+count per iteration. DIRECT-CHAIN and DISP-FIXED are byte-identical programs except for the single
+instruction at offset 4 — `b handler0` versus `ldr pc, [pc, r3, lsl #2]`, which is the exact shape at
+Rovio's dispatch site (0x7d1734, table at 0x7d1740, the same 12-byte gap the encoding forces). Same
+blocks, same layout, same target. Every arm applies the same ALU sequence to r4, and main() asserts
+all four end with an identical r4 — without that, an arm that skipped its handler body would report a
+magnificent instruction rate instead of an error.
+
+**RESULT: making one branch indirect costs 3.51 ns per execution, spread 0.09 ns over five work
+sizes (3.46 .. 3.55).**
+
+**What I do NOT claim, and why.** The absolute ns/iter of the CHAIN and DISP arms is unusable. A fine
+sweep found a sharp step between work=4 and work=5, after which time is COMPLETELY INDEPENDENT of
+work: DIRECT-CHAIN pinned at 8.55 ns and DISP-FIXED at 12.05 ns for every work from 5 to 32, while the
+handler executes up to 27 additional dependent ALU instructions that apparently cost nothing. STRAIGHT
+over the same range scales linearly at 0.184 ns/insn. Something serial and fixed dominates those two
+arms and I could not identify it. So "5.2x slower than straight-line" is NOT reported as a finding —
+only the DIFFERENCE is, because the two programs differ by one instruction, both sit inside the same
+flat regime so whatever dominates it subtracts out, and the difference is stable to +-0.05 ns where a
+coincidence of two unexplained plateaus would not be. The test re-derives that spread every run and
+refuses to report a tax if it is not stable.
+
+Two earlier versions of this file were wrong in ways worth keeping: the first timed a single
+`uc_emu_start` per point, so TCG translation was INSIDE the measurement and was divided by an `iters`
+that shrinks as work grows — manufacturing a flat curve that looked like the real one. The second
+masked the opcode index with `and r0,#37`, which yields only {0,1,4,5,32,33,36,37}: eight distinct
+targets while appearing to sweep all 38.
+
+**THE CONSEQUENCE, which is why this entry exists.** A dispatch costs ~12.05 ns in that regime, so the
+indirect branch is ~29% of it. Removing it ENTIRELY — a perfect fix nobody has — would make the
+interpreter 1.41x faster and the whole frame **1.126x**. That is the hard CEILING on any Unicorn-level
+indirect-branch work: patching TCG's chaining inside a vendored QEMU, at the cost of the byte-identical
+reproducible build, to buy at most 12.6% and realistically far less. **Closed. Not worth it.** The
+native Lua VM already measures 1.293x on the proxy precisely because it does not make dispatch cheaper
+— it does not dispatch at all, skipping the whole 12.05 ns per bytecode rather than 3.51 of it.
+
+**It also corrects the standing cost model.** "Unicorn runs hot guest code at ~1 ns/instruction" is
+shape-dependent, not a constant: straight-line guest code runs at 0.184 ns/insn on this host and
+dispatch-shaped code at ~0.96 — a 5.2x span. The ~1 ns figure happens to describe the dispatch-shaped
+case, which is why it has been predictive for Lua and should not be applied to anything else.
+
+Host-only, no phone, 2.5 s:
+```
+  cc -O2 -Iport/shim/vendor/unicorn/include port/shim/test/test_dispatch_tax.c \
+     port/shim/vendor/unicorn/lib/libunicorn.a -lpthread -lm -o /tmp/dtax && /tmp/dtax
+```
+Deliberately NOT wired into `validate_all.sh`: it measures the host, like `test_tcgceiling.c`, and a
+timing-sensitive check does not belong in a correctness gate.
+
 ### R136ah. A flag combination that LINKED and should not have — and the matrix that now catches it
 
 `validate_all.sh` stage 6 links the six build SCRIPTS with their DEFAULT flags. This session added a
