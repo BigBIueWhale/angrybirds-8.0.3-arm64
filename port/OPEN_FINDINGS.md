@@ -981,6 +981,26 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 10, +SETTABLE -> 80.8%, the first opcode that MUTATES a table:
+[luavm] loop-head hits=52226102, predicted=42222955, MATCH=42222955, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=48157827 = predicted 42222955 + declined 5934872 -> CLOSES
+        SETTABLE 2,435,145 mismatch=0
+
+Two hazards arrive with it that no previous opcode had, and both are declined by EXACT test rather
+than by assuming they are rare. **`luaH_set` INSERTS when the key is absent**, which rehashes and
+allocates — so the fast path requires an existing slot with a NON-NIL value, and `hg_native`'s
+return distinguishes them in one test (`luaO_nilobject` for absent, the node's value address for
+present), which also catches present-but-nil, i.e. exactly where `__newindex` would be consulted.
+**And the GC WRITE BARRIER**: `luaC_barriert` fires when the value is white and the table is black,
+and `luaC_barrierback` then moves the table onto `grayagain` — collector state this verifier does not
+model. The condition is evaluated exactly (BLACKBIT=bit2 on the table, WHITEBITS=bits0|1 on a
+collectable value, `iscollectable` = `tt >= LUA_TSTRING`) and declined when it would fire.
+
+Prediction widths now include **1 byte**, because `luaH_set` and `luaV_settable` both write
+`t->flags = 0` — a `lu_byte`, and precisely the field a "looks equivalent" implementation drops
+silently. It is predicted, not skipped. Declines rose to 5,934,872 (12.3% of encounters), which is
+what insertion and barrier cases cost, counted rather than hidden.
+
 run 9, +RETURN -> 79.1%, and the CALL/RETURN PAIR is closed:
 [luavm] loop-head hits=52450531, predicted=41487139, MATCH=41487139, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=45921418 = predicted 41487139 + declined 4434279 -> CLOSES
@@ -1124,7 +1144,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Seventeen opcodes so far, deliberately: these are the ones whose
+**Eighteen opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 
@@ -1173,6 +1193,19 @@ cheaply — the design has to be FAST PATH ONLY (callee already a Lua closure, n
 CallInfo growth) with everything else declined, and 39.4% of `OP_CALL` callees are C functions whose
 side effects are unpredictable by construction and must be declined regardless. That is a whole
 iteration's work and it is the next one.
+
+**RE-MEASURED AGAIN WITH SETTABLE (R136j): MEAN 8.21, and zero-length runs COLLAPSE.**
+
+```
+[luacall] native runs: 5719331 runs retiring 46982109 opcodes = MEAN 8.21 opcodes per bail
+[luacall]   run len 0 (bail->bail, no work): 439256  (7.7% of runs)   [was 29.2%, and 33.1%]
+```
+
+**2.36 -> 5.45 -> 8.21 against a 10.41 ceiling, with the pure-waste case falling 33.1% -> 7.7%.**
+SETTABLE alone moved run length 1.5x for 7.16% of bytecodes, which is the same lesson CALL taught:
+what matters is not an opcode's frequency but whether it sits INSIDE runs or ENDS them. At 8.21
+retired per bail against a ~78 ns hook, the executing loop is now worth building — which is the
+conclusion R136f explicitly refused to reach at 2.36.
 
 **RE-MEASURED AFTER CALL/RETURN/EQ LANDED (R136i): MEAN 5.45, up from 2.36.**
 

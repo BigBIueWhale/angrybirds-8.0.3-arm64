@@ -820,9 +820,9 @@ static unsigned long long g_lop[64], g_loptot;
 #undef  LOP_NATIVE_MASK
 #define LOP_NATIVE_MASK ( \
     (1ull<< 0)|(1ull<< 1)|(1ull<< 2)|(1ull<< 4)|(1ull<< 5)|  /* MOVE LOADK LOADBOOL GETUPVAL GETGLOBAL */ \
-    (1ull<< 6)|(1ull<<11)|(1ull<<12)|(1ull<<13)|(1ull<<14)|  /* GETTABLE SELF ADD SUB MUL */ \
-    (1ull<<15)|(1ull<<22)|(1ull<<23)|(1ull<<26)|(1ull<<28)|  /* DIV JMP EQ TEST CALL */ \
-    (1ull<<30)|(1ull<<31) )                                  /* RETURN FORLOOP */
+    (1ull<< 6)|(1ull<< 9)|(1ull<<11)|(1ull<<12)|(1ull<<13)|  /* GETTABLE SETTABLE SELF ADD SUB */ \
+    (1ull<<14)|(1ull<<15)|(1ull<<22)|(1ull<<23)|(1ull<<26)|  /* MUL DIV JMP EQ TEST */ \
+    (1ull<<28)|(1ull<<30)|(1ull<<31) )                       /* CALL RETURN FORLOOP */
 #endif
 #ifdef ABSHIM_LUACALL
 static unsigned long long g_call_lua, g_call_c, g_call_bad;
@@ -1256,7 +1256,8 @@ static void hgv_dump(void){
 #define LVM_MAXW 32   /* CALL predicts ~10 scalar writes plus a variable nil-fill */
 static int      lvm_pending, lvm_nw;
 static uint32_t lvm_pred_pc, lvm_op, lvm_wa[LVM_MAXW], lvm_wv[LVM_MAXW][2];
-/* bytes to compare per predicted write: 8 for a TValue, 4 for a lone word such as L->savedpc. */
+/* bytes to compare per predicted write: 8 for a TValue, 4 for a lone word such as L->savedpc,
+ * 1 for a lu_byte field such as Table.flags. */
 static uint32_t lvm_ww[LVM_MAXW];
 /* Operands kept ONLY so a mismatch can name itself. R136e's DIV divergence (1 in 124,316) could be
  * explained three plausible ways -- NaN payload, signed zero, denormal flush -- and guessing which
@@ -1317,6 +1318,12 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         int bad = (pc != lvm_pred_pc);
         for (int i = 0; i < lvm_nw && !bad; i++){
             uint32_t got[2] = {0,0};
+            if (lvm_ww[i] == 1u){
+                uint8_t b8 = 0;
+                if (!lvm_r8(uc, lvm_wa[i], &b8)){ bad = 1; break; }
+                if ((uint32_t)b8 != lvm_wv[i][0]) bad = 1;
+                continue;
+            }
             if (!lvm_r32(uc, lvm_wa[i], &got[0])){ bad = 1; break; }
             if (got[0] != lvm_wv[i][0]){ bad = 1; break; }
             if (lvm_ww[i] == 8u){
@@ -1667,6 +1674,52 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
           }
         }
         lvm_nw = (int)w; next = csave; break; }
+    case 9: {                                   /* SETTABLE  R(A)[RK(B)] := RK(C)  -- 7.16%
+        * 7d215c: resolve RKB(key)->r2, RKC(val)->r3 / str r4,[r9,#0x18] / mov r1,r8(t=RA) /
+        *         bl luaV_settable(0x7d0e30) / ldr r10,[r9,#0xc] (base reload) / b loop
+        *
+        * FIRST OPCODE THAT MUTATES A TABLE, so two things arrive that no previous one had:
+        *
+        *  1. luaH_set INSERTS when the key is absent, which rehashes and ALLOCATES. The fast path
+        *     therefore requires an EXISTING slot with a NON-NIL value: `hg_native` (verified over
+        *     24.7M calls) returns luaO_nilobject for an absent key and the node's value address for
+        *     a present one, so a single `tt != 0` test covers absent-key AND present-but-nil — the
+        *     latter being where __newindex would be consulted. Both decline.
+        *
+        *  2. THE GC WRITE BARRIER. luaC_barriert fires when the value is white and the table is
+        *     black, and luaC_barrierback then moves the table onto grayagain — mutating collector
+        *     lists this verifier does not model. Rather than assume "the barrier rarely fires",
+        *     the condition is evaluated exactly (marked bit 2 = BLACKBIT on the table, bits 0|1 =
+        *     WHITEBITS on a collectable value, iscollectable = tt >= LUA_TSTRING) and declined when
+        *     it would fire. Table layout is R128b's, already verified: flags@6 lsizenode@7
+        *     metatable@8 array@0x0c node@0x10 sizearray@0x1c.
+        *
+        * luaH_set also writes `t->flags = 0`, and settable writes it again — a lu_byte, which is
+        * why prediction widths now include 1. Predicting it is the point: it is the one field here
+        * that a "looks equivalent" implementation would silently drop. */
+        uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, key, val, kk = 0, ttt, h, slot, stt, vtt;
+        if ((Bf & 0x100u) || (Cf & 0x100u)){
+            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+        }
+        key = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
+        val = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
+        if (!lvm_r32(uc, base + A * 8u + 4u, &ttt) || ttt != 5u) goto lvm_declined;
+        if (!lvm_r32(uc, base + A * 8u, &h))                     goto lvm_declined;
+        if (!hg_native(uc, h, key, &slot))                       goto lvm_declined;
+        if (!lvm_r32(uc, slot + 4u, &stt) || stt == 0u)          goto lvm_declined;  /* insert/__newindex */
+        if (!lvm_r32(uc, val + 4u, &vtt))                        goto lvm_declined;
+        if (vtt >= 4u){                                          /* collectable -> barrier? */
+            uint32_t gv; uint8_t vm = 0, hm = 0;
+            if (!lvm_r32(uc, val, &gv))          goto lvm_declined;
+            if (!lvm_r8(uc, gv + 5u, &vm))       goto lvm_declined;   /* value->marked */
+            if (!lvm_r8(uc, h + 5u, &hm))        goto lvm_declined;   /* table->marked */
+            if ((vm & 3u) && (hm & 4u))          goto lvm_declined;   /* luaC_barrierback */
+        }
+        if (!lvm_tv(uc, val, lvm_wv[1]))                         goto lvm_declined;
+        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
+        lvm_wa[1] = slot;                                                /* setobj2t, 8 bytes */
+        lvm_wa[2] = h + 6u;   lvm_wv[2][0] = 0u;      lvm_ww[2] = 1u;    /* t->flags = 0 */
+        lvm_nw = 3; break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
@@ -1698,7 +1751,7 @@ static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
         if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
-            o==15u||o==22u||o==23u||o==26u||o==28u||o==30u||o==31u) enc += lvm_opseen[o];
+            o==9u||o==15u||o==22u||o==23u||o==26u||o==28u||o==30u||o==31u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1710,7 +1763,7 @@ static void lvm_dump(void){
      * build without it, so the two can be enabled independently. */
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
-                         (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
+                         (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==9u)?"SETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
                          (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==30u)?"RETURN":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
