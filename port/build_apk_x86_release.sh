@@ -141,6 +141,9 @@ if [ "${ABSHIM_GTFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST -DA
 # loop head (engine+0x7d1680). Writes nothing to guest memory, so it cannot corrupt a run; a wrong
 # prediction is a counted mismatch, not a crash. Covers MOVE/LOADK/LOADBOOL/JMP so far.
 if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_VERIFY"; fi
+# ABSHIM_LUAVM_RUNLEN=1 — run length between bails for the VERIFIED opcode set (not the aspirational
+# mask). Reuses LUAOP+LUACALL so the number is comparable to R128/R133's 10.41, not merely similar.
+if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -DABSHIM_LUACALL -DABSHIM_LUAVM_RUNLEN"; fi
 # ABSHIM_HOSTMEM=1 — R131: back the DATA regions with host memory via uc_mem_map_ptr so m_read/
 # m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
 # bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
@@ -288,6 +291,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_HGETFAST:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-hgetfast.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
+[ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"

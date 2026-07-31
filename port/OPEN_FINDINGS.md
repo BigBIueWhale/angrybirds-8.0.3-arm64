@@ -1080,6 +1080,41 @@ retire a run of opcodes, write back `r7`/base, hand control back at `0x7d1680` �
 once per BAIL rather than per opcode (mean run length 10.41, R133 on-device). Deliverable untouched:
 `6910c2815b38deec…`, rebuilt and compared.
 
+### R136f. The executing loop is NOT ready yet, measured: 2.36 opcodes per bail against the 10.41 it needs
+
+Coverage is not the number that decides whether a native loop pays — RUN LENGTH BETWEEN BAILS is,
+because the hook fires once per bail and a run that retires nothing still pays for it. R128 measured
+10.41 for the *aspirational* mask (what a finished VM could retire). The verifier is at 14 opcodes /
+66.0%, so `ABSHIM_LUAVM_RUNLEN=1` re-measures with the mask that is ACTUALLY VERIFIED, through the
+same `LUACALL` counters that produced 10.41 — comparable, not merely similar:
+
+```
+[luacall] native runs: 14099621 runs retiring 33340471 opcodes = MEAN 2.36 opcodes per bail
+[luacall]   run len 0 (bail->bail, no work): 4671979  (33.1% of runs)
+[luacall]   run len     1-1     : 2666457  (18.9%)
+[luacall]   run len     2-3     : 2817357  (20.0%)
+[luacall]   run len     4-7     : 3368140  (23.9%)
+[luacall] OP_CALL callees: lua=2217626 (60.6%)  C=1438918 (39.4%)  unreadable=0
+```
+
+**2.36 against 10.41, and 33.1% of runs retire NOTHING** — a hook paid for zero work — with another
+18.9% retiring one opcode. Over half of all runs are at or below break-even.
+
+**66% coverage does not produce a 66%-shaped run length, and that is the point of measuring instead
+of interpolating.** The unmodelled opcodes are not spread evenly through the stream: `CALL` (7.25%),
+`SETTABLE` (7.16%) and `RETURN` (4.58%) CLUSTER, so each one chops a run that the modelled opcodes
+would otherwise have extended.
+
+**WHY THIS WAS WORTH A RUN BEFORE WRITING THE LOOP.** Building the executing loop now and measuring
+it would have produced a false negative: a sound design priced at a coverage that could never have
+paid, then abandoned on the evidence. That is R120's error — pricing the right thing under the wrong
+conditions — and this project has repeated it often enough to spend twelve minutes avoiding it.
+
+**What it makes the priority:** `CALL` and `RETURN` above all, because they bound run length no
+matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` callees are Lua closures, a
+frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
+regardless. Then `SETTABLE` and `EQ`.
+
 ### R135. Native `luaV_gettable` is now a WIN — 42.93 -> 49.74 fps, disjoint ranges. R129 measured the same code as a LOSS, against a memory crossing that cost 13x more
 
 R129 built native `luaH_get` and `luaV_gettable`, verified both, measured them SLOWER, and declined

@@ -803,6 +803,26 @@ static unsigned long long g_lop[64], g_loptot;
     /* reachable with a table/call fast path that stays inside guest memory */                    \
     (1ull<< 5)|(1ull<< 6)|(1ull<< 7)|(1ull<< 9)|(1ull<<11)|  /* GETGLOBAL GETTABLE SETGLOBAL SETTABLE SELF */ \
     (1ull<<20)|(1ull<<28)|(1ull<<30) )                       /* LEN CALL RETURN           */
+/* ---- ABSHIM_LUAVM_RUNLEN: price the EXECUTING loop before building it ------------------------
+ *
+ * The mask above is aspirational — it is what a FINISHED native loop could retire, and R128/R133
+ * measured mean run length 10.41 against it. The verifier has only got to 14 opcodes (66.0% of
+ * bytecodes, R136e), and run length is what decides whether an executing loop pays at all: the hook
+ * costs ~78 ns per BAIL, against ~200-500 ns to have simply emulated the opcodes it retired. A run
+ * of 10 pays easily; a run of 1 never can, and 66% coverage does NOT imply a long run because the
+ * unmodelled opcodes are not spread evenly — CALL and SETTABLE cluster.
+ *
+ * So this measures run length for the set that is ACTUALLY VERIFIED TODAY, using the same counters
+ * that produced the 10.41 figure, so the two numbers are comparable rather than merely similar.
+ * Building the executing loop first and measuring afterwards would risk a false negative: a real
+ * design measured at a coverage that could never have paid, then abandoned. */
+#ifdef ABSHIM_LUAVM_RUNLEN
+#undef  LOP_NATIVE_MASK
+#define LOP_NATIVE_MASK ( \
+    (1ull<< 0)|(1ull<< 1)|(1ull<< 2)|(1ull<< 4)|(1ull<< 5)|  /* MOVE LOADK LOADBOOL GETUPVAL GETGLOBAL */ \
+    (1ull<< 6)|(1ull<<11)|(1ull<<12)|(1ull<<13)|(1ull<<14)|  /* GETTABLE SELF ADD SUB MUL */ \
+    (1ull<<15)|(1ull<<22)|(1ull<<26)|(1ull<<31) )            /* DIV JMP TEST FORLOOP */
+#endif
 #ifdef ABSHIM_LUACALL
 static unsigned long long g_call_lua, g_call_c, g_call_bad;
 static unsigned long long g_runh[12], g_runs, g_runopc;
