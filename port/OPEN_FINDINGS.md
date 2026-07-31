@@ -1247,6 +1247,33 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136r. Whole-system re-verification after the VM work — and the clone still builds the same bytes
+
+The native-VM work changed `cpu.c`, `cpu.h` and `jni_entry.c` across a dozen entries. `precommit`
+ran green throughout, but `precommit` DOES NOT RUN THE HOST SUITE — and `cpu.c`/`cpu.h` are exactly
+the files whose modification produced R131's `test_sched` regression, which passed a playthrough and
+failed only in `validate_all.sh` stage 2. So the full suite was run rather than assumed.
+
+```
+1/6 assertion self-tests   all pass, each case proven to fire
+2/6 host suite (x86, ASan+UBSan, coverage hard-gate)   ALL MODULE TESTS PASSED
+3/6 arm64 cross suite (the phone's ABI)                PASS
+4/6 guest allocation sequence, x86 vs AArch64          identical, 2/2 phases
+5/6 documented claims vs the shipped artifact          ALL CHECKED CLAIMS HOLD
+6/6 every build script still links (R121)              all 6, out/ untouched
+ALL OFFLINE VALIDATION PASSED
+```
+
+**And the requirement that matters most to the deliverable — a BARE CLONE, built OFFLINE in Docker,
+produces the same bytes:** `6910c2815b38deec…`, identical to the shipped artifact. `verify_claims`
+inside the clone: 49 checks hold, with the two structural skips a clone must have (no current-build
+provenance rows, no `PHONE_*.png` captures — neither is committed).
+
+**Nothing in the native VM reaches the deliverable.** Every VM flag writes its own APK name, and the
+default path was rebuilt and compared after every single change in this work. That is the property
+being protected: the shipped APK is byte-reproducible from source by anyone, and the experiments that
+made it faster are separable from it until an on-device measurement earns a promotion.
+
 ### R136q. SETTABLE's declines are 98.6% INSERTS — the native VM is at its structural ceiling, and the remaining bails all ALLOCATE or CALL
 
 With `SELF` recovered, `SETTABLE` became the top reducible bail (18.6%). Its declines have three
