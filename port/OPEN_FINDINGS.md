@@ -239,6 +239,14 @@ Not defects — limits of the environment. Stated so they are never implied to b
   genuinely decides it. **If the ratio really is >100% on the phone, no audio-stack work can fix it;
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
+- **Only ONE of 1082 levels has ever been played.** The automated corpus opens exactly one level
+  script, `Tutorial_red_niko.lua` — the red bird, which has no ability. The blue (splits into three
+  mid-flight), yellow, black and white birds each run a distinct Lua path and spawn new physics
+  bodies on a tap, and **none of those paths has executed here**. Not closable with this harness:
+  reaching such a level means winning ~10 levels in sequence with aimed shots. What IS closed is that
+  no level can fail for a missing or unreachable asset — `artifact_audit.sh` checks the VFS manifest
+  against the assets both ways (2035 entries, 0 absent; 1082 level scripts, 0 unreachable). See
+  R136aq.
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
   that no de-phone-home layer can block, it is measured at **zero** across a full playthrough, and
   raters typically gate on session count or elapsed days — which one automated run cannot represent.
@@ -1429,6 +1437,47 @@ halfway, and the remaining distance is `SETTABLE` (7.16%), `TFORLOOP` (3.19%) an
 matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` callees are Lua closures, a
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
+
+### R136aq. Every level the game can enumerate exists — and the honest limit: ONE level has ever been played here
+
+`data/script_paths.json` is the VFS manifest the engine enumerates levels through, and it is the one
+file this port GENERATES rather than copies, so it is exactly the file that can silently disagree with
+the assets beside it. A level listed but absent fails to load **when the player reaches it** — months
+from now, on their phone, in a level nothing here has opened. A level present but unlisted is
+unreachable. Different defects, so both directions are checked:
+
+```
+  [ OK ] VFS manifest agrees with the assets both ways: 2035 entries, 0 absent;
+         1082 level scripts, 0 unreachable
+```
+
+Mutation-tested: deleting `data/levels/16_BadPiggies/Level750.lua` while leaving it listed produces
+`[FAIL] 1 manifest entry is listed but ABSENT from the APK`. Added to `artifact_audit.sh`.
+
+**AND HERE IS THE LIMIT THAT MATTERS, STATED PLAINLY BECAUSE "PLAYS AND WINS" IMPLIES MORE THAN IT
+SHOULD.** The automated corpus opens **exactly one** level script:
+
+```
+  $ grep -aoE "data/levels/[A-Za-z0-9_/]+\.lua" <playthrough capture> | sort -u | wc -l
+  1        # Tutorial_red_niko.lua
+```
+
+One level, one bird — the red bird, which has **no ability**. Angry Birds' other birds each trigger a
+distinct Lua path plus new physics bodies on a mid-flight tap: the blue bird SPLITS INTO THREE
+(three new objects mid-simulation), the yellow accelerates, the black explodes, the white drops an
+egg and reverses. **None of those code paths has ever executed in this project.** 1082 level scripts
+ship; 1 has been run.
+
+That is not fixable by trying harder with the current harness: reaching a level that uses another
+bird type means *winning* roughly ten levels in sequence with aimed shots, which no automated
+playthrough here can do reliably. The tractable half — that no level can fail for want of a missing
+or unreachable asset — is what the check above closes.
+
+**So the accurate statement of what is verified is: the port boots, loads, renders, simulates
+physics, scores, wins, advances, survives background/resume and reboot — on the tutorial level.**
+Everything beyond that rests on the engine being unmodified (which R136ap verifies byte-for-byte)
+and on the emulation being general rather than tuned to one level, which the 1e9-prediction Lua
+verification supports but does not prove for unexecuted code.
 
 ### R136ap. The product audited from its own bytes — every promise to the user re-derived from the two APKs alone
 
