@@ -1018,6 +1018,24 @@ question applies to `malloc` as to tables:
 So the leak surface was one site, and it was the same site as the exhaustion. **Two defects, one cause:
 an entry that was created and never destroyed.**
 
+**Guest-side allocations audited too — also clean.** `galloc_malloc` outnumbers `galloc_free` in five
+files, which looks alarming and is not: the difference is lazily-allocated singletons and buffers the
+guest owns. Checked pair by pair:
+
+| site | verdict |
+|---|---|
+| `fopen` → guest `FILE` | freed by `fclose` (`ft_del` + `galloc_free`) |
+| `mmap` → guest pages | freed by `munmap` |
+| `vscratch`, `g_errbuf`, `glGetString` cache | one-time lazy singletons, reused |
+| `JNI_OnLoad` sentinels (0x20/0x10/0x10) | one-time setup |
+| `GetStringUTFChars` / `GetStringChars` | freed by slots 170 / 166 via `gfree_heap` |
+| `Get<T>ArrayElements` | freed at Release — and correctly *keeps* the buffer on `JNI_COMMIT` (`mode==1`) |
+
+Every `Get` has a `Release` that frees, and the JNI mode semantics are right rather than merely
+symmetric. **The audit's conclusion is that the two defects found were the only two of their kind**,
+which is worth as much as finding them: it bounds the problem instead of leaving "there may be more"
+hanging over a long session.
+
 **What this says about the testing here.** Every check in this repo runs a *playthrough*, and a
 playthrough is ten minutes. Defects that need an hour of play are structurally invisible to all of
 them. This one was found by re-reading shipped code with the question "what happens on the ten
