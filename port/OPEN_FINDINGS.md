@@ -985,9 +985,43 @@ correctness here is not optional, because this feeds the physics.
 "the physics feels wrong" rather than like a bug. The harness pattern already exists: compute both,
 compare, count, and only then replace.
 
-**✅ THE ALGORITHM IS NOW PROVEN — 26,000,000 REAL CALLS, 0 MISMATCHES.** `ABSHIM_FLOORVERIFY` runs
-the candidate beside the real `floor()` on every call and compares with `memcmp`, not `==` (so that
-`-0.0` cannot hide a difference), over the game's own inputs:
+> ## ⛔ RETRACTED: "the algorithm is proven" was FALSE, and 26 million passing calls is how it hid
+>
+> The section below claimed the candidate was proven by 26,000,000 real calls with 0 mismatches.
+> **The algorithm is wrong in two ways, and the 26 M run could not see either**, because the game
+> never supplies the inputs that break it. Executing the ARM under Unicorn against a chosen corpus
+> found both immediately — **14,987 of 20,029 cases differ**:
+>
+> ```
+> [FAIL] floor(-0):                  arm=0                  host=-0
+> [FAIL] floor(6813283208.1667547):  arm=6813283208.1667547  host=6813283208
+> ```
+>
+> 1. **`-0.0` loses its sign.** It is in range, truncates to integer `0`, converts back to `+0.0`,
+>    and `+0.0 > -0.0` is false so no adjustment fires. `floor(-0.0)` must be `-0.0`.
+> 2. **The int32 guard is not the right guard.** `!(x > -2^31 && x < 2^31) ⇒ return x` assumes a
+>    value too large for `int32` has no fractional part. That is only true at **2^52**. Every
+>    fractional value between 2^31 and 2^52 — like `6813283208.1667547` — was returned unfloored.
+>
+> **Both defects are in the C candidate as well as the ARM**, so `ABSHIM_FLOORVERIFY`'s 26 M calls
+> validated a broken algorithm and reported it clean. The harness was not faulty; **its input
+> distribution was the whole of its coverage**, and I wrote "proven" when the evidence supported only
+> "agrees on everything this game happens to pass it". Angry Birds coordinates are small and positive,
+> so neither case ever arose.
+>
+> **This is the project's signature defect in its most seductive form yet: not an absent symptom, but
+> 26 million present ones, all agreeing, all from the same narrow slice of the domain.** A large N is
+> not a substitute for choosing inputs adversarially — and the only reason it was caught is that I
+> insisted on *executing* the ARM rather than trusting an assembly listing that reads correctly.
+>
+> `port/shim/test/floor_arm_test.c` is the test that caught it and is kept: 29 hand-chosen edge cases
+> (signed zeros, ±inf, NaN, both sides of 2^31 and 2^52, values just under 1) plus a deterministic
+> 20,000-value sweep. **A corrected algorithm must pass THAT before any further claim, and the
+> `floor` bridge is NOT to be replaced until it does.**
+
+**~~THE ALGORITHM IS NOW PROVEN — 26,000,000 REAL CALLS, 0 MISMATCHES.~~** (retracted above.)
+`ABSHIM_FLOORVERIFY` runs the candidate beside the real `floor()` on every call and compares with
+`memcmp`, not `==`, over the game's own inputs:
 
 ```
 [floorverify] 20000000 calls, 0 MISMATCH      [floorverify] 24000000 calls, 0 MISMATCH
