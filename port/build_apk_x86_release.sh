@@ -111,6 +111,9 @@ if [ "${ABSHIM_ZLIBTIME:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ZLIBTIME";
 # ABSHIM_TABLEHW=1 — R125: peak occupancy of every bounded table, so "peak unmeasured" stops being an
 # entry in the headroom audit. The audit could only see totals, and g_abuf sat at 1020 of 1024 unseen.
 if [ "${ABSHIM_TABLEHW:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_TABLEHW";   fi
+# ABSHIM_TRUNCWATCH=1 — R126b: does em_str actually hit its cap in a real run? Six string bridges copy
+# through fixed 4096/8192-byte buffers and truncate silently; measure before rewriting any of them.
+if [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_TRUNCWATCH"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -242,6 +245,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_ADLERFAST:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-adlerfast.apk"
 [ "${ABSHIM_ZLIBTIME:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-zlibtime.apk"
 [ "${ABSHIM_TABLEHW:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-tblhw.apk"
+[ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-trunc.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

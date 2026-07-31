@@ -46,6 +46,29 @@ static void em_set(cpu_t *c, uint32_t d, int v, uint32_t n){
  *     bulk read spanning into an unmapped page would fail for bytes the old code returned happily.
  *   - if a chunk read fails anyway, the original byte loop finishes the job from that offset.
  * ABSHIM_SLOWSTR restores the old path for A/B pricing. */
+/* R126b: every string bridge below copies through a fixed stack buffer — strcpy/strdup/strcat/strchr
+ * /strrchr/strstr at 8192, strcmp/strncmp at 4096 — and em_str silently stops at max-1. h_strlen has
+ * been fixed to scan instead (it returned a WRONG LENGTH), but the others still TRUNCATE, and for
+ * strcpy/strdup/strcat that means data loss in a buffer handed back to the guest.
+ *
+ * Before rewriting six handlers, find out whether it happens at all. em_str is the one place every one
+ * of them passes through, so a single counter here covers the whole family and names the caller.
+ * Diagnostic only: the deliverable is byte-identical without ABSHIM_TRUNCWATCH. */
+#ifdef ABSHIM_TRUNCWATCH
+static unsigned long g_trunc;
+static const char *g_trunc_who = "?";
+void abshim_trunc_who(const char *w){ g_trunc_who = w; }
+unsigned long abshim_trunc_count(void){ return g_trunc; }
+const char *abshim_trunc_last(void){ return g_trunc_who; }
+static void trunc_hit(int max){
+    g_trunc++;
+    if (g_trunc == 1 || (g_trunc % 64) == 0)
+        dbg_log("[trunc] em_str hit its %d-byte cap (%lu times) — last caller %s", max, g_trunc, g_trunc_who);
+}
+#  define TRUNC_CHECK(i,max) do{ if((i) >= (max)-1) trunc_hit(max); }while(0)
+#else
+#  define TRUNC_CHECK(i,max) ((void)0)
+#endif
 static int em_str_bytewise(cpu_t *c, uint32_t p, char *o, int max, int i){
     for(;i<max-1;i++){ uint8_t ch=0; if(uc_mem_read(c->uc,p+i,&ch,1)!=UC_ERR_OK||!ch) break; o[i]=(char)ch; }
     o[i]=0; return i;
@@ -63,7 +86,7 @@ static int em_str(cpu_t *c, uint32_t p, char *o, int max){
         if(uc_mem_read(c->uc,addr,buf,k)!=UC_ERR_OK) return em_str_bytewise(c,p,o,max,i);
         for(uint32_t j=0;j<k;j++){ if(!buf[j]){ o[i]=0; return i; } o[i++]=(char)buf[j]; }
     }
-    o[i]=0; return i;
+    o[i]=0; TRUNC_CHECK(i,max); return i;
 #endif
 }
 
