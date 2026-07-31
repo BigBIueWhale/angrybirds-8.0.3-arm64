@@ -1000,6 +1000,28 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**`Closure`, `Proto` and the debug-hook fields put it beyond doubt.** Continuing through
+`luaV_execute` (`r5` = the closure, `r9` = `L`):
+
+```
+7d1674: ldr  r3, [r5, #0x10]   @ LClosure.p          (stock: 16)
+7d1678: ldr  r3, [r3, #0x8]    @ Proto.k, constants  (stock: 8)
+7d1680: ldrb r3, [r9, #0x38]   @ L->hookmask         (stock: 56)
+7d168c: tst  r3, #12           @ & (LUA_MASKLINE|LUA_MASKCOUNT) = 4|8
+7d1694: ldr  r2, [r9, #0x40]   @ L->hookcount        (stock: 64)
+7d1698: sub  r2, r2, #1        @ --L->hookcount      -- traceexec verbatim
+7d16b0: ldr  r10, [r9, #0x18]  @ L->savedpc
+```
+
+`hookmask` at **56** and `hookcount` at **64** are the decisive ones: they sit *fourteen fields* into
+`lua_State`, after `top/base/l_G/ci/savedpc/stack_last/stack/end_ci/base_ci/stacksize/size_ci/nCcalls/
+baseCcalls`. They can only land on 56 and 64 if **every preceding field matches stock exactly** —
+including the two `unsigned short` counters that would shift everything by 4 if they were `int`.
+
+So four structures are now confirmed against the binary rather than assumed — `lua_State`, `Table`,
+`Node`, `LClosure`/`Proto` — and the `tst #12` / `--hookcount` sequence is `traceexec`'s opening line
+for line. **This is stock Lua 5.1 compiled for 32-bit with `LUA_NUMBER = float`, and nothing else.**
+
 **`Table` and `Node` confirm the same thing.** From `luaH_get`'s number path (`r0` = `t`, `r1` = key):
 
 ```
