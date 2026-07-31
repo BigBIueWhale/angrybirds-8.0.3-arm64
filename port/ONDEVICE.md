@@ -69,7 +69,8 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
 Three things below look like faults and are not. Read them before deciding the build is broken:
 
 1. **⏳ The first launch takes ~10 minutes** and mostly shows a static splash — not a hang.
-2. **🐢 It runs at ~11 fps with a sluggish response** — measured, explained, and the known state.
+2. **🐢 It runs at ~18 fps** — measured, explained, and the known state. (This line said ~11 fps
+   until 2026-07-31; see the table below for why that was stale.)
 3. **🔒 Nearly every episode is padlocked** — that is the game's own progression, not the port.
 
 The sections are below in that order of importance rather than that order of occurrence; all three are
@@ -81,14 +82,17 @@ This is the honest state, not a target:
 
 | | measured on the A56 |
 |---|---|
-| frame rate in play | **~11 fps** (10.2–11.5 over ten consecutive 300-frame intervals) |
-| tap → visible response | **median ~1.8 s**, tail to ~7 s |
+| frame rate in play | **~18.4 fps** — 7200 frames between `frame[9001]` and `frame[16201]`, 391.1 s apart (R132, 2026-07-31). *Was ~11 fps (10.2–11.5) before the loading, audio, PNG and host-memory work; that figure is superseded, not disputed.* |
+| tap → visible response | **median ~881 ms** — and that is at the screenshot-diff protocol's own resolution, so the true figure is at or below it and this method cannot say which. *Was ~1.8 s.* |
 | first launch (cold) | ~10 minutes |
 | audio | **silent by design** in the default build |
 
-**The frame rate is explained and is not a bug**: the engine is 73–75 % of frame time, and that is
-Unicorn's TCG interpreting ARM32 instructions on cores that manage 11–17 Minsn/s. ~11 fps sits exactly
-where that predicts. Three separate avenues to improve it were measured and closed — no emulator
+**The frame rate is explained and is not a bug**: measured on the phone (R132, `ABSHIM_PERF=1`), the
+emulator is **79–91 % of frame time**, native bridges ~10 %, JNI ~1 %, and `eglSwapBuffers`/vsync only
+**1–2 %** — the GPU finishes and waits for the CPU. Confirmed independently in the same run: GL draw
+calls per frame rose 22 → 51 between scenes with **no** change in frame rate. The engine thread is
+already on the 2.91 GHz prime core (10 of 10 samples, unrestricted), so nothing is left on the table
+there either. What sets the frame rate is Unicorn's TCG interpreting ARM32, and nothing else. Three separate avenues to improve it were measured and closed — no emulator
 configuration lever exists (R76), the ogg decoder cannot be bridged (R92), and the audio cannot be
 skipped because the engine dies on a zero-length asset (R94). Moving it further means a real dynarec,
 which is a different project.
@@ -98,7 +102,7 @@ out by measurement: Android delivers the tap in ~1 ms, no single `shim_call` exc
 guest scheduler does not idle-wait after a tap. An earlier finding claiming latency is independent of
 throughput was **withdrawn** — it compared a build against itself (R73/R69).
 
-**So: ~11 fps and a sluggish response are expected today.** If you see markedly worse than that, or a
+**So: ~18 fps is the expected state today.** If you see markedly worse than that, or a
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
 
@@ -133,7 +137,7 @@ on an apparently static splash screen. This is normal and it is not a hang. Meas
 | `frame[1]`→`frame[301]`, loading screen | 118 fps |
 | `frame[301]`→`frame[601]`, **asset preload** | **1.5 fps** — 300 frames in 198 s |
 | `frame[601]`→`frame[901]` | 8.4 fps |
-| steady play | ~11 fps |
+| steady play | ~18.4 fps |
 
 The asset phase alone is **1464 file loads totalling 186 s**, and it is dominated by ogg decoding that
 runs as emulated ARM32 — closed as unfixable within this port (R76/R92/R94: the decoder is statically
