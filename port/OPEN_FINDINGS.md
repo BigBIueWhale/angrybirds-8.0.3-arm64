@@ -943,6 +943,59 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R115. The Lua 38.5% is FIVE functions — and none of them can be bridged, with the arithmetic
+
+The user asked for the Lua engine specifically, and "Lua is 38.5% of gameplay frames" was never
+actionable on its own. Mapping every hot gameplay block to its enclosing function (walking back to the
+`push {…,lr}` prologue) makes it actionable, and the answer is more concentrated than expected:
+
+| function | share of gameplay frame | size | `BL` | pc-rel literals |
+|---|---|---|---|---|
+| `engine+0x7d1604` (`luaV_execute` core) | **16.49%** | 1192 B | 8 | 5 |
+| `engine+0x7c5a14` (`luaH_get`) | **8.90%** | **132 B** | 2 | 2 |
+| `engine+0x7d0c98` | 8.47% | 324 B | 4 | 1 |
+| `engine+0x7c8348` | 2.37% | 404 B | 2 | 2 |
+| `engine+0x7c800c` | 2.24% | 208 B | 0 | 1 |
+
+Nineteen of the top-twenty gameplay blocks are Lua; five functions carry all of it.
+
+**`0x7c5a14` is `luaH_get`, identified from its encoding.** It switches on a type tag at `key+4`
+against **0, 3 and 4** — `LUA_TNIL`, `LUA_TNUMBER`, `LUA_TSTRING` in Lua 5.1's exact order — returns a
+fixed pointer for nil (`luaO_nilobject`), and on the default path calls a function (`mainposition`)
+then walks a chain through `+0x10` (`gnext`) comparing each node with a two-argument equality
+(`luaO_rawequalObj`). That is `luaH_get`'s structure line for line.
+
+> One detail worth flagging for anyone who later relies on the layout: the tag sits at **+4**, not +8,
+> which means this build's `Value` union is 4 bytes — i.e. `lua_Number` is **float**, not double.
+> Plausible for a 2012 mobile title, and it must be confirmed rather than assumed before any code
+> reproduces the struct.
+
+**And this is where the idea dies, on arithmetic rather than on taste.** `luaH_get` is 8.90% of a
+3.19 GB interval at 132 bytes per call — **2,150,833 calls per 300-frame interval, ~7,169 per frame**.
+At the measured ~11 fps that interval is 27.3 s:
+
+| | |
+|---|---|
+| emulated cost of `luaH_get` today | 2.43 s |
+| cost of the **bridge crossings alone** if it were bridged (2.15 M x ~770 ns) | **1.66 s** |
+| net saving if the native implementation were **free** | 0.77 s of 27.3 s = **2.8%** |
+
+The native work is not free, so the real figure is under 2% — and that is the *best* case, for the
+most bridgeable-looking function of the five. `luaV_execute` cannot be bridged at all short of
+reimplementing the VM, since it *is* the interpreter dispatch.
+
+**The general rule this establishes, which applies to every future candidate.** Bridging pays only
+when the work per call greatly exceeds the crossing. `floor()` (R110) was won by **synthesis** — the
+code stayed in the guest and no crossing happened — not by bridging. Lua cannot be won either way:
+synthesis does not apply, because the code is *already* guest code and running it in the guest is
+exactly what is slow. Small and hot is the worst possible shape for a bridge, and Lua is small and
+hot.
+
+**So the honest position on frame rate is unchanged and now has its supporting measurement.** The
+38.5% that is Lua is not reachable by any technique this port has. It is reachable only by executing
+guest code faster, which means a different execution engine, not a bridge, a hook or a synthesis.
+Load time is where the remaining headroom is (R113/R114).
+
 ### R114. Before porting an FFT: is the Ogg decode avoidable entirely? A probe, built and queued
 
 R113 identified the Ogg MDCT and showed one kernel (`engine+0x73a578`) is a pure transform. The
