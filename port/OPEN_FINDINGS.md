@@ -1039,11 +1039,27 @@ producing broken shims since R110; any run of them in that window measured nothi
 The perf row is the direct confirmation: the same script that hung for eleven minutes without
 rendering now reaches `frame[1201]`, and the only change is the module it was missing.
 
-**And verifying them cost two proofs.** Rebuilding `angrybirds-8.0.3-x86shim-audio.apk` invalidated
-`PROOF_10_audio_levelwin` and `PROOF_13_heapfix_still_wins`, which are attributed to those exact bytes
-— so they were re-captured rather than re-pointed. Checking that a build script works costs two
-emulator runs here, because evidence is tied to exact bytes. That property is what made R121 findable,
-so the cost is the feature rather than a tax on it.
+**And verifying them cost SEVEN proofs, not two.** Rebuilding three diagnostic APKs to check they link
+invalidated every proof attributed to those exact bytes:
+
+| rebuilt APK | proofs invalidated |
+|---|---|
+| `x86shim-audio.apk` | `PROOF_10_audio_levelwin`, `PROOF_13_heapfix_still_wins`, `PROOF_17_audio_win_modern` |
+| `x86shim.apk` | `PROOF_2_interactive_level`, `PROOF_3_bird_launched`, `PROOF_4_debris_settle`, `PROOF_6_levelend_survived`, `PROOF_tutorial_render` |
+| `x86shim-shaders.apk` | `PROOF_21_a56_geometry` |
+
+All re-captured rather than re-pointed — seven emulator runs to confirm that six build scripts link.
+
+**And the cost was avoidable, which is the lesson.** Linking can be verified without *overwriting the
+recorded artifact*: build to a scratch path and check the linker's exit status. I overwrote the real
+APKs instead, which invalidated their evidence for no benefit — the question was "does it link", and
+answering it did not require replacing the bytes seven proofs point at. **Verification should not
+clobber the thing being vouched for.**
+
+Resolving which script produces each proof went through `record_build`'s own label rather than the
+filename prefix, because `lib_provenance.sh` documents that exact trap: a stale `interactive` row once
+cost thirteen minutes running `emu_interactive.sh`, which records no provenance at all — the row comes
+from `emu_interactive_capture.sh`.
 
 ### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
 

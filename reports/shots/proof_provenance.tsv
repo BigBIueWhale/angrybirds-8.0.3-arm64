@@ -4,12 +4,12 @@
 #   index's Source column. historical = index records no producing script.
 #   unlisted = described outside the pipe table. unresolved = named a producer that
 #   does not resolve. Only the first three carry a build; the rest say so.
-PROOF_10_audio_levelwin.png	e8c2cff764aff652a117f5845165c4210d07de19b365dd914d06bd2a8f1d15e0	script	audioplay	angrybirds-8.0.3-x86shim-audio.apk	63254e6fbbc71de44e68ff158cbad4940aaaabdcbd3dab7badc3446074555b22	-
+PROOF_10_audio_levelwin.png	86c356a1adb6b17fe0baf8cc13fb7bc6e45180abc3a093e2f3381a9b584ff692	script	audioplay	angrybirds-8.0.3-x86shim-audio.apk	98a601e59645a1deb45f06dbd74cf437dfdb5eb5d8c3246a57d5a20c3be9f161	-
 PROOF_11_modern_win_reproduced_in_repo.png	d6187b0f3353b8452b1bde795633f47a9916d0c9ea9b3dbf6a942471e48e1e11	historical	-	-	-	index records no producing script (Source is '—')
 PROOF_12_postfix_no_regression.png	022f53d36ce3999048a4bb657193c432f034746051bf4c004e4da83c8c02d3e4	historical	-	-	-	index records no producing script (Source is '—')
-PROOF_13_heapfix_still_wins.png	ef052d7251adc41c1e5e81d0cf2539f08df995536b03e262ff0909a45fc09caf	script	playthroughR	angrybirds-8.0.3-x86shim-audio.apk	63254e6fbbc71de44e68ff158cbad4940aaaabdcbd3dab7badc3446074555b22	-
+PROOF_13_heapfix_still_wins.png	5aef2900a93d41406df25b7fabd3b48edb7e440e7ebccbf628a2401c7a18cd36	script	playthroughR	angrybirds-8.0.3-x86shim-release.apk	25c9d9059eb192839c588dc0bce937970559a099f2c3af731c4132e3ab9300c5	-
 PROOF_14_heapfix_api34_wins.png	32ba04c99c9cfeb3028cc2d153bf94e8e1067cdd25b2ee6c33f1875785a984ba	historical	-	-	-	index records no producing script (Source is '—')
-PROOF_15_win_on_reproducible_proxy.png	a76344df0af60ef1a6bd3cdd9583cb4bab8c9deacb7212fb9d0a5473380a9e94	unresolved	-	-	-	emu_modern_playthrough.sh writes 29 labels; API '34' narrows to 26
+PROOF_15_win_on_reproducible_proxy.png	a76344df0af60ef1a6bd3cdd9583cb4bab8c9deacb7212fb9d0a5473380a9e94	unresolved	-	-	-	emu_modern_playthrough.sh writes 34 labels; API '34' narrows to 31
 PROOF_16_win_with_gms.png	748c16f4ee2d106698267b4e2d05ac4af60b382a333de3045ab9fda317bb0f16	outpfx	modplaygms	angrybirds-8.0.3-x86shim-release.apk	25c9d9059eb192839c588dc0bce937970559a099f2c3af731c4132e3ab9300c5	-
 PROOF_17_audio_win_modern.png	edd14f09ecd1b8662320c20691cd09fb348614d9e18ed7d471f05e521f123c9d	script	audiomod	angrybirds-8.0.3-x86shim-audio.apk	63254e6fbbc71de44e68ff158cbad4940aaaabdcbd3dab7badc3446074555b22	-
 PROOF_18_shader_set_closed.png	d608022b517b944b93c10f6079521a053f454a23c67404f0e376b97d1abf2133	unlisted	-	-	-	described outside the pipe table (bullet/definition-list entry)
