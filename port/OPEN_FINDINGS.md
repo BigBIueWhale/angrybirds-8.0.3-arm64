@@ -943,6 +943,37 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R108. The frame-rate ceiling, measured: ~70% is emulation itself — and 2.6–4.3 M bridge calls per interval
+
+"The frame rate is the Lua interpreter and there is no mechanism" had been asserted three times in
+this file without a number behind it. `ABSHIM_PERF` has timers for exactly this split and nobody had
+run them during gameplay. Run on the API-34 rig, three consecutive intervals:
+
+```
+IN-shim=5902ms = emulator=4752ms (74%) + bridges=1071ms (16%, 2643328 calls, GL 53ms)  + JNI=77ms (1%)
+IN-shim=7553ms = emulator=5969ms (72%) + bridges=1495ms (18%, 2478658 calls, GL 82ms)  + JNI=88ms (1%)
+IN-shim=7104ms = emulator=5481ms (68%) + bridges=1534ms (19%, 4316952 calls, GL 146ms) + JNI=88ms (1%)
+```
+
+**~70% of in-shim time is Unicorn executing ARM32.** That is the ceiling, and it is now a measurement
+rather than a claim: even eliminating *every* bridge and *all* JNI cost would leave ~70% untouched.
+It corroborates R102 (gameplay dominated by the Lua VM) from a completely different instrument —
+R102 counted guest instructions, this counts host wall-clock, and they agree.
+
+**The genuinely new number is the bridge call COUNT: 2.6–4.3 million per interval, costing 16–19% of
+frame time, of which GL is 53–146 ms — under 10% of the bridge cost.** So the bridge time is not
+graphics. It is millions of small non-GL crossings, at roughly **0.36 µs each**, which is the shape of
+libc traffic (memcpy/malloc/string) rather than rendering. Nothing has ever profiled *which* bridges
+those are.
+
+**This is the one measurable target left, and it is worth about 16–19%, not an order of magnitude.**
+Stated that way deliberately: the honest ceiling for all remaining shim-side work is well under 1.5×,
+because 70% of the time is the guest's own bytecode and the port's premise is that the guest runs
+unmodified. **Anyone reading this looking for a big win should stop here** — the remaining wins are
+percentages, and the reasons are recorded in R76 (emulator config: drift, A/A-controlled), R102/R104
+(gameplay is Lua), R106 (the watchpoint, already taken), R107 (PNG, already taken; and loading cannot
+be made responsive because input never reaches the shim).
+
 ### R107. The PNG bridge SHIPS — 11% more off load, and the emulated-byte estimate was 3× optimistic
 
 R102/R103 measured the native PNG un-filter at **14.7% of emulated bytes** during boot-plus-load and
