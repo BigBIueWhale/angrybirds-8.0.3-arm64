@@ -1430,6 +1430,40 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136an. REFUTED, mine: `hb_find`'s linear scan is not a bottleneck — the optimisation was already there, by ordering
+
+R136al showed the native VM's remaining cost is per-bytecode work, not bail overhead. The obvious
+suspect was guest memory access: `lvm_r32`/`lvm_w32` call `cpu_hostmem()` on **every** field, and
+`cpu_hostmem`'s own comment warns that its intended use is *"resolve the region once and then do
+ordinary loads, instead of paying hb_find's linear scan (~2-5 ns) per field"* — which the VM does
+exactly the opposite of. At ~8 accesses per bytecode that predicted 16–40 ns of pure scan per
+bytecode, against a ~12 ns emulated dispatch. It looked like the answer.
+
+Implemented as a thread-local last-hit hint (sound only because regions are disjoint, so "first
+match" and "cached match" are the same region — and `hb_map` was given a pairwise-disjointness
+assertion rather than leaving that as a reading of the constants). Host suite passed, including
+`test_sched`, the test that caught R131g.
+
+**Measured, 3 iterations per arm, alternating, control = the `ABSHIM_NO_HBCACHE` opt-out build
+(artifacts confirmed to hash differently first):**
+
+```
+  no_hbcache n=3  min=42.05  median=42.81  max=45.08
+  hbcache    n=3  min=35.73  median=43.63  max=46.57
+  VERDICT: INCONCLUSIVE — sample ranges overlap. Do not quote a speedup.
+```
+
+**And the mechanism explains it.** `cpu_create` registers `RG_HEAP` **first**, and RG_HEAP is where
+the Lua stack, tables and every allocation live. So the scan already terminates on iteration 0 for
+almost every access, and a last-hit hint merely replaces "bounds-check `g_hb[0]`" with "bounds-check
+`g_hb[g_hb_last]`" — the identical single comparison. **The optimisation I set out to add had already
+been made, by registration order, and the comment that pointed me at the scan (`~2-5 ns`) is the cost
+of a scan that in practice does not happen.**
+
+**Reverted in full.** The deliverable does not move for an unmeasured benefit — rebuilt and confirmed
+back at `6910c2815b38deec…`. Recorded so the next session does not re-derive the same plausible
+theory: **before optimising a scan, check what order it scans in.**
+
 ### R136am. The headline claim is now a GATE, not a hand-run sequence — and it still holds
 
 The user's actual requirement is that the conversion be *"a reproducible automated process that
