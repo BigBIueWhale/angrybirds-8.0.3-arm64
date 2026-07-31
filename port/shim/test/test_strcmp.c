@@ -73,6 +73,34 @@ int main(void){
                 if(r!=want){ fails++; printf("  [FAIL] strstr match at byte %zu: got 0x%x want 0x%x\n",
                                              (size_t)(L-strlen(needle)),r,want); }
             }
+            /* Edge cases the REWRITE introduces, as opposed to the ones the old cap caused.
+             * gstrlen_at + a sized heap buffer has its own boundaries: an empty needle, a needle
+             * longer than the haystack, and a match at offset 0 all take early-return paths that the
+             * "match past 8191" cases never reach. */
+            {
+                struct { const char *h, *q; int want_off; } E[] = {
+                    { "hello world", "",       0  },   /* libc: empty needle -> haystack */
+                    { "hello world", "hello",  0  },   /* match at the very start */
+                    { "hello world", "world",  6  },
+                    { "hello",       "hello",  0  },   /* needle == haystack */
+                    { "hi",          "hello", -1  },   /* needle longer than haystack */
+                    { "hello world", "xyz",   -1  },   /* absent */
+                    { "",            "",       0  },   /* both empty */
+                    { "",            "a",     -1  },
+                };
+                for (unsigned e=0; e<sizeof E/sizeof E[0]; e++){
+                    uc_mem_write(CPU.uc,A,E[e].h,strlen(E[e].h)+1);
+                    uc_mem_write(CPU.uc,B,E[e].q,strlen(E[e].q)+1);
+                    uint32_t rr=0;
+                    if(!cpu_call(&CPU,RG_STUB+4u,A,B,0,0,8000000)) uc_reg_read(CPU.uc,UC_ARM_REG_R0,&rr);
+                    const char *hp = strstr(E[e].h, E[e].q);
+                    uint32_t wantr = hp ? A+(uint32_t)(hp-E[e].h) : 0;
+                    checks++;
+                    if(rr!=wantr){ fails++;
+                        printf("  [FAIL] strstr(\"%s\",\"%s\"): got 0x%x want 0x%x\n",
+                               E[e].h,E[e].q,rr,wantr); }
+                }
+            }
         }
     }
 
