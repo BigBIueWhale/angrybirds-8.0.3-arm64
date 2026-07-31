@@ -117,6 +117,11 @@ if [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_TRUNCWATCH
 # ABSHIM_LUATIME=1 — R127: Lua's share of WALL CLOCK, not of emulated bytes. Decides whether a native
 # Lua VM is worth weeks of work; a shape-weighted estimate is not good enough to start or refuse on.
 if [ "${ABSHIM_LUATIME:-0}" = 1 ];  then CUTFLAG="$CUTFLAG -DABSHIM_LUATIME";  fi
+# ABSHIM_LUAOP=1 — R128: WHICH Lua opcodes execute. luatime says Lua is 65-71% of wall clock, so a
+# native VM is worth ~3x — but only if a native loop can retire most opcodes without calling back
+# into the emulator. This counts the executed mix at the dispatch point so the VM's scope is chosen
+# from data. Per-opcode hook: enormously slow, counts only, its timings mean nothing.
+if [ "${ABSHIM_LUAOP:-0}" = 1 ];    then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP";    fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -250,6 +255,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_TABLEHW:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-tblhw.apk"
 [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-trunc.apk"
 [ "${ABSHIM_LUATIME:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luatime.apk"
+[ "${ABSHIM_LUAOP:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-luaop.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

@@ -742,6 +742,143 @@ static void lt_final(void){
 }
 #endif
 
+/* ---- ABSHIM_LUAOP: which Lua opcodes actually execute in THIS game ----------------------------
+ *
+ * WHY. luatime measured Lua at 65-71% of wall clock, so a native VM is worth ~3x. But that prize is
+ * only collectable if a native interpreter can run most opcodes WITHOUT calling back into the
+ * emulator. Lua 5.1's opcodes delegate their slow paths to luaV_ and luaD_ helpers; a native loop can
+ * own dispatch and the fast paths and call the emulated helper for the rest — but every such call is
+ * a full guest transition, so if the executed mix is dominated by helper-bound opcodes (CONCAT,
+ * NEWTABLE, CLOSURE, calls into C functions) the achievable speedup is a fraction of 3x, and I would
+ * rather learn that from a counter than from a half-written interpreter.
+ *
+ * The comment above luatime says a guess is not good enough to start OR to refuse this on. Same rule
+ * applies one level down: the opcode MIX decides the scope of the VM, so it gets measured too.
+ *
+ * HOW. The dispatch is a 38-way jump table; at engine+0x7d1734 the opcode is in r3:
+ *     7d1724: ubfx  r12, r6, #6, #8    A  = bits 6..13
+ *     7d1728: and   r3,  r6, #63       OP = bits 0..5
+ *     7d172c: lsl   r11, r12, #3       A*8  (8-byte TValue: float number + 4-byte tag)
+ *     7d1730: add   r8,  r10, r11      RA = base + A*8
+ *     7d1734: cmp   r3,  #37
+ *     7d1738: addls pc,  pc, r3, lsl #2
+ * A single-address UC_HOOK_CODE there fires once per executed bytecode. That is far heavier than any
+ * other probe in this file — it is per-opcode, not per-call — so this build is for counting only and
+ * its wall-clock numbers mean nothing. Counts are what it is for.
+ *
+ * CAVEAT, stated rather than hidden: this is a WHOLE-RUN histogram, so it is weighted toward whatever
+ * phase dominates the capture. Load-heavy runs over-count table and string construction; gameplay
+ * over-counts arithmetic and comparison. Read the two fractions below as a range, not a point.
+ */
+#ifdef ABSHIM_LUAOP
+static unsigned long long g_lop[64], g_loptot;
+
+/* ---- ABSHIM_LUACALL: the two numbers that actually price a native VM -------------------------
+ *
+ * The histogram alone does not decide this, and I nearly let it. A native loop has to BAIL whenever
+ * it meets an opcode it cannot retire, and both bail strategies are priced against the emulator:
+ *
+ *   - bail per opcode (re-enter Unicorn with an until-address, come back): one guest transition per
+ *     bail, ~770ns measured for bridge crossings, against ~200-500ns to have just emulated the
+ *     opcode. Per-opcode bail LOSES unless the bail rate is tiny.
+ *   - bail for the rest of the invocation (write back savedpc/top/base, hand off to the emulated
+ *     luaV_execute at its reentry point): one transition, but everything after the bail is forfeit.
+ *
+ * So the predictor is not "which opcodes are common". It is HOW MANY CONSECUTIVE opcodes a native
+ * loop retires before it is forced to stop — and whether OP_CALL lands on a Lua closure (which a
+ * native loop handles by pushing a frame itself) or a C function (which forces a transition no
+ * matter what). A run length of 3+ pays for a transition; a run length of 1 never can.
+ *
+ * Both are readable at the dispatch point already hooked: r8 is RA (set by the add at 0x7d1730) and
+ * the callee TValue lives there — value word then tag word, tag 6 = LUA_TFUNCTION, and Closure+6 is
+ * `isC` in the ClosureHeader whose layout the Proto/hookmask derivation already confirmed as stock.
+ */
+#define LOP_NATIVE_MASK ( \
+    /* retired with no emulator help at all when operands are numbers/registers */                \
+    (1ull<< 0)|(1ull<< 1)|(1ull<< 2)|(1ull<< 3)|(1ull<< 4)|  /* MOVE LOADK LOADBOOL LOADNIL GETUPVAL */ \
+    (1ull<< 8)|(1ull<<12)|(1ull<<13)|(1ull<<14)|(1ull<<15)|  /* SETUPVAL ADD SUB MUL DIV  */      \
+    (1ull<<16)|(1ull<<18)|(1ull<<19)|(1ull<<22)|(1ull<<23)|  /* MOD UNM NOT JMP EQ        */      \
+    (1ull<<24)|(1ull<<25)|(1ull<<26)|(1ull<<27)|(1ull<<31)|  /* LT LE TEST TESTSET FORLOOP*/      \
+    (1ull<<32)|                                              /* FORPREP                   */      \
+    /* reachable with a table/call fast path that stays inside guest memory */                    \
+    (1ull<< 5)|(1ull<< 6)|(1ull<< 7)|(1ull<< 9)|(1ull<<11)|  /* GETGLOBAL GETTABLE SETGLOBAL SETTABLE SELF */ \
+    (1ull<<20)|(1ull<<28)|(1ull<<30) )                       /* LEN CALL RETURN           */
+#ifdef ABSHIM_LUACALL
+static unsigned long long g_call_lua, g_call_c, g_call_bad;
+static unsigned long long g_runh[12], g_runs, g_runopc;
+static unsigned g_run;
+static void run_end(void){
+    unsigned b = 0, v = g_run; while (v >>= 1) b++;      /* floor(log2), bucketed */
+    if (b > 11) b = 11;
+    g_runh[b]++; g_runs++; g_runopc += g_run; g_run = 0;
+}
+#endif
+
+static void lop_hit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a;(void)sz;(void)ud;
+    uint32_t op = 0; uc_reg_read(uc, UC_ARM_REG_R3, &op);
+    op &= 63u;
+    g_lop[op]++; g_loptot++;
+#ifdef ABSHIM_LUACALL
+    { int nat = (op < 38u) && ((LOP_NATIVE_MASK >> op) & 1ull);
+      if (op == 28u){                                    /* OP_CALL — classify the callee */
+          uint32_t ra = 0, tv[2] = {0,0}; uint8_t isC = 0;
+          uc_reg_read(uc, UC_ARM_REG_R8, &ra);
+          if (uc_mem_read(uc, ra, tv, 8) == UC_ERR_OK && tv[1] == 6u /* LUA_TFUNCTION */
+              && uc_mem_read(uc, (uint64_t)tv[0] + 6u, &isC, 1) == UC_ERR_OK){
+              if (isC){ g_call_c++; nat = 0; }           /* a C function forces a transition */
+              else      g_call_lua++;
+          } else { g_call_bad++; nat = 0; }
+      }
+      if (nat) g_run++; else run_end();
+    }
+#endif
+}
+static const char *const LOPN[38] = {
+    "MOVE","LOADK","LOADBOOL","LOADNIL","GETUPVAL","GETGLOBAL","GETTABLE","SETGLOBAL","SETUPVAL",
+    "SETTABLE","NEWTABLE","SELF","ADD","SUB","MUL","DIV","MOD","POW","UNM","NOT","LEN","CONCAT",
+    "JMP","EQ","LT","LE","TEST","TESTSET","CALL","TAILCALL","RETURN","FORLOOP","FORPREP","TFORLOOP",
+    "SETLIST","CLOSE","CLOSURE","VARARG" };
+/* Opcodes a native loop can retire with NO emulator call at all when operands are numbers/registers.
+ * Deliberately excludes CALL and the table ops: those have fast paths but still touch objects the
+ * emulator's GC owns, so counting them here would flatter the result. */
+static const unsigned char LOP_PURE[38] = {
+ /*MOVE*/1,/*LOADK*/1,/*LOADBOOL*/1,/*LOADNIL*/1,/*GETUPVAL*/1,/*GETGLOBAL*/0,/*GETTABLE*/0,
+ /*SETGLOBAL*/0,/*SETUPVAL*/1,/*SETTABLE*/0,/*NEWTABLE*/0,/*SELF*/0,/*ADD*/1,/*SUB*/1,/*MUL*/1,
+ /*DIV*/1,/*MOD*/1,/*POW*/0,/*UNM*/1,/*NOT*/1,/*LEN*/0,/*CONCAT*/0,/*JMP*/1,/*EQ*/1,/*LT*/1,
+ /*LE*/1,/*TEST*/1,/*TESTSET*/1,/*CALL*/0,/*TAILCALL*/0,/*RETURN*/0,/*FORLOOP*/1,/*FORPREP*/1,
+ /*TFORLOOP*/0,/*SETLIST*/0,/*CLOSE*/0,/*CLOSURE*/0,/*VARARG*/0 };
+/* Additionally reachable natively with a table/call fast path that stays inside guest memory. */
+static const unsigned char LOP_FAST[38] = {
+ 0,0,0,0,0,/*GETGLOBAL*/1,/*GETTABLE*/1,/*SETGLOBAL*/1,0,/*SETTABLE*/1,0,/*SELF*/1,0,0,0,0,0,0,0,0,
+ /*LEN*/1,0,0,0,0,0,0,0,/*CALL*/1,0,/*RETURN*/1,0,0,/*TFORLOOP*/0,0,0,0,/*VARARG*/0 };
+static void lop_dump(void){
+    if(!g_loptot){ LOG("[luaop] no opcodes counted — hook never fired"); return; }
+    unsigned idx[38]; for(unsigned i=0;i<38;i++) idx[i]=i;
+    for(unsigned i=0;i<38;i++) for(unsigned j=i+1;j<38;j++)
+        if(g_lop[idx[j]]>g_lop[idx[i]]){ unsigned t=idx[i]; idx[i]=idx[j]; idx[j]=t; }
+    LOG("[luaop] %llu bytecodes executed", (unsigned long long)g_loptot);
+    unsigned long long cum=0;
+    for(unsigned i=0;i<38;i++){
+        unsigned o=idx[i]; if(!g_lop[o]) continue; cum+=g_lop[o];
+        LOG("[luaop]  %-9s %12llu  %5.2f%%  (cum %5.1f%%)", LOPN[o],
+            (unsigned long long)g_lop[o], 100.0*(double)g_lop[o]/(double)g_loptot,
+            100.0*(double)cum/(double)g_loptot);
+    }
+    unsigned long long pure=0, fast=0, other=0;
+    for(unsigned o=0;o<38;o++){
+        if(LOP_PURE[o]) pure+=g_lop[o]; else if(LOP_FAST[o]) fast+=g_lop[o]; else other+=g_lop[o]; }
+    /* Anything above 37 is not a real opcode; if this is non-zero the hook is reading the wrong
+     * register or firing at the wrong address, and the whole histogram is void. */
+    unsigned long long bogus=0; for(unsigned o=38;o<64;o++) bogus+=g_lop[o];
+    LOG("[luaop] pure-native %.1f%%  +table/call fast path %.1f%%  = %.1f%% ; helper-bound %.1f%%",
+        100.0*(double)pure/(double)g_loptot, 100.0*(double)fast/(double)g_loptot,
+        100.0*(double)(pure+fast)/(double)g_loptot, 100.0*(double)other/(double)g_loptot);
+    LOG("[luaop] out-of-range opcodes: %llu %s", (unsigned long long)bogus,
+        bogus ? "<<< HISTOGRAM INVALID — wrong register or address" : "(0 = hook site verified)");
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1416,6 +1553,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_LUATIME
             lt_final();
+#endif
+#ifdef ABSHIM_LUAOP
+            lop_dump();
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 60u);   /* 60, not 15: the top-15 cut off before the time sources, and "is the engine doing catch-up physics steps?" needs their per-frame rate */   /* R108: name the millions of non-GL bridge crossings */
@@ -2221,6 +2361,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       uc_hook_add(G.cpu.uc,&hl2[0],UC_HOOK_CODE,(void*)lt_entry,NULL,RG_ENGINE+0x7d1604u,RG_ENGINE+0x7d1604u);
       uc_hook_add(G.cpu.uc,&hl2[1],UC_HOOK_CODE,(void*)lt_exit ,NULL,RG_ENGINE+0x7d1aa8u,RG_ENGINE+0x7d1aa8u);
       LOG("[luatime] armed on luaV_execute (engine+0x7d1604, exit 0x7d1aa8)"); }
+#endif
+#ifdef ABSHIM_LUAOP
+    { static uc_hook hlo;
+      /* Single address only. A range hook would force per-instruction translation across every
+       * address it spans (the granularity effect R120 measured), which would slow the whole
+       * interpreter rather than just the dispatch point. */
+      uc_hook_add(G.cpu.uc,&hlo,UC_HOOK_CODE,(void*)lop_hit,NULL,RG_ENGINE+0x7d1734u,RG_ENGINE+0x7d1734u);
+      LOG("[luaop] armed on the opcode dispatch (engine+0x7d1734, opcode in r3)"); }
 #endif
 #ifdef ABSHIM_ZLIBTIME
     { static uc_hook hz[2];

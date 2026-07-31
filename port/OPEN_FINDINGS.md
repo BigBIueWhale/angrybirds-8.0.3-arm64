@@ -1000,6 +1000,41 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**MEASURED: the workload is TABLE-bound, not arithmetic-bound — and that redirects the plan.**
+`ABSHIM_LUAOP` counted every executed bytecode over a full playthrough-to-win. 46,965,309 of them,
+with `out-of-range opcodes: 0`, so the hook site is verified rather than assumed:
+
+| opcode group | share of all bytecodes |
+|---|---|
+| `GETTABLE` alone | **30.47%** |
+| all table access (`GETTABLE`+`GETGLOBAL`+`SETTABLE`+`SELF`+`SETGLOBAL`) | **47.5%** |
+| calls (`CALL`+`RETURN`+`TAILCALL`) | 13.3% |
+| **all arithmetic** (`ADD SUB MUL DIV MOD UNM POW`) | **2.7%** |
+| helper-bound (`CONCAT`, `NEWTABLE`, `CLOSURE`, `SETLIST`, …) | 5.7% |
+
+I expected a physics-math profile and it is nothing of the kind: this is object-oriented Lua doing
+`self.x` and `math.floor` lookups, and arithmetic is a rounding error. **So a full native VM is the
+wrong first move.** The prize concentrates in `luaH_get`, which is *pure* — it reads a table and
+returns a `TValue*`, with no allocation, no GC interaction and no error path. That makes it the
+safest native substitution available and simultaneously the hot core, at a fraction of a VM's size.
+
+**The economics that killed the naive design, worked out before writing any code.** A native loop
+must bail whenever it meets an opcode it cannot retire, and both bail strategies are priced against
+the emulator: bailing *per opcode* costs one guest transition (~770 ns, the measured bridge crossing)
+against ~200-500 ns to have simply emulated the opcode — so per-opcode bail **loses**. Bailing *for
+the rest of the invocation* costs one transition but forfeits everything after the first unsupported
+opcode. Either way the predictor is **run length between bails**, not opcode frequency. `ABSHIM_LUACALL`
+is written to measure exactly that — a log2 run-length histogram plus an `OP_CALL` callee split (tag 6
+= `LUA_TFUNCTION`, then `Closure+6` = `isC`) — but **has not been run yet, so no number is quoted.**
+
+**Reusable hook site, engine+0x7d1734:** opcode in `r3`, **RA already in `r8`**, instruction in `r6`,
+`L` in `r9`, base in `r10`, immediately before the 38-way `addls pc, pc, r3, lsl #2`.
+
+**Cost of the probe, stated so it is not misread:** it fires once per bytecode — far heavier than any
+other diagnostic here. Its wall-clock numbers are meaningless; counts are the entire point. The dump
+rides the existing every-300-frames block, so it survives truncation and yields cumulative phase
+snapshots for free.
+
 **`Closure`, `Proto` and the debug-hook fields put it beyond doubt.** Continuing through
 `luaV_execute` (`r5` = the closure, `r9` = `L`):
 
