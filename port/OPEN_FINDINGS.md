@@ -1019,6 +1019,14 @@ see) rather than leaking, and `g_evbo` is now reclaimed on delete. Neither is wo
 to instrument; both are worth writing down so the next `GALLOC-FAIL` or missing-geometry report has a
 list to check.
 
+> **⚠️ KILLING A DRIVER DOES NOT STOP ITS CONTAINER, and the consequence is a fabricated zero.** After
+> stopping the proof cycle, its in-flight `docker run` survived — the same detachment that left a
+> mutant spinning for four hours (R112) — and held the runlock. The two diagnostics queued behind it
+> were therefore **refused**, and the driver dutifully printed `truncation events: 0`. A zero from a
+> run that never started, formatted exactly like a zero from a clean run. The runlock's own message
+> (*"the resulting numbers would look normal and be meaningless"*) was two lines above it in the same
+> log. **Check `docker ps` after killing a driver, not just `ps`.**
+
 > **How it was found is the point.** Not by a failing test — every test passed with four entries to
 > spare, and would have kept passing until a level pushed it over. It came from measuring something
 > *else* (what R114 costs in arena memory), noticing 1020 sitting next to 1024, and asking what
