@@ -967,8 +967,10 @@ then walks a chain through `+0x10` (`gnext`) comparing each node with a two-argu
 
 > One detail worth flagging for anyone who later relies on the layout: the tag sits at **+4**, not +8,
 > which means this build's `Value` union is 4 bytes — i.e. `lua_Number` is **float**, not double.
-> Plausible for a 2012 mobile title, and it must be confirmed rather than assumed before any code
-> reproduces the struct.
+> **Corroborated independently, from a different function.** R102's `luaV_execute` decode contains
+> `lsl r11, r12, #3` — register index A scaled by **8** — so `sizeof(TValue)` is 8. A tag at +4 inside
+> an 8-byte TValue leaves exactly 4 bytes for the value union, which only holds if `lua_Number` is
+> `float`. Two functions, one conclusion, neither assumed from the other.
 
 **And this is where the idea dies, on arithmetic rather than on taste.** `luaH_get` is 8.90% of a
 3.19 GB interval at 132 bytes per call — **2,150,833 calls per 300-frame interval, ~7,169 per frame**.
