@@ -1247,6 +1247,40 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136w. `phone_luavm_ab.sh` — the whole on-device question in one command, because the phone comes and goes
+
+Exactly one question about the native VM is unanswered, and it is the only one a proxy structurally
+cannot answer: does the 1.293x exist on real silicon? Everything else is settled — over a BILLION
+lockstep predictions across two Android versions and five scenarios, zero divergence (R136u/R136v),
+and an argument from the code's own declines for why the x86 verification transfers to ARM (R136s).
+
+Doing that on the device by hand is a dozen commands and produces HALF an answer if the cable is
+pulled midway. The phone has already disconnected twice mid-session. So it is one script.
+
+**What it enforces, each because this project paid for it:**
+
+* **VERIFY BEFORE FAST, ON THE PHONE.** R136m's executing build aborted the engine in `nativeInit`
+  while the lockstep build reported 38M clean checks. The A/B does not start unless the on-device
+  verifier is clean.
+* **A SKIP IS NOT A PASS.** The verify stage requires `predicted > 0` **and** `CLOSES` **and**
+  `MISMATCH=0` **and** `INCOMPLETE=0`. A build that silently predicted nothing would otherwise look
+  perfect — which is exactly how R129's first hgetfast measurement produced no evidence at all.
+* **THE CONTROL IS MEASURED IN THE SAME SESSION, ARMS ALTERNATING.** Twice in two entries (R136t's
+  16 KB "failure", R136v's "leak") a comparison against a number recorded in ANOTHER session nearly
+  produced a false finding. The baseline is measured here, now, on this phone.
+* **IT REFUSES TO CLAIM A SPEEDUP FROM OVERLAPPING RANGES**, and it names the wrong-way case
+  explicitly — "DISJOINT THE WRONG WAY -> the native VM is SLOWER on this device" — because that is
+  a real possible outcome and the script should be able to say it.
+* **THE DELIVERABLE IS RESTORED ON EVERY EXIT PATH** (`trap ... EXIT INT TERM`) and verified by
+  sha256 on the device afterwards, with `install -r` throughout. Never `adb uninstall`: it wipes the
+  user's saves and stars. The trap is armed only AFTER the device and artifacts check out, so a
+  no-device run cannot try to restore onto nothing — verified by running it with no phone attached.
+* **Artifacts must actually differ.** R131 lost an A/B to a flag that silently did nothing and
+  produced a clean, believable null; this compares the two sha256s before attributing anything.
+
+Not run yet — the phone is disconnected. It exists so that when it returns, a short window produces
+the whole answer instead of the first third of it.
+
 ### R136v. A 20-minute soak: 832,802,346 predictions with zero divergence — and a "leak" the same-session control refuted
 
 Long-run behaviour was the last dimension a 10-minute playthrough cannot reach: a model that is

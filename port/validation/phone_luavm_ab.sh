@@ -1,0 +1,162 @@
+#!/bin/bash
+# phone_luavm_ab.sh — settle the native Lua VM ON THE A56, in one command, in one phone window.
+#
+# WHY THIS EXISTS
+# ---------------
+# The VM is verified past a BILLION lockstep predictions (R136u/R136v) across two Android versions
+# and five scenarios, and measures 1.293x on the x86 proxy with disjoint ranges (R136p). Exactly one
+# question is left and it is the one a proxy cannot answer: does that speedup exist on real silicon?
+# R107 is this project's precedent for a proxy ratio failing to transfer; R133 measured the A56
+# weighting Lua at 81% of wall against x86's 65-71% (arguing the device gains MORE); R132 caught the
+# two machines disagreeing 4x about the cost of a single bridge crossing (arguing assume nothing).
+#
+# The phone comes and goes. Doing this by hand costs a dozen commands and produces half an answer if
+# the cable is pulled midway, so it is one script that either produces the whole comparison or says
+# what it did not reach.
+#
+# WHAT IT ENFORCES, EACH BECAUSE THIS PROJECT PAID FOR IT
+#   * VERIFY BEFORE FAST. R136m's executing build aborted the engine in nativeInit while the lockstep
+#     build reported 38M clean checks. Correct-on-x86 is not correct-on-device, so the verifier runs
+#     on the phone FIRST and the A/B does not start unless it is clean.
+#   * A SKIP IS NOT A PASS. The verify stage requires predicted>0 and "CLOSES" and 0 MISMATCH and
+#     0 INCOMPLETE. A build that silently predicted nothing would otherwise look perfect.
+#   * ARMS ALTERNATE, AND THE CONTROL IS RUN IN THE SAME SESSION. Twice in two entries (R136t, R136v)
+#     a comparison against a number recorded in another session nearly produced a false finding. The
+#     baseline is measured here, now, on this phone, interleaved with the variant.
+#   * THE DELIVERABLE IS RESTORED ON EVERY EXIT PATH, including Ctrl-C and a failure, and verified by
+#     sha256 on the device afterwards. The user plays this phone.
+#   * NEVER `adb uninstall` — it wipes saves and stars. `install -r` throughout (lib_install.sh).
+#   * adb must be loopback-bound: this box has a public IPv4.
+#
+#   bash port/validation/phone_luavm_ab.sh [iterations]      # default 3 per arm; USB only
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+source "$HERE/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
+source "$HERE/lib_install.sh"
+N="${1:-3}"
+PKG=com.rovio.angrybirds
+OUT=reports/shots; mkdir -p "$OUT"
+LOG="$OUT/phone_luavm.txt"; : >"$LOG"
+SHIP=out/angrybirds-8.0.3-arm64.apk
+VERIFY=out/angrybirds-8.0.3-arm64-luavmverify.apk
+FAST=out/angrybirds-8.0.3-arm64-luavmfast.apk
+say(){ echo "$@" | tee -a "$LOG"; }
+FAIL=0
+
+if ! command -v adb >/dev/null 2>&1; then
+  for c in "${ABSHIM_ADB:-}" "$HOME/Android/Sdk/platform-tools/adb" \
+           "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
+    [ -n "$c" ] && [ -x "$c" ] && { PATH="$(dirname "$c"):$PATH"; export PATH; break; }
+  done
+fi
+command -v adb >/dev/null 2>&1 || { say "FATAL: no adb on PATH"; exit 1; }
+
+# SECURITY: this box has a public IPv4 on every interface. A wildcard-bound adb is remote shell.
+LISTEN=$(ss -ltnp 2>/dev/null | grep -a 5037)
+if printf '%s' "$LISTEN" | grep -qE '0\.0\.0\.0:5037|\[::\]:5037'; then
+  say "FATAL: adb is listening on a wildcard address — refusing to run"; exit 1
+fi
+adb devices | awk 'NR>1 && $2=="device"{f=1} END{exit !f}' || { say "FATAL: no device"; exit 1; }
+for f in "$SHIP" "$VERIFY" "$FAST"; do
+  [ -f "$f" ] || { say "FATAL: $f missing — build it before measuring"; exit 1; }
+done
+# A flag that silently does nothing produces a clean, believable null result (R131). Prove the three
+# artifacts are actually different binaries before attributing anything to the difference.
+if [ "$(sha256sum "$SHIP" | cut -c1-16)" = "$(sha256sum "$FAST" | cut -c1-16)" ]; then
+  say "FATAL: the shipping and FAST artifacts are identical — there is nothing to compare"; exit 1
+fi
+
+# Restore the user's build no matter how this ends.
+restore(){
+  say
+  say "== restoring the deliverable =="
+  install_apk "$SHIP" 4 2>&1 | tee -a "$LOG" >/dev/null
+  local p d
+  p=$(adb shell pm path "$PKG" 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+  d=$(adb shell "sha256sum '$p'" 2>/dev/null | awk 'NF{print $1;exit}' | tr -d '\r')
+  if [ "$d" = "$(sha256sum "$SHIP" | cut -d' ' -f1)" ]; then
+    say "  [ OK ] phone is back on the deliverable (${d:0:12}…), saves untouched"
+  else
+    say "  [FAIL] COULD NOT RESTORE THE DELIVERABLE — on-device digest is ${d:-unknown}."
+    say "         Reinstall by hand: adb install -r $SHIP   (never 'adb uninstall' — it wipes saves)"
+  fi
+}
+trap restore EXIT INT TERM
+
+say "== device =="
+say "  $(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')  API $(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+
+# ---------------------------------------------------------------- 1. VERIFY, on the phone
+say
+say "== 1/2 lockstep VERIFY on the device (must be clean before any A/B) =="
+install_apk "$VERIFY" 4 2>&1 | tee -a "$LOG" | tail -1
+adb logcat -c >/dev/null 2>&1
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+say "  playing for ${ABSHIM_VERIFY_SECS:-420}s so the 300-frame heartbeat dumps several times…"
+for i in $(seq 1 "$(( ${ABSHIM_VERIFY_SECS:-420} / 30 ))"); do
+  sleep 30
+  adb shell input tap 1170 540 >/dev/null 2>&1     # keep it out of an idle menu
+done
+adb logcat -d -s abshim > "$OUT/phone_luavm_verify.txt" 2>/dev/null
+
+LAST=$(grep -a '\[luavm\] loop-head' "$OUT/phone_luavm_verify.txt" | tail -1)
+ARITH=$(grep -a '\[luavm\] arithmetic' "$OUT/phone_luavm_verify.txt" | tail -1)
+say "  $(printf '%s' "$LAST"  | sed 's/.*abshim  ://')"
+say "  $(printf '%s' "$ARITH" | sed 's/.*abshim  ://')"
+PRED=$(printf '%s' "$LAST" | grep -oE 'predicted=[0-9]+' | cut -d= -f2)
+MIS=$(printf  '%s' "$LAST" | grep -oE 'MISMATCH=[0-9]+'  | cut -d= -f2)
+INC=$(grep -ac 'INCOMPLETE' "$OUT/phone_luavm_verify.txt")
+if [ -z "$PRED" ] || [ "${PRED:-0}" -eq 0 ] 2>/dev/null; then
+  say "  [FAIL] no predictions on the device — the probe proved NOTHING (a skip is not a pass)"; FAIL=1
+elif [ "${MIS:-1}" -ne 0 ] 2>/dev/null || [ "${INC:-1}" -ne 0 ]; then
+  say "  [FAIL] the model DIVERGES on real silicon: MISMATCH=${MIS} INCOMPLETE=${INC}"
+  say "         Do NOT run the A/B and do NOT ship. This is the case R136m warned about."; FAIL=1
+elif ! printf '%s' "$ARITH" | grep -q 'CLOSES'; then
+  say "  [FAIL] the decline accounting does not close — the counts are not trustworthy"; FAIL=1
+else
+  say "  [ OK ] ${PRED} predictions on the A56, 0 MISMATCH, 0 INCOMPLETE, accounting closes"
+fi
+[ "$FAIL" -eq 0 ] || { say; say "DONE (FAIL=$FAIL) — verification failed, A/B skipped deliberately"; exit 1; }
+
+# ---------------------------------------------------------------- 2. A/B, alternating, same session
+say
+say "== 2/2 fps A/B on the device — arms ALTERNATE, control measured HERE (R136t/R136v) =="
+fps_of(){                                # $1 = apk, $2 = label, $3 = iteration
+  install_apk "$1" 4 >/dev/null 2>&1
+  adb logcat -c >/dev/null 2>&1
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  local secs="${ABSHIM_AB_SECS:-300}" f
+  for f in $(seq 1 $((secs/30))); do sleep 30; adb shell input tap 1170 540 >/dev/null 2>&1; done
+  adb logcat -d -s abshim > "$OUT/phone_ab_${2}_${3}.txt" 2>/dev/null
+  python3 port/validation/fps_metric.py "$OUT/phone_ab_${2}_${3}.txt" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+ fps' | tail -1
+}
+RELF=""; VARF=""
+for i in $(seq 1 "$N"); do
+  say "  -- iteration $i/$N --"
+  R=$(fps_of "$SHIP" release "$i"); say "     release   $R"; RELF="$RELF ${R%% *}"
+  V=$(fps_of "$FAST" luavm   "$i"); say "     luavmfast $V"; VARF="$VARF ${V%% *}"
+done
+
+say
+say "== result =="
+python3 - "$RELF" "$VARF" <<'PY' | tee -a "$LOG"
+import sys
+def stat(s):
+    v=sorted(float(x) for x in s.split() if x)
+    return v
+r,v=stat(sys.argv[1]),stat(sys.argv[2])
+if not r or not v:
+    print("  INSUFFICIENT SAMPLES — nothing is claimed"); raise SystemExit
+med=lambda a:a[len(a)//2]
+print(f"  release   median {med(r):.2f} fps   range {min(r):.2f}-{max(r):.2f}   samples {r}")
+print(f"  luavmfast median {med(v):.2f} fps   range {min(v):.2f}-{max(v):.2f}   samples {v}")
+if min(v) > max(r):
+    print(f"  DISJOINT -> {med(v)/med(r):.3f}x median, {min(v)/max(r):.3f}x worst-case bound")
+elif max(v) < min(r):
+    print(f"  DISJOINT THE WRONG WAY -> the native VM is SLOWER on this device: {med(v)/med(r):.3f}x")
+else:
+    print("  RANGES OVERLAP — this is NOISE, not a speedup. More samples or no claim.")
+PY
+say
+say "DONE (FAIL=$FAIL)"
+exit "$FAIL"
