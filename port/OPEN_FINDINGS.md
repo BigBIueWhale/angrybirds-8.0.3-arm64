@@ -943,6 +943,49 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R120. R116's "~2x is available" is WRONG — the shim is already at Unicorn's ceiling
+
+R116 measured Unicorn's raw throughput, found `MEMORY` at 270 Minsn/s against the shim's ~129 in
+gameplay, and concluded **"the honest gap is about 2x"**. That conclusion is an artifact of the
+benchmark, and testing the benchmark instead of trusting it refutes it.
+
+**The `MEMORY` case touched ONE 16-byte line.** Every access hit the same soft-MMU TLB entry — the
+friendliest possible input. Real engine code walks megabytes. Re-running it with the working set as
+the variable, same host, same loop, only the span changing:
+
+| working set | Minsn/s |
+|---|---|
+| 16 B (R116's `MEMORY` case) | 266 |
+| 64 KB | 609 |
+| 1 MB | 175 |
+| **16 MB** | **98.7** |
+
+**The shim achieves ~129 Minsn/s in gameplay — between the 1 MB and 16 MB figures, and *above* the
+16 MB one.** There is no 2x sitting on the table. Unicorn's throughput on a realistic footprint is
+roughly what the shim already gets, and the remaining difference is explained by the game's working
+set being smaller than 16 MB of pure scatter rather than by anything the shim is doing wrong.
+
+**So the frame-rate answer is final, and it is not the one anyone wanted.** Every avenue has now been
+measured rather than argued:
+
+| avenue | verdict |
+|---|---|
+| Unicorn configuration | no lever (R76) |
+| the 15 shipped `UC_HOOK_CODE` hooks | measured at nothing in groups of 6 and 12 (R105/R106) |
+| bridge crossings | `floor` eliminated (R110); `memcmp`/`strlen` chunking measured at nothing (R112) |
+| the Lua 38.5% | unreachable — bridging costs more than emulating (R115) |
+| **raw emulator headroom** | **none, at a realistic working set (this entry)** |
+
+Frame rate moves only by replacing the execution engine — a purpose-built ARM32→ARM64 dynarec instead
+of QEMU's portable TCG. That is a different project, not a change to this one, and every cheaper idea
+has now been tried and priced rather than dismissed.
+
+> **The correction matters more than the number.** R116 was written to stop a *wrong* number (42
+> Minsn/s, a cold-code figure) being quoted for steady state — and in fixing that it introduced a
+> second wrong number by measuring a ceiling on a 16-byte working set. Two entries in a row reached
+> for a benchmark without asking whether the benchmark resembled the workload. The rule this leaves:
+> **a ceiling measured on a footprint unlike the real one is not a ceiling.**
+
 ### R119. inflate_fast timed rather than inferred: ~1.95 s of a 20 s load. NOT worth the bridge
 
 R118 cost two runs to learn that a byte share is not a time share. So `inflate_fast` — the next target,
@@ -1115,7 +1158,12 @@ source nor Lua bytecode — they are high-entropy, i.e. **encrypted** (`birds.lu
 engine decrypts them at load, precompiling them is not available as an optimisation, and the
 decryption itself is a candidate pure transform for a PNG-style bridge if the profile puts it high.
 
-### R116. The 42 Minsn/s everyone quotes is a COLD-code number, and the real gap is ~2x, not 100x
+### R116. The 42 Minsn/s everyone quotes is a COLD-code number — ~~and the real gap is ~2x~~ (see R120)
+
+> ⚠️ **The cold-vs-hot correction below is sound and stands. The "~2x is available" conclusion is
+> NOT — R120 refutes it.** The `MEMORY` ceiling used here touched one 16-byte line; at a realistic
+> 16 MB working set Unicorn manages 98.7 Minsn/s, which is *below* what the shim already achieves.
+> There is no headroom. Read R120 before quoting any number from this entry.
 
 R56 measured the shim at **42 Minsn/s** on real engine code and used it to predict the frame rate. The
 prediction held (6-17 fps predicted, 6-8 observed) and the number has been quoted ever since as *the*

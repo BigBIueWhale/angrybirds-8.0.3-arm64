@@ -125,6 +125,44 @@ static void bench_footprint(uint32_t bytes){
     uc_close(uc);
 }
 
+
+/* WORKING SET: the MEMORY case above touches ONE 16-byte line, which is the friendliest possible
+ * input to Unicorn's soft-MMU — every access hits the same TLB entry. Real engine code walks
+ * megabytes. If the ceiling collapses as the working set grows, then the gap between it and what the
+ * shim achieves is not "headroom left on the table" but the soft-MMU doing its job, and quoting the
+ * small-footprint number as a ceiling overstates what is available. */
+static void bench_workingset(uint32_t span_kb, uint64_t iters){
+    uc_engine *uc; if(uc_open(UC_ARCH_ARM,UC_MODE_ARM,&uc)) return;
+    uint32_t span=span_kb*1024u;
+    uc_mem_map(uc,CODE,0x10000,UC_PROT_ALL);
+    uc_mem_map(uc,DATA,span,UC_PROT_READ|UC_PROT_WRITE);
+    uc_mem_map(uc,STK,0x10000,UC_PROT_READ|UC_PROT_WRITE);
+    /* loop: ldr r2,[r1] ; str r2,[r1] ; add r1,r1,r4 ; and r1,r1,r5 ; subs r0,r0,#1 ; bne
+     * r4 = 4099 (a prime-ish stride, so successive accesses land in different pages)
+     * r5 = span-1 (power-of-two mask keeps it in range without a compare) */
+    /* Mask the OFFSET and add the base — masking the ADDRESS zeroes the base and walks off the
+     * mapping, which is what the first version of this did (UC_ERR_READ_UNMAPPED on every size). */
+    uint32_t prog[8]; int n=0;
+    prog[n++]=0xE0862001;                 /* add r2,r6,r1   ; r2 = DATA + offset */
+    prog[n++]=0xE5923000;                 /* ldr r3,[r2]    */
+    prog[n++]=0xE5823000;                 /* str r3,[r2]    */
+    prog[n++]=0xE0811004;                 /* add r1,r1,r4   ; offset += stride */
+    prog[n++]=0xE0011005;                 /* and r1,r1,r5   ; offset &= mask */
+    prog[n++]=0xE2500001;                 /* subs r0,r0,#1  */
+    prog[n++]=0x1A000000|((uint32_t)(-(n+1)-1)&0x00FFFFFF);
+    uint32_t end=CODE+(uint32_t)n*4u;
+    uc_mem_write(uc,CODE,prog,(size_t)n*4u);
+    uint32_t r0=(uint32_t)iters,r1=0,r4=4100,r5=span-4,r6=DATA,sp=STK+0x8000;
+    uc_reg_write(uc,UC_ARM_REG_R0,&r0); uc_reg_write(uc,UC_ARM_REG_R1,&r1);
+    uc_reg_write(uc,UC_ARM_REG_R4,&r4); uc_reg_write(uc,UC_ARM_REG_R5,&r5);
+    uc_reg_write(uc,UC_ARM_REG_R6,&r6); uc_reg_write(uc,UC_ARM_REG_SP,&sp);
+    double t0=now(); uc_err e=uc_emu_start(uc,CODE,end,0,0); double dt=now()-t0;
+    if(e!=UC_ERR_OK) printf("  WSET%-4u emu error: %s\n",span_kb,uc_strerror(e));
+    else printf("  WSET%-5uK %8.3f s   %6.1f Minsn/s   (scattered load+store over %u KB)\n",
+                span_kb,dt,iters*7ull/dt/1e6,span_kb);
+    uc_close(uc);
+}
+
 int main(void){
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("=== Unicorn RAW ARM32 ceiling on this host (no hooks, no bridges, no engine) ===\n");
@@ -155,6 +193,9 @@ int main(void){
     bench("BRANCHY", br,  4, 20000000ull);
     bench_indirect(20000000ull);
     bench_footprint(4u*1024u*1024u);
+    bench_workingset(64u,   10000000ull);
+    bench_workingset(1024u, 10000000ull);
+    bench_workingset(16384u,10000000ull);
 
     printf("\n  For comparison, R56 measured the SHIM on real engine code at ~42 Minsn/s.\n");
     printf("  Ceiling-vs-achieved on the same machine is the comparison that matters.\n");
