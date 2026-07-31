@@ -1000,6 +1000,30 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**`Table` and `Node` confirm the same thing.** From `luaH_get`'s number path (`r0` = `t`, `r1` = key):
+
+```
+7c5ae4: vldr s15, [r1]          @ the key's number, read as a SINGLE-precision float
+7c5ae8: vcvt.s32.f32 s14, s15   @ ...round-trip through int to test "is it an exact integer?"
+7c5aec: vcvt.f32.s32 s16, s14
+7c5b00: ldr  r3, [r0, #0x1c]    @ t+28
+7c5b04: sub  r2, r2, #1
+7c5b08: cmp  r2, r3
+7c5b0c: blo  <array path>       @ (k-1) < t->sizearray   -- luaH_getnum verbatim
+7c5b14: ldrb r1, [r0, #0x7]     @ t+7
+7c5b18: ldr  r4, [r0, #0x10]    @ t+16
+```
+
+| offset | field | stock 5.1? |
+|---|---|---|
+| `t+7` | `lsizenode` | yes |
+| `t+0x10` (16) | `node` | yes |
+| `t+0x1c` (28) | `sizearray` | yes |
+| `Node+0x10` (16) | `gnext` | yes — an 8-byte `TValue` puts the key's `next` there, and `luaH_get`'s chain walk uses exactly that |
+
+And `vldr s15` — a **single-precision** load of a Lua number — is the third independent confirmation
+of `LUA_NUMBER = float`, after the tag sitting at `TValue+4` and `luaV_execute` scaling registers by 8.
+
 So the engine's Lua is **stock 5.1**, not a fork with rearranged structures, and the only configuration
 difference is `LUA_NUMBER = float` (established twice in R115: the type tag sits at `TValue+4`, and
 `luaV_execute` scales register indices by 8 with `lsl #3`). **A native VM can therefore be built
