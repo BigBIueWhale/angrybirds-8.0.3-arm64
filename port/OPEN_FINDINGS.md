@@ -1180,6 +1180,14 @@ APKs instead, which invalidated their evidence for no benefit — the question w
 answering it did not require replacing the bytes seven proofs point at. **Verification should not
 clobber the thing being vouched for.**
 
+**One proof drifted out of the re-capture set, and that is worth knowing before the next bump.**
+`PROOF_13_heapfix_still_wins` was originally attributed to `x86shim-audio.apk`. When it was
+re-captured it came from `emu_playthrough_release.sh`, which uses the **release** build — so the
+ledger correctly re-attributed it, and it now goes stale with **every release rebuild**. But
+`reproof.sh` drives seven scripts and that is not one of them, so a routine re-capture cycle leaves
+exactly one proof behind. Chained explicitly this time; anyone changing the deliverable should check
+the gate's list against what the driver actually runs rather than assuming they match.
+
 Resolving which script produces each proof went through `record_build`'s own label rather than the
 filename prefix, because `lib_provenance.sh` documents that exact trap: a stale `interactive` row once
 cost thirteen minutes running `emu_interactive.sh`, which records no provenance at all — the row comes
