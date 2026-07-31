@@ -47,9 +47,12 @@ source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 
 # Defaults to the SHIPPING configuration. Overridable so a candidate build can be checked on a
-# 16 KB-page kernel too — the A56's Exynos 1580 is one, and the native Lua VM writes guest memory
-# through DIRECT HOST POINTERS (uc_mem_map_ptr, R131), which is precisely the machinery a different
-# page size could interact with.
+# 16 KB-page kernel too. ⚠ CORRECTION: an earlier version of this comment said "the A56's Exynos 1580
+# is one". IT IS NOT — R50 read `getconf PAGE_SIZE` on the actual device and it is **4096**. The A56
+# runs 4 KB pages and the 16 KB alignment work (R18) is insurance for future devices, exactly as R50
+# records. The override is still useful (the native Lua VM writes guest memory through DIRECT HOST
+# POINTERS, uc_mem_map_ptr/R131, which a different page size could interact with) — but it tests a
+# configuration the user's phone does not have, and saying otherwise inflates what a pass here means.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/pagesize16k.txt"; : >"$LOG"

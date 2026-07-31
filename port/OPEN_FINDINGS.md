@@ -29,11 +29,21 @@ Not defects — limits of the environment. Stated so they are never implied to b
   evidence is SwiftShader software rendering", which stopped being true when `PROOF_22` was
   committed.** 24 of the 34 shipped proofs are SwiftShader; ten are the A56 rendering through its
   own Mali/Xclipse GPU. Frame pacing there is measured, not unknown: ~118 fps on the loading screen,
-  1.5 fps through the 198 s asset preload, settling to **~11 fps** in play. The prediction this entry
-  recorded held exactly — R4/R4b put the rasteriser at 5–7% of frame time and a ~2% fill share, so
-  the GPU replaces a small slice and **single-thread CPU sets the frame rate**; on Exynos 1580 that
-  CPU term is the ~11 fps. What is left is not a measurement gap but the open performance defect
-  itself (R56/R57/R62), and the interaction latency is a distribution — median 1.77 s, tail 7.61 s.
+  1.5 fps through the asset preload, settling to **18.4 fps** in play (R132; this entry said ~11 fps
+  before the loading, audio, PNG and host-memory work — superseded, not disputed). The prediction
+  this entry recorded held exactly — R4/R4b put the rasteriser at 5–7% of frame time and a ~2% fill
+  share, so the GPU replaces a small slice and **single-thread CPU sets the frame rate**. R132
+  measured that directly on the device: **`eglSwapBuffers`/vsync is 1–2% of wall and the emulator is
+  79–91%**, with GL draws per frame rising 22 → 51 between scenes at *no* cost in fps. The GPU idles
+  waiting for the CPU.
+
+  **AND THE LATENCY FIGURE IN THIS ENTRY WAS THE INSTRUMENT, NOT THE PORT.** It said "a distribution
+  — median 1.77 s, tail 7.61 s". R136y measured input latency *inside the shim* (touch at
+  `nativeInput` → completion of the next `nativeUpdate`, one clock, no screen capture): **mean 22 ms,
+  83 of 91 samples inside a single frame-time.** Input is consumed by the very next frame; there is
+  no queue and no lock backlog. The seconds-scale numbers came from a screenshot-diff loop whose
+  sampling period was the same size as the result. **So responsiveness here IS frame rate**, and the
+  identified lever is the native Lua VM (R136n/R136p), not input handling.
 - **Whether Mali/Xclipse accepts what SwiftShader accepted** — **largely answered by the device runs;
   one branch remains unobserved.** This was recorded as "the most likely way this port fails on the
   device". It did not fail: the A56 rendered menus, three levels, both level-end transitions and the
@@ -1515,6 +1525,14 @@ rehashed hundreds of times. That is precisely the failure `emu_soak.sh` was writ
 **832,802,346 lockstep predictions in one run — 4.5x the entire prior verification body — with zero
 divergence.** Cumulative across every scenario: **over one billion predictions, no mismatch, no
 incompleteness.**
+
+**⚠ AND A FACTUAL ERROR OF MY OWN, CORRECTED HERE.** R136t and its surrounding reasoning asserted that
+the A56 uses 16 KB pages, which is why the 16 KB tier looked like the right check for a VM that writes
+guest memory through host pointers. **It does not: R50 read `getconf PAGE_SIZE` on the device and it is
+4096.** The A56 runs 4 KB pages; the 16 KB alignment work is insurance for future hardware, which R50
+says plainly. The 16 KB run was therefore testing a configuration the user's phone does not have — a
+second reason that result meant nothing, on top of the control refuting it. Corrected in
+`emu_16k_pagesize.sh` too, where the same claim had been written into a comment.
 
 **AND A SECOND NEAR-MISS OF THE SAME SHAPE AS R136t's.** The soak reported the VM build at **115% of
 its first RSS sample**, against **101% recorded in this document** for the shipping build. A 15x
