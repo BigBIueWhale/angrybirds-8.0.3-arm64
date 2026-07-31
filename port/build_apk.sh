@@ -178,6 +178,10 @@ if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOTIME"
     OUT_APK="angrybirds-8.0.3-arm64-audiotime.apk"
 fi
+# ABSHIM_AUDIOFMT=1 — log the format the engine REQUESTS at AudioOutput.<init>. Implies ABSHIM_AUDIO.
+if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

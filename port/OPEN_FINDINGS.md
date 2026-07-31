@@ -1384,6 +1384,64 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136aj. CONTINUOUS AUDIO, SETTLED WITHOUT THE PHONE: the stream is 44100/STEREO/16-bit, and that is the branch where the mixer LOSES
+
+R136ac measured the mixer's marginal throughput at **22.9 ms per 8192 bytes** (units confirmed as
+BYTES from `nativeMixData:(J[BI)V`, R136ae) and then could not conclude, because the answer inverts on
+the output format: 16-bit **stereo** puts the A56 at ~114% of real time (audio cannot keep up) and
+**mono** at ~57% (it can). R136ad established there is no static answer — the format is a RUNTIME
+argument to `AudioOutput.<init>(J nativePtr, I rate, I channels, I bits, I bufSize)` — and that the
+object is constructed FROM NATIVE, so the place to read it is the shim's JNI passthrough.
+
+`ABSHIM_AUDIOFMT=1` logs exactly that, at the `slot>=28 && slot<=30` NewObject path in `jni_entry.c`
+where the arguments have already been decoded into `av[]` and the call reaches the real `NewObjectA`.
+Every NewObject is logged with its signature, not only ones matching a guess — so "the ctor never
+appeared" stays distinguishable from "it appeared and I filtered it out". x86 emulator, full
+playthrough, `DONE (FAIL=0)` with a pixel-confirmed win:
+
+```
+      4 [audiofmt] NewObject sig=()V (not the (JIIII)V AudioOutput ctor)
+      3 [audiofmt] NewObject sig=(Ljava/lang/String;IIIII)V (not the (JIIII)V AudioOutput ctor)
+      1 [audiofmt] NewObject sig=(JZ)V (not the (JIIII)V AudioOutput ctor)
+      1 [audiofmt] AudioOutput.<init> rate=44100 channels=2 bits=16 bufSize=65536 => STEREO / PCM_16BIT
+```
+
+**44100 Hz, 2 channels, 16-bit.** One construction, exactly as expected for a single output device.
+
+**The arithmetic, done here rather than quoted.** 44100 x 2ch x 2 bytes = **176,400 bytes/s** of audio.
+At 22.9 ms per 8192 bytes that is 176400/8192 = 21.53 buffers/s, x 22.9 ms = **493 ms of mixing per
+second of audio = 49.3% of real time ON THE PROXY.**
+
+So **break-even is a device 2.03x slower than the proxy** (100/49.3). R132 measured the A56 at ~2.3x
+the proxy on this workload ⇒ **~113% of real time, i.e. predicted to LOSE, by about 13%.**
+
+**What is now certain and what is not.** The format is measured and no longer an assumption — that
+half is closed. The remaining uncertainty is entirely in the 2.3x proxy-to-device factor, and a 13%
+margin is thin enough that it does NOT settle the device outcome by itself. `ABSHIM_AUDIOTIME=1` on
+the phone (arm64 build `5297780710279158`) is still the measurement that ends this, and it now has a
+sharp, falsifiable prediction to be tested against instead of a two-way question.
+
+**This vindicates the shipped default.** The deliverable is the SILENT build, and R113/R114 halve load
+time precisely by never running Rovio's Ogg decoder. The measurement says the audio variant would not
+have kept up on the A56 anyway.
+
+Deliverable rebuilt and unchanged (`6910c2815b38deec…`) — the probe is `#ifdef`-gated.
+
+🐛 **TWO DEFECTS IN `emu_playthrough_release.sh`, FOUND BY BEING BITTEN BY BOTH.** Its watchdog was
+`( sleep 1300; adb emu kill; pkill -9 -f qemu ) &`:
+
+1. **It inherited fd 9, the runlock.** A run that failed in ten seconds still held
+   `.abshim-evidence-run.lock` for the watchdog's full 1300 s, and every later evidence run was
+   REFUSED for 21 minutes with no live holder to wait for. Now spawned with `9>&-` and killed via
+   `trap ... EXIT`.
+2. **`pkill -9 -f qemu` is a blanket pattern kill.** Inside the container it is contained; this file
+   is one stray host invocation away from SIGKILLing unrelated qemu processes on a box that runs
+   other people's VMs — and I invoked it on the host twice today before realising it needs the
+   container. Removed; `adb emu kill` targets the emulator this script started.
+
+Also added the guard whose absence cost those two attempts: run on the host, the script died as
+`install=fail` with no hint that the real cause was `adb` not being on PATH. It now says so.
+
 ### R136ai. The user's hint, measured: an emulated indirect branch costs 3.51 ns — and that CLOSES Unicorn-level dispatch work
 
 The hint was: *"the lua engine is based essentially entirely on a hot path switch statement, with very

@@ -2316,6 +2316,34 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
         if(form==1){ uint32_t va=PW; ab_build_valist(&c->mem,HT(),sig,va,av,16); }
         else if(form==2){ uint32_t ap=PW; ab_build_jvalarr(&c->mem,HT(),sig,ap,av,16); }
         else { ab_build_inline(&c->mem,HT(),sig,&cur,av,16); }
+#ifdef ABSHIM_AUDIOFMT
+        /* The continuous-audio verdict hangs entirely on the OUTPUT FORMAT, and R136ad established
+         * there is no static answer: the format is chosen at RUNTIME, by this very call. dexdump
+         * gives the shape -- AudioOutput.<init>(J nativePtr, I rate, I channels, I bits, I bufSize),
+         * channels==1 => MONO else STEREO, bits==8 => PCM_8BIT else PCM_16BIT.
+         *
+         * Why it decides the question: R136ac measured the mixer's MARGINAL rate at 22.9 ms per 8192
+         * BYTES (units confirmed from nativeMixData:(J[BI)V in R136ae). At 44100 Hz that is ~49% of
+         * real time on this proxy but ~114% on the A56 if the stream is 16-bit STEREO -- i.e. audio
+         * cannot keep up -- and ~57% if it is MONO -- i.e. it can. Same measurement, opposite verdict.
+         *
+         * This construction reaches the REAL NewObjectA, so the arguments here are what the engine
+         * actually requested. Every NewObject is logged with its signature rather than only the ones
+         * matching a guess, so "the AudioOutput ctor never appeared" is distinguishable from "it
+         * appeared and I filtered it out". */
+        {
+            static int nnew = 0;
+            if (nnew++ < 60) {
+                if (sig && !strcmp(sig, "(JIIII)V"))
+                    LOG("[audiofmt] AudioOutput.<init> rate=%d channels=%d bits=%d bufSize=%d => %s / %s",
+                        (int)jv[1].i, (int)jv[2].i, (int)jv[3].i, (int)jv[4].i,
+                        ((int)jv[2].i == 1) ? "MONO" : "STEREO",
+                        ((int)jv[3].i == 8) ? "PCM_8BIT" : "PCM_16BIT");
+                else
+                    LOG("[audiofmt] NewObject sig=%s (not the (JIIII)V AudioOutput ctor)", sig ? sig : "<null>");
+            }
+        }
+#endif
         set_r0(tok((*e)->NewObjectA(e,rc,rm,jv),HK_LOCAL));
         return;
     }

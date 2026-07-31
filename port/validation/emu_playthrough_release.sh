@@ -14,7 +14,30 @@ source "$(dirname "$0")/lib_metrics.sh"   # frame-based settle (replaces flaky f
 source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
 source "$(dirname "$0")/lib_selfhash.sh"
-( sleep 1300; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+
+# This script drives `emulator` and `adb` DIRECTLY, so it only works INSIDE an ab-emu-* container:
+#   docker run --rm --network none --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" \
+#     -v "$PWD":/work -e ABSHIM_APK=/work/out/<variant>.apk ab-emu-34 \
+#     bash /work/port/validation/emu_playthrough_release.sh
+# Run on the HOST it fails as `install=fail` with no hint that the real problem is a missing adb --
+# which cost two full run attempts before the cause was obvious. Say so instead.
+if ! command -v adb >/dev/null 2>&1 || ! command -v emulator >/dev/null 2>&1; then
+  echo "  [FAIL] adb/emulator not on PATH — this script must run INSIDE an ab-emu-* container."
+  echo "         See the docker invocation in the comment above this check."
+  echo "DONE (FAIL=1)"; exit 1
+fi
+
+# Watchdog: kill a hung emulator so a wedged run cannot occupy the rig forever.
+#   9>&-  the subshell must NOT inherit the runlock fd. It used to, so a run that failed in 10
+#         seconds still held /work/.abshim-evidence-run.lock for the watchdog's full 1300 s, and
+#         every later evidence run was REFUSED for 21 minutes with no live holder to wait for.
+#   trap  and it is killed on the way out, so the normal path does not leave it running either.
+#   The qemu sweep is deliberately NOT `pkill -f qemu`: inside the container that is contained, but
+#   this file is one stray host invocation away from SIGKILLing unrelated qemu processes on a box
+#   that runs other people's VMs. `adb emu kill` targets the emulator this script started.
+( sleep 1300; adb emu kill 2>/dev/null ) 9>&- &
+EMU_WATCHDOG=$!
+trap 'kill "$EMU_WATCHDOG" 2>/dev/null' EXIT
 # ABSHIM_APK points this at a build VARIANT. Added for R80: the only way to play-test a gated change
 # was to overwrite the release artifact, which makes "the thing tested" and "the thing shipped"
 # indistinguishable afterwards. The default is unchanged, and the script prints what it installed.

@@ -156,6 +156,11 @@ if [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GLEXT_VBO";
 # ABSHIM_AUDIOTIME=1 — can the mixer beat real time? Implies ABSHIM_AUDIO (there is nothing to time
 # when nativeMixData is a no-op). Throughput only; see the probe's comment for what it cannot show.
 if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_AUDIOTIME"; fi
+# ABSHIM_AUDIOFMT=1 — what output format does the engine actually REQUEST? Implies ABSHIM_AUDIO,
+# because the silent build no-ops nativeMixData and may never construct an AudioOutput at all.
+# R136ac's mixer-throughput number gives OPPOSITE verdicts for mono vs stereo, and R136ad proved
+# the format is a RUNTIME argument, so this is the measurement that settles continuous audio.
+if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; fi
 # ABSHIM_HOSTMEM=1 — R131: back the DATA regions with host memory via uc_mem_map_ptr so m_read/
 # m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
 # bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
@@ -308,6 +313,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
+[ "${ABSHIM_AUDIOFMT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-audiofmt.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"
