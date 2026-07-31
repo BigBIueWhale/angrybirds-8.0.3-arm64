@@ -1859,6 +1859,29 @@ engine already supports is a third way, and it was never tried.
 An audio-enabled build would still need real PCM (a native Vorbis decode rather than silence), so this
 would ship as a flag, not as a replacement for the audio variant.
 
+**WHAT IT COSTS IN MEMORY, measured on the shipped build rather than estimated.** Assets accumulate
+within a load phase (nothing is closed until it ends — see R119), so the substitution's size shows up
+directly as arena pressure:
+
+| | asset arena used | headroom |
+|---|---|---|
+| the same load **without** substitution | 31.8 MB (24%) | 102 MB |
+| **shipped, with substitution** | **69.3 MB (52%)** | **65 MB** |
+
+**R114 doubles arena pressure**: 16.6 MB of Ogg originals become 54.1 MB of 11 kHz WAV. Still
+comfortable — and the margin has halved, which is worth having written down before someone meets a
+`GALLOC-FAIL` and has to rediscover why. Two consequences follow directly:
+
+- **Do not raise the substitute's sample rate without enlarging `RG_ASSET`.** At the source 44.1 kHz
+  the substitutes were 206 MB and the run died exactly there; 11 kHz was chosen to fit, not for
+  fidelity.
+- **Real PCM for the audio variant needs the arena to grow first** — the same 206 MB problem, which is
+  why the note in `ONDEVICE.md` lists arena growth as part of that task rather than an afterthought.
+
+Accumulation is per-load-phase and not unbounded: R54's 68-minute soak cleared many levels on the
+pre-substitution build, so assets *are* released between phases. That is what keeps 52% from becoming
+a slow leak.
+
 **THE APK IS NOT TAMPERED WITH, and that is checked rather than asserted.** A reader could reasonably
 read "the audio is replaced" as "the audio was removed from the package". It was not:
 
