@@ -943,6 +943,51 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R127. Lua is 65-71% of WALL CLOCK, not 37% — a native Lua VM is worth ~3x, and I got this wrong
+
+R115 measured Lua at **70.66% of gameplay emulated bytes**, then estimated its share of *seconds* by
+discounting with an INDIRECT-vs-MEMORY ratio from `test_tcgceiling.c`, landing on ~37% of frame and a
+native-VM prize of **~1.58x**. On that basis the idea was written up as "worth having and not what the
+user asked for".
+
+**That estimate was an unmeasured inference, which is the one thing this project's rules forbid.** I
+also declined to measure it, on the grounds that hooking `luaV_execute` would distort what it measured
+— and that was wrong too: it is entered once per Lua **call**, not per bytecode.
+
+Measured (`ABSHIM_LUATIME`, entry + the single exit, re-entrancy handled by timing only the outermost
+frame so nested Lua-calling-Lua cannot double-count):
+
+```
+luaV_execute: outer-calls=729   total=15917 ms over 22394 ms = 71.1% of wall clock
+              outer-calls=1089  total=19764 ms over 29104 ms = 67.9%
+              outer-calls=1449  total=23435 ms over 36259 ms = 64.6%
+```
+
+**729 to 1449 outer calls** — three orders of magnitude below the count I feared, so the hooks cost
+nothing measurable. And Lua's share of the clock is **essentially the same as its share of the bytes**.
+The shape-weighted discount was pure invention.
+
+| | prize for a native Lua VM |
+|---|---|
+| my estimate (R115) | 1.58x → ~17 fps |
+| **measured, if Lua became free** | **2.8-3.5x** |
+| **measured, native Lua ~25x faster than emulated** | **2.6-3.2x → ~30-37 fps** |
+
+**This changes the recommendation, not just the number.** ~3x is the difference between "a deliberate
+game" and something approaching playable, and it is by far the largest lever left — everything else
+measured today was worth 1-10%. It should have been presented as "here is a weeks-long project worth
+~3x, do you want it", and instead it was filed under not-worth-it on the strength of a figure I made
+up.
+
+**What the work requires, unchanged from R115's scoping and still the real difficulty:** enter at
+`luaV_execute` and run the whole bytecode loop natively, returning to the emulator only for C calls.
+That means reproducing Lua 5.1's structures exactly as *this* build lays them out — `TValue` at 8 bytes
+with the tag at +4 (so `lua_Number` is **float**, established two ways in R115), plus `Table`, `Node`,
+`Closure`, `lua_State` and string interning. A one-field or one-ULP difference does not crash; **it
+changes physics**, which is the failure mode this project detects worst. The mitigation is the one
+R107 used for PNG: run native and emulated side by side and assert the resulting state is identical
+before the native path is allowed to replace anything.
+
 ### R126. `strlen` returned 8191 for every string longer than that — a wrong NUMBER, not a truncation
 
 Auditing a class I had not looked at — fixed stack buffers that silently truncate — turned up a live
@@ -1820,6 +1865,11 @@ changes is the size of the prize for the one approach that avoids crossings alto
 **whole bytecode loop natively**, entering at `luaV_execute` and only returning to the emulator for C
 calls. Against 38.5% that looked marginal. Against ~50-70% it is the single largest identified lever
 in the project, and the only one that could move frame rate rather than load.
+
+> ⚠️ **THE NUMBERS IN THIS SECTION ARE WRONG — SEE R127.** Lua's share of wall clock was MEASURED at
+> **64.6-71.1%**, not the ~37% estimated below, and the native-VM prize is **~3x**, not 1.58x. The
+> estimate below discounts the measured byte share using a microbenchmark ratio; that discount was
+> invention. Read R127 before quoting anything here.
 
 **AND THE PRIZE IS BOUNDED BEFORE ANYONE PROPOSES THE WORK.** "Largest lever in the project" is not a
 size. Combining the corrected byte share with R122's measured frame-time split (emulator = 69-70% of

@@ -114,6 +114,9 @@ if [ "${ABSHIM_TABLEHW:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_TABLEHW";  
 # ABSHIM_TRUNCWATCH=1 — R126b: does em_str actually hit its cap in a real run? Six string bridges copy
 # through fixed 4096/8192-byte buffers and truncate silently; measure before rewriting any of them.
 if [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_TRUNCWATCH"; fi
+# ABSHIM_LUATIME=1 — R127: Lua's share of WALL CLOCK, not of emulated bytes. Decides whether a native
+# Lua VM is worth weeks of work; a shape-weighted estimate is not good enough to start or refuse on.
+if [ "${ABSHIM_LUATIME:-0}" = 1 ];  then CUTFLAG="$CUTFLAG -DABSHIM_LUATIME";  fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -246,6 +249,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_ZLIBTIME:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-zlibtime.apk"
 [ "${ABSHIM_TABLEHW:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-tblhw.apk"
 [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-trunc.apk"
+[ "${ABSHIM_LUATIME:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luatime.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

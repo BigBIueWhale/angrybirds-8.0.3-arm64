@@ -707,6 +707,41 @@ static void tblhw_dump(void){
 }
 #endif
 
+/* ---- R127: how much WALL CLOCK is Lua, not how many bytes -------------------------------------
+ * R115 measured Lua at 70.66% of gameplay emulated BYTES and then estimated its share of SECONDS by
+ * weighting with a microbenchmark ratio — an unmeasured inference, and the whole project's rule is
+ * that those are worth nothing. The decision it feeds is large: whether to write a native Lua 5.1 VM
+ * that runs the bytecode loop without the emulator, which is weeks of work and risks divergence in
+ * game physics. A guess is not good enough to start or to refuse that on.
+ *
+ * I previously wrote that timing luaV_execute would distort itself. That was wrong: it is entered once
+ * per Lua CALL, not per bytecode, which is the same order as inflate_fast's 31,447 that R119 timed
+ * successfully with exactly this technique.
+ */
+#ifdef ABSHIM_LUATIME
+static uint64_t lt_calls, lt_ns, lt_t0, lt_first;
+static int      lt_depth;
+static uint64_t lt_now(void){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec; }
+static void lt_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)uc;(void)a;(void)sz;(void)ud;
+    /* luaV_execute re-enters itself for Lua-calling-Lua; only the OUTERMOST frame may be timed or the
+     * same nanoseconds are counted several times over — the defect R56 hit summing per-thread totals
+     * to 158% of wall clock. */
+    if (lt_depth++ == 0){ lt_calls++; lt_t0 = lt_now(); if(!lt_first) lt_first = lt_t0; }
+}
+static void lt_exit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)uc;(void)a;(void)sz;(void)ud;
+    if (lt_depth > 0 && --lt_depth == 0) lt_ns += lt_now() - lt_t0;
+}
+static void lt_final(void){
+    uint64_t span = lt_first ? (lt_now() - lt_first) : 0;
+    LOG("[luatime] luaV_execute: outer-calls=%llu total=%llu ms over %llu ms = %.1f%% of wall clock",
+        (unsigned long long)lt_calls, (unsigned long long)(lt_ns/1000000ull),
+        (unsigned long long)(span/1000000ull), span ? 100.0*(double)lt_ns/(double)span : 0.0);
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1378,6 +1413,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_TABLEHW
             tblhw_dump();
+#endif
+#ifdef ABSHIM_LUATIME
+            lt_final();
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 60u);   /* 60, not 15: the top-15 cut off before the time sources, and "is the engine doing catch-up physics steps?" needs their per-frame rate */   /* R108: name the millions of non-GL bridge crossings */
@@ -2178,6 +2216,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */
+#ifdef ABSHIM_LUATIME
+    { static uc_hook hl2[2];
+      uc_hook_add(G.cpu.uc,&hl2[0],UC_HOOK_CODE,(void*)lt_entry,NULL,RG_ENGINE+0x7d1604u,RG_ENGINE+0x7d1604u);
+      uc_hook_add(G.cpu.uc,&hl2[1],UC_HOOK_CODE,(void*)lt_exit ,NULL,RG_ENGINE+0x7d1aa8u,RG_ENGINE+0x7d1aa8u);
+      LOG("[luatime] armed on luaV_execute (engine+0x7d1604, exit 0x7d1aa8)"); }
+#endif
 #ifdef ABSHIM_ZLIBTIME
     { static uc_hook hz[2];
       uc_hook_add(G.cpu.uc,&hz[0],UC_HOOK_CODE,(void*)zt_entry,NULL,RG_ENGINE+0x75b40cu,RG_ENGINE+0x75b40cu);
