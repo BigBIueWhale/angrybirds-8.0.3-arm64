@@ -1874,7 +1874,13 @@ phone.
 > a runaway process on it that I started and did not notice, because a container outliving its client
 > is invisible unless you look. **`timeout` on `docker run` bounds the wait, not the work** — use
 > `--stop-timeout`, or check `docker ps` afterwards, especially when the thing being run is a mutant
-> designed to misbehave. The noise floor here (a 50% outlier) is far larger than any effect this change could have.
+> designed to misbehave.
+>
+> **Scope checked, so nobody hunts for a bug that is not there:** no committed script wraps
+> `docker run` in a `timeout`, and every `docker run` in `port/*.sh` and `port/validation/*.sh`
+> passes `--rm`. The leak was entirely in commands typed at the shell. The repo's own harnesses are
+> clean, and the lesson belongs to whoever drives them by hand — which on this project is always
+> going to be someone, since half the work here is ad-hoc probes. The noise floor here (a 50% outlier) is far larger than any effect this change could have.
 
 **Why the call counts were misleading.** `memcmp` at 13.78 M calls and `strlen` at 4.05 M are
 whole-run figures, and this metric covers **load only**. R116 then explains the rest: loading is the
