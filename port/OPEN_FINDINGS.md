@@ -1430,6 +1430,37 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ao. The gate is now MECHANICAL — three shell slips in a row was enough
+
+The rule has always been `bash port/precommit.sh && git commit`. It has been broken **three times**,
+each by a different shell slip, each landing a commit on a failing gate:
+
+1. `precommit ; git commit` — `;` ignores the exit status entirely
+2. `... | tee -a "$LOG"` then `$?` — reads `tee`'s status, not the command's
+3. `precommit | tail -2 && git commit` — `&&` chains on **`tail`**, not on `precommit`
+
+All three are one defect: **a pipe (or a semicolon) discards the exit status you meant to branch on.**
+Writing the rule down did not stop it recurring, because the rule lives in prose and the mistake
+lives in a shell line typed in a hurry. **A hook does not care how the command was typed.**
+
+`port/hooks/pre-commit` runs the gate unpiped and unchained (`rc=$?` on its own line — the entire
+point of the file) and exits non-zero to abort the commit. `install.sh` sets `core.hooksPath` to the
+**tracked** directory, because `.git/hooks` is not version-controlled: a hook placed there vanishes on
+a fresh clone and its absence is silent. Deliberately not skippable by an environment variable — an
+opt-out that is easy to set is an opt-out that gets set. `git commit --no-verify` remains, which is
+explicit and visible in shell history.
+
+**Proved end-to-end in a throwaway clone, not asserted:** with the gate failing, `git commit` returned
+1 and the commit count stayed at 639. (The refusal there came from environmental failures in the
+clone — missing captures — rather than the breakage I planted, so what that test establishes is the
+REFUSAL MECHANISM, which is precisely the property that broke three times. The positive case, gate
+passes ⇒ commit proceeds, is demonstrated by this entry's own commit going through the hook.)
+
+`verify_hook.sh` distinguishes three states rather than two, and each branch was driven and shown to
+fire: **in force** · **NOT INSTALLED** (hooksPath unset — expected on a fresh clone, reported not
+failed) · **MISCONFIGURED** (hooksPath pointing elsewhere, or a non-executable hook — someone
+believes they have a gate and does not). Wired in as `validate_all.sh` stage 5c.
+
 ### R136an. REFUTED, mine: `hb_find`'s linear scan is not a bottleneck — the optimisation was already there, by ordering
 
 R136al showed the native VM's remaining cost is per-bytecode work, not bail overhead. The obvious

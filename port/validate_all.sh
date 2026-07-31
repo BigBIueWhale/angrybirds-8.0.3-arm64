@@ -189,6 +189,15 @@ else
   fail "flag matrix: no FLAGMATRIX FAIL=0 marker — combinations unproven"
 fi
 
+stage "5c/6 the pre-commit gate is actually in force (or honestly reported absent)"
+# core.hooksPath is a PER-CLONE git config, not a tracked setting, so a fresh clone has the hook file
+# and not the wiring — the guard is absent and every commit still looks normal. Reports [INFO] when
+# simply uninstalled (expected on a fresh clone) and FAILS only when someone believes they have a
+# gate and does not: hooksPath pointing elsewhere, or a non-executable hook.
+OUT=$(bash port/hooks/verify_hook.sh 2>&1); rc=$?
+echo "$OUT" | sed 's/^/  /'
+if [ "$rc" -eq 0 ]; then pass "hook state is consistent"; else fail "the pre-commit gate is misconfigured"; fi
+
 stage "5b/6 a BARE CLONE reproduces the deliverable byte-for-byte, offline"
 # The user's actual requirement is that the conversion be a reproducible automated process inside
 # Docker. That is the one claim the working tree cannot test, because the working tree is where an

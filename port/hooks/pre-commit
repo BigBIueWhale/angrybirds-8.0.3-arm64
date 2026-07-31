@@ -1,0 +1,39 @@
+#!/bin/bash
+# pre-commit — run the gate MECHANICALLY, so no shell-line mistake can bypass it.
+#
+# WHY THIS EXISTS
+# ---------------
+# The rule has always been `bash port/precommit.sh && git commit`. It has been broken THREE times,
+# each time by a different shell slip, each time landing a commit on a failing gate:
+#
+#   1. `precommit ; git commit`             -- `;` ignores the exit status entirely
+#   2. `... | tee -a "$LOG"` then `$?`      -- reads tee's status, not the command's
+#   3. `precommit | tail -2 && git commit`  -- `&&` chains on TAIL, not on precommit
+#
+# All three are the same defect: **a pipe (or a semicolon) discards the exit status you meant to
+# branch on.** Writing the rule down did not stop it recurring, because the rule lives in prose and
+# the mistake lives in a shell line typed in a hurry. A hook does not care how the command was typed.
+#
+# Deliberately NOT skippable by an environment variable: an opt-out that is easy to set is an opt-out
+# that gets set. `git commit --no-verify` remains, which is explicit, visible in shell history, and
+# hard to do by accident.
+#
+# Installed by: bash port/hooks/install.sh   (sets core.hooksPath, so this file IS the hook and is
+# version-controlled -- .git/hooks is not, so a hook living there would vanish on a fresh clone and
+# nobody would notice the guard was gone).
+set +e
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+cd "$ROOT" || exit 1
+[ -f port/precommit.sh ] || { echo "pre-commit: port/precommit.sh missing — refusing"; exit 1; }
+
+echo "pre-commit: running port/precommit.sh (~51 s) ..."
+bash port/precommit.sh
+rc=$?                     # NOT piped, NOT chained: the whole point of this file
+if [ "$rc" -ne 0 ]; then
+  echo ""
+  echo "pre-commit: GATE FAILED (exit $rc) — commit refused."
+  echo "            Fix it, or bypass deliberately with: git commit --no-verify"
+  exit 1
+fi
+echo "pre-commit: gate passed."
+exit 0
