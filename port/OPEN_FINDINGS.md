@@ -1000,6 +1000,30 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**ROOT CAUSE, MEASURED: the host buffer is NOT authoritative for guest memory.** Instrumenting the
+bypass to compare every read against `uc_mem_read` on the same address, during `test_sched`:
+
+```
+reads where the bypass DIFFERS from Unicorn: 3035
+reads where Unicorn REFUSED the access:         0
+```
+
+`uc_mem_map_ptr` does not alias the way the change assumed. The bypass was not reading guest memory
+faster — it was sometimes reading **the wrong memory**. Zero refusals also kills the guard-frame
+theory outright.
+
+**This forces an honest re-reading of the 1.019x-1.225x result.** That A/B was correctly run on a
+binary byte-identical to what was measured, but part of the gain may be from doing *less correct
+work* rather than the same work faster. A speedup obtained while reading stale bytes is not a
+speedup. **The number is retained only as a record of what was measured, and is NOT evidence that a
+correct host-backed path would be that fast.**
+
+**Consequence for the whole idea:** the mapping alone is safe but yields nothing (the accessors still
+call into Unicorn, so no tax is removed), and the bypass that removes the tax is unsound here. Any
+future attempt must first establish, with this same comparison harness, that a host pointer obtained
+from `uc_mem_map_ptr` reads back byte-identical to `uc_mem_read` across a full run — 0 divergences,
+not "few". That check is cheap and should have been the FIRST step, before any A/B.
+
 **REVERTED, AND LOCALIZED: the speedup was real, the change was not correct.** R131b shipped
 `ABSHIM_HOSTMEM` on by default. `validate_all.sh` stage 2 then failed, and the same test built both
 ways settles it:
