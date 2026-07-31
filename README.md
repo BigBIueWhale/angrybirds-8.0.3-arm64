@@ -17,7 +17,9 @@ resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `
 differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
 removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
 instead of crossing to the host 27.8 M times per playthrough (R110), and `memcmp` and `strlen` read guest memory
-in chunks rather than issuing a Unicorn call per byte (R112). All are emulator‑validated only. It is installed and hash‑verified on the A56; a full device
+in chunks rather than issuing a Unicorn call per byte (R112 — **measured, and it buys no load-time
+speedup**: 39.8 s vs 39.9 s median over three runs per arm; it is kept because it is strictly less
+work and semantically identical, not because it made anything faster). All are emulator‑validated only. It is installed and hash‑verified on the A56; a full device
 playthrough of this exact revision is still outstanding. `69cedda8…` ships beside it as a rollback.
 Full scope note under [What's verified](#whats-verified).
 

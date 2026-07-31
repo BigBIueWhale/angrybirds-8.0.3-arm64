@@ -1249,9 +1249,32 @@ Two honest notes from mutating it, neither of which the passing test would have 
   `k==1` never advances `i`), caught as a timeout rather than an assertion. The shipped `j<k` always
   advances by `k>=1`.
 
-**Not yet priced.** The call counts are known and the per-call work is now O(n/chunk) Unicorn entries
-instead of O(n), but *how much wall clock that buys depends on the operand-size distribution, which
-has not been measured*. Do not quote a speedup for either until an A/B run exists.
+**PRICED, AND IT BUYS NOTHING MEASURABLE.** The A/B now exists — `ABSHIM_SLOWBRIDGE` restores both
+byte-at-a-time readers, three runs per arm on the same host, load timed the way R107 timed it
+(`frame[1]`→`frame[601]`, via `port/validation/load_metric.py`, not the playthrough script's own
+`card at ~Ns` line which includes emulator boot and install):
+
+| arm | samples | median |
+|---|---|---|
+| chunked (shipped) | 39.3, 39.8, 59.5 s | **39.8 s** |
+| byte-at-a-time (control) | 39.9, 39.9, 41.2 s | **39.9 s** |
+
+**0.25% apart — no detectable difference**, and the *control* arm is the tighter of the two. The 59.5 s
+outlier is mine: I ran container builds and the test suite concurrently with the treatment arm, which
+is exactly the contamination R107 avoided by force-stopping between launches on an otherwise idle
+phone. The noise floor here (a 50% outlier) is far larger than any effect this change could have.
+
+**Why the call counts were misleading.** `memcmp` at 13.78 M calls and `strlen` at 4.05 M are
+whole-run figures, and this metric covers **load only**. R116 then explains the rest: loading is the
+*cold* regime, where the floor is translation at ~9.5 Minsn/s — so shaving Unicorn entries off bridge
+handlers cannot move a phase whose cost is translating ~9 MB of ARM32 in the first place.
+
+**The change stays, and the claim does not.** It is semantically identical to what it replaced (34 + 30
+cases through the real stub path, the old path agreeing on every one), it strictly does less work, and
+it may help *gameplay*, which this metric does not cover. But no load-time speedup is claimed for it,
+and the docs must not imply one. **A measured null result is the finding here** — the R110 `floor()`
+work was worth shipping because `floor` disappeared from the bridge profile entirely; this is a
+different kind of change and the measurement says so.
 
 **`h_memchr` still has the defect** and is deliberately left alone: it is below the top-15 bridges, and
 every deliverable change costs a full re-capture of the shipped proof images (seven emulator runs).
