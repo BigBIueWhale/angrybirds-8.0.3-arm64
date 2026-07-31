@@ -117,7 +117,12 @@ unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
  * adding a flag to each build script: R121 shipped four scripts that silently missed `syncode` and
  * produced shims that installed fine and never rendered, behind green build logs. A source-level
  * default cannot be missed by a script. ABSHIM_NO_HOSTMEM opts out, which is what the A/B arm used. */
-#if !defined(ABSHIM_NO_HOSTMEM) && !defined(ABSHIM_HOSTMEM)
+/* !! DEFAULT REVERTED (R131c). Enabling this broke test_sched: 7 of its cases fail with hostmem on
+ * and 0 with it off (cond_wait, preemption, Thumb worker, 300 create+join cycles, deadlock
+ * detection). The playthrough still boots/plays/WINS with it enabled, which is precisely why that
+ * was not enough evidence to ship on — the green-thread scheduler is exercised by the test suite in
+ * ways one tutorial playthrough is not. OPT-IN ONLY until the scheduler interaction is understood. */
+#if 0   /* was: default-on */
 #  define ABSHIM_HOSTMEM 1
 #endif
 

@@ -13,7 +13,7 @@ source compiled for x86_64*, in x86_64 Android emulators, which is where changes
 regression‑tested. **The port has been played on the actual Galaxy A56** — three levels cleared at
 three stars, all fault counters zero, 1 h 26 m soak — and on 2026‑07‑31 the build `69cedda8…` ran
 there with **both of its fixes confirmed on the device**: cutout band reclaimed (`left=0`) and the
-resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `941c384c…`, which
+resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `b141c2fd…`, which
 differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
 removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
 instead of crossing to the host 27.8 M times per playthrough (R110), and `memcmp` and `strlen` read guest memory
@@ -72,7 +72,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `941c384c9611490f1373df49674483bef9e9c450a1b479aa3fb9be50f20a6104`
+The build is deterministic: it reproduces `b141c2fd1b5670a9be1ada14fac6cd1222ca955d668faff2d1fcead3eacfaaea`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 Then sideload it:
 
@@ -159,7 +159,7 @@ Everything reachable without the physical phone has been verified against the **
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
 > **What has not been on hardware is this exact revision.** Those device runs were builds
-> `27548721…` and `46c607f5…`; the artifact here is `941c384c…`, which adds six emulator‑validated
+> `27548721…` and `46c607f5…`; the artifact here is `b141c2fd…`, which adds six emulator‑validated
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
@@ -348,7 +348,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
   screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
-  1 h 26 m soak. This exact revision (`941c384c…`) is six emulator‑validated changes newer than the
+  1 h 26 m soak. This exact revision (`b141c2fd…`) is six emulator‑validated changes newer than the
   build that did that, and ships with `46c607f5…` as a rollback.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).
