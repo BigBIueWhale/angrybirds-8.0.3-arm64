@@ -91,12 +91,22 @@ Stated up front, because the gap between this and a normal game is the first thi
 and none of it means the build is broken:
 
 - **Roughly 6–8 fps.** The engine is ARM32 code being emulated instruction‑by‑instruction on an
-  arm64‑only CPU. That number was predicted from host throughput *before* it was measured on the
-  phone, and it landed in the predicted band. A scheduler change worth **2.2×** is in this build.
-- **Tap‑to‑response is around 1.7–1.8 s, occasionally past 7 s.** This is the port's main open
-  defect and it is not the frame rate: the 2.2× throughput win moved the median by 0.02 s, and
-  Android itself delivers the touch in about a millisecond. Latency and throughput turned out to be
-  decoupled here, which rules out "make the emulator faster" as the fix. Cause still open.
+  arm64‑only CPU. Confirmed on the A56 by per‑call timing: a steady `nativeUpdate` body of
+  **120–136 ms**. A scheduler change worth **2.2×** is in this build.
+- **Loading is ~1.68× faster than it was.** Measured on the A56, force‑stop → first gameplay:
+  **191 s → 114 s**, from two changes shipped on 2026‑07‑31 — a diagnostic memory watchpoint that
+  had been taxing every guest store, and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
+  one (R106/R107).
+- **Tap‑to‑response is below what the screenshot‑polling protocol can resolve.** The same 8‑sample
+  protocol that once measured a 1.77 s median now reports **median 881 ms, max 2416 ms** and
+  correctly refuses a verdict, because 881 ms is not 3× its own 768 ms sampling floor. Read that as
+  "the old number is no longer reproducible", not as a new number.
+- **The spikes are real and remain the main defect.** Per‑call timing on the phone shows
+  `nativeUpdate` bodies of **3.7 s, 6.5 s and, during asset preload, 80 s** — and every one has
+  `belwait=0 ms`, so it is not lock contention, it is guest work. **During those the app is not slow
+  but unresponsive**, and input never reaches the shim to be delayed: it queues in Java while the
+  engine sits inside its own call. That is the game's own code under emulation, and no shim‑side
+  change reaches it (R107).
 - **No sound** in the recommended build (there is an audio variant — see below).
 
 The game is fully playable in spite of that — levels have been cleared on the A56 with three stars,

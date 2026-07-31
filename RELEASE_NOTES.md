@@ -130,7 +130,7 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
   the arm64 side without a device is the full test suite under qemu-user — 20/20, including the
   engine load and all 125 C++ constructors — plus an identical guest allocation sequence between
   x86 and AArch64 at two depths.
-- **Interaction latency is the known defect.** Measured on the device: a median of ~1.7–1.8 s from
+- **Interaction latency is the known defect.** The 8-sample device protocol that once gave a median of ~1.7–1.8 s now gives **median 881 ms / max 2416 ms** and refuses a verdict as protocol-limited; the spikes remain, measured as `nativeUpdate` bodies of 3.7 s, 6.5 s and 80 s with `belwait=0 ms` throughout — guest work, not lock contention (R104/R107).
   tap to pixel, with a tail past 7 s. It is not throughput — a 2.2× frame‑rate win moved the median
   by 0.02 s, which rules out "make the emulator faster" as the fix — and it is not Android, which
   delivers the tap in ~1 ms. The cause is open. This is the thing most likely to bother you in play.
