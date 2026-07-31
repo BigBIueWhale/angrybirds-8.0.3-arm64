@@ -100,10 +100,16 @@ and none of it means the build is broken:
 - **Roughly 6–8 fps.** The engine is ARM32 code being emulated instruction‑by‑instruction on an
   arm64‑only CPU. Confirmed on the A56 by per‑call timing: a steady `nativeUpdate` body of
   **120–136 ms**. A scheduler change worth **2.2×** is in this build.
-- **Loading is ~1.68× faster than it was.** Measured on the A56, force‑stop → first gameplay:
-  **191 s → 114 s**, from two changes shipped on 2026‑07‑31 — a diagnostic memory watchpoint that
-  had been taxing every guest store, and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
-  one (R106/R107).
+- **Loading has been cut twice, and the second cut is larger than the first.** Measured on the A56,
+  force‑stop → first gameplay: **191 s → 114 s** (~1.68×), from a diagnostic memory watchpoint that
+  had been taxing every guest store and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
+  one (R106/R107). Then a further **2.01×** by stopping the engine decoding audio this build never
+  plays: it ships silent, yet was decoding all 465 Ogg assets at every launch, so each is now served
+  as a same‑duration silent WAV and Rovio's Ogg decoder never runs (R114). ⚠️ **That 2.01× is measured
+  on the x86 proxy** — 19.8 s vs 39.8 s, three launches per arm, non‑overlapping ranges — **and has
+  not yet been measured on the phone.** R107 is itself the precedent for a proxy ratio not
+  transferring, so treat the phone figure as unknown until `port/validation/phone_load_ab.sh` has
+  been run on it.
 - **Tap‑to‑response is below what the screenshot‑polling protocol can resolve.** The same 8‑sample
   protocol that once measured a 1.77 s median now reports **median 881 ms, max 2416 ms** and
   correctly refuses a verdict, because 881 ms is not 3× its own 768 ms sampling floor. Read that as
@@ -116,8 +122,20 @@ and none of it means the build is broken:
   change reaches it (R107).
 - **No sound** in the recommended build (there is an audio variant — see below).
 
-The game is fully playable in spite of that — levels have been cleared on the A56 with three stars,
-including one of the harder tutorial levels — but it plays deliberately, not briskly.
+**It is not playable in the ordinary sense of the word, and this document used to say it was.** The
+user who owns the phone put it plainly: three minutes to load, seconds to respond to a tap, minutes to
+reach a level. Levels *have* been cleared on the A56 at three stars, including a harder tutorial level,
+and every fault counter reads zero — so the port is correct and it does finish levels. That is a
+different claim from "playable", and conflating the two was a real error in this file rather than a
+turn of phrase.
+
+**What the ceiling actually is, measured rather than hoped.** Steady‑state gameplay runs at roughly
+half Unicorn's memory‑bound throughput on the same host (~129 against ~270 Minsn/s), so about **2×**
+is available in the emulation path — not the two orders of magnitude that would make this feel like a
+normal game. 38.5% of a gameplay frame is the Lua interpreter, and that portion is unreachable by
+every technique this port has: bridging `luaH_get` would spend more on host crossings (1.66 s) than
+the emulation it replaces (2.43 s), even if the native implementation were free (R115/R116). Load time
+is where the remaining headroom is, which is why the work has gone there.
 
 > The APK is **self‑signed with a throwaway debug key** — "unsigned" in the sense that matters (not
 > Play‑signed, not developer‑signed). Android requires *some* signature to install; a truly unsigned

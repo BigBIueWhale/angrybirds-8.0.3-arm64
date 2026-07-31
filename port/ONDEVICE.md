@@ -121,6 +121,13 @@ So a screen full of padlocks means the game is working normally. Play to unlock.
 on an apparently static splash screen. This is normal and it is not a hang. Measured on the A56 itself
 (2026-07-30, from the engine's own frame counter):
 
+> ⚠️ **This table predates R114 and has not been re-measured on the phone.** The build now serves every
+> `.ogg` as a same-duration silent WAV instead of letting the engine decode audio it never plays, which
+> cut load **2.01×** on the x86 proxy (19.8 s vs 39.8 s, three launches per arm). Audio was measured at
+> 55.8% of the boot asset phase, so a large part of the wait below should be gone — but *should* is not
+> *is*, and no phone number exists yet. Run `port/validation/phone_load_ab.sh` to replace this table
+> with a measurement rather than an inference.
+
 | phase | rate |
 |---|---|
 | `frame[1]`→`frame[301]`, loading screen | 118 fps |
