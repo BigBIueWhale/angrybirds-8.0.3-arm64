@@ -100,6 +100,11 @@ if [ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWMEMCMP
 # been sampled on the phone. Wiring it here lets the SAME diagnostic run on the proxy, where a run
 # costs 20 minutes instead of needing the hardware present.
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; fi
+# ABSHIM_ADLERVERIFY / ABSHIM_ADLERFAST — R118: native zlib adler32 (11% of the post-WAVSUB load).
+# VERIFY first, exactly as R102/R107 did for the PNG un-filter: prove bit-identity over a real run
+# before anything is allowed to replace anything.
+if [ "${ABSHIM_ADLERVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ADLERVERIFY"; fi
+if [ "${ABSHIM_ADLERFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ADLERFAST";   fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -221,6 +226,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_WAVSUB:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-wavsub.apk"
 [ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-slowbridge.apk"
 [ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"
+[ "${ABSHIM_ADLERVERIFY:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-adlerv.apk"
+[ "${ABSHIM_ADLERFAST:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-adlerfast.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"

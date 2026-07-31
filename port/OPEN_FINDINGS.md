@@ -943,6 +943,56 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R118. adler32 bridged, bit-identical over 29,213 calls — and it buys nothing. NOT SHIPPED
+
+R117 left zlib as the dominant remaining load cost and named two functions, both identified from their
+encoding rather than a symbol. `engine+0x7506c4` is **`adler32()`**, and the identification is certain:
+the inner loop is the two-accumulator `s1 += *buf++; s2 += s1`, and the outer loop subtracts 5504 then
+48 — **5552**, zlib's `NMAX`, a constant that exists for no other reason.
+
+It is the ideal bridge shape and far easier than `inflate`: a leaf, three register arguments
+(`r0=adler, r1=buf, r2=len`), a scalar return, and no internal state struct. Unlike R114's WAV
+substitution there is nothing to approximate — adler32's output is defined by the algorithm — so the
+verify pass exists to prove the **binding**, not the arithmetic.
+
+**Verified, following R102/R107's discipline exactly** (hooks on the entry *and all four* `pop {..,pc}`
+exits, because hooking one of four would leave three paths unchecked while reporting a clean run):
+
+```
+[adler] FINAL: calls=29256 verified-equal=29213 MISMATCH=0 handed-back=43 skipped-natively=0
+```
+
+**Then the fast path was measured, and this is the finding:**
+
+```
+[adler] FINAL: calls=29256 verified-equal=0 MISMATCH=0 handed-back=43 skipped-natively=29213
+```
+
+| | load, frame[1]→frame[601] |
+|---|---|
+| adler32 skipped natively (29,213 calls) | **19.6 s** |
+| baseline (WAVSUB only), median of 3 | **19.8 s** |
+
+**~1%, against an arm whose own spread is ±1.5%. No measurable gain, so it is NOT shipped.**
+
+**Why the profile misled me, and this generalises.** `gprof` weights by **emulated bytes**, and adler32
+is 11.00% of them. But bytes are not time: adler32 is a tight register-only loop, exactly the shape
+`test_tcgceiling.c` measured at **4482 Minsn/s** — TCG's best case, chaining perfectly. Eleven percent
+of the *instructions* can be one or two percent of the *seconds*. R107 said this in one line — "the
+emulated byte count is not wall-clock" — and I read the same profile and reached for the biggest
+number in it anyway.
+
+**Consequence for the next target, stated before anyone acts on it.** `inflate_fast` is 17.54% of
+emulated bytes, and that figure now carries the same caveat. Its inner loop is byte-at-a-time
+`ldrb`/`strb` — the MEMORY shape, measured at **270 Minsn/s**, sixteen times slower per instruction
+than the ALU shape — so it is *more* likely than adler32 to be worth real time. But "more likely" is
+not a measurement, and the way to settle it is a VERIFY-then-FAST pair like this one, not a profile
+share.
+
+**The code stays, compiled out** (`ABSHIM_ADLERVERIFY` / `ABSHIM_ADLERFAST`, absent from the
+deliverable — the artifact hash is unchanged). It cost one build and two runs to find out, and the next
+person to read "adler32 is 11% of load" in a profile should find out in one commit message instead.
+
 ### R117. A PREDICTION, written before the run: the 0x74/0x75 cluster is also audio
 
 R114 removed the Ogg decode and load halved (39.8 s → 19.8 s). R111 had attributed only **23.29%** of

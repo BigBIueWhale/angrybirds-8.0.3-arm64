@@ -571,6 +571,82 @@ static void mdctp_dump(void){
 }
 #endif
 
+/* ---- R118: native adler32 ---------------------------------------------------------------------
+ * With Ogg decode gone (R114), the post-WAVSUB load profile is dominated by zlib: `inflate_fast` at
+ * engine+0x75b40c (17.54%) and this function at engine+0x7506c4 (11.00%). Both were identified from
+ * their encoding, not from a symbol -- zlib is statically linked and stripped like libpng and Lua.
+ *
+ * This one is adler32(), and it is certain rather than likely: the inner loop is the two-accumulator
+ * `s1 += *buf++; s2 += s1;`, and the outer loop subtracts 5504 then 48 -- i.e. 5552, zlib's NMAX,
+ * the constant that exists for no other reason.
+ *
+ * It is the ideal bridge shape, and a much easier one than inflate: a LEAF function, three arguments
+ * in registers (r0=adler, r1=buf, r2=len), a scalar return in r0, and NO internal state struct to
+ * replicate. Unlike R114's WAV substitution there is nothing to approximate -- adler32's output is
+ * defined by the algorithm, so a native implementation is bit-identical by construction and the
+ * verify pass below is there to prove the BINDING, not the arithmetic.
+ *
+ * ABSHIM_ADLERVERIFY  computes natively, lets the guest compute too, compares at all four exits.
+ * ABSHIM_ADLERFAST    computes natively, writes r0, and returns by setting PC=LR (skips the body).
+ */
+#if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
+static unsigned long long adl_calls, adl_ok, adl_bad, adl_hand, adl_fast;
+static uint32_t adl_want;
+static int      adl_active;
+
+/* zlib's adler32 over guest memory, read in NMAX-sized chunks so the modulo points line up with
+ * zlib's exactly. 64-bit accumulators: a 32-bit s2 is what NMAX exists to keep from overflowing, and
+ * borrowing the constant without borrowing the reasoning is how that kind of bug is introduced. */
+static int adl_native(uc_engine *uc, uint32_t adler, uint32_t buf, uint32_t len, uint32_t *out){
+    unsigned long long s1 = adler & 0xffffu, s2 = (adler >> 16) & 0xffffu;
+    static uint8_t chunk[5552];
+    while (len) {
+        uint32_t k = len < sizeof chunk ? len : (uint32_t)sizeof chunk;
+        if (uc_mem_read(uc, buf, chunk, k) != UC_ERR_OK) return 0;
+        for (uint32_t i = 0; i < k; i++) { s1 += chunk[i]; s2 += s1; }
+        s1 %= 65521ull; s2 %= 65521ull;
+        buf += k; len -= k;
+    }
+    *out = (uint32_t)((s2 << 16) | s1);
+    return 1;
+}
+
+static void adl_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a; (void)sz; (void)ud;
+    uint32_t adler = 0, buf = 0, len = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &adler);
+    uc_reg_read(uc, UC_ARM_REG_R1, &buf);
+    uc_reg_read(uc, UC_ARM_REG_R2, &len);
+    adl_calls++; adl_active = 0;
+    /* buf==NULL has its own zlib semantics (returns 1L) and len==0 is a no-op: both are cheap to
+     * emulate and neither is worth a special case that could be wrong. Hand them back. */
+    if (!buf || !len)                            { adl_hand++; return; }
+    if (!adl_native(uc, adler, buf, len, &adl_want)) { adl_hand++; return; }
+    adl_active = 1;
+#ifdef ABSHIM_ADLERFAST
+    { uint32_t lr = 0;
+      uc_reg_write(uc, UC_ARM_REG_R0, &adl_want);
+      uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+      uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+      adl_active = 0;                            /* the exit hooks must not fire for a skipped call */
+      adl_fast++; }
+#endif
+}
+static void adl_exit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
+    (void)a; (void)sz; (void)ud;
+    if (!adl_active) return;
+    adl_active = 0;
+    uint32_t got = 0; uc_reg_read(uc, UC_ARM_REG_R0, &got);
+    if (got == adl_want) adl_ok++;
+    else { adl_bad++;
+           if (adl_bad <= 4) LOG("[adler] MISMATCH guest=0x%08x native=0x%08x", got, adl_want); }
+}
+static void adl_final(void){
+    LOG("[adler] FINAL: calls=%llu verified-equal=%llu MISMATCH=%llu handed-back=%llu skipped-natively=%llu",
+        adl_calls, adl_ok, adl_bad, adl_hand, adl_fast);
+}
+#endif
+
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -1233,6 +1309,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_PNGVERIFY
             pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */
+#endif
+#if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
+            adl_final();
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 15u);   /* R108: name the millions of non-GL bridge crossings */
@@ -2033,6 +2112,23 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */
+#if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
+    /* Entry plus ALL FOUR exits: adler32 has four `pop {..,pc}` sites (0x750838, 0x750abc, 0x750af0,
+     * 0x750af8) and hooking only the first would leave three paths unverified while reporting a
+     * clean run -- the failure mode this repo keeps producing. */
+    { static uc_hook ha[5];
+      uc_hook_add(G.cpu.uc,&ha[0],UC_HOOK_CODE,(void*)adl_entry,NULL,RG_ENGINE+0x7506c4u,RG_ENGINE+0x7506c4u);
+      static const uint32_t ex[4] = {0x750838u,0x750abcu,0x750af0u,0x750af8u};
+      for (unsigned i=0;i<4;i++)
+        uc_hook_add(G.cpu.uc,&ha[i+1],UC_HOOK_CODE,(void*)adl_exit,NULL,RG_ENGINE+ex[i],RG_ENGINE+ex[i]);
+      LOG("[adler] armed on adler32 (engine+0x7506c4, 4 exits) -- %s",
+#ifdef ABSHIM_ADLERFAST
+          "NATIVE, guest body skipped");
+#else
+          "VERIFY only, guest still computes");
+#endif
+    }
+#endif
 #ifdef ABSHIM_PNGVERIFY
     /* Entry and the single exit. Both addresses come from the disassembly in R102, not from a symbol:
      * 0x6f538c is the `push {r4..r10,lr}` and 0x6f5450 the matching `pop {..,pc}`. If a future input
