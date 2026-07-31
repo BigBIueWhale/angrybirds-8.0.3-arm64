@@ -170,10 +170,16 @@ Not defects — limits of the environment. Stated so they are never implied to b
     rig**. That cannot be true: `shim_call` is entered FROM ART, and the probe recorded **1201 real
     `nativeMixData` calls**. Java does not invoke instance methods on objects that do not exist.
 
-    So a real instance demonstrably exists and I could not find what creates it. `classes.dex` is the
-    APK's ONLY dex (checked — no `classes2.dex`), and it contains no
-    `new-instance Lcom/rovio/fusion/AudioOutput;`. **The construction path is unresolved**, and the
-    honest statement is that, not a tidy conclusion drawn from two shim cases I happened to read.
+    So a real instance demonstrably exists and I could not find what creates it. Narrowed as far as it
+    goes without more work: `classes.dex` is the APK's ONLY dex (checked — no `classes2.dex`); **all
+    93 references to `Lcom/rovio/fusion/AudioOutput;` in the whole APK are INSIDE the class itself**,
+    so no other Java code so much as mentions the type; and `shim_call` is reached only from the
+    `jni_thunks.gen.c` exports, i.e. from real ART threads. **Those three facts are in tension and the
+    construction path is unresolved** — that is the honest statement, not a tidy conclusion drawn
+    from two shim cases I happened to read.
+
+    It is also deliberately not chased further: it changes nothing about the deliverable, nothing
+    about the throughput number, and the device measurement bypasses it entirely.
 
     **Recorded because the retracted version was more useful-sounding than the truth** — "the rig
     can't do audio at all" would have quietly justified never testing audio on the rig again.
