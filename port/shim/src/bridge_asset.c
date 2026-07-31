@@ -80,7 +80,24 @@ const char *abshim_last_asset(void){ return g_last_asset; }
 #define WAVSUB_MAX (24u*1024u*1024u)      /* refuse absurd substitutes; fall back to the real ogg */
 #define WAVSUB_RATE 11025                 /* 1/4 of the usual 44100: 206 MB of substitutes -> ~52 MB */
 static uint32_t g_wav[2048]; static uint32_t g_wavlen[2048]; static int g_nwav;
-static void wav_mark(uint32_t tok, uint32_t len){ if(g_nwav<2048){ g_wav[g_nwav]=tok; g_wavlen[g_nwav]=len; g_nwav++; } }
+static unsigned long g_wavfull;    /* marks dropped because every slot was live — see below */
+/* REUSE CLOSED SLOTS. The first version only ever appended, and wav_unmark() zeroes a slot without
+ * reclaiming it, so after 2048 .ogg opens ACROSS A SESSION the table was full and wav_mark() became a
+ * silent no-op: substitution would simply stop, Rovio's Ogg decoder would resume, and later levels
+ * would load at the old speed with nothing logged. A playthrough opens 465, so no test here could
+ * ever have reached it — a real session playing through many levels would. Slots are reclaimed on
+ * AAsset_close, and only assets open SIMULTANEOUSLY need one, so the table cannot fill in practice.
+ * g_wavfull exists so that if it ever does, it says so instead of quietly degrading. */
+static void wav_mark(uint32_t tok, uint32_t len){
+    for(int i=0;i<g_nwav;i++) if(!g_wav[i]){ g_wav[i]=tok; g_wavlen[i]=len; return; }
+    if(g_nwav<2048){ g_wav[g_nwav]=tok; g_wavlen[g_nwav]=len; g_nwav++; return; }
+    g_wavfull++;
+    { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+      if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+      if(rl && (g_wavfull==1 || (g_wavfull%256)==0))
+        rl(6,"abshim","[wavsub] slot table FULL (%lu dropped) — substitution degraded, audio will decode",
+           g_wavfull); }
+}
 static int wav_len_of(uint32_t tok, uint32_t *len){
     if(!tok) return 0;                                  /* 0 is the cleared slot, not a handle */
     for(int i=0;i<g_nwav;i++) if(g_wav[i]==tok){ if(len)*len=g_wavlen[i]; return 1; } return 0;

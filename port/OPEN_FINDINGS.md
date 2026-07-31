@@ -943,6 +943,43 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R124. The WAV substitution silently stopped after 2048 opens — found by reading, not by a test
+
+R114 shipped, validated and measured. It also carried a defect no test here could reach.
+
+`wav_mark()` only ever **appended**, and `wav_unmark()` zeroes a slot on `AAsset_close` without
+reclaiming it. So after **2048 `.ogg` opens across a session** the 2048-slot table was full,
+`wav_mark()` became a no-op, and substitution simply stopped: Rovio's Ogg decoder would resume, later
+levels would load at the old speed, and **nothing would be logged**. A playthrough opens 465, so every
+test in this repo passes either way. A real session working through many levels would not.
+
+Mirrored the shipped logic and drove it past the boundary:
+
+| | of 6000 opens, NOT substituted | table-full events | slots actually needed |
+|---|---|---|---|
+| append-only (as shipped in R114) | **3952** | 3952 | 2048 |
+| slot reuse (fixed) | **0** | 0 | **1** |
+
+**A high-water mark of one** is the point: only assets open *simultaneously* need a slot, and this
+engine opens an asset, reads it, and closes it. The table was never sized wrong — it was never being
+reclaimed.
+
+Fixed by reusing cleared slots, plus a `g_wavfull` counter that **logs** if the table ever does fill,
+so the degraded state announces itself instead of being invisible. Validated: 465/465 substituted, **0**
+table-full events, load 20.0 s (unchanged), wins from pixels, `DONE (FAIL=0)`.
+
+⚠️ **Honest caveat on the test.** It mirrors the shipped logic rather than linking it — `wav_mark` is
+`static`, inside `#ifdef ABSHIM_WAVSUB`, in a file with the whole bridge's dependencies. So it proves
+the *algorithm*, not the *shipped bytes*, which is exactly the weakness R110 fixed for `floor()` by
+making the test `#include` the real array. The shipped function is six lines and was read against the
+test line by line, and the playthrough exercises the real path — but this is a weaker guarantee than
+`floor` has, and it should be called what it is.
+
+**What this says about the testing here.** Every check in this repo runs a *playthrough*, and a
+playthrough is ten minutes. Defects that need an hour of play are structurally invisible to all of
+them. This one was found by re-reading shipped code with the question "what happens on the ten
+thousandth call?", which no green suite was ever going to ask.
+
 ### R123. The engine does NOT do catch-up physics steps — tested from data already on disk
 
 One performance hypothesis survived every measurement so far because nothing addressed it. Many game
