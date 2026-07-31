@@ -130,12 +130,34 @@ Not defects — limits of the environment. Stated so they are never implied to b
   | 16-bit **stereo** | 2048 frames = 46.4 ms | 49% of real time | **~114% — does NOT keep up** |
   | 16-bit **mono** | 4096 frames = 92.9 ms | 25% of real time | ~57% — keeps up |
 
-  Games normally mix to stereo for panning, and 21 of the assets are already stereo, which points at
-  the first row — but "normally" is not evidence and this project has been burned by exactly that
-  kind of reasoning. **What would settle it:** the `AudioTrack` construction in `classes.dex` (no DEX
-  tooling in these images today), or a probe that inspects the interleaving of the mixed PCM the
-  engine writes, or simply `ABSHIM_AUDIOTIME=1` on the device, where the marginal ms-per-8192-bytes
-  can be compared against the real budget without needing to know the format at all. **If the ratio really is >100% on the phone, no audio-stack work
+  **AND THE DEX SAYS THE FORMAT IS NOT A CONSTANT — SO NO STATIC ANSWER EXISTS.** `dexdump` (already
+  present in the host SDK's build-tools; no download needed) disassembles `AudioOutput` cleanly:
+
+  ```
+  AudioOutput.<init>(J nativePtr, I sampleRate, I channels, I bitsPerSample, I bufferSize)
+    h = sampleRate                                    <- straight from native
+    if channels == 1 -> i = 4  (CHANNEL_OUT_MONO)     else 12 (CHANNEL_OUT_STEREO)
+    if bits     == 8 -> j = 3  (ENCODING_PCM_8BIT)    else  2 (ENCODING_PCM_16BIT)
+    k = max(bufferSize, AudioTrack.getMinBufferSize(h,i,j))
+    bytesPerFrame = (bits/8) * channels               <- div-int/lit8 v0,v8,#8 ; mul-int v0,v7
+  startOutput(): new AudioTrack(3 /*STREAM_MUSIC*/, h, i, j, k, 1 /*MODE_STREAM*/)
+  ```
+
+  **The engine chooses the format at runtime and Java only maps it**, so the channel count was never
+  going to be readable from the APK, and "games normally mix to stereo" was never going to be
+  evidence for it. **The right probe is now obvious**: `AudioOutput` is constructed with a native
+  pointer as its first argument, so it is created FROM native across the JNI boundary the shim
+  passes through — which is where those four values can simply be logged.
+
+  ⚠ **A hand-rolled DEX parser produced confident nonsense first**, reporting identical constant hits
+  for every method and names like `AnimatorSet.removeListener` inside `AudioOutput`. Its instruction-
+  width table was incomplete, so the stream desynchronised and method indices resolved to garbage.
+  **It was discarded rather than interpreted** — the tell was that all seven methods returned exactly
+  the same answer, which no real code does. A real tool was sitting in the SDK the whole time.
+
+  **What still settles it fastest:** `ABSHIM_AUDIOTIME=1` on the device, where the measured
+  ms-per-8192-bytes is compared against the real playback budget **without needing to know the format
+  at all** — the arm64 build is already made. **If the ratio really is >100% on the phone, no audio-stack work
   can fix it; the mixer itself has to get faster, which is the same emulation-throughput problem the
   native Lua VM addresses.**
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
