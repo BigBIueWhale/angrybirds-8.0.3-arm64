@@ -121,20 +121,50 @@ fi
 # ---------------------------------------------------------------- 2. A/B, alternating, same session
 say
 say "== 2/2 fps A/B on the device — arms ALTERNATE, control measured HERE (R136t/R136v) =="
+# THE MARKERS ARE DERIVED FROM THE CAPTURE, NOT ASSUMED. fps_metric.py defaults to the
+# frame[601]->frame[2401] window, which is right for the emulator playthroughs it was written for and
+# WRONG here: a device capture begins wherever the app happened to be, so those two markers need not
+# both exist. Tested against a real A56 capture before this script ever ran on a phone — the default
+# window reported "SKIP - missing frame[601] or frame[2401]", which this function would have turned
+# into an EMPTY string, and the run would have burned the whole phone window to print "INSUFFICIENT
+# SAMPLES" while looking like it worked. That is the exact "a skip is not a pass" failure this script
+# exists to prevent, found in the script itself.
+#
+# So: take the markers actually present, start at the first one at or past 601 (past the load phase,
+# which is asset-decode bound and would drag a Lua measurement down), end at the last, and PRINT the
+# window so every number is attributable to one.
 fps_of(){                                # $1 = apk, $2 = label, $3 = iteration
-  install_apk "$1" 4 >/dev/null 2>&1
-  adb logcat -c >/dev/null 2>&1
+  install_apk "$1" 4 >/dev/null 2>&1     # install -r also stops the app, so the next launch is fresh
+  adb logcat -c >/dev/null 2>&1          # clear BEFORE launching or the early markers are lost
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  local secs="${ABSHIM_AB_SECS:-300}" f
+  local secs="${ABSHIM_AB_SECS:-300}" f cap marks lo hi
   for f in $(seq 1 $((secs/30))); do sleep 30; adb shell input tap 1170 540 >/dev/null 2>&1; done
-  adb logcat -d -s abshim > "$OUT/phone_ab_${2}_${3}.txt" 2>/dev/null
-  python3 port/validation/fps_metric.py "$OUT/phone_ab_${2}_${3}.txt" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+ fps' | tail -1
+  cap="$OUT/phone_ab_${2}_${3}.txt"
+  adb logcat -d -s abshim > "$cap" 2>/dev/null
+  marks=$(grep -ao 'frame\[[0-9]*\]' "$cap" | grep -o '[0-9]*' | sort -n | uniq)
+  lo=$(printf '%s\n' $marks | awk '$1>=601{print;exit}')
+  [ -n "$lo" ] || lo=$(printf '%s\n' $marks | head -1)
+  hi=$(printf '%s\n' $marks | tail -1)
+  if [ -z "$lo" ] || [ -z "$hi" ] || [ "$lo" = "$hi" ]; then
+      echo ""; return 1                  # caller reports this as a failed sample, not a slow one
+  fi
+  # Returned on the SAME LINE as the number, not via a variable: fps_of is invoked in a command
+  # substitution, which is a subshell, so anything it assigns is discarded the moment it returns.
+  local n
+  n=$(python3 port/validation/fps_metric.py --from "$lo" --to "$hi" "$cap" 2>/dev/null \
+      | grep -oE '[0-9]+\.[0-9]+ fps' | tail -1)
+  [ -n "$n" ] || { echo ""; return 1; }
+  echo "$n|frame[$lo]->frame[$hi]"
 }
 RELF=""; VARF=""
 for i in $(seq 1 "$N"); do
   say "  -- iteration $i/$N --"
-  R=$(fps_of "$SHIP" release "$i"); say "     release   $R"; RELF="$RELF ${R%% *}"
-  V=$(fps_of "$FAST" luavm   "$i"); say "     luavmfast $V"; VARF="$VARF ${V%% *}"
+  RO=$(fps_of "$SHIP" release "$i")
+  if [ -z "$RO" ]; then say "     [FAIL] release   #$i produced NO fps — sample discarded, NOT counted as slow"; FAIL=1
+  else say "     release   ${RO%%|*}  (${RO##*|})"; RELF="$RELF ${RO%% *}"; fi
+  VO=$(fps_of "$FAST" luavm "$i")
+  if [ -z "$VO" ]; then say "     [FAIL] luavmfast #$i produced NO fps — sample discarded, NOT counted as fast"; FAIL=1
+  else say "     luavmfast ${VO%%|*}  (${VO##*|})"; VARF="$VARF ${VO%% *}"; fi
 done
 
 say

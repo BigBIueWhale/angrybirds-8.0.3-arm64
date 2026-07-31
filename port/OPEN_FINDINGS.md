@@ -1278,8 +1278,29 @@ pulled midway. The phone has already disconnected twice mid-session. So it is on
 * **Artifacts must actually differ.** R131 lost an A/B to a flag that silently did nothing and
   produced a clean, believable null; this compares the two sha256s before attributing anything.
 
-Not run yet — the phone is disconnected. It exists so that when it returns, a short window produces
-the whole answer instead of the first third of it.
+**AND TESTING IT WITHOUT A PHONE FOUND TWO DEFECTS THAT WOULD HAVE WASTED THE WINDOW.**
+
+1. **`fps_metric.py` would have returned SKIP for every arm.** It defaults to the
+   `frame[601] -> frame[2401]` window, correct for the emulator playthroughs it was written for; a
+   device capture begins wherever the app happened to be. Run against a real A56 capture it reported
+   `SKIP — missing frame[601] or frame[2401] — highest marker reached was frame[13501]`, which
+   `fps_of` would have turned into an EMPTY string. The script would have burned the entire phone
+   window and printed "INSUFFICIENT SAMPLES" **while looking like it ran** — the exact "a skip is not
+   a pass" failure it exists to prevent, in the script itself. Now the window is DERIVED from the
+   markers present (first at/past 601, to the last) and PRINTED beside every number; on that same
+   capture it yields `frame[901]->frame[13501] = 20.18 fps`. An empty sample is now a named `[FAIL]`,
+   explicitly "NOT counted as slow".
+2. **`FPSWIN` was set inside a command substitution** — a subshell — so the window label could never
+   have reached the caller. It is returned on the same line as the number instead.
+
+**Every verdict branch was then proven to fire** (this project's rule for assertion scripts), by
+feeding the stats block synthetic samples: disjoint reproduces R136p's `1.293x` exactly from its real
+numbers; overlapping reports `RANGES OVERLAP — NOISE`; reversed reports `DISJOINT THE WRONG WAY ->
+SLOWER: 0.719x`; empty reports `INSUFFICIENT SAMPLES`. **A measurement script that cannot say the
+answer nobody wants is not a measurement script.**
+
+Not run on the phone yet — it is disconnected. It exists so that when it returns, a short window
+produces the whole answer instead of the first third of it.
 
 ### R136v. A 20-minute soak: 832,802,346 predictions with zero divergence — and a "leak" the same-session control refuted
 
