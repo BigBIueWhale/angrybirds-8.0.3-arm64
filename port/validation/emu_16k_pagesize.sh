@@ -20,6 +20,18 @@
 # recurring defect. So the page size is read from the guest and the script exits non-zero if it is
 # not 16384 — a missing measurement must not read as a good one.
 #
+# ⚠ READ THIS BEFORE USING IT TO JUDGE A BUILD. **THE GAME NEVER LAUNCHES ON THIS IMAGE**, for
+# reasons unrelated to page alignment, so stages 1+ FAIL FOR EVERY BUILD — the shipping one included.
+# That makes this script useless as an A/B: a candidate will "fail on 16 KB" and so will the control.
+# It was used exactly that way once (a native-Lua-VM build "failed on 16 KB", and the shipping build
+# then failed identically), and the only thing that prevented a false finding was running the control.
+#
+# THE 16 KB QUESTION IS ALREADY ANSWERED, by `emu_dlopen_pagesize.sh`, which asks the LOADER directly
+# with a 20-line program instead of going through ART: the 16 KB-aligned tester dlopens the shim
+# (DLOPEN-OK) while a 4 KB-aligned tester segfaults on the same kernel — the negative control that
+# proves the kernel actually enforces alignment. Use that. This script's value is stage 0, which
+# confirms the guest really is 16 KB, and the honest record that the app does not start here.
+#
 #   docker run --rm --network none --device /dev/kvm --group-add "$(getent group kvm|cut -d: -f3)" \
 #       -v "$PWD":/work ab-emu-16k bash /work/port/validation/emu_16k_pagesize.sh
 set +e
@@ -34,7 +46,11 @@ source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk   # the SHIPPING configuration
+# Defaults to the SHIPPING configuration. Overridable so a candidate build can be checked on a
+# 16 KB-page kernel too — the A56's Exynos 1580 is one, and the native Lua VM writes guest memory
+# through DIRECT HOST POINTERS (uc_mem_map_ptr, R131), which is precisely the machinery a different
+# page size could interact with.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/pagesize16k.txt"; : >"$LOG"
 ABLOG="$OUT/pagesize16k_abshim.txt"; : >"$ABLOG"

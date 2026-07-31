@@ -1247,6 +1247,37 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136t. The native VM verified on API 36 (the A56's OS) — and a 16 KB "failure" that the control refuted
+
+**API 36 is the Android version the phone actually runs**, and the VM had only been verified on the
+API-34 tier. Re-run there through a full modern playthrough:
+
+```
+[luavm] loop-head hits=57035652, predicted=48217054, MATCH=48217054, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=52522685 = predicted 48217054 + declined 4305631 -> CLOSES
+  [ OK ] the end screen is a win, scored from pixels        DONE (FAIL=0)
+```
+
+**48,217,054 predictions, 0 mismatches, 0 incomplete, level won** — so the model holds across two
+Android versions, ~84M predictions total, with no divergence on either.
+
+**AND A NEAR-MISS WORTH RECORDING.** The A56 uses 16 KB pages, and the VM writes guest memory through
+direct host pointers, so `emu_16k_pagesize.sh` looked like the right check. It reported the executing
+VM build as `[FAIL] the app is not running on a 16 KB-page kernel` — a dramatic result about to be
+written up as "the native VM breaks on the phone's page size".
+
+**The control refuted it: the SHIPPING build fails identically on that image.** And the record
+already said why — R136's own earlier entry notes "the game cannot supply this evidence on that image
+because it never launches there", which is the entire reason `emu_dlopen_pagesize.sh` exists. That
+script asks the LOADER directly with a 20-line program and gives the real answer, complete with a
+negative control: a 16 KB-aligned tester dlopens the shim (DLOPEN-OK) while a 4 KB-aligned one
+SEGFAULTS on the same kernel, proving the enforcement is real.
+
+**So the 16 KB question was already settled, and I ran a test the record had already documented as
+unable to answer it.** `emu_16k_pagesize.sh` now says so in its header, because a script whose stages
+fail for every build is an A/B trap, and the only thing standing between it and a false finding was
+remembering to run the control.
+
 ### R136s. The arm64 Android emulator cannot run here — and why the x86 verification covers ARM anyway
 
 The native VM is verified on the x86 proxy. R136e's one real divergence was ARCHITECTURE-specific
