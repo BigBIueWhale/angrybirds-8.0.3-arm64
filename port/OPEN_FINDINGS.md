@@ -977,6 +977,53 @@ prediction with a stated test rather than as a finding.** The post-WAVSUB profil
 > explanation that has not been found yet — in which case the number stands (it was measured three
 > times per arm) but the account of *why* does not.
 
+**RESULT: the prediction was HALF WRONG, which is exactly why it was written down.** The post-WAVSUB
+profile is in, and the asset-load interval fell from **40.94 GB to 11.50 GB** of emulated bytes:
+
+| predicted absent | actual |
+|---|---|
+| `0x732000–0x73c000` (MDCT) | **absent** ✓ |
+| `0x7485ec` (the block I disassembled as windowing) | **absent** ✓ — it was audio |
+| `0x750…`, `0x75b…` | **STILL PRESENT, and now the largest cost in the run** ✗ |
+
+I treated `0x748…0x75c` as one cluster on the strength of disassembling *one* block in it. Two
+different subsystems live in that range, and only the lower one was audio. The 2.01x is unaffected —
+it was measured three times per arm — but my account of where it came from was half invented.
+
+**And what the survivor turns out to be is worth more than the prediction was.** `0x75b970`:
+
+```
+75b974: ldrb r3,[r1,#1]  ; 75b988: strb r3,[r9,#1]
+75b98c: ldrb r3,[r1,#2]  ; 75b990: strb r3,[r9,#2]
+75b994: ldrb r3,[r1,#3]! ; 75b998: strb r3,[r9,#3]
+75b978: sub  r2,r2,#3
+75b980: cmp  r2,#2
+75b99c: bhi  0x75b970
+```
+
+That is **verbatim zlib's `inflate_fast` match copy**, which reads
+`do { *out++ = *from++; *out++ = *from++; *out++ = *from++; len -= 3; } while (len > 2);` —
+three byte copies, `len -= 3`, loop while `len > 2`. zlib is present and stripped like everything else
+(`inflate 1.`, `deflate 1.`, `invalid distance too far back`, `incorrect header check` all in
+`.rodata`), and there are **1015 `.png` assets** whose un-filter R107 already bridged — leaving
+*inflate*, the other half of PNG decoding, entirely emulated.
+
+**Mapped to functions, the new load profile is dominated by two:**
+
+| function | share of the post-WAVSUB load interval |
+|---|---|
+| `engine+0x75b40c` (`inflate_fast`) | **17.54%** |
+| `engine+0x7506c4` | **11.00%** |
+| `engine+0x768dc0` | 5.01% |
+| `engine+0x6f519c` / `0x6f5280` (PNG, other stages) | 4.25% |
+| `engine+0x7d1604` (`luaV_execute`) | 1.98% |
+
+**~29% of what is left of loading is zlib inflate** — a pure, self-contained transform with an obvious
+boundary (compressed bytes in, raw bytes out) and a host implementation already available. That is the
+same shape, and the same argument, as the PNG un-filter that ships today. It is the next load-time
+target, and unlike the audio work it needs no substitution: the output would be **bit-identical** by
+construction, since zlib's output is defined by the format rather than by an implementation choice.
+
 Whatever remains at the top of that interval is the next load-time target, and it is now a much larger
 share of a much smaller total.
 
