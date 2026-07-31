@@ -991,6 +991,20 @@ length limit. The 8192-byte handlers (`strcpy`, `strdup`, `strcat`, `strchr`, `s
 **not** trip their cap in this run, so they remain a latent risk with no live instance — recorded as
 such rather than rewritten on suspicion.
 
+**THE FAMILY IS NOW CLOSED, AND THE TRAIL IS THE ARGUMENT FOR MEASURING AT EACH STEP:**
+
+| stage | truncation events per playthrough | what was capping |
+|---|---|---|
+| baseline | **4672** | `strcmp` / `strncmp` at 4096 |
+| after R126b | **1** | `strstr` at 8192 |
+| after R126c | **0** | — |
+
+Six handlers shared the defect. **Two were live and four were not**, and only measuring at each step
+distinguished them — a blanket rewrite would have touched four working handlers to fix two broken ones,
+in code where a mistake shows up as physics rather than as a crash. `strcpy`, `strncpy`, `strcat`,
+`strchr` and `strrchr` still carry 8192-byte buffers and are recorded as a **latent** risk with no
+observed instance, which is a different statement from "fine".
+
 **The lesson is about where to look.** Three audits had already swept this file for table reclaim,
 table headroom, host allocations and guest allocations — and all four missed this, because a `char
 b[8192]` is not a table and leaks nothing. It was found by asking a *fifth* question: what does this
