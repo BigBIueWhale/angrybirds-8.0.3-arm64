@@ -1092,8 +1092,31 @@ substituted something else would be answering a different question. `ABSHIM_WAVS
 deliverable: silence is not the shipped behaviour, and the artifact hash is unchanged
 (`c1cdfb89…` with and without the code present), which is the evidence that it is compiled out.
 
-**Built and queued, not yet run** — the emulator is occupied re-earning the proof images that the
-R110/R112 deliverable change invalidated. No result is claimed here.
+**FIRST RUN: INVALID, and the invalidity is the interesting part.** The probe ran, substituted
+**465 of 465** `.ogg` assets, and the game then died with `THROW #17 type=P11lua_longjmp` ->
+`[h_fatal] abort`. The obvious reading is "the engine rejects a WAV, avenue closed" — and it is wrong.
+
+Two details refuse it. First, **where** it died: the last three asset opens before the throw are
+`INGAME_PIGS_OLD_SHEET_0_1.stream.7z`, `THEME_23_1.sheet.json`, `THEME_23_1.png` — it died loading
+**images**, long after all 465 audio substitutions had been consumed without complaint. Second, one
+logged `PASSTHROUGH(parse failed)` names `data/scripts/powerups/PowerupEffect.lua` — a **Lua file that
+the probe had marked as an ogg**.
+
+That second line exposes the bug. Handle tokens are recycled, and the probe never cleared its mark on
+`AAsset_close`. A stale mark reaching `getBuffer` is harmless — `ogg_probe` fails and the real bytes
+are served, which is what that log line *is*. But a stale mark reaching **`getLength64`** is not:
+
+```c
+{ uint32_t wl=0; if(wav_len_of(at,&wl) && wl) len=(int64_t)wl; }   /* silent: no log line */
+```
+
+it reports the **previous** asset's WAV length for the new asset. An image read at the wrong length is
+exactly a parse failure during image loading, which is exactly where it died.
+
+So the crash is most likely **the probe's bug, not the engine's verdict** — and had the `.lua`
+passthrough not been logged, "the engine rejects WAV" would have been recorded as a measured result
+and this avenue closed on my own defect. Fixed: `wav_unmark()` on close, and a cleared slot (0) can no
+longer match a live handle. Re-running for a clean answer; **no verdict is claimed for R114 yet.**
 
 ### R113. The load-exclusive cluster IS the Ogg decoder's MDCT — and R92's "cannot be bridged" is wrong
 

@@ -68,7 +68,16 @@ const char *abshim_last_asset(void){ return g_last_asset; }
 static uint32_t g_wav[2048]; static uint32_t g_wavlen[2048]; static int g_nwav;
 static void wav_mark(uint32_t tok, uint32_t len){ if(g_nwav<2048){ g_wav[g_nwav]=tok; g_wavlen[g_nwav]=len; g_nwav++; } }
 static int wav_len_of(uint32_t tok, uint32_t *len){
+    if(!tok) return 0;                                  /* 0 is the cleared slot, not a handle */
     for(int i=0;i<g_nwav;i++) if(g_wav[i]==tok){ if(len)*len=g_wavlen[i]; return 1; } return 0;
+}
+static void wav_unmark(uint32_t tok){
+    /* MUST run on AAsset_close. Handle tokens are RECYCLED, so a mark left behind is inherited by
+     * whatever asset next receives that token — and getLength64 would then report the PREVIOUS
+     * asset's WAV length for it, silently and with no log line. That is not hypothetical: the first
+     * probe run died with a lua_longjmp while loading THEME_23_1.png, after all 465 oggs had been
+     * substituted successfully, and the obvious-but-wrong reading was "the engine rejects WAV". */
+    for(int i=0;i<g_nwav;i++) if(g_wav[i]==tok){ g_wav[i]=0; g_wavlen[i]=0; }
 }
 static int wav_is_ogg_path(const char *p){ size_t n=p?strlen(p):0; return n>4 && !strcmp(p+n-4,".ogg"); }
 
@@ -210,6 +219,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
     if(!strcmp(name,"AAsset_close")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at); RES(close_t,cl,"AAsset_close"); if(cl&&as)cl(as);
         uint32_t g=abuf_take(at); if(g) galloc_free(c->asset_heap,g);   /* free the copied guest buffer (mirrors device unmap) */
+#ifdef ABSHIM_WAVSUB
+        wav_unmark(at);            /* before ht_delete_ref: the token is about to be recyclable */
+#endif
         ht_delete_ref(J->ht,at); set_r0(c,0); return 1;
     }
     if(!strncmp(name,"AAsset",6)){ set_r0(c,0); return 1; }  /* read/seek/etc: unused, swallow */
