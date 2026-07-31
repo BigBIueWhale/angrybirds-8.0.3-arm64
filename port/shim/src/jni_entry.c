@@ -821,7 +821,8 @@ static unsigned long long g_lop[64], g_loptot;
 #define LOP_NATIVE_MASK ( \
     (1ull<< 0)|(1ull<< 1)|(1ull<< 2)|(1ull<< 4)|(1ull<< 5)|  /* MOVE LOADK LOADBOOL GETUPVAL GETGLOBAL */ \
     (1ull<< 6)|(1ull<<11)|(1ull<<12)|(1ull<<13)|(1ull<<14)|  /* GETTABLE SELF ADD SUB MUL */ \
-    (1ull<<15)|(1ull<<22)|(1ull<<26)|(1ull<<31) )            /* DIV JMP TEST FORLOOP */
+    (1ull<<15)|(1ull<<22)|(1ull<<23)|(1ull<<26)|(1ull<<28)|  /* DIV JMP EQ TEST CALL */ \
+    (1ull<<30)|(1ull<<31) )                                  /* RETURN FORLOOP */
 #endif
 #ifdef ABSHIM_LUACALL
 static unsigned long long g_call_lua, g_call_c, g_call_bad;
@@ -1608,6 +1609,64 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
             lvm_wa[w] = st + 4u; lvm_wv[w][0] = 0u; lvm_ww[w] = 4u; w++;
         }
         lvm_nw = (int)w; next = code; break; }
+    case 30: {                                  /* RETURN R(A)..R(A+B-2)  -- 4.6%, closes the pair
+        * 7d19fc: lsrs r6,r6,#23(B) / subne+addne -> strne r3,[r9,#8] (L->top = RA+(B-1)*8 if B!=0) /
+        *         ldr r3,[r9,#0x58](L->openupval) / bne luaF_close(0x7c6c50) /
+        *         str r4,[r9,#0x18] / bl luaD_poscall(0x7c800c) /
+        *         ldr r3,[sp,#0xc](nexeccalls) / subs #1 / beq -> RETURN OUT OF luaV_execute /
+        *         cmp r0,#0 / ldr r7,[r9,#0x14] / ldrne r3,[r7,#8] / strne r3,[r9,#8] / b 0x7d1664
+        *
+        * `ldr r3,[r9,#0x58]` INDEPENDENTLY CONFIRMS L->openupval at 0x58, which is where the stock
+        * 5.1 layout puts it once l_gt and env are counted as 8-byte TValues — the same layout that
+        * already produced hookmask@0x38 and hookcount@0x40.
+        *
+        * poscall, reproduced: ci = L->ci--; res = ci->func; wanted = ci->nresults;
+        * L->base = (ci-1)->base; L->savedpc = (ci-1)->savedpc; copy results down to res; nil-pad to
+        * `wanted`; L->top = res. Then the caller restores L->top = L->ci->top unless wanted was
+        * MULTRET. The restored savedpc IS the next pc, and it is the value THIS verifier predicted
+        * CALL would store into the caller's ci — so a RETURN match is also a delayed check on CALL.
+        *
+        * DECLINED: any open upvalue (luaF_close walks and closes them), and nexeccalls==1, where the
+        * return leaves luaV_execute entirely and the next loop head belongs to a different
+        * invocation with a different frame — predicting across that boundary would be inventing. */
+        uint32_t B = i >> 23, ci, cprev, res, top, cbase, csave, ctop, wanted, w = 0, openup, nexec;
+        int32_t  wi;
+        if (!lvm_r32(uc, L + 0x58u, &openup) || openup)      goto lvm_declined;  /* luaF_close */
+        if (!lvm_r32(uc, sp + 0x0cu, &nexec) || nexec <= 1u) goto lvm_declined;  /* leaves execute */
+        if (!lvm_r32(uc, L + 0x14u, &ci))                    goto lvm_declined;
+        cprev = ci - 24u;
+        if (!lvm_r32(uc, ci + 0x04u, &res) || !lvm_r32(uc, ci + 0x10u, &wanted)) goto lvm_declined;
+        if (!lvm_r32(uc, cprev + 0x00u, &cbase) || !lvm_r32(uc, cprev + 0x0cu, &csave)) goto lvm_declined;
+        if (!lvm_r32(uc, L + 0x08u, &top))                   goto lvm_declined;
+        if (B != 0u) top = base + A * 8u + (B - 1u) * 8u;     /* L->top = ra + b - 1 */
+        wi = (int32_t)wanted;
+        { uint32_t src = base + A * 8u, dst = res; int32_t i2 = wi;
+          uint32_t avail = (top > src) ? (top - src) / 8u : 0u;
+          uint32_t ncopy = (wi < 0) ? avail : ((uint32_t)wi < avail ? (uint32_t)wi : avail);
+          uint32_t npad  = (wi < 0) ? 0u : (uint32_t)wi - ncopy;
+          (void)i2;
+          if (ncopy * 2u + npad + 6u > (uint32_t)LVM_MAXW) goto lvm_declined;
+          for (uint32_t n = 0; n < ncopy; n++){
+              uint32_t tv[2];
+              if (!lvm_tv(uc, src + n * 8u, tv)) goto lvm_declined;
+              lvm_wa[w] = dst + n * 8u; lvm_wv[w][0] = tv[0]; lvm_wv[w][1] = tv[1]; lvm_ww[w] = 8u; w++;
+          }
+          dst += ncopy * 8u;
+          for (uint32_t n = 0; n < npad; n++){               /* setnilvalue: TAG ONLY */
+              lvm_wa[w] = dst + n * 8u + 4u; lvm_wv[w][0] = 0u; lvm_ww[w] = 4u; w++;
+          }
+          dst += npad * 8u;
+          lvm_wa[w] = L + 0x14u; lvm_wv[w][0] = cprev; lvm_ww[w] = 4u; w++;
+          lvm_wa[w] = L + 0x0cu; lvm_wv[w][0] = cbase; lvm_ww[w] = 4u; w++;
+          lvm_wa[w] = L + 0x18u; lvm_wv[w][0] = csave; lvm_ww[w] = 4u; w++;
+          if (wi < 0){                                        /* MULTRET keeps res */
+              lvm_wa[w] = L + 0x08u; lvm_wv[w][0] = dst; lvm_ww[w] = 4u; w++;
+          } else {
+              if (!lvm_r32(uc, cprev + 0x08u, &ctop)) goto lvm_declined;
+              lvm_wa[w] = L + 0x08u; lvm_wv[w][0] = ctop; lvm_ww[w] = 4u; w++;
+          }
+        }
+        lvm_nw = (int)w; next = csave; break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
@@ -1639,7 +1698,7 @@ static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
         if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
-            o==15u||o==22u||o==23u||o==26u||o==28u||o==31u) enc += lvm_opseen[o];
+            o==15u||o==22u||o==23u||o==26u||o==28u||o==30u||o==31u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1652,7 +1711,7 @@ static void lvm_dump(void){
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
                          (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
-                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
+                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==30u)?"RETURN":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);

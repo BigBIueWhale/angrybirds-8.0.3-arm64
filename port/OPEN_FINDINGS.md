@@ -981,6 +981,21 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 9, +RETURN -> 79.1%, and the CALL/RETURN PAIR is closed:
+[luavm] loop-head hits=52450531, predicted=41487139, MATCH=41487139, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=45921418 = predicted 41487139 + declined 4434279 -> CLOSES
+        CALL 4,145,224   RETURN 2,585,462                      (each mismatch=0)
+
+`ldr r3,[r9,#0x58]` in the handler INDEPENDENTLY CONFIRMS `L->openupval` at 0x58 — where the stock
+5.1 layout puts it once `l_gt` and `env` are counted as 8-byte TValues, the same layout that produced
+`hookmask@0x38` and `hookcount@0x40`. **A RETURN match is also a DELAYED CHECK ON CALL:** the pc it
+restores is `(ci-1)->savedpc`, which is precisely the value CALL predicted into the caller's
+CallInfo one or more frames earlier. The two opcodes verify each other.
+
+Declined: any open upvalue (`luaF_close` walks and closes them) and `nexeccalls == 1`, where the
+return leaves `luaV_execute` entirely and the next loop head belongs to a different invocation with a
+different frame — predicting across that boundary would be inventing rather than modelling.
+
 run 8, +CALL -> 74.6%, AND THE FRAME PUSH IS CORRECT 3,204,284 TIMES:
 [luavm] loop-head hits=41498757, predicted=30946607, MATCH=30946607, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=34247708 = predicted 30946607 + declined 3301101 -> CLOSES
@@ -1109,7 +1124,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Sixteen opcodes so far, deliberately: these are the ones whose
+**Seventeen opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 
@@ -1159,7 +1174,20 @@ CallInfo growth) with everything else declined, and 39.4% of `OP_CALL` callees a
 side effects are unpredictable by construction and must be declined regardless. That is a whole
 iteration's work and it is the next one.
 
-**What it makes the priority:** `CALL` and `RETURN` above all, because they bound run length no
+**RE-MEASURED AFTER CALL/RETURN/EQ LANDED (R136i): MEAN 5.45, up from 2.36.**
+
+```
+[luacall] native runs: 8171270 runs retiring 44533124 opcodes = MEAN 5.45 opcodes per bail
+[luacall]   run len 0 (bail->bail, no work): 2388128  (29.2% of runs)   [was 33.1%]
+[luacall]   run len     1-1     : 1913035  (23.4% of runs)
+```
+
+The three opcodes this entry named as the priority were worth **2.3x on run length**, which is the
+metric that decides the executing loop — more than their 13.6% of bytecodes would suggest, exactly
+because they were the ones chopping runs. 5.45 against the 10.41 the full mask reaches: roughly
+halfway, and the remaining distance is `SETTABLE` (7.16%), `TFORLOOP` (3.19%) and a long tail.
+
+**What it made the priority:** `CALL` and `RETURN` above all, because they bound run length no
 matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` callees are Lua closures, a
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
