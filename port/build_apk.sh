@@ -69,6 +69,28 @@ fi
 if [ "${ABSHIM_GPUCAP:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHADERDUMP"; OUT_APK="angrybirds-8.0.3-arm64-gpucap.apk"
 fi
+# ABSHIM_PERF=1 — the per-frame COST-SPLIT variant, on arm64. Release configuration plus the
+# [perf]/[perf-split] heartbeat, which divides a frame into emulator / native bridges / JNI /
+# out-of-shim (Java swap+vsync).
+#
+# WHY IT EXISTS. The only recorded perf-split numbers are from the x86 emulator, and they cannot
+# answer the question the phone poses. On the A56 a frame is ~167 ms, and "emulator 91%" versus
+# "blocked in eglSwapBuffers 60%" call for opposite work — one is a hard ceiling, the other is
+# nearly free to fix. Inferring the device's split from SwiftShader-on-x86 is exactly the
+# substitution this rig has been burned by before. A build_apk_x86_perf.sh already exists for the
+# proxy; this is the same instrumentation on the hardware that actually renders.
+#
+# A FLAG, not a copy, for the reason spelled out above SLOWCALL: -lm and the 16 KB max-page-size
+# link are easy for a duplicated script to lose and fatal on this device.
+#
+# Read the numbers with care in BOTH directions: stub_cb wraps every bridge call in two
+# clock_gettime()s, so the per-call bridge cost this variant reports is an upper bound that
+# INCLUDES its own instrument (~2.2M calls/15 s on x86). The shipped APK never defines
+# ABSHIM_PERF, so none of that cost is in the deliverable — verify by rebuilding and comparing
+# hashes.
+if [ "${ABSHIM_PERF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PERF"; OUT_APK="angrybirds-8.0.3-arm64-perf.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

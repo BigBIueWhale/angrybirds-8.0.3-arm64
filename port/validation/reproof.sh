@@ -26,6 +26,15 @@ OUT=reports/shots
 say(){ echo "$@"; }
 
 # label | script | ABSHIM_AVD | docker image
+#
+# The first seven back a SHIPPED PROOF_*.png; verify_claims names them when the deliverable moves.
+# The rest are claim-bearing captures with no shipped image — lifecycle behaviour (background/resume,
+# rotation, reboot persistence) and the API-34/36 playthroughs. They were left out of this map at
+# first because nothing FAILS when they go stale: verify_claims prints them as a NOTE ("23 screenshot
+# captures predate the current build"), and a note is easy to read as "fine". They are exactly the
+# claims a memory-mapping change can break — R131 replaced Unicorn's backing store with our own
+# MAP_NORESERVE mmaps, and Android trimming a backgrounded process acts on those, not on the ones the
+# playthrough exercises. A tier that only a note protects is the tier that rots.
 MAP='
 modplaygms|emu_modern_playthrough.sh|abgms|ab-emu-gms
 modplay36|emu_modern_playthrough.sh|ab36|ab-emu-36
@@ -34,6 +43,11 @@ premise|emu_premise.sh|abtest34|ab-emu-34
 progR|emu_progress_release.sh|abtest|ab-emu-34
 modprog|emu_modern_progress.sh|abtest34|ab-emu-34
 playthroughR|emu_playthrough_release.sh|abtest|ab-emu-34
+bg_resume|emu_background_resume.sh|ab36|ab-emu-36
+rotate|emu_rotate.sh|ab36|ab-emu-36
+reboot_persist|emu_reboot_persist.sh|ab36|ab-emu-36
+regr36|emu_modern_playthrough.sh|ab36|ab-emu-36
+modplay|emu_modern_playthrough.sh|abtest34|ab-emu-34
 '
 
 WANT="$*"

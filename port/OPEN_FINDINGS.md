@@ -943,6 +943,72 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R132. The frame budget, measured ON THE A56 for the first time — 18.4 fps, 86% emulator, and the display is idle waiting for us
+
+Every `[perf-split]` number in this document came from the x86 emulator. That is the wrong instrument
+for the question the phone poses: at ~54 ms per frame, "emulator 86%" and "blocked in
+`eglSwapBuffers` 60%" call for opposite work, one being a hard ceiling and the other nearly free to
+fix. Substituting SwiftShader-on-x86 for the device is the exact move this rig has been burned by
+before (R57, cont.264), so `ABSHIM_PERF=1` now exists for **arm64** (`port/build_apk.sh`) and this is
+its first run, on `angrybirds-8.0.3-arm64-perf.apk` (`025a5cc405a3d8c6…`), hash-verified on the
+device, driven by `phone_play.sh` through two real Tutorial level files.
+
+```
+[perf] frames=7200 wall=16047ms | IN-shim=15829ms (98%) | OUT-shim(Java swap/vsync)=219ms (1%)
+[perf] frames=8400 wall=18937ms | IN-shim=18578ms (98%) | OUT-shim(Java swap/vsync)=353ms (1%)
+
+[perf-split] IN-shim=15828ms = emulator=14560ms (90%) + bridges=1124ms ( 7%, 2062368 calls, GL 257ms) + JNI=143ms (0%)
+[perf-split] IN-shim=17014ms = emulator=13774ms (79%) + bridges=3097ms (17%, 3308222 calls, GL 549ms) + JNI=142ms (0%)
+[perf-split] IN-shim=18888ms = emulator=17426ms (90%) + bridges=1301ms ( 6%, 2866458 calls, GL 269ms) + JNI=159ms (0%)
+  (12 intervals; emulator 79-91%, typical ~86%)
+```
+
+**THE DISPLAY IS NOT THE BOTTLENECK, and that was a live hypothesis worth killing.** `OUT-shim`, which
+is the Java side — `eglSwapBuffers`, vsync, everything outside the shim — is **1-2% of wall**. The GPU
+finishes and waits. Confirmed independently in the same run: GL draw calls per frame rose from 22 to 51
+between scenes with **no change in frame rate**. Nothing about this port is GPU- or vsync-bound.
+
+**FRAME RATE, MEASURED FROM THE HEARTBEATS: 18.4 fps** — 7200 frames between `frame[9001]` and
+`frame[16201]`, 391.1 s apart, sustained. **Two recorded figures were stale and are corrected here:**
+the ~6 fps in `phone_play.sh`'s own header (R51/R54) and the ~11 fps of R74. The audio, PNG and
+host-memory work since then moved it. A stale baseline is not harmless — it is what made me open this
+session computing a 10x target against 6 fps.
+
+**Bridge cost per call on real hardware is 545 ns, not the ~2.1 µs the x86 numbers imply**
+(1124 ms / 2062368 calls). The x86 figure was inflated by its own instrument: `stub_cb` wraps every
+crossing in two `clock_gettime()`s, and under the Android x86 emulator that is not a vDSO read. Same
+class of error as R76's `+118502%` arm — **the instrument was being measured, not the port.**
+
+| avenue | ceiling, from THIS measurement |
+|---|---|
+| all bridges made **free** | **1.11x** (10% of frame) — R110/R112 already found nothing here |
+| all JNI made free | 1.01x |
+| swap/vsync/GPU | **nothing — 1-2%** |
+| the emulator's 86% | everything |
+
+**CPU AFFINITY IS CLOSED, WITH NO WIN — the last untested phone-only avenue.** R56's "97% of ONE core"
+never said which core, and on a 1x2.91 + 3x2.6 + 4x1.95 GHz Exynos 1580 a saturated thread parked on
+an A520 would have been a frame-rate factor owing nothing to the emulator. Sampled under real play
+load, not idle (`phone_cpu_affinity.sh`):
+
+```
+  cpu0-3 max=1950000 kHz   cpu4-6 max=2600000 kHz   cpu7 max=2910000 kHz
+  busiest thread: GraphicsThread (15996 jiffies, 50x the next) — last_cpu=7 on 10 of 10 samples
+  Cpus_allowed: ff  (nothing is restricting it)
+```
+
+It is already on the prime core, unpinned, and Android is placing it correctly. **There is nothing to
+win, and pinning would only risk fighting the scheduler.** Recorded so it is never re-opened.
+
+**WHAT THIS LEAVES.** 86% of every frame is Unicorn executing ARM32, and R76 closed configuration, R105/
+R106 closed the hooks, R110/R112 closed the crossings. The one lever of the right size is the one R127
+measured: **a native Lua 5.1 VM, worth 2.6-3.2x**, which against today's 18.4 fps is ~48-59 fps rather
+than R127's ~30-37 (R127's arithmetic used the 11-12 fps baseline of its day). Nothing else on the
+board is worth more than ~10%.
+
+**The deliverable is unchanged.** `ABSHIM_PERF` is a separate output name and the default build path is
+untouched; rebuilt and compared rather than assumed — `6910c2815b38deec…`, byte-identical.
+
 ### R127. Lua is 65-71% of WALL CLOCK, not 37% — a native Lua VM is worth ~3x, and I got this wrong
 
 R115 measured Lua at **70.66% of gameplay emulated bytes**, then estimated its share of *seconds* by

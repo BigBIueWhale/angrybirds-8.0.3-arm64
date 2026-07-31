@@ -23,9 +23,13 @@
 # and, ACROSS THE WHOLE RUN, that frame heartbeats advanced and the surface changed.
 #
 # Deliberately NOT asserted per cycle, because both versions of that failed a healthy run:
-#   * heartbeat advance — `frame[N]` fires every 300 frames (R38) and this device runs at ~6 fps
-#     (R51/R54), so one heartbeat takes ~50s while a cycle takes ~38s. A cycle containing zero
-#     heartbeats is normal; asserting otherwise failed on arithmetic, not on evidence.
+#   * heartbeat advance — `frame[N]` fires every 300 frames (R38). This device sustained ~6 fps when
+#     that was written (R51/R54) and sustains 18.4 fps now (R132, measured over 7200 frames), so a
+#     heartbeat took ~50s then and takes ~16s against a ~38s cycle now. The assertion stays OFF
+#     regardless: it is not per-cycle evidence of health at either rate, and a cycle spent on a
+#     settled results card legitimately advances nothing. Asserting it failed on arithmetic, not on
+#     evidence — and the arithmetic it failed on has now changed twice, which is the argument for
+#     keeping the whole-run assertion instead.
 #   * screenshots differing — a settled results card or paused level legitimately yields byte-identical
 #     PNGs. Only EVERY capture being identical means the surface never changed.
 #
