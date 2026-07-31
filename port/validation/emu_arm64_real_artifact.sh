@@ -47,7 +47,12 @@ source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
 BUDGET="${ABSHIM_ARM64_BUDGET:-5400}"          # overall wall-clock budget, default 90 min
 ( sleep "$BUDGET"; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
-APK=/work/out/angrybirds-8.0.3-arm64.apk       # THE REAL DELIVERABLE, not a proxy
+# Defaults to THE REAL DELIVERABLE, not a proxy. Overridable because this is the only rig that runs
+# our AArch64 code on an AArch64 runtime, and some questions are ARCHITECTURE-specific: R136e's only
+# real native-VM divergence was 0.0/0.0 producing x86's NaN (0xFFC00000) where the emulated ARM VFP
+# produces ARM's (0x7FC00000). On an ARM64 host the native code and the guest agree, so the x86 proxy
+# can only ever show that class of bug by accident — and can never show its ARM-side counterpart.
+APK="${ABSHIM_ARM64_APK:-/work/out/angrybirds-8.0.3-arm64.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"
 LOG="$OUT/arm64_real.txt"; : >"$LOG"
 ABLOG="$OUT/arm64_real_abshim.txt"; : >"$ABLOG"
