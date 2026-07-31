@@ -175,6 +175,45 @@ can settle:** real-hardware frame-rate under the emulation lock, and the real Ma
 shader-compile path (the emulator uses software SwiftShader). This guide maps every `abshim` log
 line to a diagnosis so one `adb logcat` run pinpoints anything device-specific.
 
+## When the phone is connected: the four things worth running, in order
+
+Everything below the previous section was measured on an x86 emulator. These four scripts turn that
+into hardware numbers, and two of them answer questions that **cannot** be answered any other way.
+Each refuses to run rather than report a number if the phone is absent or `adb` is listening on a
+wildcard address.
+
+```bash
+# 1. install and play — the existing end-to-end check
+bash port/validation/phone_play.sh
+
+# 2. the nine on-device assertions (a SKIP is not a PASS — read the verdicts, do not count them)
+bash port/validation/phone_verify_all.sh
+
+# 3. LOAD TIME, the way R107 measured it: 3 launches, force-stop + logcat -c between each,
+#    timed frame[1] -> frame[601]. This is the number that answers "it takes 3 minutes to load".
+bash port/validation/phone_load_ab.sh 3
+```
+
+> **What (3) is for.** R114 cut load **2.01x** on the x86 proxy (19.8 s vs 39.8 s, three runs per arm,
+> non-overlapping ranges) by no longer decoding Ogg audio this build never plays. That figure has
+> **not** been reproduced on the A56, and R107 is this repo's own precedent for a proxy ratio failing
+> to transfer. Until this runs, the phone-side improvement is unknown, not 2x.
+
+```bash
+# 4. WHICH CORE the engine runs on — the last open frame-rate question
+bash port/validation/phone_cpu_affinity.sh          # launch the game first
+```
+
+> **What (4) is for.** R120 established there is no headroom left in the emulator: at a realistic
+> 16 MB working set Unicorn manages 98.7 Minsn/s and the shim already achieves ~129. Every
+> emulator-side avenue is closed. But R56 measured the engine at *"97% of ONE core"* and never
+> resolved **which** core, and the A56 is heterogeneous — 1x Cortex-A720 @2.9 GHz, 3x @2.6, 4x
+> Cortex-A520 @1.95. A saturated thread parked on a little core runs at roughly half the rate of the
+> prime one. That would be a frame-rate factor with nothing to do with the emulator, and it is
+> invisible to every x86 run in this repo because the proxy's cores are identical. The script reports
+> and changes nothing; **pinning is deliberately not attempted until there is a measurement saying it
+> would help.**
+
 ## Before you install: check you have the file this repo built
 
 The APK is distributed through a **public** repository, so confirm the bytes before trusting them.
