@@ -36,7 +36,7 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=58
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=160   # 151 + 9: the native-VM device verdict (test_luavmassert.sh)
+MIN_SELFTEST_CASES=173   # 160 + 13: the continuous-audio device verdict (test_audioassert.sh)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 TOT=0

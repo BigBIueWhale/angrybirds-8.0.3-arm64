@@ -1384,6 +1384,69 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ak. The audio verdict, written before the phone returns — and the cumulative-vs-marginal trap it fell into first
+
+R136aj settled the FORMAT (44100/2ch/16-bit). What remained was the device measurement, which runs
+ONCE in a window that has closed several times mid-session. So the verdict is written now, tested
+offline, and cannot be shaped around the answer later. `lib_audioassert.sh` + `test_audioassert.sh`
+(@stage1, 13 cases), same pattern as `lib_luavmassert.sh`.
+
+**THREE OUTCOMES, NOT TWO** — the design point of the file:
+
+| exit | meaning |
+|---|---|
+| 0 | MEASURED, mixer beats real time — continuous audio possible |
+| 2 | MEASURED, it does not — not possible as built |
+| 1 | NOT MEASURED — conclude nothing |
+
+Collapsing 1 and 2 into "failure" is this project's recurring defect: a run that measured nothing
+would be indistinguishable from one that measured a real problem, and the missing-probe case is the
+one that looks like a clean answer.
+
+🐛 **AND THE FIRST VERSION WAS WRONG, CAUGHT ONLY BY RUNNING IT ON REAL DATA.** The `ns/unit=` field
+is **cumulative**, and `nativeMixData` has an enormous startup stall — a real proxy capture shows
+`max=19452687 us`, one call taking 19.45 s of 29.8 s total. Reading that field gives 8926 ns/byte =
+**157% of real time, a confident "audio cannot keep up" — on the PROXY, which R136ac had already
+measured at 49.3%.** R136ac had explicitly flagged this ("cumulative mean misleads — one call took
+19.1 s") and derived a marginal rate instead. The gate walked into it anyway. Synthetic tests all
+passed, because I had generated them from the same misunderstanding.
+
+The probe logs every 200 calls, so the marginal rate is recoverable:
+
+```
+ns_per_byte = (nsu[i]*units[i] - nsu[i-1]*units[i-1]) / (units[i] - units[i-1])
+```
+
+Fixed, and the fix is guarded by a case where the two statistics disagree in **opposite directions**
+(marginal 2557 = 45% "keeps up" vs cumulative 8926 = 157% "cannot"), so a gate reading the wrong
+field cannot accidentally pass. A single `[audiotime]` line is now REFUSED rather than read
+cumulatively.
+
+**Validated end-to-end on a real capture**, not only synthetics — the full proxy playthrough:
+
+```
+  [ OK ] format read from the run: 44100 Hz, 2 ch, 16-bit => 176400 bytes/s of audio
+  [ OK ] 1201 nativeMixData calls, 9895936 bytes mixed
+  [ OK ] MARGINAL rate over the last interval: 2880 ns/byte
+         (cumulative would say 4679 ns/byte — NOT used)
+         => 176400 B/s x 2880 ns/B = 50.8% of real time
+  [PASS] the mixer BEATS real time
+```
+
+Three independent derivations of the proxy rate now agree: **49.3% (R136ac), 45.1%, 50.8%** ⇒ ~45–51%.
+Against R132's ~2.3x proxy→device factor the device prediction is **104–117%**, i.e. still predicted
+to fail but by as little as 4% — so the device run is genuinely decisive rather than a formality.
+
+**A second stale-test lesson.** Case 10 (a renamed log field must break the gate) started passing for
+the wrong reason after the rewrite: its `sed` targeted `ns/unit=6429`, but the last line now carries
+the cumulative value, so the rename matched nothing and the case fed the gate a still-valid log. It
+only surfaced because the marginal rewrite made it fail. **A test that hard-codes a value from the
+data it fabricates stops testing when that data changes.**
+
+Probes built and waiting for the phone: `angrybirds-8.0.3-arm64-audiofmt.apk` = `850c07f7b6d1ae9e…`,
+carrying BOTH `ABSHIM_AUDIOFMT` and `ABSHIM_AUDIOTIME` — verified by string-inspecting the shim
+inside the APK, with the shipped release confirmed to carry neither.
+
 ### R136aj. CONTINUOUS AUDIO, SETTLED WITHOUT THE PHONE: the stream is 44100/STEREO/16-bit, and that is the branch where the mixer LOSES
 
 R136ac measured the mixer's marginal throughput at **22.9 ms per 8192 bytes** (units confirmed as
