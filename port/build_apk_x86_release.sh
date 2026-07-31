@@ -94,6 +94,12 @@ if [ "${ABSHIM_WAVSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAVSUB"; fi
 # em_str that the chunked versions replaced. Exists so the change can be PRICED against itself rather
 # than asserted; R112 currently records the call counts and explicitly refuses to quote a speedup.
 if [ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWMEMCMP -DABSHIM_SLOWSTR"; fi
+# ABSHIM_SLOWCALL=1 — the LATENCY diagnostic, previously only wired into the arm64 build. The user's
+# complaint is "10 seconds to respond to a click", and the spikes behind it (nativeUpdate bodies of
+# 3.7 s / 6.5 s / 80 s, all with belwait=0, so guest work rather than lock contention) have only ever
+# been sampled on the phone. Wiring it here lets the SAME diagnostic run on the proxy, where a run
+# costs 20 minutes instead of needing the hardware present.
+if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; fi
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
@@ -214,6 +220,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-mdctp.apk"
 [ "${ABSHIM_WAVSUB:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-wavsub.apk"
 [ "${ABSHIM_SLOWBRIDGE:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-slowbridge.apk"
+[ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
 [ "${ABSHIM_PNGFAST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-pngfast.apk"
 [ "${ABSHIM_NOHOOKS:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-nohooks.apk"
