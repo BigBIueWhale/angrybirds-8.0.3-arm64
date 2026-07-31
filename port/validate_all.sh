@@ -50,7 +50,7 @@ need_image(){   # $1=image  $2=dockerfile
     && { echo "  built $1"; return 0; } || { fail "could not build $1"; return 1; }
 }
 
-stage "1/5 assertion self-tests (can the checkers themselves fail?)"
+stage "1/6 assertion self-tests (can the checkers themselves fail?)"
 # FIRST, and on the host: no image, no emulator, about ten seconds. Every stage below is only as
 # trustworthy as the code that judges it, and this project's most repeated defect is a check that
 # cannot fail — found in the claim gate, in this file's own allocation-compare stage, and once
@@ -97,7 +97,7 @@ for t in $SUITES; do
   fi
 done
 
-stage "2/5 host test suite (x86, ASan+UBSan, + coverage hard-gate)"
+stage "2/6 host test suite (x86, ASan+UBSan, + coverage hard-gate)"
 if need_image ab-hosttest port/docker/Dockerfile.ab-hosttest; then
   OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-hosttest \
           bash port/shim/test/run_tests.sh 2>&1)
@@ -106,7 +106,7 @@ if need_image ab-hosttest port/docker/Dockerfile.ab-hosttest; then
   echo "$OUT" | grep -q "COVERAGE OK" && pass "every engine import is bridged" || fail "coverage gate"
 fi
 
-stage "3/5 arm64 cross suite (the same tests on AArch64 — the phone's ABI)"
+stage "3/6 arm64 cross suite (the same tests on AArch64 — the phone's ABI)"
 if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-arm64x \
           bash port/validation/arm64_cross_test.sh 2>&1)
@@ -115,7 +115,7 @@ if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   echo "$OUT" | grep -q "ARM64 CROSS TEST PASSED" && pass "arm64 suite" || fail "arm64 suite"
 fi
 
-stage "4/5 guest allocation sequence: x86 vs AArch64"
+stage "4/6 guest allocation sequence: x86 vs AArch64"
 # Wired in because anything not run here goes stale - which is how the claim this checks became
 # wrong twice (first "bit-identical across hosts", false; then a true-but-unrepeatable
 # "7792 of 7793"). It needs both images, so it is skipped rather than failed if either is absent.
@@ -144,7 +144,7 @@ else
   echo "    needs both ab-hosttest and ab-arm64x"; fail "allocation comparison (image missing)"
 fi
 
-stage "5/5 documented claims vs the shipped artifact"
+stage "5/6 documented claims vs the shipped artifact"
 if [ ! -f out/angrybirds-8.0.3-arm64.apk ]; then
   echo "    no artifact yet — run port/reproduce.sh first"; fail "verify_claims (no artifact)"
 elif need_image ab-port port/docker/Dockerfile.ab-port; then
@@ -153,6 +153,33 @@ elif need_image ab-port port/docker/Dockerfile.ab-port; then
   echo "$OUT" | grep -E "^  \[FAIL\]" | sed 's/^/    /'
   echo "$OUT" | tail -2 | sed 's/^/    /'
   echo "$OUT" | grep -q "ALL CHECKED CLAIMS HOLD" && pass "documented claims" || fail "documented claims"
+fi
+
+stage "6/6 every build script still LINKS (R121)"
+# WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
+# scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared
+# library is ALLOWED to carry undefined symbols. So four scripts produced a libshim.so with
+# syn_install and syn_addr unresolved — installed fine, never rendered — behind a green build log,
+# for every run between R110 and R121. It surfaced only because one run HUNG instead of reporting a
+# plausible number.
+#
+# -Wl,--no-undefined now makes that a link error, but a guard nobody exercises is a hope. This runs
+# every script with ABSHIM_LINKCHECK=1, which stops after the link and BEFORE packaging — so it
+# cannot overwrite out/ and cannot invalidate the proof images attributed to those exact bytes.
+# Answering this question the other way (rebuilding the real APKs) cost seven emulator runs once.
+BSCRIPTS=$(ls port/build_apk*.sh 2>/dev/null)
+if [ -z "$BSCRIPTS" ]; then
+  fail "no build scripts found — this stage tested nothing"
+else
+  NB=0; BAD=""
+  for b in $BSCRIPTS; do
+    if docker run --rm --network none -e ABSHIM_LINKCHECK=1 -v "$PWD":/work -w /work ab-port \
+         bash "/work/$b" 2>&1 | grep -q "LINKCHECK OK"; then NB=$((NB+1))
+    else BAD="$BAD $(basename "$b")"; fi
+  done
+  if [ -n "$BAD" ]; then fail "build script(s) do not link:$BAD"
+  elif [ "$NB" -lt 6 ]; then fail "only $NB build script(s) link-checked — expected at least 6"
+  else pass "all $NB build scripts link (ABSHIM_LINKCHECK, out/ untouched)"; fi
 fi
 
 printf "\n"
