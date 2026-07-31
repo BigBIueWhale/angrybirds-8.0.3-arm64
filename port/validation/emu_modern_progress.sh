@@ -19,7 +19,11 @@ source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
 ( sleep 1550; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+# Overridable so a CANDIDATE build can be put through this scenario too. The native Lua VM
+# (R136m+) writes guest memory through direct host pointers, and this scenario is one of the
+# few that exercises paths a scripted playthrough does not — which is exactly where a
+# memory-mapping change would show up. Default is unchanged: the shipping x86 proxy.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"
 ABLOG="$OUT/${PFX}_abshim.txt"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }

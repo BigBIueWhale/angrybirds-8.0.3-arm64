@@ -1247,6 +1247,36 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136u. 184,906,503 lockstep predictions across two Android versions and four scenarios, zero divergence
+
+Everything up to R136t verified the VM through ONE kind of run: a scripted playthrough of the same
+early levels. That is a narrow base for a model that rewrites guest memory. Three more scenarios,
+each chosen because it reaches something the playthrough does not:
+
+| scenario | predictions | result |
+|---|---|---|
+| API 34 playthrough | 35,613,577 | 0 mismatches |
+| API 36 modern playthrough (the phone's OS) | 48,217,054 | 0 mismatches, level won |
+| API 36 **level progression** | 58,452,867 | 0 mismatches, won AND advanced to a fresh level |
+| API 36 **background / resume** | 42,623,005 | 0 mismatches, `FAIL=0` |
+| **total** | **184,906,503** | **zero divergence, zero INCOMPLETE** |
+
+**Progression matters because it leaves the tutorial**: different levels are different Lua, and a
+model validated only on the code the first level happens to run is validated on a sample, not on the
+language. **Background/resume matters for a specific reason**: Android trims a backgrounded process,
+and the VM writes guest memory through the `uc_mem_map_ptr` buffers R131 introduced — `reproof.sh`
+flags that exact interaction as the one a memory-mapping change breaks. It survives it.
+
+`emu_modern_progress.sh` and `emu_background_resume.sh` now accept `ABSHIM_APK` (defaults unchanged),
+which is what let a candidate build be put through scenarios previously reserved for the shipping
+proxy. **Note `emu_background_resume.sh` writes a FIXED `bg_resume_abshim.txt` and ignores
+`ABSHIM_OUTPFX`** — worth knowing before looking for output under a prefix that will never exist.
+
+**What this does and does not establish.** It establishes that the model's semantics hold very
+broadly — 184M instructions, four scenarios, two Android versions, no divergence and no
+incompleteness. It establishes nothing about SPEED on the A56, which remains the one open question
+and is not arch-independent (R133, R132).
+
 ### R136t. The native VM verified on API 36 (the A56's OS) — and a 16 KB "failure" that the control refuted
 
 **API 36 is the Android version the phone actually runs**, and the VM had only been verified on the

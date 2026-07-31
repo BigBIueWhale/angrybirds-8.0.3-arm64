@@ -40,7 +40,11 @@ source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_provenance.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+# Overridable so a CANDIDATE build can be put through this scenario too. The native Lua VM
+# (R136m+) writes guest memory through direct host pointers, and this scenario is one of the
+# few that exercises paths a scripted playthrough does not — which is exactly where a
+# memory-mapping change would show up. Default is unchanged: the shipping x86 proxy.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/bg_resume.txt"; : >"$LOG"
 ABLOG="$OUT/bg_resume_abshim.txt"; : >"$ABLOG"
