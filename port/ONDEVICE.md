@@ -92,10 +92,20 @@ emulator is **79–91 % of frame time**, native bridges ~10 %, JNI ~1 %, and `eg
 **1–2 %** — the GPU finishes and waits for the CPU. Confirmed independently in the same run: GL draw
 calls per frame rose 22 → 51 between scenes with **no** change in frame rate. The engine thread is
 already on the 2.91 GHz prime core (10 of 10 samples, unrestricted), so nothing is left on the table
-there either. What sets the frame rate is Unicorn's TCG interpreting ARM32, and nothing else. Three separate avenues to improve it were measured and closed — no emulator
-configuration lever exists (R76), the ogg decoder cannot be bridged (R92), and the audio cannot be
-skipped because the engine dies on a zero-length asset (R94). Moving it further means a real dynarec,
-which is a different project.
+there either. What sets the frame rate is Unicorn's TCG interpreting ARM32, and nothing else. Several avenues were measured and closed — no emulator configuration
+lever exists (R76), and the bridge crossings are worth ~10% of a frame at most (R132).
+
+⚠️ **This section used to end "moving it further means a real dynarec, which is a different project."
+That is no longer true and is corrected rather than quietly dropped.** Two changes have moved the
+frame rate without one: host-backed guest memory (R131, 1.055x-1.194x, measured on the x86 proxy) and
+a **native Lua 5.1 interpreter** (R136, 1.293x on the proxy with disjoint ranges). The second matters
+because `luaV_execute` is **80.6-81.4% of wall clock on the A56** — measured on the phone, against
+65-71% on x86, which is exactly why it was measured on the phone. The interpreter is essentially the
+whole frame, and replacing it natively does not require replacing the emulator.
+
+**Neither native-VM number is claimed for your device yet**, and it is not in the shipped APK. Run
+`bash port/validation/phone_luavm_ab.sh` with the phone attached and it will say — including saying
+plainly if the native VM turns out SLOWER on real silicon.
 
 **The interaction latency is NOT explained.** It is the one open performance question. What is ruled
 out by measurement: Android delivers the tap in ~1 ms, no single `shim_call` exceeds 120 ms, and the
@@ -208,9 +218,12 @@ bash port/validation/phone_load_ab.sh 3
 bash port/validation/phone_cpu_affinity.sh          # launch the game first
 ```
 
-> **What (4) is for.** R120 established there is no headroom left in the emulator: at a realistic
-> 16 MB working set Unicorn manages 98.7 Minsn/s and the shim already achieves ~129. Every
-> emulator-side avenue is closed. But R56 measured the engine at *"97% of ONE core"* and never
+> **What (4) is for.** R120 established there is no headroom left in the emulator *as an emulator*:
+> at a realistic 16 MB working set Unicorn manages 98.7 Minsn/s and the shim already achieves ~129.
+> ⚠️ *That is still true and still narrow — R131 and R136 have since moved the frame rate anyway, by
+> not asking the emulator to do the work: host-backed memory, then a native Lua interpreter. "No
+> emulator headroom" was never the same claim as "no frame-rate headroom", and this line used to
+> read as though it were.* But R56 measured the engine at *"97% of ONE core"* and never
 > resolved **which** core, and the A56 is heterogeneous — 1x Cortex-A720 @2.9 GHz, 3x @2.6, 4x
 > Cortex-A520 @1.95. A saturated thread parked on a little core runs at roughly half the rate of the
 > prime one. That would be a frame-rate factor with nothing to do with the emulator, and it is

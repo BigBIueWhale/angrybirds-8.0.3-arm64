@@ -172,9 +172,15 @@ Everything reachable without the physical phone has been verified against the **
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
-> pointer instead of `uc_mem_read` — **measured 1.019x-1.225x on gameplay frame rate**, disjoint
-> sample ranges over 5 and 6 runs; the load-time improvement it also shows is NOT claimed, one
-> outlier keeps those ranges overlapping), plus the R130 libc-bridge correctness fixes:
+> pointer instead of `uc_mem_read` — **measured 1.055x-1.194x on gameplay frame rate and
+> 1.021x-1.170x on load**, both with disjoint sample ranges, 5 iterations per arm with the arms
+> alternating and an `ABSHIM_NO_HOSTMEM=1` opt-out build as the control. ⚠️ *An earlier revision of
+> this line quoted **1.019x-1.225x**. Do not use that figure: it came from a version of the change
+> that was later found to be doing LESS CORRECT WORK — the host pointer was not authoritative and
+> 3035 reads returned different bytes than `uc_mem_read`. The root cause was bookkeeping in this
+> project's own code (`g_hb` was never reset in `cpu_destroy`, so a second CPU read the dead first
+> one's buffer), it was fixed, and the numbers above are from the corrected build*), plus the R130
+> libc-bridge correctness fixes:
 > `vsnprintf` was reading its `va_list` pointer as the first value to format, `vsprintf` was
 > imported but bound to nothing, and `strdup` produced an unterminated string inside a heap
 > allocation for sources over 8191 bytes. `46c607f5…` ships beside it as a rollback.
