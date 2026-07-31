@@ -981,6 +981,12 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 3, +GETTABLE -> 51.6% of executed bytecodes, and the totals now RECONCILE THEMSELVES:
+[luavm] loop-head hits=47049166, predicted=24262564, MATCH=24262564, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters(modelled ops)=24609068 = predicted 24262564 + declined 346504 -> CLOSES
+        MOVE 3,985,036  LOADK 1,898,620  LOADBOOL 306,429  GETUPVAL 192,704
+        GETTABLE 14,571,084  JMP 920,709  TEST 2,734,486              (each mismatch=0)
+
 run 2, +GETUPVAL +TEST  -> 21.5% of executed bytecodes:
 [luavm] loop-head hits=46661805, predicted=10017979, MATCH=10017979, MISMATCH=0, hook-path skipped=0
         MOVE 3,969,443  LOADK 1,920,207  LOADBOOL 297,481  GETUPVAL 197,948
@@ -1002,7 +1008,24 @@ order, different probe at a different address); and the four per-opcode counts s
 **WHAT IS NOW ESTABLISHED, and it is the part that was in doubt:** the register mapping, the
 instruction decode, the `TValue` layout, the register-file addressing and the `sBx` bias are correct
 against the real interpreter over 7.2M executions — not against stock Lua headers, which is what R127
-warned the whole project turns on. **Six opcodes so far, deliberately: these are the ones whose
+warned the whole project turns on. **GETTABLE is 29.7% of all bytecodes on its own** and is modelled by reusing `gt_native`, the native
+`luaV_gettable` R135 already verified over 21,209,092 calls — not by writing the lookup twice. Its
+handler pinned one more piece of real state that a body-only reading would have missed: `str r4,
+[r9,#0x18]` sets **`L->savedpc` BEFORE the call** (Protect), so the prediction covers two writes of
+different widths — a 4-byte `savedpc` and an 8-byte `TValue` — and `base` is RELOADED afterwards
+(`ldr r10,[r9,#0xc]`) because the call can reallocate the stack. RK(C) is `C & 0x100 ? K(C & 0xFF) :
+R(C & 0x1FF)`, with `uxtb` confirming INDEXK strips bit 8.
+
+**THE TOTALS DID NOT ADD UP AT FIRST, AND THAT IS WHY THERE IS NOW A RECONCILIATION LINE.** Run 3's
+per-opcode counts summed to 24,793,006 against a reported 24,429,903 predictions — a 363,103 gap I
+could *explain* (opcodes are counted when ENCOUNTERED, but a modelled case can still decline: a
+metatable `__index` needing `luaT_gettm`, an unreadable page) but could not *demonstrate*. An
+explanation standing between a measurement and a conclusion is the exact shape of error this file is
+full of, so declines are now counted and the dump asserts `encounters == predicted + declined` and
+prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
+being 2.4% of GETTABLE.
+
+**Seven opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 
