@@ -1116,7 +1116,49 @@ exactly a parse failure during image loading, which is exactly where it died.
 So the crash is most likely **the probe's bug, not the engine's verdict** — and had the `.lua`
 passthrough not been logged, "the engine rejects WAV" would have been recorded as a measured result
 and this avenue closed on my own defect. Fixed: `wav_unmark()` on close, and a cleared slot (0) can no
-longer match a live handle. Re-running for a clean answer; **no verdict is claimed for R114 yet.**
+longer match a live handle. Re-running for a clean answer.
+
+**SECOND RUN, PROBE FIXED: it died again — and again it was not the engine.** 465 substitutions, **0**
+stale-mark passthroughs (so the fix worked), and still `h_fatal`. The log line that explains it:
+
+```
+[AAsset_getBuffer] 'data/images/themes_android/THEME_23_1.png' len=913390 buf=ok g=0x0 <<< GALLOC-FAIL
+```
+
+The **asset arena ran out**. At the source sample rate the substitutes totalled **206.4 MB** against the
+**15.8 MB** of ogg they replaced — a 13x inflation into a 128 MB `RG_ASSET` — and the allocation that
+failed was a 913 KB PNG. The control is decisive: the baseline run allocates that *same* asset happily
+(`g=0x90a4bb10`). So the failure was the substitute's SIZE, not its format, and "the engine rejects a
+WAV" would have been the wrong conclusion for the second time in a row, from a different symptom.
+
+**THIRD RUN: THE ENGINE ACCEPTS IT, AND LOAD TIME HALVES.** Rate is the one property a silent build does
+not need — there is no output, so pitch is irrelevant — while duration may drive animation timing and is
+held exactly (samples scale with rate). Substituting at **11025 Hz** instead of 44100 puts the total at
+**51.6 MB**, and 0.549 s of source becomes 0.549 s of substitute:
+
+```
+'bird 01 collision a1.ogg' ogg=6811 -> WAV ch=1 rate=11025 samples=6055 wav=12154
+```
+
+| | result |
+|---|---|
+| `.ogg` assets opened / substituted | **465 / 465** — no Vorbis decode ran at all |
+| `h_fatal` | **0** |
+| `GALLOC-FAIL` | **0** |
+| frames reached | **frame[3301]** |
+| outcome | **WIN, scored from pixels — `DONE (FAIL=0)`** |
+| **load, frame[1]→frame[601]** | **20.1 s vs 39.8 s baseline median — 1.98x** |
+
+**R92 is refuted by execution, not just by argument.** It concluded that audio decode "CANNOT be
+bridged" and that "first launch stays ~10 minutes on the phone unless that changes". The game boots,
+plays and *wins* with every Ogg asset replaced, and the load phase halves — which is what R88's
+independent "audio is 55.8% of the boot asset phase" predicts.
+
+⚠️ **What is NOT yet established.** The WAVSUB arm is **n=1** against a baseline median of 3 (one of
+whose samples was a 59.5 s outlier of my own making), so the ratio is provisional until the arm is
+replicated — that is running. This is the **x86 proxy**, not the A56, and R107 showed a proxy ratio need
+not transfer. And the substitute is **silent**: correct for the shipped build, which has no audio output
+at all, but an audio-enabled build would need real PCM from a native decode rather than zeros.
 
 **AND IF IT WORKS, THIS IS NOT ONLY A PROBE — IT IS THE FIX FOR THE SILENT BUILD.** The shipped APK is
 built without `-DABSHIM_AUDIO` and `nativeMixData` is a no-op, so it *never plays a sample*. Serving a

@@ -65,6 +65,7 @@ const char *abshim_last_asset(void){ return g_last_asset; }
  *
  * NEVER a deliverable: silence is not the shipped behaviour. This build exists to answer one question. */
 #define WAVSUB_MAX (24u*1024u*1024u)      /* refuse absurd substitutes; fall back to the real ogg */
+#define WAVSUB_RATE 11025                 /* 1/4 of the usual 44100: 206 MB of substitutes -> ~52 MB */
 static uint32_t g_wav[2048]; static uint32_t g_wavlen[2048]; static int g_nwav;
 static void wav_mark(uint32_t tok, uint32_t len){ if(g_nwav<2048){ g_wav[g_nwav]=tok; g_wavlen[g_nwav]=len; g_nwav++; } }
 static int wav_len_of(uint32_t tok, uint32_t *len){
@@ -176,8 +177,20 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
             RES(getBuffer_t,gb0,"AAsset_getBuffer"); RES(getLength64_t,gl0,"AAsset_getLength64");
             const void*ob=(gb0&&as)?gb0(as):0; int64_t ol=(gl0&&as)?gl0(as):0;
             int ch=0,rate=0; uint64_t smp=0; unsigned char *w=0; uint32_t wl=0;
-            if(ob && ol>0 && ogg_probe((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp))
-                w = wav_silence(ch,rate,smp,&wl);
+            if(ob && ol>0 && ogg_probe((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp)){
+                /* DOWNSAMPLE THE SUBSTITUTE, PRESERVING DURATION IN SECONDS.
+                 * At the source rate the substitutes totalled 206.4 MB against the 15.8 MB of ogg
+                 * they replaced -- a 13x inflation into a 128 MB arena (RG_ASSET) -- and the run died
+                 * with GALLOC-FAIL on a 913 KB PNG, which reads as "the engine rejected the WAV" and
+                 * is nothing of the kind. Rate is what a SILENT build does not need: there is no
+                 * output, so pitch is irrelevant, while duration may well drive animation timing and
+                 * is therefore held exactly. samples scale with the rate, so seconds are unchanged. */
+                int orate = WAVSUB_RATE;
+                uint64_t osmp = (smp * (uint64_t)orate + (uint64_t)rate/2) / (uint64_t)rate;
+                if(osmp == 0) osmp = 1;
+                w = wav_silence(ch,orate,osmp,&wl);
+                rate = orate; smp = osmp;            /* log what was actually served */
+            }
             { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
               if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
               if(rl) rl(w?4:6,"abshim","[wavsub] '%s' ogg=%lld -> %s ch=%d rate=%d samples=%llu wav=%u",
