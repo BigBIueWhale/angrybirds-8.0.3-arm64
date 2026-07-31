@@ -1263,6 +1263,19 @@ static uint32_t lvm_ww[LVM_MAXW];
  * explained three plausible ways -- NaN payload, signed zero, denormal flush -- and guessing which
  * would have meant 'fixing' it by declining a case that was never the problem. */
 static uint32_t lvm_dbg_a, lvm_dbg_b, lvm_dbg_i;
+/* ---- FRAME REGISTERS, the last thing an EXECUTING loop must get right ------------------------
+ * The interpreter keeps per-frame state in REGISTERS and STACK SLOTS, not only in lua_State:
+ *   r10 = base   r5 = closure   [sp+8] = k (constants)   [sp+0xc] = nexeccalls
+ * The loop head does NOT reload them (only the hook path does), so a native loop that performs a
+ * CALL or RETURN must restore all four itself or the emulator resumes a frame with the previous
+ * function's constants. Both reentry paths specify it exactly:
+ *   7d2644 (CALL->PCRLUA): [sp+0xc]++ ; r7=L->ci ; r1=L->savedpc ; -> 7d1664
+ *   7d1664 (shared):       r3=ci->func ; r7=L->savedpc ; r10=L->base ; r5=*(ci->func) ;
+ *                          r3=closure[0x10](Proto) ; [sp+8]=Proto[0x08](k)
+ * so every one of them derives from L->ci and L->savedpc. These are PREDICTED AND CHECKED here —
+ * before any executing build depends on them — because a wrong `k` does not crash, it silently
+ * indexes the wrong constant table, which is R127's failure mode exactly. */
+static uint32_t lvm_pbase, lvm_pcl, lvm_pk, lvm_pnex;
 /* 1 iff `bits` is a zero or a NORMAL float -- i.e. not NaN, not infinity, not denormal.
  *
  * WHY THIS EXISTS, MEASURED RATHER THAN FEARED. The verifier caught a DIV divergence at 1 in
@@ -1316,6 +1329,13 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
      *    exactly what the previous instruction decided — so no separate probe is needed for it. */
     if (lvm_pending){
         int bad = (pc != lvm_pred_pc);
+        if (!bad){                                  /* the four frame registers */
+            uint32_t r5 = 0, k = 0, nx = 0;
+            uc_reg_read(uc, UC_ARM_REG_R5, &r5);
+            if (base != lvm_pbase || r5 != lvm_pcl) bad = 1;
+            if (!bad && (!lvm_r32(uc, sp + 8u, &k)    || k  != lvm_pk))   bad = 1;
+            if (!bad && (!lvm_r32(uc, sp + 0x0cu, &nx)|| nx != lvm_pnex)) bad = 1;
+        }
         for (int i = 0; i < lvm_nw && !bad; i++){
             uint32_t got[2] = {0,0};
             if (lvm_ww[i] == 1u){
@@ -1358,6 +1378,12 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     if (op < 64u) lvm_opseen[op]++;
     lvm_nw = 0;
     for (int w = 0; w < LVM_MAXW; w++) lvm_ww[w] = 8u;
+    /* Default: the frame does not change. Only CALL and RETURN override these. */
+    { uint32_t r5 = 0;
+      uc_reg_read(uc, UC_ARM_REG_R5, &r5);
+      lvm_pbase = base; lvm_pcl = r5;
+      if (!lvm_r32(uc, sp + 8u, &lvm_pk))     return;
+      if (!lvm_r32(uc, sp + 0x0cu, &lvm_pnex)) return; }
     switch (op){
     case 0: {                                   /* MOVE      R(A) = R(B) */
         uint32_t B = i >> 23;
@@ -1615,7 +1641,11 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         for (uint32_t st = top; st < citop; st += 8u){      /* setnilvalue: TAG ONLY */
             lvm_wa[w] = st + 4u; lvm_wv[w][0] = 0u; lvm_ww[w] = 4u; w++;
         }
-        lvm_nw = (int)w; next = code; break; }
+        lvm_nw = (int)w; next = code;
+        { uint32_t pk = 0;
+          if (!lvm_r32(uc, p + 0x08u, &pk)) goto lvm_declined;   /* Proto->k */
+          lvm_pbase = nbase; lvm_pcl = cl; lvm_pk = pk; lvm_pnex = lvm_pnex + 1u; }
+        break; }
     case 30: {                                  /* RETURN R(A)..R(A+B-2)  -- 4.6%, closes the pair
         * 7d19fc: lsrs r6,r6,#23(B) / subne+addne -> strne r3,[r9,#8] (L->top = RA+(B-1)*8 if B!=0) /
         *         ldr r3,[r9,#0x58](L->openupval) / bne luaF_close(0x7c6c50) /
@@ -1673,7 +1703,14 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
               lvm_wa[w] = L + 0x08u; lvm_wv[w][0] = ctop; lvm_ww[w] = 4u; w++;
           }
         }
-        lvm_nw = (int)w; next = csave; break; }
+        lvm_nw = (int)w; next = csave;
+        { uint32_t cfunc = 0, pcl = 0, pp = 0, pk = 0;
+          if (!lvm_r32(uc, cprev + 0x04u, &cfunc)) goto lvm_declined;  /* ci->func */
+          if (!lvm_r32(uc, cfunc, &pcl))           goto lvm_declined;  /* *(ci->func) = closure */
+          if (!lvm_r32(uc, pcl + 0x10u, &pp))      goto lvm_declined;  /* closure->p */
+          if (!lvm_r32(uc, pp + 0x08u, &pk))       goto lvm_declined;  /* Proto->k */
+          lvm_pbase = cbase; lvm_pcl = pcl; lvm_pk = pk; lvm_pnex = lvm_pnex - 1u; }
+        break; }
     case 9: {                                   /* SETTABLE  R(A)[RK(B)] := RK(C)  -- 7.16%
         * 7d215c: resolve RKB(key)->r2, RKC(val)->r3 / str r4,[r9,#0x18] / mov r1,r8(t=RA) /
         *         bl luaV_settable(0x7d0e30) / ldr r10,[r9,#0xc] (base reload) / b loop

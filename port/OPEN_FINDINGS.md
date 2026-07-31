@@ -981,6 +981,28 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 11, +THE FOUR FRAME REGISTERS -> the last thing an executing loop needs:
+[luavm] loop-head hits=46976352, predicted=38056646, MATCH=38056646, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=43347332 = predicted 38056646 + declined 5290686 -> CLOSES
+
+**The interpreter keeps per-frame state in REGISTERS AND STACK SLOTS, not only in `lua_State`:**
+`r10` = base, `r5` = closure, `[sp+8]` = `k` (constants), `[sp+0xc]` = `nexeccalls`. **The loop head
+does NOT reload them** — only the hook path does — so a native loop that performs a CALL or RETURN
+must restore all four itself, or the emulator resumes a frame holding the PREVIOUS function's
+constant table. Both reentry paths specify it exactly:
+
+```
+7d2644 (CALL->PCRLUA): [sp+0xc]++ ; r7 = L->ci ; r1 = L->savedpc ; -> 7d1664
+7d1664 (shared):       r3 = ci->func ; r7 = L->savedpc ; r10 = L->base ; r5 = *(ci->func) ;
+                       r3 = closure[0x10] (Proto) ; [sp+8] = Proto[0x08] (k)
+```
+
+confirming `closure->p@0x10` and `Proto->k@0x08` on top of the offsets CALL already verified. All
+four are now PREDICTED AND CHECKED AT EVERY LOOP HEAD — 38,056,646 times, across 4.1M CALLs and 2.6M
+RETURNs where all four change at once. **A wrong `k` does not crash: it silently indexes the wrong
+constant table.** That is R127's failure mode, and it is the reason this was verified BEFORE any
+executing build depends on it rather than discovered afterwards from corrupted physics.
+
 run 10, +SETTABLE -> 80.8%, the first opcode that MUTATES a table:
 [luavm] loop-head hits=52226102, predicted=42222955, MATCH=42222955, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=48157827 = predicted 42222955 + declined 5934872 -> CLOSES
