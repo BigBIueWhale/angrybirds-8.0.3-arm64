@@ -11,6 +11,21 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 
 ## Reproducibility: verified from scratch (2026-07-27)
 
+> **2026-07-31 — the deliverable changed, and this is what was re-earned for it.** R110 (`floor()`
+> bound to synthesised ARM32) and R112 (chunked `memcmp`) moved the artifact from `b628d003…` to
+> **`95a91adf3eb9b76fadb656779150b7cfc4d5bb465f971ed5e81aee6e633d0d16`**. The repo was cloned to a
+> scratch directory — committed content only, empty `out/`, no decompressed input, no extracted
+> engine — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
+> **byte-identically** to the artifact built in the working tree.
+>
+> **What was NOT re-run for this revision: the `docker build --no-cache` toolchain rebuild.** The
+> from-scratch row below is evidence about `b628d003…` on 2026-07-27, and it is left saying so
+> rather than being edited to show the new hash. A clean *clone* against a cached *image* is a
+> weaker claim than a clean clone against a from-scratch image, and the difference is exactly the
+> kind of thing this file exists to keep visible.
+>
+> Everything below this note is the record for the earlier artifact, with its original dates.
+
 Not just "the build script is deterministic on this machine" — the **toolchain image itself** was
 rebuilt with `docker build --no-cache`, forcing a real NDK download and a fresh clone + compile of
 Unicorn from the pinned commit, and the resulting image produced the **byte-identical APK**:

@@ -564,9 +564,10 @@ static void mdctp_cb(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
 }
 static void mdctp_dump(void){
     unsigned long c = mdctp_ogg+mdctp_png+mdctp_lua+mdctp_other+mdctp_none;
-    dbg_log(4,"[mdctp] hits=%lu sampled=%lu | ogg=%lu png=%lu lua=%lu other=%lu none=%lu | first='%s'",
-            mdctp_hits, c, mdctp_ogg, mdctp_png, mdctp_lua, mdctp_other, mdctp_none,
-            mdctp_first[0]?mdctp_first:"(none)");
+    /* LOG, not dbg_log: dbg_log is dispatch.c's logger and does not exist in this file. */
+    LOG("[mdctp] hits=%lu sampled=%lu | ogg=%lu png=%lu lua=%lu other=%lu none=%lu | first='%s'",
+        mdctp_hits, c, mdctp_ogg, mdctp_png, mdctp_lua, mdctp_other, mdctp_none,
+        mdctp_first[0]?mdctp_first:"(none)");
 }
 #endif
 

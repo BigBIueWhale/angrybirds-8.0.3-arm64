@@ -39,7 +39,33 @@ static void em_move(cpu_t *c, uint32_t d, uint32_t s, uint32_t n){        /* ove
 static void em_set(cpu_t *c, uint32_t d, int v, uint32_t n){
     uint8_t b[4096]; memset(b,v,n<sizeof b?n:sizeof b); while (n){ uint32_t k=n<sizeof b?n:sizeof b; uc_mem_write(c->uc,d,b,k); d+=k; n-=k; }
 }
-static int em_str(cpu_t *c, uint32_t p, char *o, int max){ int i=0; for(;i<max-1;i++){ uint8_t ch=0; if(uc_mem_read(c->uc,p+i,&ch,1)!=UC_ERR_OK||!ch) break; o[i]=(char)ch; } o[i]=0; return i; }
+/* R112: em_str backs strlen (4.05 M calls, 12.7% of bridges) and twelve other handlers, and it read
+ * the guest ONE BYTE AT A TIME -- a full uc_mem_read entry per character. Chunked now, with two
+ * constraints that keep it byte-for-byte equivalent to the loop it replaces:
+ *   - a chunk NEVER crosses a 4 KB page. The byte loop stopped at the first unreadable address; a
+ *     bulk read spanning into an unmapped page would fail for bytes the old code returned happily.
+ *   - if a chunk read fails anyway, the original byte loop finishes the job from that offset.
+ * ABSHIM_SLOWSTR restores the old path for A/B pricing. */
+static int em_str_bytewise(cpu_t *c, uint32_t p, char *o, int max, int i){
+    for(;i<max-1;i++){ uint8_t ch=0; if(uc_mem_read(c->uc,p+i,&ch,1)!=UC_ERR_OK||!ch) break; o[i]=(char)ch; }
+    o[i]=0; return i;
+}
+static int em_str(cpu_t *c, uint32_t p, char *o, int max){
+#ifdef ABSHIM_SLOWSTR
+    return em_str_bytewise(c,p,o,max,0);
+#else
+    int i=0;
+    while(i<max-1){
+        uint32_t addr=p+(uint32_t)i;
+        uint32_t topage=0x1000u-(addr&0xFFFu);                 /* never straddle a page */
+        uint32_t k=(uint32_t)(max-1-i); if(k>topage) k=topage; if(k>256u) k=256u;
+        uint8_t buf[256];
+        if(uc_mem_read(c->uc,addr,buf,k)!=UC_ERR_OK) return em_str_bytewise(c,p,o,max,i);
+        for(uint32_t j=0;j<k;j++){ if(!buf[j]){ o[i]=0; return i; } o[i++]=(char)buf[j]; }
+    }
+    o[i]=0; return i;
+#endif
+}
 
 #define M(d)  (&(d)->cpu->mem)
 static uint32_t W(dispatch_t*d, mcur*c){ return marshal_pull_word(M(d), c); }

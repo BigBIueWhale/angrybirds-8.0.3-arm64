@@ -943,6 +943,69 @@ the gate's answer, and one at `0x1dd3d0` can count refusals — giving the yes/n
 between yeses without touching the shipping build. That is the next concrete step, and unlike the previous
 four probes it targets a branch I can see rather than a mechanism I hypothesised.
 
+### R113. The load-exclusive cluster IS the Ogg decoder's MDCT — and R92's "cannot be bridged" is wrong
+
+R111 hypothesised that the float cluster taking 23.3% of asset load was audio decode, and said plainly
+that four consistent circumstances are not proof. The probe it specified has now been run
+(`ABSHIM_MDCTPROBE`, a `UC_HOOK_CODE` at `engine+0x73a780` logging the asset open at the time of each
+hit, classification sampled 1-in-4096, count exact):
+
+```
+[mdctp] hits=119499 sampled=30 | ogg=30 png=0 lua=0 other=0 none=0
+        first='data/audio/sfx/bird 01 collision a1.ogg'
+```
+
+**Thirty of thirty sampled hits landed while a `.ogg` was open. Zero png, zero lua, zero other, zero
+none.** The first hit names a specific sound effect. And the hit count *plateaus* at 119,499 — it
+stops growing once loading ends — so the same run independently re-confirms the load-exclusivity that
+R111 measured across intervals. The run also played and won (`FAIL=0`), so this is the ordinary code
+path, not a broken one. The cluster is the Ogg/Vorbis decoder's inverse MDCT.
+
+**This matters because audio is the largest single cost in first launch.** R88 measured it on the
+phone at **55.8% of the asset phase** (images 20.7%), and R74 measured 1464 `AAsset_open` calls with
+186.4 s of gaps between them.
+
+**R92 declared this unbridgeable, and its argument does not hold.** R92's evidence was real:
+
+```
+  undefined imports matching vorbis|ogg|opus|mp3|tremor :  0
+  exported symbols matching the same                    :  0
+```
+
+— and it concluded *"no interception point exists at any boundary the port controls"*. But that
+follows only if interception requires a **symbol**, and this port already proves otherwise: **R107's
+PNG un-filter bridge is shipping today, and it hooks `engine+0x6f538c` — a statically linked, stripped
+libpng function with no symbol either**, identified from its instruction encoding exactly as this
+cluster was. Address-based interception is not a new idea here; it is the technique already in the
+deliverable. What R92 was actually missing was not a boundary but an *address*, and R111 supplies
+them: 27 entry points are called into `0x732000–0x73c000` from outside it.
+
+**The hot kernel is a pure transform, which is the property that makes a bridge possible.** The
+function containing the hottest block starts at `engine+0x73a578` and runs 2196 bytes to its `pop
+{…,pc}`. Scanned instruction by instruction:
+
+| | count |
+|---|---|
+| `BL` call sites inside | **0** |
+| PC-relative literal loads (globals / GOT) | **0** |
+
+It calls nothing and references no global state — it operates entirely on its arguments (`r0` is
+compared against 6 and branches to a base case, the classic radix guard; `r1`–`r3` are a twiddle
+table, a data pointer and a count). That is the same shape as the PNG un-filter: input buffer in,
+transformed buffer out, no hidden state.
+
+**What is NOT established, and must not be assumed.** That this one kernel is pure does not make the
+*decoder* bridgeable — Vorbis is stateful across packets (codebooks, floor/residue, window overlap-add)
+and R92's instinct about that was sound. The claim here is narrower and sufficient: the **MDCT step**
+is a self-contained numeric transform at a known address, it is where the time goes, and bridging one
+hot inner function rather than a whole library is precisely what R107 already did for PNG.
+
+**Before any of it ships**, the same discipline R107 used applies and is not negotiable: implement
+behind a flag, assert the native output is **bit-identical** to the emulated output over a real run
+(audio is float, so bit-identity requires matching the operation order, not merely the precision),
+then a full playthrough. An MDCT that differs in the last bit is inaudible and would still make the
+comparison meaningless if it were allowed to pass on a tolerance.
+
 ### R112. `memcmp` was reading the guest ONE BYTE AT A TIME — two Unicorn calls per byte
 
 With `floor` gone (R110), `memcmp` is the #1 bridge at **13,780,640 calls, 43.3% of all crossings**.
@@ -981,9 +1044,27 @@ byte past the compared length; and unsigned ordering (0x80 > 0x7f).
 | mutant: signed char comparison | **20/34 fail** |
 | mutant: chunk advance off by one | **2/34 fail** |
 
-**Not yet priced.** The call count is known and the per-call work is now O(n/1024) Unicorn entries
+**`em_str` has the same defect and the same fix.** It backs `strlen` (4,053,983 calls, 12.7%) and
+twelve other handlers, and read one byte per `uc_mem_read` too. Now chunked, clamped so a read never
+straddles a 4 KB page, with the byte loop as fallback. `test_strlen.c` drives it through the real stub
+path: 30 cases (chunk-size boundaries, terminator on a page boundary, strings in the last mapped page
+before unmapped memory), the old path agrees on all 30, and a wrong-answer mutant fails 3/30.
+
+Two honest notes from mutating it, neither of which the passing test would have told me:
+- Deleting the page clamp does **not** fail the test and cannot fail any test — the byte-wise fallback
+  already returns the right answer when a straddling read fails. The clamp is a PERFORMANCE guard, not
+  a correctness one. The test's comment claimed the opposite until the mutant passed 30/30.
+- An off-by-one in the copy loop does not produce a wrong answer either; it **hangs** (a chunk of
+  `k==1` never advances `i`), caught as a timeout rather than an assertion. The shipped `j<k` always
+  advances by `k>=1`.
+
+**Not yet priced.** The call counts are known and the per-call work is now O(n/chunk) Unicorn entries
 instead of O(n), but *how much wall clock that buys depends on the operand-size distribution, which
-has not been measured*. Do not quote a speedup for this until an A/B run exists.
+has not been measured*. Do not quote a speedup for either until an A/B run exists.
+
+**`h_memchr` still has the defect** and is deliberately left alone: it is below the top-15 bridges, and
+every deliverable change costs a full re-capture of the shipped proof images (seven emulator runs).
+Not worth churning the artifact for a symbol that is not hot.
 
 ### R111. A float cluster that runs ONLY during asset load is 23.3% of it — bigger than PNG
 
@@ -1020,6 +1101,9 @@ register each iteration:
 ```
 
 Sum/difference pairs plus a twiddle-factor multiply is an **FFT/MDCT butterfly**. Float, so not zlib.
+
+> **CONFIRMED by R113** — the probe specified below was run: 30/30 sampled hits while a `.ogg`
+> was open, 0 png / 0 lua / 0 other. Read R113 for the result and for what it overturns in R92.
 
 **The hypothesis, stated as one: this is audio (Ogg/Vorbis) decode, done once at preload.** Supporting
 it: the butterfly shape is what an inverse MDCT looks like; `OggS` (the Ogg page magic) is present in
@@ -2478,7 +2562,19 @@ and no new runs. The remaining bullets (does the engine survive empty audio; art
 unchanged and still gate any implementation.
 
 
-### R92. Audio decode — 55.8 % of boot — CANNOT be bridged: there is no symbol boundary to intercept
+### R92. ~~Audio decode CANNOT be bridged~~ — **REFUTED BY R113**: symbols are not the only boundary
+
+> **Read R113 first.** The symbol counts below are correct and the conclusion drawn from them is not.
+> "No UND symbol and no export" rules out *symbol* interception, not interception — and this port
+> already ships the counter-example: R107's PNG un-filter bridge hooks `engine+0x6f538c`, a stripped,
+> statically linked libpng function with no symbol either. R113 confirms the Ogg MDCT by probe
+> (30/30 hits while a `.ogg` was open) and finds its kernel at `engine+0x73a578` makes 0 calls and
+> loads 0 globals across 2196 bytes — a pure transform, the same shape PNG's was.
+> 
+> What survives from this entry: audio really is 55.8% of boot, the decoder really is statically
+> linked and stripped, and a whole *stateful* Vorbis decoder really is not bridgeable. What does not
+> survive is the word *impossible*, and the paragraph below that closes boot time as a dead end.
+
 
 R88 measured audio as **55.8 %** of the asset phase at boot, the single largest cost in first launch.
 The shim's whole performance strategy is bridging: anything the engine *imports* runs as native arm64

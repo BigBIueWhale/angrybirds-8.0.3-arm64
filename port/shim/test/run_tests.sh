@@ -85,6 +85,12 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
      "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_memcmp"
   "$OUT/test_memcmp"
   echo
+  # R112: em_str backs strlen and twelve other handlers. Same chunking change, same real-path test.
+  echo "== strlen / em_str (device: real stub dispatch) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_strlen.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -ldl -o "$OUT/test_strlen"
+  "$OUT/test_strlen"
+  echo
   echo "== boot (device: load real engine into Unicorn) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_boot.c" \
      "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
