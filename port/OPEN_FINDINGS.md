@@ -1430,6 +1430,61 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136al. Frame rate has SATURATED with respect to run length — R136q's "stop adding opcodes" is now MEASURED, not argued
+
+R136q declared the native Lua VM at a "structural ceiling" and said to stop adding opcodes, because
+every remaining bail ALLOCATES or CALLS (CALL 26.6% C-callees, TFORLOOP 25.4%, SETTABLE 18.6%,
+NEWTABLE 7.2%). **That is an argument about bail CAUSES. It never measured the thing that decides
+whether more opcodes are worth building: whether frame rate is still climbing with run length.**
+
+Two historical points existed — 4.28 ops/bail → 1.244x (R136m) and 5.85 → 1.293x (R136p) — and
+R136p had explicitly warned they cannot be compared (different baselines). So the curve was never
+actually known.
+
+**`LVM_MAXRUN` is the clean knob**: it caps the run at build time, every other thing about the build
+is identical, and cap=1 degenerates to one bytecode per hook (maximum bail overhead). Sweeping it
+gives fps-vs-run-length with ONE baseline, one session, one box. The ACHIEVED run length is read back
+from each run's own log, because a cap of 8 does not mean runs of 8 — it means min(8, whatever the
+opcode set allows). `emu_maxrun_sweep.sh`.
+
+| cap | achieved run length | fps |
+|---|---|---|
+| 1 | 0.85 | 41.88 |
+| 2 | 1.56 | 50.67 |
+| 4 | 2.60 | 52.35 |
+| 8 | 3.87 | 52.07 |
+| 256 | 5.79 | 54.03 |
+
+**Almost the entire benefit is captured by run length ~2.** 0.85 → 1.56 ops/bail buys **+21%**
+(41.88 → 50.67). Everything after that is flat, and cap=8 landing *below* cap=4 shows the noise
+floor is comparable to the remaining differences.
+
+**Confirmed at the two decisive points with n=3 and judged by `ab_verdict.py`, whose rule was
+encoded before any of this existed:**
+
+```
+  cap4_run2.60   n=3  min=51.99  median=52.29  max=52.69
+  cap256_run5.79 n=3  min=52.10  median=53.90  max=54.80
+  VERDICT: INCONCLUSIVE — sample ranges overlap. A better median here is noise until
+           more samples separate the ranges. Do not quote a speedup.
+```
+
+**More than DOUBLING run length (2.60 → 5.79) does not produce a confirmed frame-rate gain.** Since
+adding opcodes to the VM has exactly one mechanism — lengthening runs — **adding opcodes cannot buy
+frame rate.** R136q's advice was right; this is the reason, and it is now a measurement.
+
+**What this does NOT say.** It does not say the VM is worthless: the cap=1 → cap=2 jump is large, and
+the VM as a whole measures 1.293x against release. It says the *remaining* lever is exhausted. That
+also fits R136ai's cost model — what the VM buys is skipping the ~12 ns emulated dispatch per
+bytecode, and the per-bail hook cost is amortised away after about two bytecodes.
+
+🐛 **Two process notes.** The `jni_entry.c` edit adding the knob **failed its assertion while the
+build still produced `maxrun1.apk`** — a flag that silently does nothing, the exact R131 trap. Caught
+by the sweep's own precondition, which refuses to measure until all artifacts are proven to hash
+differently (5/5 distinct). And the run-length extractor grepped for `mean=N/bail` when the build
+logs `MEAN 5.79 per bail`, so every row read `NA` while the fps column looked fine — **a half-empty
+table is easy to skim past.** Re-extraction cost nothing because each run's capture is kept.
+
 ### R136ak. The audio verdict, written before the phone returns — and the cumulative-vs-marginal trap it fell into first
 
 R136aj settled the FORMAT (44100/2ch/16-bit). What remained was the device measurement, which runs

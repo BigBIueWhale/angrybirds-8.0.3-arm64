@@ -161,6 +161,10 @@ if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABS
 # R136ac's mixer-throughput number gives OPPOSITE verdicts for mono vs stereo, and R136ad proved
 # the format is a RUNTIME argument, so this is the measurement that settles continuous audio.
 if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; fi
+# LVM_MAXRUN=N — cap the native Lua VM's run length, so fps-vs-run-length can be swept with ONE
+# baseline. R136q called the VM structurally capped from bail CAUSES; this measures whether run
+# length still buys frame rate at all. Implies ABSHIM_LUAVM_FAST (nothing to cap otherwise).
+if [ -n "${LVM_MAXRUN:-}" ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DLVM_MAXRUN_OVERRIDE=$LVM_MAXRUN"; fi
 # ABSHIM_HOSTMEM=1 — R131: back the DATA regions with host memory via uc_mem_map_ptr so m_read/
 # m_write memcpy directly instead of calling uc_mem_read (11.7 ns -> 0.9 ns measured, R129). Every
 # bridge pays that tax today. NOT proven to help yet — hb_find is a linear scan; measure before default.
@@ -314,6 +318,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
 [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-audiofmt.apk"
+[ -n "${LVM_MAXRUN:-}" ]                     && X86R_APK="angrybirds-8.0.3-x86shim-maxrun${LVM_MAXRUN}.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"

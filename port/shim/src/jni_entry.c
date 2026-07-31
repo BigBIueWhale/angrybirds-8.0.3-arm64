@@ -1953,9 +1953,21 @@ lvm_declined:
  * THE RUN IS CAPPED. Without a bound, a native loop can spin inside guest Lua for an unbounded time
  * while the shim's cooperative scheduler — which only gets its slice check from bridge calls
  * (dispatch.c) — never runs. 256 bounds the worst case at a fraction of a frame while leaving the
- * measured mean of 8.21 untouched. */
+ * measured mean of 8.21 untouched.
+ *
+ * THE CAP IS ALSO THE ONLY CONTROLLED KNOB ON RUN LENGTH, which makes it the way to test whether run
+ * length still buys anything. R136q concluded the native VM is at a "structural ceiling" because
+ * every remaining bail allocates or calls -- but that is an ARGUMENT FROM BAIL CAUSES, not a
+ * measurement of whether longer runs would help. Two historical points exist (4.28 ops/bail ->
+ * 1.244x, 5.85 -> 1.293x) and CANNOT be compared: they had different baselines, as R136p already
+ * warned. Overriding this at build time gives a same-session, same-baseline sweep instead.
+ * -DLVM_MAXRUN_OVERRIDE=N; the shipped default is unchanged. */
 #ifdef ABSHIM_LUAVM_FAST
+#ifdef LVM_MAXRUN_OVERRIDE
+#define LVM_MAXRUN ((unsigned)(LVM_MAXRUN_OVERRIDE))
+#else
 #define LVM_MAXRUN 256u
+#endif
 static unsigned long long lvmf_runs, lvmf_ops, lvmf_zero, lvmf_runh[12];
 static const char *lvm_opname(unsigned o){
     static const char *const N[38] = {
