@@ -164,15 +164,23 @@ Not defects — limits of the environment. Stated so they are never implied to b
   * **`AudioOutput` is constructed from NATIVE, and nothing in Java constructs it** — there is no
     `new-instance Lcom/rovio/fusion/AudioOutput;` anywhere in `classes.dex`, and its constructor
     takes a native pointer. Its own methods call `nativeMixData`, so it drives its own mix loop.
-  * ⚠ **But the shim FAKES `NewObjectV`** (`jni_passthrough.c` case 29 discards the arguments and
-    returns a synthetic ref), so on the rig no real `AudioOutput` — and therefore no real
-    `AudioTrack` — is ever constructed. **That is a further, independent reason the emulator cannot
-    answer the continuous-playback question**, and it strengthens rather than weakens the original
-    device-only verdict.
+  * ⚠ **RETRACTED, BY MY OWN EVIDENCE.** This bullet claimed that because the shim fakes
+    `NewObjectV` (case 29 discards the arguments and returns a synthetic ref) and plain `NewObject`
+    is unhandled (falls to `default: set_r0(c,0)`), **no real `AudioOutput`/`AudioTrack` exists on the
+    rig**. That cannot be true: `shim_call` is entered FROM ART, and the probe recorded **1201 real
+    `nativeMixData` calls**. Java does not invoke instance methods on objects that do not exist.
 
-  **What this does NOT invalidate:** the throughput measurement. `nativeMixData` runs the real engine
-  mixer under real emulation, 1201 times, and 22.9 ms per 8192 bytes is what that work costs. The
-  faked object affects the PLUMBING around the mixer, not the mixer.
+    So a real instance demonstrably exists and I could not find what creates it. `classes.dex` is the
+    APK's ONLY dex (checked — no `classes2.dex`), and it contains no
+    `new-instance Lcom/rovio/fusion/AudioOutput;`. **The construction path is unresolved**, and the
+    honest statement is that, not a tidy conclusion drawn from two shim cases I happened to read.
+
+    **Recorded because the retracted version was more useful-sounding than the truth** — "the rig
+    can't do audio at all" would have quietly justified never testing audio on the rig again.
+
+  **UNAFFECTED EITHER WAY:** the throughput measurement. `nativeMixData` runs the real engine mixer
+  under real emulation, 1201 times, and 22.9 ms per 8192 bytes is what that work costs — that holds
+  whatever creates the object, because the timer wraps the call itself.
 
   **What still settles it fastest:** `ABSHIM_AUDIOTIME=1` on the device, where the measured
   ms-per-8192-bytes is compared against the real playback budget **without needing to know the format
