@@ -111,10 +111,31 @@ Not defects — limits of the environment. Stated so they are never implied to b
   ~114% of real time, i.e. NOT keeping up.** That is a prediction, not a measurement, and it lands
   close enough to the line that it explains exactly why this item has never resolved.
 
-  **What would settle it:** confirm the audio format (sample rate, channels, depth) rather than
-  assuming 44.1/2/16 — the byte count alone cannot distinguish 46 ms of audio from 93 ms — and then
-  run `ABSHIM_AUDIOTIME=1` on the device, where the marginal ms-per-8192-bytes can be compared
-  against the real budget directly. **If the ratio really is >100% on the phone, no audio-stack work
+  **HALF THE ASSUMPTION IS NOW MEASURED.** The sample rate does not need the phone either — it is in
+  the Ogg headers inside the APK. Across the first 60 of 490 `.ogg` assets:
+
+  ```
+    44100 Hz, 1 channel : 38 files
+    44100 Hz, 2 channels: 21 files
+    48000 Hz, 2 channels:  1 file
+  ```
+
+  **The content is 44.1 kHz**, so a 44.1 kHz output rate is no longer assumed but grounded.
+
+  **What is still assumed is the OUTPUT CHANNEL COUNT, and it flips the answer**, so it is stated as
+  a fork rather than resolved by preference:
+
+  | output format | 8192 bytes is | proxy (22.9 ms) | A56 at ~2.3x slower |
+  |---|---|---|---|
+  | 16-bit **stereo** | 2048 frames = 46.4 ms | 49% of real time | **~114% — does NOT keep up** |
+  | 16-bit **mono** | 4096 frames = 92.9 ms | 25% of real time | ~57% — keeps up |
+
+  Games normally mix to stereo for panning, and 21 of the assets are already stereo, which points at
+  the first row — but "normally" is not evidence and this project has been burned by exactly that
+  kind of reasoning. **What would settle it:** the `AudioTrack` construction in `classes.dex` (no DEX
+  tooling in these images today), or a probe that inspects the interleaving of the mixed PCM the
+  engine writes, or simply `ABSHIM_AUDIOTIME=1` on the device, where the marginal ms-per-8192-bytes
+  can be compared against the real budget without needing to know the format at all. **If the ratio really is >100% on the phone, no audio-stack work
   can fix it; the mixer itself has to get faster, which is the same emulation-throughput problem the
   native Lua VM addresses.**
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
