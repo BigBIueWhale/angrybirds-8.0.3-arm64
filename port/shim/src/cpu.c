@@ -153,6 +153,17 @@ static int hb_map(uc_engine *uc, uint32_t base, uint32_t size, uint32_t prot){
 }
 unsigned long cpu_hb_hits(void){ return g_hb_hit; }
 unsigned long cpu_hb_misses(void){ return g_hb_miss; }
+/* MUST be called from cpu_destroy. g_hb is file-static, so without this a second cpu_create appends
+ * new entries while hb_find keeps returning the FIRST match — the dead CPU's buffer. That is exactly
+ * what broke test_sched: it creates SIX CPUs (one per subtest, via setup()/teardown()), T1 passed
+ * because its table was still the live one, and T2-T6 all read the freed first CPU's memory. The
+ * shipped app calls cpu_create once, so it never hit this — which is why a playthrough could not
+ * find it and the test suite could. */
+static void hb_reset(void){
+    for (int i = 0; i < g_hb_n; i++)
+        if (g_hb[i].host) munmap(g_hb[i].host, (size_t)(g_hb[i].hi - g_hb[i].lo));
+    memset(g_hb, 0, sizeof g_hb); g_hb_n = 0;
+}
 #endif
 
 static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
@@ -314,6 +325,9 @@ int cpu_create(cpu_t *c){
 }
 
 void cpu_destroy(cpu_t *c){
+#ifdef ABSHIM_HOSTMEM
+    hb_reset();                 /* before uc_close: the engine still references these pages */
+#endif
     if (c->heap) galloc_destroy(c->heap);
     if (c->asset_heap) galloc_destroy(c->asset_heap);
     if (c->uc) uc_close(c->uc);

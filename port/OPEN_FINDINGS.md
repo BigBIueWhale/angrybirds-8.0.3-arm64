@@ -1000,6 +1000,41 @@ base@12, l_G@16, ci@20, savedpc@24` — all three offsets land exactly:
 | `L+0x14` (20) | **`ci`** | `ci+4` is `CallInfo.func`, and dereferencing it yields the closure — i.e. `clvalue(L->ci->func)` |
 | `L+0x18` (24) | **`savedpc`** | |
 
+**ROOT CAUSE FOUND AND FIXED (R131g). It was my bookkeeping, and it CANNOT occur in the shipped app.**
+Logging the divergent addresses gave it away immediately — every one was in `RG_HEAP`
+(`0x5000000c`, `0x6ffffffc`), with the host buffer holding data Unicorn could not see. That means
+`g_hb` pointed at a *different* buffer than the live engine used.
+
+`g_hb` is file-static and `cpu_destroy` never reset it. Each `cpu_create` appended 5 more entries
+while `hb_find` returns the **first** match — always the dead first CPU's buffer. `test_sched`
+creates **six** CPUs (one per subtest, through `setup()`/`teardown()`, from a single source line), so:
+
+| | |
+|---|---|
+| T1 | passes — its table entries are still the live ones |
+| T2-T6 | fail — every access reads the freed first CPU's memory |
+
+which is exactly the observed pattern. Fixed by `hb_reset()` in `cpu_destroy` (munmap + clear),
+called before `uc_close` because the engine still references those pages. **`test_sched` with
+hostmem: 7 failures -> 0.**
+
+**THE SHIPPED APP CALLS `cpu_create` EXACTLY ONCE** (`jni_entry.c`), so it could never hit this. That
+is why the playthrough legitimately passed and why only the multi-CPU test suite could find it — and
+it means the 1.019x-1.225x A/B was taken in a configuration where the defect cannot occur, so that
+measurement is **not** contaminated after all. R131e's "the speedup may come from doing less correct
+work" is withdrawn: in a single-CPU process the bypass read the correct bytes.
+
+**Status: the optimisation is viable and the fix is in, still behind `ABSHIM_HOSTMEM`.** The
+deliverable is untouched — arm64 still rebuilds to `b141c2fd…`, confirming the fix lies entirely
+inside the opt-in gate. Re-shipping it requires redoing the ladder honestly: full `validate_all.sh`
+BEFORE committing this time, then the A/B, then the proof cycle.
+
+**Three wrong explanations preceded the right one** (guard frames; "`uc_mem_map_ptr` doesn't alias";
+stale table from multiple `cpu_create` — which was *right in mechanism* but which I dismissed after
+`grep -c` showed one call site, forgetting that one LINE inside a per-subtest helper runs six times).
+**`grep -c` counts lines, not executions.** The thing that actually solved it was printing the
+divergent addresses — eight lines of logging, after hours of reasoning.
+
 **CORRECTION (R131f): my own root-cause claim below is WRONG, and `uc_mem_map_ptr` is EXONERATED.**
 `port/shim/test/test_mapptr.c` tests the assumption directly and it holds — **5 checks, 0 failures**:
 
