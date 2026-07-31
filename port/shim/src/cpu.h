@@ -34,7 +34,7 @@ unsigned long cpu_hw_count(void);
  * Probe builds only — defining it unconditionally moves the shipped artifact. */
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
     defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)  || \
-    defined(ABSHIM_LUAVM_VERIFY)
+    defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)
 unsigned char *cpu_hostmem(uint32_t a, uint32_t n);
 #endif
 

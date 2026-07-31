@@ -948,7 +948,8 @@ static void lop_dump(void){
  *                 manipulation, which is not worth replicating for a case that hands back cleanly.
  * Every constant below was read off the binary (R128b), not assumed from stock Lua headers.
  */
-#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || defined(ABSHIM_LUAVM_VERIFY)
+#if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || defined(ABSHIM_LUAVM_VERIFY) || \
+    defined(ABSHIM_LUAVM_FAST)
 #define HG_NILOBJ_OFF 0xa76f18u        /* two independent PC-relative literals agree on this */
 #define HG_NODE_SZ    20u              /* proven by the inlined luaH_getstr's idx*5<<2 */
 static unsigned long long hgv_calls, hgv_ok, hgv_bad, hgv_hand, hgv_nest, hgv_fast;
@@ -1084,7 +1085,8 @@ static void hgf_entry(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
 }
 #endif
 
-#if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST) || defined(ABSHIM_LUAVM_VERIFY)
+#if defined(ABSHIM_GTVERIFY) || defined(ABSHIM_GTFAST) || defined(ABSHIM_LUAVM_VERIFY) || \
+    defined(ABSHIM_LUAVM_FAST)
 /* ---- native luaV_gettable ---------------------------------------------------------------------
  *
  * WHY THIS AND NOT JUST luaH_get. The dispatch table shows THREE opcodes routing through
@@ -1252,7 +1254,7 @@ static void hgv_dump(void){
  * bytecodes). Anything else is counted as "not predicted" and skipped. Starting narrow is the point:
  * these four are the ones whose handlers were read instruction by instruction, and the machinery has
  * to be proven on opcodes I can check by hand before it is trusted on ones I cannot. */
-#ifdef ABSHIM_LUAVM_VERIFY
+#if defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)
 #define LVM_MAXW 32   /* CALL predicts ~10 scalar writes plus a variable nil-fill */
 static int      lvm_pending, lvm_nw;
 static uint32_t lvm_pred_pc, lvm_op, lvm_wa[LVM_MAXW], lvm_wv[LVM_MAXW][2];
@@ -1276,6 +1278,18 @@ static uint32_t lvm_dbg_a, lvm_dbg_b, lvm_dbg_i;
  * before any executing build depends on them — because a wrong `k` does not crash, it silently
  * indexes the wrong constant table, which is R127's failure mode exactly. */
 static uint32_t lvm_pbase, lvm_pcl, lvm_pk, lvm_pnex;
+/* The frame state the model reads FROM (threaded by FAST across a run; refreshed from the guest by
+ * VERIFY at every loop head, where they are necessarily in sync). */
+static uint32_t lvm_cur_cl, lvm_cur_k, lvm_cur_nex, lvm_last_op;
+/* COMPLETENESS PROBE (R136m). The verifier checks that the addresses it PREDICTED hold the values it
+ * predicted; it never checked that nothing ELSE changed. That is soundness without completeness, and
+ * ABSHIM_LUAVM_FAST proved the difference matters: it aborted the engine in nativeInit while the
+ * lockstep build reported 38M clean checks. These three lua_State fields are the likeliest carriers
+ * of an unmodelled write, so they are now expected to be UNCHANGED unless a modelled opcode wrote
+ * them, and a violation names the opcode. */
+static uint32_t lvm_ptop, lvm_pci, lvm_psave;
+static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
+                     uint32_t *pnext);
 /* 1 iff `bits` is a zero or a NORMAL float -- i.e. not NaN, not infinity, not denormal.
  *
  * WHY THIS EXISTS, MEASURED RATHER THAN FEARED. The verifier caught a DIV divergence at 1 in
@@ -1316,6 +1330,7 @@ static int lvm_r8(uc_engine *uc, uint32_t a, uint8_t *v){
 static int lvm_tv(uc_engine *uc, uint32_t a, uint32_t *out){
     return lvm_r32(uc, a, &out[0]) && lvm_r32(uc, a + 4u, &out[1]);
 }
+#ifdef ABSHIM_LUAVM_VERIFY
 static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     (void)addr;(void)sz;(void)ud;
     uint32_t pc = 0, L = 0, base = 0, sp = 0;
@@ -1335,6 +1350,15 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
             if (base != lvm_pbase || r5 != lvm_pcl) bad = 1;
             if (!bad && (!lvm_r32(uc, sp + 8u, &k)    || k  != lvm_pk))   bad = 1;
             if (!bad && (!lvm_r32(uc, sp + 0x0cu, &nx)|| nx != lvm_pnex)) bad = 1;
+            /* COMPLETENESS: these must be untouched unless the opcode modelled a write to them. */
+            if (!bad){ uint32_t t2 = 0, c2 = 0, s2 = 0;
+                if (!lvm_r32(uc, L + 0x08u, &t2) || t2 != lvm_ptop)  bad = 2;
+                else if (!lvm_r32(uc, L + 0x14u, &c2) || c2 != lvm_pci)   bad = 3;
+                else if (!lvm_r32(uc, L + 0x18u, &s2) || s2 != lvm_psave) bad = 4;
+                if (bad) LOG("[luavm] INCOMPLETE op=%u field=%s expected=%08x", lvm_op,
+                             bad==2?"L->top":bad==3?"L->ci":"L->savedpc",
+                             bad==2?lvm_ptop:bad==3?lvm_pci:lvm_psave);
+            }
         }
         for (int i = 0; i < lvm_nw && !bad; i++){
             uint32_t got[2] = {0,0};
@@ -1372,18 +1396,39 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     { uint8_t hm = 0;
       if (!lvm_r8(uc, L + 0x38u, &hm)) return;
       if (hm & 12u){ lvm_hookskip++; return; } }
+    uc_reg_read(uc, UC_ARM_REG_R5, &lvm_cur_cl);
+    if (!lvm_r32(uc, sp + 8u, &lvm_cur_k))       return;
+    if (!lvm_r32(uc, sp + 0x0cu, &lvm_cur_nex))  return;
 
-    uint32_t i = 0; if (!lvm_r32(uc, pc, &i)) return;
+    uint32_t next = 0;
+    int mr = lvm_model(uc, pc, L, base, sp, &next);
+    if (mr <= 0){ if (mr == 0) lvm_decl++; return; }
+    lvm_op = lvm_last_op; lvm_pred_pc = next; lvm_pending = 1; lvm_pred++;
+}
+#endif  /* ABSHIM_LUAVM_VERIFY: lvm_hook */
+
+/* MODEL ONE INSTRUCTION. Fills lvm_wa/wv/ww/nw with the writes it should produce, *pnext with the
+ * pc that follows, and lvm_pbase/pcl/pk/pnex with the frame registers after it. Returns 0 to
+ * decline, having asserted nothing.
+ *
+ * Split out of lvm_hook so VERIFY and FAST share ONE implementation: the executing build must run
+ * exactly the code the lockstep build proved, or the 38M-check guarantee covers a different program
+ * than the one that ships. The frame registers are PARAMETERS rather than register/stack reads
+ * because FAST iterates several instructions before writing anything back, so mid-run the guest's
+ * r5/[sp+8]/[sp+0xc] still hold the values from the start of the run. */
+static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
+                     uint32_t *pnext){
+    uint32_t i = 0; if (!lvm_r32(uc, pc, &i)) return 0;
     uint32_t op = i & 63u, A = (i >> 6) & 0xFFu, next = pc + 4u;
     if (op < 64u) lvm_opseen[op]++;
+    lvm_last_op = op;
     lvm_nw = 0;
     for (int w = 0; w < LVM_MAXW; w++) lvm_ww[w] = 8u;
     /* Default: the frame does not change. Only CALL and RETURN override these. */
-    { uint32_t r5 = 0;
-      uc_reg_read(uc, UC_ARM_REG_R5, &r5);
-      lvm_pbase = base; lvm_pcl = r5;
-      if (!lvm_r32(uc, sp + 8u, &lvm_pk))     return;
-      if (!lvm_r32(uc, sp + 0x0cu, &lvm_pnex)) return; }
+    lvm_pbase = base; lvm_pcl = lvm_cur_cl; lvm_pk = lvm_cur_k; lvm_pnex = lvm_cur_nex;
+    if (!lvm_r32(uc, L + 0x08u, &lvm_ptop))  return 0;
+    if (!lvm_r32(uc, L + 0x14u, &lvm_pci))   return 0;
+    if (!lvm_r32(uc, L + 0x18u, &lvm_psave)) return 0;
     switch (op){
     case 0: {                                   /* MOVE      R(A) = R(B) */
         uint32_t B = i >> 23;
@@ -1391,7 +1436,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
     case 1: {                                   /* LOADK     R(A) = K(Bx) */
         uint32_t Bx = i >> 14, k = 0;
-        if (!lvm_r32(uc, sp + 8u, &k)) goto lvm_declined;
+        k = lvm_cur_k;    /* threaded: sp+8 is STALE mid-run in FAST */
         if (!lvm_tv(uc, k + Bx * 8u, lvm_wv[0])) goto lvm_declined;
         lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
     case 2: {                                   /* LOADBOOL  R(A) = (Bool)B; if (C) pc++ */
@@ -1401,8 +1446,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     case 4: {                                   /* GETUPVAL  R(A) = UpValue[B]
         * 7d1f40: lsr r6,r6,#23 / add r6,r5,r6,lsl#2 / ldr r3,[r6,#0x14] / ldr r3,[r3,#8] / ldm r3
         * so upvals[] is at closure+0x14 and UpVal->v at +8. r5 is the closure. */
-        uint32_t B = i >> 23, cl = 0, upv = 0, v = 0;
-        uc_reg_read(uc, UC_ARM_REG_R5, &cl);
+        uint32_t B = i >> 23, cl = lvm_cur_cl, upv = 0, v = 0;
         if (!lvm_r32(uc, cl + 0x14u + B * 4u, &upv)) goto lvm_declined;
         if (!lvm_r32(uc, upv + 8u, &v))              goto lvm_declined;
         if (!lvm_tv(uc, v, lvm_wv[0]))               goto lvm_declined;
@@ -1426,7 +1470,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         * page) nothing is predicted at all -- the honest option, and the same one hgf_entry takes. */
         uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu, key, kk = 0;
         if (C & 0x100u){
-            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
             key = kk + (C & 0xFFu) * 8u;
         } else key = base + C * 8u;
         if (!gt_native(uc, base + B * 8u, key, lvm_wv[1])) goto lvm_declined;
@@ -1441,10 +1485,9 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         * only to satisfy luaV_gettable's signature. That temporary is a calling-convention artifact
         * with no semantic content, so it is deliberately NOT predicted — a native loop would never
         * build it. The two writes that ARE state get predicted. */
-        uint32_t Bx = i >> 14, cl = 0, env = 0, kk = 0;
-        uc_reg_read(uc, UC_ARM_REG_R5, &cl);
+        uint32_t Bx = i >> 14, cl = lvm_cur_cl, env = 0, kk = 0;
         if (!lvm_r32(uc, cl + 0x0cu, &env))          goto lvm_declined;
-        if (!lvm_r32(uc, sp + 8u, &kk))              goto lvm_declined;
+        kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
         if (!gt_native_h(uc, env, kk + Bx * 8u, lvm_wv[1])) goto lvm_declined;
         lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
         lvm_wa[1] = base + A * 8u;
@@ -1460,7 +1503,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         * a counted mismatch naming op 11, not a corrupted run. */
         uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu, key, kk = 0;
         if (C & 0x100u){
-            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
             key = kk + (C & 0xFFu) * 8u;
         } else key = base + C * 8u;
         if (!lvm_tv(uc, base + B * 8u, lvm_wv[0]))          goto lvm_declined;  /* R(A+1) = R(B) */
@@ -1482,7 +1525,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         * it changes physics. */
         uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, rb, rc, kk = 0, tb, tc, bb, cb;
         if ((Bf & 0x100u) || (Cf & 0x100u)){
-            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
         }
         rb = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
         rc = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
@@ -1548,7 +1591,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, rb, rc, kk = 0, tb, tc, vb, vc;
         uint32_t eq;
         if ((Bf & 0x100u) || (Cf & 0x100u)){
-            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
         }
         rb = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
         rc = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
@@ -1669,7 +1712,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         uint32_t B = i >> 23, ci, cprev, res, top, cbase, csave, ctop, wanted, w = 0, openup, nexec;
         int32_t  wi;
         if (!lvm_r32(uc, L + 0x58u, &openup) || openup)      goto lvm_declined;  /* luaF_close */
-        if (!lvm_r32(uc, sp + 0x0cu, &nexec) || nexec <= 1u) goto lvm_declined;  /* leaves execute */
+        nexec = lvm_cur_nex; if (nexec <= 1u) goto lvm_declined;  /* threaded, see above */  /* leaves execute */
         if (!lvm_r32(uc, L + 0x14u, &ci))                    goto lvm_declined;
         cprev = ci - 24u;
         if (!lvm_r32(uc, ci + 0x04u, &res) || !lvm_r32(uc, ci + 0x10u, &wanted)) goto lvm_declined;
@@ -1736,7 +1779,7 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         * that a "looks equivalent" implementation would silently drop. */
         uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, key, val, kk = 0, ttt, h, slot, stt, vtt;
         if ((Bf & 0x100u) || (Cf & 0x100u)){
-            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
         }
         key = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
         val = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
@@ -1772,18 +1815,98 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
             next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
         }
         break; }
-    default: return;                            /* unmodelled opcode -> not a decline */
+    default: return -1;   /* UNMODELLED opcode. Distinct from 0 (modelled but declined) on purpose:
+                           * only a decline belongs in `encounters == predicted + declined`, and
+                           * folding the two together would silently inflate the decline count and
+                           * make the reconciliation line agree for the wrong reason. */
     }
-    lvm_op = op; lvm_pred_pc = next; lvm_pending = 1; lvm_pred++;
-    return;
+    for (int q = 0; q < lvm_nw; q++){
+        if (lvm_wa[q] == L + 0x08u) lvm_ptop  = lvm_wv[q][0];
+        if (lvm_wa[q] == L + 0x14u) lvm_pci   = lvm_wv[q][0];
+        if (lvm_wa[q] == L + 0x18u) lvm_psave = lvm_wv[q][0];
+    }
+    *pnext = next; return 1;
 lvm_declined:
     /* Reached only by the `goto` in a modelled case that could not complete — today that is
      * gt_native handing back a metatable/__index shape, exactly as hgf_entry does. Counted so the
      * dump's arithmetic CLOSES: sum(opseen over modelled opcodes) == predicted + declined. Without
      * this the totals differ by an unexplained 363,103 and the only way to account for it is a
      * story, which is not the standard this file holds anything else to. */
-    lvm_decl++;
+    return 0;
 }
+/* ---- ABSHIM_LUAVM_FAST: the EXECUTING loop -------------------------------------------------
+ *
+ * Everything above predicts; this one WRITES. It is deliberately the same lvm_model() the lockstep
+ * build verified 38,056,646 times — a separate "optimised" implementation would mean the shipped
+ * program is not the one that was proven.
+ *
+ * At the loop head it retires modelled instructions back to back, then restores the FIVE pieces of
+ * state the emulator will resume from: r7 (pc), r10 (base), r5 (closure), [sp+8] (k) and
+ * [sp+0xc] (nexeccalls). R136k is why the last three are here: the loop head does NOT reload them,
+ * so omitting one leaves the engine running a new frame with the old function's constants.
+ *
+ * Returning without touching PC is correct: the hook fires BEFORE the instruction at 0x7d1680, so
+ * the emulator then executes the loop head with the registers this just wrote.
+ *
+ * THE RUN IS CAPPED. Without a bound, a native loop can spin inside guest Lua for an unbounded time
+ * while the shim's cooperative scheduler — which only gets its slice check from bridge calls
+ * (dispatch.c) — never runs. 256 bounds the worst case at a fraction of a frame while leaving the
+ * measured mean of 8.21 untouched. */
+#ifdef ABSHIM_LUAVM_FAST
+#define LVM_MAXRUN 256u
+static unsigned long long lvmf_runs, lvmf_ops, lvmf_zero, lvmf_runh[12];
+static void lvm_w32(uc_engine *uc, uint32_t a, uint32_t v){
+    { unsigned char *h = cpu_hostmem(a, 4); if (h){ memcpy(h, &v, 4); return; } }
+    uc_mem_write(uc, a, &v, 4);
+}
+static void lvm_w8(uc_engine *uc, uint32_t a, uint8_t v){
+    { unsigned char *h = cpu_hostmem(a, 1); if (h){ *h = v; return; } }
+    uc_mem_write(uc, a, &v, 1);
+}
+static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
+    (void)addr;(void)sz;(void)ud;
+    uint32_t pc = 0, L = 0, base = 0, sp = 0;
+    unsigned n = 0;
+    uc_reg_read(uc, UC_ARM_REG_R7,  &pc);
+    uc_reg_read(uc, UC_ARM_REG_R9,  &L);
+    uc_reg_read(uc, UC_ARM_REG_R10, &base);
+    uc_reg_read(uc, UC_ARM_REG_SP,  &sp);
+    { uint8_t hm = 0;                          /* debug hooks armed -> leave it all to the emulator */
+      if (!lvm_r8(uc, L + 0x38u, &hm) || (hm & 12u)) return; }
+    uc_reg_read(uc, UC_ARM_REG_R5, &lvm_cur_cl);
+    if (!lvm_r32(uc, sp + 8u,     &lvm_cur_k))   return;
+    if (!lvm_r32(uc, sp + 0x0cu,  &lvm_cur_nex)) return;
+    for (;;){
+        uint32_t next = 0;
+        if (lvm_model(uc, pc, L, base, sp, &next) != 1) break;   /* decline or unmodelled -> hand back */
+        for (int i = 0; i < lvm_nw; i++){
+            if      (lvm_ww[i] == 1u) lvm_w8 (uc, lvm_wa[i], (uint8_t)lvm_wv[i][0]);
+            else if (lvm_ww[i] == 4u) lvm_w32(uc, lvm_wa[i], lvm_wv[i][0]);
+            else { lvm_w32(uc, lvm_wa[i], lvm_wv[i][0]); lvm_w32(uc, lvm_wa[i] + 4u, lvm_wv[i][1]); }
+        }
+        pc = next; base = lvm_pbase;
+        lvm_cur_cl = lvm_pcl; lvm_cur_k = lvm_pk; lvm_cur_nex = lvm_pnex;
+        if (++n >= LVM_MAXRUN) break;
+    }
+    lvmf_runs++; lvmf_ops += n; if (!n) lvmf_zero++;
+    { unsigned b; if (n == 0) b = 0; else { unsigned v = n; b = 1; while (v >>= 1) b++; }
+      if (b > 11) b = 11; lvmf_runh[b]++; }
+    if (n){
+        uc_reg_write(uc, UC_ARM_REG_R7,  &pc);
+        uc_reg_write(uc, UC_ARM_REG_R10, &base);
+        uc_reg_write(uc, UC_ARM_REG_R5,  &lvm_cur_cl);
+        lvm_w32(uc, sp + 8u,    lvm_cur_k);
+        lvm_w32(uc, sp + 0x0cu, lvm_cur_nex);
+    }
+}
+static void lvmf_dump(void){
+    LOG("[luavmfast] runs=%llu retiring %llu opcodes = MEAN %.2f per bail, zero-length %llu (%.1f%%)",
+        lvmf_runs, lvmf_ops, lvmf_runs ? (double)lvmf_ops/(double)lvmf_runs : 0.0,
+        lvmf_zero, lvmf_runs ? 100.0*(double)lvmf_zero/(double)lvmf_runs : 0.0);
+}
+#endif
+
+#ifdef ABSHIM_LUAVM_VERIFY
 static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
@@ -1808,6 +1931,7 @@ static void lvm_dump(void){
     }
     if (lvm_bad) LOG("[luavm] <<< the native prediction DISAGREES — it must NOT be allowed to execute");
 }
+#endif  /* ABSHIM_LUAVM_VERIFY: lvm_dump */
 #endif
 
 static void pngv_final(void){
@@ -2493,6 +2617,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_LUAVM_VERIFY
             lvm_dump();
+#endif
+#ifdef ABSHIM_LUAVM_FAST
+            lvmf_dump();
 #endif
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST)
             hgv_dump();   /* MUST cover HGETFAST too: gated on HGETVERIFY alone, the fast build
@@ -3311,6 +3438,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
        * interpreter rather than just the dispatch point. */
       uc_hook_add(G.cpu.uc,&hlo,UC_HOOK_CODE,(void*)lop_hit,NULL,RG_ENGINE+0x7d1734u,RG_ENGINE+0x7d1734u);
       LOG("[luaop] armed on the opcode dispatch (engine+0x7d1734, opcode in r3)"); }
+#endif
+#ifdef ABSHIM_LUAVM_FAST
+    { static uc_hook hlf;
+      uc_hook_add(G.cpu.uc,&hlf,UC_HOOK_CODE,(void*)lvm_fast,NULL,RG_ENGINE+0x7d1680u,RG_ENGINE+0x7d1680u);
+      LOG("[luavmfast] armed on the interpreter loop head (engine+0x7d1680) — EXECUTING, writes guest state"); }
 #endif
 #ifdef ABSHIM_LUAVM_VERIFY
     { static uc_hook hlv;

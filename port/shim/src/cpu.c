@@ -207,7 +207,7 @@ static void hb_reset(void){
  * version of this was reverted. */
 #if defined(ABSHIM_HGETVERIFY) || defined(ABSHIM_HGETFAST) || \
     defined(ABSHIM_GTVERIFY)   || defined(ABSHIM_GTFAST)  || \
-    defined(ABSHIM_LUAVM_VERIFY)
+    defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)
 unsigned char *cpu_hostmem(uint32_t a, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
     return hb_find(a, n);

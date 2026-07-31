@@ -1247,6 +1247,45 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136m. THE NATIVE LUA VM EXECUTES — 47,297,872 bytecodes run natively, level won. And the lockstep verifier was SOUND BUT NOT COMPLETE
+
+`ABSHIM_LUAVM_FAST=1` runs the same `lvm_model()` the verifier proved, but WRITES its results and
+restores the five pieces of resume state (`r7`, `r10`, `r5`, `[sp+8]`, `[sp+0xc]`). First run:
+
+```
+[luavmfast] runs=11040414 retiring 47297872 opcodes = MEAN 4.28 per bail, zero-length 22.6%
+DONE (FAIL=0)   the end screen is a win, scored from pixels
+```
+
+**IT FAILED FIRST, AND THE FAILURE IS THE ENTRY.** The initial executing build aborted the engine
+inside `nativeInit` (`h_fatal @stub0x100000dc caller=engine+0x1d9050`, GL draws=0, 6,257 hook fires
+against the verifier's 47 MILLION at the same address) — while the lockstep build was reporting
+38,056,646 checks with 0 mismatches.
+
+**The verifier checks that the addresses it PREDICTED hold the values it predicted. It never checked
+that nothing ELSE changed.** That is soundness without completeness, and the two are not the same
+guarantee. A completeness probe was added for the three likeliest carriers (`L->top`, `L->ci`,
+`L->savedpc`, each expected UNCHANGED unless a modelled opcode wrote it) and came back **clean over
+37.7M checks** — which mattered, because it ruled out the tempting explanation and forced the real
+one.
+
+**THE ACTUAL BUG WAS STATE I THREADED IN THE COMMENT AND NOT IN THE CODE.** Seven opcodes read the
+constants pointer straight from guest memory at `sp+8` (`LOADK`, `GETGLOBAL`, `GETTABLE`, `SELF`,
+`SETTABLE`, `EQ`, the arithmetic group), and `RETURN` read `nexeccalls` from `sp+0xc`. Under VERIFY
+that is correct, because the emulator refreshes both every iteration. **Under FAST they are STALE
+mid-run**: after a native CALL the loop kept indexing the CALLER's constant table. R136k's own
+comment says the frame registers must be parameters "because FAST iterates several instructions
+before writing anything back" — `r5` and `base` were threaded, `k` and `nexeccalls` were not, and the
+opcodes fetched them from memory anyway.
+
+**THE MEASURED RUN LENGTH IS 4.28, NOT THE 8.21 THE PROBE PREDICTED.** The mask-based probe scores an
+opcode as retirable if it is IN THE MASK; it cannot see RUNTIME declines — a metatable `__index`
+shape, an IEEE corner, a stack that would grow. 8.21 was an upper bound and is corrected here rather
+than quoted forward.
+
+**Not shipped, and not yet claimed as faster:** executing correctly is not the same as executing
+faster, and the A/B is a separate measurement.
+
 ### R135. Native `luaV_gettable` is now a WIN — 42.93 -> 49.74 fps, disjoint ranges. R129 measured the same code as a LOSS, against a memory crossing that cost 13x more
 
 R129 built native `luaH_get` and `luaV_gettable`, verified both, measured them SLOWER, and declined
