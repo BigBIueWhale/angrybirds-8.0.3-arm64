@@ -1865,7 +1865,16 @@ byte-at-a-time readers, three runs per arm on the same host, load timed the way 
 **0.25% apart — no detectable difference**, and the *control* arm is the tighter of the two. The 59.5 s
 outlier is mine: I ran container builds and the test suite concurrently with the treatment arm, which
 is exactly the contamination R107 avoided by force-stopping between launches on an otherwise idle
-phone. The noise floor here (a 50% outlier) is far larger than any effect this change could have.
+phone.
+
+> **And the contamination was worse than "some builds running", which I only found hours later.** The
+> `test_strlen` off-by-one mutant does not fail — it **hangs** (a chunk of `k==1` never advances `i`),
+> and `timeout` killed the `docker` CLI without stopping the container. It spun at **100% of one core
+> for four hours**, straddling the A/B. So the 59.5 s sample is not merely "a busy machine": there was
+> a runaway process on it that I started and did not notice, because a container outliving its client
+> is invisible unless you look. **`timeout` on `docker run` bounds the wait, not the work** — use
+> `--stop-timeout`, or check `docker ps` afterwards, especially when the thing being run is a mutant
+> designed to misbehave. The noise floor here (a 50% outlier) is far larger than any effect this change could have.
 
 **Why the call counts were misleading.** `memcmp` at 13.78 M calls and `strlen` at 4.05 M are
 whole-run figures, and this metric covers **load only**. R116 then explains the rest: loading is the
