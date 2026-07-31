@@ -977,9 +977,22 @@ thing instead of instead of it.
 **RESULT, full playthrough-to-win on the x86 proxy, `FAIL=0`:**
 
 ```
+run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
+
+run 2, +GETUPVAL +TEST  -> 21.5% of executed bytecodes:
+[luavm] loop-head hits=46661805, predicted=10017979, MATCH=10017979, MISMATCH=0, hook-path skipped=0
+        MOVE 3,969,443  LOADK 1,920,207  LOADBOOL 297,481  GETUPVAL 197,948
+        JMP 908,697     TEST 2,724,203                                       (each mismatch=0)
 ```
+
+**`TEST` is the one that matters in run 2**, because it is control flow rather than a copy: it computes
+`isfalse(R(A))` (`tt==0 -> true`; `tt==1 -> value==0`, which the handler does with `clz>>5`; anything
+else -> false), jumps when `C != isfalse`, and CONSUMES THE FOLLOWING `JMP` — both paths converge on
+`0x7d1c30`'s `add r7,r4,#4`, so the `+8` is unconditional and the next instruction's `sBx` is added on
+top. 2,724,203 exact matches say that reading is right. `GETUPVAL` likewise pins two more offsets off
+the binary: `upvals[]` at `closure+0x14`, `UpVal->v` at `+8`.
 
 **Two independent consistency checks, because a verifier that agrees with itself proves nothing:**
 47,511,810 loop-head hits against R128's independently-counted 46,965,309 executed bytecodes (same
@@ -989,7 +1002,7 @@ order, different probe at a different address); and the four per-opcode counts s
 **WHAT IS NOW ESTABLISHED, and it is the part that was in doubt:** the register mapping, the
 instruction decode, the `TValue` layout, the register-file addressing and the `sBx` bias are correct
 against the real interpreter over 7.2M executions — not against stock Lua headers, which is what R127
-warned the whole project turns on. **Only four opcodes so far, deliberately: these are the ones whose
+warned the whole project turns on. **Six opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 

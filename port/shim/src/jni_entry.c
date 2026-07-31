@@ -1291,9 +1291,33 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu;
         lvm_wa[0] = base + A * 8u; lvm_wv[0][0] = B; lvm_wv[0][1] = 1u; /* LUA_TBOOLEAN */
         lvm_nw = 1; if (C) next = pc + 8u; break; }
+    case 4: {                                   /* GETUPVAL  R(A) = UpValue[B]
+        * 7d1f40: lsr r6,r6,#23 / add r6,r5,r6,lsl#2 / ldr r3,[r6,#0x14] / ldr r3,[r3,#8] / ldm r3
+        * so upvals[] is at closure+0x14 and UpVal->v at +8. r5 is the closure. */
+        uint32_t B = i >> 23, cl = 0, upv = 0, v = 0;
+        uc_reg_read(uc, UC_ARM_REG_R5, &cl);
+        if (!lvm_r32(uc, cl + 0x14u + B * 4u, &upv)) return;
+        if (!lvm_r32(uc, upv + 8u, &v))              return;
+        if (!lvm_tv(uc, v, lvm_wv[0]))               return;
+        lvm_wa[0] = base + A * 8u; lvm_nw = 1; break; }
     case 22: {                                  /* JMP       pc += sBx */
         uint32_t Bx = i >> 14;
         next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4); break; }
+    case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
+        * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
+        * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
+        * C != isfalse. BOTH paths converge on 0x7d1c30 `add r7,r4,#4`, which is why the +8 is
+        * unconditional and the sBx of the FOLLOWING instruction is added on top. Writes nothing. */
+        uint32_t C = (i >> 14) & 0x1FFu, tv[2];
+        if (!lvm_tv(uc, base + A * 8u, tv)) return;
+        uint32_t isfalse = (tv[1] == 0u) ? 1u : (tv[1] == 1u ? (tv[0] == 0u ? 1u : 0u) : 0u);
+        next = pc + 8u;
+        if (C != isfalse){
+            uint32_t nx = 0;
+            if (!lvm_r32(uc, pc + 4u, &nx)) return;
+            next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
+        }
+        break; }
     default: return;                            /* not predicted -> nothing asserted */
     }
     lvm_op = op; lvm_pred_pc = next; lvm_pending = 1; lvm_pred++;
@@ -1306,7 +1330,8 @@ static void lvm_dump(void){
     /* Its own names, not LOPN: that table lives inside the ABSHIM_LUAOP block and this probe has to
      * build without it, so the two can be enabled independently. */
     for (unsigned o = 0; o < 64u; o++){
-        const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==22u)?"JMP":0;
+        const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
+                         (o==22u)?"JMP":(o==26u)?"TEST":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);
