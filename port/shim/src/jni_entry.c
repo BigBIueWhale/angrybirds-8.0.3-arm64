@@ -1499,6 +1499,48 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
               lvm_nw = 2;
           }                                        /* else: exit, no writes, next = pc+4 */
         } break; }
+    case 23: {                                  /* EQ  if ((RK(B)==RK(C)) == A) pc += sBx(next); pc++
+        * 7d1e34 resolves both RKs, ALWAYS writes savedpc (`str r4,[r9,#0x18]`), then: tags differ ->
+        * equal=0; tags equal -> luaV_equalval (0x7d1118), which CAN RUN AN __eq METAMETHOD. Then
+        * `cmp r12,r0` against A, and on match it consumes the following JMP exactly as TEST does —
+        * both paths converge on 0x7d1e28 `add r7,r4,#4`.
+        *
+        * luaV_equalval is reimplemented here ONLY where no metamethod can exist. Tables and
+        * userdata whose values are UNEQUAL are declined, because that is precisely when Lua goes
+        * looking for `__eq`; equal ones return 1 without consulting it. Numbers get the same
+        * lvm_fp_plain guard as the arithmetic: ARM compares under FPSCR.FZ would treat a denormal
+        * as zero where a host compare does not, which is R136e's divergence wearing a different
+        * hat. */
+        uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, rb, rc, kk = 0, tb, tc, vb, vc;
+        uint32_t eq;
+        if ((Bf & 0x100u) || (Cf & 0x100u)){
+            if (!lvm_r32(uc, sp + 8u, &kk)) goto lvm_declined;
+        }
+        rb = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
+        rc = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
+        if (!lvm_r32(uc, rb + 4u, &tb) || !lvm_r32(uc, rc + 4u, &tc)) goto lvm_declined;
+        if (tb != tc) eq = 0u;
+        else if (tb == 0u) eq = 1u;                        /* nil == nil */
+        else {
+            if (!lvm_r32(uc, rb, &vb) || !lvm_r32(uc, rc, &vc)) goto lvm_declined;
+            if (tb == 3u){                                 /* number */
+                float fb, fc;
+                if (!lvm_fp_plain(vb) || !lvm_fp_plain(vc)) goto lvm_declined;
+                memcpy(&fb, &vb, 4); memcpy(&fc, &vc, 4);
+                eq = (fb == fc) ? 1u : 0u;
+            } else if (tb == 5u || tb == 7u){              /* table/userdata -> __eq if unequal */
+                if (vb != vc) goto lvm_declined;
+                eq = 1u;
+            } else eq = (vb == vc) ? 1u : 0u;              /* bool/lightud/string/fn/thread */
+        }
+        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u; lvm_nw = 1;
+        next = pc + 8u;
+        if (eq == A){
+            uint32_t nx = 0;
+            if (!lvm_r32(uc, pc + 4u, &nx)) goto lvm_declined;
+            next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
+        }
+        break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
@@ -1530,7 +1572,7 @@ static void lvm_dump(void){
     unsigned long long enc = 0;
     for (unsigned o = 0; o < 64u; o++)
         if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
-            o==15u||o==22u||o==26u||o==31u) enc += lvm_opseen[o];
+            o==15u||o==22u||o==23u||o==26u||o==31u) enc += lvm_opseen[o];
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -1543,7 +1585,7 @@ static void lvm_dump(void){
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
                          (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
-                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
+                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);

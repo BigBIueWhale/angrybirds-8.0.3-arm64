@@ -981,6 +981,16 @@ run 1, four opcodes:
 [luavm] loop-head hits=47511810, predicted=7227028, MATCH=7227028, MISMATCH=0, hook-path skipped=0
         MOVE 4,069,065   LOADK 1,920,777   LOADBOOL 309,547   JMP 927,639     (each mismatch=0)
 
+run 7, +EQ -> 70.8% of executed bytecodes:
+[luavm] loop-head hits=47375869, predicted=33552593, MATCH=33552593, MISMATCH=0, hook-path skipped=0
+[luavm] arithmetic: encounters=35501284 = predicted 33552593 + declined 1948691 -> CLOSES
+        EQ 2,219,325 mismatch=0
+
+**EQ reimplements `luaV_equalval` ONLY where no metamethod can exist.** Tables and userdata with
+UNEQUAL values are declined, because that is exactly when Lua consults `__eq`; equal ones answer 1
+without it. Numbers carry R136e's `lvm_fp_plain` guard, since an ARM compare under `FPSCR.FZ` treats
+a denormal as zero where a host compare does not — the same divergence in different clothing.
+
 run 6, +ADD/SUB/MUL/DIV +FORLOOP, AFTER the IEEE fix below -> 66.0%:
 [luavm] loop-head hits=46823198, predicted=30904615, MATCH=30904615, MISMATCH=0, hook-path skipped=0
 [luavm] arithmetic: encounters=32851221 = predicted 30904615 + declined 1946606 -> CLOSES
@@ -1070,7 +1080,7 @@ full of, so declines are now counted and the dump asserts `encounters == predict
 prints CLOSES or `<<< DOES NOT CLOSE`. It closes: 24,609,068 = 24,262,564 + 346,504, the declines
 being 2.4% of GETTABLE.
 
-**Fourteen opcodes so far, deliberately: these are the ones whose
+**Fifteen opcodes so far, deliberately: these are the ones whose
 handlers were read instruction by instruction, and the machinery had to be proven on opcodes that
 could be checked by hand before being trusted on ones that cannot.**
 
@@ -1109,6 +1119,16 @@ would otherwise have extended.
 it would have produced a false negative: a sound design priced at a coverage that could never have
 paid, then abandoned on the evidence. That is R120's error — pricing the right thing under the wrong
 conditions — and this project has repeated it often enough to spend twelve minutes avoiding it.
+
+**RECONNAISSANCE DONE ON `CALL`, and it is bigger than the opcodes so far.** `luaD_precall` sits at
+`engine+0x7c8348` and is not a leaf: it opens by testing the callee's tag against 6 and, when it is
+not a function, calls `tryfuncTM` (`0x7cb274`) which inserts a `__call` metamethod AND SHIFTS THE
+STACK; it then reaches stack-growth and CallInfo-growth paths, touching `L+0x08` (top), `L+0x1c` and
+`L+0x20`. A stack reallocation moves every guest pointer at once, so a native loop cannot model it
+cheaply — the design has to be FAST PATH ONLY (callee already a Lua closure, no stack growth, no
+CallInfo growth) with everything else declined, and 39.4% of `OP_CALL` callees are C functions whose
+side effects are unpredictable by construction and must be declined regardless. That is a whole
+iteration's work and it is the next one.
 
 **What it makes the priority:** `CALL` and `RETURN` above all, because they bound run length no
 matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` callees are Lua closures, a
