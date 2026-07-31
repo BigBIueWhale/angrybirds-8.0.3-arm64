@@ -1247,6 +1247,40 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136z. LEAD (not a finding): ~14% of a late-playthrough interval is zlib — and both bridges were priced during LOAD
+
+R136y settled that responsiveness IS frame rate here, so the remaining question is whether any frame
+time exists that has not been examined. Lua is ~81% of wall; the other ~19% is Rovio's emulated C++
+and had never been profiled during gameplay. `ABSHIM_GPROF=1`, delta stream, last dump (`frame[2101]`):
+
+```
+rank 1  0x0075097c  4.73%   <- adler32's inner loop
+        0x0075b5xx-0x0075bb74 cluster, summed ~9.6%   <- the inflate range (zt_entry hooks 0x75b40c-0x75b900)
+        Lua family (0x7d1680 loop head, 0x7d1724 dispatch, 0x7d2084 GETTABLE,
+                    0x7d0c98 luaV_gettable, 0x7c5a14 luaH_get, ...)  ~21.5% in the top 24 alone
+```
+
+**`0x75097c` is adler32, identified from the instruction stream rather than from symbol proximity**:
+byte loads feeding two running sums (`add r6,r6,r4` for s1, `add r3,r6,r3` for s2) unrolled by 16.
+The nearest export is 0x26250 away and would have named it nothing useful.
+
+**WHY THIS IS INTERESTING.** Both zlib pieces were measured and DECLINED — `adler32` bridged
+bit-identically over 29,213 calls and measured at **~1%** (R118, not shipped); `inflate_fast` refused
+as not worth a fragile bridge at ~1.95 s of a 20 s interval (R119). **Both of those numbers came from
+the LOAD phase.** If ~14% holds for gameplay, they were priced in the wrong phase — the same error
+R132 found for bridge cost (x86 vs device) and R133 for Lua's share (proxy vs phone).
+
+**WHY IT IS A LEAD AND NOT A FINDING, stated before anyone builds on it.** `frame[1801]->frame[2101]`
+is the LAST interval of a playthrough that ends at a win, so it can contain the results card and the
+next level's assets. Only one level file appears in the whole log (`Tutorial_red_niko`), which argues
+against a full transition — but "argues against" is not "rules out", and this project's recurring
+defect is exactly a number taken from the wrong window. **A clean test is a longer run with several
+mid-gameplay dumps well away from any win screen, comparing the zlib share across them.** Until that
+exists, ~14% is an observation about one interval, not a property of gameplay.
+
+If it does hold, the work is unusually cheap: the adler32 bridge already exists and is already
+verified bit-identical.
+
 ### R136y. Input latency is ONE FRAME — the ~881 ms figure was the instrument, not the port
 
 The user's complaint is responsiveness, and responsiveness is not frame rate: R69/R73 measured a 2.2x
