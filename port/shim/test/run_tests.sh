@@ -101,6 +101,64 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
     echo "== idiv: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run it) =="
     echo
   fi
+
+  # R219: would any shipped .ogg decode to more than the substitute ceiling and silently become
+  # SILENCE? bridge_asset.c falls back to wav_silence() on ANY wav_real() failure, and that fallback
+  # logs as "WAV" exactly like a real decode — so the runtime cannot tell you. Measured here instead,
+  # against the real assets, with the real decoder.
+  WC_APK="${ABSHIM_INPUT_APK:-$(cd "$HERE/../../.." && pwd)/apks/com.rovio.angrybirds@8.0.3.apk}"
+  # The ceiling is EXTRACTED from the shim, never copied: a second literal would drift the day
+  # someone tunes the arena. If the extraction fails the test refuses to run rather than assume.
+  CEIL=$(sed -n 's/^#define[[:space:]]\+WAVSUB_MAX[[:space:]]\+\(([^)]*)\).*/\1/p' "$SRC/bridge_asset.c" | head -1)
+  if [ -z "$CEIL" ]; then
+    echo "FATAL: could not extract WAVSUB_MAX from bridge_asset.c"
+    echo "       (the macro moved or changed shape; fix the extraction, never hardcode a second copy)"
+    exit 1
+  fi
+  if [ -f "$WC_APK" ]; then
+    echo "== wavceiling (do all shipped sounds fit the substitute ceiling $CEIL?) =="
+    OGGDIR="$OUT/oggs"; rm -rf "$OGGDIR"; mkdir -p "$OGGDIR"
+    # python3's zipfile, NOT unzip: this image does not have unzip (see the engine extraction above),
+    # so a `command -v unzip` guard here would have skipped this test silently and forever.
+    python3 - "$WC_APK" "$OGGDIR" <<'PYEOF'
+import sys, zipfile, os
+apk, dest = sys.argv[1], sys.argv[2]
+# Relative path PRESERVED, not flattened to a basename: two .ogg files in different subdirectories
+# can share a name, and flattening would overwrite one — quietly checking fewer assets than the
+# summary claims, which is the exact defect class this test was written for.
+n_out = 0
+with zipfile.ZipFile(apk) as z:
+    for n in z.namelist():
+        if n.startswith("assets/data/audio/") and n.endswith(".ogg"):
+            out = os.path.join(dest, n)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with z.open(n) as src, open(out, "wb") as fh:
+                fh.write(src.read())
+            n_out += 1
+print("   extracted %d .ogg assets" % n_out)
+PYEOF
+    cc -Wall -Wextra -O2 -DABSHIM_WAVSUB_MAX="$CEIL" "$HERE/wavceiling_test.c" \
+       "$SRC/oggdec.c" -lm -o "$OUT/test_wavceiling"
+    "$OUT/test_wavceiling" "$OGGDIR"
+    # NEGATIVE CONTROL, on every run. The whole value of this test is that it FAILS when a sound
+    # would be silently dropped, and a green line proves that only if the predicate can go red.
+    # Same binary, same assets, ceiling shrunk to 1 MB: assets must go over and the exit must be 1.
+    # `if` rather than a bare call because this script runs under `set -e`.
+    cc -Wall -Wextra -O2 -DABSHIM_WAVSUB_MAX='(1u*1024u*1024u)' "$HERE/wavceiling_test.c" \
+       "$SRC/oggdec.c" -lm -o "$OUT/test_wavceiling_neg"
+    if "$OUT/test_wavceiling_neg" "$OGGDIR" >/dev/null 2>&1; then
+      echo "  [FAIL] negative control did not fire: a 1 MB ceiling still reported success"
+      echo "         the ceiling check cannot detect an oversized asset, so its PASS means nothing"
+      rm -rf "$OGGDIR"
+      exit 1
+    fi
+    echo "  [ OK ] negative control: with a 1 MB ceiling the same check fails, as it must"
+    rm -rf "$OGGDIR"
+    echo
+  else
+    echo "== wavceiling: SKIPPED (no input APK at $WC_APK) =="
+    echo
+  fi
   echo "== memcmp_arm (device: execute the synthesised ARM32 memcmp) =="
   # -DABSHIM_SYNMEMCMP: the blob and its SYN_TAB row are behind that flag, because an unreferenced
   # `const` with external linkage still lands in the shipped binary and moved the deliverable hash.
