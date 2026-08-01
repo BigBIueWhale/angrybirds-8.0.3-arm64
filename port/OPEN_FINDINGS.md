@@ -1440,6 +1440,38 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bv. RELEASE_NOTES described the wrong artifact — including a device-verification claim about the user's own phone
+
+The release document is what someone reads to know what they are installing. Its main paragraph
+claimed the shipped `6910c281…` is `69cedda8…` **"with three changes"**, then enumerated **four**, and
+ended: *"It is installed on the A56 and hash-verified there, but has not yet had a full device
+playthrough."*
+
+**Three things wrong, and the third is the one that matters.**
+
+1. **The count.** "Three changes", four listed.
+2. **The lineage.** `git log -S` shows `6910c281…` was produced by commit `7f289d5` — *host-backed
+   guest memory* (`uc_mem_map_ptr`, R131) — applied on top of `b141c2fd…`. **That change is not in
+   the paragraph's list at all.** The four it enumerates (watchpoint removal, native `floor`, chunked
+   `memcmp`, silent-WAV audio) belong to an earlier artifact in the chain. The paragraph was written
+   for one artifact and never updated when the deliverable moved twice more.
+3. **A claim about the user's hardware that the evidence does not support.** Searched: **no device
+   capture names `6910c281…`** (`PROOF_PHONE_abshim.txt`, `PROOF_PHONE_soak_clean.txt`: 0 mentions)
+   and **the proof ledger has no PHONE rows at all**. What IS supported is that `69cedda8…` was
+   hardware-confirmed — bezel reclaimed, resolver loop gone, sha256-verified on the device.
+
+**Corrected to what the evidence supports**, with the superseded text quoted rather than deleted:
+`6910c281…` is verified thoroughly OFF the phone (full emulator proof tier, byte-identical rebuild
+from a bare clone, `reproduce.sh` from a clean clone) and **provisionally** on it. It is very likely
+the build the owner was playing when they said *"almost playable"* — that feedback arrived immediately
+after this artifact shipped — but **nothing ties the hash to the device, so it is not claimed.**
+
+**Why this one is worse than the doc drift in R136bi/R136bj.** Those were stale performance numbers.
+This asserted that a specific artifact had been verified on *the user's own phone*, which is exactly
+the class of claim that must never be inherited from a predecessor by an unedited paragraph. The
+project's rule is that a number from another build is not evidence for this one; a **device
+verification** from another build is not either.
+
 ### R136bu. `reproduce.sh` from a GENUINELY clean clone — the exact failure the codebase records, now tested and passing
 
 R136bt ran `reproduce.sh` and it worked — **on the working tree, where the decompressed APK, the
