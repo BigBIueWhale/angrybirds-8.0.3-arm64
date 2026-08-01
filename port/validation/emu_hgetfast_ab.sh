@@ -62,6 +62,14 @@ run_one(){   # $1 = arm name, $2 = apk, $3 = iteration
     say "   [$arm #$i] RUN FAILED — not usable as a sample"; return 1
   fi
   cp -f "$OUT/playthroughR_abshim.txt" "$dst" 2>/dev/null || { say "   [$arm #$i] no log captured"; return 1; }
+  # STAMP THE CAPTURE WITH THE BUILD IT CAME FROM (R177). These files are the evidence every later
+  # analysis reads, and they carried NOTHING identifying the APK — the run log has the hash, the
+  # CAPTURE does not. R176 paid for that: an analysis globbing ab_release_*_abshim.txt picked up three
+  # ab_release_q*.txt from an unrelated earlier run, mixed two provenances, and produced a number that
+  # was only caught by listing the directory before believing it. A capture that cannot name its own
+  # build is exactly the unattributable evidence R137 removed everywhere else.
+  printf '# ab-harness arm=%s run=%s apk=%s sha256=%s\n' \
+      "$arm" "$i" "$(basename "$apk")" "$(sha256sum "$apk" 2>/dev/null | cut -d" " -f1)" >> "$dst"
   # The gate that the first attempt lacked: for the fast arm, refuse to count a run that cannot
   # PROVE the native path did work. An absent symptom is not a good one.
   if [ "$arm" != "release" ] && [ -n "${ABSHIM_COVERAGE:-}" ]; then

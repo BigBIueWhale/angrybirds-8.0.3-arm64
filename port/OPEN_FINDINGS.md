@@ -13277,3 +13277,35 @@ the same discipline as R162's "grep is not a parser", one measurement later.
 **It does capture multi-second slowdowns, which is the kind of unevenness that shows up as the game
 "getting heavy" in a busy scene** — and on that timescale the native VM is measurably steadier.
 Frame-to-frame pacing would still need per-frame timing, and remains unmeasured.
+
+### R177. A/B captures now name the build they came from — the mechanical fix for R176's near-miss
+
+R176 was caught by hand: an analysis globbed `ab_release_*_abshim.txt`, picked up three
+`ab_release_q*` files from an unrelated earlier run, and mixed two provenances. It was noticed only
+because the directory was listed before the number was believed. **The underlying cause is that the
+captures carried nothing identifying their build** — the run log has the APK hash, the CAPTURE does
+not, and the capture is what every later analysis reads.
+
+That is the same class R137 removed everywhere else: evidence that cannot name its own origin. Fixed
+at the source — `emu_hgetfast_ab.sh` now appends one line to each capture as it saves it:
+
+```
+# ab-harness arm=release run=1 apk=angrybirds-8.0.3-x86shim-release.apk sha256=e4db7f29833d4d36…
+```
+
+**Verified without a 70-minute run**, by exercising the exact command and checking both directions:
+
+* the line parses back to `('release', '1', 'angrybirds-8.0.3-x86shim-release.apk', 'e4db7f29…')` and
+  the hash matches the artifact on disk;
+* **it disturbs no existing parser** — `frame[` count 10 → 10, `h_fatal` 0 → 0, `runs=` 0 → 0, and the
+  heartbeat extractor R176 used reads 10 → 10. A logcat capture is line-oriented and every consumer
+  matches specific patterns, so a trailing comment is inert.
+
+**Honest limit: the end-to-end path was not re-run.** The stamping command was tested in isolation
+against a real capture and a real APK; whether it fires inside a full A/B will first be seen on the
+next one. That is a smaller claim than "verified", and it is the accurate one.
+
+**Existing captures are deliberately NOT retro-stamped.** Their provenance would have to be inferred
+from timestamps — exactly the assumption that produced R176 — and asserting it in a file that reads
+as recorded fact would be worse than leaving them unmarked. Captures without the line predate this
+change and cannot be attributed; that is now a visible property rather than a silent one.
