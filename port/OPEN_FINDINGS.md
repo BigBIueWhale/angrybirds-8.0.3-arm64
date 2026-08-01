@@ -1440,6 +1440,53 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bk. The VM makes Lua only ~1.5x faster — which explains every result that looked puzzling, and predicts ~25 fps
+
+Three results sat unconnected: the VM measures **1.293x** whole-app (R136p, disjoint ranges); frame
+rate **saturates with respect to run length** past ~2 ops/bail (R136al); and adding opcodes is
+pointless because every remaining bail allocates or calls (R136q). Each was measured; none explained
+the others. **The missing quantity is how much faster the native path actually is per bytecode, and it
+does not need measuring — it is implied by two things already measured.**
+
+Inverting Amdahl on the measured whole-app speedup and the measured Lua share:
+
+```
+  whole-app 1.293x, Lua = 65% of x86 wall  ->  Lua-only speedup 1.54x
+  whole-app 1.293x, Lua = 71% of x86 wall  ->  Lua-only speedup 1.47x
+```
+
+**The native Lua VM makes Lua itself only about 1.5x faster.** That one number explains all three
+results at once:
+
+* **Run-length saturation** is not surprising — bails were never the dominant cost, so amortising them
+  further buys nothing. R136al measured exactly that and could not say why.
+* **More opcodes cannot help** for the same reason. Coverage is not the constraint.
+* **1.293x whole-app** is what a 1.5x on two-thirds of the work has to produce.
+
+**Why only 1.5x, mechanically.** The native model still reads and writes guest memory through the
+shim's accessors for every operand. It replaces *emulated* loads with *bounds-checked host* loads, not
+with free ones — so it removes the ~12 ns dispatch (R136ai) and keeps most of the operand traffic.
+That is a 1.5x-shaped change, not a 10x-shaped one.
+
+**AND IT PREDICTS THE DEVICE NUMBER, which is better than the proxy's, because Lua's share there is
+larger.** Re-applying the same Lua-only speedup to the device's measured share (80.6–81.4% of wall
+clock, R133):
+
+| Lua-only speedup | device share | whole-app | from 18.4 fps |
+|---|---|---|---|
+| 1.47x | 80.6% | 1.347x | **24.8 fps** |
+| 1.54x | 81.4% | 1.399x | **25.7 fps** |
+
+**~25 fps.** ⚠️ **This is a DERIVATION, not a measurement**, and it rests on one assumption worth
+naming: that the Lua-only speedup is the same on AArch64 as on x86. Everything else in it is measured.
+It is also a better-founded transfer than quoting the proxy's 1.293x at the phone, which is what the
+docs previously did — that ignores the share difference and *understates* the device result.
+
+**The decision this supports:** further work inside the VM — more opcodes, longer runs, cheaper bails —
+is low-yield, because none of them touches the 1.5x. What would move it is making guest operand access
+cheaper, which is the same wall `uc_mem_map_ptr` (R131) already pushed on. Recorded so the next
+session does not spend itself on coverage.
+
 ### R136bj. A systematic sweep of the docs found the claim that undercuts the whole remaining plan
 
 R136bi corrected what I happened to read. That is spot-fixing, so this pass swept every numeric claim

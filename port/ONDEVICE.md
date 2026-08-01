@@ -346,6 +346,13 @@ is the failure point.
 > Lua bytecode NATIVELY instead of emulating the interpreter that executes it, bailing back to the
 > emulator for anything it does not model.
 >
+> **What it is expected to give you: ~25 fps, up from 18.4.** That is a DERIVATION rather than a
+> measurement, and it is stated as one: the VM makes Lua itself ~1.5x faster (implied by its measured
+> 1.293x whole-app gain and Lua's measured 65-71% share on the x86 proxy), and Lua is a *larger* share
+> on your phone — 80.6-81.4% of wall clock, measured there — so the same change is worth more on the
+> A56 than on the proxy: 1.35-1.40x whole-app. The one assumption is that the Lua-only speedup is the
+> same on AArch64; everything else is measured.
+>
 > **What is proven.** Over **one billion** lockstep predictions with **zero divergence** — every
 > modelled opcode predicted, then compared against what the emulator actually did — across two
 > Android versions and four scenarios (playthrough, level progression, background/resume, a 20-minute
