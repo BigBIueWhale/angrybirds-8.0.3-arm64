@@ -350,11 +350,37 @@ Not defects — limits of the environment. Stated so they are never implied to b
   The shipped `openURL` row takes that identical path. The three pre-existing static rows still
   capture and fire in the same run, so the `case 113` change did not regress them.
 
+  ⚠️ **R190 CORRECTS TWO THINGS ABOVE — read this before quoting R188.**
+
+  **(a) "the LAST phone-home route" was wrong.** It was one of a family. Enumerating the engine's
+  entire Java call surface — the 175 methods `libengine32.so` can name *and* `com/rovio` declares —
+  found `Launcher.openEmail`, `Launcher.openProgram`, `Launcher.canOpenEmail`,
+  `Launcher.canOpenProgram`, and `AppStoreLauncher.launch_GooglePlay` / `launch_Amazon` /
+  `launchStore`. All are now dropped; the boolean ones return **false**, which is not a fabrication
+  (false is exactly "I did not launch it"), and the two `canOpen*` queries answering false stop the
+  game offering the action at all. **Lesson: one route found by guessing a name is not evidence that
+  it is the only one. Enumerate the surface.**
+
+  **(b) R188's own row was INERT, and everything visible said otherwise.** It marked `openURL` as an
+  INSTANCE method. `Lcom/rovio/fusion/Launcher;` is a pure STATIC utility class — the dex gives it 7
+  direct methods and ZERO virtual ones — so the engine resolves it via `GetStaticMethodID`, and a row
+  demanding the instance form can neither capture nor match. The table read correctly, the build
+  succeeded, the game played and won, and a playthrough resolves `openURL` zero times so no log could
+  contradict it. **This is the exact failure R188 was written to fix, reproduced while fixing it.**
+
+  Fixed, and mechanised so it cannot drift back: every row's form is now re-derived from the SHIPPED
+  `classes.dex`'s own `ACC_STATIC` bit by `test_neutmeth.sh` on every gate run (11/11 rows
+  cross-checked), with a negative control that flips a flag and requires detection. Mutation-tested
+  against the real defect — restoring `inst=1` on `openURL` produces
+  *"openURL is declared static in the dex but the row says inst=1"*.
+
   **What is still true:** whether the rater would ever fire is unknown (it gates on session count or
-  elapsed days, which one automated run cannot represent). That question no longer matters for
-  phone-home purposes — if it fires, the call is dropped inside the shim and no URL leaves the
-  process. `onOpenUrl` on `com/rovio/rcs/socialnetwork/*` is a separate, user-initiated share path and
-  is NOT neutralised; it is listed here so the next reader knows it was seen and left alone.
+  elapsed days, which one automated run cannot represent). That no longer matters for phone-home
+  purposes — if it fires, the call is dropped inside the shim and no URL leaves the process.
+  `MRAIDController.open` (ad click-through) is NOT neutralised: it is the one instance method in this
+  family and its bare name `open` collides with `CameraWrapper.open(Z)V`, and this table matches by
+  NAME — no ad can load without a socket in any case. `onOpenUrl` on `com/rovio/rcs/socialnetwork/*`
+  and `SocialManagerWrapper.share` are user-initiated and are left alone deliberately.
 
 ---
 

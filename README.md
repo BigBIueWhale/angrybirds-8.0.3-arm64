@@ -310,15 +310,40 @@ the libc stubs see nothing and the missing INTERNET permission is irrelevant —
 fetching. This section used to say that therefore "no layer here intercepts it". **That was wrong,
 and it is now intercepted (R188).**
 
-The game reaches that intent through **our** code. `data/scripts/subsystems/AppRater.lua` is a real
-shipped asset; the engine asks for a Java method by literal name, and `openURL` is a literal string in
-`libengine32.so`; `classes.dex` declares `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V`
-and carries the `Intent`/`Uri`/`startActivity`/`ACTION_VIEW` machinery to service it. Both the
-`GetMethodID` and the call itself cross the shim's JNI bridge, so the shim drops the call and returns
-— **no URL leaves the process.** It returns `void`, so nothing is fabricated and the guest cannot
-misread a value. Proven by measurement rather than by the game still working: a playthrough never
-resolves `openURL` (the rater gates on sessions/days), so a throwaway build exercised the same code
-path with a method the engine *does* resolve, and both the capture and the drop appear in the log.
+The game reaches those intents through **our** code: the engine asks Java for a method by literal
+name, and both the lookup and the call cross the shim's JNI bridge, so the shim can drop them.
+
+**There is more than one such route — the first attempt at this said "the last route" and was wrong.**
+Enumerating the engine's whole Java call surface (the 175 methods `libengine32.so` can name *and*
+`com/rovio` declares) turned up a family, now all dropped:
+
+| method (all on `com/rovio/fusion`) | what it does |
+|---|---|
+| `Launcher.openURL` | `Intent(ACTION_VIEW, Uri.parse(url))` — the app‑rater's route |
+| `Launcher.openEmail` | builds an email intent and starts it |
+| `Launcher.openProgram` | launches another installed app |
+| `Launcher.canOpenEmail` / `canOpenProgram` | answered **false**, so the offer never appears |
+| `AppStoreLauncher.launch_GooglePlay` / `launch_Amazon` / `launchStore` | straight to a store listing |
+
+The boolean ones return **false**, which is not a fabrication — false is exactly "I did not launch
+it". `data/scripts/subsystems/AppRater.lua` is a real shipped asset and is the caller `openURL`
+closes.
+
+Proven by measurement rather than by the game still working: a playthrough never resolves these (the
+rater gates on sessions/days), so the mechanism was exercised separately and the capture and drop both
+appear in the log, and each row's static/instance form is re‑derived from the shipped `classes.dex` on
+every gate run — a row marked the wrong way round captures nothing and matches nothing while looking
+perfectly correct, which is a mistake this project has now made once and mechanised against.
+
+**Deliberately left alone, having read the whole surface rather than stopping at the first hit.**
+The line drawn is *fires on its own* vs *you tapped something*: the app‑rater and the store launchers
+can appear unbidden, so they are dropped. These can also leave the app but only after a deliberate
+tap, and every one of them is inert without a socket, so they are untouched — `SocialManagerWrapper.share`,
+`login`/`serviceLogin`, `sendAppRequest`/`sendAppInviteRequest`, `startPurchase`/`restorePurchases`,
+and the ad‑WebView family (`loadUrl`, `loadHtml`, `executeJavaScript`) which cannot load anything with
+layer 1 in force. `MRAIDController.open` (an ad click‑through) is also untouched for a second,
+mechanical reason: it is the one *instance* method in this family and its bare name `open` collides
+with `CameraWrapper.open(Z)V`, and this table matches by name — a row would take both.
 
 Still measured, unchanged (`emu_intent_probe.sh`, unfiltered logcat): **zero** outbound
 `VIEW`/`market://`/`http` intents across a full playthrough including a level end, with a built‑in

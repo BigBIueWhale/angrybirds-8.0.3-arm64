@@ -102,18 +102,37 @@ static struct { const char *name; char ret; int inst; jmethodID mid; } g_neut_me
     { "advertisingTrackingEnabled", 'Z', 0, 0 },  /* Utils: GMS AdvertisingIdClient.getAdvertisingIdInfo -> BLOCKS */
     { "advertisingId",              'L', 0, 0 },  /* Utils: same GMS ad-id bind, returns String -> BLOCKS */
     { "queryNewPlayReferrer",       'Z', 0, 0 },  /* Utils: InstallReferrerClient Play Store bind */
-    /* com/rovio/fusion/Launcher.openURL(Ljava/lang/String;)V — the LAST phone-home route, and the one
-     * OPEN_FINDINGS called unblockable. It is not a network call, which is why layer 1 (no INTERNET
-     * permission) and the libc socket stubs both miss it: the Java side builds
-     * Intent(ACTION_VIEW, Uri.parse(url)) and hands it to startActivity, so ANOTHER app does the
-     * fetching. Confirmed statically end to end (R188): the literal "openURL" is in libengine32.so
-     * (JNI needs literal names), classes.dex declares
-     * `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V`, and that dex carries
-     * android.intent.action.VIEW + Landroid/content/Intent; + Landroid/net/Uri; + startActivity.
-     * data/scripts/subsystems/AppRater.lua is the caller this closes; "more games" and privacy links
-     * ride the same method. Returns void, so dropping the ART call is invisible to the guest —
-     * nothing to fabricate and no value it can misread. */
-    { "openURL",                    'V', 1, 0 },
+    /* ---- ROUTES OUT OF THE PROCESS (R190) --------------------------------------------------------
+     * None of these is a network call, which is why layer 1 (no INTERNET permission) and the libc
+     * socket stubs both miss them: the Java side builds an Intent and hands it to startActivity, so
+     * ANOTHER app does the fetching.
+     *
+     * R188 added openURL and marked it `inst = 1`. THAT WAS WRONG AND THE ROW WAS INERT.
+     * `Lcom/rovio/fusion/Launcher;` is a pure STATIC utility class — the dex gives it 7 direct
+     * methods and ZERO virtual ones — so the engine resolves these through GetStaticMethodID, and a
+     * row demanding the instance form could never capture or match. Every row's `inst` is now
+     * derived from the dex's own ACC_STATIC bit rather than assumed, and test_neutmeth.sh re-derives
+     * it from the shipped APK on every run so this cannot drift back.
+     *
+     * R188 also called openURL "the LAST phone-home route". It was not: enumerating the engine's
+     * whole Java call surface (175 methods that libengine32.so can name AND com/rovio declares)
+     * found the rest of this list. The 'Z' rows return FALSE, which is not a fabrication — false is
+     * exactly "I did not launch it" — and the two canOpen* queries returning false stop the game
+     * offering the action at all, which is better than letting it ask and dropping the answer.
+     *
+     * NOT neutralised, deliberately: com/rovio/rcs/ads/MRAIDController.open(String)V is an ad
+     * click-through, but it is the ONE instance method here and its bare name `open` collides with
+     * com/rovio/fusion/CameraWrapper.open(Z)V — this table matches by NAME, so a row would take both.
+     * No ad can load without a socket anyway. SocialManagerWrapper.share(...) is user-initiated and
+     * is left alone for the same reason as rcs/socialnetwork onOpenUrl. */
+    { "openURL",                    'V', 0, 0 },  /* Launcher: Intent(ACTION_VIEW, Uri.parse(url)) — the app-rater's route */
+    { "openEmail",                  'V', 0, 0 },  /* Launcher: createEmailIntent + startActivity */
+    { "openProgram",                'Z', 0, 0 },  /* Launcher: launch another installed app */
+    { "canOpenEmail",               'Z', 0, 0 },  /* Launcher: answer "no", so the offer never appears */
+    { "canOpenProgram",             'Z', 0, 0 },  /* Launcher: same */
+    { "launch_GooglePlay",          'Z', 0, 0 },  /* AppStoreLauncher: straight to the Play listing */
+    { "launch_Amazon",              'Z', 0, 0 },  /* AppStoreLauncher: the Amazon equivalent */
+    { "launchStore",                'Z', 0, 0 },  /* AppStoreLauncher: the generic entry both use */
 };
 #define N_NEUT_METH ((int)(sizeof(g_neut_meth)/sizeof(g_neut_meth[0])))
 static int cap_sig(const char*s){ if(G.jni.nsig<1024){ snprintf(G.jni.sigs[G.jni.nsig],80,"%s",s); return G.jni.nsig++; } return -1; }
