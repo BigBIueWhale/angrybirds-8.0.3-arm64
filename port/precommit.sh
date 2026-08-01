@@ -34,7 +34,7 @@ set +e
 cd "$(dirname "$0")/.."
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
-MIN_CLAIM_CHECKS=58
+MIN_CLAIM_CHECKS=59   # +1: documented APK commands name out/ (R155)
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
 MIN_SELFTEST_CASES=190   # 183 + 7: superseded figures stay attributed, incl. a negative control (test_retired.sh)
 

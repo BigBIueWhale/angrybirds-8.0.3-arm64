@@ -607,6 +607,30 @@ PYEOF
 [ -z "$UNCHECKED" ] && ok "every shim allocation is NULL-checked before use" \
                     || bad "shim allocations used without a NULL check:$UNCHECKED"
 
+echo "== CLAIM: every documented APK path is where the build actually puts it =="
+# R155: README and RELEASE_NOTES both told the reader to run `bash port/reproduce.sh` (which writes
+# out/angrybirds-8.0.3-arm64.apk) and then `adb install -r angrybirds-8.0.3-arm64.apk` — WITHOUT the
+# out/ prefix. Followed literally from the repo root, the FIRST TWO COMMANDS a new reader types
+# cannot work: adb fails with "No such file or directory". ONDEVICE.md had it right, so the two
+# entry-point documents were the ones that were wrong.
+#
+# Every APK this project builds lands in out/. So any command line naming an angrybirds-*.apk must
+# say out/ — a bare filename is a path that resolves nowhere. Checked on COMMAND LINES only (adb
+# install / sha256sum / apksigner / pm install): prose legitimately names an APK without a path.
+# SCOPED TO THE DOCUMENTS A READER COPIES FROM. Not every *.md: port/OPEN_FINDINGS.md is the research
+# record and necessarily QUOTES broken commands as evidence — including this very defect. A check that
+# fires on the write-up of the defect it exists to catch is one people learn to ignore, which
+# verify_claims.sh has already been bitten by once (mut_perf_split flagged a comment explaining that
+# the script deliberately does NOT call record_build).
+BAREAPK=$(grep -hnE '^[[:space:]]*[#>]?[[:space:]]*(adb install|adb push|pm install|sha256sum|apksigner)[^|]*[[:space:]]angrybirds-[0-9]' \
+          README.md RELEASE_NOTES.md port/ONDEVICE.md 2>/dev/null | grep -vE '[[:space:]](out|/work/out|\$OUT)/angrybirds-' | head -8)
+if [ -z "$BAREAPK" ]; then
+  ok "every documented APK command names the path the build writes (out/…)"
+else
+  bad "documented command(s) name an APK with no out/ prefix — they fail as written:"
+  printf '%s\n' "$BAREAPK" | sed 's/^/           /'
+fi
+
 echo "== CLAIM: every script and Dockerfile the docs reference is actually in the repo =="
 # Checked against `git ls-files`, NOT the working tree. The distinction is the whole point: the docs
 # once described `apks/…8.0.3.apk` and `work803/…/libAngryBirdsClassic.so` as "committed in this

@@ -80,7 +80,7 @@ byte-for-byte from a fresh clone, so you can check you got the same artifact thi
 Then sideload it:
 
 ```bash
-adb install -r angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
+adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)
 ```
 
@@ -358,7 +358,7 @@ port/validate_all.sh                      one command for every offline check: h
 port/prepare_inputs.sh                    decompresses + sha256‑gates the input every build script needs
 port/validation/                          the emulator rig that produced every PROOF — scripts, README,
                                           and the recorded reproducible proxy hashes
-port/validation/verify_claims.sh          re‑checks all 33 documented claims against the shipped bytes;
+port/validation/verify_claims.sh          re‑checks all 34 documented claims against the shipped bytes;
                                           exits non‑zero if any is false (run by reproduce.sh step 3)
 port/shim/test/run_tests.sh               host test suite + the coverage hard‑gate (0 unbridged imports)
 reports/shots/PROOF_*.png                 screenshot evidence

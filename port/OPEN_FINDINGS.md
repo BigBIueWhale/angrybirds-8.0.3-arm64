@@ -12436,3 +12436,52 @@ This is the third time this session that executing a documented step found somet
 not (R145's flaky control, R152's masked mutation, now this). **A procedure nobody has run is a
 procedure nobody knows works** — the same standard this project already applies to checks, applied to
 instructions.
+
+### R155. The first two commands in the README could not work as written
+
+R154 ended on *"a procedure nobody has run is a procedure nobody knows works."* Applying that to the
+commands a new reader types first found this:
+
+```bash
+bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
+...
+adb install -r angrybirds-8.0.3-arm64.apk        # <- no out/ prefix
+```
+
+**Followed literally from the repo root, step two fails**: `adb: failed to stat
+angrybirds-8.0.3-arm64.apk: No such file or directory`. The build writes to `out/`, the install line
+omits it, and the two sit eight lines apart. `RELEASE_NOTES.md` had the same pair, and its
+`apksigner verify --print-certs angrybirds-8.0.3-arm64.apk` was bare too.
+
+**`port/ONDEVICE.md` had it right all along** (`adb install -r out/angrybirds-8.0.3-arm64.apk`), which
+is the part worth noticing: the two ENTRY-POINT documents were the wrong ones. The file a reader
+reaches only after something misbehaves was correct; the two they read first were not.
+
+**Now a claim-gate check**, because this is mechanical: every APK this project builds lands in `out/`,
+so a command line naming an `angrybirds-*.apk` without that prefix names a path that resolves
+nowhere. Scoped to command lines (`adb install`/`adb push`/`pm install`/`sha256sum`/`apksigner`) —
+prose legitimately names an APK without a path, and a check that fires on prose is one people learn
+to ignore.
+
+**Mutation-tested against the ORIGINAL defect, per R149** — not a paraphrase of it. Restoring the
+exact broken line reproduces:
+
+```
+[FAIL] documented command(s) name an APK with no out/ prefix — they fail as written:
+       83:adb install -r angrybirds-8.0.3-arm64.apk        # or copy to the phone...
+```
+
+Claim floor 58 → 59, and the docs' advertised claim count with it (33 → 34) — that number is itself
+checked, so adding a check without updating the prose fails the gate.
+
+**Adding the check broke it twice, both instructive.** First it flagged THIS entry: the write-up quotes
+the broken command as evidence, and the check globbed every `*.md`. `port/OPEN_FINDINGS.md` is the
+research record and necessarily contains broken things — *a check that fires on the write-up of the
+defect it exists to catch is one people learn to ignore*, which `verify_claims.sh` has already been
+bitten by once. It is now scoped to the three documents a reader copies from. Second, the claim-count
+self-check failed, exactly as designed.
+
+**Why this one matters more than its size suggests.** Every deep correctness result in this file is
+worth nothing to someone who cannot get the APK onto their phone. The elaborate machinery — 190
+self-test cases, 59 claim checks, byte-identical rebuilds — sat above a copy-paste that failed on
+line two. **Verification depth does not substitute for walking the front door.**

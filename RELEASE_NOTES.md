@@ -41,7 +41,7 @@ Treat this as a well‑engineered candidate build, not a shipped product. If it 
 
 - **`angrybirds-8.0.3-arm64.apk`** — the deliverable (silent). Sideload it:
   ```bash
-  adb install -r angrybirds-8.0.3-arm64.apk    # or copy to the phone and install via Files
+  adb install -r out/angrybirds-8.0.3-arm64.apk    # or copy to the phone and install via Files
   ```
   On first launch, tap through the one‑time *"built for an older version of Android"* system dialog (the APK targets SDK 26 on purpose, so Unicorn's JIT can run under W^X).
   On Samsung One UI you may need to disable **Auto Blocker** to sideload at all.
@@ -52,7 +52,7 @@ That key is the repo's committed `port/debug.ks`, and you can confirm the APK yo
 from it:
 
 ```bash
-apksigner verify --print-certs angrybirds-8.0.3-arm64.apk | grep 'SHA-256 digest'
+apksigner verify --print-certs out/angrybirds-8.0.3-arm64.apk | grep 'SHA-256 digest'
 # d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4
 ```
 
