@@ -751,10 +751,23 @@ egress that got through (that's why they're harmless, not why they're rare). To 
 directly: `adb shell cat /proc/net/tcp /proc/net/tcp6` while the app runs shows no ESTABLISHED
 sockets it owns.
 
-## Four checks that only the phone can settle
+## Four checks that only the phone can settle — TWO ARE NOW SETTLED
 
-Everything above is proven on emulators. These four are **not**, and each has an objective pass/fail so
-neither of us has to judge by eye.
+Everything above is proven on emulators. These four were **not**, and each has an objective pass/fail
+so neither of us has to judge by eye.
+
+> ✅ **(1) and (2) were SETTLED ON THE DEVICE on 2026-07-31 and this section did not say so until
+> 2026-08-01.** Measured on `69cedda8b0c9…`: *"the cutout band is reclaimed (left=0)"* and *"the retry
+> loop is gone (1 opens; it was thousands)"*, with the cutout independently confirmed by the phone's
+> owner before the measurement — *"the bezel issue already visually looks fixed … symmetrical left
+> versus right … the scaling is perfect."*
+>
+> **Precisely what that does and does not cover.** Both were confirmed on `69cedda8…`, not on the
+> shipped `6910c281…`. The current revision carries the same fixes and has not been re-verified on
+> hardware — the same distinction `RELEASE_NOTES.md` draws about the artifact as a whole. So re-running
+> (1) and (2) is a cheap re-confirmation on the current build, **not an open question**, and in a short
+> window it should yield to (5) and (6) of the ordered list above, which nothing has answered yet.
+> Leaving them described as unproven would have spent scarce phone time re-settling settled facts.
 
 > ⚠️ **THE ROLLBACK APKs ARE NOT IN THE REPOSITORY.** `/out/` is gitignored and **zero files under it
 > are tracked**, so a fresh clone has none of them — they are build outputs that happen to exist on the
@@ -884,9 +897,11 @@ adb shell sha256sum "$(adb shell pm path com.rovio.angrybirds | sed 's/package:/
 # must equal the sha256 of the APK you meant to install
 ```
 
-**1. The black band on the left edge (R75/R81).** The fix sets `layoutInDisplayCutoutMode=SHORT_EDGES`
-from JNI. It is confirmed to *execute* on an emulator, but the emulator never reproduced the cutout, so
-the pixel result is unverified. With the game in a level:
+**1. The black band on the left edge (R75/R81).** ✅ **SETTLED on the device (2026-07-31,
+`69cedda8…`): `left=0`, and the owner confirmed it visually.** The text that follows was written
+before that and is kept because it explains the check: the fix sets
+`layoutInDisplayCutoutMode=SHORT_EDGES` from JNI; it is confirmed to *execute* on an emulator, but the
+emulator never reproduced the cutout, so the pixel result was unverifiable there. With the game in a level:
 
 ```bash
 adb exec-out screencap -p > shot.png
@@ -896,7 +911,7 @@ python3 port/validation/black_band.py shot.png
 `left=0` confirms it. Anything else refutes it — the A56 previously measured `2340x1080 left=92 right=0`.
 `right=0` in both cases means the nav bar costs nothing; only the left band was ever at issue.
 
-**2. The resolver retry loop (R80/R81).** Was ~19–27 `/etc/hosts` opens per second, forever.
+**2. The resolver retry loop (R80/R81).** ✅ **SETTLED on the device (2026-07-31, `69cedda8…`): *"the retry loop is gone (1 opens; it was thousands)"*.** Was ~19–27 `/etc/hosts` opens per second, forever.
 
 ```bash
 adb logcat -d -s abshim | grep -c 'etc/hosts'     # want: single digits, not thousands

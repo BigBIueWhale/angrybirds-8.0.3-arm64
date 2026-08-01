@@ -12830,3 +12830,35 @@ looked like it could leave a non-deliverable build on the phone. It cannot — i
 `ABSHIM_APK` explicitly names, and its header records why it is deliberately not a two-arm loop:
 automating that would `adb install` between arms, and the standing rule is that installing must never
 risk the user's saves.
+
+### R165. A second device list described two SETTLED questions as still open — understating, and it would have cost phone time
+
+R164 fixed the ordered "things worth running" list. Accounting for the seventh phone script
+(`phone_latency.sh`) revealed that `port/ONDEVICE.md` carries a SECOND numbered device list —
+*"Four checks that only the phone can settle"* — with a different membership and a different purpose
+(questions hardware answers, rather than scripts to run).
+
+**Two of its four were settled on 2026-07-31 and it still described them as unproven.** Verified from
+the repo record, not from memory:
+
+| check | recorded result |
+|---|---|
+| display-cutout band (R75/R81) | `[ OK ] the cutout band is reclaimed (left=0)` |
+| resolver retry loop (R80/R81) | `[ OK ] the retry loop is gone (1 opens; it was thousands)` |
+
+with the cutout **independently confirmed by the phone's owner before the measurement** — *"the bezel
+issue already visually looks fixed … symmetrical left versus right … the scaling is perfect."* The
+section nonetheless opened *"These four are **not** [proven]"* and item 1 said *"the pixel result is
+unverified"*.
+
+**This one understates rather than overstates, and that is still a defect — arguably a more expensive
+one here.** Every other stale-claim finding this session (R136bv, R138, R148) had the docs claiming
+more than the evidence supported. This claims less, and the cost is concrete: a reader with the phone
+attached and a short window would spend it re-settling two facts that are already settled, instead of
+on (5) and (6) of the ordered list, which nothing has answered.
+
+**Attribution kept precise, because that is the lesson of R136bv.** Both were confirmed on
+`69cedda8…`, NOT on the shipped `6910c281…`. The correction says exactly that: the current revision
+carries the same fixes and has not been re-verified on hardware, so re-running them is a cheap
+re-confirmation rather than an open question — and in a short window it should yield to the two
+questions nothing has answered.
