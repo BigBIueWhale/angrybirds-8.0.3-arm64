@@ -311,9 +311,50 @@ Not defects — limits of the environment. Stated so they are never implied to b
   — `artifact_audit.sh` checks the VFS manifest both ways (2035 entries, 0 absent; 1082 scripts, 0
   unreachable). ⚠️ An earlier version of this bullet said "only ONE of 1082", which was a five-fold
   understatement from grepping a single capture — see R136at.
-- **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
-  that no de-phone-home layer can block, it is measured at **zero** across a full playthrough, and
-  raters typically gate on session count or elapsed days — which one automated run cannot represent.
+- ~~**Whether the app-rater ever fires.**~~ ✅ **CLOSED 2026-08-01 (R188) — AND THE PREMISE WAS WRONG.**
+  This said an `ACTION_VIEW`/`market://` intent was "the one route out that no de-phone-home layer can
+  block". It is blockable, because it runs through code we own. The whole route, traced statically end
+  to end rather than inferred:
+
+  | step | evidence |
+  |---|---|
+  | `data/scripts/subsystems/AppRater.lua` | a real shipped asset (544 B, encrypted — header `e3 93 b8 13`, not `\x1bLua`) |
+  | engine asks for a Java method by literal name | `openURL` is a literal string in `libengine32.so` — JNI resolves by literal name, so its presence is the lookup |
+  | the Java side implements it | `classes.dex` declares `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V` |
+  | and it can build the intent | that dex carries `android.intent.action.VIEW`, `Landroid/content/Intent;`, `Landroid/net/Uri;`, `startActivity` |
+
+  **Why layers 1–4 all miss it:** it is not a network call. No socket is opened, so the libc stubs see
+  nothing, and the missing INTERNET permission is irrelevant — the URL is handed to *another app*,
+  which does the fetching. That is exactly why it looked unblockable.
+
+  **Why it is blockable after all:** the `GetMethodID` and the `Call…Method` both cross
+  `jni_passthrough`/`env_dispatch_real` — the shim's own code. The neutralisation table
+  (`g_neut_meth`) already existed and its comment invited new rows, but the capture loop lived ONLY in
+  `case 113` (`GetStaticMethodID`) and the call-site test began `if(is_static && rm)`, so **an
+  instance method could never be neutralised however many rows were added** — `openURL` is an instance
+  method. Fixed by giving each row an `inst` flag, capturing instance rows at `case 33`, and requiring
+  the row's `inst` to agree with the call form (so a static and an instance method of the same name
+  can never neutralise each other).
+
+  ⚠️ **PROVEN BY MEASUREMENT, NOT BY THE GAME STILL WORKING.** A playthrough on the fixed build wins,
+  but `openURL` is resolved **0 times** in it — the rater is gated on sessions/days, so the new path
+  would have shipped unexercised, which is this project's signature defect. So a THROWAWAY x86 build
+  added one temporary instance row for `getPackageName` (a method the engine does resolve; the arm64
+  deliverable was never built with it and the source was restored immediately), and both halves fired:
+
+  ```
+  [de-phonehome] captured instance method getPackageName()Ljava/lang/String; -> will neutralize
+  [de-phonehome] getPackageName -> default (skip external-app launch: NO url leaves the process)
+  ```
+
+  The shipped `openURL` row takes that identical path. The three pre-existing static rows still
+  capture and fire in the same run, so the `case 113` change did not regress them.
+
+  **What is still true:** whether the rater would ever fire is unknown (it gates on session count or
+  elapsed days, which one automated run cannot represent). That question no longer matters for
+  phone-home purposes — if it fires, the call is dropped inside the shim and no URL leaves the
+  process. `onOpenUrl` on `com/rovio/rcs/socialnetwork/*` is a separate, user-initiated share path and
+  is NOT neutralised; it is listed here so the next reader knows it was seen and left alone.
 
 ---
 

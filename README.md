@@ -303,15 +303,32 @@ so survives the missing INTERNET permission. `emu_layer4_fcm_test.sh` proves it 
 the same build with the kill‑switch **removed** attempts token registration, the shipped build
 attempts it **zero** times. See `port/OPEN_FINDINGS.md`.
 
-**What the four layers do *not* cover, stated so "four layers" is not read as "everything".** They
-block what the app does *itself*. They cannot block the app asking **Android** to open something —
-`startActivity(ACTION_VIEW, "market://details?id=…")` is an IPC to the system, not a socket in this
-process, so no permission and no layer here intercepts it. The capability is present because
-`classes.dex` is byte‑for‑byte Rovio's, and the game does load its app‑rater. Measured
-(`emu_intent_probe.sh`, unfiltered logcat): **zero** outbound `VIEW`/`market://`/`http` intents
-across a full playthrough including a level end, with a built‑in positive control so that zero is a
-measurement rather than a blind spot. That bounds it to the path a player actually takes; it is not a
-proof the prompt can never appear. See `port/OPEN_FINDINGS.md` R13.
+**The app asking *Android* to open a store page — now a fifth layer.** The four layers above block
+what the app does *itself*. They cannot see `startActivity(ACTION_VIEW, "market://details?id=…")`,
+because that is an IPC to the system rather than a socket in this process: no socket is opened, so
+the libc stubs see nothing and the missing INTERNET permission is irrelevant — *another* app does the
+fetching. This section used to say that therefore "no layer here intercepts it". **That was wrong,
+and it is now intercepted (R188).**
+
+The game reaches that intent through **our** code. `data/scripts/subsystems/AppRater.lua` is a real
+shipped asset; the engine asks for a Java method by literal name, and `openURL` is a literal string in
+`libengine32.so`; `classes.dex` declares `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V`
+and carries the `Intent`/`Uri`/`startActivity`/`ACTION_VIEW` machinery to service it. Both the
+`GetMethodID` and the call itself cross the shim's JNI bridge, so the shim drops the call and returns
+— **no URL leaves the process.** It returns `void`, so nothing is fabricated and the guest cannot
+misread a value. Proven by measurement rather than by the game still working: a playthrough never
+resolves `openURL` (the rater gates on sessions/days), so a throwaway build exercised the same code
+path with a method the engine *does* resolve, and both the capture and the drop appear in the log.
+
+Still measured, unchanged (`emu_intent_probe.sh`, unfiltered logcat): **zero** outbound
+`VIEW`/`market://`/`http` intents across a full playthrough including a level end, with a built‑in
+positive control so that zero is a measurement rather than a blind spot.
+
+**What the fifth layer does not cover:** it mediates what the *emulated engine* asks of Java. Java
+code that starts an activity without going through the shim — the bundled Facebook SDK's own UI, for
+instance — is not intercepted by it. Those paths are user‑initiated (you would have to tap a share
+button), and the `onOpenUrl` handlers on `com/rovio/rcs/socialnetwork/*` are deliberately left alone.
+See `port/OPEN_FINDINGS.md` R13/R188.
 
 Native Flurry, Rovio‑BI, **HockeyApp telemetry** and a Bluetooth‑beacon SDK still gather data
 **locally**, but it is **sendless** — layer 1 denies every socket, so nothing collected can ever

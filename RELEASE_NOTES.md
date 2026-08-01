@@ -63,7 +63,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e  angrybirds-8.0.3-arm64.apk
+19dfc2f73762de169a9e51b691d7973bdb4291fc65b27f7834cbf9ac2905b568  angrybirds-8.0.3-arm64.apk
 7a4fff580f8f8d3316c29252e5a88ee2e1bfb1320e1b47d06083d11de42923c1  angrybirds-8.0.3-arm64-audio.apk
 ```
 
@@ -75,7 +75,7 @@ keystore rather than from this document.
 | **Three Android generations, incl. the phone's own** | full playthrough + win on Android 7.1 (API 25), Android 14 (API 34) **and Android 16 (API 36) — the A56's actual OS version, with Google Play Services present**; multi‑level progression + save persistence re‑verified on API 36 *(x86_64 emulators)* |
 | **Authentic** | game engine, `libjs`, `libadcolony`, `classes.dex` byte‑for‑byte identical to Rovio's original 8.0.3 |
 | **Modern Android** | targetSdk 26 installs; `libm` linked; ELF **16 KB‑page aligned** — the requirement for 16 KB‑page devices, asserted on every build; loading on one is inferred, not observed (no such image exists on the build host); JIT runs under W^X |
-| **No phone‑home** | four independent layers, **all four verified at runtime on Android 16** (and one category they cannot cover — an `ACTION_VIEW`/`market://` intent is an IPC to Android, not a socket — measured at **zero** across a full playthrough, `OPEN_FINDINGS` R13). The app's own pid performs **zero** name resolution or socket work (measured by pid — the DNS failures in a full `logcat` belong to the emulator's NetworkMonitor); the shipped shim **imports no socket symbols at all**; and the FCM kill‑switch is proven *differentially* — the same build without it attempts token registration, this one attempts it zero times |
+| **No phone‑home** | **five** independent layers, the first four verified at runtime on Android 16. The fifth (R188) closes what this row used to list as uncoverable: an `ACTION_VIEW`/`market://` intent is an IPC to Android rather than a socket, so no permission and no libc stub can see it — but the engine reaches it by asking Java for `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V` **through the shim's own JNI bridge**, and the shim now drops that call, so no URL leaves the process. Proven by exercising the code path, not by the game still working — a playthrough never resolves `openURL` (the rater gates on sessions/days). Outbound `VIEW`/`market://`/`http` intents still measured at **zero** across a full playthrough, `OPEN_FINDINGS` R13/R188. The app's own pid performs **zero** name resolution or socket work (measured by pid — the DNS failures in a full `logcat` belong to the emulator's NetworkMonitor); the shipped shim **imports no socket symbols at all**; and the FCM kill‑switch is proven *differentially* — the same build without it attempts token registration, this one attempts it zero times |
 | **Reproducible** | version‑pinned toolchain (NDK r26d + Unicorn @ fixed commit); bit‑identical rebuilds; whole image→APK pipeline reproduces the exact deliverable |
 | **Falsifiable** | the emulator images and every test script that produced the evidence are in the repo (`port/docker/`, `port/validation/`) — the results can be re‑run, not just believed |
 

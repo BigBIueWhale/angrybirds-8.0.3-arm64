@@ -90,11 +90,30 @@ static const char* sig_of(uint32_t midtok){ int i=(int)(intptr_t)ht_id_desc(HT()
  * before draws>0. We capture each by NAME at GetStaticMethodID (methodIDs are stable/comparable, unlike the
  * per-call jclass local refs) and short-circuit its Call to a privacy-safe default WITHOUT the ART call — which
  * both unblocks the render thread AND removes the phone-home. ret: 'Z'/'I'/... -> 0; 'L' -> empty string. To
- * neutralize another discovered blocker, add one row. */
-static struct { const char *name; char ret; jmethodID mid; } g_neut_meth[] = {
-    { "advertisingTrackingEnabled", 'Z', 0 },  /* Utils: GMS AdvertisingIdClient.getAdvertisingIdInfo -> BLOCKS */
-    { "advertisingId",              'L', 0 },  /* Utils: same GMS ad-id bind, returns String -> BLOCKS */
-    { "queryNewPlayReferrer",       'Z', 0 },  /* Utils: InstallReferrerClient Play Store bind */
+ * neutralize another discovered blocker, add one row.
+ *
+ * `inst` = 1 means the method is an INSTANCE method, captured at GetMethodID (slot 33); 0 means
+ * STATIC, captured at GetStaticMethodID (slot 113). The table was static-only until R188, which is
+ * why openURL below had never been covered: the capture loop lived solely in case 113, so an
+ * instance method could not be neutralized however many rows were added. Matching also requires the
+ * row's `inst` to agree with the call form, so a static and an instance method sharing a name cannot
+ * neutralize each other. */
+static struct { const char *name; char ret; int inst; jmethodID mid; } g_neut_meth[] = {
+    { "advertisingTrackingEnabled", 'Z', 0, 0 },  /* Utils: GMS AdvertisingIdClient.getAdvertisingIdInfo -> BLOCKS */
+    { "advertisingId",              'L', 0, 0 },  /* Utils: same GMS ad-id bind, returns String -> BLOCKS */
+    { "queryNewPlayReferrer",       'Z', 0, 0 },  /* Utils: InstallReferrerClient Play Store bind */
+    /* com/rovio/fusion/Launcher.openURL(Ljava/lang/String;)V — the LAST phone-home route, and the one
+     * OPEN_FINDINGS called unblockable. It is not a network call, which is why layer 1 (no INTERNET
+     * permission) and the libc socket stubs both miss it: the Java side builds
+     * Intent(ACTION_VIEW, Uri.parse(url)) and hands it to startActivity, so ANOTHER app does the
+     * fetching. Confirmed statically end to end (R188): the literal "openURL" is in libengine32.so
+     * (JNI needs literal names), classes.dex declares
+     * `Lcom/rovio/fusion/Launcher; openURL(Ljava/lang/String;)V`, and that dex carries
+     * android.intent.action.VIEW + Landroid/content/Intent; + Landroid/net/Uri; + startActivity.
+     * data/scripts/subsystems/AppRater.lua is the caller this closes; "more games" and privacy links
+     * ride the same method. Returns void, so dropping the ART call is invisible to the guest —
+     * nothing to fabricate and no value it can misread. */
+    { "openURL",                    'V', 1, 0 },
 };
 #define N_NEUT_METH ((int)(sizeof(g_neut_meth)/sizeof(g_neut_meth[0])))
 static int cap_sig(const char*s){ if(G.jni.nsig<1024){ snprintf(G.jni.sigs[G.jni.nsig],80,"%s",s); return G.jni.nsig++; } return -1; }
@@ -2237,9 +2256,13 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
         jobject ro=real_of(o); jmethodID rm=(jmethodID)real_of(mid); const char*sig=sig_of(mid);
         /* DE-PHONE-HOME + UNBLOCK: blocking SDK static methods (Play Services / Play Store binds) freeze the
          * run_loop; return a privacy-safe default WITHOUT the ART call so the render thread is never starved. */
-        if(is_static && rm) for(int i=0;i<N_NEUT_METH;i++) if(rm==g_neut_meth[i].mid){
+        /* R188: was `is_static && rm`, which made every INSTANCE row unreachable. The row's own
+         * `inst` must agree with the call form, so a static and an instance method of the same name
+         * can never neutralize one another. */
+        if(rm) for(int i=0;i<N_NEUT_METH;i++) if(rm==g_neut_meth[i].mid && g_neut_meth[i].inst==(is_static?0:1)){
             if(g_neut_meth[i].ret=='L') set_r0(tok((*e)->NewStringUTF(e,""),HK_LOCAL)); else set_r0(0);
-            { static int n=0; if(n++<8) LOG("[de-phonehome] %s -> default (skip blocking SDK call, unblock render)",g_neut_meth[i].name); }
+            { static int n=0; if(n++<8) LOG("[de-phonehome] %s -> default (skip %s)",g_neut_meth[i].name,
+                                            g_neut_meth[i].inst?"external-app launch: NO url leaves the process":"blocking SDK call, unblock render"); }
             return;
         }
         ab_jval av[16]; memset(av,0,sizeof av); jvalue*jv=(jvalue*)av;
@@ -2425,10 +2448,14 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
     case 31: { uint32_t o=PW; set_r0(tok((*e)->GetObjectClass(e,real_of(o)),HK_LOCAL)); } break;
     case 32: { uint32_t o=PW,cl=PW; set_r0((*e)->IsInstanceOf(e,real_of(o),(jclass)real_of(cl))); } break;
     case 33: { uint32_t cl=PW,nm=PW,sg=PW; rd_str(nm,s1,sizeof s1); rd_str(sg,s2,sizeof s2);
-               jmethodID m=(*e)->GetMethodID(e,(jclass)real_of(cl),s1,s2); set_r0(m?ht_intern_id(HT(),(void*)m,(void*)(intptr_t)cap_sig(s2)):HT_NULL); } break;
+               jmethodID m=(*e)->GetMethodID(e,(jclass)real_of(cl),s1,s2);
+               /* R188: same capture as case 113, for INSTANCE rows. Without this the openURL row is
+                * inert — its mid stays 0 and the call-site match never fires. */
+               if(m) for(int i=0;i<N_NEUT_METH;i++) if(g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured instance method %s%s -> will neutralize",s1,s2); break; }
+               set_r0(m?ht_intern_id(HT(),(void*)m,(void*)(intptr_t)cap_sig(s2)):HT_NULL); } break;
     case 113:{ uint32_t cl=PW,nm=PW,sg=PW; rd_str(nm,s1,sizeof s1); rd_str(sg,s2,sizeof s2);
                jmethodID m=(*e)->GetStaticMethodID(e,(jclass)real_of(cl),s1,s2);
-               if(m) for(int i=0;i<N_NEUT_METH;i++) if(!strcmp(s1,g_neut_meth[i].name)){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured blocking SDK method %s -> will neutralize",s1); break; }
+               if(m) for(int i=0;i<N_NEUT_METH;i++) if(!g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured blocking SDK method %s -> will neutralize",s1); break; }
 #ifndef ABSHIM_RELEASE
                /* DIAG (dedup'd): trail of every distinct static method resolved -> pinpoints the next blocking-Call class/method if one freezes */
                { static char sseen[256][40]; static int nss; int sv=0; for(int i=0;i<nss;i++) if(!strcmp(sseen[i],s1)){sv=1;break;} if(!sv&&nss<256){ strncpy(sseen[nss],s1,39); sseen[nss][39]=0; nss++; LOG("[gsmid] %s %s", s1, s2); } }
