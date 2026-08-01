@@ -381,17 +381,62 @@ Not defects — limits of the environment. Stated so they are never implied to b
   measurable, and this project's history says to measure before assuming either. The reciprocal also
   needs a spare VFP register and a place to compute it before the loop.
 
-  **What is still missing** is which of the zeroed word fields is the SOURCE BUFFER pointer and which
-  is the PLAY POSITION — that needs the loop body at `0x6466a4`, not the constructor. Until those two
-  are pinned, a native mixer cannot be written, and guessing them would corrupt audio silently.
+  **THE POSITION ARITHMETIC IS DECODED, AND WITH IT THE WHOLE INNER LOOP (R218).** The two
+  `__aeabi_idivmod` calls were the last recorded unknown. They sit at the top of the loop body:
 
-  **Still unknown: the per-voice struct** each of those 4-byte pointers refers to (position, volume,
-  loop flag, source buffer). That is the last piece before a native mixer can be written, and it is one
-  more pass over the same function.
+  ```
+  0x646a10  mov r0, fp ; mov r1, r6 ; bl __aeabi_idivmod   r1 = fp % r6
+  0x646a1c  mov r0, r1 ; mov sb, r1                        sb = fp % r6
+  0x646a24  mov r1, r7 ; bl __aeabi_idivmod                r1 = (fp % r6) % r7
+  0x646a2c  add  r1, r1, r5                                + r5
+  0x646a30  lsls r1, r1, #1                                x2  -> BYTE index (int16 samples)
+  0x646a34  bmi  skip                                      negative -> skip this frame
+  0x646a38  ldr r2,[sl,#0x50] ; ldr r3,[sl,#0x54]          source begin/end
+  0x646a40  rsb r3,r2,r3 ; cmp r3,r1 ; ble done            bounds check, then:
+  0x646a4c  ldrsh r3,[r2,r1]                               the sample
+  0x646a50  adds sb, r4, sb                                OUTPUT index = r4 + (fp % r6)
+  0x646a5c  vdiv.f32 s15, s15, s23                         normalise
+  0x646a64  ldr r3,[sl,#0x5c] ; ldr r1,[sl,#0x60]          DESTINATION begin/end
+  0x646a70  cmp sb, r1, asr #2 ; bge done                  bounds check as a FLOAT count
+  0x646a78  vcmp.f32 s15, #0 ; vmrs                        zero-sample test
+  0x646a80  addne r3, r3, sb, lsl #2                       &dst[oi]
+  0x646a84  vldrne s14,[r3] ; vmlane.f32 s14,s16,s15 ; vstrne s14,[r3]
+  ```
 
-  **What remains is the ctx layout.** The shim already knows every PCM buffer because it decoded them
-  (R204); what is missing is the per-voice position/volume/loop state hanging off `ctx`. A bounded
-  disassembly job on one identified function.
+  So, per output frame `fp` (loop bound `r8`):
+
+      src_sample_index = ((fp % r6) % r7) + r5          # two nested moduli = loop-region wrapping
+      dst_index        = r4 + (fp % r6)
+      dst[dst_index]  += s16 * (src[src_sample_index] / s23)
+
+  **Three things this settles that were previously guesses:**
+
+  * `+0x5c`/`+0x60` on the same base as the source fields is the **destination float accumulation
+    buffer** begin/end — the `asr #2` and `lsl #2` prove 4-byte elements. The mixer accumulates into
+    floats and converts later; it does not write int16 directly.
+  * The mixer dispatches on **sample width**. The variant at `0x646980` is instruction-for-instruction
+    the same but uses `ldrb` (unsigned 8-bit), has **no** `lsls` (the sample index is already the byte
+    index) and normalises by `s22` instead of `s23`. Both read the same `+0x50`/`+0x54` fields, so
+    width is carried elsewhere, not by a second pair of pointers.
+  * The accumulate is **predicated on the sample being non-zero** (`vcmp.f32 s15,#0` then `ne`). This
+    looks like a pure optimisation and is *almost* one — but `dst + gain*0.0f` is not a no-op when
+    `dst` is `-0.0f`, so a native reimplementation that "helpfully" drops the test is not bit-identical.
+    Exactly the class of difference a differential test catches and an eyeball does not.
+
+  **What remains before a native mixer can be written**, now a short and bounded list:
+
+  1. the provenance of `r4`, `r5`, `r6`, `r7`, `s16`, `s22`/`s23` in the per-voice setup above the loop;
+  2. the outer loop over the voice vector at `mixer+0x68`/`+0x6c`;
+  3. the float-accumulator → output-buffer conversion (where clipping happens).
+
+  **And the verification plan is not negotiable, because a wrong offset here corrupts audio silently
+  rather than crashing.** The same discipline `memcmp_arm_test.c`, `floor_arm_test.c` and
+  `idiv_arm_test.c` already follow: lift the REAL mixer bytes out of `libengine32.so`, execute them
+  under Unicorn against a synthetic voice/ctx, run the native reimplementation over identical state,
+  and require the output buffers to be **bit-identical** across a sweep that includes the corners above
+  (`-0.0f` destinations, zero samples, index exactly at the bounds, the 8-bit variant). No native mixer
+  ships before that test is green — the speedup is worth ~8 fps, and none of it is worth silently
+  wrong audio.
 
   ✅ **MEASURED ON THE A56 ITSELF, 2026-08-01 (R202) — THE PREDICTION BELOW IS REFUTED.**
   Everything after this was proxy work scaled by a ×2.3 factor to guess at the device. The device has
