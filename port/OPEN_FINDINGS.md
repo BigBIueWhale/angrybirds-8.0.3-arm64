@@ -1440,6 +1440,47 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bp. The soak's "110% RSS" is not a leak — the ceiling went DOWN, and the ratio metric was measuring warmup
+
+R136bo flagged the soak reporting resident memory at **110% of the first steady sample against a
+recorded ~101% baseline**, and deliberately did not chase it because the run carried `ABSHIM_INPUTLAT`
+instrumentation, so the comparison was not clean. Settled here with the control that was missing.
+
+**The instrumentation hypothesis is dead.** Same soak, same session, same box, plain release build:
+
+```
+  instrumented : 493900kB -> 546836kB = 110%
+  release      : 496620kB -> 549728kB = 110%
+```
+
+Identical. The growth is real and is not the probe.
+
+**And it is still not a leak — the evidence is the ceiling, not the ratio.** The ~101% baseline came
+from two runs recorded in the script itself: `611608 -> 616164 kB` (10 min) and `613696 -> 617824 kB`
+(20 min). Those **start at ~612 MB**. Today's start at **~495 MB** and end at **~550 MB**.
+
+| | first sample | endpoint | ratio |
+|---|---|---|---|
+| baseline runs (older build) | ~612 MB | ~617 MB | ~101% |
+| today, release | 497 MB | **550 MB** | 110% |
+| today, instrumented | 494 MB | **547 MB** | 110% |
+
+**Today's app ends 67 MB BELOW where the old baseline runs ended.** A leak raises the ceiling; this
+lowered it. What actually moved is where the *first sample* falls in warmup — plausibly the audio
+work, which stopped 465 Ogg decodes and changed the asset arena's fill profile. **The ratio was
+measuring warmup, not growth.**
+
+🐛 **So the defect is in the metric, not the app.** `PCT = LAST*100/FIRST` is extremely sensitive to
+when the first sample lands, and the script printed `~101%` as a cross-build reference — a number from
+another session used as a control, which is the rule this project has broken twice before (R136v is
+the same shape: "115% vs recorded 101% = leak!", same-session control 113%, no leak). The gate now
+prints the **absolute endpoint** alongside the ratio and states plainly that the percentage is not
+comparable across builds whose warmup profile changed.
+
+**The threshold is untouched at 130%** — it still catches anything that actually climbs, and both of
+today's runs sit well inside it. Nothing about the app changed; what changed is that the report no
+longer invites the false alarm it invited me into.
+
 ### R136bo. Input latency re-measured on the current build at n=1728 — "one frame" holds, and there IS a tail the original never mentioned
 
 R136bn's rule — *a number never re-measured on the code that would ship is a number on probation* —

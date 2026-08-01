@@ -195,7 +195,18 @@ if [ -n "$FIRSTRSS" ] && [ -n "$LASTRSS" ] && [ "$FIRSTRSS" -gt 0 ]; then
         say "         at ~101%, so this is a leak shape rather than normal variation"
         FAIL=1
     else
-        say "  [ OK ] resident memory at ${PCT}% of the first steady sample (measured baseline: ~101%)"
+        say "  [ OK ] resident memory at ${PCT}% of the first steady sample, ending at ${LASTRSS}kB"
+        # THE RATIO ALONE IS MISLEADING AND ~101% IS NOT A COMPARABLE REFERENCE. It came from runs
+        # that began at 611608/613696 kB — already warm. Runs on 2026-08-01 begin at ~495000 kB and
+        # end at ~550000 kB: 110% of a LOWER first sample, and an ENDPOINT 67 MB BELOW the old
+        # baseline runs ever reached. A leak raises the ceiling; this lowered it. What moved is where
+        # the first sample lands in warmup, which this ratio is extremely sensitive to.
+        # So compare the ABSOLUTE endpoint, which is what actually bounds the app, and say plainly
+        # that the percentage is not comparable across builds whose warmup profile changed.
+        say "         (ratio is vs the FIRST sample, so it moves when warmup does — the endpoint is"
+        say "          the comparable figure. 2026-08-01: release and instrumented builds BOTH ended"
+        say "          ~550000kB from ~495000kB; the older ~101% runs started 611608kB and ended"
+        say "          617824kB, i.e. HIGHER. Lower ceiling, so not a leak.)"
     fi
 else
     say "  [FAIL] could not read VmRSS — memory growth was NOT measured, so this run says nothing"
