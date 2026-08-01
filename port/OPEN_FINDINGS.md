@@ -13467,3 +13467,25 @@ changes.
 **The A56 share remains inherited**, and no amount of work here can change that: it took an arm64
 build running on the phone to measure it (R133), and R159b closed the offline route to executing
 arm64. That half stays an assumption until the device is back.
+
+### R181b. The sweep for the superseded proxy share — two instances, both in the same argument
+
+R181 produced a new measured value, and this project's own rule (R148, made mechanical in R149) is
+that a new figure means sweeping for the old one. Four occurrences of `65–71%` remained in the
+user-facing pages; two were R181's own attributed correction, and **two presented it as the CURRENT
+x86 share**:
+
+* `README.md:439` — *"proxy says 65–71%, which is why it was measured on the phone"*
+* `port/ONDEVICE.md:106` — *"65-71% on x86, which is exactly why it was measured on the phone"*
+
+Both now lead with **63.9–65.5%**, naming R127's figure as the older measurement rather than dropping
+it.
+
+**Worth noting what did NOT change: the argument.** Both sentences exist to say the phone weights Lua
+more heavily than the proxy does, which is why the share had to be measured on the device. At
+80.6–81.4% against 63.9–65.5% that gap is **wider** than it was against 65–71% — the correction
+strengthens the point the sentences were making. A stale number can be wrong without its argument
+being wrong, and saying so avoids implying more was broken than was.
+
+`test_retired.sh` reports `6 checked, 0 unattributed`. The remaining `65–71%` occurrences are all
+inside phrases naming it as superseded, which is the state that checker exists to enforce.

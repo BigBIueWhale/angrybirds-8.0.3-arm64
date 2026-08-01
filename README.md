@@ -436,7 +436,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 
 **In progress, and deliberately NOT in the deliverable — a native Lua 5.1 interpreter.** The engine
 spends **80.6–81.4% of wall clock inside `luaV_execute` on the A56** (measured on the phone; the x86
-proxy says 65–71%, which is why it was measured on the phone), so the interpreter is essentially the
+proxy says 63.9–65.5%, re-measured on the current build 2026-08-01 — R127 recorded 65–71% on an older one — which is why it was measured on the phone), so the interpreter is essentially the
 whole frame. A native replacement runs 19 opcodes — 85% of executed bytecodes — and hands the rest
 back to the emulator untouched.
 

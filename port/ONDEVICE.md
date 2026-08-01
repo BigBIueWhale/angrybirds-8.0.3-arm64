@@ -103,7 +103,7 @@ frame rate without one: host-backed guest memory (R131, 1.055x-1.194x, measured 
 a **native Lua 5.1 interpreter** (R136 — 1.293x on the artifact R136p tested, **1.125x-1.495x on the
 build now offered**; disjoint ranges either way). The second matters
 because `luaV_execute` is **80.6-81.4% of wall clock on the A56** — measured on the phone, against
-65-71% on x86, which is exactly why it was measured on the phone. The interpreter is essentially the
+63.9-65.5% on x86 (re-measured on the current build 2026-08-01, R181; R127 recorded 65-71% on an older one), which is exactly why it was measured on the phone. The interpreter is essentially the
 whole frame, and replacing it natively does not require replacing the emulator.
 
 **Neither native-VM number is claimed for your device yet**, and it is not in the shipped APK. Run
