@@ -12690,3 +12690,38 @@ is `docker build` and therefore needs the network, while `validate_all` is the O
 `--full` there would break the offline guarantee that suite exists to prove. The two modes assert
 different things — committed content is sufficient (offline) versus the documented command works
 (release) — and both are now confirmed for this artifact.
+
+### R161. A dated behavioural re-confirmation: the shipped-equivalent build still plays and wins
+
+Everything in this session's later half verified *machinery* — reproducibility, claim gates, mutation
+coverage, documentation paths. None of that answers the only question the owner actually asked, which
+is whether the game runs. The shipped proofs answer it, but they are captures taken earlier; the
+claim gate confirms they match the current build, which is a statement about hashes, not about today.
+
+So the canonical x86 proxy — `angrybirds-8.0.3-x86shim-release.apk`, `e4db7f29833d4d36`, the build the
+34 shipped `PROOF_*.png` images cite and the same shim source as the arm64 deliverable — was driven
+through a full playthrough on 2026-08-01:
+
+```
+install: ok, device verified running e4db7f29…      <- verified BY HASH on the emulator, not assumed
+card at ~25s frame[601]
+settle: reached frame[3601] (+300) after ~5s
+h_fatal: 0   (0 = no crash; 7256 shim log lines, so this was MEASURED, not absent)
+[ WIN ] freshplay_3_end.png  gold=0.0573 dark=0.5238 lum=58.0
+[ OK ] the end screen is a win, scored from pixels
+DONE (FAIL=0)
+```
+
+**Boots, renders, is driven, and wins a level — scored from pixels rather than asserted.** The
+`h_fatal: 0` line is qualified by the log-line count for the reason this project keeps rediscovering:
+a zero counter from a run that produced no log is not evidence of health, and 7256 lines is the proof
+that the counter was actually read.
+
+**Why the x86 proxy and not the arm64 deliverable:** R159/R159b closed that question four layers deep
+— arm64 cannot execute on this host for a structural reason. The proxy is the same shim source
+compiled for the other architecture, which is the standing arrangement this whole project rests on
+and is labelled as such everywhere it is cited.
+
+Nothing was fixed here and nothing needed to be. **The value is the date**: the behavioural claim is
+now re-established against today's tree rather than inherited from a capture, and it took ten minutes
+to stop being an inference.
