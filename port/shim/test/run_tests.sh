@@ -81,6 +81,23 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
   # R138/R139: the synthesised ARM32 memcmp bound to the guest's memcmp import. Same reasoning as
   # floor and the same reason to EXECUTE it: the defect that matters here (LDRSB instead of LDRB)
   # reads correctly in the listing and is wrong only on bytes above 0x7F.
+  # R206: hardware divide vs the ENGINE'S OWN software routine, lifted out of libengine32.so and
+  # executed. An on-device profile found ~5% of all emulated bytes in __aeabi_idiv/__aeabi_idivmod
+  # (~98M calls in one gameplay window, 55 ARM instructions each). Replacing them with ARMv7 sdiv is
+  # only safe if the semantics match, and one of them does NOT: the engine SATURATES on divide by
+  # zero (n>0 -> INT_MAX, n<0 -> INT_MIN, 0/0 -> 0) where hardware sdiv returns 0. This test is what
+  # found that, and it is what will notice if a future replacement forgets it.
+  ENG_SO="${ABSHIM_ENGINE_SO:-}"
+  if [ -n "$ENG_SO" ] && [ -f "$ENG_SO" ]; then
+    echo "== idiv (device: hardware divide vs the engine's own __divsi3) =="
+    cc -Wall -Wextra -O2 -I"$UNI/include" "$HERE/idiv_arm_test.c" \
+       "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_idiv_arm"
+    "$OUT/test_idiv_arm" "$ENG_SO"
+    echo
+  else
+    echo "== idiv: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run it) =="
+    echo
+  fi
   echo "== memcmp_arm (device: execute the synthesised ARM32 memcmp) =="
   # -DABSHIM_SYNMEMCMP: the blob and its SYN_TAB row are behind that flag, because an unreferenced
   # `const` with external linkage still lands in the shipped binary and moved the deliverable hash.
