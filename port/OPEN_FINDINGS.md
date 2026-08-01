@@ -13246,3 +13246,34 @@ different claims and only the first is measured.**
 Lua interpreter is more sensitive to host scheduling than the native loop, but nothing in this data
 distinguishes that from ordinary machine-load variation during run 2. Recorded as an open observation
 rather than an explanation.
+
+### R176. Within-run pacing IS measurable from the heartbeats — and the faster build is ~2x steadier there too
+
+R175 recorded that low run-to-run variance is NOT smoothness, and that intra-run jitter "needs
+per-frame timing this harness does not emit". That was too pessimistic: the shim logs a timestamped
+`frame[N]` heartbeat every 300 frames, so each capture already contains a WITHIN-run series — six
+300-frame segment rates across the gameplay window. No new runs needed.
+
+**R174's second A/B only, both arms alternating in one session under identical conditions:**
+
+| | mean segment fps | within-run CoV, per run | median |
+|---|---|---|---|
+| release | 43.62 | 8.9 · 9.9 · 11.0 · 14.8 · 15.8 · 16.0 | **12.87%** |
+| luavmfast | 53.76 | 6.2 · 6.4 · 6.4 · 6.8 · 7.5 · 9.2 | **6.61%** |
+
+**Every luavmfast run is steadier than every release run except one overlap at the boundary** (release
+best 8.9 vs variant worst 9.2). The variant is ~2x tighter by median CoV — so the consistency
+advantage is not only between runs, it is inside them.
+
+**⚠️ A CONTAMINATED FIRST PASS, caught before it was reported.** The obvious glob
+`ab_release_*_abshim.txt` returns **nine** files, not six: three `ab_release_q1..q3` from an unrelated
+earlier run sit beside R174's six, and the release captures carry no `device verified running` line to
+attribute them by. The first analysis silently mixed provenances and produced a release figure from
+nine runs of two origins. **Checking the file set before trusting the number is what caught it** —
+the same discipline as R162's "grep is not a parser", one measurement later.
+
+**What this still does NOT establish.** 300-frame segments are coarse: this measures variation on a
+~5–7 second timescale, not frame-to-frame jitter. What a player feels as a stutter is finer than that.
+**It does capture multi-second slowdowns, which is the kind of unevenness that shows up as the game
+"getting heavy" in a busy scene** — and on that timescale the native VM is measurably steadier.
+Frame-to-frame pacing would still need per-frame timing, and remains unmeasured.
