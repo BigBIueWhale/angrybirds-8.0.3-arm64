@@ -22,6 +22,20 @@ Not defects — limits of the environment. Stated so they are never implied to b
   125 C++ constructors on AArch64, and `verify_claims.sh` checks the shipped ELF is AArch64,
   16 KB-page aligned and links libm. None of that is the game running; the shipped APK has been
   built, signed, aligned and statically audited, not executed.
+
+  ⚠️ **The REASON above is outdated, though the conclusion stands (R159/R159b, 2026-08-01).** The
+  launcher refusal is not the real blocker: the SDK ships `qemu/linux-x86_64/qemu-system-aarch64`,
+  a normal x86_64 ELF that **accepts arm64 and reaches `Starting QEMU main loop`** — the arch check
+  lives in the launcher above it. Driven directly it dies on one unconditional device option,
+  `-soundhw hda`, which the arm64 ranchu machine has no PCI bus for. **That option was then proven
+  STRIPPABLE** (rebuild the argv from the `argv[N] = "…"` element list rather than substituting on
+  the concatenated line — `PCI bus not available` goes to 0), so it was never the only blocker,
+  merely the first. The replay route that bypasses it (`-fuchsia`) then fails EARLIER, and the
+  cascade — `-serial` → Vulkan → missing `.qcow2` overlays → `No 'PCI' bus found` for devices that
+  attach fine under `-avd` — shows why: **the generated argv is a product of the android setup, and
+  `-fuchsia` skips that setup, so the machine those devices need is never built.** Closed for a
+  structural reason, not for the architecture reason stated above. Anyone tempted by "just bypass
+  the launcher" should read R159b first: that has been done, four layers deep.
 - ~~**The physical Galaxy A56 run.**~~ **DONE 2026-07-30 — see R50.** It installed, played, won 3 stars / 45500 and advanced to level 2 on the real device. The rest of this bullet is the pre-run text:
    Everything is validated on emulators (API 25 and API 34, x86 with
   the shim in real ART). The A56's Exynos 1580 specifically is untested. See `ONDEVICE.md`.
