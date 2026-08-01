@@ -42,6 +42,13 @@ if [ -t 1 ]; then B=$(printf "\033[1m"); N=$(printf "\033[0m"); else B=""; N="";
 stage(){ printf "\n%s== %s ==%s\n" "$B" "$1" "$N"; }
 pass(){ printf "  [ PASS ] %s\n" "$1"; }
 fail(){ printf "  [ FAIL ] %s\n" "$1"; FAIL=1; }
+# A SKIP IS NOT A PASS, and until now nothing enforced that at the SUMMARY level: six stages could
+# each print "[SKIP] ... NOT a pass" and the final line would still read an unqualified "ALL OFFLINE
+# VALIDATION PASSED". On a fresh clone -- no captures, no built images -- that is exactly what would
+# happen. Each stage disclaimed itself and the headline overrode them all. Counting them is what makes
+# the disclaimer survive to the place people actually read.
+SKIPPED=0; SKIPLIST=""
+skip(){ printf "  [ SKIP ] %s\n" "$1"; SKIPPED=$((SKIPPED+1)); SKIPLIST="$SKIPLIST\n           - $2"; }
 
 need_image(){   # $1=image  $2=dockerfile
   docker image inspect "$1" >/dev/null 2>&1 && return 0
@@ -126,7 +133,7 @@ echo "$OUT" | sed 's/^/  /'
 if printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL'; then
   pass "integer decode identical on both ABIs, and the expressions still match jni_entry.c"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
-  echo "  [SKIP] cross-ABI images absent — NOT a pass"
+  skip "cross-ABI images absent — NOT a pass" "integer decode x86 vs AArch64"
 else
   fail "the VM's integer decode differs between x86 and AArch64, or its copy has drifted"
 fi
@@ -147,7 +154,7 @@ if docker image inspect ab-hosttest >/dev/null 2>&1 && docker image inspect ab-a
     fail "float semantics: no bit-identical marker — nothing was proven"
   fi
 else
-  echo "  [SKIP] ab-hosttest or ab-arm64x absent — not a pass"
+  skip "ab-hosttest or ab-arm64x absent — not a pass" "float semantics x86 vs AArch64"
 fi
 
 stage "4/6 guest allocation sequence: x86 vs AArch64"
@@ -215,7 +222,7 @@ echo "$OUT" | sed 's/^/  /'
 if printf '%s' "$OUT" | grep -q 'NET ATTEMPT AUDIT FAIL=0'; then
   pass "the engine attempts network access and every attempt is refused"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
-  echo "  [SKIP] no captures to audit (gitignored) — NOT a pass"
+  skip "no captures to audit (gitignored) — NOT a pass" "de-phone-home runtime audit"
 else
   fail "a network attempt was not refused"
 fi
@@ -230,7 +237,7 @@ echo "$OUT" | sed 's/^/  /'
 if printf '%s' "$OUT" | grep -q 'ARTIFACT AUDIT FAIL=0'; then
   pass "shipped APK matches the input: payloads and assets unmodified, no permissions, nothing unexplained added"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
-  echo "  [SKIP] artifact audit not run (see above) — this is NOT a pass"
+  skip "artifact audit not run (see above) — NOT a pass" "shipped APK vs input APK audit"
 else
   fail "the shipped APK does not audit clean against its input"
 fi
@@ -254,7 +261,7 @@ echo "$OUT" | sed 's/^/  /'
 if printf '%s' "$OUT" | grep -q 'BYTE-IDENTICAL'; then
   pass "a bare clone rebuilds the deliverable byte-for-byte with no network"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
-  echo "  [SKIP] clone reproduction not run (see above) — this is NOT a pass"
+  skip "clone reproduction not run (see above) — NOT a pass" "bare-clone byte-identical rebuild"
 else
   fail "the clone did not reproduce the deliverable — the build depends on uncommitted state"
 fi
@@ -288,7 +295,13 @@ fi
 
 printf "\n"
 if [ "$FAIL" = 0 ]; then
-  echo "ALL OFFLINE VALIDATION PASSED"
+  if [ "$SKIPPED" -gt 0 ]; then
+    printf "ALL OFFLINE VALIDATION PASSED — but %d STAGE(S) WERE SKIPPED, so this is WEAKER\n" "$SKIPPED"
+    printf "than the headline suggests. Skipped:%b\n" "$SKIPLIST"
+    printf "A skip means that check did not run, not that it succeeded.\n"
+  else
+    echo "ALL OFFLINE VALIDATION PASSED (0 stages skipped)"
+  fi
   echo "  Not covered here: the emulator play/win tests (need /dev/kvm, and their screenshots must be"
   echo "  looked at, not scored) and anything needing the physical A56 — see port/OPEN_FINDINGS.md."
 else

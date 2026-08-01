@@ -1440,6 +1440,47 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bh. The same defect one level up: six stages could each say "NOT a pass" while the headline said everything passed
+
+R136bg's lesson — *run a guard in the state it is meant to protect* — generalises, so it was applied
+to the suite itself rather than left as a one-off.
+
+`validate_all.sh` had **six** stages that print `[SKIP] … NOT a pass` when a prerequisite is missing:
+cross-ABI images, host-test images, captures (gitignored), the artifact audit, the clone
+reproduction, the flag matrix. Nothing counted them, and the final line read an unqualified:
+
+```
+  ALL OFFLINE VALIDATION PASSED
+```
+
+**On a fresh clone — no captures, no built images — most of those skip, and the suite still prints
+that.** Every stage disclaimed itself and the headline overrode all of them. This is the same shape as
+cont.323's lesson (*"a gate can be green and still mean something WEAKER than its heading says"*),
+except here the weakening was invisible at exactly the line people read.
+
+Fixed with a `skip()` helper beside `pass()`/`fail()` that COUNTS, and a summary that carries it:
+
+```
+  ALL OFFLINE VALIDATION PASSED — but 2 STAGE(S) WERE SKIPPED, so this is WEAKER
+  than the headline suggests. Skipped:
+             - de-phone-home runtime audit
+             - bare-clone byte-identical rebuild
+  A skip means that check did not run, not that it succeeded.
+```
+
+and, when nothing was skipped, a positive statement rather than an absence:
+
+```
+  ALL OFFLINE VALIDATION PASSED (0 stages skipped)
+```
+
+**Both paths were exercised.** Verifying only the zero-skip path — the state this box is in — would
+have repeated R136bg's mistake exactly: a counter proven correct only where it counts nothing. The
+skip path was driven with forced skips and produces the qualified headline above.
+
+**The general rule, now twice-earned:** a disclaimer printed next to the evidence does not survive to
+the summary unless something carries it there. Counting is what carries it.
+
 ### R136bg. My own staleness guard passed vacuously on a fresh clone — absence read as freshness
 
 `variant_freshness.sh` (R136az) exists because variant APKs are gitignored, nothing rebuilds them,
