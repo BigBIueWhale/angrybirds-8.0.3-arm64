@@ -108,12 +108,30 @@ say "   app uid: ${UID_:-<unknown>}"
 if [ -z "$UID_" ]; then
     say "   [FAIL] could not read the app's uid, so per-uid rows cannot be attributed"; FAIL=1
 else
-    ROWS=$(adb shell cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr -d '\r' | awk -v u="$UID_" '$8==u')
+    TABLE=$(adb shell cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr -d '\r')
+    ROWS=$(printf '%s\n' "$TABLE" | awk -v u="$UID_" '$8==u')
     N=$(printf '%s' "$ROWS" | grep -c .)
     EST=$(printf '%s' "$ROWS" | awk '$4=="01"' | grep -c .)
-    say "   rows owned by uid $UID_: $N   (ESTABLISHED, state 01: $EST)"
-    if [ "$EST" -eq 0 ]; then say "   [ OK ] no ESTABLISHED socket owned by the app, as documented"
-    else say "   [FAIL] the app owns $EST established connection(s)"; FAIL=1; fi
+    # POSITIVE CONTROL, added R193. "0 established for our uid" is only evidence if this pipeline can
+    # produce a NON-zero at all: a failed `adb shell`, an unreadable /proc, or a wrong column index
+    # would every one of them yield 0 and read exactly like the desired answer. R192 is this project's
+    # own precedent — an AXML walker reported "0 permissions" for a manifest that has ten, and only
+    # running it against known-positive input exposed it. So require the table to be non-empty and to
+    # attribute rows to at least one OTHER uid, which exercises the same `$8` field the filter uses.
+    TOTAL=$(printf '%s' "$TABLE" | grep -c .)
+    OTHERU=$(printf '%s\n' "$TABLE" | awk 'NR>1 && $8 ~ /^[0-9]+$/ && $8!=u {print $8}' u="$UID_" | sort -u | grep -c .)
+    say "   socket table: $TOTAL row(s) total, $OTHERU other uid(s) attributed"
+    if [ "$TOTAL" -lt 2 ] || [ "$OTHERU" -lt 1 ]; then
+        say "   [FAIL] the socket table is empty or attributes nothing to any uid — this reader cannot"
+        say "          distinguish 'the app has no connections' from 'nothing was read'. NOT a pass."
+        FAIL=1
+    else
+        say "   rows owned by uid $UID_: $N   (ESTABLISHED, state 01: $EST)"
+        if [ "$EST" -eq 0 ]; then
+            say "   [ OK ] no ESTABLISHED socket owned by the app — and the reader demonstrably sees"
+            say "          other uids' rows, so this zero is a measurement rather than a blind spot"
+        else say "   [FAIL] the app owns $EST established connection(s)"; FAIL=1; fi
+    fi
 fi
 
 say
