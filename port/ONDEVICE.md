@@ -321,6 +321,30 @@ produces no shim log at all:
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | **Most likely: Rovio's own Angry Birds is still installed.** This APK keeps the original package name `com.rovio.angrybirds`, so a copy installed years ago from Play — or restored by a Samsung Smart Switch / cloud backup — occupies that name under *Rovio's* production signature, which no key of ours can update. Check before you uninstall anything: `adb shell pm list packages \| grep rovio`, and `adb shell dumpsys package com.rovio.angrybirds \| grep -A1 signatures`. If something is there, `adb uninstall com.rovio.angrybirds` clears it — but that deletes **the original game's save data**, which is Rovio's, not this build's, and it is not recoverable afterwards. Back it up first if you care about it: `adb shell run-as com.rovio.angrybirds tar c files` (works only if that build is debuggable — usually it is not, in which case the data is not reachable without root and uninstalling really does lose it). |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` *(and no other Angry Birds is installed)* | A previous install of **this** build signed with a different key | Confirm which key your APK carries before uninstalling anything: `apksigner verify --print-certs <apk> \| grep 'SHA-256 digest'` should print `d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4`, the repo's committed `port/debug.ks`. If it does, every build from this repo update-installs over every other and you can keep your saves; if it differs, that APK came from a checkout **missing the keystore** — the build scripts silently mint a random key in that case — and you would have to `adb uninstall com.rovio.angrybirds` first, losing saves. `verify_claims.sh` checks this automatically |
 | `INSTALL_FAILED_NO_MATCHING_ABIS` | The device rejected the native libs | Confirm `adb shell getprop ro.product.cpu.abi` → `arm64-v8a`. This APK ships **only** `lib/arm64-v8a/` |
+| **Installs fine, but no icon appears and nothing launches it** — `am start -n com.rovio.angrybirds/com.rovio.fusion.App` answers *"Activity class does not exist"* | A **different Android 16 build** than the one on your phone. On the `android-36.1` emulator image this package's MAIN/LAUNCHER filter never registers. **It is not this port**: the original untouched Rovio APK behaves identically there, and 4 KB and 16 KB page sizes behave identically. Your A56 is on API 36, where it works. | **No known workaround, and that is measured, not assumed** — see below |
+
+**⚠️ If a future OS update ever makes the icon disappear.** This is the one user-facing risk that is
+known, tested, and *unsolved*, so it is stated here rather than left in the research log.
+
+On the `android-36.1` system image the launcher entry does not register. `dumpsys` shows the activity
+present with its VIEW/BROWSABLE deep-link filter intact while only MAIN/LAUNCHER is missing, which
+made a deep link look like an obvious escape hatch. **All three declared schemes were tried and all
+three failed** (`port/validation/emu_361_deeplink.sh`, with `com.android.settings` started the same
+way first as a positive control, so the harness was proven working):
+
+```
+com.rovio.angrybirds-8.0.3://start   -> not started
+com.rovio.angrybirds://start         -> not started
+fb771488262881983://start            -> not started
+```
+
+Six causes have been eliminated by test — the manifest rewrite, the page size, filter registration,
+the stopped state, the harness, and a missing `android:exported` (added surgically to the binary
+manifest and A/B'd; identical result). The cause is still unnamed, and naming it needs platform
+internals this project cannot inspect from a shell. **What that means practically:** the game runs on
+the Android 16 build your phone has now; if an update ever changes that, this build has no route
+back, and neither would Rovio's original. Full detail and the six dead ends are in
+`port/OPEN_FINDINGS.md` (R136be and the deep-link entry).
 
 **All three install forms were tested on Android 16 itself** (`port/validation/emu_install_commands.sh`):
 `adb install <apk>`, a bare `pm install <apk>` with no flags at all, and `adb install -r` to update
