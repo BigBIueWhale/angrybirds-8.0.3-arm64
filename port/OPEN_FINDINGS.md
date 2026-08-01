@@ -301,6 +301,25 @@ Not defects — limits of the environment. Stated so they are never implied to b
   Also worth knowing before writing a replacement: the mixer calls `operator new`/`operator delete`
   (heap allocation on the audio path, and malloc/free are BRIDGED here, so each is a host crossing).
 
+  **The ctx layout, partially decoded (R210).** From the mixer's prologue at `0x646390`, read off the
+  instructions rather than guessed:
+
+  | field | evidence |
+  |---|---|
+  | `ctx+0` = **channels** | `ldr r4,[r5]`, later `mul r1,r1,r4` to form the frame size |
+  | `ctx+4` = **bits per sample** | `ldr r1,[r1,#4]` then `asr r1,r1,#3` — bits→bytes |
+  | `ctx+8` = **sample rate** | `vldr s28,[r5,#8]` then `vcvt.f32.s32` — used as a float |
+  | arg0 = `ctx+12` | the mixer object; arg1 is `ctx` itself |
+  | `mixer+0x68`, `+0x6c` | `ldr`/`ldr`, `rsb`, `asr #2` — a `std::vector`'s **begin/end over 4-byte elements**: the VOICE LIST |
+
+  `frames = len / (channels * bits/8)` and `duration = frames / rate` are computed up front, which is
+  why `__divsi3` and a `vdiv.f32` appear before the loop even starts. `vpush {d8-d15}` saves every
+  callee-saved VFP register — this function is float-heavy by construction.
+
+  **Still unknown: the per-voice struct** each of those 4-byte pointers refers to (position, volume,
+  loop flag, source buffer). That is the last piece before a native mixer can be written, and it is one
+  more pass over the same function.
+
   **What remains is the ctx layout.** The shim already knows every PCM buffer because it decoded them
   (R204); what is missing is the per-voice position/volume/loop state hanging off `ctx`. A bounded
   disassembly job on one identified function.
