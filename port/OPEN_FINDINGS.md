@@ -333,6 +333,32 @@ Not defects — limits of the environment. Stated so they are never implied to b
   That is consistent with the mixer's float density: two gains per voice per sample is exactly the
   `vmul.f32` traffic R209 counted.
 
+  **The inner loop, and the actual hot instruction (R212).** At `0x646724`:
+
+  ```
+  vcvt.f32.s32 s18, s18            int -> float
+  vcmpe.f32    s29, s18            float compare
+  vmrs         APSR_nzcv, fpscr    <- FPSCR sync
+  vcmpe.f32    s31, s18            second compare
+  vmrs         APSR_nzcv, fpscr    <- second sync
+  vcvt.f32.s32 s14, s15
+  vdiv.f32     s15, s18, s20       <- FLOAT DIVIDE in the inner loop
+  vdiv.f32     s14, s14, s20       <- SECOND divide, SAME divisor
+  ```
+
+  Per iteration: **two float divides by the same divisor**, two compare + FPSCR-sync pairs, two
+  int→float conversions. Under QEMU/TCG softfloat, `vdiv.f32` is among the most expensive operations
+  available, and `vcmpe`+`vmrs` forces a status-flag synchronisation each time.
+
+  **This suggests a far smaller intervention than a native mixer.** Both divides share `s20`, which is
+  loop-invariant — a reciprocal computed once and two `vmul.f32` would replace them. That is a
+  surgical guest-code patch to one loop rather than a reimplementation of the whole function.
+
+  ⚠️ It is NOT free of risk: `a * (1/b)` is not bit-identical to `a / b`, so the audio output would
+  differ in the last ulp. Whether that is audible is a separate question from whether it is
+  measurable, and this project's history says to measure before assuming either. The reciprocal also
+  needs a spare VFP register and a place to compute it before the loop.
+
   **What is still missing** is which of the zeroed word fields is the SOURCE BUFFER pointer and which
   is the PLAY POSITION — that needs the loop body at `0x6466a4`, not the constructor. Until those two
   are pinned, a native mixer cannot be written, and guessing them would corrupt audio silently.
