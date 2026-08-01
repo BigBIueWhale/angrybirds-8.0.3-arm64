@@ -12999,3 +12999,42 @@ this session (R146's three, R166's `inputlat`, R168's two audio builds) was a ch
 documented hash behind. Exactly one of them actually did, and the machinery caught that one on the
 commit that caused it — which is the difference between a project that documents hashes and one that
 can be trusted to still be describing the artifact it ships.
+
+### R169. The faster build re-verified — and the proxy build that produced its ratio no longer exists
+
+R168 closed this gap for the audio variant. The third user-installable option is the FASTER build, and
+it carries the largest claim in the project — **1.147x–1.399x**, disjoint ranges. Its last captures
+were from 08-01 07:50, before this session's shim edits landed at 10:04 and 10:51.
+
+**Rebuilt, and the x86 proxy build MOVED: `d976aca178781dc3…` → `752c72ec60afb140…`.** The arm64 build
+a user actually installs is **unchanged** (`46c4e386da821b96…`, rebuilt in R146), so the artifact
+offered is still the artifact described. But the PROXY build is the one an A/B ratio is measured on —
+arm64 cannot execute here (R159b) — so **the pair that produced 1.147x–1.399x is one edit-set old.**
+
+**Behaviourally re-verified on the rebuilt proxy:**
+
+```
+[ WIN ] lvmfresh_3_end.png   DONE (FAIL=0)
+[luavmfast] runs=10264479 retiring 57617711 opcodes = MEAN 5.61 per bail
+```
+
+**57.6 million Lua bytecodes retired NATIVELY** — the VM engaged rather than silently falling back,
+which is the failure mode R136af exists to prevent and the reason the coverage marker is checked
+rather than assumed.
+
+**What is and is not re-established, stated precisely:**
+
+* ✅ the faster build on current source **boots, plays, wins, and runs its VM** — dated today;
+* ✅ the arm64 artifact offered to the user is byte-unchanged, so ONDEVICE's hash still describes it;
+* ❌ the **1.147x–1.399x ratio is NOT re-established** — it was measured on `d976aca1…`, which no
+  longer exists. Re-establishing it needs a fresh A/B (6x2 runs, ~70 min), not a playthrough.
+
+**An observation deliberately NOT turned into a claim.** This run reports `MEAN 5.61 per bail`, while
+R136j measured `8.21`. Those are different instruments — R136j used `ABSHIM_LUAVM_RUNLEN=1` with the
+verified mask, this is `ABSHIM_LUAVM_FAST=1`, the executing loop — and different workloads. **It may
+be a regression, a mask difference, or a level difference, and nothing here distinguishes them.** It
+is recorded so the next person measuring run length starts from a real number rather than assuming
+8.21 still holds.
+
+No doc quotes the retired `d976aca1…` outside this file's own history, and the gate confirms all
+three documented hashes still match their artifacts.
