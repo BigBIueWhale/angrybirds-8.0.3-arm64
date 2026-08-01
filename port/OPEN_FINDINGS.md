@@ -12903,3 +12903,44 @@ rather than notional:
 whose entire purpose is to say what the phone does. A reader would reasonably conclude their phone's
 input latency is measured at 20.8 ms. It may well be — the instrumentation is architecture-neutral —
 but **that has not been measured, and the table said it had.**
+
+### R167. The machine-attribution sweep came back clean — but caught THREE survivors of my own R154 fix
+
+R166 found a proxy latency figure in an "on the A56" table, a misattribution between MACHINES rather
+than between builds. R148's rule says a correction usually has siblings, so every device-attributed
+number in the user-facing pages was traced to the run that produced it.
+
+**The machine attributions are sound.** Each was followed to its finding:
+
+| claim | traced to | verdict |
+|---|---|---|
+| `~18.4 fps` | R132 — *"ON THE A56"* | ✅ device |
+| `191 s → 114 s` load | 3 launches on the A56 | ✅ device |
+| `2.01x` further load cut | README already says *"⚠️ That 2.01x is measured on the x86 proxy … and has not yet been measured on the phone"* | ✅ correctly flagged |
+| Lua = 80.6–81.4% of wall clock | measured on the phone, against 65–71% on x86 | ✅ device |
+| three levels at three stars | R50/R54/R55 device runs | ✅ device |
+| `tap → 20.8 ms` | R136bo, `emu_soak.sh` | ❌ **fixed in R166** |
+
+So R166 was **one** defect, not the first of many — the same shape as R136bv's sweep, and worth
+establishing because one misattribution invites the assumption that the rest are wrong too.
+
+**But the sweep caught something else: my own R154 fix was incomplete.** R154 established that the
+rollback APKs are NOT in the repository (`/out/` is gitignored, zero tracked files) and corrected the
+claim — in `README.md` and `port/ONDEVICE.md`. **Three instances survived:**
+
+* `RELEASE_NOTES.md:28` — *"ships alongside as `out/…-ROLLBACK-69cedda8.apk`"*
+* `RELEASE_NOTES.md:129` — *"ships alongside as a rollback"*
+* `README.md:239` — *"ships beside it as a rollback"* — the same file R154 edited, 210 lines below the
+  line it fixed
+
+All three now say the artifact is **kept as a local build output, not a repository file**, and point
+at the rebuild recipe R154 verified.
+
+**The lesson is uncomfortable and exact.** R148 produced the rule *"when a number is corrected, grep
+the old value across every user-facing page before committing"*, and R149 made it mechanical — **for
+NUMBERS**. R154 corrected a CLAIM and I did not apply the same rule to it, in the same session, four
+findings later. The mechanical guard I built does not cover this class: `test_retired.sh` matches
+retired VALUES, and *"ships alongside"* is a retired PHRASE. Adding phrases to that table is the
+obvious extension and is not done here — a table of banned prose is a different and much
+false-positive-prone instrument, and I would rather record the gap accurately than ship a checker
+that cries wolf.

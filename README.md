@@ -236,7 +236,7 @@ Everything reachable without the physical phone has been verified against the **
 > libc-bridge correctness fixes:
 > `vsnprintf` was reading its `va_list` pointer as the first value to format, `vsprintf` was
 > imported but bound to nothing, and `strdup` produced an unterminated string inside a heap
-> allocation for sources over 8191 bytes. `46c607f5…` ships beside it as a rollback.
+> allocation for sources over 8191 bytes. `46c607f5…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (see *If the new build misbehaves, roll back* in `port/ONDEVICE.md`).
 > So: the port is proven on the phone, this revision of it is not yet.
 >
 > An arm64 AVD remains impossible on an x86_64 host (the emulator refuses: *"Avd's CPU Architecture
