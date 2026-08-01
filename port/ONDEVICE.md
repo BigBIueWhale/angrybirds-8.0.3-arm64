@@ -517,7 +517,31 @@ is the failure point.
 > **44100 Hz, 2 channels, 16-bit** = 176,400 bytes of audio per second (R136aj). Against the mixer's
 > measured steady-state cost that is ~45–51% of real time **on the x86 proxy** — comfortable — but the
 > A56 is roughly 2.3× slower than that proxy, which puts it at **104–117%, i.e. predicted NOT to keep
-> up.** That is a prediction with a thin margin, not a measurement: it is settled by
+> up.**
+>
+> **Re-measured on the CURRENT shipped source 2026-08-01 (R183) — the prediction stands, and the
+> mechanism is now identified.** The earlier 45–51% band was taken on an older build, before the PNG
+> and host-memory work; the question "did shipping that work change the audio picture?" is answered
+> NO. But a single steady-state number was the wrong shape for this: the marginal cost per byte is
+> **not constant — it rises with the number of concurrent voices**, so it splits by phase exactly as
+> the CPU profile does. Over eight intervals of one full playthrough (real Ogg, 357 distinct assets
+> decoded — not the silent substitute):
+>
+> | phase | proxy | × 2.3 → A56 |
+> |---|---|---|
+> | first interval (one 19.7 s startup call) | 288% | — *stall, not a rate* |
+> | menus / light mixing | **30–35%** | ~70–80% — would keep up |
+> | gameplay, many voices | **43–56%** | **100–129% — would not** |
+>
+> So the failure this predicts is a **busy-gameplay** failure, not a constant stutter: menus and quiet
+> scenes have real margin, and the mixer falls behind when several sounds overlap. The worst interval
+> observed was 55.9% proxy → 128.5%. *That first-interval 288% is also why the verdict tool computes a
+> MARGINAL rate: averaged in cumulatively it once reported 157% for a proxy independently measured at
+> 45–49%.* Reproduce offline, no phone needed, with `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` (the format
+> must be logged, not assumed — channels alone flips the verdict) and read it with
+> `audio_verdict_check` from `port/validation/lib_audioassert.sh`.
+>
+> That is still a prediction, not a device measurement: it is settled by
 > `bash port/validation/variant_freshness.sh --phone` first (see above), then
 > `bash port/validation/phone_audio_check.sh`, which needs the phone and restores your build
 > afterwards. **So if you try the audio build and hear stutter, that is the expected failure and not a
