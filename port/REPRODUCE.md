@@ -256,3 +256,17 @@ Send the `abshim` logcat from the A56 to iterate.
 ## Security
 Every container is outbound-only. Run with neither `-p` nor `--network host`; nothing here
 ever listens on a socket (a hard requirement of the host environment).
+
+---
+
+## When this was last actually run
+
+`reproduce.sh` is executed by **nothing** in the test suite — its steps are each covered (inputs by
+the claim gate, the conversion by the bare-clone byte-identical rebuild, the claims by
+`verify_claims.sh`), but the script as a whole is not, because step 1 is `docker build` and the
+offline suite's value is that it is offline. `verify_claims.sh` records that this has bitten before:
+*"reproduce.sh FAILED FROM A CLEAN CLONE while passing here"*.
+
+**VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
+producing `6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e` — identical to the
+shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.

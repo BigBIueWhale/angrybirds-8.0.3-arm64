@@ -1440,6 +1440,47 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bt. The one command the README tells the user to run was the one thing nothing ran
+
+R136bs audited every script added this session for reachability. Turning the same question on the
+oldest and most important entry point: **`port/reproduce.sh` — the command `README.md` names as
+"one command … regenerates it bit-for-bit" — is executed by nothing.**
+
+It is *mentioned* three times, and all three are prose:
+
+```
+  prepare_inputs.sh:9    "...on this machine they exist because reproduce.sh has been run"
+  validate_all.sh:6      "...`reproduce.sh` builds the APK and checks the..."
+  validate_all.sh:191    "no artifact yet — run port/reproduce.sh first"
+```
+
+Its *constituent steps* are all covered — `prepare_inputs` by stage 5, `build_apk.sh` by the bare-clone
+reproduction (5b), `verify_claims.sh` by the claim gate — but the script itself, the orchestration and
+ordering, is not. **And `verify_claims.sh` line 1281 records that this exact thing has already
+happened once:** *"`reproduce.sh` FAILED FROM A CLEAN CLONE while passing here"*. The parts passing
+individually is precisely the condition under which the whole was broken before.
+
+**Run end-to-end, and it is correct:**
+
+```
+  reproduce.sh exit=0
+  ... [ OK ] de-phone-home is complete: of 11 input permissions only the 3 justified ones survive
+  ... [ OK ] conversion is lossless: all 3521 original asset entries present in the deliverable
+  ... [ OK ] the shim source is byte-identical to the state that built the documented artifact
+  DONE -> out/angrybirds-8.0.3-arm64.apk
+  6910c2815b38deec…   (identical to the shipped hash)
+```
+
+**Why it is not being wired into `validate_all.sh`, stated rather than left implicit:** step 1 is
+`docker build`, which needs the network, and the offline suite's value is that it is offline. Forcing
+it in would either make the suite network-dependent or reduce `reproduce.sh` to a stub of itself.
+Some things genuinely cannot live in an offline gate — **the honest response is to say so and run it
+deliberately, not to pretend coverage exists.**
+
+**So it belongs to the release procedure, not the commit gate:** run `bash port/reproduce.sh` before
+shipping a new artifact hash. Verified working today against `6910c281…`; the previous verification
+was whenever someone last happened to run it.
+
 ### R136bs. Systematic reachability audit of everything built this session — two scripts were unreachable from anywhere
 
 R136br fixed one guard that no document pointed at. That was a spot-fix, so every script added this
