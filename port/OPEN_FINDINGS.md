@@ -1440,6 +1440,47 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ax. The shipping build logs ~1 line per frame — real, and worth exactly nothing in frame rate
+
+The 22-cycle run logged **65,764 `[fopen]` lines against 65,401 frames**, and **65,558 of them (99.7%)
+are `/dev/urandom`** — the engine opens it essentially once per frame. Only 19 distinct paths appear in
+the whole run.
+
+Two things follow, and only one of them is a problem.
+
+**It is the GAME doing this, not the shim.** `fdtable.c` merely routes `/dev/urandom`
+(`ROUTE_URANDOM`); nothing here synthesises those opens. The engine reseeds per frame.
+
+**And the log site is UNCAPPED in the shipping build.** `bridge_file.c` has an `ABSHIM_FOPEN_LOGCAP`
+throttle — first 8 then every 512th for the loop paths, first 200 for everything else — but it is
+opt-in, and the release build takes the unconditional `#else`. The code's own comment says this site
+"produced 95.5% of one release capture's lines (24,976 of 26,141)" and is "per-call diagnostic work in
+a shipping build".
+
+**Measured before assuming, and it buys nothing.** Variant built under its own name (never over the
+canonical release — R136an+), arms confirmed to hash differently, 3 iterations each:
+
+```
+  FPS   release_uncapped n=3 min=45.39 median=45.79 max=48.33
+        logcap           n=3 min=45.68 median=45.69 max=47.81   -> INCONCLUSIVE
+  LOAD  release_uncapped n=3 min=18.10 median=18.70 max=19.10
+        logcap           n=3 min=17.80 median=18.00 max=18.60   -> INCONCLUSIVE
+```
+
+Both by `ab_verdict.py`. That matches the arithmetic: one logcat write per frame at a few
+microseconds is ~0.01–0.04% of a 54 ms frame, so there was never a frame-rate lever here.
+
+**NOT SHIPPED.** The deliverable does not move for an unmeasured benefit — the same call made against
+the `hb_find` cache in R136an, and consistency is the point. The wiring was reverted and the canonical
+`x86shim-release.apk` restored to `e4db7f29…`.
+
+**What the finding is actually good for:** it retires a plausible-looking optimisation before someone
+spends a session on it, and it corrects how the source comment should be read. "Drowns every other
+signal in logcat" is TRUE and matters for DIAGNOSIS — 95.5% of a capture being one line type makes
+every future investigation harder — but it is not a performance statement. If the artifact ever moves
+for another reason, enable `ABSHIM_FOPEN_LOGCAP` in the same commit; on its own it is not worth the
+~12 proof re-captures a hash change costs.
+
 ### R136aw. Six levels is the HARNESS's ceiling, not the port's — a 22-cycle deep run, and why the stall is not a defect
 
 `LEVELS=22 emu_progression.sh`, ~50 minutes: **22 cycles, 5 wins confirmed from pixels, 6 distinct
