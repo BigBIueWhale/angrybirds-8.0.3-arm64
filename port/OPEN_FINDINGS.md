@@ -274,6 +274,37 @@ Not defects — limits of the environment. Stated so they are never implied to b
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
 
+  🔧 **R208/R209 — THE AUDIO FRAME-RATE COST IS DIAGNOSED, AND THE FIX IS ENGINEERING NOW, NOT SEARCHING.**
+
+  **The prize is the whole gap.** A measurement build that returns from `nativeMixData` without
+  entering the guest — AudioTrack still up, thread still running, callback still firing, decoded PCM
+  still resident, ONLY the mixing gone — measured **28.04 / 27.43 fps**, squarely inside the silent
+  build's 25.60–28.43. So 100% of audio's frame cost is the mixing itself; a native mixer makes sound
+  free rather than cheaper.
+
+  **The entry point.** `Java_com_rovio_fusion_AudioOutput_nativeMixData` (96 bytes at `0x642324`) does
+  almost nothing: `GetByteArrayElements` → **`bl 0x646390`** with `(r0=ctx+12, r1=ctx, r2=buf,
+  r3=len)` → `ReleaseByteArrayElements`. The mixer is the unnamed function at **`0x646390`**. This also
+  corrects R205: the hot blocks at `0x64679c`/`0x646a78`/`0x646b74` are INSIDE it — the
+  `std::vector<float>::_M_fill_insert` label was merely the nearest preceding symbol.
+
+  **Why it is slow — emulated VFP.** Disassembled with VFP enabled, the body carries
+  `21 vldr · 18 vmrs · 16 vcvt.f32.s32 · 15 vcmpe.f32 · 12 vmul.f32 · 9 vdiv.f32 · 7 vsub.f32`.
+  The `vcmpe.f32`+`vmrs` pairs are ARM's float-compare idiom, and under QEMU/TCG each forces a
+  floating-point status-flag synchronisation through a **helper call**, as do the divides and
+  conversions. TCG inlines integer work and calls helpers for this.
+
+  That one fact explains three results at once: mixing costing 77% of real time, it costing exactly the
+  25% of frame rate NOMIX recovered, and **why R207's hardware-divide replacement bought nothing — the
+  integer divisions were never the cost.**
+
+  Also worth knowing before writing a replacement: the mixer calls `operator new`/`operator delete`
+  (heap allocation on the audio path, and malloc/free are BRIDGED here, so each is a host crossing).
+
+  **What remains is the ctx layout.** The shim already knows every PCM buffer because it decoded them
+  (R204); what is missing is the per-voice position/volume/loop state hanging off `ctx`. A bounded
+  disassembly job on one identified function.
+
   ✅ **MEASURED ON THE A56 ITSELF, 2026-08-01 (R202) — THE PREDICTION BELOW IS REFUTED.**
   Everything after this was proxy work scaled by a ×2.3 factor to guess at the device. The device has
   now been asked directly, with the audio build rebuilt to match what ships (native Lua VM included),
