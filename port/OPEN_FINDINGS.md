@@ -6057,6 +6057,14 @@ The game still plays and wins, so this is not a crossing eliminated by breaking 
 and bridges are 16-19% of frame time. So this is a real cut to load and a small one to frame rate —
 it does not touch the ~70% of frame time that is raw emulation of the game's own bytecode.
 
+> ⚠️ **CORRECTED by R138 (bottom of this file). The frame-rate part of that sentence is wrong: it is
+> not "small", it is ZERO.** Differencing the thirteen cumulative `brprof` dumps in the capture this
+> section is based on shows `floor` made all 27,778,888 of its calls in ONE interval and **exactly
+> zero** in the eleven steady-state intervals after it. R110 is a load optimisation with no
+> frame-rate component at all. The evidence was already inside the file quoted above; nobody had
+> subtracted consecutive dumps, because the phase-split lesson of R133 had been applied to the
+> instruction profile and never to the bridge profile.
+
 ### R109. 42.7% of ALL bridge traffic is `floor()` — 27.8 million host crossings for ~6 instructions
 
 R108 measured the bridges at 16–19% of frame time across millions of calls and noted that **nothing
@@ -11717,3 +11725,53 @@ phone actually runs, not only on API 34.
 Caveat kept honest: the emulator runs `--network none`, so no token could be *fetched* either way.
 What is measured is whether the app's Firebase messaging component **auto-initialises and tries**,
 which is exactly what the kill-switch governs.
+
+### R138. The bridge profile is a LOAD profile: `floor` made 27,778,888 calls in one interval and ZERO in the eleven after it
+
+R133 established that a cumulative profile answers the wrong question, because loading and gameplay
+have different hot code. That lesson was applied to the *instruction* profile and never to the
+**bridge** profile, and R109's headline — *"42.7% of ALL bridge traffic is `floor()`"* — is a
+whole-run figure. `brprof_dump` never resets `g_stub_hits`, so every dump in the existing capture is
+cumulative and consecutive dumps can be differenced. Thirteen dumps were recorded. Doing the
+subtraction costs nothing and nobody had done it.
+
+**`floor` is not a gameplay cost at all. It is entirely a load cost:**
+
+| interval | `floor` calls | all bridge calls | `floor` share |
+|---|---|---|---|
+| 0 → 1 | **27,778,888** | 34,813,663 | **79.8%** |
+| 1 → 2 … 11 → 12 (eleven consecutive) | **0** | 2.1 M – 4.1 M each | **0.0%** |
+
+Not "mostly during load" — **exactly zero** across every steady-state interval. The counter is
+`uint64` and this capture predates R110, so `floor` was still bridged throughout: the zeroes are real
+calls not made, not a rebinding or an overflow.
+
+**What is hot during gameplay is something else, and it is stable.** Per-interval deltas over the six
+late intervals, each an independent sample:
+
+| symbol | share of gameplay crossings (range over 6 intervals) |
+|---|---|
+| **`memcmp`** | **39.5% – 56.5%** |
+| `strlen` | 11.2% – 18.1% |
+| `free` | 7.5% – 32.1% |
+| `malloc` + `realloc` | ~8% |
+
+**Two claims need correcting, and both are ours.** R109 called `floor` *"the single clearest
+inefficiency in the port"* — true of loading, and it was fixed there. R110 then priced the fix as
+*"a real cut to load and a small one to frame rate."* **The frame-rate cut is not small, it is
+ZERO**, and the honest version is that R110 was a load optimisation that never had a frame-rate
+component to begin with. The measurement that would have shown this was already in the capture file.
+
+**Where this points for FPS.** R108's split puts bridges at 16–34% of frame time; `memcmp` is about
+half of those crossings, so it is roughly 8–17% of a gameplay frame — the largest single bridge cost
+that exists, and the chunked-`memcmp` work (R112) made the *host side* cheaper while still paying the
+crossing. The `floor` fix worked by a different mechanism: `syncode.c` synthesises ARM32 in `RG_SYN`
+and `syn_addr()` binds the import straight to it, so **the crossing never happens**. That machinery is
+a table and generalises.
+
+**NOT claimed, and this is the deciding measurement nobody has taken:** whether synthesis would be
+faster depends on the LENGTH distribution of gameplay `memcmp` calls, which `brprof` does not record —
+it counts calls, not bytes. R131's rule cuts both ways here: guest code runs at ~1 ns/instruction with
+no crossing, so short compares would win outright, while long ones may still favour the bridge's bulk
+`uc_mem_read`. **Measure the length histogram before writing any assembly.** This entry records where
+the cost is, not that it can be removed.
