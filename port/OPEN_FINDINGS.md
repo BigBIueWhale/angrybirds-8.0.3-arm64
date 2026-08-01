@@ -12684,6 +12684,11 @@ nothing untracked, the one command the README gives produces the exact shipped b
 the front door (`reproduce.sh`) rather than `build_apk.sh` — the distinction the script exists for,
 since the codebase records the failure *"reproduce.sh FAILED FROM A CLEAN CLONE while passing here"*.
 
+> ✅ **Re-run at `8a516d4` after ~25 further commits (2026-08-01): still BYTE-IDENTICAL.** Every
+> documentation correction, variant rebuild and gated shim edit this session left the deliverable
+> reproducible from a bare clone by the documented command. That is the property most easily broken by
+> incidental work, and it is the one worth re-checking after a long session rather than assuming.
+
 **Also checked and found CORRECT BY DESIGN, so nobody "fixes" it:** `validate_all.sh` calls this
 script WITHOUT `--full`, which looks like a gap and is not. `--full` runs `reproduce.sh`, whose step 1
 is `docker build` and therefore needs the network, while `validate_all` is the OFFLINE suite. Adding
