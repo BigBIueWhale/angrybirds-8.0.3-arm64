@@ -1440,6 +1440,55 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ba. The native VM ran 185.7 MILLION bytecodes under UBSan with ZERO undefined behaviour — the arm64 gap is now narrow, not blind
+
+R136af blocks shipping the native Lua VM on one gap: its arm64 build has never executed anywhere.
+R136ag showed why that cannot be fixed here — the host/cross path reaches **0** Lua loop-head hits,
+because `nativeInit` halts at the fake-env boundary with no JVM behind it. **That gap is real and
+this entry does not close it.** What it does is shrink what the gap can still hide.
+
+**The argument that makes this the right experiment.** Two architectures running the SAME C can only
+disagree in two ways: floating point, and undefined behaviour. Floating point is already measured —
+R136aa proved every arithmetic result bit-identical between x86 and AArch64 over 5,776 pairs. That
+leaves UB, whose result is explicitly permitted to differ per compiler and target… **and UB is
+detectable without an arm64 device at all.**
+
+```
+  [ OK ] [luavmfast] runs=38348668, 185700366 opcodes retired natively
+  == UB traps (SIGILL) from the shim ==
+  [ OK ] ZERO undefined-behaviour traps across a full load + Lua execution
+```
+
+**185,700,366 Lua bytecodes executed natively, under `-fsanitize=undefined`, with not one trap.** Only
+the shim's own sources are instrumented — Unicorn is a prebuilt static archive and is not rebuilt — so
+a trap could only have come from our code.
+
+**The gate that makes it mean something.** The probe FAILS unless the VM demonstrably ran, and that
+gate fired for real on the first attempt: a clean UB result from a build that never engaged the VM
+would report no undefined behaviour because it executed none — this project's signature defect wearing
+a new hat.
+
+🐛 **Two build attempts failed first, and the second failure is the instructive one.**
+`-static-libsan` alone left `__ubsan_handle_*` undefined for a `-shared` link. Naming the static
+archive explicitly linked cleanly — **and still emitted a `DT_NEEDED` for
+`libclang_rt.ubsan_standalone-x86_64-android.so`, which is not in the APK, so the app died at startup
+with `UnsatisfiedLinkError` before executing one instruction.** A green build is not a running build.
+`-fsanitize-trap=all` needs no runtime and adds no shared dependency: UB becomes an illegal
+instruction, so a clean full run answers the question and a SIGILL would localise the first offender.
+Confirmed absent from the shipped `.so` before running (`ubsan_standalone` not present in the binary).
+
+**What is now measured versus what is still assumed:**
+
+| risk | status |
+|---|---|
+| float arithmetic differing x86 vs AArch64 | **measured identical** (R136aa, 5,776 pairs) |
+| undefined behaviour in the VM's C | **measured absent** over 185.7M bytecodes (this entry) |
+| the arm64 build having never executed | **still true** — Unicorn's aarch64 TCG backend is a different code path from its x86 one, and no arm64 Android environment exists on this box |
+
+So R136af's gate stands — but the residual risk is no longer "we have no idea", it is one named,
+bounded thing. That is a materially better position for a decision the user may want to make, and
+`ONDEVICE.md` already gives them the reversible way to make it.
+
 ### R136az. Variant APKs go stale silently — now checked mechanically, and the check is honest about what it proves
 
 R136ay found two recorded variant hashes had expired. That was treated as a one-off; it is systemic.

@@ -165,6 +165,26 @@ if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSH
 # /data/local/tmp/abshim_levelsub.txt, so ONE build can exercise many of the 1082 level scripts that
 # have never executed here (R136aq). Diagnostic only; never in the shipped artifact.
 if [ "${ABSHIM_LEVELSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LEVELSUB"; fi
+# ABSHIM_UBSAN=1 — build the shim with UndefinedBehaviorSanitizer.
+# WHY: R136af blocks shipping the native Lua VM because its arm64 build has never executed anywhere.
+# Float semantics were already proven bit-identical x86<->AArch64 (R136aa), so the remaining way the
+# two architectures could disagree on identical C is UNDEFINED BEHAVIOUR, whose result is allowed to
+# differ per compiler and target. UB is detectable WITHOUT arm64. Only our sources are instrumented —
+# Unicorn is a prebuilt static archive and is not rebuilt here.
+# -fsanitize-recover=all so a report does not kill the run: the goal is a FULL playthrough and a
+# COMPLETE list of sites, not the first one.
+if [ "${ABSHIM_UBSAN:-0}" = 1 ]; then
+  # TRAP MODE, and the two rejected alternatives are why.
+  #   -static-libsan alone  -> __ubsan_handle_* undefined for a -shared link.
+  #   explicit .a archive   -> links, but clang STILL emits a DT_NEEDED for
+  #                            libclang_rt.ubsan_standalone-x86_64-android.so, which is not in the
+  #                            APK, so the app died at startup with UnsatisfiedLinkError before
+  #                            executing a single instruction.
+  # -fsanitize-trap=all needs NO runtime and adds NO shared dependency: UB becomes an immediate
+  # illegal instruction. That suits the question exactly — "is there ANY undefined behaviour on the
+  # paths a playthrough exercises?" A clean full run answers it; a SIGILL localises the first one.
+  SANFLAG="-fsanitize=undefined -fsanitize-trap=all -fno-omit-frame-pointer"
+fi
 # LVM_MAXRUN=N — cap the native Lua VM's run length, so fps-vs-run-length can be swept with ONE
 # baseline. R136q called the VM structurally capped from bail CAUSES; this measures whether run
 # length still buys frame rate at all. Implies ABSHIM_LUAVM_FAST (nothing to cap otherwise).
@@ -256,7 +276,7 @@ if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"
   echo "   !! EXPERIMENT BUILD: PNG un-filter computed NATIVELY, emulated body skipped"
 fi
-$CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
+$CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
@@ -323,6 +343,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
 [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-audiofmt.apk"
 [ "${ABSHIM_LEVELSUB:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-levelsub.apk"
+[ "${ABSHIM_UBSAN:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-ubsan.apk"
 [ -n "${LVM_MAXRUN:-}" ]                     && X86R_APK="angrybirds-8.0.3-x86shim-maxrun${LVM_MAXRUN}.apk"
 [ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
