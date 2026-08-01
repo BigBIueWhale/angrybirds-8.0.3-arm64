@@ -100,7 +100,14 @@ for t in $SUITES; do
   elif [ "$NOK" -eq 0 ]; then
     fail "$NM ran zero cases — nothing was tested, which is not a pass"
   else
-    pass "$NM ($NOK cases, each proven to fire)"
+    # "each proven to fire" is what this line USED to say, and this harness never established it:
+    # it checks exit status, the absence of [FAIL], and NOK>0 — nothing about whether any case CAN
+    # fail. Some suites do carry negative controls (test_capped.sh) and some carry none
+    # (test_pngsane.sh), and the label was applied uniformly on the basis of neither. It described a
+    # property of how a suite was WRITTEN, which this loop cannot see. test_retired.sh shipped
+    # VACUOUS against the very defect it was written for (R149) and would have been reported here as
+    # "proven to fire". Say what was actually checked.
+    pass "$NM ($NOK cases, 0 failures)"
   fi
 done
 

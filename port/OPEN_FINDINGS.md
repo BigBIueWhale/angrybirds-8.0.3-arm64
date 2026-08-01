@@ -12240,3 +12240,43 @@ Registered `@stage1`, 6 cases, floor 183 → 189. The table is curated on purpos
 that ever changed" is not decidable from the text — and follows `MIN_SELFTEST_CASES`: a
 human-maintained list that a machine then enforces. A row gets added when a figure is superseded,
 which is the moment the knowledge exists.
+
+### R150. `validate_all` claimed "each proven to fire" about suites it never tested that way — including one that was vacuous
+
+R149 established that a guard must be mutation-tested against the ORIGINAL defect. Applying that to
+the harness rather than to another guard found the overstatement one level up.
+
+Stage 1 of `port/validate_all.sh` printed, for every passing suite:
+
+```
+[ PASS ] test_retired.sh (6 cases, each proven to fire)
+```
+
+**It never established that.** The loop checks exit status, the absence of `[FAIL]`, and that the OK
+count is non-zero. Whether any case *can* fail is a property of how the suite was WRITTEN, and this
+harness cannot see it. Some suites do carry negative controls (`test_capped.sh`); others carry none
+(`test_pngsane.sh` did, `test_retired.sh` did). The label was applied uniformly on the basis of
+neither.
+
+**And the example is not hypothetical: `test_retired.sh` shipped VACUOUS** — R149 showed it passed the
+exact defect it was written for — **and this line would have described it as "6 cases, each proven to
+fire".** The single most trusted line in the project's validation output was asserting a standard it
+did not check, about a file that did not meet it.
+
+Two fixes, and neither is a wording tweak alone:
+
+1. **The label now says what was checked:** `(N cases, 0 failures)`. Losing the stronger phrase is the
+   point — this project's recurring defect is a verdict that outruns its evidence, and the phrase was
+   an instance of it sitting inside the very machinery meant to prevent it.
+2. **`test_retired.sh` now carries a real negative control**, run on every invocation: the detector is
+   exercised against one line built to be caught and one built not to be, so it demonstrates it can
+   still tell them apart. That control is itself mutation-tested — breaking `MARK` so it matches
+   everything makes the suite report `6 checked, 1 unattributed` instead of passing.
+
+**What is deliberately NOT claimed.** Fixing the label does not make the other suites self-proving; it
+stops the harness asserting they are. The natural next step is a `@negcontrol` marker so suites that
+genuinely demonstrate their own failure mode can be reported differently from those that do not — but
+that needs a per-suite audit, and inventing the distinction from `grep` counts would repeat exactly
+the mistake this entry is about.
+
+Floor 189 → 190.

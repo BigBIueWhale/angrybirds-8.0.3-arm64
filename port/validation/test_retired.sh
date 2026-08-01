@@ -95,6 +95,25 @@ for pat, why, doc, ln, text in fails:
     print("         status: %s" % why)
     print("         line  : %s" % text)
 
+# ---- NEGATIVE CONTROL, because this file shipped VACUOUS once ---------------------------------
+# R149: the first version listed `1\.293` while the real defect was the truncated `1.29x`, so it
+# passed the exact commit that motivated it. A one-off manual mutation caught that; nothing would
+# catch the next one. So the detector is now run against a line built to be caught, EVERY time.
+#
+# It exercises the real predicate (MARK over a context window), not a copy of the idea — the
+# distinction mutation_test.sh's own header was written about, where a negative test ran against a
+# copy in /tmp and proved nothing about the artifact.
+NEG_BAD  = ["## Optional: the FASTER build (native Lua VM) - measured 1.29x, never yet run on arm64"]
+NEG_GOOD = ["*An earlier artifact measured a flat 1.29x (R136p); not this build.*"]
+probe = re.compile(r"1\.29")
+neg_ok = (probe.search(NEG_BAD[0]) and not MARK.search("\n".join(NEG_BAD))
+          and probe.search(NEG_GOOD[0]) and MARK.search("\n".join(NEG_GOOD)))
+if neg_ok:
+    print("  [ OK ] negative control: an UNATTRIBUTED mention is detected and an attributed one is not")
+else:
+    fails.append((r"self-test", "the detector no longer distinguishes attributed from unattributed",
+                  "test_retired.sh", 0, "NEGATIVE CONTROL FAILED — this checker cannot be trusted"))
+
 print()
 if fails:
     print("  A superseded figure with no marker reads as CURRENT. Do not delete it — this project")
