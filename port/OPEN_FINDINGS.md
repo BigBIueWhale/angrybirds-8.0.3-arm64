@@ -1440,6 +1440,60 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bc. The "36.1" launch failure has NO deep-link escape — and it is a newer build of Android 16, not a newer API level
+
+R18 established with four controls that on the `android-36.1` image this package's `MAIN`/`LAUNCHER`
+never registers, and that it is not our doing (the ORIGINAL untouched Rovio manifest behaves
+identically; 4 KB and 16 KB pages behave identically). It also recorded the detail that suggested an
+escape: `dumpsys` shows the activity present **with its `VIEW`/`BROWSABLE` deep-link filter intact.**
+
+`aapt` gives the three schemes the APK declares for it:
+
+```
+  com.rovio.angrybirds-8.0.3      com.rovio.angrybirds      fb771488262881983
+```
+
+**Measured on the image, and there is no escape** (`emu_361_deeplink.sh`):
+
+```
+  [ OK ] com.android.settings started (pid 3376) — am start works on this image   <- positive control
+  [ -- ] MAIN/LAUNCHER by component        -> not started
+  [ -- ] VIEW com.rovio.angrybirds-8.0.3:// -> not started
+  [ -- ] VIEW com.rovio.angrybirds://       -> not started
+  [ -- ] VIEW fb771488262881983://          -> not started
+```
+
+The positive control matters: `am start` demonstrably works on this image, so "not started" is about
+this package and not about the harness. **Neither the launcher nor any declared deep link starts the
+game there.** The hoped-for one-line workaround does not exist, and saying so is worth more than
+leaving "probably fine via deep link" in the record.
+
+⚠️ **AND THE VERSION FRAMING WAS WRONG, WHICH MATTERS MORE THAN THE WORKAROUND.** "36.1" is the SDK
+package name, not an API level. Both images were queried directly:
+
+| | `ab-emu-36` (works) | `ab-emu-361` (fails) |
+|---|---|---|
+| `ro.build.version.sdk` | 36 | **36** |
+| `ro.build.version.release` | 16 | **16** |
+| `ro.build.version.incremental` | 13894323 | **14574095** |
+
+**Same API level, same Android version — a different BUILD.** So this is not "a future major upgrade
+might break it"; it is "one Android 16 build runs it and another Android 16 build does not". The A56
+runs Android 16 and works today, which pins its build on the working side, but the distance between
+the two states is smaller than "API 36 vs 36.1" made it sound.
+
+**Root cause NOT established.** The probe that would name it — `cmd package resolve-activity` and
+`query-activities` — returned `Can't find service: package`, because the package service was not
+reachable at that point in the boot. The install itself completed (dex2oat ran with
+`-Xtarget-sdk-version:26`, `SDK_INT:36`). Recorded as unfinished rather than guessed at: `targetSdk=26`
+is the obvious suspect and is **above** the API 24 floor Android 15 enforces, so the obvious answer
+does not fit and a guess would be worse than the gap.
+
+**What to tell the user, stated at the strength the evidence supports:** the game works on their
+current OS build; a different build of the same Android version cannot launch it at all; the port is
+not the cause; and there is no deep-link workaround if it ever happens. That is a flagged risk on an
+emulator image, **not a prediction about their phone.**
+
 ### R136bb. The VM's INTEGER decode is bit-identical across ABIs too — the arm64 risk is now one thing, named
 
 R136ba narrowed the arm64 gap by eliminating undefined behaviour (185.7M bytecodes, zero traps). It
