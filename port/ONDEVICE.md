@@ -302,6 +302,20 @@ the gate go red.) The signer digest is checked by its own claim against `port/de
 
 ## Install + run
 
+> **First: if `adb` is not on your PATH, point the scripts at it with `ABSHIM_ADB`.** Every
+> `port/validation/phone_*.sh` honours it, and none of them can find an SDK installed outside
+> `~/Android/Sdk` or `~/android-sdk` on their own — a deliberate choice, since a hardcoded absolute
+> path is machine-specific and the claim gate rejects those. Undocumented until 2026-08-01, which
+> meant a device session could open with `[FAIL] no adb found` and a detour into script source at
+> exactly the moment the phone is the scarce resource:
+>
+> ```bash
+> export ABSHIM_ADB=/path/to/android-sdk/platform-tools/adb   # then run any phone_*.sh normally
+> "$ABSHIM_ADB" devices                                       # confirm the phone is listed first
+> ```
+>
+> The plain `adb` lines below assume it IS on PATH; otherwise use `"$ABSHIM_ADB"` in their place.
+
 ```bash
 adb install -r out/angrybirds-8.0.3-arm64.apk          # or sideload via the Files app
 adb logcat -c && adb logcat -s abshim                  # clear, then watch ONLY the shim tag

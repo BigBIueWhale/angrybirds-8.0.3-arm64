@@ -79,7 +79,13 @@ if ! command -v adb >/dev/null 2>&1; then
     [ -n "$cand" ] && [ -x "$cand" ] && { PATH="$(dirname "$cand"):$PATH"; export PATH; break; }
   done
 fi
-command -v adb >/dev/null 2>&1 || { say "FATAL: no adb on PATH"; exit 1; }
+# Same remedy phrasing as phone_verify_all.sh. "FATAL: no adb on PATH" stated the problem and not the
+# fix, and this is read at the start of a device session where the phone, not the operator, is the
+# scarce resource — the reader should not have to open this file to learn the variable exists.
+command -v adb >/dev/null 2>&1 || {
+    say "FATAL: no adb found — set ABSHIM_ADB=/path/to/adb or put it on PATH."
+    say "       Searched: \$ABSHIM_ADB, ~/Android/Sdk/platform-tools/adb, ~/android-sdk/platform-tools/adb"
+    exit 1; }
 
 say "== SECURITY PRECONDITION =="
 LISTEN=$(ss -ltnp 2>/dev/null | grep -a 5037)

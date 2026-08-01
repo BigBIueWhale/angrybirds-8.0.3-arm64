@@ -12546,3 +12546,33 @@ file state that was proven. Edit `verify_claims.sh` and the stamp stops matching
 **Cost, honestly.** ~50 minutes of container work for one line of status. It is worth it once per gate
 change and no more often, which is exactly what the stamp encodes — and why this stayed OUT of
 `precommit` and `validate_all` rather than being run on every commit.
+
+### R158. `ABSHIM_ADB` was supported by every phone script and documented in none of them
+
+A pre-flight of all four device scripts with no phone attached — checking they fail cleanly rather
+than hanging or misreporting — showed they fail cleanly but **disagree about what to do next**:
+
+```
+phone_verify_all    [FAIL] no adb found — set ABSHIM_ADB=/path/to/adb or put it on PATH.
+phone_play          FATAL: no adb on PATH                      <- states the problem, not the fix
+phone_luavm_ab      [ OK ] every phone-path variant is fresh…  <- gets further, fails later
+phone_audio_check   [ OK ] every phone-path variant is fresh…
+```
+
+All four honour `ABSHIM_ADB`. **No user-facing document mentions it** — not `README.md`, not
+`port/ONDEVICE.md`. And none of them can find an SDK outside `~/Android/Sdk` or `~/android-sdk` on
+its own, which is a deliberate choice: `verify_claims.sh` rejects a build-host absolute path in a
+tracked file, and rightly, since this repo is public and the real path names a home directory.
+
+So the documented starting point for a device session could open with `[FAIL] no adb found` and a
+detour into script source — **at exactly the moment the phone, not the operator, is the scarce
+resource.** That is the same failure mode as R154's rollback recipe: the instructions were complete
+about the interesting part and silent about the part that stops you at the door.
+
+Fixed both ways: `port/ONDEVICE.md` now opens *Install + run* with the variable, what is searched, and
+a `"$ABSHIM_ADB" devices` line to confirm the phone before anything else; and `phone_play.sh` now
+prints the same remedy as its documented partner, naming the three locations it searched instead of
+stating only that the search failed.
+
+**This was found by RUNNING all four with no device, not by reading them** — the fourth time this
+session that executing a step surfaced what reading it could not (R145, R152, R154, now this).
