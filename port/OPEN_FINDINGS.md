@@ -12662,3 +12662,31 @@ What is now known that was not: the `-avd` path's *only* remaining blocker reall
 (everything else there reaches `Starting QEMU main loop`), and that option resists AVD config,
 `-no-audio` and `-audio none` alike — while the replay route that would bypass it cannot reconstruct
 the machine. Both halves of the pincer are documented rather than one being assumed.
+
+### R160. The release gate re-run against the SHIPPED artifact — measured, not inferred
+
+`clean_clone_repro.sh --full` is the documented release check, and its coverage of the current
+deliverable had only ever been *inferred*: R136bu (which introduced it) landed 2026-08-01, after
+`7f289d5` produced `6910c281…` on 07-31, so it "should" apply. Inference is what this project keeps
+finding to be wrong. Run:
+
+```
+== cloning tracked content only ==
+   source tree has 773 ignored path(s); none of them are in the clone by construction
+== running port/reproduce.sh in the clone (the user-facing command) ==
+   expected 6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+   clone    6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+  [ OK ] BYTE-IDENTICAL
+```
+
+**This is the strongest single statement available about the deliverable**: from a clone containing
+nothing untracked, the one command the README gives produces the exact shipped bytes. It exercises
+the front door (`reproduce.sh`) rather than `build_apk.sh` — the distinction the script exists for,
+since the codebase records the failure *"reproduce.sh FAILED FROM A CLEAN CLONE while passing here"*.
+
+**Also checked and found CORRECT BY DESIGN, so nobody "fixes" it:** `validate_all.sh` calls this
+script WITHOUT `--full`, which looks like a gap and is not. `--full` runs `reproduce.sh`, whose step 1
+is `docker build` and therefore needs the network, while `validate_all` is the OFFLINE suite. Adding
+`--full` there would break the offline guarantee that suite exists to prove. The two modes assert
+different things — committed content is sufficient (offline) versus the documented command works
+(release) — and both are now confirmed for this artifact.
