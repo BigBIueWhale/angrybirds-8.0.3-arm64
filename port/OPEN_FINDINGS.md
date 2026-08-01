@@ -1440,6 +1440,51 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136be. The launch failure, bounded by five controls: the filter is held, the stopped state is identical, and resolution alone differs
+
+R136bd corrected R18's "never registers" and relocated the cause to resolution. This finishes the
+narrowing by eliminating the remaining plausible mechanism.
+
+**The stopped-state hypothesis, and why it was worth testing.** Android 15/16 tightened the stopped
+state: a freshly installed, never-launched app cannot be started *by another app* until the user
+launches it. **Every test so far had used `am start` from a shell — which IS another app.** If that
+were the mechanism, the app would be perfectly fine for a real person tapping the icon, and the whole
+finding would be an artifact of how it was tested.
+
+It is not. Controlled on both images, same APK, before any launch:
+
+| before any launch | `ab-emu-36` (works) | `ab-emu-361` (fails) |
+|---|---|---|
+| `stopped=` / `notLaunched=` | `true` / `true` | **`true` / `true` — identical** |
+| `cmd package query-activities -a MAIN -c LAUNCHER` | `com.rovio.angrybirds/com.rovio.fusion.App` | **nothing** |
+| `monkey -c android.intent.category.LAUNCHER` (the USER path) | ran | **"No activities found to run"** |
+
+`monkey` matters because it is not `am start -n`: it launches through the launcher category, the way a
+home screen does. And `query-activities` is a pure QUERY — it is what a launcher calls to build its
+icon list. **The package is absent from that query on the newer build, so no icon would appear**, and
+the stopped state cannot be the reason because it is identical on the image where everything works.
+
+**Five controls now bound this:**
+
+1. **Not our manifest** — the ORIGINAL untouched Rovio manifest fails identically (R18).
+2. **Not the page size** — 4 KB and 16 KB variants of the same build both fail (R18).
+3. **Not registration** — `dumpsys` holds the MAIN/LAUNCHER filter on the failing build (R136bd).
+4. **Not the stopped state** — identical `stopped=true notLaunched=true` on both (here).
+5. **Not the harness** — `com.android.settings` starts on the failing image (R136bc), and the same
+   commands succeed on the working image.
+
+**What is left is a resolution-policy difference between two builds of Android 16** that differ only
+in `ro.build.version.incremental` (13894323 vs 14574095). Naming it needs Android internals beyond
+what `dumpsys`/`cmd package` expose from a shell, and I am recording that rather than guessing a sixth
+hypothesis. `android:exported` is absent from the activity and remains the leading suspect
+(apps targeting <31 are nominally exempt, so it would mean the default changed for legacy targets),
+but it was never read back from the running system and is **not** claimed.
+
+**For the user, at the strength the evidence supports:** on that build the game has no launcher entry
+and cannot be started by any route tried — launcher, component, three declared deep links, or the user
+path. The port does not cause it. Their A56 runs Android 16 on the working side of this, and the game
+works there today.
+
 ### R136bd. CORRECTION to R18: the LAUNCHER filter DOES register on the failing build — what differs is RESOLUTION
 
 R18 says of the newer Android 16 build: *"`dumpsys` shows the activity present with its
