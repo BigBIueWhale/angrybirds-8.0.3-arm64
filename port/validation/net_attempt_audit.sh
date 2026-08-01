@@ -23,6 +23,19 @@
 #   On the physical A56 (PROOF_PHONE_abshim.txt): 7 x l_socket, 7 x l_poll, 7 x l_gethostname,
 #   all refused. The user's own phone tried to phone home and could not.
 #
+#   ⚠️ THOSE ARE LOG LINES, NOT ATTEMPTS, AND THE DIFFERENCE IS ENORMOUS (R144). netlog() is
+#   explicitly "one line per distinct net fn" — it keeps a seen[] table and returns early — so each
+#   function logs EXACTLY ONCE per process however many times it is called. Measured on the x86
+#   proxy: gethostname logged 1 line against 3,621 actual bridge calls, and the resolver path runs
+#   ~12 crossings EVERY FRAME, forever. So this audit proves WHICH KINDS of phone-home were attempted
+#   and that all were refused; it says nothing about how many times, and reading the counts as
+#   attempt volume understates it by orders of magnitude.
+#
+#   The refusal itself does NOT depend on the log: NETERR sets errno and returns failure on EVERY
+#   call, and the four non-NETERR handlers (getaddrinfo -> EAI_FAIL without writing its out-param,
+#   inet_addr -> INADDR_NONE, inet_pton/inet_ntop -> failure) are unconditional too. All 17 network
+#   entry points were enumerated for R144, not sampled.
+#
 #   bash port/validation/net_attempt_audit.sh
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1

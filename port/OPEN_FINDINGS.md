@@ -12004,3 +12004,42 @@ dynarec moves FPS on this port.**
 **Graphics, since it keeps being asked about:** all twelve `gl*` entry points together are 3.14% of
 gameplay crossings, and R108 measured GL at 53–150 ms against a ~6,000–8,800 ms frame budget. The
 graphics path is not a bottleneck and never has been in any measurement this project has taken.
+
+### R144. The de-phone-home layer verified by ENUMERATION — and its evidence counts log lines, not attempts
+
+R143's gameplay bridge profile showed something the performance work did not care about but the
+user's actual requirement does: `inet_pton` at **exactly 600 crossings per interval in every single
+interval**, `gethostname` at 300, `__system_property_get` at 300, `getenv` at 2,400. At 300 frames per
+interval that is **~12 resolver-path crossings every frame, forever** — the app never stops trying to
+phone home.
+
+**Nothing escapes, and this is now verified by enumeration rather than by sampling.** All 17
+network-capable entry points in the bridge table:
+
+* 13 via `NETERR`, which sets errno and returns failure on **every call**: `socket` `connect` `bind`
+  `send` `sendto` `recv` `recvfrom` `getpeername` `getsockname` `getsockopt` `setsockopt`
+  `gethostname` `if_indextoname`.
+* `getaddrinfo` → `EAI_FAIL`, **and it never writes its result out-param**, so no address can leak
+  through it.
+* `inet_addr` → `INADDR_NONE`; `inet_pton` / `inet_ntop` → failure.
+* `poll` → a scheduler-yielding timeout (deliberate: returning 0 instantly made the phone-home thread
+  busy-spin and starve the render loop).
+
+Three independent layers, each sufficient alone: **no `INTERNET` permission in the shipped manifest**
+(the string does not occur in `AndroidManifest.xml` in either encoding, so the kernel refuses socket
+creation outright), every bridge refusing unconditionally, and `--network none` on every container.
+
+**The correction.** `net_attempt_audit.sh` cites *"7 x l_socket, 7 x l_poll, 7 x l_gethostname, all
+refused"*. Those are **log lines, not attempts**: `netlog()` is written as *"one line per distinct net
+fn"* and returns early on a `seen[]` hit, so each function logs exactly once per process no matter how
+often it runs. Measured here: `gethostname` produced **1 log line against 3,621 real calls**. The
+audit's conclusion — which kinds were attempted, and that all were refused — is untouched and still
+correct. What was wrong is the implied scale, and it was wrong in the flattering direction: the app
+is far more persistent than "7" suggests. The comment now says so.
+
+**Deliberately NOT fixed: the per-frame retry.** It is ~12 crossings of ~7,000 per frame, so about
+0.17% of crossings and ~0.05% of frame time. R142 showed that removing **46.6%** of crossings moved
+frame rate by 1.5%; removing 0.17% is unmeasurable by construction. Suppressing it would mean adding
+state to handlers whose current virtue is that they are unconditional one-liners — trading a verified
+refusal for a cached one to buy nothing. The retry is noise the engine makes to itself; it reaches
+nothing.
