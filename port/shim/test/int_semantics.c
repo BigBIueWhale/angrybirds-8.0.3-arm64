@@ -34,7 +34,32 @@
  * because the failure mode being excluded is two results that look alike and differ in bits.
  *
  * It prints one line per instruction word plus an FNV-1a checksum, so any single-bit difference moves
- * the checksum AND the comparer's diff names the first divergent word rather than only counting it. */
+ * the checksum AND the comparer's diff names the first divergent word rather than only counting it.
+ *
+ * WHAT THE FIELD SWEEP DOES *NOT* REACH, AND WHY A SECOND SECTION EXISTS
+ * ---------------------------------------------------------------------
+ * op/A/B/C/Bx are decoded once and shared by every opcode, so sweeping them covers all fifteen
+ * opcodes' *decode*. It does not cover what each opcode then COMPUTES with those fields — the
+ * operand-address arithmetic in the bodies, which is separate integer code that this file previously
+ * left unverified on AArch64 while claiming to cover "the integer half".
+ *
+ * Three of those expressions can produce a value the field sweep never generates, because they WRAP:
+ *
+ *   RK resolution   (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u
+ *                   Selects a constant or a register by bit 8. Appears three times verbatim (and
+ *                   twice more specialised to C), so it is the single most repeated computation in
+ *                   the VM. `kk` and `base` are guest addresses: near the top of the address space
+ *                   the `+ ... * 8u` wraps.
+ *   RETURN top      base + A * 8u + (B - 1u) * 8u
+ *                   B == 0 means "to the top of stack", so `(B - 1u)` UNDERFLOWS to 0xFFFFFFFF by
+ *                   design and the `* 8u` wraps on purpose. That is a defined unsigned computation,
+ *                   but it is exactly the shape where a reader assumes and does not check.
+ *   CALL top        func + B * 8u
+ *
+ * All are `uint32_t`, so C defines them to wrap identically on both targets; the point is the same as
+ * the rest of this file — this project does not accept "defined, therefore identical" without the
+ * measurement, and the cost of taking it is one sweep. The bases are chosen so that most of the
+ * generated addresses cross 2^32 rather than staying in the comfortable middle. */
 #include <stdio.h>
 #include <stdint.h>
 
@@ -51,6 +76,17 @@ static uint32_t d_sBx_target(uint32_t pc, uint32_t i)
     uint32_t Bx = i >> 14;
     return (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4);
 }
+
+/* The opcode BODIES' operand arithmetic, also verbatim from lvm_model(). Kept as separate functions
+ * so the comparer can grep each expression in jni_entry.c independently. */
+static uint32_t d_rk(uint32_t Bf, uint32_t kk, uint32_t base)
+{ return (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u; }
+static uint32_t d_ra(uint32_t base, uint32_t A)
+{ return base + A * 8u; }
+static uint32_t d_call_top(uint32_t func, uint32_t B)
+{ return func + B * 8u; }
+static uint32_t d_ret_top(uint32_t base, uint32_t A, uint32_t B)
+{ return base + A * 8u + (B - 1u) * 8u; }
 
 int main(void)
 {
@@ -82,5 +118,52 @@ int main(void)
             for (int b = 0; b < 4; b++) { sum ^= (v[q] >> (b*8)) & 0xFFu; sum *= 1099511628211ULL; }
     }
     printf("WORDS %d  CHECKSUM %016llx\n", n, sum);
+
+    /* ---- the opcode bodies' operand arithmetic ------------------------------------------------
+     * Bases sit at the top of the address space on purpose: `base + Bf * 8u` with Bf = 0x1FF adds
+     * 4088, so 0xFFFFFF00 and 0xFFFFFFF8 make most of these results WRAP. A middle-of-memory base
+     * would exercise none of that and would look just as green. */
+    static const uint32_t bases[] = { 0u, 0x10000u, 0x7FFFFFF8u, 0xFFFFFF00u, 0xFFFFFFF8u };
+    static const uint32_t kks[]   = { 0u, 0x20000u, 0xFFFFFF00u };
+    /* Bf boundaries either side of bit 8, which is what selects constant vs register. */
+    static const uint32_t fs[]    = { 0u, 1u, 0xFEu, 0xFFu, 0x100u, 0x101u, 0x1FEu, 0x1FFu };
+    static const uint32_t as[]    = { 0u, 1u, 0x7Fu, 0xFFu };
+    /* B = 0 is the one that underflows in d_ret_top, and it is a REAL encoding ("to top of stack"),
+     * not a synthetic extreme. */
+    static const uint32_t bs[]    = { 0u, 1u, 2u, 0xFFu, 0x1FFu };
+    #define NEL(x) ((int)(sizeof(x)/sizeof((x)[0])))
+
+    unsigned long long osum = 1469598103934665603ULL;
+    int m = 0;
+    #define FOLD(val) do { uint32_t _v = (val); \
+        for (int _b = 0; _b < 4; _b++) { osum ^= (_v >> (_b*8)) & 0xFFu; osum *= 1099511628211ULL; } \
+    } while (0)
+
+    for (int bi = 0; bi < NEL(bases); bi++) {
+        for (int ki = 0; ki < NEL(kks); ki++)
+            for (int fi = 0; fi < NEL(fs); fi++) {
+                uint32_t r = d_rk(fs[fi], kks[ki], bases[bi]);
+                printf("rk   base=%08x kk=%08x f=%03x -> %08x\n", bases[bi], kks[ki], fs[fi], r);
+                FOLD(r); m++;
+            }
+        for (int ai = 0; ai < NEL(as); ai++) {
+            uint32_t r = d_ra(bases[bi], as[ai]);
+            printf("ra   base=%08x A=%02x -> %08x\n", bases[bi], as[ai], r);
+            FOLD(r); m++;
+        }
+        for (int bj = 0; bj < NEL(bs); bj++) {
+            uint32_t r = d_call_top(bases[bi], bs[bj]);
+            printf("ctop func=%08x B=%03x -> %08x\n", bases[bi], bs[bj], r);
+            FOLD(r); m++;
+        }
+        for (int ai = 0; ai < NEL(as); ai++)
+            for (int bj = 0; bj < NEL(bs); bj++) {
+                uint32_t r = d_ret_top(bases[bi], as[ai], bs[bj]);
+                printf("rtop base=%08x A=%02x B=%03x -> %08x\n",
+                       bases[bi], as[ai], bs[bj], r);
+                FOLD(r); m++;
+            }
+    }
+    printf("OPERANDS %d  CHECKSUM %016llx\n", m, osum);
     return 0;
 }

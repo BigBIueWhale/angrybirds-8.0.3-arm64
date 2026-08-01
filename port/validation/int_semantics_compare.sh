@@ -69,11 +69,27 @@ fi
 # The test file carries its own COPY of the decode expressions. If the shipped ones change and this
 # does not, the test keeps passing while describing code that no longer exists — the rot this project
 # keeps finding in prose, applied to a test. Grep the real source for each expression verbatim.
+NEXPR=0
 for c in 'i & 63u' '(i >> 6) & 0xFFu' 'i >> 23' '(i >> 14) & 0x1FFu' \
-         '(uint32_t)((int32_t)(Bx - 131071u) * 4)'; do
+         '(uint32_t)((int32_t)(Bx - 131071u) * 4)' \
+         '(Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u' \
+         'base + A * 8u + (B - 1u) * 8u' \
+         'top = func + B * 8u' \
+         'kk + (C & 0xFFu) * 8u'; do
+  NEXPR=$((NEXPR+1))
   grep -qF -- "$c" port/shim/src/jni_entry.c || {
     echo "  [FAIL] jni_entry.c no longer contains the decode expression '$c' — this test's copy has drifted"
     FAIL=1; }
 done
-[ "$FAIL" -eq 0 ] && echo "  [ OK ] all five decode expressions still match the ones in jni_entry.c"
+# The count is asserted, not just the greps: the failure this guards against is an expression being
+# DROPPED from the loop above (so nothing checks it) while every remaining grep still passes and the
+# line below still says everything matched. Same reasoning as MIN_CLAIM_CHECKS.
+[ "$NEXPR" -eq 9 ] || { echo "  [FAIL] drift check ran $NEXPR expressions, expected 9"; FAIL=1; }
+# BOTH summary lines must be present, or a run that died between them would diff clean over a prefix.
+for mark in '^WORDS ' '^OPERANDS '; do
+  grep -q "$mark" "$X" && grep -q "$mark" "$A" || {
+    echo "  [FAIL] a run is missing its '${mark#^}' summary — it stopped early, so the diff covers less than it appears to"
+    FAIL=1; }
+done
+[ "$FAIL" -eq 0 ] && echo "  [ OK ] all $NEXPR decode and operand expressions still match the ones in jni_entry.c"
 exit "$FAIL"

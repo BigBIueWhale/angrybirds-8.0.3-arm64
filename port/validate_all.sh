@@ -135,9 +135,12 @@ stage "4b/6 the native VM's INTEGER decoding is bit-identical x86 vs AArch64"
 # conversion is IMPLEMENTATION-DEFINED and which the two clang backends are free to choose
 # differently. UBSan trap mode (R136ba) proves no UB fired on the paths a playthrough took; it does
 # not prove the extremes agree, and this sweeps them.
-OUT=$(bash port/validation/int_semantics_compare.sh 2>&1)
+OUT=$(bash port/validation/int_semantics_compare.sh 2>&1); RC=$?
 echo "$OUT" | sed 's/^/  /'
-if printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL'; then
+# RC as well as the marker — see 4a. The drift check runs AFTER the BIT-IDENTICAL line is printed,
+# so grepping the marker alone made the "and the expressions still match jni_entry.c" half of the
+# pass message below unfalsifiable.
+if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL'; then
   pass "integer decode identical on both ABIs, and the expressions still match jni_entry.c"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
   skip "cross-ABI images absent — NOT a pass" "integer decode x86 vs AArch64"
@@ -151,14 +154,20 @@ stage "4a/6 native-VM float semantics: x86 vs AArch64"
 # of every IEEE corner makes the verification transfer. That was an ARGUMENT; this measures it.
 # Compares native x86 FP against QEMU's ARM softfloat — the exact pair that diverged.
 if docker image inspect ab-hosttest >/dev/null 2>&1 && docker image inspect ab-arm64x >/dev/null 2>&1; then
-  OUT=$(bash port/validation/float_semantics_compare.sh 2>&1)
+  OUT=$(bash port/validation/float_semantics_compare.sh 2>&1); RC=$?
   echo "$OUT" | grep -E "^  \[ OK \]|^  \[FAIL\]|^  \[SKIP\]" | sed 's/^/  /'
   # Positive evidence required, for the reason spelled out in the stage below: an absent [FAIL] is
   # not a pass. Demand the bit-identical marker itself.
-  if printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL on x86 and AArch64'; then
+  #
+  # AND THE EXIT STATUS, which this stage used to ignore. The comparer prints the BIT-IDENTICAL line
+  # as soon as the two outputs match, and only THEN checks that its copy of the predicate still
+  # matches jni_entry.c. So a drifted copy set FAIL=1, exited 1 — and this stage, grepping only for
+  # the marker, reported a pass. The marker says "the two ABIs agreed about whatever this test
+  # currently contains"; it cannot say the test still describes the shipped code. Both are required.
+  if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL on x86 and AArch64'; then
     pass "float semantics identical across ABIs"
   else
-    fail "float semantics: no bit-identical marker — nothing was proven"
+    fail "float semantics: no bit-identical marker, or the test's copy has drifted from jni_entry.c"
   fi
 else
   skip "ab-hosttest or ab-arm64x absent — not a pass" "float semantics x86 vs AArch64"
