@@ -1440,6 +1440,47 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bn. The VM's speedup, RE-MEASURED on the current build: 1.147x..1.399x, so the device figure is a RANGE (~22-29 fps), not ~25
+
+The `1.293x` in R136p was measured on a build several artifacts ago and has been quoted ever since —
+including into `ONDEVICE.md`, where it became a user-facing "~25 fps". Everything has been rebuilt
+since. **A number that has never been re-measured on the code that would ship is a number on
+probation**, so it was re-run: release `e4db7f29…` against `luavmfast` `d976aca1…`, alternating arms,
+same session, same box.
+
+```
+  release    n=4  min=38.39  median=42.97  max=43.34
+  luavm      n=3  min=49.69  median=53.65  max=53.72
+  VERDICT: CONFIRMED FASTER — ranges are disjoint.
+           ratio 1.147x .. 1.399x (worst..best pairing of observed samples)
+```
+
+**Confirmed, and wider than the single number suggested.** The first attempt produced only 2 usable
+variant samples — one run was refused by the coverage gate as "not usable as a sample" — and
+`ab_verdict.py` returned `INSUFFICIENT — need >= 3 per arm, quote nothing` even though the ranges were
+visibly disjoint. That is the rule doing its job: it was re-run at 4 iterations rather than quoted at
+n=2.
+
+**Re-deriving the device projection from this instead of from the stale point estimate:**
+
+| whole-app | Lua-only implied | device (Lua 80.6–81.4%) | from 18.4 fps |
+|---|---|---|---|
+| 1.147x (worst pairing) | 1.22–1.25x | 1.17–1.19x | **21.5–21.9 fps** |
+| 1.248x (median/median) | 1.39–1.44x | 1.29–1.33x | **23.8–24.5 fps** |
+| 1.399x (best pairing) | 1.67–1.78x | 1.48–1.56x | **27.2–28.6 fps** |
+
+**So ~22–29 fps, centred near 24 — not "~25 fps".** The centre barely moved; what changed is that the
+honest statement is an interval. `ONDEVICE.md` said a single number derived from a single stale point
+estimate, which is false precision twice over.
+
+⚠️ **One sample is worth naming rather than hiding: release produced a 38.39 outlier** against 42.64,
+43.30, 43.34. It widens the ratio's worst-case pairing and is kept in — dropping an inconvenient
+sample to tighten a range is how a measurement becomes an advertisement. The verdict is disjoint with
+it included.
+
+**This does not change the shipping gate.** R136af still applies: the arm64 executing build has never
+run anywhere, so the VM stays an opt-in the user can try reversibly, not the default.
+
 ### R136bm. THIRD refutation, and it closes the VM's per-bytecode line: I counted C statements as if they were instructions
 
 R136bl named the write-buffer reset as *"the first candidate whose SIZE matched the gap"*:
