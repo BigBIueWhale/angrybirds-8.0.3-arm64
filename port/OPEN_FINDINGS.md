@@ -1440,6 +1440,57 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bb. The VM's INTEGER decode is bit-identical across ABIs too — the arm64 risk is now one thing, named
+
+R136ba narrowed the arm64 gap by eliminating undefined behaviour (185.7M bytecodes, zero traps). It
+did not cover everything: **UBSan trap mode proves no UB FIRED on the paths a playthrough happened to
+take.** It says nothing about whether an implementation-defined conversion yields the same value on
+both targets, and it never exercised the extremes.
+
+**The expression that motivates this**, verbatim from `jni_entry.c`'s JMP handling:
+
+```c
+next = (pc + 4u) + (uint32_t)((int32_t)(Bx - 131071u) * 4);
+```
+
+`Bx` is `uint32_t`, so `Bx - 131071u` is UNSIGNED and wraps for `Bx < 131071`. Converting that to
+`int32_t` when it exceeds `INT32_MAX` is **implementation-defined** (C17 6.3.1.3p3) — a compiler is
+permitted to choose, and clang's x86 and AArch64 backends are free to choose differently. The `* 4`
+is then signed. In practice both wrap two's-complement and the values stay in range; "in practice" is
+precisely what this project does not accept without measuring.
+
+`int_semantics.c` + `int_semantics_compare.sh` follow the shape of the float pair (R136aa): same
+source, two ABIs, byte-level diff. Swept by boundary rather than volume — `Bx` = 0 (maximum negative
+jump), 131071 (zero displacement), 262143 (maximum positive), every field all-zeroes and all-ones,
+and a deterministic spread between.
+
+```
+  [ OK ] WORDS 53  CHECKSUM 72ee63ceb6d32d02
+  [ OK ] every arithmetic result, comparison and rejection is BIT-IDENTICAL on x86 and AArch64
+  [ OK ] all five decode expressions still match the ones in jni_entry.c
+```
+
+The drift guard is the part that keeps it honest, and it was **mutation-tested**: the test carries its
+own copy of the decode expressions, so the comparer greps `jni_entry.c` for all five verbatim. Adding
+a sixth expression that does not exist there produces
+`[FAIL] jni_entry.c no longer contains the decode expression …`. Without that, the shipped decode
+could change and this test would keep passing while describing code that no longer exists.
+
+Wired in as `validate_all.sh` stage 4b, beside the float comparison at 4a.
+
+**Where the arm64 question now stands — the whole point of the exercise:**
+
+| way identical C can differ across architectures | status |
+|---|---|
+| floating point | **measured identical** — 5,776 pairs (R136aa) |
+| undefined behaviour | **measured absent** — 185.7M bytecodes, 0 traps (R136ba) |
+| implementation-defined integer conversion | **measured identical** — 53 words, boundaries swept (here) |
+| the arm64 binary having never been executed | **still true, and now the ONLY remaining item** |
+
+R136af's gate stands, because "never executed" is not something a cross-ABI diff can retire. But the
+residual risk has gone from an unbounded unknown to a single named one, and every part of it that
+could be measured without the device has been.
+
 ### R136ba. The native VM ran 185.7 MILLION bytecodes under UBSan with ZERO undefined behaviour — the arm64 gap is now narrow, not blind
 
 R136af blocks shipping the native Lua VM on one gap: its arm64 build has never executed anywhere.

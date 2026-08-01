@@ -115,6 +115,22 @@ if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   echo "$OUT" | grep -q "ARM64 CROSS TEST PASSED" && pass "arm64 suite" || fail "arm64 suite"
 fi
 
+stage "4b/6 the native VM's INTEGER decoding is bit-identical x86 vs AArch64"
+# 4a covers floating point (R136aa). This covers the other half of "identical C, two architectures":
+# the opcode decode, including `(uint32_t)((int32_t)(Bx - 131071u) * 4)`, whose unsigned->signed
+# conversion is IMPLEMENTATION-DEFINED and which the two clang backends are free to choose
+# differently. UBSan trap mode (R136ba) proves no UB fired on the paths a playthrough took; it does
+# not prove the extremes agree, and this sweeps them.
+OUT=$(bash port/validation/int_semantics_compare.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'BIT-IDENTICAL'; then
+  pass "integer decode identical on both ABIs, and the expressions still match jni_entry.c"
+elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
+  echo "  [SKIP] cross-ABI images absent — NOT a pass"
+else
+  fail "the VM's integer decode differs between x86 and AArch64, or its copy has drifted"
+fi
+
 stage "4a/6 native-VM float semantics: x86 vs AArch64"
 # The native Lua VM is verified on the x86 proxy and the phone is AArch64. R136e proved that gap is
 # real (0.0/0.0 gave x86's NaN where the emulated ARM VFP gave ARM's), and R136s argued the decline
