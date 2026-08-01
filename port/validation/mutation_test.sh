@@ -754,5 +754,18 @@ elif [ "$SKIPPED" -ne 0 ]; then
     exit 1
 else
     echo "  ALL $PASS MUTATIONS DETECTED"
+    # STAMP THE GATE THIS PROVED (R153). mutation_test.sh is the ONLY thing that shows the 58-check
+    # claim gate can fail, it is in no automated stage, and it costs hours — so a verify_claims.sh
+    # edit can land with its proof unrun. It did: R137 widened the provenance lint's regex and the
+    # case that proves that lint works was not re-run until R153 went looking. Recording WHICH gate
+    # was proven lets precommit say when the proof no longer applies to the current file.
+    # Only a FULL run stamps: a single-case run proves one guarantee, not the gate.
+    if [ -z "$ONLY" ]; then
+        sha256sum port/validation/verify_claims.sh 2>/dev/null | cut -d" " -f1 \
+            > port/validation/mutation_stamp.txt && \
+            echo "  stamped: this verify_claims.sh is proven able to fail"
+    else
+        echo "  (single-case run — not stamping; only a full run proves the gate)"
+    fi
     exit 0
 fi

@@ -91,6 +91,24 @@ if [ "$PROVSUM" != "$NOWSUM" ]; then
     FAIL=$((FAIL+1))
 else echo "  provenance ledger unchanged by the suite"; fi
 
+# IS THE CLAIM GATE ITSELF PROVEN ABLE TO FAIL? (R153) The 58 checks below are the project's central
+# guarantee, and the ONLY evidence they can fail is mutation_test.sh — which is in no automated stage
+# and costs hours, so an edit to verify_claims.sh can land with its proof unrun. This does not run it
+# (that would tax every commit with hours of container work); it reports whether the last full
+# mutation run proved THE CURRENT FILE. Informational by design: a stale stamp means "unproven since
+# your edit", which is a fact worth seeing, not a reason to block unrelated work.
+STAMP=port/validation/mutation_stamp.txt
+VCSUM=$(sha256sum port/validation/verify_claims.sh 2>/dev/null | cut -d' ' -f1)
+if [ ! -f "$STAMP" ]; then
+    echo "  [INFO] claim gate not stamped — no full mutation run recorded. Prove it can fail with:"
+    echo "         bash port/validation/mutation_test.sh"
+elif [ "$(cat "$STAMP" 2>/dev/null)" = "$VCSUM" ]; then
+    echo "  claim gate proven able to fail (mutation stamp matches this verify_claims.sh)"
+else
+    echo "  [INFO] verify_claims.sh has CHANGED since the last full mutation run — its 58 checks are"
+    echo "         not currently proven able to fail. Re-prove with: bash port/validation/mutation_test.sh"
+fi
+
 echo "== 2/3 prose-in-command-position =="
 OUT=$(bash port/validation/test_prose.sh 2>&1)
 if printf '%s' "$OUT" | grep -q 'ALL PROSE-DETECTOR CASES BEHAVE'; then echo "  clean"

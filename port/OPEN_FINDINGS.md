@@ -12359,3 +12359,44 @@ variants too and that check runs first and exits. **The new check was masked and
 recorded as verified without ever having fired.** Re-tested by ageing only the proxy APK, leaving the
 phone variants fresh, it fires alone: `[INFO]` by default, `FAIL=1` under `--proof`. *A mutation that
 trips an EARLIER guard proves nothing about the one you are testing.*
+
+### R153. Two scoping audits came back CLEAN — and found that the claim gate's own proof is never re-run
+
+R152 was a glob that silently excluded the x86 proxy. The transferable question is whether other
+guards are scoped the same way, so two were audited. **Both are sound, and saying so is the point —
+a negative result bounds the R152 class instead of leaving it open.**
+
+**1. The shim source manifest is complete.** `shim_sources.sha256` is built from
+`port/shim/src/*.c *.h`, non-recursive, and the reproducibility guarantee rests on it. There are **0**
+sources in subdirectories, and cross-checking the build's own module list against the manifest gives
+exact correspondence: every one of the 20 hand-written compiled sources is in the manifest, and every
+manifest `.c` is compiled. No file the build uses escapes drift detection.
+
+**2. The provenance-overwrite lint covers every capture script.** Its glob is `emu_*.sh phone_*.sh`,
+and three `record_build` callers fall outside it — `mutation_test.sh`, `test_phoneprov.sh`,
+`verify_claims.sh`. **All three are false positives**, confirmed by reading rather than by the grep
+that found them: the first *mutates* a call, the second has the name inside an `ok` message, the third
+is the lint's own search pattern. R151's lesson applied to my own audit.
+
+**3. The real gap: nothing re-runs the proof of the claim gate.** `mutation_test.sh` is the only
+evidence that `verify_claims.sh`'s 58 checks can fail. It is **in no automated stage** — not
+`precommit`, not `validate_all` — because it costs hours (a `cp -al` tree plus a full gate run per
+case). So an edit to the gate can land with its proof unrun, **and that is exactly what happened**:
+R137 widened the provenance lint's regex to accept any variable as the APK argument, and the case
+proving that lint works was not re-run until this entry went looking.
+
+Run now, it passes:
+
+```
+prov_label   OK — gate reported: [FAIL] these take $PFX but record a FIXED provenance label
+control      OK — unmutated tree passes (so the failure above is the mutation, not a broken gate)
+```
+
+**Made visible rather than mandatory.** `mutation_test.sh` now stamps the sha256 of the
+`verify_claims.sh` it proved — **only on a FULL run**, since one case proves one guarantee, not the
+gate — and `precommit` reports whether that stamp matches the current file. It is INFORMATIONAL by
+design: running hours of container work on every commit would tax all work to protect a rare edit,
+and blocking unrelated commits on it is how a gate gets bypassed. A stale stamp says *"unproven since
+your edit"*, which is a fact worth seeing.
+
+It currently reports **not stamped**, which is true — no full run is on record.
