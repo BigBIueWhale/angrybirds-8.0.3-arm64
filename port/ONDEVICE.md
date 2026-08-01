@@ -339,7 +339,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 | `…-arm64-audio.apk` | `7a4fff580f8f8d33…` | the audio variant, if you want sound |
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
-| `…-arm64-luavmverify.apk` | `266203a26e29e0f7…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you |
+| `…-arm64-luavmverify.apk` | `266203a26e29e0f7…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
 | `…-arm64-audiofmt.apk` | `20aec1f4da70be58…` | installed BY `phone_audio_check.sh` |
 | `…-arm64-inputlat.apk` | `5675458fe27b1f4d…` | the shim-clock latency probe (see the latency row above) |
 | `…-arm64-gpucap.apk` | `d5778e10002dbc9f…` | GPU **diagnostic**: release config plus `[shader-src]` / `[gl-str]` / `[tex-dim]` / `[tex-comp]` dumps. `build_apk.sh` calls it *"NOT a deliverable"*; you build and install it only to diagnose a rendering problem (see the GPU section below) |
