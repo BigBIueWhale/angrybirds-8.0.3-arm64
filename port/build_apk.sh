@@ -212,6 +212,11 @@ if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
 else
     OUT_APK="angrybirds-8.0.3-arm64-nosynmemcmp.apk"
 fi
+# ABSHIM_NOMIX=1 — MEASUREMENT ONLY: audio build with the guest mix skipped (silent buffer).
+# Bounds what a native mixer could return before anyone builds one. Never shipped.
+if [ "${ABSHIM_NOMIX:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOMIX"; OUT_APK="angrybirds-8.0.3-arm64-nomix.apk"
+fi
 # ABSHIM_IDIVFAST=1 — replace the engine's software division with ARMv7 sdiv/udiv in guest memory.
 # ~5% of all emulated bytes measured on the A56 (R205). Semantics verified against the engine's own
 # routines including divide-by-zero saturation (R206) and end to end through the *mod wrappers

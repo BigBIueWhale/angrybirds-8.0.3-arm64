@@ -16,6 +16,9 @@ JNIEXPORT void JNICALL Java_com_rovio_fusion_AudioOutput_nativeMixData(JNIEnv* e
   a[0].j = p0;
   a[1].l = p1;
   a[2].i = p2;
+#ifdef ABSHIM_NOMIX
+  (void)a; return;   /* measurement build: skip the guest mix entirely */
+#endif
   shim_call(env, thiz, "Java_com_rovio_fusion_AudioOutput_nativeMixData", "VJLI", a, 3);
 }
 JNIEXPORT void JNICALL Java_com_rovio_fusion_HockeyAppWrapper_setUpBreakpad(JNIEnv* env, jobject thiz, jobject p0){

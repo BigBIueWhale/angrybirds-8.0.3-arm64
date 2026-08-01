@@ -82,6 +82,22 @@ def main():
         for i,p in enumerate(params):
             P("  a[%d].%s = p%d;"%(i, JV[p], i))
         call='shim_call(env, thiz, "%s", "%s", a, %d)'%(name, sh, n)
+        # ABSHIM_NOMIX — MEASUREMENT ONLY, emitted here rather than hand-edited into the generated
+        # file, which the build regenerates on every run (an edit there survived exactly one build and
+        # then vanished, taking the experiment with it).
+        #
+        # With audio on, the A56 renders 19.1-19.8 fps against 25.6-28.4 silent. R207 showed the cost
+        # is real DSP work serialised with rendering on one emulated thread, not instruction count.
+        # Before reverse-engineering the engine's voice state to mix natively, this bounds the prize:
+        # return without entering the guest at all. The AudioTrack still exists, the thread still
+        # runs, the callback still fires, the decoded PCM is still resident -- ONLY the mixing is gone.
+        # The buffer keeps its previous contents on purpose: zeroing it via GetByteArrayElements
+        # copies 8 KB in and out per call and measured 16.56 fps, WORSE than mixing, because it swapped
+        # the mix for a different cost. A probe that adds work cannot bound the value of removing work.
+        if name == "Java_com_rovio_fusion_AudioOutput_nativeMixData":
+            P("#ifdef ABSHIM_NOMIX")
+            P("  (void)a; return;   /* measurement build: skip the guest mix entirely */")
+            P("#endif")
         if ret=='V':
             P("  %s;"%call)
         else:
