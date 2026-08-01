@@ -296,7 +296,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-21a9f63b4429ebe5ccfab3ed6e2d1a30527300ca7e349fa4bd63cd585f664008  angrybirds-8.0.3-arm64.apk
+e6aa451935eefd8a6597131a3c82ef9a793fea24c1bdf91a02299a3ed784cf32  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -357,7 +357,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `6910c2815b38deec…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `e6aa451935eefd8a…` | **the deliverable — install this one** |
 | `…-arm64-luavmfast.apk` | `e6aa451935eefd8a…` | the optional faster build (1.125x–1.495x, see below) |
 | `…-arm64-audio.apk` | `f24fdf63c82d10a0…` | the audio variant, if you want sound |
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |

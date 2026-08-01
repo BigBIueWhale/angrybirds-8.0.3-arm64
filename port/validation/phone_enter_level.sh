@@ -1,0 +1,127 @@
+#!/bin/bash
+# phone_enter_level.sh — drive the phone into ACTUAL GAMEPLAY, and prove it got there.
+#
+# WHY THIS EXISTS
+# ---------------
+# On 2026-08-01, with the phone finally connected, an hour of "play" measurements were taken while the
+# device sat on the MAIN MENU behind a "DAILY CHALLENGE — THIS CHALLENGE HAS ENDED" modal. Frame
+# counters advanced the whole time (the menu renders too), every script printed DONE (FAIL=0), and the
+# one line that said otherwise — `distinct level files: 0` — was read past. The user asked for a
+# screenshot and the illusion collapsed in five seconds.
+#
+# The damage is specific: frame rate and the native-Lua-VM A/B are GAMEPLAY quantities. The VM's whole
+# benefit is executing level Lua, so an A/B run on menu rendering compares the thing to itself and
+# reports a confident, meaningless number. That number would then have been quoted.
+#
+# The phone scripts drive taps that were calibrated elsewhere; at this device's 2340x1080 they land on
+# menus. So this script does two things nothing else does:
+#   1. navigates the ACTUAL sequence — Episodes -> Poached Eggs -> level 1 -> skip cutscene -> dismiss
+#      hint — with the coordinates verified by screenshot on this device;
+#   2. REFUSES to report success unless the shim log shows a level was loaded. It exits non-zero and
+#      says what it saw instead. "In a level" is never inferred from taps having been sent.
+#
+# It is deliberately NOT a measurement script. It leaves the game in a live level and exits, so a
+# measurement can follow and know its premise holds.
+#
+#   bash port/validation/phone_enter_level.sh            # cold: force-stop, launch, navigate
+#   bash port/validation/phone_enter_level.sh --warm     # assume running; navigate from wherever it is
+set +e
+cd "$(dirname "$0")/../.." || exit 1
+
+WARM=0
+[ "${1:-}" = "--warm" ] && WARM=1
+PKG=com.rovio.angrybirds
+OUT=reports/shots; mkdir -p "$OUT"
+LOG="$OUT/phone_enter_level.txt"; : >"$LOG"
+say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
+
+ADB=""
+for c in "${ABSHIM_ADB:-}" "$(command -v adb 2>/dev/null)" "$HOME/Android/Sdk/platform-tools/adb" \
+         "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
+    [ -n "$c" ] && [ -x "$c" ] && { ADB="$c"; break; }
+done
+[ -n "$ADB" ] || { say "FATAL: no adb. Set ABSHIM_ADB."; exit 1; }
+
+# This box has a public IPv4; an adb server on anything but loopback exposes the device.
+if ss -ltnp 2>/dev/null | grep -a ':5037' | grep -av '127.0.0.1:5037' | grep -aq ':5037'; then
+    say "FATAL: adb server is not loopback-bound."; exit 1
+fi
+[ "$("$ADB" devices | awk 'NR>1 && $2=="device"' | grep -c .)" -eq 1 ] || { say "FATAL: need exactly 1 device"; exit 1; }
+
+# Coordinates are for THIS device's 2340x1080 landscape layout, each one confirmed against a
+# screenshot rather than guessed. If the resolution differs they are wrong, so the resolution is
+# checked and the run refuses rather than tapping blindly into a layout it does not know.
+SIZE=$("$ADB" shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: *//p' | tail -1)
+say "  display: ${SIZE:-unknown}"
+case "$SIZE" in
+  2340x1080|1080x2340) : ;;
+  *) say "  [STOP] these tap coordinates were verified at 2340x1080, not '$SIZE'."
+     say "         Re-derive them from a screenshot before trusting any measurement that follows."
+     exit 2 ;;
+esac
+
+tap(){ "$ADB" shell input tap "$1" "$2"; sleep "${3:-6}"; }
+
+wait_for(){                      # $1 = marker, $2 = seconds, $3 = human name
+    local i
+    for i in $(seq 1 $(( $2 / 5 ))); do
+        "$ADB" logcat -d -s abshim 2>/dev/null | grep -aq "$1" && { say "  reached: $3"; return 0; }
+        sleep 5
+    done
+    say "  [FAIL] never reached: $3 (marker '$1' absent after $2s)"
+    return 1
+}
+
+if [ "$WARM" -eq 0 ]; then
+    say "== cold start =="
+    "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
+    "$ADB" logcat -c >/dev/null 2>&1
+    "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    # `frame[` is NOT menu-ready: the splash renders frames too, and tapping during the splash is how
+    # an earlier run ended up in the SHOP (the cutscene-skip coordinate is the shop cart on the menu).
+    # main_menu.lua loading is the real signal.
+    wait_for "menus/main_menu.lua" 300 "main menu" || { say "  the app never reached its menu"; exit 1; }
+    sleep 8
+else
+    "$ADB" shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 3   # leave shop/sub-screen if any
+fi
+
+say "== navigating to a level =="
+# A modal ("daily challenge has ended") can sit over the menu on a cold start. Its dismiss button and
+# the level-hint's are in the same place, so tapping it is harmless when absent.
+# Each stage is VERIFIED before the next one taps. Tapping a fixed sequence and hoping is exactly
+# what put the device in the Shop and then reported nothing wrong.
+tap 1170 793 4                                   # dismiss a centre modal if one is up (harmless if not)
+tap 760  791 6                                   # EPISODES ▶
+wait_for "level_selection.lua" 60 "episode/level selection" || {
+    say "  still on the menu — retrying EPISODES once"; tap 760 791 8
+    wait_for "level_selection.lua" 60 "episode/level selection" || exit 1; }
+tap 439  527 8                                   # POACHED EGGS
+tap 230  187 6                                   # level 1
+wait_for "levels/" 90 "a level" || {
+    say "  level did not load — retrying the level tile once"; tap 230 187 8
+    wait_for "levels/" 60 "a level" || exit 1; }
+# Only NOW is the bottom-right corner the cutscene-skip button rather than the shop cart.
+tap 2258 992 5
+tap 2258 992 6
+tap 1437 826 6                                   # dismiss the level hint card, if shown
+
+say
+say "== DID A LEVEL ACTUALLY LOAD? =="
+# The whole point. Two independent signals, and BOTH must hold: the engine logged a level asset, and
+# the process is still alive. Neither is inferred from the taps having been delivered.
+LEVELS=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE "levels/[A-Za-z0-9_]+" | sort -u)
+PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+if [ -n "$LEVELS" ] && [ -n "$PID" ]; then
+    say "  [ OK ] level asset(s) loaded: $(printf '%s' "$LEVELS" | tr '\n' ' ')"
+    say "  [ OK ] process alive (pid $PID)"
+    say
+    say "IN A LEVEL — a measurement may now run against a valid premise."
+    exit 0
+fi
+say "  [FAIL] no level was loaded — the taps did not reach gameplay."
+say "         levels seen : ${LEVELS:-<none>}"
+say "         process     : ${PID:-<dead>}"
+say "         Screenshot the device before changing anything: adb exec-out screencap -p > s.png"
+say "         Do NOT run an fps or Lua-VM measurement from here; it would measure menu rendering."
+exit 1

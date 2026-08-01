@@ -37,8 +37,14 @@ def bad(m, why=""):
     fails.append(m)
 
 DOCS = ["port/ONDEVICE.md", "README.md", "RELEASE_NOTES.md", "port/REPRODUCE.md"]
-# `…-arm64-luavmfast.apk` | `e6aa451935eefd8a…`   — the inventory-table form.
-ROW = re.compile(r"`…-(arm64[a-z0-9-]*)\.apk`\s*\|\s*`([0-9a-f]{8,64})…?`")
+# Both inventory-table spellings. The first version matched only the abbreviated
+#   `…-arm64-luavmfast.apk` | `e6aa451935eefd8a…`
+# form — and the DELIVERABLE's own row is written out in full,
+#   `angrybirds-8.0.3-arm64.apk` | `6910c2815b38deec…` | the deliverable — install this one
+# so the single most important row in the repo was exempt, and it was stale by two deliverable moves
+# when this check first ran green. That is the R197 lesson applied to R197: a pattern scoped to one
+# spelling silently excuses every other spelling of the same fact.
+ROW = re.compile(r"`(?:…-)?(?:angrybirds-8\.0\.3-)?(arm64[a-z0-9-]*)\.apk`\s*\|\s*`([0-9a-f]{8,64})…?`")
 
 def digest(path):
     h = hashlib.sha256()

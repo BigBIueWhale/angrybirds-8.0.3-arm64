@@ -146,9 +146,15 @@ echo
 echo "== 2. an UNMATCHED install records NOTHING (no invented attribution) =="
 restore
 mkstub "0000000000000000000000000000000000000000000000000000000000000000"
+# COUNT BEFORE AND AFTER, not "does a row exist". This asked the existence question until 2026-08-01,
+# when the phone was finally attached and a REAL phone_verify row entered the ledger — which is the
+# whole point of the ledger. From then on the existence test fired on that legitimate row and reported
+# invented provenance that had not happened. The question was always "did THIS run add one".
+N_BEFORE=$(grep -ac '^phone_verify	' "$TSV" 2>/dev/null || echo 0)
 OUT2=$(run_verify)
-if grep -aq '^phone_verify	' "$TSV" 2>/dev/null; then
-    bad "a row was recorded for a digest matching no build in out/ — that is invented provenance"
+N_AFTER=$(grep -ac '^phone_verify	' "$TSV" 2>/dev/null || echo 0)
+if [ "$N_AFTER" -gt "$N_BEFORE" ]; then
+    bad "a row was recorded for a digest matching no build in out/ — that is invented provenance (rows $N_BEFORE -> $N_AFTER)"
 else
     ok "no row written when the installed digest matched nothing"
 fi

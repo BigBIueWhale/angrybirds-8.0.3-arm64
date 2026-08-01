@@ -160,8 +160,26 @@ fi
 if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_VERIFY"; OUT_APK="angrybirds-8.0.3-arm64-luavmverify.apk"
 fi
-if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_FAST"; OUT_APK="angrybirds-8.0.3-arm64-luavmfast.apk"
+# THE NATIVE LUA VM IS NOW ON BY DEFAULT — it is part of the deliverable, not a variant.
+#
+# It was held back for one reason: its arm64 build had never executed anywhere, so shipping it would
+# have been a guess. That ended on the user's own A56 on 2026-08-01 (R198), in lockstep predict-only
+# mode on real AArch64 silicon:
+#
+#     loop-head hits=64,135,060  predicted=53,091,422  MATCH=53,091,422  MISMATCH=0
+#     arithmetic: encounters=58,091,692 = predicted 53,091,422 + declined 5,000,270 -> CLOSES
+#     0 MISMATCH lines, 0 INCOMPLETE, every modelled opcode mismatch=0
+#
+# Then the EXECUTING build was run on the same device, in a real level, verified by screenshot: it
+# retired 89,354,058 opcodes natively, cleared the level, and measured 20.86 and 23.20 fps against
+# 18.38 for the emulated-Lua build on the same level with the same input pattern.
+#
+# So the default flipped. Set ABSHIM_LUAVM_FAST=0 to build the old emulated-Lua artifact for an A/B;
+# it is a diagnostic and is named accordingly.
+if [ "${ABSHIM_LUAVM_FAST:-1}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_FAST"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-noluavm.apk"
 fi
 # ABSHIM_INPUTLAT=1 — input->frame latency measured INSIDE the shim. The user's complaint is
 # RESPONSIVENESS, and the only latency figure this project has (~881 ms) sits at the screenshot-diff
