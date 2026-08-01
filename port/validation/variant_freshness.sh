@@ -65,6 +65,29 @@ rebuild_cmd(){
 # The builds a phone session actually installs. Staleness in these is what costs the window.
 PHONE_SET=" luavmverify luavmfast audiofmt "
 
+# THE x86 PROXY WAS A BLIND SPOT (R152). This file globbed `out/angrybirds-8.0.3-arm64-*.apk` only,
+# so the build behind EVERY shipped PROOF image — angrybirds-8.0.3-x86shim-release.apk, cited by
+# seven of them — was never checked against the shim source at all. Found stale by 3h20m after a
+# session of #ifdef-gated edits; it rebuilt to the same hash, but R146 is the precedent that gating
+# does NOT guarantee that (one variant of three moved).
+#
+# Reported always, and a FAILURE only under --proof. The hard failure stays scoped to the phone path
+# because the phone scripts call this file as a precondition (R147) and an x86 build has no bearing
+# on a device session — a gate that blocks the wrong consumer teaches people to bypass it.
+EVIDENCE_SET=" x86shim-release "
+PROOFMODE=0; case " $* " in *" --proof "*) PROOFMODE=1 ;; esac
+STALE_EVID=0
+for f in out/angrybirds-8.0.3-x86shim-release.apk; do
+  [ -f "$f" ] || continue
+  if [ "$f" -ot "$NEWEST" ]; then
+    STALE_EVID=$((STALE_EVID+1))
+    echo "  [STALE] x86shim-release  (built $(date -r "$f" '+%m-%d %H:%M'))  <- THE BUILD BEHIND THE PROOF IMAGES"
+    echo "          rebuild: docker run --rm --network none -v \"\$PWD\":/work ab-port bash /work/port/build_apk_x86_release.sh"
+  else
+    echo "  [FRESH] x86shim-release  <- the build behind the PROOF images"
+  fi
+done
+
 STALE=0; FRESH=0; STALE_PHONE=0; SEEN_PHONE=""
 for f in out/angrybirds-8.0.3-arm64-*.apk; do
   [ -f "$f" ] || continue
@@ -117,6 +140,15 @@ if [ "$STALE_PHONE" -gt 0 ]; then
 fi
 if [ "$STALE" -gt 0 ]; then
   echo "  [INFO] stale variants exist, but none is on the phone path. Rebuild before quoting a hash."
+fi
+if [ "$STALE_EVID" -gt 0 ]; then
+  if [ "$PROOFMODE" = 1 ]; then
+    echo "  [FAIL] the x86 proxy behind the shipped PROOF images is older than the shim source, so"
+    echo "         those images cannot be shown to depict the current code. Rebuild it (above)."
+    echo "VARIANT FRESHNESS FAIL=1"; exit 1
+  fi
+  echo "  [INFO] the x86 proxy behind the PROOF images is stale — harmless until you cite a proof;"
+  echo "         run with --proof to make that a failure."
 fi
 echo "VARIANT FRESHNESS FAIL=0"
 exit 0

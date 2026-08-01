@@ -12322,3 +12322,40 @@ PRECOMMIT FAILED (1 stage(s)) — do not commit
 exists so that a seventeenth added without a negative control fails loudly instead of being counted
 and labelled as though it had one. That is the failure this session actually produced, once, in a file
 written to prevent a related failure.
+
+### R152. The freshness checker never looked at the x86 proxy — the build behind every shipped PROOF image
+
+R146 made variant staleness a first-class failure and R147 made the phone scripts refuse a stale
+build. Both were scoped by a glob nobody re-read: `variant_freshness.sh` iterates
+`out/angrybirds-8.0.3-arm64-*.apk`. **The x86 proxy is not matched by that pattern**, and the x86
+proxy — `angrybirds-8.0.3-x86shim-release.apk` — is the build that produced the PROOF images and is
+cited by seven of them.
+
+Measured after this session's `#ifdef`-gated edits:
+
+```
+newest shim source          jni_entry.c   08-01 10:47
+angrybirds-8.0.3-arm64.apk                08-01 10:48   (rebuilt, checked)
+angrybirds-8.0.3-x86shim-release.apk      08-01 07:27   STALE by 3h20m, checked by nothing
+```
+
+**Rebuilt, it produced `e4db7f29833d4d36` — the documented hash, unchanged — so no evidence was
+actually invalidated.** But that is the same reasoning R146 refuted: gated edits *usually* leave a
+build byte-identical, and one variant in three moved anyway. The proofs were fine by luck, not by
+check.
+
+**Now covered.** The proxy is reported on every run (`[FRESH]` / `[STALE] … <- THE BUILD BEHIND THE
+PROOF IMAGES`) and is a hard failure under a new `--proof` flag.
+
+**Why not a hard failure by default, which is the interesting part.** `phone_luavm_ab.sh` and
+`phone_audio_check.sh` call this file as a precondition (R147). Making a stale *x86* build fail by
+default would block a *phone* session on a build it never installs — a gate that fires at the wrong
+consumer is one people learn to bypass, which would cost the phone-path protection that actually
+matters. So the failure is scoped to whoever is about to cite a proof.
+
+**The isolation matters and nearly did not happen.** The first mutation — `touch dispatch.c` — made
+the check fail, but with the PHONE-path message, because touching the source staled the phone
+variants too and that check runs first and exits. **The new check was masked and would have been
+recorded as verified without ever having fired.** Re-tested by ageing only the proxy APK, leaving the
+phone variants fresh, it fires alone: `[INFO]` by default, `FAIL=1` under `--proof`. *A mutation that
+trips an EARLIER guard proves nothing about the one you are testing.*
