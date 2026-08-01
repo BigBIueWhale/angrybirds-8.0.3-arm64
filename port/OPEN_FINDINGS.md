@@ -239,14 +239,16 @@ Not defects — limits of the environment. Stated so they are never implied to b
   genuinely decides it. **If the ratio really is >100% on the phone, no audio-stack work can fix it;
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
-- **Only ONE of 1082 levels has ever been played.** The automated corpus opens exactly one level
-  script, `Tutorial_red_niko.lua` — the red bird, which has no ability. The blue (splits into three
-  mid-flight), yellow, black and white birds each run a distinct Lua path and spawn new physics
-  bodies on a tap, and **none of those paths has executed here**. Not closable with this harness:
-  reaching such a level means winning ~10 levels in sequence with aimed shots. What IS closed is that
-  no level can fail for a missing or unreachable asset — `artifact_audit.sh` checks the VFS manifest
-  against the assets both ways (2035 entries, 0 absent; 1082 level scripts, 0 unreachable). See
-  R136aq.
+- **Five of 1082 levels have been executed; the blue bird has not.** `emu_progression.sh` walks four
+  tutorial levels in one run — `red`, `red2`, `chuck` (yellow), `bomb` (black) — to `frame[26401]`
+  with 0 fatals, and `Tutorial_6_niko` appears elsewhere in the corpus; the physical A56 has run two.
+  **`Tutorial_blues_niko` — the bird that splits into three mid-flight — is absent from the entire
+  corpus.** Three routes to executing an arbitrary level are refuted: playing there needs ~10 aimed
+  wins (R136aq), seeding progress is blocked by an encrypted save (R136ar), and asset substitution is
+  tutorial-state-bound (R136as). What IS closed: no level can fail for a missing or unreachable asset
+  — `artifact_audit.sh` checks the VFS manifest both ways (2035 entries, 0 absent; 1082 scripts, 0
+  unreachable). ⚠️ An earlier version of this bullet said "only ONE of 1082", which was a five-fold
+  understatement from grepping a single capture — see R136at.
 - **Whether the app-rater ever fires.** R13: an `ACTION_VIEW`/`market://` intent is the one route out
   that no de-phone-home layer can block, it is measured at **zero** across a full playthrough, and
   raters typically gate on session count or elapsed days — which one automated run cannot represent.
@@ -1438,7 +1440,57 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136at. CORRECTION, mine: it is FIVE levels, not one — I generalised from a single capture
+
+R136aq and R136as both rest on "the automated corpus opens **exactly one** level script". **That is
+wrong, and I stated it to the user twice.** I ran `grep` over `playthroughR_abshim.txt` — one capture —
+and reported the result as a property of the project. The corpus was sitting next to it.
+
+Across every capture in `reports/shots/`:
+
+```
+  data/levels/0_Tutorial/Tutorial_red_niko.lua
+  data/levels/0_Tutorial/Tutorial_red2_niko.lua
+  data/levels/0_Tutorial/Tutorial_6_niko.lua
+  data/levels/0_Tutorial/Tutorial_chuck_niko.lua     <- CHUCK, the yellow bird
+  data/levels/0_Tutorial/Tutorial_bomb_niko.lua      <- BOMB, the black bird
+```
+
+**Five distinct level scripts, and `emu_progression.sh` walks four of them in ONE run — to
+`frame[26401]` with `h_fatal` count 0.** So the yellow and black ability birds are not unexecuted at
+all: they load, simulate and run clean. On the physical A56, `PROOF_PHONE_abshim.txt` shows two
+(`red`, `red2`).
+
+**What survives of the original claim, stated accurately this time:**
+
+| | |
+|---|---|
+| level scripts shipped | 1082 |
+| executed on the emulator | **5** (4 of them in one clean run to frame 26401) |
+| executed on the phone | **2** |
+| ability birds executed | yellow (`chuck`), black (`bomb`) |
+| ability birds NOT executed | **blue (`Tutorial_blues_niko`) — absent from the entire corpus** |
+
+So there IS still a coverage limit and the blue bird — the one that splits into three mid-flight, the
+most interesting case — is genuinely unexecuted. But "one of 1082" was a five-fold understatement of
+the project's own evidence.
+
+**How the error happened, because the mechanism is reusable and worth not repeating.** The question
+was "what has this project executed?", which is a property of the CORPUS. I answered it against the
+most recently written file, because that file was already open in front of me and its name looked
+authoritative (`playthroughR` — the playthrough). A single artifact cannot answer a question about a
+set. **`for f in reports/shots/*abshim*.txt` was the whole fix, and it took one line.**
+
+R136aq's manifest cross-check (2035 entries, 0 absent; 1082 scripts, 0 unreachable) is unaffected —
+that was derived from the APK, not from a capture. R136as's substitution result is also unaffected:
+the identity control passed, every non-identity substitution failed including same-bird `red2`, and
+that remains a sound negative about the SUBSTITUTION MECHANISM. What changes is its motivation —
+chuck and bomb did not need substituting, because progression already reaches them.
+
 ### R136as. The third route to level coverage also fails — and the control that stopped me reporting a false alarm
+
+> ⚠️ **Motivation partly corrected by R136at:** chuck and bomb had ALREADY executed via
+> `emu_progression.sh`. The substitution result below stands on its own control and is unaffected.
 
 Two routes to executing an unplayed level had already failed: PLAYING there needs ~10 won levels with
 aimed shots, and SEEDING progress is blocked by an encrypted save (R136ar). The third route uses a
@@ -1547,7 +1599,11 @@ buffers that cannot transmit. Their cost is bounded by R132's device split: all 
 quietly left out, because "removed all phone-homes" and "no phone-home can reach the network" are
 different claims and only the second is true.
 
-### R136aq. Every level the game can enumerate exists — and the honest limit: ONE level has ever been played here
+### R136aq. Every level the game can enumerate exists — and a coverage limit I got WRONG (see R136at)
+
+> ⚠️ **CORRECTED BY R136at:** the "exactly one level script" claim below is FALSE — the corpus has
+> executed FIVE, four of them in one clean progression run. It came from grepping a single capture.
+> The manifest cross-check in this entry is unaffected; the coverage claim is not.
 
 `data/script_paths.json` is the VFS manifest the engine enumerates levels through, and it is the one
 file this port GENERATES rather than copies, so it is exactly the file that can silently disagree with
