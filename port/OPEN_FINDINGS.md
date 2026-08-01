@@ -316,6 +316,27 @@ Not defects — limits of the environment. Stated so they are never implied to b
   why `__divsi3` and a `vdiv.f32` appear before the loop even starts. `vpush {d8-d15}` saves every
   callee-saved VFP register — this function is float-heavy by construction.
 
+  **The voice struct, from its own constructor (R211).** The tail of the same function, at
+  `0x646c00`, is the per-voice initialiser — it writes every field, which gives the layout directly:
+
+  ```
+  +0x00  0            +0x08  0x3F800000 = 1.0f   <- a gain, defaults to unity
+  +0x04  0            +0x1c  0x3F800000 = 1.0f   <- a second gain (pan? per-channel?)
+  +0x0c  0            +0x28  byte 0  \
+  +0x10  0            +0x29  byte 0   >- three flags (playing / looping / paused?)
+  +0x14  0            +0x2a  byte 0  /
+  +0x20  0            +0x2c  0
+  +0x24  0            +0x30  0
+  ```
+
+  So a voice is at least **0x34 (52) bytes**, carrying two unity-default floats and three byte flags.
+  That is consistent with the mixer's float density: two gains per voice per sample is exactly the
+  `vmul.f32` traffic R209 counted.
+
+  **What is still missing** is which of the zeroed word fields is the SOURCE BUFFER pointer and which
+  is the PLAY POSITION — that needs the loop body at `0x6466a4`, not the constructor. Until those two
+  are pinned, a native mixer cannot be written, and guessing them would corrupt audio silently.
+
   **Still unknown: the per-voice struct** each of those 4-byte pointers refers to (position, volume,
   loop flag, source buffer). That is the last piece before a native mixer can be written, and it is one
   more pass over the same function.
