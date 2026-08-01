@@ -12513,3 +12513,36 @@ exact ID, and I did not follow it.** No user service was affected — the contai
 everything killed was mine — but the check came after the kill, which is the wrong order. The
 follow-up pass matched full `/proc/<pid>/cmdline` against paths unique to this session and **declined
 any process it could not confirm**, which is what the first attempt should have done.
+
+### R157. ALL 33 mutations detected on a frozen tree — the claim gate is now proven able to fail, and R156's diagnosis is confirmed
+
+The full mutation suite, re-run against a committed and unchanging tree (`6bc482c`), with the
+dirty-tree guard from R156b in force:
+
+```
+detected: 33   NOT detected: 0   skipped: 0
+ALL 33 MUTATIONS DETECTED
+control: OK — unmutated tree passes (so the failures above are the mutations, not a broken gate)
+stamped: this verify_claims.sh is proven able to fail (at 6bc482c…)
+```
+
+**R156's diagnosis is confirmed by the case that motivated it.** The poisoned run reported
+`libm_gone *** NOT DETECTED ***`; on the frozen tree it reports
+`OK — gate reported: [FAIL] libm.so MISSING — would crash on launch`. The alarming verdict really was
+an artifact of editing `verify_claims.sh` mid-run, and **there is no hole in the gate.** Recording the
+confirmation matters as much as recording the mistake: a wrong diagnosis left standing would have sent
+the next session hunting a defect that does not exist.
+
+**R155's new check was exercised too, from the other side.** `claim_count` mutated the advertised
+figure and the gate answered *"the docs advertise 3 documented claims but this file has 34"* — the 34
+being R155's addition, so the count check and the new claim confirm each other.
+
+**What is now true that was not this morning.** `precommit` reports **"claim gate proven able to fail
+(mutation stamp matches this verify_claims.sh)"** instead of *"not stamped"*. The project's central
+guarantee — 59 checks against the shipped bytes — is no longer merely *present*; each of its 33
+breakable guarantees has been broken on purpose and caught, and the stamp names the exact commit and
+file state that was proven. Edit `verify_claims.sh` and the stamp stops matching, which is the point.
+
+**Cost, honestly.** ~50 minutes of container work for one line of status. It is worth it once per gate
+change and no more often, which is exactly what the stamp encodes — and why this stayed OUT of
+`precommit` and `validate_all` rather than being run on every commit.
