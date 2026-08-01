@@ -1440,6 +1440,50 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136av. The de-phone-home block, audited from what HAPPENED — 351 attempts, 351 refusals, 21 of them on the user's phone
+
+The network claim had two lines of evidence and both were about artefacts rather than behaviour:
+`artifact_audit.sh` shows the shipped APK declares no `android.permission.*` at all, and
+`verify_claims.sh` shows the strip step ran and a mutated manifest is caught. **Both would still pass
+on a build where the engine simply never attempted anything** — an absent symptom read as a good one,
+which is this project's signature defect.
+
+`net_attempt_audit.sh` asks the third question: did the game TRY, and was it stopped?
+
+```
+  captures with network attempts : 110
+  total [net] lines              : 351
+  [ OK ] the engine DOES attempt network access (351 times) — the block has something to do
+  [ OK ] every one of the 351 attempts was refused (0 exceptions)
+  [ OK ] on the PHYSICAL A56: 21 attempts, all refused
+```
+
+Every line is one of exactly three shapes, and none is anything else:
+
+```
+  [net] l_socket      -> hard-fail (de-phone-home)
+  [net] l_poll        -> hard-fail (de-phone-home)
+  [net] l_gethostname -> hard-fail (de-phone-home)
+```
+
+**The game does try to phone home, and on the user's own Galaxy A56 it tried 21 times and failed 21
+times.** That is the requirement demonstrated rather than inferred — and it is worth more than either
+artefact check, because it is the only one that shows the block firing.
+
+**The audit REQUIRES the attempts to exist.** Zero `[net]` lines fails, rather than passing quietly:
+that would mean either the engine stopped trying (implausible — it has an analytics path, and the
+corpus shows the IAP/shop scripts `data/scripts/iap_new` and `ShopModernRestoreButton` loading 115
+times) or the logging was removed. A check that passes when its own evidence disappears is worse than
+no check.
+
+Mutation-tested: rewriting one capture's `l_socket -> hard-fail` to `l_socket -> ok fd=7` produces
+`[FAIL] 7 [net] line(s) are not hard-fails — something got through`. Wired in as `validate_all.sh`
+stage 5e; it reports `[SKIP]` on a fresh clone, where captures are gitignored, rather than passing.
+
+**Three independent layers now, each answering something the others cannot:** the FILE declares no
+permission (R136ap) · the BUILD step that removed it ran and is mutation-guarded · and the RUN shows
+351 attempts and 351 refusals, 21 on real hardware.
+
 ### R136au. The blue bird executes — all four ability-bird tutorials now run clean, and the fix was an argument
 
 R136at corrected the coverage claim to five levels and named the one that genuinely had not run:

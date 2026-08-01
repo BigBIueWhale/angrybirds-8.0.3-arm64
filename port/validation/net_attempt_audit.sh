@@ -1,0 +1,85 @@
+#!/bin/bash
+# net_attempt_audit.sh — the de-phone-home claim, audited from what actually HAPPENED at runtime.
+#
+# WHY THIS IS DIFFERENT FROM THE OTHER TWO NETWORK CHECKS
+# ------------------------------------------------------
+# There are now three independent lines of evidence, and they establish different things:
+#
+#   artifact_audit.sh (R136ap)  the shipped APK declares NO android.permission.* at all, and the
+#                               length-preserving rewrite left XNTERNET behind as positive proof the
+#                               strip EXECUTED. That is a property of the FILE.
+#   verify_claims.sh            the build step that strips it ran, and a mutated manifest is caught.
+#                               That is a property of the BUILD.
+#   this script                 the game TRIED to reach the network, repeatedly, and every attempt
+#                               was refused. That is a property of the RUN -- and it is the only one
+#                               of the three that shows the block actually firing.
+#
+# The last one matters because the first two would both still pass on a build where the engine simply
+# never attempted anything: an absent symptom read as a good one, which is this project's signature
+# defect. So this audit REQUIRES the attempts to exist, and then requires all of them to have failed.
+#
+# WHAT THE CORPUS SHOWS AT THE TIME OF WRITING
+#   110 captures contain attempts; every [net] line is a hard-fail; none is anything else.
+#   On the physical A56 (PROOF_PHONE_abshim.txt): 7 x l_socket, 7 x l_poll, 7 x l_gethostname,
+#   all refused. The user's own phone tried to phone home and could not.
+#
+#   bash port/validation/net_attempt_audit.sh
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+SHOTS=reports/shots
+FAIL=0
+
+FILES=$(ls "$SHOTS"/*abshim*.txt 2>/dev/null)
+if [ -z "$FILES" ]; then
+  echo "  [SKIP] no captures in $SHOTS — captures are gitignored, so a fresh clone has none."
+  echo "         Nothing was audited, which is NOT a pass."
+  exit 0
+fi
+
+WITH=$(grep -alc '\[net\]' $FILES 2>/dev/null | wc -l)
+TOTAL=$(cat $FILES 2>/dev/null | grep -ac '\[net\]')
+BAD=$(cat $FILES 2>/dev/null | grep -ao '\[net\].*' | grep -avc 'hard-fail')
+
+echo "  captures with network attempts : $WITH"
+echo "  total [net] lines              : $TOTAL"
+
+# 1. The attempts must EXIST. Zero would mean either the engine stopped trying (implausible; it has
+#    an analytics/heartbeat path) or the logging was removed -- and a check that passes when its own
+#    evidence disappears is worse than no check.
+if [ "${TOTAL:-0}" -eq 0 ]; then
+  echo "  [FAIL] no network attempts recorded anywhere in the corpus. Either the de-phone-home log"
+  echo "         was removed or nothing was captured — this cannot be read as 'the game behaved'."
+  FAIL=1
+else
+  echo "  [ OK ] the engine DOES attempt network access ($TOTAL times) — the block has something to do"
+fi
+
+# 2. Every attempt must have been refused.
+if [ "${BAD:-0}" -ne 0 ]; then
+  echo "  [FAIL] $BAD [net] line(s) are not hard-fails — something got through:"
+  cat $FILES 2>/dev/null | grep -ao '\[net\].*' | grep -av 'hard-fail' | sort -u | head -5 | sed 's/^/         /'
+  FAIL=1
+else
+  echo "  [ OK ] every one of the $TOTAL attempts was refused (0 exceptions)"
+fi
+
+# 3. Report the DEVICE separately. Emulator evidence is not phone evidence, and this project's rule
+#    is that a number from another machine is not a control.
+PH="$SHOTS/PROOF_PHONE_abshim.txt"
+if [ -f "$PH" ]; then
+  PN=$(grep -ac '\[net\]' "$PH")
+  PB=$(grep -ao '\[net\].*' "$PH" | grep -avc 'hard-fail')
+  if [ "${PN:-0}" -gt 0 ] && [ "${PB:-0}" -eq 0 ]; then
+    echo "  [ OK ] on the PHYSICAL A56: $PN attempts, all refused"
+  elif [ "${PN:-0}" -eq 0 ]; then
+    echo "  [INFO] the device capture records no network attempt (shorter run than the emulator ones)"
+  else
+    echo "  [FAIL] on the PHYSICAL A56, $PB attempt(s) were not refused"; FAIL=1
+  fi
+else
+  echo "  [INFO] no device capture present (gitignored; only produced by a phone run)"
+fi
+
+echo
+echo "NET ATTEMPT AUDIT FAIL=$FAIL"
+exit "$FAIL"

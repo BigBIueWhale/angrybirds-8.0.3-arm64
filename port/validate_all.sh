@@ -189,6 +189,21 @@ else
   fail "flag matrix: no FLAGMATRIX FAIL=0 marker — combinations unproven"
 fi
 
+stage "5e/6 the de-phone-home block audited from what actually HAPPENED at runtime"
+# Two other checks cover the network claim: artifact_audit (the FILE declares no permission) and
+# verify_claims (the BUILD step ran). Both would still pass on a build where the engine simply never
+# tried — an absent symptom read as a good one. This one requires the attempts to EXIST and then
+# requires every one to have been refused.
+OUT=$(bash port/validation/net_attempt_audit.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'NET ATTEMPT AUDIT FAIL=0'; then
+  pass "the engine attempts network access and every attempt is refused"
+elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
+  echo "  [SKIP] no captures to audit (gitignored) — NOT a pass"
+else
+  fail "a network attempt was not refused"
+fi
+
 stage "5d/6 the SHIPPED APK audited against the INPUT APK, from the bytes alone"
 # Every other stage checks the BUILD PROCESS. This asks what a user actually cares about: given only
 # the APK about to be installed and the one it came from, what is in it? It reads no build log, no
