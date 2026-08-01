@@ -92,11 +92,31 @@ Not defects — limits of the environment. Stated so they are never implied to b
 - **Loading on a 16 KB-page device.** The shim's ELF LOAD segments are 16 KB-aligned
   (`-Wl,-z,max-page-size=16384`) and `verify_claims.sh` asserts that on every build — that is the
   documented requirement for 16 KB-page Android, and a 4 KB-only `.so` fails to `dlopen` there.
-  But the alignment is what has been measured; the *loading* has not. No 16 KB-page system image
-  is available on this host (API 25/34/36 x86_64 are all 4 KB, and the emulator exposes no
-  page-size option), and a 16 KB arm64 image could not boot here anyway. So this is a property
-  verified at the mechanism and inferred at the outcome — worth stating because every other
-  'installs on modern Android' claim in these docs IS backed by a run.
+  ✅ **THIS ENTRY WAS STALE AND UNDERSTATED WHAT IS PROVEN — corrected 2026-08-01 (R187).** It said
+  "the *loading* has not [been measured]" and "no 16 KB-page system image is available on this host".
+  Both are false: `port/docker/Dockerfile.ab-emu-16k` builds one, and
+  `port/validation/emu_dlopen_pagesize.sh` has asked the loader directly since 2026-07-30. **Re-run
+  on the CURRENT deliverable 2026-08-01** (it matters that this is re-run: the shim has changed
+  several times since the test was written, and an alignment property is exactly the kind that a
+  relink silently breaks):
+
+  ```
+  API 36   guest PAGE_SIZE = 16384
+  A  16 KB-aligned tester, dlopen THE SHIM    : DLOPEN-OK
+  B  16 KB-aligned tester, dlopen system libc : DLOPEN-OK      (positive control)
+  C  4 KB-aligned tester                      : Segmentation fault   (negative control)
+  ```
+
+  **A real 16 KB kernel at API 36 — the same API as the A56 — and C proves the kernel ENFORCES**, so
+  A's success is the loader's answer rather than an unchecked pass. The three ARM 32-bit payloads in
+  `lib/arm64-v8a/` are at 4 KB and are correctly EXEMPT: `verify_claims.sh` filters on `readelf`
+  machine type, and nothing ever hands them to bionic — `jni_entry.c` maps them with
+  `open()+fstat()+mmap()` into Unicorn itself, the shim's only real `dlopen`s target system
+  libraries, and the guest-side `dlopen` bridge returns 0.
+
+  **What genuinely remains open is narrower than this entry claimed:** the full GAME has never run
+  end-to-end on a 16 KB image, because it does not launch there for an unrelated reason (R18). The
+  LOADING question — the one that would break the app at startup on a modern device — is answered.
 - **Continuous audio on real audio hardware.** The audio variant plays through and wins on the
   proxy, but sustained playback needs real hardware. **NARROWED, AND THE NEWS IS NOT GOOD (R136ac).**
   The reason this was device-only is sound — the emulator's audio backend cannot init headless, so
@@ -253,6 +273,34 @@ Not defects — limits of the environment. Stated so they are never implied to b
   genuinely decides it. **If the ratio really is >100% on the phone, no audio-stack work can fix it;
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
+
+  **RE-MEASURED ON THE CURRENT BUILD 2026-08-01 (R183/R185). The prediction stands; its SHAPE was
+  wrong.** Ran the real-audio path with `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` — 357 distinct `.ogg`
+  assets decoded, so this is not the silent substitute scoring well by mixing nothing, which was
+  checked first because it is exactly this project's recurring defect. Two findings:
+
+  1. **The format is no longer assumed anywhere in this entry** — 44100 Hz, 2 ch, 16-bit, read from
+     the constructor the engine calls. `lib_audioassert.sh` REFUSES to produce a verdict without it,
+     which is correct: channels alone flips the answer.
+  2. **The marginal cost per byte is NOT constant — it RISES WITH CONCURRENT VOICES**, so it splits
+     by phase exactly as the CPU profile does. Over eight intervals: startup 288% (one 19.7 s call —
+     the contamination that makes cumulative rates useless here), **menus 30–35%**, **busy gameplay
+     43–56%**. The single "~49%" figure above was a gameplay interval; it was right, but read as a
+     constant it hid the mechanism.
+
+  **So the predicted failure is a BUSY-GAMEPLAY failure, not a constant stutter** — quiet scenes have
+  real margin and the mixer falls behind when several sounds overlap.
+
+  **STATED AS A BREAK-EVEN, because the ×2.3 was one number doing a lot of work.** The mixer keeps up
+  only if the A56 is **< 1.93× slower** than the proxy (1.79× at the worst interval). This repo
+  supports two ratios and they disagree: whole-app fps **2.39×** (44 → 18.4) and load time **5.97×**
+  (19.1 s → 114 s) — different mixes of work, neither a pure emulated-CPU ratio, which is what mixing
+  is. **Both exceed the gameplay break-even, so that conclusion holds under either and ×2.3 was the
+  FAVOURABLE choice.** The *menu* conclusion is not robust the same way (break-even 3.12×): menus keep
+  up under the fps ratio and would not under the load ratio.
+
+  ⚠️ **Throughput is NECESSARY, NOT SUFFICIENT.** None of this can show the callback is scheduled
+  promptly — buffer-deadline JITTER is still device-only, via `phone_audio_check.sh`.
 - **Six of 1082 levels have been executed, including every named ability bird (R136au).** `emu_progression.sh` walks four
   tutorial levels in one run — `red`, `red2`, `chuck` (yellow), `bomb` (black) — to `frame[26401]`
   with 0 fatals, and `Tutorial_6_niko` appears elsewhere in the corpus; the physical A56 has run two.
