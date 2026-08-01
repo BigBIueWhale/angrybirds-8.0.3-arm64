@@ -374,6 +374,32 @@ Not defects — limits of the environment. Stated so they are never implied to b
   against the real defect — restoring `inst=1` on `openURL` produces
   *"openURL is declared static in the dex but the row says inst=1"*.
 
+  ✅ **R191 — THE SURFACE IS NOW ENUMERATED ACROSS ALL FOUR PAYLOADS, not just the engine.** R190's
+  own lesson (a route found by guessing a name is no evidence it is the only one) applied to R190:
+  its scan read `libengine32.so`, so `libadcolony32.so` — an ad SDK whose entire purpose includes
+  opening store and browser URLs — had never been checked. Every `.so` in `lib/arm64-v8a/` was then
+  intersected against the dex:
+
+  | payload | can it name the Android intent API directly? | capability names it can resolve |
+  |---|---|---|
+  | `libengine32.so` | **NO** | `openURL`, `openEmail`, `openProgram`, `launch_GooglePlay`, `launch_Amazon`, `loadUrl`, `share`, `open` |
+  | `libadcolony32.so` | **NO** | `open` only |
+  | `libjs32.so` | **NO** | `open` only |
+  | `libAngryBirdsClassic.so` | **NO** | *(the shim itself — these are the literal names in its own neutralisation table, which is the scan working)* |
+
+  "Directly" means the four strings JNI would need to build one itself: `android/content/Intent`,
+  `android/net/Uri`, `android.intent.action.VIEW`, `startActivity`. **None appears in any payload.**
+  JNI resolves by literal name, so their absence means no payload can construct an intent on its own —
+  every route out must go through a Rovio Java helper, and those are the rows above.
+
+  **The one name left unblocked is `open`**, and it stays unblocked for two independent reasons: this
+  table matches by NAME, and `MRAIDController.open(Ljava/lang/String;)V` shares that name with
+  `CameraWrapper.open(Z)V`, so a row would take both; and an ad click-through needs an ad, which needs
+  a socket, which layer 1 denies. *It could be made precise by matching signature as well as name —
+  the capture already has the signature string in hand — but that means moving the deliverable and a
+  full re-validation cycle to close a route that cannot be reached. Noted rather than done, so the
+  next reader knows it was a decision.*
+
   **What is still true:** whether the rater would ever fire is unknown (it gates on session count or
   elapsed days, which one automated run cannot represent). That no longer matters for phone-home
   purposes — if it fires, the call is dropped inside the shim and no URL leaves the process.

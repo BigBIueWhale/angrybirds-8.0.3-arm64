@@ -36,7 +36,7 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=59   # +1: documented APK commands name out/ (R155)
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=217   # 206 + 11: neut rows cross-checked against the shipped dex (test_neutmeth.sh)
+MIN_SELFTEST_CASES=220   # 217 + 3: no payload can build an intent itself, all four .so (test_neutmeth.sh R191)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is

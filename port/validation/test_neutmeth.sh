@@ -154,6 +154,68 @@ elif re.search(r"if\s*\(\s*rm\s*\)\s*for\s*\(.*?g_neut_meth", s, re.S):
 else:
     bad("could not find the neutralise test at all", "the call site's shape changed; this test is blind")
 
+print()
+print("== 5. NO payload can build an Android intent by itself (all four .so) ==")
+# R191. JNI resolves classes and methods by LITERAL NAME, so a payload that cannot name these cannot
+# construct an intent — every route out must then go through a Rovio Java helper, which is what the
+# table above covers. Checking the engine alone was not enough: R190's scan missed libadcolony32.so,
+# an ad SDK whose purpose includes opening store URLs. So every .so is checked, every run.
+INTENT_API = ["android/content/Intent", "android/net/Uri", "android.intent.action.VIEW", "startActivity"]
+# Curated, like test_retired.sh's table: the capability names each payload is KNOWN to resolve. A new
+# one appearing is not automatically a defect — it is a prompt to look, which is the point.
+KNOWN = {"openURL", "openEmail", "openProgram", "canOpenEmail", "canOpenProgram",
+         "launch_GooglePlay", "launch_Amazon", "launchStore", "open", "loadUrl", "share"}
+CAPHINT = ("openURL", "openUrl", "loadUrl", "startActivity", "launch", "market", "browse", "share", "intent")
+
+tmp2 = tempfile.mkdtemp()
+try:
+    subprocess.run(["unzip", "-q", "-o", APK, "lib/arm64-v8a/*", "-d", tmp2], check=False)
+    libdir = os.path.join(tmp2, "lib", "arm64-v8a")
+    sos = sorted(os.listdir(libdir)) if os.path.isdir(libdir) else []
+    if not sos:
+        bad("no .so extracted from the APK", "this section verified nothing")
+    else:
+        offenders, newnames = [], {}
+        for so in sos:
+            txt = subprocess.run(["strings", "-a", "-n", "4", os.path.join(libdir, so)],
+                                 capture_output=True, text=True).stdout
+            present = set(txt.split("\n"))
+            hits = [k for k in INTENT_API if k in present]
+            if hits: offenders.append("%s:%s" % (so, ",".join(hits)))
+            for n in sorted(present):
+                if n and n in dex and any(h in n for h in CAPHINT) and n not in KNOWN:
+                    newnames.setdefault(so, []).append(n)
+        if offenders:
+            bad("a payload can name the Android intent API directly: %s" % "; ".join(offenders),
+                "it could then build and start an intent without any Rovio helper, bypassing this table")
+        else:
+            ok("none of the %d payloads can name Intent/Uri/ACTION_VIEW/startActivity" % len(sos))
+
+        # NEGATIVE CONTROL for this section specifically: the four-string scan must FIRE on a file
+        # that does contain them. Without this, "none of the payloads can" is indistinguishable from
+        # "the scan read nothing" — the vacuous pass this project keeps finding. Runs the same
+        # strings-based predicate over a synthetic file, not a reimplementation of it.
+        fake = os.path.join(tmp2, "fake_payload.so")
+        with open(fake, "wb") as fh:
+            fh.write(b"\x7fELF" + b"\x00" * 32 + b"android/content/Intent\x00"
+                     b"startActivity\x00android.intent.action.VIEW\x00padpadpadpad\x00")
+        ftxt = subprocess.run(["strings", "-a", "-n", "4", fake],
+                              capture_output=True, text=True).stdout
+        fhits = [k for k in INTENT_API if k in set(ftxt.split("\n"))]
+        if len(fhits) >= 3:
+            ok("negative control: the same scan finds %d/4 intent strings in a synthetic payload" % len(fhits))
+        else:
+            bad("negative control: the intent-API scan found only %d in a file built to contain them" % len(fhits),
+                "the scan cannot detect what it exists to detect — the pass above means nothing")
+        if newnames:
+            bad("payload(s) can now resolve capability names not in the reviewed set: %s"
+                % "; ".join("%s->%s" % (k, ",".join(v)) for k, v in newnames.items()),
+                "not necessarily a defect — a prompt to decide whether it needs a row")
+        else:
+            ok("no capability name outside the reviewed set (%d names)" % len(KNOWN))
+finally:
+    shutil.rmtree(tmp2, ignore_errors=True)
+
 # ---- NEGATIVE CONTROL: run the REAL predicate against a row flipped to the wrong form -------------
 print()
 probe = None
