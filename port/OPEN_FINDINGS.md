@@ -1440,6 +1440,51 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bf. `android:exported` REFUTED as the cause — the fix was built, installed and changed nothing
+
+R136be named `android:exported` the leading suspect and deliberately did not claim it, because it had
+never been read back from the running system. **Testing the fix settles it better than reading a flag
+would**: if adding the attribute made the game launch, the cause would be named AND the fix would
+exist. It does not.
+
+`port/axml_add_exported.py` adds `android:exported="true"` to one activity in the binary manifest.
+A surgical edit rather than an apktool repackage, because the attribute **already appears nine times**
+in this manifest (resource id `0x01010010`) — so the string-pool entry and resource-map id already
+exist, nothing has to grow, and the `(ns, name)` words can be copied verbatim from an existing
+occurrence, which removes the only genuinely error-prone part. Every other byte of the manifest is
+untouched.
+
+**Two independent checks that the edit is real**, because a hand-rolled binary-format writer is
+exactly how this project once produced confident nonsense (the DEX episode):
+
+```
+  aapt dump xmltree:  A: android:exported(0x01010010)=(type 0x12)0xffffffff   <- on com.rovio.fusion.App
+  attribute count in the manifest: 9 -> 10
+  and Android INSTALLED it (a malformed manifest is rejected at install, so this is a real parse)
+```
+
+**The A/B on the failing build, both arms installed successfully:**
+
+| | launcher query | `monkey -c LAUNCHER` |
+|---|---|---|
+| unpatched (no `android:exported`) | none | "No activities found" |
+| **patched (`android:exported="true"`)** | **none** | **"No activities found"** |
+
+**Identical. The hypothesis is dead.** That is now SIX eliminations: not our manifest rewrite, not the
+page size, not registration, not the stopped state, not the harness, and not the missing
+`android:exported`.
+
+**The cause remains unnamed and the investigation stops here.** Every hypothesis reachable from a
+shell has been generated and tested; naming what actually differs between two Android 16 builds needs
+platform internals this box cannot inspect. Recording six dead ends is worth more than a seventh
+guess, and it leaves whoever picks this up knowing precisely which doors are already closed.
+
+`axml_add_exported.py` is kept: it works, it is verified by an independent parser and by Android's own
+installer, and a future attempt may need to add a different attribute.
+
+**Unchanged for the user:** the game works on their current Android 16 build; a different build of the
+same version cannot launch it by any route tried; the port is not the cause.
+
 ### R136be. The launch failure, bounded by five controls: the filter is held, the stopped state is identical, and resolution alone differs
 
 R136bd corrected R18's "never registers" and relocated the cause to resolution. This finishes the
