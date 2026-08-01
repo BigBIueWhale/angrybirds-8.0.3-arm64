@@ -112,10 +112,15 @@ and none of it means the build is broken:
 - **The adaptive slice-preemption scheduler change is in this build**, verified at **2.2× play-phase
   frame rate** (21.26 vs 9.57 fps on the x86 proxy) and 2.1× on load. *This bullet was accidentally
   dropped when the stale "6–8 fps" line above it was rewritten, and is restored: correcting one claim
-  is not a licence to delete the one next to it.* ⚠️ Note what it does **not** buy — R73 voided R69's
-  reading, but the honest version stands: a 2.2× throughput gain left the measured tap→response
-  median essentially unchanged (1.77 → 1.79 s at the time). Frame rate and input latency are not the
-  same axis.
+  is not a licence to delete the one next to it.* ⚠️ **The note that used to sit here is now REFUTED and is corrected rather than
+  dropped.** It read: *"a 2.2× throughput gain left the measured tap→response median essentially
+  unchanged (1.77 → 1.79 s at the time). Frame rate and input latency are not the same axis."* Both
+  sentences came from the screenshot‑diff instrument that **sat at its own sampling resolution**,
+  which is exactly why a real 2.2× change could not move it. Measured inside the shim instead — touch
+  at `nativeInput` to completion of the next `nativeUpdate`, one clock, no screen capture — latency is
+  **one frame**: mean 22 ms, 83 of 91 samples within a single frame‑time (R136y). **So frame rate and
+  input latency are the SAME axis here**, and that matters: it is why the native Lua VM is the right
+  lever for "make it more responsive", not just for "make the number bigger".
 - **Loading has been cut twice, and the second cut is larger than the first.** Measured on the A56,
   force‑stop → first gameplay: **191 s → 114 s** (~1.68×), from a diagnostic memory watchpoint that
   had been taxing every guest store and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
@@ -126,10 +131,14 @@ and none of it means the build is broken:
   not yet been measured on the phone.** R107 is itself the precedent for a proxy ratio not
   transferring, so treat the phone figure as unknown until `port/validation/phone_load_ab.sh` has
   been run on it.
-- **Tap‑to‑response is below what the screenshot‑polling protocol can resolve.** The same 8‑sample
-  protocol that once measured a 1.77 s median now reports **median 881 ms, max 2416 ms** and
-  correctly refuses a verdict, because 881 ms is not 3× its own 768 ms sampling floor. Read that as
-  "the old number is no longer reproducible", not as a new number.
+- **Tap‑to‑response is ONE FRAME, and the seconds‑scale numbers were the instrument.** Measured
+  inside the shim — touch at `nativeInput` to completion of the next `nativeUpdate`, one clock, no
+  screen capture — **mean 22 ms, 83 of 91 samples within a single frame‑time** (R136y). Input is
+  consumed by the very next frame; there is no queue and no lock backlog. *This bullet used to end at
+  the screenshot‑polling protocol, which measured 1.77 s and later 881 ms (max 2416 ms) while
+  refusing a verdict because 881 ms is not 3× its own 768 ms sampling floor. It was right to refuse:
+  **the protocol was reporting its own resolution.** Superseded by a measurement that does not sample
+  the screen at all — kept here because "no longer reproducible" was the correct read at the time.*
 - **The spikes are real and remain the main defect.** Per‑call timing on the phone shows
   `nativeUpdate` bodies of **3.7 s, 6.5 s and, during asset preload, 80 s** — and every one has
   `belwait=0 ms`, so it is not lock contention, it is guest work. **During those the app is not slow

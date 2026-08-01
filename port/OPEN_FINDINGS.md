@@ -1440,6 +1440,38 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bj. A systematic sweep of the docs found the claim that undercuts the whole remaining plan
+
+R136bi corrected what I happened to read. That is spot-fixing, so this pass swept every numeric claim
+in `README.md`, `RELEASE_NOTES.md` and `ONDEVICE.md` against the current measurements — fps, load,
+latency, deliverable hash — instead of trusting that the first pass caught everything.
+
+Most survived: the fps figures are correct and their supersessions are already annotated, and the
+quoted hashes are either the current `6910c281…` or historical rollbacks framed as such. **Two did
+not, and one of them mattered a great deal.**
+
+**REFUTED: "Frame rate and input latency are not the same axis."** README carried it as a standing
+lesson, evidenced by a 2.2× throughput gain leaving the tap→response median at 1.77 → 1.79 s. Both
+halves came from the screenshot‑diff protocol that **sat at its own sampling resolution** — which is
+precisely why a real 2.2× change could not move it. Measured inside the shim instead, latency is **one
+frame**: mean 22 ms, 83 of 91 samples within a single frame‑time (R136y).
+
+**So the two are the SAME axis**, and the stale version told a reader that making the frame rate
+better would not make the game feel better. That is the exact opposite of the truth, and it undercuts
+the one lever this port has left — the native Lua VM. A wrong claim about *what to work on next* is
+worse than a wrong number.
+
+**Superseded: the tap-to-response bullet** still ended at "median 881 ms, max 2416 ms, and correctly
+refuses a verdict". Honest when written — it was right to refuse, because 881 ms is not 3× its own
+768 ms sampling floor — but it left the reader with an unresolvable number when a real one now exists.
+Rewritten to lead with the in‑shim measurement and keep the refusal as history, because *"the protocol
+was reporting its own resolution"* is the useful part.
+
+**The pattern across R136bi and this entry:** these were not sloppy claims. Each was measured
+correctly, and each was superseded by later work that updated the finding and left the prose. The two
+that survived longest were the two that sounded like *lessons* rather than numbers — "not the same
+axis", "unreachable by every technique" — because a lesson does not look like something that expires.
+
 ### R136bi. The user-facing docs had drifted 5x on load time and still carried two REFUTED performance claims
 
 After several turns of guard-work, a pass over the documents a reader actually opens. The
