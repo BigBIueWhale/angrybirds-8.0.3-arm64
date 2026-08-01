@@ -212,6 +212,11 @@ if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
 else
     OUT_APK="angrybirds-8.0.3-arm64-nosynmemcmp.apk"
 fi
+# ABSHIM_HALFCALL=1 — MEASUREMENT ONLY: skip every other mix call, to test whether cost scales
+# with the NUMBER of invocations (R215 showed it does not scale with frames). Never shipped.
+if [ "${ABSHIM_HALFCALL:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HALFCALL"; OUT_APK="angrybirds-8.0.3-arm64-halfcall.apk"
+fi
 # ABSHIM_HALFMIX=1 — MEASUREMENT ONLY: ask the mixer for half the frames, to see whether its cost
 # scales with frame count. Produces wrong audio by design. Never shipped.
 if [ "${ABSHIM_HALFMIX:-0}" = 1 ]; then

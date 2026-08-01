@@ -16,6 +16,9 @@ JNIEXPORT void JNICALL Java_com_rovio_fusion_AudioOutput_nativeMixData(JNIEnv* e
   a[0].j = p0;
   a[1].l = p1;
   a[2].i = p2;
+#ifdef ABSHIM_HALFCALL
+  { static unsigned long abshim_mixn = 0; if ((abshim_mixn++ & 1u) != 0u) { (void)a; return; } }
+#endif
 #ifdef ABSHIM_HALFMIX
   a[2].i = p2 / 2;   /* measurement build: ask the mixer for half the frames */
 #endif

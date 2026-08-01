@@ -103,6 +103,18 @@ def main():
         #
         # This build produces WRONG audio on purpose — half a buffer of samples, no upsampling, so it
         # plays too fast and half the buffer is stale. It exists to be timed, never to ship.
+        # ABSHIM_HALFCALL — MEASUREMENT ONLY, and the direct test of R215's conclusion. R215 found the
+        # mixer's cost is PER-CALL, not per-frame: asking for half the frames cost the same as asking
+        # for all of them. The mirror prediction is that halving the NUMBER of calls halves the cost.
+        # This skips every other invocation. If fps moves ~halfway from 19.5 to 28, batching is worth
+        # building (let the guest mix a double buffer into shim memory, serve two callbacks from it).
+        # If fps does NOT move, the cost is not in the mixer body at all and that design dies too.
+        #
+        # Produces stuttering audio by design: every other buffer is stale. Never shipped.
+        if name == "Java_com_rovio_fusion_AudioOutput_nativeMixData":
+            P("#ifdef ABSHIM_HALFCALL")
+            P("  { static unsigned long abshim_mixn = 0; if ((abshim_mixn++ & 1u) != 0u) { (void)a; return; } }")
+            P("#endif")
         if name == "Java_com_rovio_fusion_AudioOutput_nativeMixData":
             P("#ifdef ABSHIM_HALFMIX")
             P("  a[2].i = p2 / 2;   /* measurement build: ask the mixer for half the frames */")
