@@ -266,6 +266,19 @@ else
   fail "the clone did not reproduce the deliverable — the build depends on uncommitted state"
 fi
 
+stage "5f/6 the project record's header points at its newest entry"
+# The user asked that the .claude history be what is consulted after every compaction, which makes
+# that file's HEADER load-bearing: a fresh session reads it and starts where it points. On
+# 2026-08-01 it pointed 32 entries behind, so a session would have missed a whole session's
+# corrections. Informational, and outside the repo — it never blocks a code commit.
+OUT=$(bash port/validation/memory_header_check.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'MEMORY HEADER FAIL=0'; then
+  pass "record header is current (or absent, which is reported not assumed)"
+else
+  fail "the project record's header sends a fresh session to the wrong entry — run it with --fix"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared

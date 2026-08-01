@@ -1440,6 +1440,40 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bq. The record's own header pointed 32 entries behind — and a rule in prose was not going to fix that
+
+The user asked, explicitly and repeatedly, that the `.claude` history be what a session consults after
+a compaction. That makes the record's `READ THIS FIRST` header **load-bearing**: a fresh session reads
+it and starts where it points.
+
+It said *"~1.2 MB with **328** `STATUS` entries … read `cont. 328` and down"* when the newest entry was
+**360**. A session following it would have landed thirty-two entries early and missed an entire
+session's work — the re-measured load and latency figures, the corrected fps range, three refuted VM
+optimisations, the closed leads, the phone-session ordering. **The record was right; the map into it
+was wrong**, which is worse, because nothing in the entries themselves looks stale.
+
+Fixed by hand, and a rule was written into the header: *update the count in the same commit that adds
+an entry*. **That is exactly the kind of instruction this session has watched fail.** The `&&`-vs-pipe
+mistake was written down twice and made three times; it stopped only when a git hook made the shell
+line irrelevant (R136ao). A rule addressed to future attention is not a control.
+
+So `memory_header_check.sh` compares the header's claims against the file and reports. It checks
+**both** claims — the entry COUNT and the POINTER — because fixing only the count would leave the
+pointer misdirecting, and they rot independently.
+
+Three branches, all exercised rather than assumed:
+
+```
+  current      -> [ OK ] the header points at the newest entry
+  rewound      -> [FAIL] sends a fresh session to cont. 328 when the newest is cont. 360
+  --fix        -> [ OK ] header updated to cont. 360   (verified by re-running)
+  file absent  -> [INFO] nothing to check (expected off the original machine)
+```
+
+The absent case is INFO, not a pass: off this machine there is no record, and that is neither correct
+nor broken. Wired in as `validate_all.sh` stage 5f, **deliberately not in precommit** — refusing a code
+commit because a note file outside the repository is stale is the wrong coupling.
+
 ### R136bp. The soak's "110% RSS" is not a leak — the ceiling went DOWN, and the ratio metric was measuring warmup
 
 R136bo flagged the soak reporting resident memory at **110% of the first steady sample against a
