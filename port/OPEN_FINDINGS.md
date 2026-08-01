@@ -13075,3 +13075,38 @@ cannot execute here (R159b), and R107 is this project's own precedent for a prox
 transfer. The arm64 build offered to the user is byte-unchanged (`46c4e386…`), so the artifact is the
 one described — but whether 1.2x–1.3x survives on Exynos silicon is exactly what
 `phone_luavm_ab.sh` exists to answer, and it remains unanswered.
+
+### R171. The 5.61-vs-8.21 run length is NOT a regression — two instruments, two quantities
+
+R169 recorded `MEAN 5.61 per bail` from the executing loop and refused to call it a regression against
+R136j's `8.21`, on the grounds that nothing in that run distinguished a regression from an instrument
+difference. Resolved from the source rather than left hanging.
+
+**They are different instruments and the code enforces the separation.** `jni_entry.c` refuses to
+build them together:
+
+```
+#error "ABSHIM_LUAVM_VERIFY and ABSHIM_LUAVM_FAST are mutually exclusive:
+        VERIFY predicts and must not execute; FAST executes and cannot be verified in the same run."
+```
+
+* `ABSHIM_LUAVM_RUNLEN` (verify family) measures what the modelled set **would** retire, deliberately
+  reusing the counters that produced the 10.41 aspirational figure "so the two numbers are comparable
+  rather than merely similar". It is a **prediction over the emulated stream**.
+* `ABSHIM_LUAVM_FAST` measures what the executing loop **actually** retired.
+
+**And the gap between them is already documented as a known mechanism.** R136o measured that **57.8%
+of bails are opcodes ALREADY MODELLED that declined at RUNTIME** — a decline the predictor does not
+make. So the executing loop's real run length being SHORTER than the model's predicted run length is
+the expected relationship, not a defect. **8.21 was never a number the executing loop was supposed to
+reproduce.**
+
+**The decisive point is that it does not matter for the shipping question anyway.** R170 measured the
+executing loop at **1.203x–1.305x with disjoint ranges** — *while running at 5.61*. The
+cost-benefit the code reasons about (~78 ns per bail against ~200–500 ns to emulate each retired
+opcode) pays comfortably at 5.61: roughly 1.1–2.8 µs of emulation avoided per 78 ns spent. **The loop
+was priced at a predicted 8.21, is delivering at a measured 5.61, and still wins by 20–30%.**
+
+Recorded so the next person reading two different numbers for "run length" does not go looking for a
+regression that is not there — which is exactly what R169 would have invited had it stopped at
+reporting the discrepancy.
