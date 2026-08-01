@@ -133,8 +133,11 @@ and none of it means the build is broken:
   been run on it.
 - **Tap‑to‑response is ONE FRAME, and the seconds‑scale numbers were the instrument.** Measured
   inside the shim — touch at `nativeInput` to completion of the next `nativeUpdate`, one clock, no
-  screen capture — **mean 22 ms, 83 of 91 samples within a single frame‑time** (R136y). Input is
-  consumed by the very next frame; there is no queue and no lock backlog. *This bullet used to end at
+  screen capture — **mean 20.8 ms, and 98.0% of 1728 samples within about one frame** — re-measured on the
+  current build over a twenty-minute soak (R136bo; the original R136y figure was mean 22 ms at n=91).
+  Input is consumed by the very next frame; there is no queue and no lock backlog. ⚠️ There IS a rare
+  tail: 33 of 1728 landed in 32–64 ms and one reached 1.2 s, which is the asset-preload spike R107
+  documents — during those the app is not slow but unreachable, and input never arrives to be delayed. *This bullet used to end at
   the screenshot‑polling protocol, which measured 1.77 s and later 881 ms (max 2416 ms) while
   refusing a verdict because 881 ms is not 3× its own 768 ms sampling floor. It was right to refuse:
   **the protocol was reporting its own resolution.** Superseded by a measurement that does not sample

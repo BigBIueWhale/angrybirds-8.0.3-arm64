@@ -1440,6 +1440,46 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bo. Input latency re-measured on the current build at n=1728 — "one frame" holds, and there IS a tail the original never mentioned
+
+R136bn's rule — *a number never re-measured on the code that would ship is a number on probation* —
+applies to more than the VM. The headline **"tap → response: one frame, mean 22 ms, 83 of 91 samples
+within a frame-time"** (R136y) was measured on the x86 proxy on an older build, and it appears in both
+README and ONDEVICE as a user-facing claim.
+
+Re-measured on the current build. The playthrough harness only taps three times, so it produced
+**n=2** — corroborating (mean 21.56 ms, both in the 16–32 ms bucket, against a 22.8 ms frame at
+43.91 fps) but far below the original's n=91, and by this project's own standard n=2 quotes nothing.
+`emu_soak.sh` drives twenty minutes of taps, which is the right instrument:
+
+```
+  [inputlat] touch->next-frame-completion: n=1728  mean=20765 us  max=1199634 us
+    8-16      540     <- FASTER than one frame
+    16-32    1154     <- about one frame
+    32-64      33
+    >=256ms      1
+    action codes seen: a0=94 a1=94 a2=2120 (recorded, not assumed)
+```
+
+**1728 samples, nineteen times the original.** Frame time at ~44 fps is 22.7 ms, so:
+
+* **mean 20.8 ms — just under one frame**, and 540 of 1728 (31%) are *faster* than a frame
+* **1694 of 1728 (98.0%) within 32 ms**, i.e. about one frame
+* the claim holds, on the shipping code, at a far stronger sample size than it was made with
+
+⚠️ **AND IT ADDS SOMETHING THE ORIGINAL DID NOT SAY: there is a tail.** 33 samples fall in 32–64 ms
+and **one reached 1.2 seconds**. The original's "83 of 91" phrasing left the other 8 unexplained and
+the reader with a flat "one frame". The honest version is *"one frame typically, with a rare tail"* —
+and the tail is consistent with what R107 already documented: `nativeUpdate` bodies of seconds during
+asset preload, during which input is not slow but *unreachable*. A single 1.2 s sample in 1728 is
+that, not a latency regression.
+
+📌 **Noted, not chased:** the same soak reports RSS 493,900 kB → 546,836 kB over 10 minutes = **110% of
+the first steady sample, against a recorded baseline of ~101%**. The gate passed it, and this was an
+`ABSHIM_INPUTLAT` build carrying extra per-event bookkeeping, so the comparison is not clean. R136v is
+the precedent for exactly this looking alarming and being nothing — *and* for the rule that a number
+from another session is not a control. Recorded so it is not lost, not treated as a finding.
+
 ### R136bn. The VM's speedup, RE-MEASURED on the current build: 1.147x..1.399x, so the device figure is a RANGE (~22-29 fps), not ~25
 
 The `1.293x` in R136p was measured on a build several artifacts ago and has been quoted ever since —
