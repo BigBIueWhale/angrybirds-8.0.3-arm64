@@ -1440,6 +1440,51 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bd. CORRECTION to R18: the LAUNCHER filter DOES register on the failing build — what differs is RESOLUTION
+
+R18 says of the newer Android 16 build: *"`dumpsys` shows the activity present with its
+`VIEW`/`BROWSABLE` deep-link filter, while `MAIN`/`LAUNCHER` never registers."* **That is wrong, and
+the correction changes where the cause can be.** Asked directly, with the same APK and the same query
+on both images:
+
+| | `ab-emu-36` (works) | `ab-emu-361` (fails) |
+|---|---|---|
+| `dumpsys` holds the MAIN/LAUNCHER filter | **yes** | **yes — identical record** |
+| `cmd package resolve-activity -a MAIN -c LAUNCHER` | `com.rovio.angrybirds/com.rovio.fusion.App` | **No activity found** |
+
+```
+  # ab-emu-361, the build that cannot launch it:
+      android.intent.action.MAIN:
+        f3935d2 com.rovio.angrybirds/com.rovio.fusion.App filter c2e16a3
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+```
+
+**The filter is parsed, stored and visible on the failing build.** So this is not a manifest-parsing
+or registration failure, which is what R18's wording pointed at and what would have been investigated
+next. It is a RESOLUTION policy difference: the newer build declines to resolve a filter it is
+holding.
+
+That relocates the suspect list entirely. The manifest declares **no `android:exported`** on the
+activity (confirmed with `aapt dump xmltree`; it carries three intent-filters and none sets it), and
+an unexported activity is registered-but-unresolvable **to other callers** — exactly this symptom.
+Apps targeting < 31 are supposed to be exempt from the explicit-`exported` requirement, so if that is
+the mechanism the newer build has changed the default for legacy targets. **Not established** — the
+`Activity #0` section of `dumpsys` prints in a different format on this build and the field was not
+captured, so the export state was never read directly. Stated as the next step rather than as a
+finding.
+
+⚠️ **AND THE IMAGE IS FLAKY, which anyone continuing this needs to know.** Across four runs:
+`pm install` returned `cmd: Failure calling service package: Broken pipe (32)` once and
+`cmd: Can't find service: package` once, needing up to two attempts, and one run's "No activity found"
+was simply **because the package had failed to install** — a null result that reads exactly like the
+real one. Wait for `cmd package list packages` to answer, sleep past it, retry the install, and
+**verify the package is actually present before believing any query about it.**
+
+**What this does NOT change:** the game still cannot be started on that build by any route (R136bc
+tested the launcher and all three declared deep links, with a passing positive control), the original
+untouched Rovio manifest fails identically (R18), and the A56 runs a build on the working side.
+
 ### R136bc. The "36.1" launch failure has NO deep-link escape — and it is a newer build of Android 16, not a newer API level
 
 R18 established with four controls that on the `android-36.1` image this package's `MAIN`/`LAUNCHER`
