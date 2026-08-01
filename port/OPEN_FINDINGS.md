@@ -1440,6 +1440,54 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bm. THIRD refutation, and it closes the VM's per-bytecode line: I counted C statements as if they were instructions
+
+R136bl named the write-buffer reset as *"the first candidate whose SIZE matched the gap"*:
+
+```c
+  #define LVM_MAXW 32
+  for (int w = 0; w < LVM_MAXW; w++) lvm_ww[w] = 8u;      /* every bytecode */
+```
+
+32 stores per bytecode, at ~0.2 ns a store ≈ 6 ns, against a native bytecode cost derived at ~8 ns.
+Done properly this time — implemented, **lockstep-verified before being measured** (40,278,606
+predictions, MISMATCH=0, accounting CLOSES, 0 INCOMPLETE, level won from pixels), then A/B'd against a
+control arm built with the original clear:
+
+```
+  full_reset n=3  min=53.74  median=53.85  max=54.92
+  narrowed   n=3  min=53.75  median=54.24  max=54.56
+  VERDICT: INCONCLUSIVE — ranges overlap. Do not quote a speedup.
+```
+
+**And the reason is visible in the source.** `lvm_ww` is `uint32_t[32]` — **128 bytes**. A
+constant-bound loop filling a fixed 128-byte array with a constant is exactly what clang vectorises:
+it becomes a handful of wide stores, not 32 scalar ones. **The "~6 ns" was arithmetic over C
+statements, not over machine instructions.** Removing 30 source-level iterations removed almost no
+work, because they were never 30 instructions.
+
+**That is three refutations in a row on the same target**, and together they close it:
+
+| attempt | idea | result |
+|---|---|---|
+| R136an | cache `hb_find`'s region scan | INCONCLUSIVE — RG_HEAP is probed first, so the scan already exits on iteration 0 |
+| R136bl | hoist region resolution out of the accessors entirely | INCONCLUSIVE — correct over 39.6M predictions, worth nothing |
+| R136bm | stop clearing 32 write slots per bytecode | INCONCLUSIVE — the compiler had already made it nearly free |
+
+**So the VM's ~1.5× on Lua is what this approach yields, and micro-optimising the model will not move
+it.** That now has three independent lines of evidence: from bail *causes* (R136q — every remaining
+bail allocates or calls), from *run length* (R136al — frame rate saturates past ~2 ops/bail), and now
+from the *per-bytecode* side (three targeted micro-optimisations, none measurable).
+
+**The transferable lesson is the error, not the result.** All three were chosen because a plausible
+mechanism *looked* expensive in the source. None was measured first. **Source-level operation counts
+are not a cost model** — the compiler vectorises, the region scan exits immediately, the accessor
+inlines. The one number that has held throughout is the one derived from measurements rather than from
+reading code: Lua-only ~1.5×, whole-app ~25 fps predicted on the device (R136bk).
+
+**Reverted in full.** Every artifact reproduces its canonical hash — x86 release `e4db7f29…`,
+deliverable `6910c281…`, and all three phone-path variants — which is what proves it.
+
 ### R136bl. REFUTED, mine again: hoisting the region resolution is CORRECT and buys NOTHING — which relocates the cost
 
 R136bk concluded the VM keeps most operand traffic and that cheaper operand access was the lever.
