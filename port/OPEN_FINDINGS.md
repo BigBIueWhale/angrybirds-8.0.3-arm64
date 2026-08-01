@@ -13143,3 +13143,32 @@ Annotated rather than rewritten, because the argument it supports — that the p
 prediction — does not depend on the value.
 
 `test_retired.sh` still reports `6 checked, 0 unattributed`.
+
+### R173. R170's run also measured LOAD — the documented proxy figure corroborated at n=6, and the VM helps load too (not claimably)
+
+`emu_hgetfast_ab.sh` reports load as well as frame rate, so R170's six-per-arm run produced load data
+that nothing had looked at. Two results, one strengthening a documented figure and one deliberately
+NOT turned into a claim.
+
+**1. The documented proxy load figure is corroborated by a larger sample.** `port/ONDEVICE.md` quoted
+**18.7 s median** from three launches. R170's run gives **19.1 s median from six** (17.9 · 18.1 · 19.1
+· 19.1 · 19.9 · 20.6). The ranges agree and the difference is well inside the spread — this is
+corroboration, not correction. The doc now quotes the six-launch figure **because it is the larger
+sample**, with the three-launch one kept beside it rather than discarded.
+
+**2. The faster build appears to load faster too, and that is NOT claimed.**
+
+| arm | load median (n=6) | samples |
+|---|---|---|
+| release | 19.1 s | 17.9 · 18.1 · 19.1 · 19.1 · 19.9 · 20.6 |
+| luavmfast | **17.3 s** | 16.9 · 17.0 · 17.1 · 17.4 · 17.9 · 18.2 |
+
+That is a 1.10x median difference — **but the ranges OVERLAP** (17.9–18.2 is common to both), so by
+this project's accept rule it is noise until more samples say otherwise. It is plausible on mechanism
+(Lua runs during asset load too, not only in play), which is exactly why it needs the same bar as
+everything else rather than a plausibility argument. **Recorded as an observation with its ranges, so
+nobody later quotes "the faster build also cuts load 10%" as though it had been established.**
+
+The contrast with the frame-rate result in the same run is the useful part: **43.57 → 55.15 fps was
+disjoint with 9.18 fps of clear air, and 19.1 → 17.3 s is not disjoint at all.** Same six runs, same
+builds, same session — one clears the bar and one does not, which is what the bar is for.
