@@ -43,11 +43,85 @@ PAIR = [
     re.compile(r"WORST sample \((\d+\.\d+)\) beats?[^.]{0,80}?BEST \((\d+\.\d+)\)", re.I),
     re.compile(r"worst variant (\d+\.\d+) beats best baseline (\d+\.\d+)", re.I),
 ]
-BOUND = re.compile(r"(\d\.\d{3})x")
+# BOTH 'x' and the multiplication sign. This started as `(\d\.\d{3})x` and silently skipped
+# README.md, which writes "1.293×" — the whole suite stayed green while never examining the one
+# document line that motivated the range-to-range check. A checker that cannot see its own motivating
+# case is the vacuous-suite defect, so the case counts below are what notice if coverage drops again.
+BOUND = re.compile(r"(\d\.\d{2,3})\s*[x×]")
+
+# A median/point ratio stated beside a [conservative, optimistic] pair, e.g. "1.203x–1.305x".
+BOUNDPAIR = re.compile(r"(\d\.\d{2,3})\s*[x×]\s*[–—-]\s*(\d\.\d{2,3})\s*[x×]")
+# "43.57 → 55.15 fps median" — a slow->fast pair whose implied ratio must sit inside those bounds.
+ARROW = re.compile(r"(\d+\.\d+)\s*(?:fps\s*)?(?:→|->)\s*(\d+\.\d+)")
+# "42.99–47.78 → 56.54–57.14 fps" — range to range, with a single multiplier stated nearby.
+RANGE_ARROW = re.compile(
+    r"(\d+\.\d+)\s*[–—-]\s*(\d+\.\d+)\s*(?:fps\s*)?(?:→|->)\s*"
+    r"(\d+\.\d+)\s*[–—-]\s*(\d+\.\d+)")
 
 def bounds_near(lines, i):
     lo, hi = max(0, i - CONTEXT), min(len(lines), i + CONTEXT + 1)
     return set(BOUND.findall("\n".join(lines[lo:hi])))
+
+def ctx_of(lines, i):
+    lo, hi = max(0, i - 1), min(len(lines), i + 2)
+    return "\n".join(lines[lo:hi])
+
+def check_ratio_bounds(lines, where):
+    """Two more self-proving shapes, both found by surveying the docs after R184.
+
+    (a) a median pair "A -> B" quoted beside a [lo,hi] bound pair: B/A must lie INSIDE [lo,hi].
+        R184's defect in a different dress -- bounds from one run beside medians from another
+        would put the implied ratio outside its own stated interval.
+    (b) a range-to-range claim "a-b -> c-d" with one multiplier M nearby: M must lie between the
+        most pessimistic ratio (c/b) and the most optimistic (d/a). A point estimate outside the
+        interval its own samples allow cannot be a median of them."""
+    checks, fails = 0, []
+    for i, line in enumerate(lines):
+        ctx = ctx_of(lines, i)
+        pairs = [(float(a), float(b)) for a, b in BOUNDPAIR.findall(ctx)]
+
+        for m in RANGE_ARROW.finditer(line):
+            a, b, c, d = (float(x) for x in m.groups())
+            if min(a, b, c, d) <= 0:
+                continue
+            singles = [float(x) for x in BOUND.findall(ctx)
+                       if not any(abs(float(x) - p) < 1e-9 for pr in pairs for p in pr)]
+            if not singles:
+                continue
+            lo_r, hi_r = c / b, d / a
+            checks += 1
+            bad = [M for M in singles if not (lo_r - 0.02 <= M <= hi_r + 0.02)]
+            if bad:
+                fails.append((where, i + 1,
+                              "multiplier(s) %s lie outside [%.3f, %.3f], the interval these very "
+                              "samples allow (%.2f-%.2f -> %.2f-%.2f)"
+                              % (", ".join("%.3f" % x for x in bad), lo_r, hi_r, a, b, c, d), ""))
+            else:
+                print("  [ OK ] %s:%d  %.2f-%.2f -> %.2f-%.2f allows [%.3f, %.3f]; stated %s sits inside"
+                      % (os.path.basename(where), i + 1, a, b, c, d, lo_r, hi_r,
+                         ", ".join("%.3f" % x for x in singles)))
+
+        if not pairs:
+            continue
+        for m in ARROW.finditer(line):
+            a, b = float(m.group(1)), float(m.group(2))
+            if a <= 0 or b <= 0 or b <= a:
+                continue
+            # skip the halves of a range-to-range match, already handled above
+            if any(m.start() >= r.start() and m.end() <= r.end() for r in RANGE_ARROW.finditer(line)):
+                continue
+            r = b / a
+            checks += 1
+            inside = [p for p in pairs if p[0] - 0.02 <= r <= p[1] + 0.02]
+            if inside:
+                print("  [ OK ] %s:%d  %.2f -> %.2f implies %.3fx, inside the stated [%.3f, %.3f]"
+                      % (os.path.basename(where), i + 1, a, b, r, inside[0][0], inside[0][1]))
+            else:
+                fails.append((where, i + 1,
+                              "%.2f -> %.2f implies %.3fx, which is OUTSIDE every bound pair stated "
+                              "beside it (%s) — bounds and medians from different runs"
+                              % (a, b, r, "; ".join("[%.3f, %.3f]" % p for p in pairs)), ""))
+    return checks, fails
 
 def check(lines, where):
     """Return (checks, failures) for one document's lines."""
@@ -85,6 +159,9 @@ for doc in DOCS:
     c, f = check(lines, doc)
     total += c
     allfails += f
+    c2, f2 = check_ratio_bounds(lines, doc)
+    total += c2
+    allfails += f2
 
 # A document set with no A/B pair at all would print nothing and "pass". That is the vacuous-suite
 # failure this project keeps finding, so require the claim to still be present.
@@ -107,6 +184,29 @@ neg_bad = ["ranges DISJOINT - 1.125x-1.495x. The variant's WORST sample (54.32) 
 neg_good = ["ranges DISJOINT - 1.203x-1.305x. The variant's WORST sample (54.32) beats the baseline's BEST (45.14) by 9.18 fps."]
 nb_c, nb_f = check(neg_bad, "(negative-control-bad)")
 ng_c, ng_f = check(neg_good, "(negative-control-good)")
+# Negative controls for the two shapes added after the R184 survey, same discipline: run the REAL
+# predicate over input built to be caught.
+rb_bad  = ["measured 1.203x-1.305x on that pair, 43.57 -> 62.00 fps median"]   # implies 1.423x
+rb_good = ["measured 1.203x-1.305x on that pair, 43.57 -> 55.15 fps median"]   # implies 1.266x
+ra_bad  = ["42.99-47.78 -> 56.54-57.14 fps, a flat 1.900x"]                    # allows [1.183,1.329]
+ra_good = ["42.99-47.78 -> 56.54-57.14 fps, a flat 1.293x"]
+rbb_c, rbb_f = check_ratio_bounds(rb_bad,  "(neg-medianoutside-bad)")
+rbg_c, rbg_f = check_ratio_bounds(rb_good, "(neg-medianoutside-good)")
+rab_c, rab_f = check_ratio_bounds(ra_bad,  "(neg-multoutside-bad)")
+rag_c, rag_f = check_ratio_bounds(ra_good, "(neg-multoutside-good)")
+if rbb_c == 1 and len(rbb_f) == 1 and rbg_c == 1 and len(rbg_f) == 0:
+    print("  [ OK ] negative control: a median OUTSIDE its stated bound pair is detected")
+else:
+    allfails.append(("test_abclaim.sh", 0, "median-outside-bounds control failed (%d/%d, %d/%d)"
+                     % (rbb_c, len(rbb_f), rbg_c, len(rbg_f)), ""))
+    print("  [FAIL] median-outside-bounds negative control failed")
+if rab_c == 1 and len(rab_f) == 1 and rag_c == 1 and len(rag_f) == 0:
+    print("  [ OK ] negative control: a multiplier outside its samples' own interval is detected")
+else:
+    allfails.append(("test_abclaim.sh", 0, "multiplier-outside-interval control failed (%d/%d, %d/%d)"
+                     % (rab_c, len(rab_f), rag_c, len(rag_f)), ""))
+    print("  [FAIL] multiplier-outside-interval negative control failed")
+
 if nb_c == 1 and len(nb_f) == 1 and ng_c == 1 and len(ng_f) == 0:
     print("  [ OK ] negative control: an inconsistent bound is detected, a consistent one is not")
 else:
