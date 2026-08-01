@@ -12043,3 +12043,46 @@ frame rate by 1.5%; removing 0.17% is unmeasurable by construction. Suppressing 
 state to handlers whose current virtue is that they are unconditional one-liners — trading a verified
 refusal for a cached one to buy nothing. The retry is noise the engine makes to itself; it reaches
 nothing.
+
+### R145. On the 36.1 image the package exposes exactly ONE activity and it is unresolvable — the limitation is now closed by enumeration
+
+`emu_361_deeplink.sh` tried four routes (MAIN/LAUNCHER by component, and the three declared VIEW
+schemes) and all four failed. **Four failures is not "nothing works"**, and a user-facing note saying
+*no known workaround* should mean every door was tried rather than the four we thought of. R144 had
+just shown what enumeration is worth: thirteen network handlers had been read and four assumed, and
+reading all seventeen turned a sampled belief into a fact. Same move here.
+
+This does **not** reopen R136be's six eliminations or attempt a seventh guess at the cause. It asks a
+different question — *can this package be started at all on this image?* — and answers it by
+enumeration.
+
+**Result, with the positive control passing (`com.android.settings` started, pid 6513):**
+
+| probe | answer |
+|---|---|
+| `cmd package resolve-activity --brief` | **"No activity found"** |
+| `cmd package query-activities` MAIN/LAUNCHER | **nothing for this package** |
+| `am start -n` on every component `dumpsys` lists (9) | none started |
+| `monkey -p … -c LAUNCHER` | did not start it |
+
+**The honest reading of "9 components", because it is weaker than it looks.** Eight of the nine are
+Firebase/Facebook **receivers, services and providers** — `am start` could never have launched those
+regardless, so trying them proves little. The result that matters is that the package exposes
+**exactly one activity**, `com.rovio.fusion.App`, and that activity is unresolvable by three
+independent mechanisms: the platform's own `resolve-activity`, the launcher query, and a direct
+component start.
+
+**So the limitation is now established rather than assumed:** on this Android 16 build the app is
+present, installs cleanly, and is **wholly unlaunchable — not because a workaround was missed, but
+because there is no second activity to find.** That is a stronger and more useful statement than
+"four routes failed", and it is what `port/ONDEVICE.md` now tells the user.
+
+**A flake worth recording, and a fix.** The first run of this probe aborted: its positive control was
+a single 4-second window on a freshly booted image, it failed, and the run threw away a ten-minute
+boot — while the identical control in `emu_361_deeplink.sh` had passed on the same image hours
+earlier. A control flaky enough to fail while the system is merely still settling cannot distinguish
+*harness broken* from *harness early*. It now waits for the package manager, retries three times with
+a growing delay, and reports each attempt; the passing run needed the second attempt.
+
+**Unchanged for the user:** the A56 is on a build where the game works, and R136be showed the port is
+not the cause — Rovio's untouched original behaves identically on the failing image.

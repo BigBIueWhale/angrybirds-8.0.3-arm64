@@ -338,6 +338,13 @@ com.rovio.angrybirds://start         -> not started
 fb771488262881983://start            -> not started
 ```
 
+**And there is no second door.** The package was enumerated on that image
+(`port/validation/emu_361_enumerate.sh`, control passing): the platform's own
+`cmd package resolve-activity` answers **"No activity found"**, the launcher query returns nothing
+for this package, `monkey` cannot start it, and of the nine components `dumpsys` lists, **exactly one
+is an activity** — the rest are Firebase/Facebook receivers, services and providers. So the app is not
+missing a workaround; it has one activity and that activity is unresolvable three different ways.
+
 Six causes have been eliminated by test — the manifest rewrite, the page size, filter registration,
 the stopped state, the harness, and a missing `android:exported` (added surgically to the binary
 manifest and A/B'd; identical result). The cause is still unnamed, and naming it needs platform
