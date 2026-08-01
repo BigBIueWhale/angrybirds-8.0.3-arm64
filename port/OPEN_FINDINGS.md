@@ -13172,3 +13172,41 @@ nobody later quotes "the faster build also cuts load 10%" as though it had been 
 The contrast with the frame-rate result in the same run is the useful part: **43.57 → 55.15 fps was
 disjoint with 9.18 fps of clear air, and 19.1 → 17.3 s is not disjoint at all.** Same six runs, same
 builds, same session — one clears the bar and one does not, which is what the bar is for.
+
+### R174. The fps claim REPLICATES in an independent run; the load gain does NOT reach the bar at n=12
+
+R173 left one measurable question open — the faster build appeared to cut load ~10% with overlapping
+ranges — and R142 is this project's own precedent for a signal at small n evaporating. A second 6x2
+run on the SAME two builds settles both halves.
+
+**Run 2, independently (same builds, alternating arms, coverage-gated):**
+
+| | release | luavmfast | disjoint? |
+|---|---|---|---|
+| fps | 43.02 median (37.23–47.01) | **53.47** (52.89–54.41) | **YES** |
+| load | 19.0 s (18.2–20.5) | 18.0 s (17.2–18.5) | no (18.2–18.5 shared) |
+
+**Pooled, n=12 per arm:**
+
+| | release | luavmfast | verdict |
+|---|---|---|---|
+| **fps** | 43.32 median (37.23–47.01) | **54.36** (52.89–55.67) | **DISJOINT, 5.88 fps of clear air** — median **1.255x**, conservative **1.125x**, optimistic **1.495x** |
+| **load** | 19.10 s (17.90–20.60) | 17.65 s (16.90–18.50) | **NOT disjoint** — median 1.082x, ranges overlap by 0.60 s |
+
+**Two things are now settled that were not.**
+
+1. **The frame-rate result REPLICATES.** Two independent six-run pairs each cleared the disjoint bar
+   on their own. That is stronger than one run of twelve: a single long run can be spoiled by a drift
+   the alternation does not catch, and two separate runs agreeing cannot.
+2. **The load gain is NOT established, and now has the samples to say so.** It failed the bar at n=6,
+   at n=6 again, and pooled at n=12. R173 recorded it as an observation precisely so it would not be
+   quoted as fact; twelve samples per arm say it stays an observation.
+
+**The conservative bound moved AGAINST the claim and is reported as such.** At n=6 it was 1.203x; at
+n=12 it is **1.125x**, because one release sample came in at 47.01 fps — the best baseline run seen.
+More data widened the honest floor rather than narrowing it. **The headline figure quoted to the user
+should be the pooled one**, and the docs are updated accordingly rather than keeping the flattering
+narrower range from fewer samples. The phone projection was recomputed from it too (R172's method,
+same measured inputs): **1.144x–1.708x, i.e. 21.1–31.4 fps on the A56** — WIDER than the 22.8–26.0 it
+replaced, because a wider proxy range propagates to a wider projection. That is the honest direction
+of travel for a projection built on twelve samples rather than six, and it is quoted as such.
