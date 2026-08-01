@@ -1438,6 +1438,56 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136as. The third route to level coverage also fails — and the control that stopped me reporting a false alarm
+
+Two routes to executing an unplayed level had already failed: PLAYING there needs ~10 won levels with
+aimed shots, and SEEDING progress is blocked by an encrypted save (R136ar). The third route uses a
+mechanism this port already ships: the shim bridges the asset layer and already substitutes assets
+there (R113 serves every `.ogg` as a silent WAV). `ABSHIM_LEVELSUB` redirects the tutorial level's
+`AAssetManager_open` to a different level script, named at RUNTIME in a file so one build sweeps many
+levels. Substituting the PATH rather than the buffer means the engine decrypts the substitute with its
+own code — nothing here has to understand the (encrypted) level format.
+
+**The mechanism works.** Identity control — redirect `Tutorial_red_niko.lua` to itself:
+
+```
+  [levelsub] '…/Tutorial_red_niko.lua' -> '…/Tutorial_red_niko.lua'
+  [ OK ] loaded and simulated to frame[6901], no fatal
+```
+
+**And the tutorial levels are named by bird**, which looked like exactly the missing coverage:
+`Tutorial_blues_niko` (the birds that split into three), `Tutorial_chuck_niko` (yellow),
+`Tutorial_bomb_niko` (black). All three failed at frame 1 with a `lang::Exception` → `lua_longjmp` →
+`[h_fatal] abort/exit @stub`.
+
+⚠️ **THAT LOOKED LIKE FINDING A REAL DEFECT, AND REPORTING IT WOULD HAVE BEEN WRONG.** The
+discriminator was a level with the SAME bird as the one that works — `Tutorial_red2_niko.lua`:
+
+| substitution | bird | result |
+|---|---|---|
+| `Tutorial_red_niko` → itself | red | **loads, frame 6901** |
+| `Tutorial_red2_niko` | **red** | fails at frame 1 |
+| `Tutorial_6_niko` | — | fails at frame 1 |
+| `Tutorial_blues_niko` | blue | fails at frame 1 |
+| `Tutorial_chuck_niko` | yellow | fails at frame 1 |
+| `Tutorial_bomb_niko` | black | fails at frame 1 |
+
+**Every non-identity substitution fails, including one with the same bird type.** So the cause is not
+bird handling and not the port: level loading is tied to the tutorial state the engine is actually
+in, and swapping the file underneath it makes the engine take its own error path — note the fatal is
+`abort/exit @stub`, i.e. the GUEST called `abort()`, not a missing bridge.
+
+**So the third route is refuted too, and the R136aq coverage limit stands: one of 1082 levels.** What
+this run does add is a negative that was worth establishing — the ability-bird levels are NOT known to
+be broken; they are still simply unexecuted.
+
+**The control is the entire finding.** With only the bird-named levels tested, the honest-looking
+conclusion — "the blue, yellow and black bird levels crash the port" — was one substitution away, and
+it would have sent the next session hunting a defect that does not exist.
+
+`ABSHIM_LEVELSUB` is kept: it is `#ifdef`-gated, the deliverable rebuilds byte-identical, and it is a
+working mechanism that a future attempt (paired with tutorial-state manipulation) could still use.
+
 ### R136ar. Seeding progress to widen level coverage: REFUTED. And what the analytics SDKs actually still do
 
 **The idea, and why it looked good.** R136aq's coverage limit — one level ever played — is gated on

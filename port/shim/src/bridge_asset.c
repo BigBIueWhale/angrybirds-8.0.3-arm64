@@ -187,6 +187,51 @@ static void aud_mark(uint32_t tok){ if(tok && g_naud<AUD_MAX) g_aud[g_naud++]=to
 static int  aud_has (uint32_t tok){ for(int i=0;i<g_naud;i++) if(g_aud[i]==tok) return 1; return 0; }
 static void aud_drop(uint32_t tok){ for(int i=0;i<g_naud;i++) if(g_aud[i]==tok){ g_aud[i]=g_aud[--g_naud]; return; } }
 #endif
+#ifdef ABSHIM_LEVELSUB
+/* LEVEL SUBSTITUTION — the only tractable way to execute a level this project has never played.
+ *
+ * R136aq measured the coverage limit: the automated corpus opens EXACTLY ONE of 1082 level scripts
+ * (Tutorial_red_niko.lua, the red bird, which has no ability). Every other bird runs a distinct Lua
+ * path and spawns new physics bodies on a mid-flight tap -- the blue bird splits into THREE. None of
+ * that has ever executed here. Two escapes were tried and both failed: PLAYING to such a level means
+ * winning ~10 levels with aimed shots, and SEEDING progress is blocked because files/highscores.lua
+ * is an encrypted blob despite the .lua name (R136ar).
+ *
+ * This is the third route, and it uses a mechanism already proven in this file: the shim BRIDGES the
+ * asset layer, so it decides what bytes the engine gets. R113/R114 already substitute every .ogg
+ * with a silent WAV on exactly this path.
+ *
+ * Substituting the PATH rather than the buffer is what makes it cheap and safe: the engine opens a
+ * different real asset and decrypts it with its own code, so nothing here needs to understand the
+ * level format (which is encrypted -- see R136ar). The level scripts are interchangeable inputs to
+ * the same loader.
+ *
+ * The target is read at RUNTIME from a file, not baked in with -D, so ONE build can sweep many levels
+ * instead of one build per level. Read once and cached; absent file = no substitution.
+ *
+ * ONLY the tutorial level is redirected -- the level the automated playthrough actually loads.
+ * Redirecting every data/levels/ open would also hit menu previews and level-select thumbnails, whose
+ * failures would be indistinguishable from a real defect in the level under test. */
+#define LVLSUB_CFG "/data/local/tmp/abshim_levelsub.txt"
+static char g_lvlsub[512]; static int g_lvlsub_read;
+static const char *lvlsub_target(void){
+    if(!g_lvlsub_read){
+        g_lvlsub_read = 1;
+        FILE *f = fopen(LVLSUB_CFG, "r");
+        if(f){
+            if(fgets(g_lvlsub, sizeof g_lvlsub, f)){
+                size_t n = strlen(g_lvlsub);
+                while(n && (g_lvlsub[n-1]=='\n' || g_lvlsub[n-1]=='\r' || g_lvlsub[n-1]==' ')) g_lvlsub[--n]=0;
+            }
+            fclose(f);
+        }
+    }
+    return g_lvlsub[0] ? g_lvlsub : 0;
+}
+static int lvlsub_is_target_path(const char *p){
+    return p && strstr(p, "Tutorial_red_niko.lua") != 0;
+}
+#endif
 int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
     if(!strcmp(name,"AAssetManager_fromJava")){
         (void)WA; uint32_t mgrobj=WA;                       /* env, jobject */
@@ -199,6 +244,21 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         /* (Audio is silenced by the nativeMixData no-op, but the Lua SoundManager ERRORS (lua_longjmp) if the
          * audio open FAILS, so we must let audio open normally; the 256MB heap absorbs the decoded PCM.) */
         RES(open_t,op,"AAssetManager_open"); void*mgr=ht_resolve(J->ht,mt);
+#ifdef ABSHIM_LEVELSUB
+        /* Log BOTH paths and the outcome: a substitution that silently did not happen would leave a
+         * run that looks like a pass for the level it never loaded (R131's trap, and the reason the
+         * harness greps for this line before believing anything). */
+        if(lvlsub_is_target_path(path)){
+            const char *t = lvlsub_target();
+            if(t){
+                char from[600]; snprintf(from,sizeof from,"%s",path);
+                snprintf(path,sizeof path,"%s",t);
+                static int (*rl2)(int,const char*,const char*,...)=0; static int t2=0;
+                if(!t2){t2=1; rl2=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+                if(rl2) rl2(4,"abshim","[levelsub] '%s' -> '%s'",from,path);
+            }
+        }
+#endif
         void*as=(op&&mgr)? op(mgr,path,(int)mode):0;
         snprintf(g_last_asset,sizeof g_last_asset,"%s",path);   /* DIAG: for getBuffer correlation */
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: log asset opens to logcat */
