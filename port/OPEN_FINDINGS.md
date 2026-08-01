@@ -12762,3 +12762,34 @@ manifest at all, so that line could never fail — a passing check with no evide
 
 Nothing was changed. The finding is that the strongest claim in this project — *no network, at the OS
 level* — holds when re-derived from the artifact by an independent method.
+
+### R163. Auditing the gate's METHOD, not its coverage: every `strings`-based claim uses evidence in the direction where it is decisive
+
+R162 found that a permission-shaped string in an AXML pool proves nothing about whether an element
+references it — and that the load-bearing check was safe anyway. The obvious follow-up is whether any
+OTHER claim in this project reasons from string presence where presence is not sufficient. All seven
+`strings`-based checks in `verify_claims.sh` were read:
+
+| line | claim | evidence used | sound? |
+|---|---|---|---|
+| 151, 499 | no diagnostic markers in the shipped `.so` | **absence** | ✅ those strings exist only if the code does |
+| 348 | no perf instrumentation in the shim | **absence** | ✅ same |
+| 435 | no build-host paths embedded | **absence** | ✅ same |
+| 374 | `XNTERNET` present ⇒ the strip demonstrably ran | presence-as-processing-evidence | ✅ claims only that `depermission.py` touched the file |
+| 456 | the de-phone-home code is compiled in | presence | ✅ that literal is emitted only by `netlog()` |
+| 241 | `extractNativeLibs` not set | **absence** | ✅ if the attribute NAME is not in the pool, no element can set it |
+
+**The pattern is consistent and it is the right one: every check that must be decisive uses ABSENCE,
+which is decisive in a string pool; the presence-based ones claim only what presence supports.** Line
+241 is the closest to R162's trap and avoids it by construction — and its failure branch is
+deliberately over-broad (it flags the attribute appearing at all, even set to `true`, which is
+harmless) so a future change "cannot pass unnoticed". **Erring toward a false alarm rather than a
+false pass is the correct asymmetry for a gate.**
+
+`artifact_audit.sh` and `net_attempt_audit.sh` use no `strings` reasoning at all — the first matches
+libraries by CONTENT HASH (renaming cannot fool it), the second reads runtime log lines.
+
+**Nothing was changed.** This is the R153 outcome again: an audit that comes back clean still moves
+the project, because "we checked the method, not just the result" is a different and stronger
+statement than a green run — and because R162 had just demonstrated that the naive version of exactly
+this reasoning produces a confident wrong answer.
