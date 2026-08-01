@@ -13301,9 +13301,20 @@ at the source — `emu_hgetfast_ab.sh` now appends one line to each capture as i
   heartbeat extractor R176 used reads 10 → 10. A logcat capture is line-oriented and every consumer
   matches specific patterns, so a trailing comment is inert.
 
-**Honest limit: the end-to-end path was not re-run.** The stamping command was tested in isolation
-against a real capture and a real APK; whether it fires inside a full A/B will first be seen on the
-next one. That is a smaller claim than "verified", and it is the accurate one.
+**Honest limit at the time of writing: the end-to-end path was not re-run.** The stamping command was
+tested in isolation against a real capture and a real APK; whether it fires inside a full A/B would
+first be seen on the next one. That is a smaller claim than "verified", and it was the accurate one.
+
+> ✅ **CLOSED the same day (R177b).** A one-iteration-per-arm run — the whole path for a sixth of a
+> full A/B's cost — put the line into both real captures:
+> ```
+> ab_release_1_abshim.txt   # ab-harness arm=release  … apk=…-x86shim-release.apk   sha256=e4db7f29833d4d36…
+> ab_stampchk_1_abshim.txt  # ab-harness arm=stampchk … apk=…-x86shim-luavmfast.apk sha256=752c72ec60afb…
+> ```
+> Correct arm, correct filename, and hashes matching the artifacts on disk. The harness was otherwise
+> undisturbed — the coverage gate still fired (`ok — coverage 8572509`). The captures backing
+> R170/R174/R175/R176 were archived to `reports/shots/ab_archive_r174/` (18 files) BEFORE the run,
+> since a fresh A/B overwrites `ab_release_N` and those files are the evidence behind four findings.
 
 **Existing captures are deliberately NOT retro-stamped.** Their provenance would have to be inferred
 from timestamps — exactly the assumption that produced R176 — and asserting it in a file that reads
