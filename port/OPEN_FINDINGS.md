@@ -11823,3 +11823,65 @@ one concrete reason to expect synthesis to lose, **does not apply**: there is no
 arm64 build script defines. Verified rather than assumed — the release APK was rebuilt after the edit
 and is **byte-identical** to `6910c2815b38deec…`, and `shim_sources.sha256` was regenerated so the
 gate's "source matches the state that built the artifact" claim stays true.
+
+### R140. The synthesised `memcmp` is CORRECT but NOT PROVEN FASTER — so it ships behind a flag, not in the artifact
+
+R139 established that gameplay `memcmp` averages 12.7 bytes and 99.9% of it is under 32, which
+removes the one concrete objection to binding the import to guest code instead of a host bridge.
+This builds that and measures it.
+
+**Correctness: settled.** `port/shim/test/memcmp_arm.S` is assembled by the NDK (never hand-encoded)
+and `memcmp_arm_test.c` executes THE SAME array the shim installs, under the same Unicorn, against
+two references — the host `memcmp` for SIGN, and the bridge's exact expression for VALUE, because
+this is a drop-in and a caller that subtracts the result must not see a different number.
+
+    27,521 cases match the bridge AND agree in sign with the host, 0 differ
+
+covering equal buffers at every length 0–255, a difference at every position for every length up to
+64, every pairing of high and low bytes at every position of a 16-byte compare, and `n == 0` aimed at
+UNMAPPED memory so a premature dereference faults instead of returning a right-looking answer.
+**Proven able to fail:** assembling the same source with `LDRSB` instead of `LDRB` — the one defect
+that reads correctly in a listing — fails **8,914** of those cases.
+
+**Speed: NOT established.** 3 iterations per arm, arms alternating, both arms named explicitly so
+neither could overwrite the canonical release APK:
+
+| | control (bridged) | variant (synthesised) |
+|---|---|---|
+| gameplay fps, median of 3 | 40.11 | **43.86** |
+| samples | 34.61, 40.11, 46.42 | 41.23, 43.86, 46.60 |
+| load, median of 3 | 19.4 s | 18.9 s |
+
+The median is 9.4% better and **the ranges overlap heavily**. This project's accept rule — the one
+R114 used for the 2.01x load win — is that a speedup is quoted only when the sample ranges are
+DISJOINT. They are not. **So no speedup is claimed, and the change is not shipped.** It sits behind
+`ABSHIM_SYNMEMCMP`, and `ABSHIM_SYNMC=on|off` builds either arm.
+
+**Two things this cost, both worth recording.**
+
+*The coverage gate earned its keep, against me.* The first A/B refused every variant run:
+`ABSHIM_COVERAGE='memcmp@'` matched text containing no digits, and the gate extracts a number and
+requires it non-zero. The pattern was wrong, not the build — the log said
+`syncode bound 2 import(s): memcmp@13000080 floor@13000000` throughout. Without that gate the run
+would have reported a clean null result for a change that was working perfectly.
+
+*An unreferenced `const` still ships.* Gating only the `SYN_TAB` row left the 48-byte blob in the
+binary with external linkage, and the deliverable rebuilt to `bde65050…` instead of `6910c281…`. The
+blob, the overlap check and the bind-time log are now ALL behind the flag, and the artifact was
+rebuilt and compared byte-for-byte to confirm it — **an experiment must cost the shipped artifact
+nothing until it has earned its way in.**
+
+**What would settle it.** The effect, if real, is ~9% against per-run noise of ±15% on this x86
+proxy; ranges will not separate at n=3. Either many more samples, or a deterministic metric —
+emulated instruction count, or the bridge-crossing total, which should roughly HALVE since R138 put
+`memcmp` at ~50% of gameplay crossings and the loader binds an import to synthesis OR a stub, never
+both. The mechanism is certain; only its wall-clock value is not.
+
+**Environmental hazard found while doing this, because it broke the gate.** The emulator scripts run
+inside a container as root against a bind-mounted repo, so every `emu_*` run leaves `reports/shots`
+**root-owned** — 264 files after this session. The next host-side run of `test_phoneprov.sh` then
+could not restore the ledger and reported *"NO phone_verify row — the attribution still does not
+reach the ledger"*, which is a **wrong diagnosis of a permissions fault**, and the case-count floor
+correctly failed the commit. The test now checks writability first and names the real cause and the
+fix (`docker run … ab-port chown -R $(id -u):$(id -g) /work/reports /work/out`). Worth knowing
+because it will recur after any emulator run, and the symptom points at the wrong thing.

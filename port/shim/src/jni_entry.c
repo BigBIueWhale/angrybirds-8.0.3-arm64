@@ -3684,6 +3684,18 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     if(load_engine_bytes()){ return JNI_VERSION_1_6; }
     if(cpu_create(&G.cpu)){ LOGE("cpu_create failed"); return JNI_VERSION_1_6; }
     if(loader_load(&G.ld,&G.cpu,G.engine,G.engine_len)){ LOGE("loader_load failed"); return JNI_VERSION_1_6; }
+#ifdef ABSHIM_SYNMEMCMP
+    /* Name every import bound to synthesised guest code instead of a host bridge. Nothing logged
+     * this before, and it is the marker an A/B needs: syn_install() fails SOFT by design (a failed
+     * map leaves every import bridged, slower but correct), so a build with the feature compiled in
+     * but not actually bound would run as the control and an A/B would report "no effect" for a
+     * change that never happened. That is this project's signature defect, so the arms carry proof
+     * of which one they are. */
+    { char sb[192]; size_t sp_=0; sb[0]='\0';
+      for(uint32_t i=0;i<G.ld.syn_count && sp_+24<sizeof sb;i++)
+          sp_+=(size_t)snprintf(sb+sp_,sizeof sb-sp_,"%s%s@%08x",sp_?" ":"",G.ld.syn_name[i],G.ld.syn_bound[i]);
+      LOG("syncode bound %u import(s): %s",(unsigned)G.ld.syn_count,G.ld.syn_count?sb:"(none — all bridged)"); }
+#endif
     dispatch_install(&G.disp,&G.cpu,&G.ld);   /* NB: RG_STUB#20 @0x10000050 = __stack_chk_fail — the level-load
                                                * fatal is a STACK-CANARY SMASH: the UAF's corrupt string length
                                                * overflows a stack buffer at a site guard-memcpy@0x7de880 misses. */

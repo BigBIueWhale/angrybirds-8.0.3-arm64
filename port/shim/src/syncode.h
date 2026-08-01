@@ -27,6 +27,15 @@
 extern const unsigned char SYN_FLOOR_ARM[];
 extern const size_t        SYN_FLOOR_ARM_LEN;
 
+/* memcmp: not a libm import like floor, but the same argument applies with the phase corrected.
+ * R138 decomposed the bridge profile and found floor makes ZERO gameplay calls while memcmp is ~50%
+ * of them; R139 measured those calls at a mean of 12.7 bytes, so they are almost pure crossing cost.
+ * Executed against the host under Unicorn by port/shim/test/memcmp_arm_test.c. */
+#ifdef ABSHIM_SYNMEMCMP
+extern const unsigned char SYN_MEMCMP_ARM[];
+extern const size_t        SYN_MEMCMP_ARM_LEN;
+#endif
+
 /* Map RG_SYN R-X and write every synthesised blob into it. */
 int      syn_install(uc_engine *uc);   /* 0 = ok; on failure syn_addr() returns 0 and imports stay bridged */
 

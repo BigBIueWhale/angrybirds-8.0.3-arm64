@@ -78,6 +78,17 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
      "$SRC/syncode.c" "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_floor_arm"
   "$OUT/test_floor_arm"
   echo
+  # R138/R139: the synthesised ARM32 memcmp bound to the guest's memcmp import. Same reasoning as
+  # floor and the same reason to EXECUTE it: the defect that matters here (LDRSB instead of LDRB)
+  # reads correctly in the listing and is wrong only on bytes above 0x7F.
+  echo "== memcmp_arm (device: execute the synthesised ARM32 memcmp) =="
+  # -DABSHIM_SYNMEMCMP: the blob and its SYN_TAB row are behind that flag, because an unreferenced
+  # `const` with external linkage still lands in the shipped binary and moved the deliverable hash.
+  # The test therefore has to ASK for it — and it is the same array the flagged build installs.
+  cc -Wall -Wextra -O2 -DABSHIM_SYNMEMCMP -I"$SRC" -I"$UNI/include" "$HERE/memcmp_arm_test.c" \
+     "$SRC/syncode.c" "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_memcmp_arm"
+  "$OUT/test_memcmp_arm"
+  echo
   # R112: the memcmp bridge, driven through the real stub path. Chunked reads replaced a
   # byte-at-a-time loop; the boundary cases are what chunking can break and a byte loop cannot.
   echo "== memcmp bridge (device: real stub dispatch) =="

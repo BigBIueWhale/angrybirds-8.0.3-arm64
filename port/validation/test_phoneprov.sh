@@ -40,6 +40,20 @@ for f in "$APK" port/validation/phone_verify_all.sh port/validation/lib_provenan
 done
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 
+# The ledger must be WRITABLE by this user, or every assertion below fails for a reason that has
+# nothing to do with the code under test. This is not hypothetical: the emulator scripts run inside
+# a container as root against a bind-mounted repo, so any emu_* run leaves reports/shots root-owned,
+# and the next host-side run of this file reported "NO phone_verify row — the attribution still does
+# not reach the ledger" when the real cause was `Permission denied`. A wrong diagnosis is worse than
+# a failure, so name the actual cause and the actual fix.
+if [ -e "$TSV" ] && [ ! -w "$TSV" ]; then
+    echo "  [FAIL] $TSV is not writable by $(id -un) (owner: $(stat -c %U "$TSV" 2>/dev/null))."
+    echo "         An emulator run wrote it as root through the container bind-mount. This is an"
+    echo "         ENVIRONMENT fault, not a defect in the phone scripts. Fix with:"
+    echo "           docker run --rm --network none -v \"\$PWD\":/work ab-port chown -R \$(id -u):\$(id -g) /work/reports /work/out"
+    echo "PHONEPROV SELF-TEST FAIL=1"; exit 1
+fi
+
 # phone_verify_all.sh refuses to run unless adb is bound to loopback, and it checks that with `ss`
 # against the HOST — a stub on PATH cannot satisfy it. With no adb server the script exits at that
 # precondition and every assertion below would fail for a reason that has nothing to do with the

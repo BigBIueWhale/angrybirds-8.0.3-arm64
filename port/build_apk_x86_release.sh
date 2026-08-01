@@ -256,6 +256,18 @@ if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_BRPROF"
   echo "   !! DIAGNOSTIC BUILD: per-symbol bridge call profiler ENABLED"
 fi
+# R138/R139 A/B: is binding the guest's memcmp import to synthesised ARM32 (syncode.c) actually
+# faster than bridging it? BOTH arms are named explicitly and NEITHER is the plain release name --
+# an earlier A/B overwrote the canonical x86shim-release.apk that seven proofs cite, and the two
+# arms of an experiment must not be able to become one file.
+if [ -n "${ABSHIM_SYNMC:-}" ]; then
+  case "$ABSHIM_SYNMC" in
+    off) echo "   !! A/B ARM: memcmp stays BRIDGED (the shipped default)" ;;
+    on)  CUTFLAG="$CUTFLAG -DABSHIM_SYNMEMCMP"
+         echo "   !! A/B ARM: memcmp bound to SYNTHESISED ARM32" ;;
+    *)   echo "FATAL: ABSHIM_SYNMC must be 'on' or 'off', got '$ABSHIM_SYNMC'" >&2; exit 1 ;;
+  esac
+fi
 if [ "${ABSHIM_NOWP:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_NOWP"
   echo "   !! MEASUREMENT BUILD: gobj_wp_shim write-watchpoint disabled"
@@ -356,6 +368,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOPC:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nopc.apk"
 [ "${ABSHIM_NOWP:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nowp.apk"
 [ "${ABSHIM_BRPROF:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brprof.apk"
+[ -n "${ABSHIM_SYNMC:-}" ]                  && X86R_APK="angrybirds-8.0.3-x86shim-synmc-${ABSHIM_SYNMC}.apk"
 [ "${ABSHIM_FLOORVERIFY:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-floorv.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
