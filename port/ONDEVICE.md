@@ -363,7 +363,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
 | `…-arm64-luavmverify.apk` | `6258533c386ef757…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
-| `…-arm64-audiofmt.apk` | `e4c9fd5cf0098bef…` | installed BY `phone_audio_check.sh` |
+| `…-arm64-audiofmt.apk` | `f9a8d7be27455b8b…` | installed BY `phone_audio_check.sh` |
 | `…-arm64-inputlat.apk` | `d99d10f6adbb15ee…` | the shim-clock latency probe (see the latency row above) |
 | `…-arm64-gpucap.apk` | `d5778e10002dbc9f…` | GPU **diagnostic**: release config plus `[shader-src]` / `[gl-str]` / `[tex-dim]` / `[tex-comp]` dumps. `build_apk.sh` calls it *"NOT a deliverable"*; you build and install it only to diagnose a rendering problem (see the GPU section below) |
 
@@ -570,6 +570,29 @@ is the failure point.
 > measured steady-state cost that is ~45–51% of real time **on the x86 proxy** — comfortable — but the
 > A56 is roughly 2.3× slower than that proxy, which puts it at **104–117%, i.e. predicted NOT to keep
 > up.**
+>
+> ✅ **MEASURED ON THE A56 ITSELF, 2026-08-01 (R202) — THE PREDICTION BELOW IS REFUTED.**
+> Everything after this was proxy work scaled by a ×2.3 factor to guess at the device. The device has
+> now been asked directly, with the audio build rebuilt to match what ships (native Lua VM included),
+> in a real level confirmed by screenshot:
+>
+> ```
+> [audiofmt] AudioOutput.<init> rate=44100 channels=2 bits=16 bufSize=65536 => STEREO / PCM_16BIT
+> MARGINAL rate: 4368 ns/byte => 176400 B/s x 4368 ns/B = 77.0% of real time
+> [PASS] the mixer BEATS real time — continuous audio is possible on this device
+> ```
+>
+> **77%, not the predicted 100–129%.** The ×2.3 whole-app fps ratio overestimated the phone's
+> disadvantage for this work — exactly the caveat recorded when that factor was introduced ("neither is
+> a pure emulated-CPU ratio, which is what mixing is") and then leaned on anyway.
+>
+> **The cost, measured the same night: cold load ~70 s with audio against ~28 s without.** That is the
+> real trade, and it is the user's call rather than a default to assume.
+>
+> ⚠️ Throughput is NECESSARY, NOT SUFFICIENT — nothing here speaks to buffer-deadline jitter, and the
+> only instrument for that is a person listening. The proxy analysis is kept below because it is how the
+> question was narrowed and its SHAPE finding (cost rises with concurrent voices) still holds.
+>
 >
 > **Re-measured on the CURRENT shipped source 2026-08-01 (R183) — the prediction stands, and the
 > mechanism is now identified.** The earlier 45–51% band was taken on an older build, before the PNG

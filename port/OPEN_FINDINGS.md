@@ -274,6 +274,28 @@ Not defects — limits of the environment. Stated so they are never implied to b
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
 
+  ✅ **MEASURED ON THE A56 ITSELF, 2026-08-01 (R202) — THE PREDICTION BELOW IS REFUTED.**
+  Everything after this was proxy work scaled by a ×2.3 factor to guess at the device. The device has
+  now been asked directly, with the audio build rebuilt to match what ships (native Lua VM included),
+  in a real level confirmed by screenshot:
+
+  ```
+  [audiofmt] AudioOutput.<init> rate=44100 channels=2 bits=16 bufSize=65536 => STEREO / PCM_16BIT
+  MARGINAL rate: 4368 ns/byte => 176400 B/s x 4368 ns/B = 77.0% of real time
+  [PASS] the mixer BEATS real time — continuous audio is possible on this device
+  ```
+
+  **77%, not the predicted 100–129%.** The ×2.3 whole-app fps ratio overestimated the phone's
+  disadvantage for this work — exactly the caveat recorded when that factor was introduced ("neither is
+  a pure emulated-CPU ratio, which is what mixing is") and then leaned on anyway.
+
+  **The cost, measured the same night: cold load ~70 s with audio against ~28 s without.** That is the
+  real trade, and it is the user's call rather than a default to assume.
+
+  ⚠️ Throughput is NECESSARY, NOT SUFFICIENT — nothing here speaks to buffer-deadline jitter, and the
+  only instrument for that is a person listening. The proxy analysis is kept below because it is how the
+  question was narrowed and its SHAPE finding (cost rises with concurrent voices) still holds.
+
   **RE-MEASURED ON THE CURRENT BUILD 2026-08-01 (R183/R185). The prediction stands; its SHAPE was
   wrong.** Ran the real-audio path with `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` — 357 distinct `.ogg`
   assets decoded, so this is not the silent substitute scoring well by mixing nothing, which was
