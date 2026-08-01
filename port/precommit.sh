@@ -36,7 +36,7 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=59   # +1: documented APK commands name out/ (R155)
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=201   # 190 + 11: A/B paragraphs are arithmetically self-consistent (test_abclaim.sh)
+MIN_SELFTEST_CASES=206   # 201 + 5: the de-phone-home table stays WIRED, not just populated (test_neutmeth.sh)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
