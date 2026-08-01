@@ -36,7 +36,7 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=58
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=183   # 173 + 10: phone runs reaching the tracked ledger (test_phoneprov.sh)
+MIN_SELFTEST_CASES=189   # 183 + 6: superseded figures must stay attributed (test_retired.sh)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is

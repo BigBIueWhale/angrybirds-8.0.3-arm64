@@ -12195,3 +12195,48 @@ nearby** — in the stale-artifact case it survived in the heading directly abov
 rule that follows is mechanical enough to be worth writing down: *when a number is corrected, grep
 the old value across every user-facing page before committing, because the place it was noticed is
 rarely the only place it lives.*
+
+### R149. The stale-number rule made mechanical — and the checker was VACUOUS against the very defect it was written for
+
+R148 ended in prose: *"when a number is corrected, grep the old value across every user-facing page
+before committing."* R147's whole lesson is that this project's rules in prose do not hold — the
+pre-commit hook, `memory_header_check.sh` and R147's own freshness guard all exist because a written
+rule was then not followed. R148 was already the **third** instance of the same defect (R136bv,
+R138, R148), so it got a checker instead of a fourth.
+
+`port/validation/test_retired.sh` holds a curated table of superseded figures and asserts that every
+occurrence in `README.md`, `RELEASE_NOTES.md` and `port/ONDEVICE.md` sits within two lines of
+something marking it historical — a finding id, "was", "earlier", "superseded", "until", …
+
+**The invariant is ATTRIBUTION, not absence, and that is deliberate.** Deleting superseded numbers
+would be worse: `1.293x` is a real measurement of a real build with disjoint ranges, and `~10 minutes`
+was the honest load time before the audio and PNG work. Keeping them, each tied to its era, is why a
+reader can trust the current figure. A checker demanding deletion would push this project toward
+looking better than it is.
+
+**⚠️ IT FIRST SHIPPED VACUOUS, AND MUTATION TESTING IS THE ONLY REASON THAT IS KNOWN.** Green on the
+first run, six values checked, zero unattributed. Then R148's actual defect was restored — the heading
+`## Optional: the FASTER build … measured 1.29x` — and **the checker did not fire.** The table listed
+`1\.293`; the defect was the TRUNCATED form `1.29x`, which does not contain that string. The check had
+been written against the *number as I had corrected it* rather than against *the text as it appeared*,
+so it would have passed the exact commit that motivated it.
+
+Widened to the family `1\.29`, it now reports:
+
+```
+[FAIL] port/ONDEVICE.md:371 presents a superseded value with nothing marking it historical
+       value : 1\.29
+       status: native-VM speedup measured on an EARLIER artifact; the offered build is 1.147x-1.399x
+       line  : ## Optional: the FASTER build (native Lua VM) — measured 1.29x, never yet run on arm64
+```
+
+**The general lesson, which is bigger than this file:** a retired quantity exists in the text in
+several forms — `1.293`, `1.293x`, `1.29x`, `~1.3x` — and a guard keyed to one spelling silently
+covers only that spelling. **Every guard added here from now on should be mutation-tested against the
+ORIGINAL defect, not against a paraphrase of it**, because the paraphrase is the one thing guaranteed
+to be caught.
+
+Registered `@stage1`, 6 cases, floor 183 → 189. The table is curated on purpose — "find every number
+that ever changed" is not decidable from the text — and follows `MIN_SELFTEST_CASES`: a
+human-maintained list that a machine then enforces. A row gets added when a figure is superseded,
+which is the moment the knowledge exists.
