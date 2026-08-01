@@ -138,20 +138,41 @@ and none of it means the build is broken:
   change reaches it (R107).
 - **No sound** in the recommended build (there is an audio variant — see below).
 
-**It is not playable in the ordinary sense of the word, and this document used to say it was.** The
-user who owns the phone put it plainly: three minutes to load, seconds to respond to a tap, minutes to
-reach a level. Levels *have* been cleared on the A56 at three stars, including a harder tutorial level,
-and every fault counter reads zero — so the port is correct and it does finish levels. That is a
-different claim from "playable", and conflating the two was a real error in this file rather than a
-turn of phrase.
+**Where it actually stands, measured on the A56.** Levels have been cleared at three stars, including a
+harder tutorial level, with every fault counter at zero. After the load, audio and PNG work the owner
+of the phone described it as *"almost playable"* — and then asked for it to be about an order of
+magnitude more responsive, which is the honest bar.
 
-**What the ceiling actually is, measured rather than hoped.** Steady‑state gameplay runs at roughly
-half Unicorn's memory‑bound throughput on the same host (~129 against ~270 Minsn/s), so about **2×**
-is available in the emulation path — not the two orders of magnitude that would make this feel like a
-normal game. 38.5% of a gameplay frame is the Lua interpreter, and that portion is unreachable by
-every technique this port has: bridging `luaH_get` would spend more on host crossings (1.66 s) than
-the emulation it replaces (2.43 s), even if the native implementation were free (R115/R116). Load time
-is where the remaining headroom is, which is why the work has gone there.
+| | measured |
+|---|---|
+| first launch to a playable level | **~114 s** (113/114/116, three launches; was 191 s) |
+| gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) |
+| tap → response | **one frame** — mean 22 ms, 83 of 91 samples inside a single frame-time (R136y) |
+
+⚠️ **This section previously said "three minutes to load, seconds to respond to a tap" and called the
+port "not playable in the ordinary sense".** Those came from the owner's description of an earlier
+build and were never re‑checked. Load is now 114 s, and the seconds‑scale tap latency was **the
+instrument, not the port**: it came from a screenshot‑diff loop whose sampling period was the size of
+the result. Superseded, not disputed.
+
+**What the ceiling is, and two claims this file got wrong.** Responsiveness here IS frame rate, since
+input is consumed by the very next frame. The frame rate is set by Unicorn interpreting ARM32: on the
+device the emulator is 79–91% of frame time, bridges ~10%, and `eglSwapBuffers`/vsync only 1–2% — the
+GPU finishes and waits for the CPU (R132).
+
+⚠️ **"About 2× is available in the emulation path" was wrong** — it came from benchmarking a single
+16‑byte cache line, and at a realistic working set the shim already runs at ~129 Minsn/s against
+Unicorn's ~98.7 (R120). ⚠️ **"38.5% of a frame is the Lua interpreter and that portion is unreachable
+by every technique this port has" was also wrong**, twice over: on the A56 Lua is **80.6–81.4% of wall
+clock**, not 38.5% (that figure was x86, R133), and it is *not* unreachable — a native Lua 5.1
+interpreter measures **1.293× with non‑overlapping ranges** on the x86 proxy (R136p). What was true is
+narrower: bridging `luaH_get` alone loses, because the host crossings cost more than the emulation
+they replace. That is a statement about one function, not about Lua.
+
+**So load time is no longer "where the remaining headroom is".** Load has taken its two big wins
+already (2.01× from stopping the Ogg decode a silent build never plays, then ~1.11× from the PNG
+un‑filter bridge). The remaining lever is the native Lua VM — see `port/ONDEVICE.md` for how to try
+it, reversibly, in one command.
 
 > The APK is **self‑signed with a throwaway debug key** — "unsigned" in the sense that matters (not
 > Play‑signed, not developer‑signed). Android requires *some* signature to install; a truly unsigned

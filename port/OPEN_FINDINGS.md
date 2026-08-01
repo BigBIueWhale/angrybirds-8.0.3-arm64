@@ -1440,6 +1440,43 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bi. The user-facing docs had drifted 5x on load time and still carried two REFUTED performance claims
+
+After several turns of guard-work, a pass over the documents a reader actually opens. The
+machine-maintained half of this project is heavily gated; the prose beside it is not, and it had
+rotted in the way this project keeps recording.
+
+**`ONDEVICE.md` said the first launch takes ~10 minutes, in four places.** The measured figure is
+**114 s** — three launches on the A56 (113, 114, 116), force-stop and log-clear between each, timed to
+`frame[601]`, down from 191 s before the audio and PNG-bridge work. **A 5.3× overstatement of the
+product's own first impression**, and it made two shipped load improvements invisible. Corrected in
+all four places, with the old figure marked superseded rather than deleted, and with the caveat that
+114 s was measured on `b628d003…` while the shipped `6910c281…` is later and has not been re-timed on
+the device — so it is the figure to beat, not a ceiling.
+
+**`README.md` was worse, because it is the first thing anyone reads.** Its assessment paragraph
+carried, as current fact:
+
+| claim in README | status |
+|---|---|
+| "three minutes to load, seconds to respond to a tap" | superseded — 114 s, and tap latency is **one frame** (mean 22 ms, 83/91 within a frame-time, R136y) |
+| "not playable in the ordinary sense" | the owner later said **"almost playable"** |
+| "about **2×** is available in the emulation path" | **REFUTED (R120)** — that came from benchmarking a single 16-byte cache line |
+| "38.5% of a frame is the Lua interpreter, and that portion is **unreachable** by every technique this port has" | **REFUTED twice** — on the A56 Lua is **80.6–81.4% of wall clock**, not 38.5% (that was x86, R133); and a native Lua VM measures **1.293× with disjoint ranges** (R136p) |
+| "load time is where the remaining headroom is" | superseded — load took its two big wins (2.01× audio, ~1.11× PNG); the VM is the lever now |
+
+The seconds-scale tap latency is the one worth naming precisely, because it was **the instrument, not
+the port**: it came from a screenshot-diff loop whose sampling period was the same size as the result.
+
+What survives of the Lua claim is much narrower and is kept: bridging **`luaH_get` alone** loses,
+because the host crossings cost more than the emulation they replace. That is a statement about one
+function, and it had been generalised into a statement about Lua.
+
+**Why this matters more than it looks.** Every one of those numbers was measured correctly at the
+time and superseded by later work that updated the finding and not the prose. A reader deciding
+whether to trust this port reads README first, and it was telling them the port is slower than it is
+and that its main remaining lever is impossible.
+
 ### R136bh. The same defect one level up: six stages could each say "NOT a pass" while the headline said everything passed
 
 R136bg's lesson — *run a guard in the state it is meant to protect* — generalises, so it was applied

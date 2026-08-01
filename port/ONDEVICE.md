@@ -68,7 +68,9 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
 
 Three things below look like faults and are not. Read them before deciding the build is broken:
 
-1. **⏳ The first launch takes ~10 minutes** and mostly shows a static splash — not a hang.
+1. **⏳ The first launch takes ~2 minutes** (114 s measured on the A56) and mostly shows a static
+   splash — not a hang. *This line said "~10 minutes" until 2026-08-01; that was never re-checked
+   after the audio and PNG load work and was stale by ~5x.*
 2. **🐢 It runs at ~18 fps** — measured, explained, and the known state. (This line said ~11 fps
    until 2026-07-31; see the table below for why that was stale.)
 3. **🔒 Nearly every episode is padlocked** — that is the game's own progression, not the port.
@@ -84,7 +86,7 @@ This is the honest state, not a target:
 |---|---|
 | frame rate in play | **~18.4 fps** — 7200 frames between `frame[9001]` and `frame[16201]`, 391.1 s apart (R132, 2026-07-31). *Was ~11 fps (10.2–11.5) before the loading, audio, PNG and host-memory work; that figure is superseded, not disputed.* |
 | tap → visible response | **median ~881 ms** — and that is at the screenshot-diff protocol's own resolution, so the true figure is at or below it and this method cannot say which. *Was ~1.8 s.* |
-| first launch (cold) | ~10 minutes |
+| first launch (cold) | **~114 s to a playable level** — 3 launches on the A56 (113, 114, 116 s), force-stop + log-clear between each, timed to `frame[601]`; down from 191 s before the audio and PNG-bridge work. *Was documented as "~10 minutes", stale by ~5x.* Measured on build `b628d003…`; the shipped `6910c281…` is later and adds host-backed guest memory, and has NOT been re-timed on the device — so treat 114 s as the figure to beat, not a ceiling.* |
 | audio | **silent by design** in the default build |
 
 **The frame rate is explained and is not a bug**: measured on the phone (R132, `ABSHIM_PERF=1`), the
@@ -131,7 +133,8 @@ So a screen full of padlocks means the game is working normally. Play to unlock.
 
 ### ⏳ The first launch is SLOW. It is not frozen.
 
-**Expect roughly ten minutes from tapping the icon to a playable level on a fresh install**, most of it
+**Expect roughly two minutes from tapping the icon to a playable level on a fresh install** (114 s
+measured, three launches), most of it
 on an apparently static splash screen. This is normal and it is not a hang. Measured on the A56 itself
 (2026-07-30, from the engine's own frame counter):
 
@@ -154,7 +157,7 @@ runs as emulated ARM32 — closed as unfixable within this port (R76/R92/R94: th
 linked and unbridgeable, no emulator tuning lever remains, and the audio cannot be skipped because the
 engine dies on a zero-length asset).
 
-**An update-install over an existing copy is much faster** — the ~10 minutes is the cold case.
+**An update-install over an existing copy is much faster** — the ~114 s is the cold case.
 If you want to watch it progress rather than stare at a splash:
 
 ```bash
