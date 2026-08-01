@@ -212,6 +212,14 @@ if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
 else
     OUT_APK="angrybirds-8.0.3-arm64-nosynmemcmp.apk"
 fi
+# ABSHIM_GPROF=1 — per-block guest profiler: which GUEST code is the emulator actually executing.
+# Wired for arm64 by R205 to answer one question the device could not otherwise answer: after the
+# Vorbis decoder was moved to the host, audio still costs ~25% of frame rate, and the suspect is the
+# engine's own MIXER running under emulation. A per-block hook slows everything, so the ABSOLUTE
+# numbers mean nothing here — the RANKING is the product.
+if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GPROF"; OUT_APK="angrybirds-8.0.3-arm64-gprof.apk"
+fi
 # ABSHIM_INPUTLAT=1 — input->frame latency measured INSIDE the shim. The user's complaint is
 # RESPONSIVENESS, and the only latency figure this project has (~881 ms) sits at the screenshot-diff
 # protocol's own sampling resolution, so it cannot tell "responded in 880 ms" from "responded at once
