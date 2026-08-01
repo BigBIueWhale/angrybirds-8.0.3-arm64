@@ -36,9 +36,16 @@ FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=58
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=173   # 160 + 13: the continuous-audio device verdict (test_audioassert.sh)
+MIN_SELFTEST_CASES=183   # 173 + 10: phone runs reaching the tracked ledger (test_phoneprov.sh)
 
 echo "== 1/3 host self-test suites (@stage1) =="
+# THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
+# what a device claim is cited from. Once phone_verify_all.sh started recording provenance, the
+# pre-existing test that drives it with a stub began appending a row asserting the shipped build had
+# been on a phone — from a stub, with no device. That test now restores the file, but relying on each
+# test to remember is the arrangement that failed; this notices whichever test forgets next.
+PROVTSV=reports/shots/provenance.tsv
+PROVSUM=$(sha256sum "$PROVTSV" 2>/dev/null | cut -d' ' -f1)
 TOT=0
 for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh 2>/dev/null | LC_ALL=C sort -u); do
     OUT=$(timeout 300 bash "$t" 2>&1); rc=$?
@@ -58,6 +65,14 @@ if [ "${TOT:-0}" -lt "$MIN_SELFTEST_CASES" ]; then
     echo "  [FAIL] only $TOT cases ran, expected >= $MIN_SELFTEST_CASES — a suite is not being discovered"
     FAIL=$((FAIL+1))
 else echo "  $TOT cases (floor $MIN_SELFTEST_CASES)"; fi
+NOWSUM=$(sha256sum "$PROVTSV" 2>/dev/null | cut -d' ' -f1)
+if [ "$PROVSUM" != "$NOWSUM" ]; then
+    echo "  [FAIL] the self-tests CHANGED $PROVTSV — a test is minting provenance rows."
+    echo "         A row written by a stub cannot be cited as device evidence, and it looks exactly"
+    echo "         like the real thing. Restore it (git checkout $PROVTSV) and make that test"
+    echo "         snapshot/restore, as test_phoneprov.sh and test_phoneverify.sh do."
+    FAIL=$((FAIL+1))
+else echo "  provenance ledger unchanged by the suite"; fi
 
 echo "== 2/3 prose-in-command-position =="
 OUT=$(bash port/validation/test_prose.sh 2>&1)

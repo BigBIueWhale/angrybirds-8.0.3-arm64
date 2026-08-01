@@ -120,6 +120,28 @@ else
         done
         say "  installed APK: ${INSTSHA%${INSTSHA#????????????}}… ${MATCH:+== $MATCH}"
         [ -z "$MATCH" ] && say "  !! that digest matches NO build in out/ - this phone is running something this tree did not produce"
+        # RECORD IT IN THE LEDGER, not only in this log. The block above resolves the build correctly
+        # and then strands the answer: .gitignore drops /reports/shots/* except provenance.tsv, so a
+        # device run left NO trace a clone could read. That is why the shipped artifact could have
+        # device runs behind it and still no PHONE row to cite - the evidence existed and had no path
+        # into the ledger, so the claim had to be made in prose and drifted.
+        #
+        # Only when the digest MATCHED. An unattributed run records nothing rather than a row naming a
+        # build we did not confirm; inventing attribution is the failure this file already guards.
+        #
+        # OUT IS PINNED. record_build writes "$OUT/provenance.tsv" and this script's OUT is the
+        # SUBDIRECTORY reports/shots/phone_play - unpinned it would write an untracked file there that
+        # the joiner never reads, which looks identical to working.
+        #
+        # ABSHIM_AVD comes from the DEVICE so record_build never falls through to `adb emu avd name`,
+        # an emulator-console command, against real hardware. The `device:` prefix keeps the row
+        # unmistakable: nothing in that column can be misread as an emulator image.
+        if [ -n "$MATCH" ]; then
+            source port/validation/lib_provenance.sh
+            ( OUT=reports/shots
+              ABSHIM_AVD="device:${MODEL:-unknown}/api${SDK:-?}"
+              record_build "$MATCH" "phone_play" ) | tee -a "$RUN"
+        fi
     fi
 fi
 

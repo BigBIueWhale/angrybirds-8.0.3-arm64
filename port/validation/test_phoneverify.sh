@@ -30,6 +30,17 @@ done
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
+# THE LEDGER MUST SURVIVE THIS TEST UNCHANGED. phone_verify_all.sh became a provenance producer when
+# device runs were wired into reports/shots/provenance.tsv, and this test drives it with a stub whose
+# reported digest MATCHES the real arm64 build — so without this, merely running the suite appends a
+# row claiming that build was on a phone. It was caught as `device:unknown/api?`, this stub answering
+# no getprop. A fabricated device row is worse than the missing row it would appear to fix: the whole
+# point of the ledger is that a device claim can be cited, and rows minted by a stub cannot.
+PTSV=reports/shots/provenance.tsv
+PSNAP="$TMP/prov.snapshot"; [ -f "$PTSV" ] && cp -p "$PTSV" "$PSNAP"
+trap 'if [ -f "$PSNAP" ]; then cp -p "$PSNAP" "$PTSV"; else rm -f "$PTSV"; fi
+      rm -rf "$TMP"' EXIT
+
 # A stub adb that answers only what the runner asks. Anything unmatched returns empty, which is how a
 # real device behaves for an unsupported query — so a check that mis-parses shows up as a SKIP or FAIL
 # rather than silently reading someone else's output.

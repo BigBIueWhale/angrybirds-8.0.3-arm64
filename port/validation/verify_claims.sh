@@ -551,7 +551,12 @@ echo "== CLAIM: no capture script can silently overwrite another's provenance ro
 # provenance entry. Both times it was caught by reading the manifest afterwards, which is luck, not
 # process. The coupling is implicit in the source, so check it mechanically instead.
 BADLBL=""
-for f in port/validation/emu_*.sh; do
+# The glob covers phone_*.sh as well as emu_*.sh. Those became provenance producers when the device
+# runs were wired into the ledger, and a lint that scans only the emulator scripts would leave the
+# newest producers in a blind spot ONE GLOB AWAY from the bug it exists to catch. Neither phone
+# script is parameterised today, so both are skipped below by the same rule that exempts any fixed
+# label - the point is that they stop being exempt the moment someone adds a PFX.
+for f in port/validation/emu_*.sh port/validation/phone_*.sh; do
   [ -e "$f" ] || continue
   # Strip comments FIRST. This tested `grep -q record_build`, which matches any MENTION of it —
   # including a comment in emu_perf_split.sh explaining that the script deliberately does NOT call
@@ -560,7 +565,10 @@ for f in port/validation/emu_*.sh; do
   code=$(grep -vE '^[[:space:]]*#' "$f")
   printf '%s' "$code" | grep -q 'record_build' || continue
   grep -qE '^PFX=' "$f" || continue                      # not parameterised -> a fixed label is fine
-  lbl=$(printf '%s' "$code" | grep -oE 'record_build "\$APK" "[^"]*"' | head -1 | sed 's/.*"\(.*\)"$/\1/')
+  # Any variable as the APK argument, not literally $APK: the phone scripts pass $MATCH/$BUILD (the
+  # local file whose hash equals the installed one). Pinned to '$APK' this would extract an EMPTY
+  # label from those and flag a correct script for a label it does not have.
+  lbl=$(printf '%s' "$code" | grep -oE 'record_build "\$[A-Za-z_][A-Za-z_0-9]*" "[^"]*"' | head -1 | sed 's/.*"\(.*\)"$/\1/')
   [ "$lbl" = '$PFX' ] || BADLBL="$BADLBL $(basename "$f")(label=$lbl)"
 done
 [ -z "$BADLBL" ] && ok "every parameterised capture script labels its provenance with \$PFX" \

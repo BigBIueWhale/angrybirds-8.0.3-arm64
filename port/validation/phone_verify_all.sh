@@ -77,7 +77,19 @@ if [ -n "$ISHA" ]; then
         [ -f "$f" ] || continue
         [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$ISHA" ] && BUILD="$f" && break
     done
-    if [ -n "$BUILD" ]; then ok "running $BUILD (${ISHA%${ISHA#????????????}}…)"
+    if [ -n "$BUILD" ]; then
+        ok "running $BUILD (${ISHA%${ISHA#????????????}}…)"
+        # Record the attribution where a CLONE can read it. See the long note in phone_play.sh: this
+        # script resolved the build by hash and then kept the answer in a gitignored log, so device
+        # evidence never reached provenance.tsv and the on-device claim lived only in prose.
+        # Recorded only on a match, with OUT pinned to the tracked ledger rather than this script's
+        # own subdirectory, and the environment read off the device.
+        MODEL=$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+        SDK=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')
+        source port/validation/lib_provenance.sh
+        ( OUT=reports/shots
+          ABSHIM_AVD="device:${MODEL:-unknown}/api${SDK:-?}"
+          record_build "$BUILD" "phone_verify" ) | tee -a "$LOG"
     else bad "installed digest ${ISHA%${ISHA#????????????}}… matches NO build in out/ — results would be unattributable"; fi
 else
     skip "device has no sha256sum — cannot attribute these results to a build"
