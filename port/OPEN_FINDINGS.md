@@ -219,7 +219,7 @@ Not defects — limits of the environment. Stated so they are never implied to b
   **WHAT REMAINS, AND IT IS NOW ONE COMMAND (R136ak).** With the format measured, the only missing
   quantity is the mixer's steady-state cost per byte on Exynos silicon.
   **`bash port/validation/phone_audio_check.sh`** installs the waiting probe
-  (`angrybirds-8.0.3-arm64-audiofmt.apk` = `850c07f7b6d1ae9e…`, carrying `ABSHIM_AUDIOFMT` *and*
+  (`angrybirds-8.0.3-arm64-audiofmt.apk` = **`20aec1f4da70be58…`** — *was `850c07f7b6d1ae9e…` until 2026-08-01; the probe was rebuilt when `variant_freshness.sh` flagged it stale, and the new hash is confirmed DETERMINISTIC by building it twice*, carrying `ABSHIM_AUDIOFMT` *and*
   `ABSHIM_AUDIOTIME`), verifies by on-device sha256 that the probe is what is actually running,
   polls for enough samples, applies `lib_audioassert.sh`, and restores the deliverable on every exit
   path with an on-device sha256 check. Exit `0` = beats real time · `2` = does not · `1` = not
@@ -12086,3 +12086,40 @@ a growing delay, and reports each attempt; the passing run needed the second att
 
 **Unchanged for the user:** the A56 is on a build where the game works, and R136be showed the port is
 not the cause — Rovio's untouched original behaves identically on the failing image.
+
+### R146. The phone-path variants were stale, and rebuilding them found a documented hash that had rotted
+
+The phone comes and goes, so a device session must not be spent discovering that the build it wants
+to install cannot be shown to match the source. `variant_freshness.sh` failed with **3 of 15 stale
+variants on the phone path** — `luavmfast`, `luavmverify`, `audiofmt` — because this session's shim
+edits (R139's histogram, R140's `memcmp` blob) moved the source underneath builds made at 07:27.
+
+Those edits are all `#ifdef`-gated on flags none of these builds set, so the expectation was three
+identical rebuilds. **Two were; one was not**, and the guard's own wording is why that got checked
+rather than assumed: *"It may well be identical — `audiofmt` was, because the change underneath it was
+`#ifdef`-gated — but that has to be established by rebuilding, not assumed."*
+
+| variant | before | after | |
+|---|---|---|---|
+| `-luavmfast` | `46c4e386da821b96` | `46c4e386da821b96` | unchanged |
+| `-luavmverify` | `266203a26e29e0f7` | `266203a26e29e0f7` | unchanged |
+| **`-audiofmt`** | `850c07f7b6d1ae9e` | **`20aec1f4da70be58`** | **moved** |
+
+**The move was chased rather than shrugged at, because an unexplained hash change in a phone-path
+artifact is exactly what this project treats as serious.** `git log` shows only two commits touched
+`port/shim/src` since those builds, both gated on `ABSHIM_BRPROF` / `ABSHIM_SYNMEMCMP`, neither set
+for an audio build. That left two candidates: a non-deterministic build — which would contradict this
+project's central claim — or an artifact that predated an earlier source change. **Rebuilt a second
+time it produced `20aec1f4da70be58` again, so the build is deterministic** and the old file was simply
+older than its timestamp suggested.
+
+**And that turned up a stale documented hash.** The audio probe is cited by hash in ONDEVICE-facing
+text — the exact artifact `phone_audio_check.sh` verifies by on-device sha256 before trusting a
+measurement. It still said `850c07f7b6d1ae9e`, so the one check standing between a device session and
+an unattributable result was pointed at a file that no longer exists. Corrected, with the supersession
+noted rather than silently overwritten.
+
+**State for the next device window:** `variant_freshness.sh` is green on the phone path (`fresh=3,
+of which 0 stale are used by a phone session`). Twelve non-phone variants remain stale and are
+deliberately left alone — rebuilding them costs container time to refresh evidence nobody is about to
+cite, and the checker names them if that changes.
