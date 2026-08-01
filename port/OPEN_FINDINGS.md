@@ -13210,3 +13210,39 @@ narrower range from fewer samples. The phone projection was recomputed from it t
 same measured inputs): **1.144x–1.708x, i.e. 21.1–31.4 fps on the A56** — WIDER than the 22.8–26.0 it
 replaced, because a wider proxy range propagates to a wider projection. That is the honest direction
 of travel for a projection built on twelve samples rather than six, and it is quoted as such.
+
+### R175. The faster build is also far more REPRODUCIBLE — and that is not the same as "smoother", which is why it is stated carefully
+
+R174's pooled data contains something the medians hide. The two arms differ in SPREAD as much as in
+centre, and it replicates across both independent runs:
+
+| | release | luavmfast |
+|---|---|---|
+| run 1 | median 43.57, stdev 1.10, **CoV 2.51%** | median 55.15, stdev 0.53, **CoV 0.96%** |
+| run 2 | median 43.02, stdev 3.50, **CoV 8.14%** | median 53.47, stdev 0.62, **CoV 1.15%** |
+| pooled n=12 | median 43.32, spread 9.78, **CoV 5.78%** | median 54.36, spread 2.78, **CoV 1.79%** |
+
+**The variant sits near 1% in BOTH runs (0.96%, 1.15%) while the baseline swings from 2.51% to
+8.14%.** Pooled, the variant is 3.5x tighter by spread, 2.6x by stdev, 3.2x by coefficient of
+variation.
+
+**⚠️ What this does NOT establish, stated first because it is the tempting overclaim.** These are
+run-to-run figures: each sample is one playthrough's AVERAGE fps over `frame[601]→frame[2401]`. Low
+variance between runs means the RESULT IS MORE REPRODUCIBLE — it does **not** mean frame pacing within
+a run is smoother, which is what a player would feel. Intra-run jitter needs per-frame timing this
+harness does not emit. **"3x more consistent between runs" and "visibly smoother to play" are
+different claims and only the first is measured.**
+
+**What it does establish, and it is useful twice over:**
+
+1. **The 54.36 median is a more trustworthy number than the 43.32 it is compared against.** The
+   variant's twelve samples span 2.78 fps; the baseline's span 9.78.
+2. **It explains R174's widened conservative bound.** The floor fell from 1.203x to 1.125x because one
+   RELEASE sample hit 47.01 — the baseline arm is the noisy one. **The conservative bound is limited by
+   baseline variance, not by any weakness in the variant**, whose worst sample across twelve runs was
+   52.89.
+
+**Why the baseline is noisier is not established here.** A plausible mechanism is that the emulated
+Lua interpreter is more sensitive to host scheduling than the native loop, but nothing in this data
+distinguishes that from ordinary machine-load variation during run 2. Recorded as an open observation
+rather than an explanation.
