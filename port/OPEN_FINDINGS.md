@@ -12280,3 +12280,45 @@ that needs a per-suite audit, and inventing the distinction from `grep` counts w
 the mistake this entry is about.
 
 Floor 189 → 190.
+
+### R151. The per-suite audit R150 parked — all sixteen DO have negative controls, and now they must
+
+R150 corrected `validate_all`'s "each proven to fire" to "0 failures" and deliberately stopped there:
+the `@negcontrol` marker it proposed *"needs a per-suite audit, and inventing the distinction from
+grep counts would repeat exactly the mistake this entry is about."* This is that audit, done by
+reading.
+
+**Grep was wrong about three of sixteen, which is the whole reason it was not trusted.** A pattern
+search for "must fail / rejects / negative control" reported nothing for `test_playassert.sh`,
+`test_saveassert.sh` and `test_proofprov.sh`. Reading them:
+
+* `test_playassert.sh` — **ten** `run_case … fail` entries (constructors never finished, renderer
+  stalled early, …), each a known-bad log that must be detected.
+* `test_saveassert.sh` — vanished `settings.lua`, truncated to 0 bytes, no private files written.
+* `test_proofprov.sh` — builds a synthetic repo of unresolvable proofs and asserts each carries **no**
+  build, i.e. that the joiner does not invent provenance.
+
+All three have genuine negative controls; they simply phrase them differently. Had the marker been
+assigned from the grep, three suites would have been labelled as lacking something they have — the
+precise error R150 refused to make.
+
+**Result of the audit: 16 of 16 feed known-bad input and require detection.** So R150's finding
+sharpens rather than reverses: the "each proven to fire" label was **not a fabrication, it was an
+UNVERIFIED claim that happened to be true** — until `test_retired.sh` was added with no negative
+control at all, which is exactly the case the harness could not see and would have mislabelled.
+
+**Now it is enforced.** Each suite carries `# @negcontrol: <the known-bad input it detects>`, written
+from the audit rather than templated — sixteen distinct lines, e.g. *"a pre-fix capture carrying the
+real 92px band must FAIL the bezel check"*, *"two disagreeing inputs must make it refuse to report at
+all"*. `precommit` fails if any `@stage1` suite lacks one. Mutation-tested: deleting the marker from
+`test_capped.sh` produces
+
+```
+[FAIL] @stage1 suite(s) with no '# @negcontrol: <known-bad input>' line: test_capped.sh
+PRECOMMIT FAILED (1 stage(s)) — do not commit
+```
+
+**What this buys is the next suite, not these sixteen.** All sixteen already qualified; the gate
+exists so that a seventeenth added without a negative control fails loudly instead of being counted
+and labelled as though it had one. That is the failure this session actually produced, once, in a file
+written to prevent a related failure.

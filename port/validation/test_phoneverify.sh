@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a pre-fix capture carrying the real 92px band must FAIL the bezel check
 # test_phoneverify.sh — drive phone_verify_all.sh against a STUBBED adb, with no phone.
 #
 # WHY THIS EXISTS

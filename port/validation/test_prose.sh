@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: must fire on the real defect and stay silent on 71 clean files
 # test_prose.sh — prove prose_as_code.py catches executable prose and does not cry wolf.
 #
 # The detector exists because emu_layer4_fcm_test.sh carried three lines of explanation that had

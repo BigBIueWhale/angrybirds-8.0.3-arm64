@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a rate just under the threshold must REFUSE, catching an off-by-one
 # test_audioassert.sh — prove the audio verdict can FAIL, fails for the right reason, and above all
 # DISTINGUISHES "measured a problem" from "measured nothing".
 #

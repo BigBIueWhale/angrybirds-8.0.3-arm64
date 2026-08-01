@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a mismatched on-device sha256 must fail before the device is touched
 # lib_install_test.sh — pin install_classify() against REAL `pm install` outputs. No emulator needed.
 #
 # WHY THIS EXISTS

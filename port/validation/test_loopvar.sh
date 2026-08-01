@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a multi-file loop-variable capture must fail
 # test_loopvar.sh — prove loopvar_clobber.py finds the bug it was written for, and does not invent others.
 #
 # WHY THIS EXISTS

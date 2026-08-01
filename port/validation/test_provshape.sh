@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: must fire on the row shape it mutates
 # test_provshape.sh — the gate's provenance filter must admit every row shape record_build() writes.
 #
 # WHY THIS EXISTS

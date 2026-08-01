@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a diverging prediction must be REJECTED
 # test_luavmassert.sh — prove the native-VM verdict can FAIL, and fails for the right reason.
 #
 # The verdict this exercises gates the only open question about the native Lua VM: whether the

@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: a synthetic unresolvable proof must carry NO build (no invented provenance)
 # test_proofprov.sh — proof_provenance.sh must never invent an attribution.
 #
 # WHY THIS EXISTS

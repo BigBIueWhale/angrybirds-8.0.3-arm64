@@ -24,6 +24,7 @@
 # very evidence it is checking for.
 #
 # @stage1
+# @negcontrol: an UNMATCHED installed digest must record no provenance row
 #
 #   bash port/validation/test_phoneprov.sh
 set +e

@@ -1,5 +1,6 @@
 #!/bin/bash
-# @stage1: host-only self-test — runs in validate_all.sh stage 1 (no device, no emulator).
+# @stage1
+# @negcontrol: two disagreeing inputs must make it refuse to report at all
 # test_capped.sh — regression tests for capped_counts.py and lib_metrics.sh's saturated_report.
 #
 # WHAT WENT WRONG, AND WHY THIS FILE EXISTS

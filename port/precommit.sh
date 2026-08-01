@@ -58,6 +58,23 @@ for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh
         FAIL=$((FAIL+1))
     fi
 done
+# EVERY @stage1 SUITE MUST DECLARE THE KNOWN-BAD INPUT IT DETECTS. R150: validate_all used to print
+# "each proven to fire" about suites it never tested that way, and test_retired.sh — which had NO
+# negative control and passed the exact defect it was written for — would have been described that
+# way too. A per-suite audit (R151) confirmed all sixteen existing suites DO feed known-bad input and
+# require detection, so the marker records an audited fact rather than an aspiration. What it buys is
+# the NEXT suite: one added without a negative control now fails here instead of being labelled as
+# though it had one.
+NONEG=""
+for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh 2>/dev/null | LC_ALL=C sort -u); do
+    grep -q '@negcontrol:' "$t" || NONEG="$NONEG $(basename "$t")"
+done
+if [ -n "$NONEG" ]; then
+    echo "  [FAIL] @stage1 suite(s) with no '# @negcontrol: <known-bad input>' line:$NONEG"
+    echo "         A check nobody has seen fail is a check nobody knows works. Add a case that feeds"
+    echo "         known-bad input and requires detection, then declare it."
+    FAIL=$((FAIL+1))
+else echo "  every @stage1 suite declares its negative control"; fi
 if [ "${TOT:-0}" -lt "$MIN_SELFTEST_CASES" ]; then
     # >0 was the old bar, which a suite silently dropping out of discovery would still clear. The
     # @stage1 marker means a file can leave the set by losing one comment line; the count is what

@@ -3,6 +3,7 @@
 # UNATTRIBUTED. Checked mechanically, because doing it by hand has now failed three times.
 #
 # @stage1
+# @negcontrol: an UNATTRIBUTED superseded value must be detected, an attributed one not
 #
 # WHY THIS EXISTS
 # ---------------
