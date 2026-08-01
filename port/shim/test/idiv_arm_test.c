@@ -33,7 +33,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
-#include "idivcode.h"   /* the REAL assembled blob the shim installs, not a hand-encoded copy */
+/* Spelled with the ../src/ prefix like memcmp_arm_test.c and floor_arm_test.c: these Unicorn-linked
+ * differential tests are built by a rule that does NOT put port/shim/src on the include path, so a
+ * bare "idivcode.h" compiles nowhere. It went unnoticed because precommit.sh does not build the host
+ * suite — only validate_all.sh does, and this file had never been through it. */
+#include "../src/idivcode.h"   /* the REAL assembled blob the shim installs, not a hand-encoded copy */
 
 #define ENG_BASE   0x00400000u          /* where we map the lifted engine span */
 #define SPAN_LO    0x0089be00u          /* covers __udivsi3, __divsi3 and both *mod wrappers */

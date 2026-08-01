@@ -90,7 +90,10 @@ if [ -f "$UNI/lib/libunicorn.a" ]; then
   ENG_SO="${ABSHIM_ENGINE_SO:-}"
   if [ -n "$ENG_SO" ] && [ -f "$ENG_SO" ]; then
     echo "== idiv (device: hardware divide vs the engine's own __divsi3) =="
-    cc -Wall -Wextra -O2 -I"$UNI/include" "$HERE/idiv_arm_test.c" \
+    # -I"$SRC" like every other rule here. Without it this was the ONE compile line in the file that
+    # could not see port/shim/src, so `#include "idivcode.h"` resolved nowhere and the whole host
+    # suite failed to build — invisibly, because precommit.sh does not compile the host suite.
+    cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/idiv_arm_test.c" \
        "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_idiv_arm"
     "$OUT/test_idiv_arm" "$ENG_SO"
     echo
