@@ -12163,3 +12163,35 @@ It also covers **absent** builds, not only stale ones: variant APKs are gitignor
 has none of them, and `variant_freshness.sh` already treats absence as a failure rather than as
 freshness. `phone_play.sh` and `phone_verify_all.sh` are deliberately NOT guarded — they drive
 whatever is already installed and resolve it by hash, so variant freshness is not their question.
+
+### R148. A correction that was applied once and left standing in five other places — the 1.293× sweep
+
+`port/ONDEVICE.md` corrects the native-VM speedup properly in one paragraph: *"An earlier version of
+this line said a flat ~25 fps from a 1.293x measured on a build several artifacts old — false
+precision from a stale point estimate"*, and gives the re-measured **1.147×–1.399×** for the build it
+actually offers.
+
+**The same section's own heading still said "measured 1.29x".** So a reader scanning headings — which
+is how anyone reads an install document — got precisely the number the body two paragraphs down calls
+false precision. Sweeping for it found the superseded figure in **six** places across the two
+user-facing pages, of which only one was the correction itself.
+
+| where | was | now |
+|---|---|---|
+| `ONDEVICE.md` §heading | "measured 1.29x" | "measured 1.147x–1.399x" |
+| `ONDEVICE.md` "What is proven" | "1.293x … roughly 24 fps" | the range, for **the build offered here**, with the old figure named as belonging to another artifact |
+| `ONDEVICE.md` capability list | "R136, 1.293x" | both figures, each tied to its artifact |
+| `README.md` Lua paragraph | "1.293× … (R136p)" | both figures, each tied to its artifact |
+| `README.md` proxy paragraph | "1.293× frame rate (42.99–47.78 → …)" | kept, now marked as R136p's **earlier artifact**, with the current range beside it |
+| `README.md` known-limitation | "whether that 1.293× is real" | "whether that proxy speedup is real" |
+
+**The figure is not deleted anywhere.** 1.293× is a real measurement of a real build with disjoint
+ranges; it is simply not a measurement of the build being offered. Each surviving mention now names
+which artifact it describes, which is the distinction that was missing rather than the number.
+
+**This is the same defect as R136bv and R138**, and it is worth naming as a pattern rather than a
+third coincidence: **a correction gets applied where it was noticed and the identical claim survives
+nearby** — in the stale-artifact case it survived in the heading directly above the correction. The
+rule that follows is mechanical enough to be worth writing down: *when a number is corrected, grep
+the old value across every user-facing page before committing, because the place it was noticed is
+rarely the only place it lives.*

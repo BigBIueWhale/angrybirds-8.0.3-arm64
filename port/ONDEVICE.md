@@ -100,7 +100,8 @@ lever exists (R76), and the bridge crossings are worth ~10% of a frame at most (
 ⚠️ **This section used to end "moving it further means a real dynarec, which is a different project."
 That is no longer true and is corrected rather than quietly dropped.** Two changes have moved the
 frame rate without one: host-backed guest memory (R131, 1.055x-1.194x, measured on the x86 proxy) and
-a **native Lua 5.1 interpreter** (R136, 1.293x on the proxy with disjoint ranges). The second matters
+a **native Lua 5.1 interpreter** (R136 — 1.293x on the artifact R136p tested, **1.147x-1.399x on the
+build now offered**; disjoint ranges either way). The second matters
 because `luaV_execute` is **80.6-81.4% of wall clock on the A56** — measured on the phone, against
 65-71% on x86, which is exactly why it was measured on the phone. The interpreter is essentially the
 whole frame, and replacing it natively does not require replacing the emulator.
@@ -367,7 +368,7 @@ Everything the shim does is logged under the tag **`abshim`**. Capture the whole
 (`adb logcat -s abshim > boot.txt`) and read from the top — the LAST line before a stall or crash
 is the failure point.
 
-## Optional: the FASTER build (native Lua VM) — measured 1.29x, never yet run on arm64
+## Optional: the FASTER build (native Lua VM) — measured 1.147x–1.399x, never yet run on arm64
 
 > **This is the one remaining thing that would make the game more responsive, and it is offered as a
 > choice rather than shipped, because of exactly one gap.**
@@ -391,9 +392,11 @@ is the failure point.
 > modelled opcode predicted, then compared against what the emulator actually did — across two
 > Android versions and four scenarios (playthrough, level progression, background/resume, a 20-minute
 > soak). Float arithmetic was separately proven **bit-identical between x86 and AArch64** (5,776
-> pairs), which was the one genuinely architecture-sensitive risk. On the x86 proxy it measures
-> **1.293x faster** with non-overlapping sample ranges; against the device's 18.4 fps that would be
-> roughly 24 fps.
+> pairs), which was the one genuinely architecture-sensitive risk. On the x86 proxy **the build
+> offered here** measures **1.147x–1.399x** with non-overlapping sample ranges (2026-08-01). *An
+> older artifact measured a flat 1.293x (R136p); that figure is kept in the record as a measurement
+> of THAT build and must not be quoted for this one — it is the same stale-point-estimate mistake
+> this section corrects two paragraphs above.*
 >
 > ⚠️ **What is NOT proven, and it is the reason this is not the default: THIS ARM64 BUILD HAS NEVER
 > BEEN EXECUTED ANYWHERE.** The arm64 Android emulator cannot boot on an x86_64 host, so every
