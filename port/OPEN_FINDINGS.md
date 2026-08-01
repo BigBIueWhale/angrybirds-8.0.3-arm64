@@ -1484,6 +1484,23 @@ the network. The default offline path is unchanged and still runs `build_apk.sh`
 **Release procedure, now complete:** `bash port/validation/clean_clone_repro.sh --full` before shipping
 any new artifact hash.
 
+⚠️ **And the `--full` PATH ITSELF was then run, because it had not been.** The entry above was written
+having run `reproduce.sh` by hand in a clone and the script only in its DEFAULT mode — which is the
+exact defect R136br/R136bs/R136bt are about, committed while documenting it. Run properly:
+
+```
+  --full exit=0
+  source tree has 736 ignored path(s); none of them are in the clone by construction
+  == running port/reproduce.sh in the clone (the user-facing command; needs network for step 1) ==
+  expected 6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+  clone    6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+  [ OK ] BYTE-IDENTICAL
+```
+
+That middle line is the part that matters: it is printed **only** by the `--full` branch, so it proves
+the mode did not silently fall through to the default `build_apk.sh` path and pass for the wrong
+reason. A passing result from the wrong branch would have been indistinguishable otherwise.
+
 ### R136bt. The one command the README tells the user to run was the one thing nothing ran
 
 R136bs audited every script added this session for reachability. Turning the same question on the
