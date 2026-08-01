@@ -94,6 +94,19 @@ def main():
         # The buffer keeps its previous contents on purpose: zeroing it via GetByteArrayElements
         # copies 8 KB in and out per call and measured 16.56 fps, WORSE than mixing, because it swapped
         # the mix for a different cost. A probe that adds work cannot bound the value of removing work.
+        # ABSHIM_HALFMIX — MEASUREMENT ONLY. Does the mixer's cost scale with the frames it is asked
+        # to produce? R208 showed the mixer is 100% of audio's frame-rate cost and R213 showed the cost
+        # is the NUMBER of VFP ops, so asking for half the frames should cost about half. If it does, a
+        # shippable design follows that needs NOTHING from the voice struct: tell the engine it is
+        # mixing at half rate (ctx+8 is the sample rate, identified in R210), ask for half the frames,
+        # and upsample natively. If it does NOT scale, that design is dead before it is written.
+        #
+        # This build produces WRONG audio on purpose — half a buffer of samples, no upsampling, so it
+        # plays too fast and half the buffer is stale. It exists to be timed, never to ship.
+        if name == "Java_com_rovio_fusion_AudioOutput_nativeMixData":
+            P("#ifdef ABSHIM_HALFMIX")
+            P("  a[2].i = p2 / 2;   /* measurement build: ask the mixer for half the frames */")
+            P("#endif")
         if name == "Java_com_rovio_fusion_AudioOutput_nativeMixData":
             P("#ifdef ABSHIM_NOMIX")
             P("  (void)a; return;   /* measurement build: skip the guest mix entirely */")
