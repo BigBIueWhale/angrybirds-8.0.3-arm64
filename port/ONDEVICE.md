@@ -208,6 +208,13 @@ line to a diagnosis so one `adb logcat` run pinpoints anything device-specific.
 > compares it to the deliverable, because "every step restores it" is not the same as "it is
 > restored". It never runs `adb uninstall` — that wipes saves and stars.
 >
+> `--dry-run` prints the plan and runs nothing. It reports `[DRY-RUN]`, never `[ OK ]`, and says so
+> in the summary — a preview that reported success would be a verdict from something that never ran.
+> It works with no phone attached, so you can check the plan before you have a window.
+>
+> The order below is not duplicated by hand: `test_phonesession.sh` DERIVES it from this section
+> and fails if the script and this document disagree, so reordering one without the other is caught.
+>
 > Running the six individually, as below, remains exactly equivalent.
 
 

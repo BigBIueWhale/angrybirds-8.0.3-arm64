@@ -24,11 +24,17 @@
 #
 #   bash port/validation/phone_session.sh            # all six, in order
 #   bash port/validation/phone_session.sh --short    # (2) (5) (6) — ONDEVICE's short-window subset
+#   bash port/validation/phone_session.sh --dry-run  # print the plan, run nothing (reports [DRY-RUN])
 set +e
 cd "$(dirname "$0")/../.." || exit 1
 
-SHORT=0
-[ "${1:-}" = "--short" ] && SHORT=1
+SHORT=0; DRY=0
+for a in "$@"; do
+    case "$a" in
+      --short)   SHORT=1 ;;
+      --dry-run) DRY=1 ;;
+    esac
+done
 
 OUT=reports/shots; mkdir -p "$OUT"
 LOG="$OUT/phone_session.txt"; : >"$LOG"
@@ -68,8 +74,14 @@ fi
 
 DEVS=$("$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -c .)
 if [ "$DEVS" -ne 1 ]; then
-    say "  [STOP] expected exactly 1 device, found $DEVS. Plug the A56 in over USB and authorise it."
-    exit 1
+    # A dry run is what you do BEFORE the phone is plugged in, so it reports and carries on to print
+    # the plan. A real run stops: every step below would otherwise fail for the same reason.
+    if [ "$DRY" -eq 1 ]; then
+        say "  [note] $DEVS device(s) attached — a real run would stop here; continuing to print the plan"
+    else
+        say "  [STOP] expected exactly 1 device, found $DEVS. Plug the A56 in over USB and authorise it."
+        exit 1
+    fi
 fi
 MODEL=$("$ADB" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
 SDK=$("$ADB" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')
@@ -78,11 +90,14 @@ say "  device: ${MODEL:-unknown} (API ${SDK:-?})"
 # Variants are gitignored and a shim change makes every one of them stale; phone_luavm_ab.sh and
 # phone_audio_check.sh REFUSE to run on a stale build, which is correct but discovers itself late.
 if ! bash port/validation/variant_freshness.sh >/dev/null 2>&1; then
+    [ "$DRY" -eq 1 ] && say "  [note] a phone-path build is STALE or MISSING — a real run would stop here"
+    [ "$DRY" -eq 1 ] || {
     say "  [STOP] a build on the phone path is STALE or MISSING. Rebuild before spending the window:"
     bash port/validation/variant_freshness.sh 2>&1 | grep -aE "STALE|MISSING|rebuild:" | head -8 | sed 's/^/         /' | tee -a "$LOG"
-    exit 1
+    exit 1; }
+else
+    say "  variants on the phone path: fresh"
 fi
-say "  variants on the phone path: fresh"
 say
 
 # ---- the session ----------------------------------------------------------------------------------
@@ -92,6 +107,15 @@ run_step(){                       # $1 = label, $2.. = command
     say "──────────────────────────────────────────────────────────────────────"
     say "▶ $label"
     say "   $*"
+    if [ "$DRY" -eq 1 ]; then
+        # A dry run must NEVER look like a pass. It records [DRY-RUN], not [ OK ], because a preview
+        # that reports success is the same defect this project keeps finding: a verdict printed by
+        # something that never ran. The summary repeats the warning.
+        RESULTS="$RESULTS\n  [DRY-RUN] $label  (not executed)"
+        say "   (dry run — not executed)"
+        say
+        return 0
+    fi
     ABSHIM_ADB="$ADB" "$@" 2>&1 | tee -a "$LOG"
     local rc=${PIPESTATUS[0]}
     if [ "$rc" -eq 0 ]; then RESULTS="$RESULTS\n  [ OK ]   $label"
@@ -136,6 +160,7 @@ say
 say "== session summary =="
 printf '%b\n' "$RESULTS" | tee -a "$LOG"
 say
+[ "$DRY" -eq 1 ] && say "  DRY RUN: nothing above was executed. No step passed, because no step ran."
 say "  A FAILED step above is a real result, not a reason to re-run blindly — read its output."
 say "  A SKIP inside a step is NOT a pass; the step scripts say so themselves."
 say "  Full transcript: $LOG"
