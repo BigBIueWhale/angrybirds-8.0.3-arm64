@@ -195,6 +195,22 @@ line to a diagnosis so one `adb logcat` run pinpoints anything device-specific.
 
 ## When the phone is connected: the six things worth running, in order
 
+> **One command runs all six in this order:** `bash port/validation/phone_session.sh`
+> (or `--short` for ONDEVICE's short-window subset, steps 2, 5 and 6).
+>
+> It is a thin orchestrator — it reimplements no check and interprets no verdict. What it adds is the
+> things a scarce phone window is exactly when you skip them: it resolves `adb`, refuses to continue
+> if the adb server is bound to anything but loopback (this box has a public IPv4), refuses if there
+> is not exactly one device, and refuses if any build on the phone path is STALE or MISSING — all
+> **before** anything is installed, because discovering a stale variant halfway through costs the
+> window. A failed step does not abort the rest: the phone may not be here tomorrow, so later answers
+> are still collected and reported. At the end it reads the installed digest **off the device** and
+> compares it to the deliverable, because "every step restores it" is not the same as "it is
+> restored". It never runs `adb uninstall` — that wipes saves and stars.
+>
+> Running the six individually, as below, remains exactly equivalent.
+
+
 Everything below the previous section was measured on an x86 emulator. These four scripts turn that
 into hardware numbers, and two of them answer questions that **cannot** be answered any other way.
 Each refuses to run rather than report a number if the phone is absent or `adb` is listening on a
