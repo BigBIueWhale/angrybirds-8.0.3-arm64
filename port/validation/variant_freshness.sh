@@ -87,8 +87,10 @@ done
 echo
 echo "  fresh=$FRESH stale=$STALE (of which $STALE_PHONE are used by a phone session)"
 if [ "$STALE_PHONE" -gt 0 ]; then
-  echo "  [FAIL] a build a phone session would install is older than the shim source."
-  echo "         Any hash recorded for it is wrong, and installing it would test unknown code."
+  echo "  [FAIL] a build a phone session would install is older than the shim source, so it CANNOT"
+  echo "         BE SHOWN to match it. It may well be identical -- audiofmt was, because the change"
+  echo "         underneath it was #ifdef-gated -- but that has to be established by rebuilding, not"
+  echo "         assumed. Rebuild it (command above) before spending phone time on it."
   echo "VARIANT FRESHNESS FAIL=1"; exit 1
 fi
 if [ "$STALE" -gt 0 ]; then
