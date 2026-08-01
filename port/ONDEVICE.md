@@ -193,7 +193,7 @@ can settle:** real-hardware frame-rate under the emulation lock, and the real Ma
 shader-compile path (the emulator uses software SwiftShader). This guide maps every `abshim` log
 line to a diagnosis so one `adb logcat` run pinpoints anything device-specific.
 
-## When the phone is connected: the four things worth running, in order
+## When the phone is connected: the six things worth running, in order
 
 Everything below the previous section was measured on an x86 emulator. These four scripts turn that
 into hardware numbers, and two of them answer questions that **cannot** be answered any other way.
@@ -234,6 +234,32 @@ bash port/validation/phone_cpu_affinity.sh          # launch the game first
 > invisible to every x86 run in this repo because the proxy's cores are identical. The script reports
 > and changes nothing; **pinning is deliberately not attempted until there is a measurement saying it
 > would help.**
+
+```bash
+# 5. THE BIGGEST OPEN FRAME-RATE QUESTION — settles whether the native Lua VM is worth shipping.
+#    Installs the VERIFYING build first, refuses to proceed unless it reports zero mismatches on
+#    YOUR phone, then A/Bs the fast build and RESTORES the deliverable on every exit path.
+bash port/validation/phone_luavm_ab.sh
+
+# 6. THE LAST OPEN FUNCTIONAL QUESTION — continuous audio on real audio hardware.
+#    Installs the audio probe, verifies by on-device sha256 that the probe is what is running,
+#    and restores the deliverable on every exit path.
+bash port/validation/phone_audio_check.sh
+```
+
+> **Why (5) and (6) come last, and why they were missing from this list until 2026-08-01.** They are
+> the only two scripts that INSTALL A DIFFERENT BUILD, and both restore the deliverable when they
+> finish — so running them after (1)-(4) keeps every baseline number above measured on the shipped
+> artifact. They were documented in their own sections but absent from this ordered list, which meant
+> a reader following *"the things worth running, in order"* would finish the session **without
+> touching the two questions the project most wants answered**: whether the native Lua VM's measured
+> **1.147x-1.399x** survives on real silicon, and whether audio plays continuously. Both refuse to run
+> against a stale build (they call `variant_freshness.sh` first, R147), so neither can produce an
+> unattributable result.
+>
+> **If the window is short, run (2), (5), (6).** (2) records a citable provenance row tying this
+> revision to your device — the gap `RELEASE_NOTES.md` currently discloses — and (5) and (6) are the
+> only two open questions that hardware can answer.
 
 ## Before you install: check you have the file this repo built
 

@@ -12793,3 +12793,40 @@ libraries by CONTENT HASH (renaming cannot fool it), the second reads runtime lo
 the project, because "we checked the method, not just the result" is a different and stronger
 statement than a green run — and because R162 had just demonstrated that the naive version of exactly
 this reasoning produces a confident wrong answer.
+
+### R164. The documented device session omitted the two scripts that answer the biggest open questions
+
+`port/ONDEVICE.md` has a section headed *"When the phone is connected: the four things worth running,
+in order"* — `phone_play`, `phone_verify_all`, `phone_load_ab`, `phone_cpu_affinity`. There are
+**seven** phone scripts, and the two missing from that list are the two the project most wants run:
+
+* `phone_luavm_ab.sh` — settles whether the native Lua VM's measured **1.147x–1.399x** survives on
+  real silicon. This is the largest available frame-rate improvement and the only reason it is not
+  shipped is that its arm64 build has never executed (R136af, and R159/R159b closed the offline route
+  to fixing that).
+* `phone_audio_check.sh` — the last open FUNCTIONAL question, continuous audio on real hardware.
+
+Both were documented in their own sections. Neither was in the ordered list. **A reader following
+"the things worth running, in order" would finish a device session having answered neither** — during
+the one window when the hardware is present, which the owner has said is not guaranteed to last.
+
+**Ordering derived from what the scripts DO, not from preference.** Checked mechanically: only
+`phone_luavm_ab` (4 installs, 5 restore references) and `phone_audio_check` (3 installs, 7) swap the
+installed build, and both restore the deliverable on every exit path. Running them after (1)–(4)
+therefore keeps every baseline number measured on the shipped artifact. They are now (5) and (6).
+
+**Also added: what to do if the window is short** — run (2), (5), (6). (2) writes the citable
+provenance row that ties this revision to the device (R137), which is precisely the gap
+`RELEASE_NOTES.md` discloses; (5) and (6) are the only two open questions hardware can settle.
+
+**What was NOT done, deliberately.** An orchestrator running all seven in sequence would be
+untestable without a device, and this session has four separate findings (R145, R152, R154, R158)
+where an unexecuted procedure failed at the first step. Shipping untested automation into a scarce
+window would be the same mistake with higher stakes. A correct ordered list that a human drives is
+worth more than a script nobody has run.
+
+**A false alarm, checked and dismissed:** `phone_load_ab` installs 2 APKs with no restore logic, which
+looked like it could leave a non-deliverable build on the phone. It cannot — it installs only what
+`ABSHIM_APK` explicitly names, and its header records why it is deliberately not a two-arm loop:
+automating that would `adb install` between arms, and the standing rule is that installing must never
+risk the user's saves.
