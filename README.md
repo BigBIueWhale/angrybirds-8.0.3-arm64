@@ -151,7 +151,16 @@ and none of it means the build is broken:
 - **No sound** in the recommended build (there is an audio variant — see below).
 
 **Where it actually stands, measured on the A56.** Levels have been cleared at three stars, including a
-harder tutorial level, with every fault counter at zero. After the load, audio and PNG work the owner
+harder tutorial level, with every fault counter at zero.
+
+> ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
+> device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
+> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `6910c281…` there is no
+> device capture naming it and no PHONE row in the proof ledger.** It is very likely what the owner
+> was playing when they called it *"almost playable"* — that came immediately after it shipped — but
+> nothing ties the hash to the device, so this document does not claim it. Verified thoroughly OFF the
+> phone (emulator proof tier, byte-identical rebuild from a bare clone, `reproduce.sh` from a clean
+> clone); **provisionally** on it. See `RELEASE_NOTES.md`, which said otherwise until 2026-08-01. After the load, audio and PNG work the owner
 of the phone described it as *"almost playable"* — and then asked for it to be about an order of
 magnitude more responsive, which is the honest bar.
 

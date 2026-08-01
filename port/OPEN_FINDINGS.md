@@ -1466,6 +1466,16 @@ from a bare clone, `reproduce.sh` from a clean clone) and **provisionally** on i
 the build the owner was playing when they said *"almost playable"* — that feedback arrived immediately
 after this artifact shipped — but **nothing ties the hash to the device, so it is not claimed.**
 
+**Swept the rest, and the problem is bounded.** Every device-verification phrase across all three
+user-facing documents was checked (`on the A56`, `on the phone`, `hardware-confirmed`,
+`verified there`): 16 occurrences, and the others are sound — they are measurements attributed to
+specific findings (R132's 18.4 fps, R133's Lua share, R114's load), or they already draw the right
+distinction. README even states it explicitly one section over: *"the port is proven on the phone,
+this revision of it is not yet."* **So RELEASE_NOTES was the only overstatement, not the first of
+many** — worth establishing, since one wrong claim of this kind invites the assumption that the rest
+are wrong too. README now carries the same precise statement so the two documents agree rather than
+one correcting the other by omission.
+
 **Why this one is worse than the doc drift in R136bi/R136bj.** Those were stale performance numbers.
 This asserted that a specific artifact had been verified on *the user's own phone*, which is exactly
 the class of claim that must never be inherited from a predecessor by an unedited paragraph. The
