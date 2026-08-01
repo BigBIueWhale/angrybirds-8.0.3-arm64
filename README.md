@@ -16,7 +16,10 @@ there with **both of its fixes confirmed on the device**: cutout band reclaimed 
 resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `6910c281…`, which
 differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
 removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
-instead of crossing to the host 27.8 M times per playthrough (R110), and `memcmp` and `strlen` read guest memory
+instead of crossing to the host 27.8 M times per playthrough (R110 — and those calls are **all made
+during loading**: differencing the profile by phase shows `floor` at 79.8% of one interval and then
+**exactly zero across the eleven steady-state intervals after it**, so this is a load win with *no*
+frame-rate component, R138), and `memcmp` and `strlen` read guest memory
 in chunks rather than issuing a Unicorn call per byte (R112 — **measured, and it buys no load-time
 speedup**: 39.8 s vs 39.9 s median over three runs per arm; it is kept because it is strictly less
 work and semantically identical, not because it made anything faster). And the big one: the silent

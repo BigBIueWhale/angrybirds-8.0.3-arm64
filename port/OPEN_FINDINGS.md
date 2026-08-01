@@ -11909,7 +11909,7 @@ code. A ~13-byte compare is about fifty ARM instructions at Unicorn's ~1 ns each
 for a crossing, so each call gets roughly 7x cheaper rather than free. With bridges at 16–34% of
 frame time (R108) and `memcmp` at 46.6% of them, the predicted frame-time saving is about **6–14%**.
 
-**R140's inconclusive +9.4% median sits inside that predicted band.** That is corroboration, not
+**R140's inconclusive +9.4% median sits inside that predicted band.** ⚠️ **WITHDRAWN BY R142 (below): at six samples per arm the gap collapses to +1.5% with overlapping ranges, so the +9.4% was noise and this sentence was reading agreement into three samples.** As originally written — corroboration, not
 proof: the fps ranges still overlap and the range rule is still not met, so **no speedup is quoted**.
 What has changed is that the MECHANISM is now established beyond doubt — the crossings are provably
 gone — and the wall-clock number is the only thing still unmeasured to this project's bar.
@@ -11920,3 +11920,45 @@ win. It stays behind `ABSHIM_SYNMEMCMP`. **This is now the strongest offline evi
 in this project has had short of a confirmed A/B**, and the remaining question is purely whether the
 predicted 6–14% survives measurement on the phone, where R107 is the precedent for a proxy ratio not
 transferring.
+
+### R142. REFUTED: halving the bridge crossings buys ~nothing. The +9.4% was noise, and doubling the samples killed it
+
+R141 proved the mechanism deterministically — `memcmp` gone from the profile, gameplay crossings
+12,687,723 → 6,636,138 — and predicted **6–14%** of frame time from it. R140's 3x3 A/B had shown a
++9.4% median, which sat inside that band and looked like corroboration. **It was not.**
+
+Six iterations per arm, arms alternating, same two builds, coverage-gated:
+
+| | median of 6 | samples |
+|---|---|---|
+| bridged | 43.11 fps | 38.58, 41.48, 42.13, 44.10, 44.13, 44.22 |
+| synthesised | 43.77 fps | 39.62, 40.67, 43.58, 43.96, 44.56, 45.27 |
+
+**+1.5%, ranges overlapping almost completely.** The effect did not merely fail to reach the bar — it
+SHRANK toward zero as samples were added, which is the signature of the n=3 result having been noise.
+The prediction was 6–14%; the measurement is ~1.5% and indistinguishable from nothing.
+
+**Why the prediction was wrong, and it is my arithmetic that was wrong, not the mechanism.** I priced
+guest code at Unicorn's ~1 ns/instruction. That rate is for *hot straight-line code*; a byte loop is
+not that. Comparing thirteen bytes runs ~2n **guest memory accesses**, every one through Unicorn's
+softmmu, where the bridge did **two bulk `uc_mem_read`s** and one crossing. So the synthesised version
+trades one crossing plus two bulk reads for twenty-six emulated loads, and those are not free. R131's
+rule — *substitution pays only when work-per-crossing is LARGE and reads are BULK* — **applies here
+too, and I read it as pointing the other way because `syn_addr` removes the crossing.** Removing the
+crossing is necessary, not sufficient: what replaces it also has to be cheap, and emulated
+byte-at-a-time memory access is exactly what this port has repeatedly found is not.
+
+**This is why `floor` won and `memcmp` does not.** `floor` is arithmetic — ~20 instructions, VFP
+registers, **zero memory accesses**. Its synthesised form really is nearly free. `memcmp` is nothing
+but memory access. Same mechanism, opposite economics, and the bridge-call COUNT cannot tell them
+apart — which is precisely what made 46.6% of crossings look like a 46.6%-shaped opportunity.
+
+**Outcome: not shipped, and the flag stays off.** The deliverable is untouched at `6910c281…`. The
+work is kept — the assembly, the 27,521-case test, the `ABSHIM_SYNMC` arms — because it is correct
+and because the next person to notice that `memcmp` is half the crossings deserves to find this
+entry rather than repeat it.
+
+**Correction to R141:** its closing sentence called the +9.4% *"corroboration"* of the 6–14%
+prediction. Delete that reading. One arm of three samples agreeing with a prediction is not evidence
+for it, and this is the fourth refuted optimisation on record (`adler32`, `inflate_fast`,
+`luaH_get`, now this) — every one of which looked obviously worthwhile before it was measured.
