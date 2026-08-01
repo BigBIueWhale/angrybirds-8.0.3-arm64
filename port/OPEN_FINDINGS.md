@@ -13494,3 +13494,39 @@ being wrong, and saying so avoids implying more was broken than was.
 
 `test_retired.sh` reports `6 checked, 0 unattributed`. The remaining `65–71%` occurrences are all
 inside phrases naming it as superseded, which is the state that checker exists to enforce.
+
+### R182. R49's VBO branch is now COVERED — the extension was forced, proven advertised, and the game still wins
+
+R49 filed the VBO question as needing the phone: the engine links the whole buffer-object family, and
+if the A56 advertises `GL_OES_vertex_buffer_object` when the rig does not, **the phone takes a branch
+nothing here has executed**. `bridge_gl.c` already contained the answer's mechanism — it is the single
+place the value the guest sees is produced, so appending the name forces the branch on the rig — but
+the forcing build was **stale (07-31 22:37 against 08-01 10:47 source) with no recorded playthrough**.
+The aspiration "both branches covered" had never been established.
+
+**Now it is.** `ABSHIM_GLEXT_VBO=1` rebuilt against current source, driven through a full playthrough:
+
+```
+[gl-str] name=0x1f03(EXTENSIONS) c=3 len=1516 :…ANDROID_EMU_gles_max_version_3_0  GL_OES_vertex_buffer_object
+[ OK ] no wild memory access was papered over (so h_fatal=0 means something here)
+WIN CONFIRMED from pixels        DONE (FAIL=0)
+```
+
+**The extension is PROVEN to have reached the guest** — that line is the shim's own `glGetString`
+bridge reporting what it returned — **and the engine rendered and won with it advertised.** Both
+branches are now exercised on the rig, so which one the A56 picks stops mattering.
+
+**⚠️ THE FIRST ATTEMPT COULD NOT HAVE PROVEN THIS, AND I ALMOST REPORTED IT AS IF IT HAD.** The plain
+`ABSHIM_GLEXT_VBO=1` release build won its playthrough too — but searching its capture for the
+extension returns **0**, because `bridge_gl.c`'s `[gl-str]` dump is gated behind the shader-dump flag
+that a release build does not compile. **A run that cannot log the thing cannot evidence it**: that is
+R49's own warning ("absence from a log is evidence only when the log would have recorded the
+presence") reproduced by me, one entry after quoting it. The correct instrument is
+`build_apk_x86_shaders.sh` with the flag, whose header says so outright — *"ABSHIM_GLEXT_VBO=1 rides
+along here because this is the build whose `[gl-str]` dump can PROVE the"* branch was taken.
+
+**What this does and does not settle.** It settles that the VBO branch WORKS — it renders and wins.
+It does not establish what the A56 actually advertises; the `gpucap` analysis argues no GLES2 driver
+advertises this GLES1-era name (its functionality is core in GLES2) and explicitly says that "bounds
+the risk rather than eliminating it". **The difference is that the risk no longer needs eliminating:
+whichever way the phone answers, the branch it takes has been executed here.**
