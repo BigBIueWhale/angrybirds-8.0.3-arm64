@@ -168,6 +168,39 @@ static unsigned char *wav_silence(int ch, int rate, uint64_t samples, uint32_t *
     memcpy(w+36,"data",4); *(uint32_t*)(w+40)=(uint32_t)data;
     *out_len = total; return w;                            /* calloc already zeroed = silence */
 }
+
+#ifdef ABSHIM_REALAUDIO
+/* REAL audio, decoded on the HOST. Same substitution mechanism R113/R114 proved (the engine accepts a
+ * WAV where an .ogg was expected); the only difference is the data area carries samples instead of
+ * zeros, at the asset's NATIVE rate because now it will actually be heard.
+ *
+ * The point is what does NOT happen: Rovio's ARM32 Vorbis decoder never runs, so none of this decode
+ * is interpreted by Unicorn. That is where the 86.6s load and the 27->16 fps came from (R203). */
+extern int abshim_ogg_decode(const unsigned char *d, unsigned int n, short **pcm, int *ch, int *rate);
+
+static unsigned char *wav_real(const unsigned char *d, size_t n,
+                               int *ch, int *rate, uint64_t *smp, uint32_t *out_len){
+    short *pcm = 0; int dch = 0, drate = 0;
+    int frames = abshim_ogg_decode(d, (unsigned int)n, &pcm, &dch, &drate);
+    if(frames <= 0 || !pcm) return 0;
+    uint64_t data = (uint64_t)frames * (uint64_t)dch * 2ull;
+    if(data + 44ull > WAVSUB_MAX){ free(pcm); return 0; }      /* same ceiling as the silent path */
+    uint32_t total = (uint32_t)(44ull + data);
+    unsigned char *w = (unsigned char*)malloc(total);
+    if(!w){ free(pcm); return 0; }
+    uint32_t byterate = (uint32_t)drate * (uint32_t)dch * 2u;
+    memcpy(w,"RIFF",4);  *(uint32_t*)(w+4)  = total-8u;
+    memcpy(w+8,"WAVEfmt ",8); *(uint32_t*)(w+16) = 16u;
+    *(uint16_t*)(w+20)=1; *(uint16_t*)(w+22)=(uint16_t)dch;
+    *(uint32_t*)(w+24)=(uint32_t)drate; *(uint32_t*)(w+28)=byterate;
+    *(uint16_t*)(w+32)=(uint16_t)(dch*2); *(uint16_t*)(w+34)=16;
+    memcpy(w+36,"data",4); *(uint32_t*)(w+40)=(uint32_t)data;
+    memcpy(w+44,pcm,(size_t)data);
+    free(pcm);
+    *ch=dch; *rate=drate; *smp=(uint64_t)frames; *out_len=total;
+    return w;
+}
+#endif
 #endif
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
 /* R93: in the SILENT build every ogg decoded at boot becomes PCM that nativeMixData never mixes.
@@ -296,11 +329,20 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
                  * is nothing of the kind. Rate is what a SILENT build does not need: there is no
                  * output, so pitch is irrelevant, while duration may well drive animation timing and
                  * is therefore held exactly. samples scale with the rate, so seconds are unchanged. */
+#ifdef ABSHIM_REALAUDIO
+                /* Decode for real. On ANY failure fall through to the silent substitute rather than to
+                 * the raw ogg: serving the ogg would hand the work back to the emulated decoder, which
+                 * is the entire cost this exists to remove. */
+                w = wav_real((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp,&wl);
+                if(!w)
+#endif
+                {
                 int orate = WAVSUB_RATE;
                 uint64_t osmp = (smp * (uint64_t)orate + (uint64_t)rate/2) / (uint64_t)rate;
                 if(osmp == 0) osmp = 1;
                 w = wav_silence(ch,orate,osmp,&wl);
                 rate = orate; smp = osmp;            /* log what was actually served */
+                }
             }
             { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
               if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}

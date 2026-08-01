@@ -33,7 +33,11 @@
 #define RG_STACK      0x80000000u   /* per-GEC guard-framed stacks     (RW) — relocated above the bigger heap */
 #define RG_STACK_SZ   0x10000000u
 #define RG_ASSET      0x90000000u   /* AAsset_getBuffer guest copies  (RW) — relocated */
-#define RG_ASSET_SZ   0x08000000u
+#define RG_ASSET_SZ   0x10000000u   /* 256MB. Was 128MB, sized when every audio substitute was SILENT and
+                                     * downsampled to 11025 to fit (206MB -> 52MB). Real decoded audio is
+                                     * ~206MB at native 44100, so the arena grows into the free address
+                                     * space between here and RG_LIB (0xa0000000). Guest ADDRESS space, not
+                                     * host pages: uc_mem_map reserves, the phone commits on write. */
 #define RG_LIB        0xa0000000u   /* dormant guest-lib (single-lib), unused — relocated out of the heap window */
 #define RG_RET        0xdead0000u   /* emu_call return trap (∉ exidx)  (R-X) */
 #define RG_RET_SZ     0x00001000u

@@ -32,7 +32,21 @@ WORK=/tmp/apkwork
 # The audio variant is EXPERIMENTAL: crash-free + full playthrough+win validated on the x86 proxy,
 # but continuous audio playback is only verifiable on real audio HW (the A56). See ONDEVICE.md.
 AUDIO_FLAG=""; OUT_APK="angrybirds-8.0.3-arm64.apk"
-if [ "${ABSHIM_AUDIO:-0}" = 1 ]; then AUDIO_FLAG="-DABSHIM_AUDIO"; OUT_APK="angrybirds-8.0.3-arm64-audio.apk"; fi
+# ABSHIM_AUDIO now also turns on WAVSUB + REALAUDIO: the .ogg assets are decoded to PCM on the HOST
+# (oggdec.c / stb_vorbis) and handed to the engine as WAV, so Rovio's ARM32 Vorbis decoder never
+# runs under emulation. R203 measured what that decoder costs on the A56: 86.6 s load vs 28.4 s,
+# and 15.68/17.44 fps vs 25.60-28.43. The substitution mechanism is the one R113/R114 proved.
+# SOUND IS ON BY DEFAULT. The user asked for a working game, never for silence; silence was a
+# workaround for a cost that no longer exists. Rovio's ARM32 Vorbis decoder used to run under
+# emulation and cost 58 s of load and 40% of the frame rate on the A56 (R203). Now oggdec.c decodes
+# every .ogg on the HOST and hands the engine PCM through the WAV path R113/R114 proved, so that
+# decoder never executes: load 86.6 s -> 32.0 s, fps 15.7-17.4 -> 19.1-19.8, measured on the device.
+# ABSHIM_AUDIO=0 builds the silent artifact for an A/B; it is a diagnostic, not the product.
+if [ "${ABSHIM_AUDIO:-1}" = 1 ]; then
+    AUDIO_FLAG="-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-silent.apk"
+fi
 
 # ABSHIM_GPUCAP=1 — the arm64 GPU-DIAGNOSTIC variant. Release configuration plus the GPU-surface
 # dumps ([shader-src], [gl-str], [tex-dim], [tex-comp]); see build_apk_x86_shaders.sh for what each
@@ -181,6 +195,23 @@ if [ "${ABSHIM_LUAVM_FAST:-1}" = 1 ]; then
 else
     OUT_APK="angrybirds-8.0.3-arm64-noluavm.apk"
 fi
+# ABSHIM_SYNMEMCMP=1 — synthesise memcmp as ARM32 bound straight to the guest import, so the
+# host<->guest crossing never happens. R142 measured this for GAMEPLAY fps and got +1.5% with
+# overlapping ranges, i.e. not established, and the rule written from it was "synthesise arithmetic,
+# never memory work". THAT WAS A GAMEPLAY RESULT. The LOAD phase has a different composition: an
+# on-device profile of the shipped build (R204) counted 2,097,152 memcmp calls during a 28 s load,
+# twice the next bridge. Whether removing those crossings moves LOAD is a separate question from
+# whether it moved fps, and it had never been asked because this flag was only ever wired into the
+# x86 build. Default off; the deliverable is unaffected.
+# ON BY DEFAULT since R204, measured on the A56: it removes ALL 2,097,152 memcmp bridge crossings of a
+# load (verified: the hot-stub counter goes 2097152 -> 0) and cuts load 28.4-29.1 s -> 26.5-26.6 s,
+# disjoint over three launches each, with frame rate unaffected (26.36/25.37 inside the shipped
+# 25.60-28.43 range). Set ABSHIM_SYNMEMCMP=0 to build without it for an A/B.
+if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SYNMEMCMP"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-nosynmemcmp.apk"
+fi
 # ABSHIM_INPUTLAT=1 — input->frame latency measured INSIDE the shim. The user's complaint is
 # RESPONSIVENESS, and the only latency figure this project has (~881 ms) sits at the screenshot-diff
 # protocol's own sampling resolution, so it cannot tell "responded in 880 ms" from "responded at once
@@ -212,7 +243,7 @@ S=/work/port/shim/src
 # regenerate the 72 JNI thunks from the engine exports + DEX shorties (reproducible)
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
-MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
+MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
 # devices (Android 15+ / newer arm64 SoCs like the A56's Exynos 1580) as well as 4 KB ones — a
