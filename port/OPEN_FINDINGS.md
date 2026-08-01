@@ -1440,6 +1440,35 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136br. A guard nobody is sent to is not a guard: `variant_freshness.sh` appeared ZERO times in the user-facing docs
+
+Both user-facing documents were edited heavily this session, and new commands were added to them, so
+every path they reference was checked for existence. That found one apparent miss —
+`reports/gl_extensions_a56.txt` — which is a **false positive**: the line above it *produces* that file
+with `gl_caps.py` and the next line diffs it. A reference checker that cannot tell an input from an
+output will report that every time.
+
+**The real finding came from a different question.** `variant_freshness.sh` (R136az) exists because
+diagnostic APKs are gitignored, nothing rebuilds them, and their recorded hashes expire — two had
+already drifted (R136ay). The project record says to run it **first** in any phone session. It appears
+in `ONDEVICE.md` and `README.md` a total of **zero** times.
+
+So the sequence a reader actually follows was: install `luavmfast`, whose hash the document quotes,
+without ever being told that quoted variant hashes expire. **The guard existed, was correct, was
+tested in both directions — and nothing pointed anyone at it.** That is not a weaker version of having
+a guard; for anyone following the document it is indistinguishable from not having one.
+
+Added as an explicit **STEP 0** before `phone_luavm_ab.sh`, and again before `phone_audio_check.sh`,
+each with the reason attached rather than as a bare command: hashes expire when the shim source
+changes, and the check FAILS when a needed build is *missing* rather than merely stale, because
+absence is not freshness (R136bg).
+
+**The general shape, and it is the third variant of it this session:** the pre-commit hook exists
+because a written rule was broken three times; the record header check exists because a written rule
+would have been broken again; this exists because a working guard was never wired into the path anyone
+walks. **Building the check is the easy half. The half that gets skipped is putting it where the work
+actually happens.**
+
 ### R136bq. The record's own header pointed 32 entries behind — and a rule in prose was not going to fix that
 
 The user asked, explicitly and repeatedly, that the `.claude` history be what a session consults after

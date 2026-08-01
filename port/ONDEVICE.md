@@ -376,6 +376,13 @@ is the failure point.
 > your current APK on every exit path with an on-device sha256 check**:
 >
 > ```bash
+> # STEP 0, ALWAYS FIRST. The diagnostic APKs are gitignored and nothing rebuilds them, so a hash
+> # recorded next to one EXPIRES the moment the shim source changes. Two of them had already drifted
+> # once (R136ay). This says which are current and prints the exact rebuild command for any that are
+> # not — and it FAILS if a build a phone session needs is missing entirely, because absence is not
+> # freshness (R136bg).
+> bash port/validation/variant_freshness.sh --phone
+>
 > bash port/validation/phone_luavm_ab.sh
 > ```
 >
@@ -415,6 +422,7 @@ is the failure point.
 > measured steady-state cost that is ~45–51% of real time **on the x86 proxy** — comfortable — but the
 > A56 is roughly 2.3× slower than that proxy, which puts it at **104–117%, i.e. predicted NOT to keep
 > up.** That is a prediction with a thin margin, not a measurement: it is settled by
+> `bash port/validation/variant_freshness.sh --phone` first (see above), then
 > `bash port/validation/phone_audio_check.sh`, which needs the phone and restores your build
 > afterwards. **So if you try the audio build and hear stutter, that is the expected failure and not a
 > misconfiguration** — the fix would have to make the mixer itself faster, which is the same emulation
