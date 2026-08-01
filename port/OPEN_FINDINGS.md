@@ -1440,6 +1440,46 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bg. My own staleness guard passed vacuously on a fresh clone — absence read as freshness
+
+`variant_freshness.sh` (R136az) exists because variant APKs are gitignored, nothing rebuilds them,
+and their hashes expire silently — costing the scarcest resource in this project, the phone window.
+It checks whether each build a phone session installs is older than the shim source.
+
+**It had the exact defect it was written to prevent.** Simulated on a fresh clone, where the variants
+are gitignored and therefore ALL MISSING:
+
+```
+  fresh=0 stale=0 (of which 0 are used by a phone session)
+  VARIANT FRESHNESS FAIL=0        exit=0
+```
+
+**A clean pass for a state in which every build a phone session needs does not exist.** The loop
+iterated over `out/angrybirds-8.0.3-arm64-*.apk`, matched nothing, and fell through to success —
+because the check asked "is anything here stale?" when the question is "is what I need present and
+current?". Absence is not freshness, and a guard that passes when its subject is missing is the
+project's signature defect wearing the uniform of the thing built to stop it.
+
+Fixed by tracking which members of the phone set were actually seen and failing on any that were not,
+each with its build command:
+
+```
+  [ABSENT] luavmverify — required by a phone session and NOT BUILT
+           build:   docker run … -e ABSHIM_LUAVM_VERIFY=1 … bash /work/port/build_apk.sh
+  [ABSENT] luavmfast  — required by a phone session and NOT BUILT
+  [ABSENT] audiofmt   — required by a phone session and NOT BUILT
+  [FAIL] a phone session cannot run: the build(s) above do not exist.
+  VARIANT FRESHNESS FAIL=1        exit=1
+```
+
+Verified in both directions: `FAIL=0` here where all three exist, `FAIL=1` in the clone simulation.
+
+**Why this one is worth an entry rather than a quiet fix.** Every gate in this repo was written by
+someone who had just been bitten by the thing it checks, and this file's own header cites three
+expired hashes as its motivation. It still shipped with a vacuous-pass path, and it took
+deliberately running it in the environment it was designed for — a fresh clone — to see it.
+**Run a new guard in the state it is meant to protect, not only in the state you wrote it in.**
+
 ### R136bf. `android:exported` REFUTED as the cause — the fix was built, installed and changed nothing
 
 R136be named `android:exported` the leading suspect and deliberately did not claim it, because it had

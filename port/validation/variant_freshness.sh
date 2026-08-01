@@ -65,12 +65,12 @@ rebuild_cmd(){
 # The builds a phone session actually installs. Staleness in these is what costs the window.
 PHONE_SET=" luavmverify luavmfast audiofmt "
 
-STALE=0; FRESH=0; STALE_PHONE=0
+STALE=0; FRESH=0; STALE_PHONE=0; SEEN_PHONE=""
 for f in out/angrybirds-8.0.3-arm64-*.apk; do
   [ -f "$f" ] || continue
   case "$f" in *ROLLBACK*) continue;; esac
   v=$(basename "$f" .apk); v=${v#angrybirds-8.0.3-arm64-}
-  case "$PHONE_SET" in *" $v "*) isphone=1;; *) isphone=0;; esac
+  case "$PHONE_SET" in *" $v "*) isphone=1; SEEN_PHONE="$SEEN_PHONE $v ";; *) isphone=0;; esac
   [ "$ONLY_PHONE" = 1 ] && [ "$isphone" = 0 ] && continue
   tag=""; [ "$isphone" = 1 ] && tag="  <- USED BY A PHONE SESSION"
   if [ "$f" -ot "$NEWEST" ]; then
@@ -83,6 +83,28 @@ for f in out/angrybirds-8.0.3-arm64-*.apk; do
     echo "  [ OK  ] $v  $(sha256sum "$f" | cut -c1-16)…$tag"
   fi
 done
+
+# ABSENCE IS NOT FRESHNESS, and the first version of this script got that exactly backwards: on a
+# fresh clone -- where variant APKs are gitignored and therefore ALL MISSING -- the loop above simply
+# found nothing, and it reported "fresh=0 stale=0 ... FAIL=0" and exited 0. A clean pass for a state
+# in which every build a phone session needs does not exist. That is the defect this whole file was
+# written to prevent, reproduced inside the file itself. So: name what is missing, and fail on it.
+MISSING=""
+for v in $PHONE_SET; do
+  case "$SEEN_PHONE" in *" $v "*) ;; *) MISSING="$MISSING $v";; esac
+done
+if [ -n "$MISSING" ]; then
+  echo
+  for v in $MISSING; do
+    echo "  [ABSENT] $v — required by a phone session and NOT BUILT"
+    C=$(rebuild_cmd "$v")
+    [ -n "$C" ] && echo "           build:   docker run --rm --network none -e ${C// / -e } -v \"\$PWD\":/work ab-port bash /work/port/build_apk.sh"
+  done
+  echo
+  echo "  [FAIL] a phone session cannot run: the build(s) above do not exist. Variant APKs are"
+  echo "         gitignored, so a FRESH CLONE has none of them — absence is not freshness."
+  echo "VARIANT FRESHNESS FAIL=1"; exit 1
+fi
 
 echo
 echo "  fresh=$FRESH stale=$STALE (of which $STALE_PHONE are used by a phone session)"
