@@ -12944,3 +12944,58 @@ retired VALUES, and *"ships alongside"* is a retired PHRASE. Adding phrases to t
 obvious extension and is not done here — a table of banned prose is a different and much
 false-positive-prone instrument, and I would rather record the gap accurately than ship a checker
 that cries wolf.
+
+### R168. The audio variant re-verified — it works, and the shim itself flags a risk the docs did not mention
+
+R161 gave the silent build a dated behavioural re-confirmation. The AUDIO variant — the build a user
+installs if they want sound — had not had one, and was **stale**: built 07-31 08:08, older than the
+shim source, so it could not be shown to match the code.
+
+Rebuilt (arm64 `7a4fff580f8f8d33…`, x86 `98a601e59645a1de…`) and driven through a full playthrough:
+
+```
+install: ok, device verified running 98a601e5…      <- by hash
+[ OK ] no wild memory access was papered over (so h_fatal=0 means something here)
+[ WIN ] audfresh_3_end.png  gold=0.0571 dark=0.5245 lum=57.8
+DONE (FAIL=0)
+```
+
+**And audio demonstrably ENGAGED, which is the part worth insisting on.** "It ran" is not "audio
+ran" — the silent build also runs. The distinguishing evidence: **934 `ogg` references** (the silent
+build serves same-duration silent WAVs so Rovio's Ogg decoder is never reached, R114), **9
+`nativeMixData` calls** (no-op'd in the silent build, R83), and `AudioOutput` constructed twice.
+
+**⚠️ The finding: the shim's own log carries a warning the documentation did not.** Every one of those
+mixer lines reads `[audio] nativeMixData ENABLED (WIP BEL-release; concurrency crash pending)`, and
+`jni_entry.c` records it as a known WIP state against R9. `port/ONDEVICE.md` was honest about the
+CONTINUITY question — *"whether playback is continuous on real hardware has never been tested"* — and
+said nothing about a flagged concurrency risk. Those are different things: one is unknown, the other
+is a known hazard the code names itself.
+
+Now stated, with the honest qualifier that it **did not fire** in this run or in R84's. **"It works"
+and "it works and is flagged WIP by its own author" are different sentences, and a reader choosing
+sound over silence should get the second.**
+
+### R168b. Rebuilding the audio variant invalidated a documented hash — and the gate caught it, unprompted
+
+Committing R168 failed:
+
+```
+[FAIL] documented SHA-256 does not match the artifact:
+       - angrybirds-8.0.3-arm64-audio.apk: docs say 7bc71b76309fa16c…, artifact is 7a4fff580f8f8d33…
+```
+
+`RELEASE_NOTES.md:67` carried the audio variant's hash, and rebuilding it (necessary — it was stale
+against the shim source) retired that hash. **This is R146 recurring**: a rebuild that had to happen
+silently invalidated a documented claim somewhere else in the tree.
+
+**The difference is that this time nothing depended on me noticing.** R146 was found because I chose
+to compare before/after hashes; here the pre-commit gate refused the commit and named the file, the
+old value and the new one. Updated to `7a4fff580f8f8d33…`, and `all 3 documented SHA-256(s) match
+their artifact`.
+
+**Worth recording for what it says about the gate rather than about the hash.** Every variant rebuild
+this session (R146's three, R166's `inputlat`, R168's two audio builds) was a chance to leave a stale
+documented hash behind. Exactly one of them actually did, and the machinery caught that one on the
+commit that caused it — which is the difference between a project that documents hashes and one that
+can be trusted to still be describing the artifact it ships.

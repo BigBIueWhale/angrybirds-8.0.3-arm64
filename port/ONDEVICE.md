@@ -934,6 +934,20 @@ demonstrably running (R84), but whether playback is *continuous* on real hardwar
 tested — the emulator's audio backend cannot initialise headless, so silence there proves nothing.
 Install it only if you want to find out; the silent build remains the recommended one.
 
+> **Re-verified 2026-08-01, and one caveat this section did not carry.** The variant was STALE (built
+> 07-31 08:08, older than the shim source), so it was rebuilt — arm64 `7a4fff580f8f8d33…`, x86
+> `98a601e59645a1de…` — and driven through a full playthrough: **boots, plays, and wins from pixels,
+> `h_fatal=0`** with the harness confirming *"no wild memory access was papered over (so h_fatal=0
+> means something here)"*. Audio demonstrably ENGAGED rather than merely not crashing: **934 `ogg`
+> references** (the silent build serves same-duration silent WAVs and never reaches the Ogg decoder),
+> **9 `nativeMixData` calls** (no-op'd in the silent build), and `AudioOutput` constructed.
+>
+> ⚠️ **The caveat: the shim's own log calls this path WORK IN PROGRESS** —
+> `[audio] nativeMixData ENABLED (WIP BEL-release; concurrency crash pending)` — a stability risk
+> acknowledged in `jni_entry.c` against `OPEN_FINDINGS` R9, and *separate from* the continuity
+> question above. It did not fire in this run or in R84's. **So: it works and it is flagged. That is
+> a different statement from "it works", and you should have both before choosing it over silence.**
+
 
 ## If you send one thing back
 
