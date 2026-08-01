@@ -13377,3 +13377,27 @@ fails its own preflight is not tidying.**
 `angrybirds-8.0.3-arm64-synmc-on.apk` had no way to know it is residue from a refuted optimisation
 (R142) rather than something to investigate. The table says so, and names `gtfast`/`gtverify`/
 `luaprof`/`luatime` as closed investigations too.
+
+### R179b. Verifying my own table found one description written from inference
+
+R179 published a table of what each `out/` APK is for. Three of its descriptions were written from
+the filename and surrounding context rather than from the authoritative source — the exact habit this
+session has caught repeatedly in older text. Checked rather than left:
+
+* `…-luavmverify.apk` — *"installed BY `phone_luavm_ab.sh`"*: **correct**, that script names both it
+  and `-luavmfast`.
+* `…-audiofmt.apk` — *"installed BY `phone_audio_check.sh`"*: **correct**, verified the same way.
+* `…-gpucap.apk` — *"a GPU-capability probe"*: **imprecise.** `build_apk.sh` defines it as the arm64
+  **GPU-DIAGNOSTIC** variant — release configuration plus `[shader-src]`, `[gl-str]`, `[tex-dim]`,
+  `[tex-comp]` dumps — and states outright *"NOT a deliverable"*. It is also something ONDEVICE
+  already tells the reader to build and install when diagnosing rendering, which "capability probe"
+  does not convey.
+
+Corrected against the source, and the two missing hashes filled in (`266203a26e29e0f7…`,
+`d5778e10002dbc9f…`) so every row of the table now carries one.
+
+**The point is small and the habit is not.** A table written to stop a future session guessing is
+worth little if parts of it were themselves guesses — and the two descriptions that happened to be
+right were right by luck, since nothing was checked before publishing. **Verifying one's own new text
+against the source is the same discipline as verifying old text, and it is easier to skip precisely
+because the text is new.**
