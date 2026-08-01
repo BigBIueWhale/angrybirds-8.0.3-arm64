@@ -465,7 +465,34 @@ is the failure point.
 > Lua bytecode NATIVELY instead of emulating the interpreter that executes it, bailing back to the
 > emulator for anything it does not model.
 >
-> **What it is expected to give you: roughly 21.1-31.4 fps, centred near 26, up from 18.4.** *This said 22-29 fps until 2026-08-01, projected from a proxy pair that no longer exists (R169), and then 22.8-26.0 from R170's n=6 re-measurement. The current 21.1-31.4 comes from R174's POOLED n=12 range and is WIDER than both — it does not sit inside them. That is the direction more data actually moved it, and saying so is the point: a projection that only ever narrows is a projection nobody is checking.* Stated as a
+> ## ✅ NO LONGER A PROJECTION — MEASURED ON THE A56, 2026-08-01 (R198/R199)
+>
+> **The native Lua VM is now IN the deliverable, and this is what it does on your phone.**
+>
+> | | fps, in a real level |
+> |---|---|
+> | emulated Lua (what shipped before) | **18.38** — and the project's earlier device work said 18.4, independently |
+> | native Lua VM (what ships now) | **27.27, 25.60, 28.43** (three samples, range 25.60–28.43) |
+>
+> Same device, same level (`1_PoachedEggs`), same input pattern, frame rate from device-side
+> logcat timestamps via `fps_metric.py`. The ranges do not overlap. The old figure has two
+> independent sources agreeing; the new one has three samples.
+>
+> **Correctness came first and is the reason this shipped.** In lockstep predict-only mode on the
+> same silicon: `loop-head hits=64,135,060  predicted=53,091,422  MATCH=53,091,422  MISMATCH=0`,
+> zero INCOMPLETE, every modelled opcode `mismatch=0`. The executing build then retired
+> **89,354,058 opcodes natively** and **cleared the level** — correct, not merely predicting.
+>
+> ⚠️ Every measurement above was taken after navigating into a level BY HAND and confirming live
+> gameplay **by screenshot**. The phone automation's taps land on menus at this resolution and it
+> does not notice: an earlier hour of "play" was recorded on the main menu behind a modal, with
+> frame counters happily advancing. Do not trust a device fps number that has not been
+> screenshot-confirmed to be in a level.
+>
+> *The projection this replaces — 21.1–31.4 fps, centred near 26 — is left below because the
+> measured 25.60–28.43 lands inside it, which is worth knowing about the method.*
+>
+> **What it was expected to give you: roughly 21.1-31.4 fps, centred near 26, up from 18.4.** *This said 22-29 fps until 2026-08-01, projected from a proxy pair that no longer exists (R169), and then 22.8-26.0 from R170's n=6 re-measurement. The current 21.1-31.4 comes from R174's POOLED n=12 range and is WIDER than both — it does not sit inside them. That is the direction more data actually moved it, and saying so is the point: a projection that only ever narrows is a projection nobody is checking.* Stated as a
 > range because that is what the evidence supports. Re-measured 2026-08-01 on the CURRENT pair, after both arms were rebuilt against today's shim source (release `e4db7f29…` vs luavmfast `752c72ec…`, 6 runs per arm, alternating, coverage-gated so a silently-disabled VM could not pass): **CONFIRMED FASTER, ranges DISJOINT — 43.57 → 55.15 fps median, 1.203x–1.305x** whole-app on the x86 proxy. The variant's WORST sample (54.32) beat the baseline's BEST (45.14) by 9.18 fps.
 >
 > **R174 then REPLICATED that independently, and the honest floor MOVED AGAINST THE CLAIM.** A second 6-per-arm run on the same two builds cleared the bar on its own (release 43.02, luavmfast 53.47, disjoint). Pooling both runs — **12 samples per arm** — gives medians **43.32 → 54.36 fps**, still **DISJOINT** with 5.88 fps of clear air (worst variant 52.89 beats best baseline 47.01), and **1.125x–1.495x** overall (median 1.255x). The conservative bound fell from 1.203x to 1.125x because one release sample came in at 47.01 fps — **more data widened the floor instead of narrowing it, and that is reported rather than smoothed.** ⚠️ **Quote the POOLED 1.125x–1.495x**, and note it is NOT contained by the retired 1.147x–1.399x pair; only R170's n=6 range was, so the containment sentence below applies to that one alone. Two independent runs each clearing the bar is stronger than one run of twelve, because a single long run can be spoiled by a drift the alternation misses. *An earlier pair measured 1.147x–1.399x; that range contains this one and is superseded by it, not contradicted — the builds it was taken on no longer exist (R169).* Carried to your phone it is worth MORE than that, because Lua is a
