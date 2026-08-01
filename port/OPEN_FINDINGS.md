@@ -12862,3 +12862,44 @@ on (5) and (6) of the ordered list, which nothing has answered.
 carries the same fixes and has not been re-verified on hardware, so re-running them is a cheap
 re-confirmation rather than an open question — and in a short window it should yield to the two
 questions nothing has answered.
+
+### R166. A PROXY latency number sat in a table headed "measured on the A56" — the exact defect this project names as its recurring one
+
+Completing R165's accounting of the second device list reached item 3, interaction latency — **the
+complaint the phone's owner raised first** (*"almost 10 second delay"*, later *"needs to be about an
+order of magnitude more responsive"*). Following it into `port/ONDEVICE.md`:
+
+```
+| | measured on the A56 |
+|---|---|
+| frame rate in play      | ~18.4 fps … (R132)                    <- genuinely the A56
+| tap → visible response  | mean 20.8 ms, 98.0% of 1728 …(R136bo) <- the x86 PROXY
+```
+
+**R136bo is an `emu_soak.sh` run.** Its own text quotes "frame time at ~44 fps"; the A56 runs 18.4.
+So a proxy figure sat under a header asserting the device — which is verbatim the failure the project
+record names as its recurring one: *"a number reused from the wrong machine … check which machine a
+share was measured on, not verdicts."*
+
+**And the device number genuinely is not known.** `reports/shots/latency.txt` is a real A56 capture,
+on `69cedda8…`, and it records its own floor: `median sampling period: 768 ms — the finest latency
+this method can resolve`. Against an effect near 21 ms that is **~37x too coarse**. The screenshot
+protocol cannot answer this question, which is why its samples read 2416 ms.
+
+**It IS answerable, and the build already existed.** `ABSHIM_INPUTLAT=1` times
+`touch → next-frame-completion` on the shim's own clock, and prints *"no input observed — nothing
+measured (a skip is not a pass)"* when nobody tapped. Three things were done so that path is real
+rather than notional:
+
+* the row now says the 20.8 ms is the proxy, states that the device figure is unknown, and gives the
+  exact command to obtain it;
+* `out/angrybirds-8.0.3-arm64-inputlat.apk` was **STALE** (07-31 21:50) and is rebuilt —
+  `5675458fe27b1f4d…`;
+* `inputlat` joined `PHONE_SET` in `variant_freshness.sh`, so the R147 guard now refuses a device
+  session against a stale one. It was outside that set, so nothing would have caught it.
+
+**Why this matters more than its size.** Every other misattribution found this session was between
+*builds*. This one is between *machines*, on the metric the owner cares about most, in the table
+whose entire purpose is to say what the phone does. A reader would reasonably conclude their phone's
+input latency is measured at 20.8 ms. It may well be — the instrumentation is architecture-neutral —
+but **that has not been measured, and the table said it had.**

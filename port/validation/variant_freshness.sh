@@ -63,7 +63,11 @@ rebuild_cmd(){
   esac
 }
 # The builds a phone session actually installs. Staleness in these is what costs the window.
-PHONE_SET=" luavmverify luavmfast audiofmt "
+# inputlat joined this set on 2026-08-01 (R166). The device latency question is answerable only by
+# the shim-internal clock in this build: the screenshot protocol's own floor is ~768 ms against an
+# effect near 21 ms, so it cannot resolve the answer at all. A stale inputlat build would produce an
+# unattributable number for the one complaint the owner raised first.
+PHONE_SET=" luavmverify luavmfast audiofmt inputlat "
 
 # THE x86 PROXY WAS A BLIND SPOT (R152). This file globbed `out/angrybirds-8.0.3-arm64-*.apk` only,
 # so the build behind EVERY shipped PROOF image — angrybirds-8.0.3-x86shim-release.apk, cited by
