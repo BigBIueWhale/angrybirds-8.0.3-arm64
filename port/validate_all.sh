@@ -251,7 +251,13 @@ stage "5d/6 the SHIPPED APK audited against the INPUT APK, from the bytes alone"
 OUT=$(bash port/validation/artifact_audit.sh 2>&1)
 echo "$OUT" | sed 's/^/  /'
 if printf '%s' "$OUT" | grep -q 'ARTIFACT AUDIT FAIL=0'; then
-  pass "shipped APK matches the input: payloads and assets unmodified, no permissions, nothing unexplained added"
+  # "no permissions" was too strong and this line is the one a reader quotes. An independent AXML walk
+  # (R192) shows the shipped manifest still carries 10 <uses-permission> elements: 8 renamed to invalid
+  # strings (INTERNET -> XNTERNET and so on, which is HOW depermission.py works — the pool string is
+  # rewritten in place so no offset shifts), plus WAKE_LOCK and WRITE_EXTERNAL_STORAGE, which are not
+  # network or tracking permissions and are deliberately not in depermission.py's STRIP list. README
+  # already states this precisely ("granted exactly one real permission: WAKE_LOCK"); this line did not.
+  pass "shipped APK matches the input: payloads and assets unmodified, every network/tracking permission neutralised, nothing unexplained added"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then
   skip "artifact audit not run (see above) — NOT a pass" "shipped APK vs input APK audit"
 else
