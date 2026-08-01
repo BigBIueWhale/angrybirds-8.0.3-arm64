@@ -13428,3 +13428,42 @@ speedup is the same on AArch64, and (b) the shares still hold. **The projection 
 as a projection; what was missing was that one of its inputs is itself an older measurement** — and a
 reader deciding whether to install the faster build deserves to know which parts are measured today
 and which are inherited.
+
+### R181. The proxy Lua share RE-MEASURED on current code: 63.9–65.5%, and the projection barely moves
+
+R180 recorded that the phone projection rests on two Lua wall-clock shares measured on earlier builds,
+and that neither had been re-measured. **One of the two is measurable on this box**, so it was
+measured rather than left as a stated assumption.
+
+`ABSHIM_LUATIME=1` rebuilt against current source (`a90c6024440d55c3…`), driven through a full
+playthrough that **wins from pixels, `FAIL=0`**:
+
+```
+[luatime] luaV_execute: outer-calls=48119 total=44240 ms over 69192 ms = 63.9% of wall clock
+[luatime] luaV_execute: outer-calls=64570 total=48632 ms over 75626 ms = 64.3% of wall clock
+[luatime] luaV_execute: outer-calls=66586 total=55628 ms over 84887 ms = 65.5% of wall clock
+```
+
+The readings are cumulative and rise through the run (loading dilutes the early ones), so the
+gameplay-weighted figure is the last: **65.5%**, with the run spanning **63.9–65.5%**.
+
+**Against R127's recorded 65–71%, the share is slightly LOWER and the ranges barely touch.** The
+documented figure was mildly high — unsurprising for a measurement predating the load, audio and
+host-memory work, which changed what else the frame spends time on.
+
+**The projection is essentially unmoved, and that is the useful result:**
+
+| proxy share used | implied Lua-only | projected A56 | fps from 18.4 |
+|---|---|---|---|
+| 65–71% (R127, older build) | 1.19x–2.04x | 1.144x–1.708x | 21.1–31.4 |
+| **63.9–65.5% (measured today)** | 1.20x–2.08x | 1.158x–1.729x | **21.3–31.8** |
+
+**A 0.2 fps shift at the bottom and 0.4 at the top.** The inherited input was not wrong enough to
+matter, which could not have been known without measuring — and the alternative was to keep carrying
+an assumption whose size nobody had bounded. The docs keep the original inputs (quoting a moving
+target helps nobody) and now state that the proxy half has been re-measured and the answer scarcely
+changes.
+
+**The A56 share remains inherited**, and no amount of work here can change that: it took an arm64
+build running on the phone to measure it (R133), and R159b closed the offline route to executing
+arm64. That half stays an assumption until the device is back.
