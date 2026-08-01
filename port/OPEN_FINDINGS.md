@@ -12576,3 +12576,48 @@ stating only that the search failed.
 
 **This was found by RUNNING all four with no device, not by reading them** — the fourth time this
 session that executing a step surfaced what reading it could not (R145, R152, R154, now this).
+
+### R159. The parked `-fuchsia` route is now TESTED, not "untested": soundhw IS strippable, and it still does not boot
+
+The arm64 boot probe left an explicit instruction for whoever resumed: *"the route is untested, not
+excluded. Anyone resuming should start by dumping the exact bytes around `soundhw` in the generated
+line rather than assuming its spacing."* Done, and then carried through to an answer.
+
+**The exact bytes, which two previous attempts guessed wrong:**
+
+```
+...ulator/lib/pc-bios   -soundhw hda   -append
+```
+
+Single spaces, between `pc-bios` and `-append`. But the useful discovery is that guessing at spacing
+was never necessary: with `-verbose` the emulator prints the argv **element by element** —
+`argv[78] = "-soundhw"`, `argv[79] = "hda"` — alongside a `Concatenated QEMU options:` line. Earlier
+attempts substituted on the concatenated text and reported `before=1 after=1`. **Rebuilding the argv
+from the ELEMENT list removes the ambiguity entirely**: 84 elements captured, exactly 2 dropped.
+
+**Stripping it works.** `PCI bus not available` goes from the recorded failure to **0 occurrences**.
+The wall that stopped every prior arm64 attempt is genuinely passable.
+
+**And the boot still does not happen, for two further reasons — so the route is now closed with
+evidence rather than left open as a maybe:**
+
+1. **Replaying the argv against the binary directly fails at parse:** `unknown option: -serial`. Given
+   no bypass flag it reads its arguments as EMULATOR options, and `-serial` is a QEMU one.
+2. **With `-fuchsia` it parses, and then fails EARLIER than the original.** The `-avd` path reaches
+   `Starting QEMU main loop` and dies on the hda device; the `-fuchsia` path never reaches the main
+   loop at all, dying on `Failed to create Vulkan instance … VK_ERROR_INCOMPATIBLE_DRIVER` →
+   `Failed to initialize global Vulkan emulation`. `-gpu off` is rejected as invalid here
+   (*"switching to 'auto'"*) and `-gpu swiftshader_indirect` does not avoid it either.
+
+**What that means, stated carefully.** `-fuchsia` bypasses android-specific setup — and the generated
+argv is a PRODUCT of that setup, so replaying it without the setup asks the binary to run a machine
+description whose prerequisites were never built. The failure moves earlier, not later. **`-soundhw
+hda` was never the only blocker; it was the first one.**
+
+**Correction to my own check.** I first reported `-fuchsia` absent because `strings … | grep -xE
+'\-fuchsia'` found nothing — an exact-LINE match against a flag embedded in a longer help string.
+`-help` lists both `-fuchsia` and `-qemu args...`. The record was right and my grep was wrong; worth
+noting because "the option does not exist" would have closed a route that does exist.
+
+Artifacts under `reports/shots/arm64probe/` (gitignored): `gen.txt` (the argv capture),
+`replay.sh`, `replay_f2.sh`, and the three run logs.
