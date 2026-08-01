@@ -1440,6 +1440,50 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bu. `reproduce.sh` from a GENUINELY clean clone — the exact failure the codebase records, now tested and passing
+
+R136bt ran `reproduce.sh` and it worked — **on the working tree, where the decompressed APK, the
+extracted engine and the Docker image all already existed.** That is not the case the codebase warns
+about. `verify_claims.sh` records the real one verbatim:
+
+> *"`reproduce.sh` FAILED FROM A CLEAN CLONE while passing here"*
+
+And `clean_clone_repro.sh` (R136am) does not cover it either: it clones and runs **`build_apk.sh`**,
+which skips `prepare_inputs` (decompressing the tracked `.xz`, extracting the 32-bit engine) and skips
+`verify_claims`. Those are exactly the steps that only exist on the clean path. **So the historical
+failure mode was still untested by everything.**
+
+Tested properly. Clone first, and confirm the inputs are genuinely absent rather than assuming:
+
+```
+  ABSENT  apks/com.rovio.angrybirds@8.0.3.apk
+  ABSENT  work803/libv7/libAngryBirdsClassic.so
+  ABSENT  out/angrybirds-8.0.3-arm64.apk
+```
+
+Then the user-facing command, in that clone:
+
+```
+  CLEAN-CLONE reproduce.sh exit=0
+  == 0/3 prepare inputs: decompress the sovereign 8.0.3 APK + extract its 32-bit engine ==
+  == 1/3 build ab-port image ==
+  == 2/3 convert: 32-bit 8.0.3 APK -> arm64-v8a (de-phone-homed) — OFFLINE ==
+  == 3/3 verify the artifact against every DOCUMENTED claim — OFFLINE ==
+  6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e
+```
+
+**Byte-identical to the shipped deliverable, from nothing but the git repository and Docker.** That is
+the user's requirement stated as strongly as it can be: not "the committed content is sufficient"
+(which stage 5b already proved) but "**the command the README gives you produces this exact APK from a
+fresh checkout**". Two different claims; only the second is what someone will actually type.
+
+Kept as `clean_clone_repro.sh --full`, so it is one command rather than a sequence to reconstruct.
+**Not the default and not in the offline suite** — `reproduce.sh` step 1 is `docker build`, which needs
+the network. The default offline path is unchanged and still runs `build_apk.sh`.
+
+**Release procedure, now complete:** `bash port/validation/clean_clone_repro.sh --full` before shipping
+any new artifact hash.
+
 ### R136bt. The one command the README tells the user to run was the one thing nothing ran
 
 R136bs audited every script added this session for reachability. Turning the same question on the

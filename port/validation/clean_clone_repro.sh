@@ -53,10 +53,23 @@ git clone --quiet --no-hardlinks "$REPO" "$WORK/repo" || { echo "  [FAIL] clone 
 UNTRACKED=$(cd "$REPO" && git status --porcelain --ignored 2>/dev/null | grep -c '^!!')
 echo "   source tree has $UNTRACKED ignored path(s); none of them are in the clone by construction"
 
+# --full runs the USER-FACING entry point instead of build_apk.sh directly. That matters because
+# verify_claims.sh records the one failure this whole check exists to catch: "reproduce.sh FAILED
+# FROM A CLEAN CLONE while passing here". Building via build_apk.sh proves the COMMITTED CONTENT is
+# sufficient; running reproduce.sh proves the COMMAND THE README GIVES THE USER is. Those are
+# different claims and only the second is what a reader will actually type.
+# Not the default: reproduce.sh step 1 is `docker build`, which needs the network, and this script is
+# called from the OFFLINE suite. --full is the release check, run deliberately.
+if [ "${1:-}" = "--full" ]; then
+  echo "== running port/reproduce.sh in the clone (the user-facing command; needs network for step 1) =="
+  ( cd "$WORK/repo" && bash port/reproduce.sh ) > "$WORK/build.log" 2>&1
+  rc=$?
+else
 echo "== building OFFLINE inside Docker (--network none) =="
 docker run --rm --network none -v "$WORK/repo":/work ab-port \
     bash /work/port/build_apk.sh > "$WORK/build.log" 2>&1
 rc=$?
+fi
 if [ $rc -ne 0 ]; then
   echo "  [FAIL] the clone did not build (exit $rc). Last lines:"
   tail -15 "$WORK/build.log" | sed 's/^/         /'

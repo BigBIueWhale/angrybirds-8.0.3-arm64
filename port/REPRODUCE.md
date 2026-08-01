@@ -267,6 +267,12 @@ the claim gate, the conversion by the bare-clone byte-identical rebuild, the cla
 offline suite's value is that it is offline. `verify_claims.sh` records that this has bitten before:
 *"reproduce.sh FAILED FROM A CLEAN CLONE while passing here"*.
 
+**VERIFIED FROM A GENUINELY CLEAN CLONE, 2026-08-01** — the case `verify_claims.sh` records as having
+failed before. Cloned to a scratch directory (inputs confirmed ABSENT: no decompressed APK, no
+extracted engine, no artifact), then `bash port/reproduce.sh` → exit 0, all three stages, producing
+`6910c2815b38deec…` **byte-identical to the shipped deliverable**. One command:
+`bash port/validation/clean_clone_repro.sh --full`.
+
 **VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
 producing `6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e` — identical to the
 shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.
