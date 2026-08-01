@@ -1440,6 +1440,53 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136aw. Six levels is the HARNESS's ceiling, not the port's — a 22-cycle deep run, and why the stall is not a defect
+
+`LEVELS=22 emu_progression.sh`, ~50 minutes: **22 cycles, 5 wins confirmed from pixels, 6 distinct
+level scripts, 65,401 frames, `h_fatal: 0`, process alive at the end (pid 2279), `DONE (FAIL=0)`.**
+That is a substantial soak in its own right — repeated level loads, wins, losses and retries with not
+one fatal.
+
+**It also stopped advancing, and that looked alarming until the timeline was read.**
+
+```
+  01:07:25  Tutorial_blues_niko          01:10:16  blues (retry)   01:13:09  blues (retry)
+  01:15:32  Tutorial_6_niko      <- the LAST level ever opened
+  01:22:36  last frame advance
+            then 23m50s in which the ONLY shim activity is 135 periodic /dev/urandom opens
+```
+
+Screenshots track the same story: cycle 13 is a clean `LEVEL CLEARED!` with 3 stars and 38,620
+points; cycle 15 shows a real level (blue bird, wooden structure, terrain); cycles 17 and 22 show sky,
+clouds, a pause button and `SCORE 0` — **HUD present, level content absent.**
+
+**What it is NOT, each ruled out rather than assumed:**
+
+- **Not a crash.** `h_fatal: 0` over 73,389 shim log lines, and the process was alive at the end.
+- **Not arena exhaustion**, which is this project's known failure of that shape (R113 exhausted the
+  128 MB `RG_ASSET` arena). Zero allocation failures, zero `[oom]`/`[exhaust]` markers, and **zero
+  failed asset opens** in the entire run.
+- **Not a spin.** 135 `/dev/urandom` opens in 24 minutes is one per ~10 s — idle-periodic, not a busy
+  loop. It is also **not the phone-home retry loop** (my first guess): there is not one `[net]` line
+  in the stalled region.
+
+**What it almost certainly IS:** the linear tutorial ENDS at `Tutorial_6_niko`, and no further level
+was ever requested. The harness knows two moves — tap NEXT, and drag a bird — and neither navigates an
+episode or level-select screen. Its own log says so: `no bird visible — dismissed a card and looked
+again`, repeatedly, against a screen with no bird in it. The 15 files under `0_Tutorial/` are not one
+linear sequence; `birdquake`, `powerpotion`, `kingsling`, `bubbles`, `mayhem`, `pucombo` are
+contextual power-up tutorials, not steps 7–15.
+
+**So "6 of 1082" is the ceiling of an automated harness that cannot navigate level-select — not a
+statement about the port.** Going further needs a different capability (driving episode/level
+selection), not more cycles: cycles 14–22 produced no new level at all.
+
+⚠️ **Recorded as UNDETERMINED, not as a defect.** What is not established is whether the empty
+sky-plus-HUD screen is a normal post-tutorial state the harness blundered into, or something the port
+does wrong. Nothing here demonstrates a defect, and it would be dishonest to file one — but it is the
+most concrete unexplained observation on the board, and a device session with a human tapping past the
+tutorial would settle it in about a minute.
+
 ### R136av. The de-phone-home block, audited from what HAPPENED — 351 attempts, 351 refusals, 21 of them on the user's phone
 
 The network claim had two lines of evidence and both were about artefacts rather than behaviour:
