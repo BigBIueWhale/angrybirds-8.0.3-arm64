@@ -1440,6 +1440,40 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bs. Systematic reachability audit of everything built this session — two scripts were unreachable from anywhere
+
+R136br fixed one guard that no document pointed at. That was a spot-fix, so every script added this
+session was audited the same way: is it wired into `validate_all.sh`, named in a document, or invoked
+by another script? A script that is none of those is dead on arrival, however correct it is.
+
+Most were fine. `test_*assert.sh` show `validate_all=0` and that is correct — stage 1 discovers them
+by their `@stage1` marker rather than by name, which is the design. `lib_*assert.sh` are sourced by
+their tests. The phone scripts are referenced from `ONDEVICE.md`.
+
+**Two were reachable from nowhere at all:**
+
+| script | validate_all | docs | other scripts |
+|---|---|---|---|
+| `emu_level_sweep.sh` | 0 | **0** | 0 |
+| `emu_ubsan_probe.sh` | 0 | **0** | 0 |
+
+**Both produced findings that are quoted elsewhere in this file** — "185,700,366 Lua bytecodes under
+`-fsanitize=undefined`, zero traps" (R136ba) and the level-substitution result (R136as) — **and neither
+finding named the script that produced it.** So the evidence survived and the *reproduction path* did
+not. Re-running either, including by the person who wrote them, would have meant rediscovering the
+script from the git log.
+
+That is a quieter failure than R136br's. A guard nobody is sent to at least still exists to be found;
+**a result whose method is unnamed looks complete while being unrepeatable**, and this file's whole
+purpose is that a claim can be re-checked rather than believed.
+
+Fixed by adding an explicit **HOW TO RE-RUN IT** block with the full invocation to both entries.
+
+**The rule this generalises to, and it is now the fourth variant of the same shape this session:** a
+piece of work is not finished when it produces a correct result. It is finished when the next person —
+who is usually you, later — can find it and run it. Build the check *(easy)*, wire it in *(skipped)*,
+and name it in the finding it produced *(skipped)*.
+
 ### R136br. A guard nobody is sent to is not a guard: `variant_freshness.sh` appeared ZERO times in the user-facing docs
 
 Both user-facing documents were edited heavily this session, and new commands were added to them, so
@@ -2201,6 +2235,16 @@ with `UnsatisfiedLinkError` before executing one instruction.** A green build is
 instruction, so a clean full run answers the question and a SIGILL would localise the first offender.
 Confirmed absent from the shipped `.so` before running (`ubsan_standalone` not present in the binary).
 
+**HOW TO RE-RUN IT** (the entry reported the result and never named the script, so the reproduction
+path was lost — R136bs):
+
+```bash
+  docker run --rm --network none -e ABSHIM_UBSAN=1 -e ABSHIM_LUAVM_FAST=1 \
+      -v "$PWD":/work ab-port bash /work/port/build_apk_x86_release.sh
+  docker run --rm --network none --device /dev/kvm --group-add "$(getent group kvm|cut -d: -f3)" \
+      -v "$PWD":/work ab-emu-34 bash /work/port/validation/emu_ubsan_probe.sh
+```
+
 **What is now measured versus what is still assumed:**
 
 | risk | status |
@@ -2552,6 +2596,16 @@ discriminator was a level with the SAME bird as the one that works — `Tutorial
 bird handling and not the port: level loading is tied to the tutorial state the engine is actually
 in, and swapping the file underneath it makes the engine take its own error path — note the fatal is
 `abort/exit @stub`, i.e. the GUEST called `abort()`, not a missing bridge.
+
+**HOW TO RE-RUN IT** (same omission — R136bs):
+
+```bash
+  docker run --rm --network none -e ABSHIM_LEVELSUB=1 -v "$PWD":/work ab-port \
+      bash /work/port/build_apk_x86_release.sh
+  docker run --rm --network none --device /dev/kvm --group-add "$(getent group kvm|cut -d: -f3)" \
+      -v "$PWD":/work -e ABSHIM_LEVELS="data/levels/0_Tutorial/Tutorial_red_niko.lua …" \
+      ab-emu-34 bash /work/port/validation/emu_level_sweep.sh
+```
 
 **So the third route is refuted too, and the R136aq coverage limit stands: one of 1082 levels.** What
 this run does add is a negative that was worth establishing — the ability-bird levels are NOT known to
