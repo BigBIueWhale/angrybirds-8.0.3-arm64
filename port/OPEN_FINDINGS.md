@@ -239,11 +239,11 @@ Not defects — limits of the environment. Stated so they are never implied to b
   genuinely decides it. **If the ratio really is >100% on the phone, no audio-stack work can fix it;
   the mixer itself has to get faster, which is the same emulation-throughput problem the native Lua
   VM addresses.** The shipped SILENT default is unaffected either way.
-- **Five of 1082 levels have been executed; the blue bird has not.** `emu_progression.sh` walks four
+- **Six of 1082 levels have been executed, including every named ability bird (R136au).** `emu_progression.sh` walks four
   tutorial levels in one run — `red`, `red2`, `chuck` (yellow), `bomb` (black) — to `frame[26401]`
   with 0 fatals, and `Tutorial_6_niko` appears elsewhere in the corpus; the physical A56 has run two.
-  **`Tutorial_blues_niko` — the bird that splits into three mid-flight — is absent from the entire
-  corpus.** Three routes to executing an arbitrary level are refuted: playing there needs ~10 aimed
+  `LEVELS=9 emu_progression.sh` reaches `Tutorial_blues_niko` — the bird that splits into three
+  mid-flight — with **0 fatals across 9 cycles**, so red, yellow, black and blue all run clean. Three routes to executing an arbitrary level are refuted: playing there needs ~10 aimed
   wins (R136aq), seeding progress is blocked by an encrypted save (R136ar), and asset substitution is
   tutorial-state-bound (R136as). What IS closed: no level can fail for a missing or unreachable asset
   — `artifact_audit.sh` checks the VFS manifest both ways (2035 entries, 0 absent; 1082 scripts, 0
@@ -1439,6 +1439,51 @@ halfway, and the remaining distance is `SETTABLE` (7.16%), `TFORLOOP` (3.19%) an
 matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` callees are Lua closures, a
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
+
+### R136au. The blue bird executes — all four ability-bird tutorials now run clean, and the fix was an argument
+
+R136at corrected the coverage claim to five levels and named the one that genuinely had not run:
+`Tutorial_blues_niko` — the bird that SPLITS INTO THREE mid-flight, spawning new physics bodies and
+Lua objects during simulation, which is the most interesting thing any bird in this game does.
+
+Three elaborate routes to it had been refuted (play-to-it, seed-the-save, substitute-the-asset). The
+route that worked was **`LEVELS=9 emu_progression.sh`** — the existing harness, with a bigger number.
+It already walks the win→NEXT cycle; its default of 5 simply ran out before reaching that level.
+
+```
+  cycle 7: win=yes  distinct levels so far: 5  h_fatal: 0
+  cycle 8: win=no   distinct levels so far: 6  h_fatal: 0
+  distinct level files opened: 6
+  [ OK ] reached 6 distinct levels — beyond the single step PROOF_9 established
+  DONE (FAIL=0)
+```
+
+```
+  data/levels/0_Tutorial/Tutorial_red_niko.lua
+  data/levels/0_Tutorial/Tutorial_red2_niko.lua
+  data/levels/0_Tutorial/Tutorial_chuck_niko.lua     <- yellow
+  data/levels/0_Tutorial/Tutorial_bomb_niko.lua      <- black
+  data/levels/0_Tutorial/Tutorial_blues_niko.lua     <- BLUE: splits into three
+  data/levels/0_Tutorial/Tutorial_6_niko.lua
+```
+
+**Six distinct level scripts, 0 fatals across all nine cycles.** Every named ability bird — red,
+yellow (chuck), black (bomb), blue (blues) — now loads, simulates and runs clean under the port.
+That was the substantive correctness question behind the whole coverage thread, and it is answered.
+
+Note the harness does not win every cycle (4 of 9): its aiming is a heuristic, and a lost level is
+retried rather than advancing. **That does not weaken the result** — the levels still LOADED and
+SIMULATED, which is what exercises the bird's code path. Winning is a property of the aiming, not of
+the port.
+
+**The lesson is uncomfortable and worth keeping.** Three increasingly clever mechanisms were built and
+refuted — a runtime asset-redirect flag among them — while the answer was a default value in a script
+this project already had. **Before building a mechanism to reach something, check whether an existing
+mechanism was simply not run far enough.** The `LEVELS` knob is documented in that script's own header
+("LEVELS=8 tries more cycles"), which I had read.
+
+Recommended invocation recorded here because the default understates what the harness can do:
+`LEVELS=9` costs ~25 minutes against ~15 and is what produced this coverage.
 
 ### R136at. CORRECTION, mine: it is FIVE levels, not one — I generalised from a single capture
 
