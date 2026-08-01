@@ -11775,3 +11775,51 @@ it counts calls, not bytes. R131's rule cuts both ways here: guest code runs at 
 no crossing, so short compares would win outright, while long ones may still favour the bridge's bulk
 `uc_mem_read`. **Measure the length histogram before writing any assembly.** This entry records where
 the cost is, not that it can be removed.
+
+### R139. Gameplay `memcmp` is 12.7 bytes on average and 99.9% of it is under 32 bytes — the crossing IS the cost
+
+R138 named `memcmp` as ~50% of gameplay bridge crossings and then refused to claim anything, because
+`brprof` counts calls and not bytes, and the decision between "bridge it" and "synthesise it in guest
+memory" turns entirely on length. This measures the length.
+
+`ABSHIM_BRPROF` now also accumulates a `memcmp` length histogram (`memcmp_len_dump`, dumped from the
+same frame heartbeat, cumulative for the same reason — consecutive dumps are differenced so the
+answer is about GAMEPLAY and not about load, which is the whole point of R138).
+
+**One winning playthrough (`WIN CONFIRMED from pixels`, FAIL=0), gameplay window = the last six
+intervals: 5,547,976 calls over 70,576,785 bytes, mean 12.7 bytes per call.**
+
+| length | share | cumulative |
+|---|---|---|
+| ≤ 16 bytes | **72.5%** | 72.5% |
+| 17–31 | 27.4% | **99.9%** |
+| 32–63 | 0.1% (4,660 calls) | 100.0% |
+| 64–127 | 47 calls | 100.0% |
+| ≥ 128 | **none** | |
+
+The single commonest lengths are 7 (12.3%) and 6 (10.7%). Nothing in a gameplay frame compares a
+buffer: this is short-string equality, which is what Lua's string interning does on every table key.
+
+**Why this is the deciding number.** A bridged call pays a full guest→host crossing (~0.36 µs by
+R108's arithmetic) plus two `uc_mem_read`s, to compare thirteen bytes. Synthesised guest code pays no
+crossing at all and runs at ~1 ns/instruction — a 13-byte compare is a few dozen instructions. R131's
+rule ("substitution pays only when work-per-crossing is LARGE and reads are BULK") is what killed
+`adler32`, `inflate_fast` and `luaH_get`; **this is the same rule pointing the other way, because the
+direction is reversed** — those moved work INTO the host and paid a crossing to do it, whereas
+`syn_addr()` binding removes the crossing entirely. `floor` is the precedent and it is the same
+mechanism, not an analogy.
+
+It also means `memcmp`'s share of bridge TIME is at least its share of CALLS: with a fixed per-crossing
+cost and only ~13 bytes of real work, these calls sit on the overhead floor, so they cannot be cheaper
+than average per call.
+
+**NOT claimed: the speedup.** No synthesised `memcmp` has been written or A/B'd. Bridges are 16–34% of
+frame time and this is about half of them, so the arithmetic suggests something in the range of the
+`uc_mem_map_ptr` win — but this project has three refuted "obvious" optimisations on record, and an
+estimate is not a measurement. What is established here is that the length objection, which was the
+one concrete reason to expect synthesis to lose, **does not apply**: there is no long tail to lose on.
+
+**Cost of the instrumentation: none to the deliverable.** It is inside `#ifdef ABSHIM_BRPROF`, which no
+arm64 build script defines. Verified rather than assumed — the release APK was rebuilt after the edit
+and is **byte-identical** to `6910c2815b38deec…`, and `shim_sources.sha256` was regenerated so the
+gate's "source matches the state that built the artifact" claim stays true.

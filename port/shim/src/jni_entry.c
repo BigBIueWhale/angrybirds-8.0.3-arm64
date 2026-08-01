@@ -2865,6 +2865,7 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_BRPROF
             brprof_dump(&G.disp, 60u);   /* 60, not 15: the top-15 cut off before the time sources, and "is the engine doing catch-up physics steps?" needs their per-frame rate */   /* R108: name the millions of non-GL bridge crossings */
+            memcmp_len_dump();           /* R138: how LONG those memcmp crossings are — the number that decides whether syncode can remove them */
 #endif
 #ifdef ABSHIM_MDCTPROBE
             mdctp_dump();   /* R111: which asset is open while the load-exclusive cluster runs */

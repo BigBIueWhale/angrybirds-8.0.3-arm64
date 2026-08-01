@@ -347,8 +347,53 @@ static uint64_t memcmp_bytewise(dispatch_t*d,uint32_t a,uint32_t b,uint32_t from
         if(x!=y) return (uint32_t)((int)x-(int)y); }
     return 0;
 }
+#ifdef ABSHIM_BRPROF
+/* R138 left exactly one question open, and brprof cannot answer it: `memcmp` is ~50% of GAMEPLAY
+ * bridge crossings, but whether REMOVING that crossing (syncode.c-style guest-side synthesis, the
+ * mechanism that worked for `floor`) would be faster depends entirely on how LONG the compares are.
+ * Short ones win outright — guest code runs at ~1 ns/instruction and pays no crossing — while long
+ * ones may still favour the bulk `uc_mem_read` below. brprof counts CALLS, not bytes, so the
+ * deciding number was never recorded.
+ *
+ * Cumulative, and dumped from the same heartbeat as brprof_dump, so consecutive dumps can be
+ * differenced to separate gameplay from load. That decomposition IS R138 — a whole-run histogram
+ * would repeat precisely the mistake R138 exists to correct.
+ *
+ * Buckets are exact for 0..16, because that is where the decision lives, then one per doubling.
+ * Cost is a branch and an increment on a path that already does two uc_mem_reads. */
+uint64_t g_memcmp_len[32];
+uint64_t g_memcmp_bytes;
+static void memcmp_len_note(uint32_t n){
+    unsigned b;
+    if (n <= 16u) b = n;
+    else { uint32_t v = n >> 5; b = 17u; while (v) { b++; v >>= 1; } if (b > 31u) b = 31u; }
+    g_memcmp_len[b]++;
+    g_memcmp_bytes += n;
+}
+void memcmp_len_dump(void){
+    uint64_t tot = 0, i;
+    for (i = 0; i < 32; i++) tot += g_memcmp_len[i];
+    if (!tot) { dbg_log("[memcmplen] no memcmp calls recorded"); return; }
+    dbg_log("[memcmplen] calls=%llu bytes=%llu mean=%llu",
+            (unsigned long long)tot, (unsigned long long)g_memcmp_bytes,
+            (unsigned long long)(g_memcmp_bytes / tot));
+    for (i = 0; i < 32; i++) {
+        if (!g_memcmp_len[i]) continue;
+        if (i <= 16) dbg_log("[memcmplen] n=%llu %llu", (unsigned long long)i,
+                             (unsigned long long)g_memcmp_len[i]);
+        else {
+            uint32_t lo = (i == 17) ? 17u : (16u << (i - 17));
+            uint32_t hi = (32u << (i - 17)) - 1u;
+            dbg_log("[memcmplen] n=%u-%u %llu", lo, hi, (unsigned long long)g_memcmp_len[i]);
+        }
+    }
+}
+#endif
 static uint64_t h_memcmp (dispatch_t*d,mcur*c){
     uint32_t a=W(d,c),b=W(d,c),n=W(d,c);
+#ifdef ABSHIM_BRPROF
+    memcmp_len_note(n);
+#endif
 #ifdef ABSHIM_SLOWMEMCMP
     return memcmp_bytewise(d,a,b,0,n);
 #else

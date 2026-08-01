@@ -44,6 +44,8 @@ int  dispatch_run_init_array(dispatch_t *d, int *total);
 #ifdef ABSHIM_BRPROF
 /* R108: which bridge symbols account for the millions of non-GL crossings. Diagnostic only. */
 void brprof_dump(struct dispatch *d, unsigned topn);
+/* R138: the LENGTH histogram behind brprof's memcmp call count — see dispatch.c. */
+void memcmp_len_dump(void);
 #endif
 
 #endif /* ABSHIM_DISPATCH_H */
