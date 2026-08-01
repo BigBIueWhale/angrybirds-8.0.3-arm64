@@ -13401,3 +13401,30 @@ worth little if parts of it were themselves guesses — and the two descriptions
 right were right by luck, since nothing was checked before publishing. **Verifying one's own new text
 against the source is the same discipline as verifying old text, and it is easier to skip precisely
 because the text is new.**
+
+### R180. The phone projection had a second, unstated assumption — the Lua shares are from earlier builds
+
+R179b's lesson turned on my own most consequential new number: R172's **21.1–31.4 fps** projection for
+the A56. It was computed by inverting the proxy speedup through two Lua wall-clock shares that I took
+from existing documentation **without re-verifying them**.
+
+**Traced, and the sources are sound as far as they go.** Both come from real measurements on the
+right machines: 65–71% on the proxy (R127, `ABSHIM_LUATIME`) and 80.6–81.4% on the A56 (R133, which
+exists precisely because R132 had shown x86 and the A56 disagreeing 4x about a bridge crossing, so
+"the one number the whole native-VM decision rests on was overdue for the same treatment").
+
+**But both predate this year's load, audio and host-memory work, and nothing has re-measured them.**
+The proxy has changed enough since that its frame rate nearly doubled (R172 found a "~24–25 fps on
+this x86 host" line describing a machine now running 43.57). A Lua share is a ratio, so it does not
+follow that it moved — but it does not follow that it held, either.
+
+**Corroborated, which is not the same as re-measured, and the docs now say which.** Inverting R170's
+proxy result through those shares implies a Lua-only speedup of **1.31x–1.56x**, and R136 derived
+**1.47x** by an independent route — the brackets agree. That is real evidence the inputs are not
+badly wrong; it is not evidence they are current.
+
+`port/ONDEVICE.md` now states BOTH assumptions behind the projection instead of one: (a) the Lua-only
+speedup is the same on AArch64, and (b) the shares still hold. **The projection was already labelled
+as a projection; what was missing was that one of its inputs is itself an older measurement** — and a
+reader deciding whether to install the faster build deserves to know which parts are measured today
+and which are inherited.
