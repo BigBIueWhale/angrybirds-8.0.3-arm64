@@ -36,6 +36,25 @@ WORK="${ABSHIM_MUT_DIR:-/tmp/claude-1000/mutation}"
 ONLY="$1"
 PASS=0; FAILED=0; SKIPPED=0
 
+# ---- THE TREE MUST NOT MOVE UNDER THIS RUN (R156) --------------------------------------------
+# case_run does `cp -al` of the LIVE repo for every case, so this suite reads the working tree
+# dozens of times over ~2.5 hours. Editing anything meanwhile silently invalidates it: on 2026-08-01
+# a claim check was added to verify_claims.sh at 12:47 mid-run, and the suite then reported
+# `libm_gone *** NOT DETECTED ***` — a scary verdict about the project's central gate that was purely
+# an artifact of my own edit. The gate had caught it; the harness printed the proof three lines down.
+#
+# So: refuse to start on a dirty tree, and record HEAD. A stale conclusion from a poisoned run costs
+# more than the run, because it is believed.
+BASE_HEAD=$(git -c safe.directory='*' rev-parse HEAD 2>/dev/null)
+if [ -n "$(git -c safe.directory='*' status --porcelain 2>/dev/null)" ]; then
+    echo "  [FAIL] the working tree is DIRTY. This suite copies the live repo per case and runs for"
+    echo "         hours; an edit landing mid-run invalidates every case after it — and the failure"
+    echo "         looks like a real defect in the claim gate (R156). Commit or stash first:"
+    git -c safe.directory='*' status --porcelain 2>/dev/null | head -5 | sed 's/^/           /'
+    exit 1
+fi
+echo "  tree clean at $BASE_HEAD — results will describe exactly this commit"
+
 # EXIT 2, NOT 0. This suite exists to enforce "a skip is not a pass", and its own unavailable-image
 # path returned 0 — success to any automation that checked. Distinct code: 0 = all mutations
 # detected, 1 = some went undetected, 2 = the suite could not run at all.
@@ -761,9 +780,15 @@ else
     # was proven lets precommit say when the proof no longer applies to the current file.
     # Only a FULL run stamps: a single-case run proves one guarantee, not the gate.
     if [ -z "$ONLY" ]; then
+        NOW_HEAD=$(git -c safe.directory='*' rev-parse HEAD 2>/dev/null)
+        if [ "$NOW_HEAD" != "$BASE_HEAD" ] || [ -n "$(git -c safe.directory='*' status --porcelain 2>/dev/null)" ]; then
+            echo "  [WARN] the tree CHANGED during this run — NOT stamping. The results above describe"
+            echo "         a moving target and cannot be attributed to any one commit (R156)."
+        else
         sha256sum port/validation/verify_claims.sh 2>/dev/null | cut -d" " -f1 \
             > port/validation/mutation_stamp.txt && \
-            echo "  stamped: this verify_claims.sh is proven able to fail"
+            echo "  stamped: this verify_claims.sh is proven able to fail (at $BASE_HEAD)"
+        fi
     else
         echo "  (single-case run — not stamping; only a full run proves the gate)"
     fi
