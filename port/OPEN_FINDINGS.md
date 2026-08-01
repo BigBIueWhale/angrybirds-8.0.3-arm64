@@ -11885,3 +11885,38 @@ reach the ledger"*, which is a **wrong diagnosis of a permissions fault**, and t
 correctly failed the commit. The test now checks writability first and names the real cause and the
 fix (`docker run … ab-port chown -R $(id -u):$(id -g) /work/reports /work/out`). Worth knowing
 because it will recur after any emulator run, and the symptom points at the wrong thing.
+
+### R141. Deterministic confirmation: the synthesised `memcmp` removes 5.9 M crossings and HALVES gameplay bridge traffic
+
+R140 could not settle whether the synthesis was worth anything, because a ~9% effect against ±15%
+per-run noise will not produce disjoint ranges at n=3. It named the way out: **the bridge-crossing
+COUNT has no run-to-run noise.** This measures that instead, with both arms built from one tree and
+each run a full playthrough that wins from pixels (`FAIL=0`).
+
+| gameplay window (six late intervals, differenced) | bridged | synthesised |
+|---|---|---|
+| `memcmp` crossings | **5,914,030** (46.6%) | **0** |
+| ALL bridge crossings | 12,687,723 | **6,636,138** |
+| top symbols | memcmp 46.6 · strlen 14.8 · free 13.0 | strlen 27.4 · free 24.5 · realloc 7.8 |
+
+**`memcmp` is absent from the profile**, which is exactly the signature R110 accepted for `floor`, and
+**total gameplay bridge traffic falls 47.7%**. The drop (6,051,585) slightly exceeds `memcmp`'s own
+count because the two runs are separate playthroughs and the other symbols vary a little; nothing
+else was removed.
+
+**What that is worth, priced honestly.** The crossings are not free afterwards — they become guest
+code. A ~13-byte compare is about fifty ARM instructions at Unicorn's ~1 ns each, against ~0.36 µs
+for a crossing, so each call gets roughly 7x cheaper rather than free. With bridges at 16–34% of
+frame time (R108) and `memcmp` at 46.6% of them, the predicted frame-time saving is about **6–14%**.
+
+**R140's inconclusive +9.4% median sits inside that predicted band.** That is corroboration, not
+proof: the fps ranges still overlap and the range rule is still not met, so **no speedup is quoted**.
+What has changed is that the MECHANISM is now established beyond doubt — the crossings are provably
+gone — and the wall-clock number is the only thing still unmeasured to this project's bar.
+
+**Still not shipped.** Shipping moves the deliverable hash and costs a full re-capture of the proof
+images, and correctness plus a halved crossing count is not the same as a demonstrated frame-rate
+win. It stays behind `ABSHIM_SYNMEMCMP`. **This is now the strongest offline evidence any FPS change
+in this project has had short of a confirmed A/B**, and the remaining question is purely whether the
+predicted 6–14% survives measurement on the phone, where R107 is the precedent for a proxy ratio not
+transferring.

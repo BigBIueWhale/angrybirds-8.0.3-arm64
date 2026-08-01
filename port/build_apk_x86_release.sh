@@ -369,6 +369,12 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOWP:-0}" = 1 ]                 && X86R_APK="angrybirds-8.0.3-x86shim-nowp.apk"
 [ "${ABSHIM_BRPROF:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brprof.apk"
 [ -n "${ABSHIM_SYNMC:-}" ]                  && X86R_APK="angrybirds-8.0.3-x86shim-synmc-${ABSHIM_SYNMC}.apk"
+# BRPROF + SYNMC is the DETERMINISTIC arm of the memcmp question: R140's fps A/B was inconclusive
+# (+9.4% median, overlapping ranges), but the bridge-crossing COUNT has no run-to-run noise at all,
+# and it should roughly halve if the synthesis is doing what R138 says it does. It needs its own
+# name for the same reason the gprof+pngfast pair does: otherwise the two arms become one file.
+[ "${ABSHIM_BRPROF:-0}" = 1 ] && [ -n "${ABSHIM_SYNMC:-}" ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-brprof-synmc-${ABSHIM_SYNMC}.apk"
 [ "${ABSHIM_FLOORVERIFY:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-floorv.apk"
 # GPROF+PNGFAST together is the A/B that measures the acceleration in EMULATED BYTES rather than in
 # wall-clock: same frame milestones, same guest work except the skipped un-filter. It needs its own
