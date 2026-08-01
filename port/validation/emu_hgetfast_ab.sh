@@ -48,6 +48,21 @@ VLABEL="${ABSHIM_VLABEL:-hgetfast}"
 for f in "$REL" "$FAST"; do
   [ -f "$f" ] || { say "FATAL: $f missing — build both arms from the SAME tree before measuring"; exit 1; }
 done
+# ---- PRESERVE THE PREVIOUS RUN'S CAPTURES BEFORE OVERWRITING THEM (R178) --------------------
+# Captures are named ab_<arm>_<n>_abshim.txt, so a second run silently overwrites the first — and
+# those files are the raw evidence behind recorded findings. R177b had to archive 18 of them BY HAND
+# before a one-iteration verification run, having noticed the hazard only because that run's whole
+# purpose was to touch the capture path. The next person will not have that context.
+#
+# Moved rather than deleted, into a timestamped directory, because with R177's stamp every archived
+# capture now names its own arm and build — an archive of self-identifying files is worth keeping;
+# one of anonymous files would not be.
+PREV=$(ls "$OUT"/ab_*_abshim.txt 2>/dev/null | wc -l)
+if [ "${PREV:-0}" -gt 0 ]; then
+  ARCH="$OUT/ab_archive_$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$ARCH" && mv "$OUT"/ab_*_abshim.txt "$ARCH"/ 2>/dev/null
+  say "   archived $PREV capture(s) from the previous run -> ${ARCH#$OUT/}"
+fi
 say "== arms =="
 say "   release  $(sha256sum "$REL"  | cut -c1-16)…"
 say "   $VLABEL $(sha256sum "$FAST" | cut -c1-16)…"

@@ -13320,3 +13320,35 @@ first be seen on the next one. That is a smaller claim than "verified", and it w
 from timestamps — exactly the assumption that produced R176 — and asserting it in a file that reads
 as recorded fact would be worse than leaving them unmarked. Captures without the line predate this
 change and cannot be attributed; that is now a visible property rather than a silent one.
+
+### R178. A/B runs now archive the previous captures instead of overwriting them — and it quarantined R176's contamination source
+
+R177b had to archive eighteen captures BY HAND before a verification run, because captures are named
+`ab_<arm>_<n>_abshim.txt` and a second run silently overwrites the first. Those files are the raw
+evidence behind four recorded findings. **The hazard was noticed only because that run's entire
+purpose was to touch the capture path — the next person would not have that context.**
+
+`emu_hgetfast_ab.sh` now moves any existing captures into `ab_archive_<UTC timestamp>/` before it
+starts. Moved rather than deleted, because with R177's stamp every capture names its own arm and
+build: **an archive of self-identifying files is worth keeping; one of anonymous files would not be.**
+
+**Tested for a fraction of a run's cost.** The archive happens in the preamble, so `N=0` exercises it
+and nothing else:
+
+```
+archived 54 capture(s) from the previous run -> ab_archive_20260801T131530Z
+== arms ==
+FATAL: no release sample survived — nothing to compare against     <- expected at N=0
+```
+
+**54, not the 2 expected — and that number is the finding.** The directory had accumulated captures
+from every A/B this project has ever run, indistinguishable from each other by filename. **Six of
+them are the `ab_release_q*` files that contaminated R176's first analysis.** They are now quarantined
+in a dated directory instead of sitting in the same namespace the next glob will match. Verified: the
+new archive holds 54 files, R177b's manual `ab_archive_r174/` is untouched at 18, and **zero loose
+captures remain**.
+
+**Only 2 of the 54 carry R177's stamp**, since the rest predate it — which is exactly the property
+R177 declined to fake by retro-stamping. The archive makes that visible rather than hidden: a file
+with no stamp is one whose build cannot be recovered, and now it says so by sitting in an archive
+rather than by being indistinguishable from current evidence.
