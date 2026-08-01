@@ -12621,3 +12621,30 @@ noting because "the option does not exist" would have closed a route that does e
 
 Artifacts under `reports/shots/arm64probe/` (gitignored): `gen.txt` (the argv capture),
 `replay.sh`, `replay_f2.sh`, and the three run logs.
+
+**R159 continued — the `-fuchsia` route is now CLOSED, with the mechanism understood.** Three further
+layers were peeled, each fixing the stated error and revealing the next:
+
+| fix applied | error it removed | next error |
+|---|---|---|
+| strip `-soundhw hda` from the argv **elements** | `PCI bus not available for hda` | `unknown option: -serial` |
+| add `-fuchsia` | the option-parse failure | `VK_ERROR_INCOMPATIBLE_DRIVER` |
+| `-feature -Vulkan -feature -GLDirectMem` | **Vulkan errors → 0** | `Could not open …/encryptionkey.img.qcow2` |
+| run `-avd` first so setup creates the overlays (3 `.qcow2` appear) | the missing-file error | **`-device virtio_input_multi_touch_pci_1: No 'PCI' bus found`** |
+
+**That last one is decisive, because those same devices attach FINE under `-avd`.** The android setup
+is what constructs the machine's buses; `-fuchsia` bypasses the setup, so the argv it produced asks
+for devices on buses nobody built. This is not a missing option — **the argv is not separable from
+the setup that generated it**, and each fix simply exposes the next thing the setup would have done.
+
+**Stopping here deliberately.** The remaining path would be to reconstruct the whole android machine
+setup by hand, and the payoff is bounded: even a successful TCG arm64 boot runs the ARM32 shim *inside*
+an emulated arm64 Android on an x86 host, so it could establish CORRECTNESS (lockstep, which needs no
+timing) but never performance — and `phone_luavm_ab.sh` settles the same question in one command on
+real silicon. **The honest status is: `-soundhw hda` is passable and was never the only blocker; the
+route is closed for a structural reason, not an unexplored one.**
+
+What is now known that was not: the `-avd` path's *only* remaining blocker really is `-soundhw hda`
+(everything else there reaches `Starting QEMU main loop`), and that option resists AVD config,
+`-no-audio` and `-audio none` alike — while the replay route that would bypass it cannot reconstruct
+the machine. Both halves of the pincer are documented rather than one being assumed.
