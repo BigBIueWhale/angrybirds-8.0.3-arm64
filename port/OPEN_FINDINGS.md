@@ -1440,6 +1440,60 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136bl. REFUTED, mine again: hoisting the region resolution is CORRECT and buys NOTHING — which relocates the cost
+
+R136bk concluded the VM keeps most operand traffic and that cheaper operand access was the lever.
+`cpu_hostmem`'s own comment says the same: *"a caller walking a Node chain resolves the region once
+and then does ordinary loads, instead of paying hb_find's linear scan per field"* — and the VM did the
+opposite, calling it **per field**, with `lvm_tv` calling `lvm_r32` twice for one 8-byte TValue.
+
+Implemented properly this time: `cpu_hostmem_span()` returns a region's whole extent under the same
+probe-only guard as `cpu_hostmem`, the VM primes it once per hook entry, and each access becomes two
+comparisons plus a direct load. `lvs_hi` starts at 0 so the guard **fails closed** — if priming never
+happens the VM is exactly as before, slower but never wrong.
+
+**Verified before being measured, and the verification nearly was vacuous.** The prime was added only
+to `lvm_fast`, but lockstep runs through `lvm_hook` — so a clean "0 MISMATCH" would have attested to
+code the FAST build does not run. Primed on both paths, then:
+
+```
+  [luavm] loop-head hits=46689459, predicted=39658266, MATCH=39658266, MISMATCH=0, skipped=0
+  [luavm] arithmetic: encounters=43062525 = predicted 39658266 + declined 3404259 -> CLOSES
+  INCOMPLETE lines: 0        DONE (FAIL=0), level won from pixels
+```
+
+**Correct over 39.6 million predictions. And worth nothing:**
+
+```
+  no_hoist  n=3  min=52.71  median=53.64  max=53.95
+  hoisted   n=3  min=52.65  median=53.51  max=54.42
+  VERDICT: INCONCLUSIVE — ranges overlap. Do not quote a speedup.
+```
+
+**Two failed optimisations now point the same way** — R136an's `hb_find` cache and this. Operand
+access is not where the native path spends its time; the host-pointer path was already cheap enough
+that removing the call and the scan is unmeasurable. **So R136bk's stated mechanism is wrong**, even
+though its arithmetic (Lua-only ~1.5x, ~25 fps predicted) stands: that came from measured quantities
+and does not depend on the explanation attached to it.
+
+**Where the cost actually is, with the arithmetic that makes it a real lead:** `lvm_model` resets its
+whole write buffer on **every** bytecode —
+
+```c
+  #define LVM_MAXW 32
+  for (int w = 0; w < LVM_MAXW; w++) lvm_ww[w] = 8u;      /* every instruction */
+```
+
+**32 stores per bytecode of pure bookkeeping**, when most bytecodes write zero to two values. At
+~0.2 ns a store that is ~6 ns against a native bytecode cost derived at ~8 ns. That is the first
+candidate whose size matches the gap. Not attempted here — it needs a lockstep verification run and an
+A/B, and starting an optimisation that cannot be verified in the same sitting is how unmeasured
+changes get left behind.
+
+**Reverted in full**, consistent with R136an: no unmeasured change is kept, even one that does not
+touch the deliverable. The x86 release rebuilds to `e4db7f29…` and all three phone-path variants
+reproduce their exact prior hashes, which is what proves the revert was complete.
+
 ### R136bk. The VM makes Lua only ~1.5x faster — which explains every result that looked puzzling, and predicts ~25 fps
 
 Three results sat unconnected: the VM measures **1.293x** whole-app (R136p, disjoint ranges); frame
