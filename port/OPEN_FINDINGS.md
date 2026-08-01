@@ -12725,3 +12725,40 @@ and is labelled as such everywhere it is cited.
 Nothing was fixed here and nothing needed to be. **The value is the date**: the behavioural claim is
 now re-established against today's tree rather than inherited from a capture, and it took ten minutes
 to stop being an inference.
+
+### R162. The permission layer, verified independently by parsing — and a reminder that grep is not a parser
+
+The de-phone-home rests on `depermission.py` renaming permissions IN PLACE to same-length invalid
+strings (`android.permission.INTERNET` → `XNTERNET`), since a binary AXML cannot have strings
+shortened without rebuilding the pool. That was checked from the shipped artifact by a real AXML
+walk rather than by trusting the build:
+
+**Exactly 10 `<uses-permission>` elements in `6910c281…`:**
+
+| live | mangled (8) |
+|---|---|
+| `WAKE_LOCK` | `XNTERNET` · `XCCESS_NETWORK_STATE` · `XET_ACCOUNTS` |
+| `WRITE_EXTERNAL_STORAGE` | `vending.XILLING` · `c2dm.XECEIVE` · `c2dm.XEGISTRATION` |
+| | `finsky.XIND_GET_INSTALL_REFERRER_SERVICE` · `angrybirds.permission.X2D_MESSAGE` |
+
+Consistent with README's *measured* statement (on Android 16 the app is granted exactly one real
+permission, `WAKE_LOCK`; `WRITE_EXTERNAL_STORAGE` is declared, `dangerous`, and `granted=false`, and
+the game never requests it — all 48 files it writes are app-private).
+
+**⚠️ My first pass was a byte-scan and it was WRONG in the alarming direction.** A regex for
+permission-shaped strings over the raw manifest reported `android.permission.INSTALL_PACKAGES` —
+which would be a significant undocumented permission. **It is not a declared permission at all**; it
+is a string sitting in the pool for another reason. Only walking the chunks and reading
+`<uses-permission android:name=…>` gives the actual set. *A string being present in an AXML pool says
+nothing about whether any element references it* — the same class of error as reading a `-soundhw`
+occurrence out of a concatenated log line (R159), one file apart in this document.
+
+**The gate already covers this, and better than a spot check.** `check_depermission.py` is DERIVED
+from `depermission.py`'s own STRIP map rather than hand-written, compares the shipped manifest against
+the ORIGINAL, and asserts both halves — *absent live AND present mangled*. Its comment records why:
+an earlier hand-written subset of six names left five ungated, and one of the six was not in Rovio's
+manifest at all, so that line could never fail — a passing check with no evidence behind it. The
+`mut_manifest` case in R157's 33/33 run proves this one can still fail.
+
+Nothing was changed. The finding is that the strongest claim in this project — *no network, at the OS
+level* — holds when re-derived from the artifact by an independent method.
