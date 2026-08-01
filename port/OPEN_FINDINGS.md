@@ -11962,3 +11962,45 @@ entry rather than repeat it.
 prediction. Delete that reading. One arm of three samples agreeing with a prediction is not evidence
 for it, and this is the fourth refuted optimisation on record (`adler32`, `inflate_fast`,
 `luaH_get`, now this) — every one of which looked obviously worthwhile before it was measured.
+
+### R143. The bridge-synthesis avenue is CLOSED for frame rate: all arithmetic bridges together are 6.45% of gameplay crossings
+
+R142 produced a usable rule — **synthesise arithmetic, not memory work** — because `floor` (≈20
+instructions, VFP registers, zero memory accesses) really is nearly free in guest code while `memcmp`
+is nothing but emulated memory access. The obvious next move is to apply that rule to whatever else
+qualifies. **Applied to the full gameplay profile, it closes the avenue instead of opening it.**
+
+Full gameplay bridge profile, 12,687,723 crossings, current build with synthesis off (six late
+intervals differenced, the R138 method):
+
+| symbol | share | kind |
+|---|---|---|
+| `memcmp` | 46.61% | memory — **refuted, R142** |
+| `strlen` | 14.80% | memory (scan) |
+| `free` / `malloc` / `realloc` | 21.06% | allocator |
+| `memcpy` / `memset` / `__aeabi_mem*` | 3.5% | memory |
+| **`cosf`** | **2.54%** | **arithmetic** |
+| **`sinf`** | **2.54%** | **arithmetic** |
+| `atan2f` · `floorf` · `fmod` · `ceilf` · `fmodf` | 1.37% | arithmetic |
+| all 12 `gl*` entry points combined | 3.14% | graphics |
+
+**Every arithmetic bridge in the profile adds up to 818,455 calls — 6.45% of gameplay crossings.**
+Bridges are 16–34% of frame time (R108), so synthesising *all* of them, with the optimistic
+assumption that each becomes entirely free, has a ceiling of **1.0–2.2% of frame time**. The 6x6 A/B
+in R142 could not resolve a 1.5% difference. **The whole remaining opportunity sits below the
+measurement floor**, and that is before noting that seven separate blobs would each need
+`floor`-grade assembly and a `floor`-grade correctness test.
+
+`cosf` and `sinf` have *identical* call counts (322,760 each), which is the signature of paired
+rotation maths — so they are one candidate, not two, and together they are 5.1%.
+
+**What this means for frame rate, stated plainly.** Bridge work cannot be the answer:
+93.5% of the crossings are memory or allocator work where R142 showed substitution does not pay, and
+the remaining 6.45% is too small to measure even if perfectly eliminated. The frame is
+**56–73% raw emulation of the game's own ARM32** (R108's split), and that is the only term large
+enough to matter. R120's conclusion stands and is now bounded from the other side as well: **only a
+dynarec moves FPS on this port.**
+
+**Graphics, since it keeps being asked about:** all twelve `gl*` entry points together are 3.14% of
+gameplay crossings, and R108 measured GL at 53–150 ms against a ~6,000–8,800 ms frame budget. The
+graphics path is not a bottleneck and never has been in any measurement this project has taken.
