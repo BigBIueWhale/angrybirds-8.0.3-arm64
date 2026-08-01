@@ -1440,6 +1440,44 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ay. The faster build, offered as a reversible choice — and the stale hashes that would have wasted the phone window
+
+The native Lua VM is the one remaining thing that would make the game more responsive, it measures
+**1.293x on the proxy with disjoint ranges**, and R136af's gate says do not ship it on x86 evidence
+because the arm64 EXECUTING build has never run anywhere. Both of those are right, and they leave the
+user with a working game and no access to a ~30% improvement.
+
+There is a middle path that was never stated: **it is a separate APK, and `install -r` preserves saves
+because the signer is unchanged.** Trying it costs one command; reverting costs one command and loses
+nothing. That is a decision the user is entitled to make, and it was being withheld by silence.
+
+`ONDEVICE.md` now says so explicitly — what is proven (>1e9 lockstep predictions, 0 divergence, two
+Android versions, four scenarios; float arithmetic bit-identical x86 vs AArch64 over 5,776 pairs),
+what is **not** (this arm64 build has never executed anywhere, and an earlier VM aborted the engine on
+its first real run while showing 38M clean lockstep checks), the safe path
+(`phone_luavm_ab.sh`, which verifies on-device first and restores the deliverable on every exit path),
+the direct path, and `never adb uninstall`.
+
+🐛 **AND THE RECORDED HASHES WERE STALE, WHICH IS THE FINDING.** Memory named
+`719740774d8f1ad1` for the fast build and `b5839c9a879695c8` for the verify build. Rebuilt from
+current source they are:
+
+| build | recorded | actual now |
+|---|---|---|
+| `-luavmfast.apk` | `719740774d8f1ad1…` | **`46c4e386da821b96…`** |
+| `-luavmverify.apk` | `b5839c9a879695c8…` | **`266203a26e29e0f7…`** |
+
+`jni_entry.c` has changed several times since those were built — `LVM_MAXRUN_OVERRIDE`,
+`ABSHIM_AUDIOFMT`, `ABSHIM_LEVELSUB` — so the artifacts on disk no longer matched the source, and the
+hashes on record matched neither. **The phone window is the scarcest resource in this project, and it
+would have been spent installing a build whose provenance nobody could state.** Variant APKs are
+gitignored and nothing rebuilds them; a hash recorded next to a variant is a claim with an expiry date.
+
+Both rebuilt and verified by string-inspecting the shim INSIDE each APK: verify carries
+`[luavm] loop-head` and `MISMATCH`, fast carries `[luavmfast] runs=` and `per bail`, and **the shipped
+artifact carries neither** — so the three are provably distinct builds and not renamed copies.
+Deliverable unchanged at `6910c2815b38deec…`.
+
 ### R136ax. The shipping build logs ~1 line per frame — real, and worth exactly nothing in frame rate
 
 The 22-cycle run logged **65,764 `[fopen]` lines against 65,401 frames**, and **65,558 of them (99.7%)

@@ -333,6 +333,51 @@ Everything the shim does is logged under the tag **`abshim`**. Capture the whole
 (`adb logcat -s abshim > boot.txt`) and read from the top — the LAST line before a stall or crash
 is the failure point.
 
+## Optional: the FASTER build (native Lua VM) — measured 1.29x, never yet run on arm64
+
+> **This is the one remaining thing that would make the game more responsive, and it is offered as a
+> choice rather than shipped, because of exactly one gap.**
+>
+> **What it is.** The frame rate is set by one thing: 86% of every frame is Unicorn emulating ARM32,
+> and ~81% of that is Rovio's Lua 5.1 interpreter (measured on the A56, R133). This build executes
+> Lua bytecode NATIVELY instead of emulating the interpreter that executes it, bailing back to the
+> emulator for anything it does not model.
+>
+> **What is proven.** Over **one billion** lockstep predictions with **zero divergence** — every
+> modelled opcode predicted, then compared against what the emulator actually did — across two
+> Android versions and four scenarios (playthrough, level progression, background/resume, a 20-minute
+> soak). Float arithmetic was separately proven **bit-identical between x86 and AArch64** (5,776
+> pairs), which was the one genuinely architecture-sensitive risk. On the x86 proxy it measures
+> **1.293x faster** with non-overlapping sample ranges; against the device's 18.4 fps that would be
+> roughly 24 fps.
+>
+> ⚠️ **What is NOT proven, and it is the reason this is not the default: THIS ARM64 BUILD HAS NEVER
+> BEEN EXECUTED ANYWHERE.** The arm64 Android emulator cannot boot on an x86_64 host, so every
+> execution test of the VM ran on the x86 shim. That matters because it has bitten before: an earlier
+> version of this VM aborted the engine on its first real run while its lockstep verification showed
+> 38 million clean checks. Verification proves the model is RIGHT; it does not prove the executing
+> build RUNS.
+>
+> **The safe way to try it** — one command, which installs the verifying build first, refuses to
+> proceed unless it reports zero mismatches on YOUR phone, then A/Bs the fast build, and **restores
+> your current APK on every exit path with an on-device sha256 check**:
+>
+> ```bash
+> bash port/validation/phone_luavm_ab.sh
+> ```
+>
+> **Or try it directly.** Saves and stars are preserved (same signer, `install -r` updates in place):
+>
+> ```bash
+> adb install -r out/angrybirds-8.0.3-arm64-luavmfast.apk    # the faster build
+> adb install -r out/angrybirds-8.0.3-arm64.apk              # revert, any time
+> ```
+>
+> **Never `adb uninstall`** — that erases your progress. `install -r` never does.
+>
+> If it misbehaves, reverting costs one command and loses nothing. If it works, it is the ~30%
+> improvement, and telling me it ran clean is what would let it become the default.
+
 ## Optional: experimental audio build
 
 > ⚠️ **Enabling audio costs you the load-time improvement, and that trade is not obvious — so it is
