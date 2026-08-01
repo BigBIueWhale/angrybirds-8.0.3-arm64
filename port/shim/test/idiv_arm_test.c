@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "idivcode.h"   /* the REAL assembled blob the shim installs, not a hand-encoded copy */
 
 #define ENG_BASE   0x00400000u          /* where we map the lifted engine span */
 #define SPAN_LO    0x0089be00u          /* covers __udivsi3, __divsi3 and both *mod wrappers */
@@ -74,11 +75,12 @@ int main(int argc, char **argv)
     uc_mem_map(UC, 0x00800000, 0x00200000, UC_PROT_ALL);      /* covers the lifted span */
     uc_mem_write(UC, SPAN_LO, buf, sizeof buf);
 
-    /* replacement: sdiv r0,r0,r1 ; bx lr   — and for *mod: sdiv r2 ; mls r1 ; mov r0 ; bx lr */
-    unsigned int repl_div[] = { 0xE710F110u, 0xE12FFF1Eu };
-    unsigned int repl_mod[] = { 0xE712F110u, 0xE0601192u, 0xE1A00002u, 0xE12FFF1Eu };
-    uc_mem_write(UC, REPL_AT,        repl_div, sizeof repl_div);
-    uc_mem_write(UC, REPL_AT + 0x40, repl_mod, sizeof repl_mod);
+    /* THE REAL BLOB. An earlier version of this test used hand-encoded instructions and got MLS
+     * wrong (0xE0601192 instead of 0xE0610192 — the Rd field), which is exactly the class of mistake
+     * that makes hand-encoding forbidden here. Now it loads the same bytes the shim installs. */
+    uc_mem_write(UC, REPL_AT, IDIV_CODE, IDIV_CODE_LEN);
+    const uint32_t R_IDIV    = REPL_AT + IDIV_OFF_IDIV;
+    const uint32_t R_IDIVMOD = REPL_AT + IDIV_OFF_IDIVMOD;
 
     static const int32_t V[] = {
         0, 1, -1, 2, -2, 3, -3, 7, -7, 10, -10, 100, -100, 1000, -1000,
@@ -92,10 +94,10 @@ int main(int argc, char **argv)
         int32_t n = V[i], d = V[j];
         int32_t a0, a1, b0, b1;
 
-        if (d == 0) { skipped_zero++; continue; }   /* handled separately below */
+        if (d == 0) { skipped_zero++; }   /* still counted, but NOW COMPARED: the blob saturates too */
 
         if (!run_at(off_divsi3, n, d, &a0, &a1)) continue;
-        if (!run_at(REPL_AT,    n, d, &b0, &b1)) continue;
+        if (!run_at(R_IDIV,     n, d, &b0, &b1)) continue;
         checked++;
         if (a0 != b0) {
             if (mism_div < 5)
@@ -104,7 +106,7 @@ int main(int argc, char **argv)
         }
 
         if (!run_at(off_idivmod,   n, d, &a0, &a1)) continue;
-        if (!run_at(REPL_AT+0x40,  n, d, &b0, &b1)) continue;
+        if (!run_at(R_IDIVMOD,     n, d, &b0, &b1)) continue;
         if (a0 != b0 || a1 != b1) {
             if (mism_mod < 5)
                 printf("  [FAIL] idivmod %d / %d : engine=(%d,%d)  sdiv=(%d,%d)\n", n, d, a0, a1, b0, b1);
@@ -117,7 +119,7 @@ int main(int argc, char **argv)
     printf("\n  division by zero, compared explicitly:\n");
     int32_t z0=0, z1=0, y0=0, y1=0;
     int okA = run_at(off_divsi3, 1234, 0, &z0, &z1);
-    int okB = run_at(REPL_AT,    1234, 0, &y0, &y1);
+    int okB = run_at(REPL_AT + IDIV_OFF_IDIV, 1234, 0, &y0, &y1);
     printf("    1234/0  engine=%s%d  sdiv=%s%d  -> %s\n",
            okA?"":"(trap) ", z0, okB?"":"(trap) ", y0,
            (okA && okB && z0 == y0) ? "AGREE" : "DIFFER");

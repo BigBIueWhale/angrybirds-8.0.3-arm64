@@ -13,6 +13,9 @@
 #include "elf32.h"
 #include "handle_table.h"
 #include "regions.h"
+#ifdef ABSHIM_IDIVFAST
+#include "idivcode.h"
+#endif
 #include "jni_argbuild.h"
 #include <unicorn/unicorn.h>
 #include <string.h>
@@ -3730,6 +3733,45 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     if(load_engine_bytes()){ return JNI_VERSION_1_6; }
     if(cpu_create(&G.cpu)){ LOGE("cpu_create failed"); return JNI_VERSION_1_6; }
     if(loader_load(&G.ld,&G.cpu,G.engine,G.engine_len)){ LOGE("loader_load failed"); return JNI_VERSION_1_6; }
+#ifdef ABSHIM_IDIVFAST
+    /* HARDWARE DIVIDE. ARMv7 has none in its baseline ISA, so the engine carries libgcc's
+     * shift-and-subtract routines: __divsi3 is 220 bytes — 55 ARM instructions PER DIVISION — and an
+     * on-device profile (R205) caught the engine issuing ~98 MILLION calls in one gameplay window,
+     * ~5% of ALL emulated bytes. Unicorn's ARM model DOES implement the divide extension, so the
+     * bodies are replaced in guest memory with sdiv/udiv: 4 instructions on the hot path and NO host
+     * crossing, where a bridge would have cost 98M host callbacks.
+     *
+     * Only __divsi3 and __udivsi3 are patched. The __aeabi_*divmod wrappers are left ALONE and get
+     * faster for free, because each does its own zero check and then calls into the divide routine —
+     * idivmod at +8, which in this blob is exactly the zero-check-free `sdiv; bx lr`. Verified end to
+     * end rather than reasoned about (R207): with the patch applied, all four entry points return
+     * IDENTICAL results over 2916 calls. r1 differs after the two leaf routines (the original leaves
+     * |d| there, this leaves d) — that is a caller-saved scratch register under AAPCS, and the only
+     * in-binary callers, the *mod wrappers, restore it from the stack, which is why they compare
+     * byte-identical.
+     *
+     * Semantics were established against the engine's OWN bytes before any of this (R206): 729 pairs
+     * agree, INCLUDING divide-by-zero, where the engine saturates by sign (n>0 -> INT_MAX,
+     * n<0 -> INT_MIN, 0/0 -> 0; unsigned -> 0xFFFFFFFF) and raw hardware returns 0. The blob carries
+     * that saturation; without it the game would get 0 where it expects +-2147483647, silently. */
+    {
+        struct { const char *nm; uint32_t off, len; } P[] = {
+            { "__divsi3",  IDIV_OFF_IDIV,  IDIV_OFF_IDIVMOD - IDIV_OFF_IDIV  },
+            { "__udivsi3", IDIV_OFF_UIDIV, IDIV_OFF_UIDIVMOD - IDIV_OFF_UIDIV },
+        };
+        char note[160]; size_t np = 0; note[0] = '\0';
+        for (unsigned i = 0; i < 2; i++){
+            uint32_t va = resolve_guest(P[i].nm) & ~1u;    /* ARM, never Thumb */
+            if (!va){ np += (size_t)snprintf(note+np, sizeof note-np, "%s%s=ABSENT", np?" ":"", P[i].nm); continue; }
+            if (uc_mem_write(G.cpu.uc, va, IDIV_CODE + P[i].off, P[i].len) != UC_ERR_OK){
+                np += (size_t)snprintf(note+np, sizeof note-np, "%s%s=WRITE-FAILED", np?" ":"", P[i].nm); continue; }
+            np += (size_t)snprintf(note+np, sizeof note-np, "%s%s@%08x", np?" ":"", P[i].nm, va);
+        }
+        /* Named, not assumed: a soft failure here leaves the software routines in place — correct but
+         * slow — and an A/B would otherwise report "no effect" for a change that never happened. */
+        LOG("[idivfast] hardware divide installed: %s", np ? note : "NOTHING");
+    }
+#endif
 #ifdef ABSHIM_SYNMEMCMP
     /* Name every import bound to synthesised guest code instead of a host bridge. Nothing logged
      * this before, and it is the marker an A/B needs: syn_install() fails SOFT by design (a failed

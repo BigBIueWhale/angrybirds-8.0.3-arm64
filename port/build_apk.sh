@@ -212,6 +212,13 @@ if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
 else
     OUT_APK="angrybirds-8.0.3-arm64-nosynmemcmp.apk"
 fi
+# ABSHIM_IDIVFAST=1 — replace the engine's software division with ARMv7 sdiv/udiv in guest memory.
+# ~5% of all emulated bytes measured on the A56 (R205). Semantics verified against the engine's own
+# routines including divide-by-zero saturation (R206) and end to end through the *mod wrappers
+# (R207). Default OFF until an on-device A/B earns it.
+if [ "${ABSHIM_IDIVFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_IDIVFAST"; OUT_APK="angrybirds-8.0.3-arm64-idivfast.apk"
+fi
 # ABSHIM_GPROF=1 — per-block guest profiler: which GUEST code is the emulator actually executing.
 # Wired for arm64 by R205 to answer one question the device could not otherwise answer: after the
 # Vorbis decoder was moved to the host, audio still costs ~25% of frame rate, and the suspect is the
