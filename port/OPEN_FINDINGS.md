@@ -13352,3 +13352,28 @@ captures remain**.
 R177 declined to fake by retro-stamping. The archive makes that visible rather than hidden: a file
 with no stamp is one whose build cannot be recovered, and now it says so by sitting in an archive
 rather than by being indistinguishable from current evidence.
+
+### R179. `out/` holds 83 APKs and 7.7 GB — nine matter, and which nine was not written down anywhere
+
+R178's archive of 54 stale captures prompted a look at the other accumulation. `out/` contains **83
+APKs, ~7.7 GB**, and nothing distinguished the five a user might install from the seventy-odd
+diagnostic and experiment builds beside them. Filenames alone do not: `-audio` is installable,
+`-audiofmt` is a probe a phone script installs, `-audiotime` is residue.
+
+**Resolved by checking references rather than by guessing.** Each arm64 APK was tested for whether any
+`phone_*.sh` script or user-facing document names it. **Nine do; the rest are residue.** All five
+installable ones were hashed and are now tabulated in `port/ONDEVICE.md` with what each is for —
+including that **both ROLLBACK filenames match their content**, re-verified here (`69cedda8b0c98841…`,
+`46c607f5f9e41560…`).
+
+**Deliberately NOT deleted, and the reason is the interesting part.** 7.7 GB is real but the box has
+1.4 TB free, and these files are **gitignored with nothing that rebuilds them automatically** — the
+freshness checker's own warning. So deleting an experiment build costs a rebuild, and deleting a
+phone-path build makes `variant_freshness.sh` FAIL rather than silently mislead, which is the correct
+behaviour but a poor trade for disk nobody needs. **Tidying that turns a working tree into one that
+fails its own preflight is not tidying.**
+
+**What was actually missing was the map, not the cleanup.** A future session finding
+`angrybirds-8.0.3-arm64-synmc-on.apk` had no way to know it is residue from a refuted optimisation
+(R142) rather than something to investigate. The table says so, and names `gtfast`/`gtverify`/
+`luaprof`/`luatime` as closed investigations too.

@@ -326,6 +326,30 @@ was *not* picked up: the check only recognises literal `sha256sum` output, so th
 claim was false until the line was reshaped. Verified by corrupting it in a scratch copy and watching
 the gate go red.) The signer digest is checked by its own claim against `port/debug.ks`.
 
+## What is in `out/`, and which of it you would ever install
+
+`out/` holds **83 APKs (~7.7 GB)** — most are diagnostic or experiment builds, and telling them apart
+by filename alone is not obvious. Verified 2026-08-01 by hashing each file; **nine of the arm64 builds
+are referenced by a phone script or a document, and the rest are residue**:
+
+| APK | sha256 | what it is |
+|---|---|---|
+| `angrybirds-8.0.3-arm64.apk` | `6910c2815b38deec…` | **the deliverable — install this one** |
+| `…-arm64-luavmfast.apk` | `46c4e386da821b96…` | the optional faster build (1.125x–1.495x, see below) |
+| `…-arm64-audio.apk` | `7a4fff580f8f8d33…` | the audio variant, if you want sound |
+| `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
+| `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
+| `…-arm64-luavmverify.apk` | — | installed BY `phone_luavm_ab.sh`, not by you |
+| `…-arm64-audiofmt.apk` | `20aec1f4da70be58…` | installed BY `phone_audio_check.sh` |
+| `…-arm64-inputlat.apk` | `5675458fe27b1f4d…` | the shim-clock latency probe (see the latency row above) |
+| `…-arm64-gpucap.apk` | — | a GPU-capability probe |
+
+Everything else under `out/` is experiment residue — `synmc-*` and `brprof-synmc-*` are from a
+refuted optimisation (`OPEN_FINDINGS` R142), `gtfast`/`gtverify`/`luaprof`/`luatime` from closed
+investigations. **Nothing rebuilds these automatically and they are gitignored**, so deleting one
+costs a rebuild; deleting a *phone-path* one makes `variant_freshness.sh` fail rather than silently
+mislead.
+
 ## Install + run
 
 > **First: if `adb` is not on your PATH, point the scripts at it with `ABSHIM_ADB`.** Every
