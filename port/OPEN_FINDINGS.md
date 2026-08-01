@@ -354,6 +354,28 @@ Not defects — limits of the environment. Stated so they are never implied to b
   loop-invariant — a reciprocal computed once and two `vmul.f32` would replace them. That is a
   surgical guest-code patch to one loop rather than a reimplementation of the whole function.
 
+  **The source buffer is found (R214).** The PCM read is at `0x646a4c`:
+
+  ```
+  ldr   r2, [r10, #0x50]    voice+0x50 = PCM data BEGIN
+  ldr   r3, [r10, #0x54]    voice+0x54 = PCM data END
+  rsb   r3, r2, r3          length = end - begin
+  cmp   r3, r1 ; ble skip   bounds check against a BYTE offset
+  ldrsh r3, [r2, r1]        read the signed 16-bit sample
+  vcvt.f32.s32 s15, s15     sample -> float
+  vdiv.f32     s15, s15, s23   normalise, PER SAMPLE PER VOICE
+  ```
+
+  So `r10` is the voice object and `+0x50`/`+0x54` are a `std::vector<short>`'s `_M_start`/`_M_finish`
+  over the decoded PCM. `+0x54` is also WRITTEN at `0x646bdc`, so it is a growing/streaming buffer,
+  not a fixed end — worth knowing before a native mixer assumes the whole sound is resident.
+
+  The index is a byte offset produced by the two `__aeabi_idivmod` calls just above, which is the
+  resampling position arithmetic. **Note the `vdiv.f32` per sample per voice** — under real hardware
+  that would be the obvious thing to optimise, and under TCG it is exactly as cheap as a multiply
+  (R213), which is why the fix is to stop emulating rather than to rewrite the arithmetic.
+
+  ⚠️ **R213 KILLED the reciprocal idea below — kept for the reasoning, not as a plan.**
   ⚠️ It is NOT free of risk: `a * (1/b)` is not bit-identical to `a / b`, so the audio output would
   differ in the last ulp. Whether that is audible is a separate question from whether it is
   measurable, and this project's history says to measure before assuming either. The reciprocal also
