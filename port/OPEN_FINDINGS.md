@@ -1438,6 +1438,65 @@ matter how many cheap opcodes are added around them — 60.6% of `OP_CALL` calle
 frame push a native loop can do itself, and the other 39.4% are C functions that force a transition
 regardless. Then `SETTABLE` and `EQ`.
 
+### R136ar. Seeding progress to widen level coverage: REFUTED. And what the analytics SDKs actually still do
+
+**The idea, and why it looked good.** R136aq's coverage limit — one level ever played — is gated on
+*winning* ~10 levels with aimed shots, which no harness here can do. But the playthrough capture shows
+the engine persists progress to `files/highscores.lua`. A `.lua` file suggests text. If it were, the
+limit would evaporate: seed the file, tap a later level from level-select, and the bird abilities that
+have never executed (the blue bird splits into THREE mid-flight) finally run.
+
+**Measured, on a rooted emulator (`emu_savefile_probe.sh`). It is not text:**
+
+```
+  -rw------- u0_a63     16 highscores.lua
+  -rw------- u0_a63    624 settings.lua
+  hexdump: 93 ea 57 54 31 09 9b 31 8f 0b 08 aa 0d 0e 05 58
+  NO — an ENCRYPTED/binary blob despite the .lua name
+```
+
+Seeding would mean breaking that format first. **The one-level limit stands and is not cheaply
+widenable.** Recorded so the idea is not re-derived: the extension is a lie.
+
+🐛 **The probe's first two versions were both wrong, in instructive ways.** The first used
+`run-as`, which needs a DEBUGGABLE app — the release manifest is not — so every dump came back empty
+and it reported `UNKNOWN`. The second got root and dumped the files correctly, **but still printed
+`UNKNOWN`**, because the raw binary was piped through `adb shell` and a command substitution that
+mangled it to empty. **The verdict line contradicted the hexdump printed directly above it.** Fixed
+by transferring base64. A verdict that disagrees with the evidence beside it is worse than no verdict.
+
+---
+
+**AND THE MORE IMPORTANT FIND, which the file listing gave away for free.** The app still writes:
+
+```
+    .YFlurrySenderIndex.info.AnalyticsData_6ST4H2B8QFCXV55FS38F_234
+    .YFlurrySenderIndex.info.AnalyticsMain
+    .yflurrydatasenderblock.82227ce4-aa7d-4b22-af6d-ee52add067e3
+    cacert.pem
+    net.hockeyapp.android/
+```
+
+**Flurry and HockeyApp still initialise and buffer analytics to disk.** The user's requirement is to
+remove all phone-homes, so state precisely what holds and by which mechanism, because there are TWO
+and they cover different code:
+
+| who | how it is blocked |
+|---|---|
+| the emulated ARM32 engine | `bridge_libc.c` hard-fails the syscalls: `socket`→ENETUNREACH(101), `connect`/`bind`→111, `send`/`sendto`→104, `getaddrinfo`→EAI_FAIL. There is no real socket behind the facade at all. |
+| Flurry / HockeyApp (**Java**, running in ART) | never touch the shim's libc bridge. They are blocked by the STRIPPED `INTERNET` PERMISSION, which Android enforces in the kernel — the app's uid is not in the `inet` group, so socket creation fails regardless of language. |
+
+**So nothing can leave the device, and that is verified twice over** (R136ap re-derives the missing
+permission from the shipped bytes). What remains is not a leak: the SDKs run, fail, and queue data
+that is never sent.
+
+**Deliberately NOT removed.** Stripping them means editing `classes.dex`, and the game calls into
+those classes — a crash months later on the user's phone is a worse outcome than idle analytics
+buffers that cannot transmit. Their cost is bounded by R132's device split: all ART-side work
+(`OUT-shim`) is **1–2% of wall**, so this is not a frame-rate lever either. Stated rather than
+quietly left out, because "removed all phone-homes" and "no phone-home can reach the network" are
+different claims and only the second is true.
+
 ### R136aq. Every level the game can enumerate exists — and the honest limit: ONE level has ever been played here
 
 `data/script_paths.json` is the VFS manifest the engine enumerates levels through, and it is the one
