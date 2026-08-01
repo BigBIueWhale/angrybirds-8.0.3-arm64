@@ -535,7 +535,19 @@ is the failure point.
 >
 > So the failure this predicts is a **busy-gameplay** failure, not a constant stutter: menus and quiet
 > scenes have real margin, and the mixer falls behind when several sounds overlap. The worst interval
-> observed was 55.9% proxy → 128.5%. *That first-interval 288% is also why the verdict tool computes a
+> observed was 55.9% proxy → 128.5%.
+>
+> **HOW MUCH DOES THAT DEPEND ON THE ×2.3?** It is one number doing a lot of work, so state it as a
+> BREAK-EVEN instead of a point prediction: the mixer keeps up only if the A56 is **less than 1.93×
+> slower** than the proxy (1.79× at the worst interval). This repo supports two ratios, and they do
+> not agree — whole-app fps gives **2.39×** (44 → 18.4 fps), load time gives **5.97×** (19.1 s →
+> 114 s). They measure different mixes of work (fps is emulation+GL; load is partly I/O and partly
+> natively-bridged PNG), and neither is a pure emulated-CPU ratio, which is what mixing actually is.
+> That ambiguity does not need resolving here, because **both exceed the gameplay break-even**: the
+> "won't keep up during busy gameplay" conclusion holds under either, and ×2.3 is the most favourable
+> of the two. The **menu** conclusion is NOT robust in the same way — its break-even is 3.12×, so
+> menus keep up under the fps ratio and would not under the load ratio. Read "menus are fine" as
+> ratio-dependent and "busy gameplay is not" as settled. *That first-interval 288% is also why the verdict tool computes a
 > MARGINAL rate: averaged in cumulatively it once reported 157% for a proxy independently measured at
 > 45–49%.* Reproduce offline, no phone needed, with `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` (the format
 > must be logged, not assumed — channels alone flips the verdict) and read it with
