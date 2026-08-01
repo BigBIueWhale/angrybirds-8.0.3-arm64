@@ -12123,3 +12123,43 @@ noted rather than silently overwritten.
 of which 0 stale are used by a phone session`). Twelve non-phone variants remain stale and are
 deliberately left alone — rebuilding them costs container time to refresh evidence nobody is about to
 cite, and the checker names them if that changes.
+
+### R147. R146's lesson made mechanical: the two scripts that spend phone time now refuse a stale build
+
+R146 ended in a rule — *after any `port/shim/src` edit, re-check variant freshness, because
+`#ifdef`-gated does not reliably mean byte-identical.* **This project's own record is that a rule in
+prose does not hold.** The pre-commit hook exists because the same `&&` mistake was made three times
+after being written down twice; `memory_header_check.sh` exists because "update the count in the same
+commit" was written down and then not done. A third instance was not worth adding to that list.
+
+`phone_luavm_ab.sh` and `phone_audio_check.sh` are the only two scripts that INSTALL a variant on the
+phone, and neither checked freshness — the protection was a manual first step
+(`variant_freshness.sh --phone`), which is exactly the kind of step a time-limited device window
+skips. Both now run the checker as a precondition and refuse on a non-zero exit, printing the rebuild
+command for each offender.
+
+**Placement is the design decision.** This deliberately did NOT go into `precommit`: blocking every
+shim commit until three ~2-minute container rebuilds finish would tax all shim work to protect a
+session that happens rarely. The check belongs where the cost is — at the moment device time is about
+to be spent — and it runs **before adb is touched**, so a stale tree costs a message rather than a
+window.
+
+**Proven in both directions, because a guard that only ever passes is worth nothing:**
+
+```
+fresh tree   ->  [ OK ] every phone-path variant is fresh against the shim source
+                 FATAL: no device                      (guard ran BEFORE the device check)
+
+touch dispatch.c
+             ->  [FAIL] a phone-path build is stale or absent — refusing to spend device time
+                   [STALE] audiofmt (built 08-01 11:46)  <- USED BY A PHONE SESSION
+                           rebuild: docker run … -e ABSHIM_AUDIOFMT=1 … build_apk.sh
+```
+
+The source mtime was restored afterwards and the tree is clean — the test does not leave the thing it
+tested in the state it was testing for.
+
+It also covers **absent** builds, not only stale ones: variant APKs are gitignored, so a fresh clone
+has none of them, and `variant_freshness.sh` already treats absence as a failure rather than as
+freshness. `phone_play.sh` and `phone_verify_all.sh` are deliberately NOT guarded — they drive
+whatever is already installed and resolve it by hash, so variant freshness is not their question.

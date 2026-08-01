@@ -42,6 +42,26 @@ SHIP=out/angrybirds-8.0.3-arm64.apk
 VERIFY=out/angrybirds-8.0.3-arm64-luavmverify.apk
 FAST=out/angrybirds-8.0.3-arm64-luavmfast.apk
 say(){ echo "$@" | tee -a "$LOG"; }
+
+# ---- FRESHNESS PRECONDITION (R147) ----------------------------------------------------------
+# Refuse to spend device time on a build that cannot be SHOWN to match the shim source. R146 is why
+# this is mechanical rather than a line in a checklist: three phone-path variants went stale under
+# #ifdef-gated edits, the expectation was three identical rebuilds, and ONE OF THREE MOVED. So
+# "gated, therefore identical" is not sound, and the manual step that would have caught it
+# ("run variant_freshness.sh first") is exactly the kind of step a time-limited phone window skips.
+#
+# It runs BEFORE adb is touched, so a stale tree costs nothing but this message. Exit 1 here also
+# covers ABSENT builds — a fresh clone has none of them, and absence is not freshness.
+if ! bash port/validation/variant_freshness.sh >/dev/null 2>&1; then
+    say "  [FAIL] a phone-path build is stale or absent — refusing to spend device time on it."
+    say "         The measurement would be unattributable: the APK could not be shown to match"
+    say "         the source that is supposed to have produced it."
+    bash port/validation/variant_freshness.sh 2>&1 \
+      | grep -aE "\[STALE\]|\[ABSENT\]|rebuild:|build:|USED BY A PHONE SESSION" | head -10 | sed 's/^/    /'
+    exit 1
+fi
+say "  [ OK ] every phone-path variant is fresh against the shim source"
+
 FAIL=0
 
 if ! command -v adb >/dev/null 2>&1; then
