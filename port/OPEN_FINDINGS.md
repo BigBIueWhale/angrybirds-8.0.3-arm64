@@ -13038,3 +13038,40 @@ is recorded so the next person measuring run length starts from a real number ra
 
 No doc quotes the retired `d976aca1…` outside this file's own history, and the gate confirms all
 three documented hashes still match their artifacts.
+
+### R170. The largest claim in the project, RE-ESTABLISHED on builds that exist: 1.203x–1.305x, ranges disjoint
+
+R169 found the 1.147x–1.399x ratio dangling — measured on a proxy pair (`d976aca1…`) that a necessary
+rebuild had retired. That is the project's biggest performance claim, and a claim whose evidence
+describes a build nobody can produce is not a claim. Both arms were rebuilt from today's shim source
+and the A/B re-run: 6 iterations per arm, alternating, coverage-gated.
+
+| arm | build | median | samples |
+|---|---|---|---|
+| release | `e4db7f29…` | 43.57 fps | 42.65 · 42.69 · 43.16 · 43.98 · 44.91 · 45.14 |
+| **luavmfast** | `752c72ec…` | **55.15 fps** | 54.32 · 54.56 · 55.14 · 55.16 · 55.52 · 55.67 |
+
+**The ranges are DISJOINT with 9.18 fps of clear air**: the variant's WORST sample (54.32) beats the
+baseline's BEST (45.14). By this project's own accept rule — the bar R114 used for the 2.01x load win
+— that is CONFIRMED, not noise.
+
+* median ratio **1.266x**
+* conservative **1.203x** (worst variant ÷ best release)
+* optimistic **1.305x** (best variant ÷ worst release)
+
+**Coverage was gated, so a silently-disabled VM could not have produced this.** Every variant run had
+to report a non-zero `runs=` count before it was allowed to contribute: 8.57 M, 9.46 M, 8.61 M,
+8.77 M native VM runs across the samples. R142's null result is the reminder of why that matters — a
+change that does nothing looks exactly like a change that is not running.
+
+**Relationship to the old figure, stated so neither is discarded.** 1.147x–1.305x… the earlier range
+was 1.147x–1.399x, which CONTAINS this one. It is superseded by a tighter measurement on current code,
+not contradicted — and the builds it was taken on genuinely no longer exist. All four user-facing
+instances were swept to the new range (R148's discipline), and `test_retired.sh` still reports
+`6 checked, 0 unattributed`.
+
+**What this does NOT establish:** anything about the phone. The measurement is the x86 proxy, arm64
+cannot execute here (R159b), and R107 is this project's own precedent for a proxy ratio failing to
+transfer. The arm64 build offered to the user is byte-unchanged (`46c4e386…`), so the artifact is the
+one described — but whether 1.2x–1.3x survives on Exynos silicon is exactly what
+`phone_luavm_ab.sh` exists to answer, and it remains unanswered.

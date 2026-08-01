@@ -100,7 +100,7 @@ lever exists (R76), and the bridge crossings are worth ~10% of a frame at most (
 ⚠️ **This section used to end "moving it further means a real dynarec, which is a different project."
 That is no longer true and is corrected rather than quietly dropped.** Two changes have moved the
 frame rate without one: host-backed guest memory (R131, 1.055x-1.194x, measured on the x86 proxy) and
-a **native Lua 5.1 interpreter** (R136 — 1.293x on the artifact R136p tested, **1.147x-1.399x on the
+a **native Lua 5.1 interpreter** (R136 — 1.293x on the artifact R136p tested, **1.203x-1.305x on the
 build now offered**; disjoint ranges either way). The second matters
 because `luaV_execute` is **80.6-81.4% of wall clock on the A56** — measured on the phone, against
 65-71% on x86, which is exactly why it was measured on the phone. The interpreter is essentially the
@@ -253,7 +253,7 @@ bash port/validation/phone_audio_check.sh
 > artifact. They were documented in their own sections but absent from this ordered list, which meant
 > a reader following *"the things worth running, in order"* would finish the session **without
 > touching the two questions the project most wants answered**: whether the native Lua VM's measured
-> **1.147x-1.399x** survives on real silicon, and whether audio plays continuously. Both refuse to run
+> **1.203x-1.305x** survives on real silicon, and whether audio plays continuously. Both refuse to run
 > against a stale build (they call `variant_freshness.sh` first, R147), so neither can produce an
 > unattributable result.
 >
@@ -408,7 +408,7 @@ Everything the shim does is logged under the tag **`abshim`**. Capture the whole
 (`adb logcat -s abshim > boot.txt`) and read from the top — the LAST line before a stall or crash
 is the failure point.
 
-## Optional: the FASTER build (native Lua VM) — measured 1.147x–1.399x, never yet run on arm64
+## Optional: the FASTER build (native Lua VM) — measured 1.203x–1.305x, never yet run on arm64
 
 > **This is the one remaining thing that would make the game more responsive, and it is offered as a
 > choice rather than shipped, because of exactly one gap.**
@@ -419,9 +419,7 @@ is the failure point.
 > emulator for anything it does not model.
 >
 > **What it is expected to give you: roughly 22-29 fps, centred near 24, up from 18.4.** Stated as a
-> range because that is what the evidence supports. Re-measured on the exact build offered below
-> (2026-08-01, alternating arms, same session): **CONFIRMED FASTER, ranges disjoint, 1.147x-1.399x**
-> whole-app on the x86 proxy. Carried to your phone it is worth MORE than that, because Lua is a
+> range because that is what the evidence supports. Re-measured 2026-08-01 on the CURRENT pair, after both arms were rebuilt against today's shim source (release `e4db7f29…` vs luavmfast `752c72ec…`, 6 runs per arm, alternating, coverage-gated so a silently-disabled VM could not pass): **CONFIRMED FASTER, ranges DISJOINT — 43.57 → 55.15 fps median, 1.203x–1.305x** whole-app on the x86 proxy. The variant's WORST sample (54.32) beats the baseline's BEST (45.14) by 9.18 fps. *An earlier pair measured 1.147x–1.399x; that range contains this one and is superseded by it, not contradicted — the builds it was taken on no longer exist (R169).* Carried to your phone it is worth MORE than that, because Lua is a
 > larger share of wall clock there (80.6-81.4%, measured on the A56) than on the proxy — which works
 > out to 1.17x-1.56x, i.e. 21.5-28.6 fps. The projection assumes the Lua-only speedup is the same on
 > AArch64; everything feeding it is measured. *An earlier version of this line said a flat "~25 fps"
@@ -433,7 +431,7 @@ is the failure point.
 > Android versions and four scenarios (playthrough, level progression, background/resume, a 20-minute
 > soak). Float arithmetic was separately proven **bit-identical between x86 and AArch64** (5,776
 > pairs), which was the one genuinely architecture-sensitive risk. On the x86 proxy **the build
-> offered here** measures **1.147x–1.399x** with non-overlapping sample ranges (2026-08-01). *An
+> offered here** measures **1.203x–1.305x** with non-overlapping sample ranges (re-measured 2026-08-01 on the current pair; an earlier pair gave 1.147x–1.399x, a wider range containing this one). *An
 > older artifact measured a flat 1.293x (R136p); that figure is kept in the record as a measurement
 > of THAT build and must not be quoted for this one — it is the same stale-point-estimate mistake
 > this section corrects two paragraphs above.*

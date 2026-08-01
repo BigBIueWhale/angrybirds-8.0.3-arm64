@@ -190,7 +190,7 @@ Unicorn's ~98.7 (R120). ⚠️ **"38.5% of a frame is the Lua interpreter and th
 by every technique this port has" was also wrong**, twice over: on the A56 Lua is **80.6–81.4% of wall
 clock**, not 38.5% (that figure was x86, R133), and it is *not* unreachable — a native Lua 5.1
 interpreter measures faster with non‑overlapping ranges on the x86 proxy — **1.293× on the artifact
-R136p tested, 1.147×–1.399× on the build now offered**. What was true is
+R136p tested, 1.203×–1.305× on the build now offered**. What was true is
 narrower: bridging `luaH_get` alone loses, because the host crossings cost more than the emulation
 they replace. That is a statement about one function, not about Lua.
 
@@ -450,7 +450,7 @@ approximated.
 
 **On the x86 proxy it measures 1.293× frame rate** (42.99–47.78 → 56.54–57.14 fps, non‑overlapping
 ranges) — *that pair was taken on an earlier artifact (R136p); the build actually offered in
-`port/ONDEVICE.md` re-measures at **1.147×–1.399×**, and the flat figure must not be quoted for it*. **That number is NOT claimed for the phone** and is not shipped: this project has a
+`port/ONDEVICE.md` re-measures at **1.203×–1.305×**, and the flat figure must not be quoted for it*. **That number is NOT claimed for the phone** and is not shipped: this project has a
 precedent for a proxy ratio failing to transfer, and the A56 weights Lua far more heavily than x86
 does, which could push it either way. `bash port/validation/phone_luavm_ab.sh` settles it in one
 command when the device is attached — it verifies on‑device first, refuses to measure if the model
