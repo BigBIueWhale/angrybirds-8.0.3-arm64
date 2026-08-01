@@ -12400,3 +12400,39 @@ and blocking unrelated commits on it is how a gate gets bypassed. A stale stamp 
 your edit"*, which is a fact worth seeing.
 
 It currently reports **not stamped**, which is true — no full run is on record.
+
+### R154. The documented rollback APKs are not in the repository — and the recipe that replaces them is verified
+
+`port/ONDEVICE.md` tells the user, if the new build misbehaves, to run
+`adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk`, and README says a rollback
+*"ships beside"* the deliverable. **`/out/` is gitignored and ZERO files under it are tracked**, so a
+fresh clone has none of them. The rollbacks exist only on the machine that built them, and
+`reproduce.sh` rebuilds the CURRENT deliverable and nothing else — so the documented recovery path
+did not exist for any reader.
+
+**The three local ones are at least internally honest**, which was checked rather than assumed: each
+filename asserts a hash, and all three files hash to the value in their own name (`46c607f5`,
+`69cedda8`, `f5854f23`). Nothing verifies that either, but nothing was wrong.
+
+**The fix is a recipe, and it is EXECUTED, not asserted.** The commits that produced the rollbacks
+were traced (`598db93` → `69cedda8…`, `4ed10b8` → `46c607f5…`) and the documented procedure was run
+end to end:
+
+```
+git worktree add /tmp/ab-rollback 598db93
+cd /tmp/ab-rollback && bash port/reproduce.sh
+sha256sum out/angrybirds-8.0.3-arm64.apk   ->  69cedda8…   ✓ exact match
+```
+
+**Running it found a trap that writing it would have shipped.** `reproduce.sh` ends by running the
+claim gate, and in a bare worktree that prints **`SOME CLAIMS ARE FALSE — fix the artifact or the
+docs`** — because the gitignored `reports/shots/*` evidence is absent, so screenshot and capture
+checks fail for ABSENCE, not for wrongness. A reader following the new instructions would have hit an
+alarming verdict on a perfectly good build and reasonably concluded the rollback was broken. The
+instructions now say to expect it, and that **the hash is the check; the gate's verdict in a bare
+worktree is not.**
+
+This is the third time this session that executing a documented step found something reading it could
+not (R145's flaky control, R152's masked mutation, now this). **A procedure nobody has run is a
+procedure nobody knows works** — the same standard this project already applies to checks, applied to
+instructions.

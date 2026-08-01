@@ -26,7 +26,7 @@ work and semantically identical, not because it made anything faster). And the b
 build no longer decodes audio it will never play — every `.ogg` is served as a same-duration silent
 WAV, so Rovio's Ogg decoder never runs. **Load halves: 19.8 s against 39.8 s, three runs per arm,
 non-overlapping ranges** (R114). All are emulator‑validated only. It is installed and hash‑verified on the A56; a full device
-playthrough of this exact revision is still outstanding. `69cedda8…` ships beside it as a rollback.
+playthrough of this exact revision is still outstanding. `69cedda8…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (`git worktree add /tmp/ab-rollback 598db93 && bash port/reproduce.sh`), see `port/ONDEVICE.md`.
 Full scope note under [What's verified](#whats-verified).
 
 <p align="center">

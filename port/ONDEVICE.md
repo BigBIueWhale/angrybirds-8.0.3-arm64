@@ -716,6 +716,30 @@ sockets it owns.
 Everything above is proven on emulators. These four are **not**, and each has an objective pass/fail so
 neither of us has to judge by eye.
 
+> ⚠️ **THE ROLLBACK APKs ARE NOT IN THE REPOSITORY.** `/out/` is gitignored and **zero files under it
+> are tracked**, so a fresh clone has none of them — they are build outputs that happen to exist on the
+> machine they were built on. Text elsewhere saying a rollback *"ships beside"* the deliverable is true
+> only there. `port/reproduce.sh` rebuilds the CURRENT deliverable and nothing else.
+>
+> **To obtain one, rebuild it from the commit that produced it** (offline, same one command):
+>
+> ```bash
+> git worktree add /tmp/ab-rollback 598db93   # 69cedda8… — the resolver fix, hardware-confirmed
+> #                                4ed10b8    # 46c607f5… — the adaptive slice
+> cd /tmp/ab-rollback && bash port/reproduce.sh
+> sha256sum out/angrybirds-8.0.3-arm64.apk    # must start 69cedda8… / 46c607f5…
+> ```
+>
+> The build is deterministic, so the hash is the check that you got the artifact the docs describe
+> rather than something that merely built. If it does not match, do not install it.
+>
+> **Expect `SOME CLAIMS ARE FALSE — fix the artifact or the docs` at the end of that run, and ignore
+> it.** `reproduce.sh` finishes by running the claim gate, and a bare worktree does not have the
+> gitignored evidence files (`reports/shots/*`) that the gate at that commit checks — so checks about
+> screenshots and captures fail for absence, not for wrongness. Verified 2026-08-01: the recipe above
+> was executed and produced `69cedda8…` exactly, with that message printed. **The hash is the check;
+> the gate's verdict in a bare worktree is not.**
+
 **If the new build misbehaves, roll back.** `out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk` is the
 build that was on the phone before this one — the last one *verified running on the A56*, rebuilt
 byte-identically from its own commit. Same signer, so it update-installs and your saves survive:
