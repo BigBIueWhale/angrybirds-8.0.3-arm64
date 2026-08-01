@@ -144,7 +144,7 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
   loading is a different regime (89 % emulator, 6 % bridges). **The emulation dominates; the
   rasteriser does not** — which contradicts what this document previously assumed in two places.
   The practical consequence: on the A56 a real GPU replaces only the ~5–7 % slice, so **CPU**
-  single‑thread performance sets the frame rate, not the GPU. The ~24–25 fps seen on this x86 host
+  single‑thread performance sets the frame rate, not the GPU. The ~24–25 fps then seen on this x86 host (*that proxy figure is itself superseded — the same host now measures **43.57 fps** median on the release build, R170 2026-08-01, after the loading, audio and host-memory work; it is left here because the point it makes does not depend on the value*)
   was never a prediction for the phone, and no longer needs to be one: **the device measures ~18.4 fps**
   (R132, 2026-07-31; this line said 6–8 fps before the loading, audio, PNG and host-memory work),
   which the CPU model predicted in advance (host TCG throughput of 42 Minsn/s on real engine code

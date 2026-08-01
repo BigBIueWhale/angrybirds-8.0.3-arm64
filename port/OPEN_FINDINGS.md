@@ -13110,3 +13110,36 @@ was priced at a predicted 8.21, is delivering at a measured 5.61, and still wins
 Recorded so the next person reading two different numbers for "run length" does not go looking for a
 regression that is not there — which is exactly what R169 would have invited had it stopped at
 reporting the discrepancy.
+
+### R172. The phone projection recomputed from R170 — 22.8–26.0 fps, and two sibling figures swept
+
+R170 replaced the proxy ratio with a tighter, current one. **Everything downstream of it was derived
+from the old range and none of it had moved**, including the number that actually answers the owner's
+question: *what will my phone do?*
+
+Recomputed by the same Amdahl inversion the original used — invert the proxy result against the
+proxy's Lua share to get the Lua-only speedup, then re-apply it at the phone's measured share:
+
+| | old | recomputed |
+|---|---|---|
+| proxy whole-app | 1.147x–1.399x | **1.203x–1.305x** (R170) |
+| implied Lua-only speedup | — | 1.31x–1.56x |
+| projected whole-app on the A56 | 1.17x–1.56x | **1.237x–1.414x** |
+| projected fps (from 18.4) | 21.5–28.6 | **22.8–26.0** |
+
+Inputs, all measured rather than assumed: proxy Lua share 65–71%, A56 Lua share **80.6–81.4%**
+(measured on the phone, which is why it is higher), device baseline 18.4 fps (R132). The assumption
+the projection rests on is stated where it is made and unchanged: that the Lua-only speedup is the
+same on AArch64.
+
+**The new range sits inside the old one and is narrower** — the tighter proxy measurement propagates
+to a tighter answer, which is the point of having re-measured.
+
+**Two siblings swept, per R148.** The section's headline read *"roughly 22-29 fps, centred near 24"* —
+projected from the retired pair — now 22.8–26.0. And `RELEASE_NOTES.md` said *"the ~24–25 fps seen on
+this x86 host"* in the present tense, while **that same host now measures 43.57 fps** (R170): the
+proxy has nearly doubled since that line was written, from the loading, audio and host-memory work.
+Annotated rather than rewritten, because the argument it supports — that the proxy was never a phone
+prediction — does not depend on the value.
+
+`test_retired.sh` still reports `6 checked, 0 unattributed`.

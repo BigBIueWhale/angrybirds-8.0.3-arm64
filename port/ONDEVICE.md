@@ -418,10 +418,10 @@ is the failure point.
 > Lua bytecode NATIVELY instead of emulating the interpreter that executes it, bailing back to the
 > emulator for anything it does not model.
 >
-> **What it is expected to give you: roughly 22-29 fps, centred near 24, up from 18.4.** Stated as a
+> **What it is expected to give you: roughly 22.8-26.0 fps, centred near 24, up from 18.4.** *This said 22-29 fps until 2026-08-01, projected from a wider proxy pair that no longer exists (R169); the tighter range comes from R170's re-measurement and sits inside the old one.* Stated as a
 > range because that is what the evidence supports. Re-measured 2026-08-01 on the CURRENT pair, after both arms were rebuilt against today's shim source (release `e4db7f29…` vs luavmfast `752c72ec…`, 6 runs per arm, alternating, coverage-gated so a silently-disabled VM could not pass): **CONFIRMED FASTER, ranges DISJOINT — 43.57 → 55.15 fps median, 1.203x–1.305x** whole-app on the x86 proxy. The variant's WORST sample (54.32) beats the baseline's BEST (45.14) by 9.18 fps. *An earlier pair measured 1.147x–1.399x; that range contains this one and is superseded by it, not contradicted — the builds it was taken on no longer exist (R169).* Carried to your phone it is worth MORE than that, because Lua is a
 > larger share of wall clock there (80.6-81.4%, measured on the A56) than on the proxy — which works
-> out to 1.17x-1.56x, i.e. 21.5-28.6 fps. The projection assumes the Lua-only speedup is the same on
+> out to **1.237x-1.414x, i.e. 22.8-26.0 fps** — recomputed 2026-08-01 from R170's tighter proxy range (the implied Lua-only speedup is 1.31x-1.56x). *The previous projection said 1.17x-1.56x / 21.5-28.6 fps, derived from the wider 1.147x-1.399x proxy pair that R169 retired; this range sits inside it.* The projection assumes the Lua-only speedup is the same on
 > AArch64; everything feeding it is measured. *An earlier version of this line said a flat "~25 fps"
 > from a 1.293x measured on a build several artifacts old — false precision from a stale point
 > estimate.*
