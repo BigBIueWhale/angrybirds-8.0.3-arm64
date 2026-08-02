@@ -1265,6 +1265,21 @@ copy installed on 27 July is also the signer proof, since Android refuses a repl
 
 **The whole sequence, screenshotted and reviewed by eye:**
 
+> ⚠️ **WHICH BUILD THESE SHOW (R255).** This sequence was captured on deliverable
+> **`21a9f63b4429ebe5`** — the provenance ledger's only device rows (`phone_play`, `phone_verify`)
+> name that hash. The current deliverable is **`8729b609374da16c`**, which adds host-side Ogg decode,
+> real audio and the native Lua VM. So these images are genuine and they are NOT of the shipping
+> build, and the table did not say so — a reader would reasonably assume otherwise.
+>
+> The current deliverable HAS been exercised on the same phone (2026-08-02): installed and verified by
+> on-device sha256, driven into `levels/1_PoachedEggs` repeatedly, birds launched, saves intact
+> (Poached Eggs still showing 66/189 stars and score 1,573,620), frame rate measured in-level across
+> alternating A/B rounds, and audio confirmed by AudioFlinger's own underrun counter. What it does not
+> have is a fresh screenshot SEQUENCE of a full playthrough, because the phone went away before one
+> was taken. Recorded as a gap rather than papered over: these ten PHONE proofs are the older build's,
+> and `proof_provenance.sh` lists them among the 19 it will not attribute rather than inventing a
+> build for them.
+
 | step | evidence |
 |---|---|
 | splash | `PROOF_22_PHONE_splash.png` — Red, Chuck, Bomb, the pigs, the logo |
