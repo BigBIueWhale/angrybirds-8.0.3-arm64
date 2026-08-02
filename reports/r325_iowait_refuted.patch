@@ -1,0 +1,111 @@
+diff --git a/port/shim/src/bridge_file.c b/port/shim/src/bridge_file.c
+index fca6f14..3066b9b 100644
+--- a/port/shim/src/bridge_file.c
++++ b/port/shim/src/bridge_file.c
+@@ -20,6 +20,7 @@
+ #include <sys/stat.h>
+ #include <sys/mman.h>
+ #include <sys/uio.h>
++#include <poll.h>          /* R325: io_wait — check readiness instead of blocking under the GEL */
+ #include <utime.h>
+ 
+ static uint32_t W (cpu_t*c, mcur*u){ return marshal_pull_word(&c->mem,u); }
+@@ -243,8 +244,60 @@ static uint64_t f_open(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int fl=(int)W(c,u),mo
+     flog("[open] '%s' (0x%x) -> %s",path,fl,fd>=0?"ok":"FAIL(->IOException)");
+     return (uint32_t)fd; }
+ static uint64_t f_openat(cpu_t*c,mcur*u){ int d=(int)W(c,u); uint32_t p=W(c,u); int fl=(int)W(c,u),mode=(int)W(c,u); char path[1024]; gstr(c,p,path,sizeof path); return (uint32_t)openat(d,path,fl,mode); }
+-static uint64_t f_read(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; ssize_t got=read(fd,buf,k); if(got<=0)break; gwr(c,p+done,buf,(uint32_t)got); done+=(uint32_t)got; if((uint32_t)got<k)break; n-=(uint32_t)got; } return done; }
+-static uint64_t f_write(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; grd(c,p+done,buf,k); ssize_t put=write(fd,buf,k); if(put<=0)break; done+=(uint32_t)put; if((uint32_t)put<k)break; n-=(uint32_t)put; } return done; }
++/* R325: NEVER BLOCK THE WHOLE EMULATED MACHINE INSIDE A BRIDGE.
++ *
++ * The 29-minute hang was this, six times over, always at frame 65401. From /proc at the freeze:
++ *
++ *     2320 GraphicsThread  1 0x6b 0x7a59... 0x1     syscall 1 = write, fd 107, ONE byte
++ *     lr-x------ 106 -> pipe:[37452]                 the read end
++ *     l-wx------ 107 -> pipe:[37452]                 the write end, stuck
++ *
++ * Both ends in this process on consecutive fds — a guest pipe from f_pipe, blocking, 64 KB. A green
++ * thread filled it one wakeup byte at a time; a Linux pipe holds 65536 bytes, which is why the freeze
++ * lands at a fixed FRAME rather than a fixed time. And f_write runs with the GEL held, so the green
++ * thread that would drain the read end could never be scheduled to do it. Total standstill.
++ *
++ * sched.c:772 already states the rule, for a different bridge: a bridge that would block "MUST yield
++ * the GEL rather than busy-wait". These three did not. io_wait applies it — poll first (a regular
++ * file is always ready, so the ordinary path is one extra cheap syscall and no behaviour change), and
++ * when it would block, yield the GREEN thread so the reader can run, then re-check.
++ *
++ * Semantics are preserved: the caller still does not return until the I/O completes. The difference
++ * is only in HOW it waits. The bounded give-up exists because a self-pipe wakeup that nobody ever
++ * drains must not become an infinite yield loop either — dropping a wakeup byte when the pipe is
++ * already full is what a correctly-written self-pipe does anyway, since the pending byte carries the
++ * same signal. It is logged, because a silent drop would be indistinguishable from working.
++ *
++ * WITHOUT a scheduler installed (the host tests) io_wait returns immediately and the call blocks
++ * exactly as it used to, so no test's behaviour changes.
++ */
++static void (*g_gel_yield)(uint64_t ns) = 0;
++void bridge_file_set_yield(void (*fn)(uint64_t ns)){ g_gel_yield = fn; }
++
++#define IO_YIELD_NS   200000ull      /* 0.2 ms per yield: long enough to let another green thread run */
++#define IO_WAIT_GIVEUP 10000u        /* ~2 s of yielding before we stop waiting */
++
++static int io_wait(int fd, short ev, const char *who)
++{
++    if (!g_gel_yield) return 1;                     /* no scheduler (host tests): unchanged behaviour */
++    for (unsigned spins = 0; ; spins++) {
++        struct pollfd pf; pf.fd = fd; pf.events = ev; pf.revents = 0;
++        int r = poll(&pf, 1, 0);
++        if (r < 0) return 1;                        /* let the real call report the error */
++        if (r > 0) return 1;                        /* ready — the overwhelmingly common path */
++        if (spins >= IO_WAIT_GIVEUP) {
++            static unsigned told = 0;
++            if (told++ < 8u)
++                flog("[iowait] fd=%d %s would block for >2s — giving up (R325: a full self-pipe "
++                     "wakeup is dropped, not waited on, and never freezes the machine)", fd, who);
++            return 0;
++        }
++        g_gel_yield(IO_YIELD_NS);                   /* yields the GEL: the reader/writer can now run */
++    }
++}
++
++static uint64_t f_read(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; if(!io_wait(fd,POLLIN,"read"))break; ssize_t got=read(fd,buf,k); if(got<=0)break; gwr(c,p+done,buf,(uint32_t)got); done+=(uint32_t)got; if((uint32_t)got<k)break; n-=(uint32_t)got; } return done; }
++static uint64_t f_write(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; grd(c,p+done,buf,k); if(!io_wait(fd,POLLOUT,"write"))break; ssize_t put=write(fd,buf,k); if(put<=0)break; done+=(uint32_t)put; if((uint32_t)put<k)break; n-=(uint32_t)put; } return done; }
+ static uint64_t f_close(cpu_t*c,mcur*u){ (void)c; return (uint32_t)close((int)W(c,u)); }
+ static uint64_t f_lseek(cpu_t*c,mcur*u){ int fd=(int)W(c,u); int32_t off=(int32_t)W(c,u); int wh=(int)W(c,u); return (uint32_t)lseek(fd,off,wh); }
+ static uint64_t f_dup(cpu_t*c,mcur*u){ (void)c; return (uint32_t)dup((int)W(c,u)); }
+@@ -255,7 +308,7 @@ static uint64_t f_ioctl(cpu_t*c,mcur*u){ (void)c;(void)W(c,u);(void)W(c,u); retu
+ static uint64_t f_pipe(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int fds[2]; int r=pipe(fds); if(r==0&&p){ gm_wr32(&c->mem,p,(uint32_t)fds[0]); gm_wr32(&c->mem,p+4,(uint32_t)fds[1]); } return (uint32_t)r; }
+ static uint64_t f_writev(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t iov=W(c,u),n=W(c,u); uint32_t total=0; uint8_t buf[8192];
+     for(uint32_t i=0;i<n;i++){ uint32_t base=gm_rd32(&c->mem,iov+i*8), len=gm_rd32(&c->mem,iov+i*8+4); uint32_t off=0;
+-        while(len){ uint32_t k=len<sizeof buf?len:sizeof buf; grd(c,base+off,buf,k); ssize_t put=write(fd,buf,k); if(put<=0) return total; total+=(uint32_t)put; off+=k; len-=k; } }
++        while(len){ uint32_t k=len<sizeof buf?len:sizeof buf; grd(c,base+off,buf,k); if(!io_wait(fd,POLLOUT,"writev")) return total; ssize_t put=write(fd,buf,k); if(put<=0) return total; total+=(uint32_t)put; off+=k; len-=k; } }
+     return total; }
+ 
+ /* ---- filesystem (real where the layout is trivial) ---- */
+diff --git a/port/shim/src/sched.c b/port/shim/src/sched.c
+index c3cb7b3..365b60c 100644
+--- a/port/shim/src/sched.c
++++ b/port/shim/src/sched.c
+@@ -780,10 +780,22 @@ static void res_nap_cb(uint64_t ns){
+ void bridge_file_set_nap(void (*fn)(uint64_t ns));   /* defined in bridge_file.c */
+ #endif
+ 
++/* R325: the yield used by f_read/f_write/f_writev when a host I/O call would otherwise block with
++ * the GEL held. Installed UNCONDITIONALLY, unlike res_nap_cb above — that one is the treatment arm of
++ * the resolver A/B (ABSHIM_RESOLVER_THROTTLE), which the deliverable deliberately does not define, so
++ * leaning on it would have left the fix inert in the only build that ships. Same one-line body, same
++ * reason: sched_sleep blocks the GREEN thread and releases the GEL, so another green thread — the one
++ * holding the other end of the pipe — can finally run. */
++static void gel_yield_cb(uint64_t ns){
++    if(g_sched && sched_current(g_sched)) sched_sleep(g_sched, ns);
++}
++void bridge_file_set_yield(void (*fn)(uint64_t ns));   /* defined in bridge_file.c */
++
+ int sched_init(sched *S, cpu_t *cpu){
+ #ifdef ABSHIM_RESOLVER_THROTTLE
+     bridge_file_set_nap(res_nap_cb);
+ #endif
++    bridge_file_set_yield(gel_yield_cb);
+     memset(S,0,sizeof *S);
+     S->cpu=cpu; S->next_id=1; S->key_next=1;   /* stacks/TCBs are per-slot (assign_stack_tcb) */
+     g_sched=S;

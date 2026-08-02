@@ -52,7 +52,57 @@ Three independent methods agree the blocked call is `write`: the symbolised nati
 dead: log backpressure (R323, refuted) and fd exhaustion (`FDSize` flat at 256 across 16 samples,
 ~50,000 opens — opens are matched by closes).
 
-**Not yet fixed.** The fix is to make those three bridges wait by yielding the green thread instead
+**Fix written, NOT yet verified.** `io_wait()` in `bridge_file.c` polls first (a regular file is
+always ready, so the ordinary path is one cheap syscall and no behaviour change) and yields the green
+thread when the call would block, so the reader can run and drain. Blocking semantics are unchanged —
+only the manner of waiting is. The host suite passes with it in, coverage gate included.
+
+**AND IT IS REFUTED — the fix trades a freeze for a shutdown, so it was REVERTED, not shipped.**
+Two soaks of mirror `0292866203cb4ad6` both ended at frame **61201**, and their logs match line for
+line down to an identical counter (`[hot-stub] slot=7 name=free calls=62390272`), so execution is
+byte-deterministic and this is one behaviour, not two coincidences:
+
+    [iowait] fd=107 write would block for >2s — giving up
+    THROW #19 type=N3net20HttpRequestExceptionE
+    THROW #20 type=N3rcs9ExceptionE
+    FACEBOOK: onDestroy → Process: Sending signal. PID: … SIG: 9
+
+The dropped byte **causes** the teardown about a second later. So `pipe:[37452]` is not a droppable
+self-pipe wakeup — the engine depends on that write landing, and the `net`/HTTP exception types say
+which subsystem. Pre-fix the app froze at 65401; post-fix it exits at 61201. Both are broken, and the
+new one is *earlier*. Nothing shipped: the deliverable was never rebuilt, `3e86d877d62e8fe0` still
+reproduces, and the claim gate is what refused the commit that would have changed that.
+
+The principle (`sched.c:772` — a bridge must not block the machine under the GEL) is not what failed;
+the give-up policy is. But an unbounded yield only restores the freeze, so neither policy fixes this.
+**The real defect is upstream of both: the reader of fd 106 never runs at all** — 64 KB accumulated
+across 29 minutes while the machine was otherwise healthy, which is not a starved reader but an
+absent one. That is the question to answer next: which green thread is supposed to drain fd 106, and
+what is it doing instead. The reverted patch is kept at `reports/r325_iowait_refuted.patch`.
+
+**The first verification soak was INCONCLUSIVE, and is recorded as such.** On the rebuilt mirror
+`0292866203cb4ad6` the app reached frame **61201** at minute 26 and then exited at minute 27, short
+of the 65401 freeze point, so it proves nothing about the hang either way. It did not crash: logcat
+shows `FACEBOOK: onDestroy` followed by `Process: Sending signal. PID: 2945 SIG: 9` from the app's own
+main thread — `killProcess(myPid())`, Android's ordinary teardown — with no SIGSEGV, no tombstone and
+`h_fatal=0` throughout. The likeliest cause is the soak's blind input navigating into a quit path,
+which it can only do while the app is still RESPONDING; a frozen app ignores taps, which is why the
+six hanging runs never exited this way. That asymmetry is suggestive, not evidence.
+
+Two things from that run are worth keeping. `[iowait]` fired exactly once, on **fd 107** — the same
+fd, in a fresh process, which says the pipe is created at a deterministic point and corroborates the
+diagnosis. And the give-up fired ~2s before teardown, which has an innocent reading (during shutdown
+the reader stops, the pipe fills, and the OLD code would have hung there) and a guilty one (dropping
+the wakeup broke something). One run cannot separate them. A second soak is running.
+
+**A known rough edge in the fix, not yet addressed:** if `io_wait` is ever entered with no *current*
+green thread, `gel_yield_cb` does nothing and the loop degenerates into a 10,000-iteration busy-spin
+before giving up. Guest code always runs on a green thread, and during init a regular-file poll
+returns ready on the first call, so it should not be reachable — but "should not" is not "cannot",
+and the honest fix is for the yield hook to report whether it actually yielded and fall back to a
+plain blocking call when it did not.
+
+**The original diagnosis, restated:** the fix is to make those three bridges wait by yielding the green thread instead
 of blocking the machine, which preserves blocking semantics exactly — the caller still does not
 return until the write completes — while letting the reader run and drain. `g_res_nap`, the existing
 hook that does this, is installed only under `ABSHIM_RESOLVER_THROTTLE` (an A/B arm the deliverable
