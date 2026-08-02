@@ -493,6 +493,33 @@ Not defects — limits of the environment. Stated so they are never implied to b
   Also read rather than assumed: the gain is **0.8**, and the 16-bit normaliser is **32767.0, not
   32768.0**. A reimplementation using 32768.0f would be wrong in the last bit on every single sample.
 
+  **AND THE BASE POINTER WAS WRONG ALL ALONG (R228).** A second probe pass logged the caller's frame
+  and caught this: `[sp+0x18] = 0x52ac6930` while the pointer this document has been calling "the
+  voice" is `0x52ac693c` — **exactly 0xc apart**. The mixer is invoked as `(r0 = ctx+12, r1 = ctx,
+  r2 = buf, r3 = len)` (R209), so `r0` IS `ctx+0xc`, and every offset taken from it is 0xc too low.
+  Re-based against `ctx`:
+
+  | called here | actually | contents, read at runtime |
+  |---|---|---|
+  | `voice+0x50` / `+0x54` | **`ctx+0x5c` / `+0x60`** | source PCM, 4096 B (mono int16) |
+  | `voice+0x5c` / `+0x60` | **`ctx+0x68` / `+0x6c`** | destination FLOAT buffer, 16384 B = 4096 floats |
+
+  So **`ctx+0x68`/`+0x6c` is the float accumulation buffer, NOT "the voice vector begin/end"** as
+  R210 recorded it. A 16 KB span holding 4096 floats is a mix buffer for a 2048-frame stereo callback;
+  it is not a `std::vector` of voice pointers. `r6` is loaded as `*[sp+0x18]`, i.e. `ctx+0x00`, which
+  is the channel count — consistent with the ctx layout already recorded and with R226's reading of
+  `r6` as the destination channel count.
+
+  `r7` was also confirmed by VARIATION rather than by a single sample: it read 2 with a stereo source
+  and 1 with a mono one, which is what a source-channel count does and what a loop length would not.
+
+  ⚠️ **A SAMPLING BUG IN THE PROBE ITSELF, worth recording because it produced a confident wrong
+  reading.** The second pass sampled every 4096th hit against a 2048-frame buffer. 4096 is a multiple
+  of 2048, so it sampled frame 0 of every second callback and nothing else — every line came back
+  `dstbase=0 r5=0`, which reads as "these offsets never advance". They advance fine; the sampler never
+  looked anywhere else. The stride is now 4093, which is prime and walks the whole period. An aliased
+  sampler is the measurement equivalent of a checker that cannot fail.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.

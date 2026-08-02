@@ -2586,9 +2586,21 @@ static uc_hook g_mixhook;
 static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
     (void)addr; (void)size; (void)ud;
-    static int n = 0;
-    if (n >= 12) return;
-    n++;
+    /* Sample the FIRST few and then a sparse tail. The first pass logged only the first 12 hits and
+     * every one of them had r5 = 0, 2, 4, 6 — a voice that had just started, from position zero.
+     * That is exactly the case that cannot show where the START position comes from, or what happens
+     * when more than one voice is live. So: a few at the beginning, then one every few thousand, so
+     * the log contains voices mid-playback too. */
+    /* The stride must NOT share a factor with the frame count. A stride of 4096 against the observed
+     * 2048-frame buffer sampled frame 0 of every second callback and NOTHING else — every steady-state
+     * line came back dstbase=0, r5=0, which reads as "the offsets never advance" when in fact the
+     * sampler never looked anywhere else. 4093 is prime, so it walks the whole period. */
+    static unsigned long hits = 0;
+    static int logged = 0;
+    unsigned long h = hits++;
+    if (logged >= 24) return;
+    if (!(h < 4 || (h % 4093ul) == 0ul)) return;
+    logged++;
 
     uint32_t r3=0,r4=0,r5=0,r6=0,r7=0,r8=0,sl=0;
     float s16=0.f, s22=0.f, s23=0.f;
@@ -2611,8 +2623,21 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     uc_mem_read(uc, sl+0x5c, &dst0, 4);
     uc_mem_read(uc, sl+0x60, &dst1, 4);
 
-    LOG("[mixprobe] width=%u dstbase=%u r5=%d r6=%d r7=%d count=%u voice=0x%08x",
-        r3, r4, (int)r5, (int)r6, (int)r7, r8, sl);
+    /* The caller's frame. R226 showed r5 and the destination base advance per OUTPUT FRAME, so they
+     * are produced by the loop ABOVE this block, not by the voice struct directly — and the operands
+     * it reloads each iteration (`ldr r6,[r3]` from [sp+0x18], the width from [sp+0x2c]) live here.
+     * Reading the slots is how the frame loop's own state becomes visible. */
+    uint32_t sp=0, sp10=0, sp18=0, sp1c=0, sp2c=0;
+    uc_reg_read(uc, UC_ARM_REG_SP, &sp);
+    uc_mem_read(uc, sp+0x10, &sp10, 4);
+    uc_mem_read(uc, sp+0x18, &sp18, 4);
+    uc_mem_read(uc, sp+0x1c, &sp1c, 4);
+    uc_mem_read(uc, sp+0x2c, &sp2c, 4);
+
+    LOG("[mixprobe] #%lu width=%u dstbase=%u r5=%d r6=%d r7=%d count=%u voice=0x%08x",
+        h, r3, r4, (int)r5, (int)r6, (int)r7, r8, sl);
+    LOG("[mixprobe]   sp=0x%08x [sp+0x10]=%d [sp+0x18]=0x%08x [sp+0x1c]=%d [sp+0x2c]=%d",
+        sp, (int)sp10, sp18, (int)sp1c, (int)sp2c);
     LOG("[mixprobe]   src=[0x%08x,0x%08x) %u bytes   dst=[0x%08x,0x%08x) %u bytes (%u floats)",
         pcm0, pcm1, (unsigned)(pcm1-pcm0), dst0, dst1,
         (unsigned)(dst1-dst0), (unsigned)((dst1-dst0)/4u));
