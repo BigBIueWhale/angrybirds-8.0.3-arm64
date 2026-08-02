@@ -8,6 +8,33 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R299. Audit: is any optimisation built but unshipped WITHOUT a verdict? Almost none — one is queued
+
+R298 found the PNG un-filter had been promoted long ago while its build comment still said it was
+waiting for an A/B. That is a reason to ask the general question, since the answer bears directly on
+performance: what else is built, not in the deliverable, and unjudged?
+
+The deliverable compiles `-DABSHIM_AUDIO -DABSHIM_LUAVM_FAST -DABSHIM_REALAUDIO -DABSHIM_SYNMEMCMP
+-DABSHIM_WAVSUB`, plus `ABSHIM_PNGFAST`/`ABSHIM_PNGVERIFY` implied by `ABSHIM_RELEASE`. Every other
+build flag is a diagnostic (`GPROF`, `PERF`, `SLOWCALL`, `INPUTLAT`, `LUAPROF`, `AUDIOFMT`,
+`AUDIOTIME`, `MIXPROBE`, `GPUCAP`, the `*VERIFY` pair) or a deliberate control (`NOMIX`, `HALFMIX`,
+`HALFCALL`, `NOLUAVM`). That leaves four genuine optimisations outside the deliverable:
+
+| flag | verdict |
+|---|---|
+| `ABSHIM_IDIVFAST` | **measured, no effect.** Re-tested in gameplay with audio (R227): deliverable median 16.99 [13.19, 19.90] vs idivfast 16.42 [14.88, 20.53] — ranges overlap and the median moves AGAINST it. Correctly unshipped. |
+| `ABSHIM_NATIVEMIX` | **refuted** (R235/R237): per-block intercept measured slower; only a per-callback shape could pay, and R270 showed that requires standing in for a vtable-dispatched per-source producer. |
+| `ABSHIM_HALFRATE` | **queued for the device** — built and arithmetic-tested, never run. `phone_halfrate_check.sh` measures fps AND requires a listen, because fps alone cannot detect the failure that matters (everything an octave low). |
+| `ABSHIM_GTFAST`/`HGETFAST` | **largely SUBSUMED, and that is new.** Its proxy result (~1.16x) predates the native Lua VM shipping in R198. GTFAST hooks `luaV_gettable` at engine+0x7d0c98; the native VM models GETTABLE (op 6 is in its modelled set) and retires it inside its own loop, so those GETTABLEs never reach the function GTFAST intercepts. The note that priced it said as much in advance — "a VM removes the dispatch too, which this change cannot". |
+
+So there is **no forgotten optimisation** — three are judged and one is queued behind the phone.
+
+The GTFAST residue is the only thing left unmeasured, and it is small and precisely stated: how many
+GETTABLEs the native VM DECLINES, since only those still reach `luaV_gettable`. One x86 proxy run
+with `ABSHIM_GTFAST=1` on top of the default answers it — if `[gtfast]` reports ~0 native answers,
+the flag is obsolete and should be retired like the three phantoms before it.
+
+
 ### R297. R288's per-CPU lookup costs nothing measurable — and I had only reasoned it
 
 R288 moved the host-buffer table into `cpu_t`, changing `m_read`/`m_write` — the path every bridge
