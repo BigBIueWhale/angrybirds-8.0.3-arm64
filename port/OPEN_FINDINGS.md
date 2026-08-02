@@ -423,9 +423,40 @@ Not defects — limits of the environment. Stated so they are never implied to b
     `dst` is `-0.0f`, so a native reimplementation that "helpfully" drops the test is not bit-identical.
     Exactly the class of difference a differential test catches and an eyeball does not.
 
+  **THE LOOP IS ONE ALGORITHM WITH THREE SPECIALISATIONS (R225).** Reading back from `0x6468c8`:
+
+  ```
+  0x6468bc  vmul.f32 s16, s16, s13     s16 = the FINAL GAIN (envelope * ramp, built just above)
+  0x6468c0  cmp r8, #0 ; ble done      r8 = the iteration count
+  0x6468cc  mov fp, #0                 fp = the counter, starts at zero
+  0x6468d0  ldr r6, [r3]               r6 comes from a POINTER at [sp+0x18], not a constant
+  0x6468d4  ldr r3, [sp,#0x2c]
+  0x6468d8  cmp r3, #2                 r3 = SAMPLE WIDTH IN BYTES
+  0x6468dc  mul r4, r6, r4             destination base = r4 * r6
+  0x6468e0  beq 0x646a10               width 2 -> the 16-bit path
+  0x6468e4  cmp r3,#1 ; beq 0x646980   width 1 -> the 8-bit path
+            mov sb,r3 ; mul r1,sb,r1   otherwise -> general path, scale the index by the width
+  ```
+
+  So the `lsls #1` in the 16-bit path and its absence in the 8-bit path are not two different
+  algorithms — they are the constant-folded form of `index * width`, and there is a third, general
+  branch that does the multiply. All three read the same `+0x50`/`+0x54` source and `+0x5c`/`+0x60`
+  destination fields, which is a useful independent confirmation that those offsets are right.
+
+  **Read off the instructions:** `s16` is the gain, `r8` the iteration count, `fp` starts at 0, `r3`
+  is the sample width, and the destination base is `r4 * r6`.
+
+  **INFERRED, and flagged as inference rather than fact:** because the base is `r4 * r6` and the index
+  is `r4*r6 + (fp % r6)`, `r6` looks like a destination BLOCK SIZE with the old `r4` a block index —
+  which in turn makes `r7` the source loop length and `r5` its start offset. That reading is coherent
+  with every instruction seen so far, and it is still a hypothesis. It must not be turned into code
+  until the differential test below confirms it; a plausible-but-wrong operand here writes the audio
+  buffer with a silently wrong index, which is the failure mode this whole section exists to avoid.
+
   **What remains before a native mixer can be written**, now a short and bounded list:
 
-  1. the provenance of `r4`, `r5`, `r6`, `r7`, `s16`, `s22`/`s23` in the per-voice setup above the loop;
+  1. confirm `r5`/`r6`/`r7` against the hypothesis above (they resolve through `[sp+0x18]` and
+     `[sp+0x2c]`, so the caller's frame setup is where they are actually established);
   2. the outer loop over the voice vector at `mixer+0x68`/`+0x6c`;
   3. the float-accumulator → output-buffer conversion (where clipping happens).
 
