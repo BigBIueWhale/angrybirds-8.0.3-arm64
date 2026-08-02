@@ -137,7 +137,7 @@ adb exec-out screencap -p > "$OUT/soak_start.png" 2>/dev/null   # what is actual
 say
 say "== soak: play and sample once a minute =="
 say "  min  frame      VmRSS(kB)  h_fatal"
-PREVF=0; FIRSTRSS=""; LASTRSS=""; STALLS=0
+PREVF=0; FIRSTRSS=""; LASTRSS=""; STALLS=0; BGSTALLS=0
 for m in $(seq 1 "$MINUTES"); do
     # keep it playing: pan back to the slingshot (see header — otherwise the view drifts off the
     # level and the drags hit nothing), a slingshot drag, then advance past whatever card appears
@@ -149,12 +149,24 @@ for m in $(seq 1 "$MINUTES"); do
     F=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null|tail -1|grep -oE '[0-9]+')
     R=$(adb shell "cat /proc/$PID/status 2>/dev/null | grep VmRSS" 2>/dev/null | tr -d '\r' | awk '{print $2}')
     HF=$(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)
+    # R318: WHICH ACTIVITY IS IN FRONT. A 32-minute run ended with frames AND RSS frozen at
+    # byte-identical values for three samples — which reads as "the game hung". But this harness taps
+    # BLINDLY on a timer (see the header: the view drifts and later swipes land wherever), so a tap
+    # can navigate away or push the app to the background, and a backgrounded app also stops
+    # rendering. Without this column the two are indistinguishable, and calling the second a hang
+    # would be a serious false claim about the product.
+    FG=$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -ac "mResumedActivity.*$PKG")
+    if [ "${FG:-0}" -gt 0 ]; then FGST="fg"; else FGST="BACKGROUND"; fi
     # h_fatal alone is not a health signal — see assert_no_absorbed_faults in lib_metrics.sh (R41).
     assert_no_absorbed_faults "${ABLOG}" || FAIL=$((FAIL+1))
-    printf "  %3s  %-9s  %-9s  %s\n" "$m" "${F:-?}" "${R:-?}" "${HF:-?}" | tee -a "$LOG"
+    printf "  %3s  %-9s  %-9s  %-3s %s\n" "$m" "${F:-?}" "${R:-?}" "${HF:-?}" "$FGST" | tee -a "$LOG"
 
     [ -n "$R" ] && { [ -z "$FIRSTRSS" ] && FIRSTRSS="$R"; LASTRSS="$R"; }
-    if [ -n "$F" ] && [ "$F" -le "$PREVF" ]; then STALLS=$((STALLS+1)); fi
+    # A flat sample while BACKGROUNDED is the harness losing the app, not the game hanging. Counted
+    # separately so the verdict cannot blame the product for the tapper's mistake.
+    if [ -n "$F" ] && [ "$F" -le "$PREVF" ]; then
+        if [ "$FGST" = "fg" ]; then STALLS=$((STALLS+1)); else BGSTALLS=$((BGSTALLS+1)); fi
+    fi
     [ -n "$F" ] && PREVF="$F"
     if [ "${HF:-0}" -ne 0 ]; then say "  [FAIL] h_fatal appeared at minute $m — the shim crashed mid-session"; FAIL=1; break; fi
 done
@@ -180,6 +192,10 @@ if [ "$STALLS" -gt 1 ]; then
     FAIL=1
 else
     say "  [ OK ] frames advanced in every sample but $STALLS (a single flat sample is a level load)"
+fi
+if [ "${BGSTALLS:-0}" -gt 0 ]; then
+    say "  [note] $BGSTALLS further flat sample(s) with the app NOT in the foreground — the blind"
+    say "         tapper navigated away. That is the harness losing the app, not the game stalling."
 fi
 
 if [ -n "$FIRSTRSS" ] && [ -n "$LASTRSS" ] && [ "$FIRSTRSS" -gt 0 ]; then

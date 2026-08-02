@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R318. A 32-minute soak found a stall no 10-minute test could — and the harness cannot say whose fault it is
+
+R317 left R304's 58 MB of growth over 12 minutes unexplained, and 12 minutes cannot distinguish a
+plateau from a linear leak. A 32-minute soak of the product configuration answers the memory
+question and turned up something else.
+
+**Memory: it does not plateau, but the rate is small and steady.** 684,336 kB → 763,700 kB over
+32 min (111% of the first sample). The per-minute rate falls from ~3.2 MB/min over the warmup
+(min 2-12) to **~1.4-1.5 MB/min from minute 15 onward, and stays there** — measured over two
+separate windows (15-19 and 23-27) to check it was not still decaying. It is not a plateau. At that
+rate an hour of play is ~90 MB. Not alarming next to a 745 MB baseline, and worth knowing.
+
+**And the run FAILED on something no existing test could have caught:**
+
+    [FAIL] frames failed to advance in 3 sample(s) — the game stalled while alive,
+           which no existing test would have caught (they all stop within ~10 minutes)
+
+Frames froze at 65401 for minutes 30, 31 and 32, with RSS byte-identical at 763700 across all three.
+No ANR, no watchdog, `h_fatal` = 0 throughout, process alive at the end.
+
+**I cannot honestly call this a product defect, and the reason is a hole in the harness.** This soak
+taps BLINDLY on a timer — its own header says the view drifts and later swipes land wherever — so a
+tap can navigate away or push the app to the background, and a backgrounded app also stops
+rendering. Byte-identical RSS across three minutes says the process did nothing at all, which fits
+"backgrounded" at least as well as "hung". Menus in this game do render (frame markers advance
+through navigation in every playthrough capture), which argues against "sitting on a static screen".
+
+The harness recorded no foreground state, so the two are indistinguishable. **That is fixed rather
+than argued about:** each sample now records whether the package owns `mResumedActivity`, prints it
+in the table, and counts a flat sample while backgrounded SEPARATELY — the verdict can no longer
+blame the game for the tapper's mistake. The next long soak will say which it was.
+
+Left open deliberately. Calling this a hang would be a serious claim about the product on evidence
+that does not support it; calling it nothing would discard the one signal a long run produced.
+
+
 ### R317. The 10 MB census gap explained, and a demand-loading hypothesis killed before it was written down
 
 R316 flagged 216.4 MB of decodable PCM against 206.4 MB served in a playthrough and said the 10 MB
