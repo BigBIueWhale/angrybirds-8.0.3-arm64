@@ -85,7 +85,6 @@
 set +e
 cd "$(dirname "$0")/../.." || exit 1
 APK=out/angrybirds-8.0.3-arm64.apk
-AUDIO=out/angrybirds-8.0.3-arm64-audio.apk
 ORIG=apks/com.rovio.angrybirds@8.0.3.apk
 # Rovio's untouched 32-bit engine: the positive control for the socket-import scan (it imports 18).
 ENGINE_ORIG=work803/libv7/libAngryBirdsClassic.so
@@ -514,34 +513,18 @@ fi
 # which nothing here verifies - no check bounded how the two shims differ, and `nativeMixData`
 # appears in BOTH (the mixer is gated inside the function, not compiled out). Same failure mode as
 # the log-marker check: a title asserting more than the code establishes.
-echo "== CLAIM: the audio variant ships identical payloads + the same hardening as the silent build =="
-if [ -f "$AUDIO" ]; then
-  unzip -o -q "$AUDIO" -d "$T/a" 'lib/arm64-v8a/*' 'classes.dex' 2>/dev/null
-  for f in libengine32.so libjs32.so libadcolony32.so; do
-    x=$(sha256sum "$T/n/lib/arm64-v8a/$f" 2>/dev/null | cut -d" " -f1)
-    y=$(sha256sum "$T/a/lib/arm64-v8a/$f" 2>/dev/null | cut -d" " -f1)
-    [ -n "$x" ] && [ "$x" = "$y" ] && ok "audio variant: $f identical to the silent build" \
-                                   || bad "audio variant: $f DIFFERS from the silent build"
-  done
-  ad="$T/a/lib/arm64-v8a/libAngryBirdsClassic.so"
-  readelf -d "$ad" 2>/dev/null | grep -q libm.so && ok "audio variant: libm in DT_NEEDED" || bad "audio variant: libm MISSING"
-  if have "$ad" "audio-variant diagnostic scan"; then
-    n=$(strings -a "$ad" | grep -cE "GALLOC-CORRUPT|GALLOC-STATS|HEAP-PINPOINT|ABSHIM_ALLOC_TRACE")
-    [ "$n" = "0" ] && ok "audio variant: no diagnostic strings" || bad "audio variant: $n diagnostic string(s) leaked"
-  fi
-  # Bound the divergence. This cannot prove "only the mixer differs" - that is a claim about
-  # behaviour - but it does catch the audio variant silently becoming a DIFFERENT build (other
-  # flags, a debug build, a stale binary). Measured delta is ~208 bytes on ~9.1 MB.
-  sz_s=$(stat -c%s "$T/n/lib/arm64-v8a/libAngryBirdsClassic.so" 2>/dev/null)
-  sz_a=$(stat -c%s "$ad" 2>/dev/null)
-  if [ -n "$sz_s" ] && [ -n "$sz_a" ]; then
-    d=$(( sz_a > sz_s ? sz_a - sz_s : sz_s - sz_a )); lim=$(( sz_s / 100 ))
-    [ "$d" -le "$lim" ] && ok "audio shim differs from the silent one by $d bytes (<=1%: one build, one flag)" \
-                        || bad "audio shim differs by $d bytes (>1% of $sz_s) - that is not just a flag"
-  fi
-else
-  echo "  [skip] $AUDIO not built"
-fi
+# RETIRED (R295). This block compared out/angrybirds-8.0.3-arm64-audio.apk against the silent build:
+# same payloads, same hardening, a bounded size delta. It has been DORMANT since R276 retired that
+# variant — sound became a property of the deliverable itself (R204), ABSHIM_AUDIO defaults to 1, and
+# no build flag produces that filename any more. Every run since printed "[skip] ... not built".
+#
+# A permanently-skipped claim is worse than none: it reads as coverage in the list, and R294's full
+# mutation run showed the cost — mut_audio_payload could not apply and the case SKIPPED, which blocks
+# the stamp, so a dormant claim was preventing the WHOLE gate from being proven able to fail.
+#
+# What replaced it, and why nothing is lost: the payload-identity and hardening checks above already
+# run against the DELIVERABLE, which is now the audio build; and R293's claim holds the docs to
+# whether that build actually carries the mixer.
 
 echo "== CLAIM: every log marker ONDEVICE.md tells you to grep for is actually emitted =="
 # The on-device triage tree is only useful if the strings it names exist. It drifted once and

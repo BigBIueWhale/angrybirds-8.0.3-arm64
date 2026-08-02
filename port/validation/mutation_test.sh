@@ -364,11 +364,6 @@ mut_phantom_marker() {
 # mixer differs. If the engine inside the audio APK diverged, the "experimental audio build" a user
 # is offered would no longer be the validated game with sound enabled.
 m_append_audio() { printf 'AUDIO-DIVERGED' >> "$1"; }
-mut_audio_payload() {
-    local apk="$1/out/angrybirds-8.0.3-arm64-audio.apk"
-    [ -f "$apk" ] || return 1
-    repack_member "$1" lib/arm64-v8a/libengine32.so m_append_audio "$apk"
-}
 
 # Remove one of the shim's 72 JNI thunks, as the loader would see it. A missing thunk does NOT fail
 # at load: it fails the first time Java calls THAT method, which for a rarely-used native could be
@@ -595,12 +590,27 @@ mut_capture_abort() {
     return 1                                     # no current row with a finished log — cannot test
 }
 
+# R295: mutate a row whose APK IS PRESENT. This used to corrupt row 1 unconditionally, and
+# verify_claims.sh deliberately SKIPS rows whose artifact is absent ("not built here is NOT stale" —
+# a fresh clone has no x86 proxies). Row 1 is the audioplay row, whose APK was deleted in R279 to
+# protect proof attributions, so the mutation landed on a row the gate cannot check and the case
+# reported NOT DETECTED — indicting the gate for a defect in the mutation. If no row is checkable the
+# case returns 1 and SKIPS, which the suite reports as "NOTHING WAS TESTED" rather than as a pass.
 mut_stale() {
-    local f="$1/reports/shots/provenance.tsv"
+    local tree="$1"
+    local f="$tree/reports/shots/provenance.tsv"
     [ -f "$f" ] || return 1
+    local n=0 lbl apk
+    while IFS="$(printf '\t')" read -r lbl _sha apk _rest; do
+        n=$((n+1))
+        [ -n "$apk" ] && [ -f "$tree/out/$apk" ] && break
+        apk=""
+    done < "$f"
+    [ -n "$apk" ] || return 1          # nothing checkable: skip honestly rather than blame the gate
     local body; body=$(cat "$f")
     rm -f "$f"
-    printf '%s\n' "$body" | sed '1s/\t[0-9a-f]\{64\}\t/\tdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\t/' > "$f"
+    printf '%s\n' "$body" | sed "${n}s/\t[0-9a-f]\{64\}\t/\tdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\t/" > "$f"
+    grep -q deadbeefdead "$f" || return 1     # the mutation must have taken
 }
 
 # A proof on disk that the index never mentions (the opposite direction from mut_missing_proof —
@@ -768,7 +778,9 @@ case_run hostpath_src  "tracked files name a build-host path"          mut_hostp
 case_run hostpath_apk  "build-host path(s)"                            mut_hostpath_apk
 case_run extractnative "the manifest sets extractNativeLibs"           mut_extractnative
 case_run phantom_mark  "names markers the shim never emits"            mut_phantom_marker
-case_run audio_payload "DIFFERS from the silent build"                 mut_audio_payload
+# audio_payload RETIRED (R295): it mutated out/angrybirds-8.0.3-arm64-audio.apk, a variant R276
+# retired, so it could never apply and its SKIP blocked the stamp. The claim it exercised is gone
+# from verify_claims.sh for the same reason.
 case_run jni_thunk     "MISSING thunks for engine natives"             mut_jni_thunk
 case_run prov_label    "record a FIXED provenance label"               mut_prov_label
 case_run claim_count   "the docs advertise"                            mut_claim_count
