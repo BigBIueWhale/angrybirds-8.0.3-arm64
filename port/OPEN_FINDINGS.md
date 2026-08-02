@@ -1101,6 +1101,37 @@ Not defects — limits of the environment. Stated so they are never implied to b
   OWNS its staging buffer's lifetime (`operator new`/`delete`, R242), so a native version must
   reproduce guest heap behaviour rather than just arithmetic.
 
+  **R242 OVERSTATED THE DIFFICULTY OF A NATIVE MIXER — correcting my own assessment (R259).** R242
+  concluded that a per-callback replacement "must reproduce GUEST HEAP ALLOCATION, not merely
+  arithmetic", and treated that as the thing making it large and risky. Two facts already in this repo
+  say it is less of a wall than that:
+
+  * **The shim already owns the guest allocator.** `bridge_asset.c` calls `galloc_malloc(c->asset_heap,
+    …)` and `galloc_free(...)` directly, and `dispatch.c:266` records that `_Znwj` (operator new) at
+    `engine+0x85a620` "merely forwards to malloc" — which is bridged. So allocating and freeing guest
+    memory from native code is something this shim does routinely, not a new capability.
+  * **The allocation path is RARE.** R230 watched `ctx+0x5c` on every frame through ~2.9 MILLION frames
+    of a live level and saw it change TWICE. The new/delete happens when a sound's buffer is replaced,
+    not per callback.
+
+  Together those suggest a shape R242 did not consider: handle the common case natively — which is
+  pure arithmetic over buffers that already exist — and **DECLINE on the rare path**, returning without
+  touching anything so the emulated function runs exactly as it does today. That is the same
+  "decline rather than guess" contract `abshim_mix_block_win` already uses and that
+  `mixer_arm_test.c` already exercises.
+
+  **Calibration, so this does not swing from over-pessimism to over-optimism.** It is more tractable,
+  not easy. Still unknown: the CONDITION under which the guest takes the realloc path (a native
+  intercept at the entry has to decide, before running, whether it is safe to proceed), the
+  `[r2,#0x14]` float state write, and the voice-table walk — which R232 measured as not hot but which
+  still has to be reproduced or declined. And the per-block attempt failed on interception overhead
+  (R237), so the per-callback rate (~19/s rather than ~19,000/s) is doing all the work in this
+  estimate.
+
+  The honest summary for a go/no-go: prize ~14 fps (R241), knowledge complete (R258), the blocker
+  R242 named is softer than stated, and the remaining risk is a wrong index writing silently wrong
+  audio — which `mixer_arm_test.c` is already built to catch.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
