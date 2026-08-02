@@ -573,6 +573,46 @@ Not defects — limits of the environment. Stated so they are never implied to b
   record the targets. Two field watches have now each answered a different question than the one asked,
   which is the signal to stop guessing which field matters and enumerate the control flow instead.
 
+  **THE CALL TRACE FOUND IT: A PER-SOURCE VIRTUAL DISPATCH AND A TABLE (R231).** Enumerating every
+  call inside `0x646390..0x646c00` statically — no device needed — gives a short list: six
+  `__aeabi_idivmod`, one `operator new`, one `operator delete`, two calls to `0x36e40`, and **three
+  INDIRECT calls**: `blx r2` at `0x646568` and `0x646598`, and `blx r3` at `0x646850`.
+
+  The indirect ones are the interesting ones, and `0x646850` sits immediately above the per-frame
+  setup block:
+
+  ```
+  0x646828  ldr  r2, [sp,#0x18]      ctx
+  0x64682c  ldr  r0, [r3]            r3 -> an object; r0 = its first word
+  0x646830  vldr s15, [r3,#0x1c]     a GAIN — matches the recorded voice+0x1c
+  0x646834  ldr  r2, [r2,#8]         ctx+8 = SAMPLE RATE (recorded ctx layout)
+  0x646838  ldr  r3, [r0]            VTABLE pointer
+  0x646844  ldr  r3, [r3,#0x24]      virtual slot 9
+  0x646848  vcvt.f32.s32 s17, s14    (float)rate
+  0x64684c  vmul.f32 s17, s17, s15   rate * gain  -> a rate/pitch factor
+  0x646850  blx  r3                  <- THE PER-SOURCE VIRTUAL CALL
+  0x646854  ldr  r3, [sl,#0x68]      then index a TABLE at sl+0x68
+  0x646858  ldr  r2, [sp,#8]
+  0x64685c  add  r6, r3, r2          base + byte offset
+  0x646860  ldr  r1, [r6,#4]         fields at +0 and +4
+  ```
+
+  So `r3` is a **voice object with a vtable** — and its `+0x1c` is exactly the gain field R211 read out
+  of the voice constructor, which is independent corroboration that the voice struct is real and that
+  this is what reaches it. `sl+0x68` is the base of a **per-source table**, indexed by a byte offset
+  held at `[sp+8]`, whose entries have fields at `+0` and `+4`.
+
+  That is the enumeration R230 could not find by watching `ctx+0x5c`: it was never a field rewrite, it
+  is a table walk plus a virtual call. It also explains the shape of everything measured — one ctx, one
+  long-lived staging buffer, and the per-frame loop as the final output stage — because the per-source
+  work happens through `vtable[+0x24]` before that loop runs.
+
+  **Consequence for a native mixer, and it is a hard one:** replacing the mixer means either
+  reproducing a C++ virtual dispatch to engine code (whose implementations are Rovio's, per sound
+  type), or intervening below it. The gain/channel-mapping loop can be replaced natively without
+  touching the dispatch; the source production behind `vtable[+0x24]` cannot. That is a real scope
+  boundary and it is better to know it now than after writing the loop.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
