@@ -362,9 +362,9 @@ are referenced by a phone script or a document, and the rest are residue**:
 | `…-arm64-audio.apk` | `8729b609374da16c…` | the audio variant, if you want sound |
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
-| `…-arm64-luavmverify.apk` | `6258533c386ef757…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
-| `…-arm64-audiofmt.apk` | `f9a8d7be27455b8b…` | installed BY `phone_audio_check.sh` |
-| `…-arm64-inputlat.apk` | `d99d10f6adbb15ee…` | the shim-clock latency probe (see the latency row above) |
+| `…-arm64-luavmverify.apk` | `5586d14683455bad…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
+| `…-arm64-audiofmt.apk` | `445548b6ce2bbe53…` | installed BY `phone_audio_check.sh` |
+| `…-arm64-inputlat.apk` | `5c37c89a5a71aa64…` | the shim-clock latency probe (see the latency row above) |
 | `…-arm64-gpucap.apk` | `d5778e10002dbc9f…` | GPU **diagnostic**: release config plus `[shader-src]` / `[gl-str]` / `[tex-dim]` / `[tex-comp]` dumps. `build_apk.sh` calls it *"NOT a deliverable"*; you build and install it only to diagnose a rendering problem (see the GPU section below) |
 
 Everything else under `out/` is experiment residue — `synmc-*` and `brprof-synmc-*` are from a

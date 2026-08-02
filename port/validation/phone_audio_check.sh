@@ -48,7 +48,13 @@ say(){ echo "$@" | tee -a "$LOG"; }
 #
 # It runs BEFORE adb is touched, so a stale tree costs nothing but this message. Exit 1 here also
 # covers ABSENT builds — a fresh clone has none of them, and absence is not freshness.
-if ! bash port/validation/variant_freshness.sh >/dev/null 2>&1; then
+# --only: this run installs exactly two artifacts, the deliverable and the audiofmt probe, and those
+# are the two whose provenance has to be stateable. The global check also demanded `luavmfast`, which
+# CANNOT be rebuilt (ABSHIM_LUAVM_FAST=1 is the default and is not renamed, so it produces the
+# deliverable) — so the gate was permanently unsatisfiable and this script could never run at all.
+# Narrower, not weaker: both named builds are held to the same mtime rule, and a name matching no
+# file is a failure rather than a silent pass.
+if ! bash port/validation/variant_freshness.sh --only deliverable audiofmt >/dev/null 2>&1; then
     say "  [FAIL] a phone-path build is stale or absent — refusing to spend device time on it."
     say "         The measurement would be unattributable: the APK could not be shown to match"
     say "         the source that is supposed to have produced it."
@@ -117,6 +123,54 @@ say "  [ OK ] probe verified on-device by sha256"
 adb logcat -c >/dev/null 2>&1; adb logcat -G 32M >/dev/null 2>&1
 adb shell am start -n "$PKG/com.rovio.fusion.App" >/dev/null 2>&1
 
+# ---- MEASURE GAMEPLAY, NOT THE MENU ---------------------------------------------------------
+# R221. This script used to launch the app and start counting. It stops as soon as it has three
+# [audiotime] samples, and on this device that happens within seconds — ON THE MAIN MENU. The run
+# then printed a global verdict ("the mixer BEATS real time ... the 104-117% prediction is REFUTED")
+# from a measurement whose PHASE it had never established.
+#
+# That verdict was not merely unproven, it was against the wrong baseline. The 104-117% prediction
+# came from the proxy's BUSY-GAMEPLAY share (43-56%); R183 separately measured menus at 30-35%, a
+# different regime entirely. Comparing a menu measurement to a gameplay-derived prediction is the
+# apples-to-oranges error this project keeps making, and it is exactly how an hour of "gameplay" fps
+# was once collected behind a modal on the main menu.
+#
+# So: navigate into a real level first, and refuse to produce a gameplay verdict without one. The
+# navigation is phone_enter_level.sh, which already refuses to claim success unless the shim log
+# shows a level asset loaded.
+say "== navigating into a real level before measuring =="
+if bash port/validation/phone_enter_level.sh --warm >>"$LOG" 2>&1; then
+    say "  [ OK ] in a level — the measurement below is GAMEPLAY-phase"
+    PHASE="gameplay"
+    # Discard everything logged while navigating: menu-phase mixing must not dilute the gameplay rate.
+    #
+    # But SAVE THE FORMAT LINE FIRST. [audiofmt] is emitted once, from AudioOutput.<init> at STARTUP,
+    # long before any level exists — so clearing the log threw away the one line the verdict library
+    # needs, and the run ended "NOT MEASURED — the OUTPUT FORMAT is unknown" after doing all the work.
+    # The library is right to refuse: channels alone flips the verdict, so a rate without a format is
+    # not a measurement. Carry it across the clear instead of choosing between phase and format.
+    FMT_SAVE="$OUT/phone_audio_fmt.txt"
+    adb logcat -d -s abshim 2>/dev/null | grep -a '\[audiofmt\]' > "$FMT_SAVE" 2>/dev/null
+    if [ -s "$FMT_SAVE" ]; then
+        say "  [ OK ] carried $(grep -ac . "$FMT_SAVE") [audiofmt] line(s) across the log clear"
+    else
+        say "  [WARN] no [audiofmt] line seen before the clear — the verdict will refuse, correctly"
+    fi
+    adb logcat -c >/dev/null 2>&1
+else
+    say "  [FAIL] could not reach a level — refusing to report a gameplay verdict."
+    say "         A measurement taken here would be MENU-phase, and the prediction it would be"
+    say "         compared against (104-117%) was derived from the BUSY-GAMEPLAY share. Menus are a"
+    say "         different regime (R183: 30-35% on the proxy) and keeping up there proves nothing"
+    say "         about gameplay."
+    say "         Screenshot the device before changing anything:"
+    say "           adb exec-out screencap -p > s.png"
+    # No explicit restore here: `trap restore EXIT INT TERM` above already puts the deliverable back
+    # on every exit path and verifies it on-device by sha256. Calling it again would be a second,
+    # unverified copy of that guarantee.
+    exit 1
+fi
+
 # The mixer only runs once audio is actually being produced, and the marginal rate needs at least
 # two [audiotime] lines, i.e. >200 nativeMixData calls. Poll rather than sleeping blindly, so a run
 # that never starts mixing is reported as such instead of timing out into an empty verdict.
@@ -130,6 +184,23 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   [ "${nt:-0}" -ge 3 ] && break
 done
 adb logcat -d -s abshim 2>/dev/null > "$CAP"
+# Put the startup-only format line back in front of the gameplay window, so $CAP is a complete
+# record: the format from before the clear, the mixing samples from after it.
+if [ -s "${FMT_SAVE:-}" ]; then
+    cat "$FMT_SAVE" "$CAP" > "$CAP.merged" && mv "$CAP.merged" "$CAP"
+fi
+
+# Did it STAY in the level for the whole window? The log was cleared on entering the level, so the
+# `levels/` load lines are deliberately not in $CAP and cannot be asserted on — but main_menu.lua
+# reappearing means the game went BACK to the menu (a crash-to-menu, a level completing, a stray
+# tap), and the samples after that point are menu-phase again. Assert the negative instead.
+if grep -aq "menus/main_menu.lua" "$CAP"; then
+    say "  [WARN] the game returned to the MENU during the measurement window."
+    say "         Part of this sample is menu-phase, so the gameplay rate below is diluted"
+    say "         toward the cheaper regime. Treat it as a LOWER BOUND on gameplay cost."
+    PHASE="mixed"
+fi
+say "  measurement phase: $PHASE"
 adb shell am force-stop "$PKG" >/dev/null 2>&1
 
 say ""

@@ -87,24 +87,67 @@ else
 fi
 
 say "== navigating to a level =="
-# A modal ("daily challenge has ended") can sit over the menu on a cold start. Its dismiss button and
-# the level-hint's are in the same place, so tapping it is harmless when absent.
-# Each stage is VERIFIED before the next one taps. Tapping a fixed sequence and hoping is exactly
-# what put the device in the Shop and then reported nothing wrong.
-tap 1170 793 4                                   # dismiss a centre modal if one is up (harmless if not)
-tap 760  791 6                                   # EPISODES ▶
-wait_for "level_selection.lua" 60 "episode/level selection" || {
-    say "  still on the menu — retrying EPISODES once"; tap 760 791 8
-    wait_for "level_selection.lua" 60 "episode/level selection" || exit 1; }
-tap 439  527 8                                   # POACHED EGGS
-tap 230  187 6                                   # level 1
-wait_for "levels/" 90 "a level" || {
-    say "  level did not load — retrying the level tile once"; tap 230 187 8
-    wait_for "levels/" 60 "a level" || exit 1; }
-# Only NOW is the bottom-right corner the cutscene-skip button rather than the shop cart.
-tap 2258 992 5
-tap 2258 992 6
-tap 1437 826 6                                   # dismiss the level hint card, if shown
+# WHY THIS RETRIES INSTEAD OF WAITING ON SCREEN MARKERS (R221)
+# -----------------------------------------------------------
+# This used to gate each stage on `level_selection.lua` appearing in the log. That marker is
+# WORTHLESS as a screen signal: the engine PRELOADS level_selection.lua, episode_selection.lua and
+# friends during startup, so it is already in the log while the game is still on the LOADING SPLASH.
+# The script therefore "confirmed" it had reached level selection, tapped into empty sky, and failed
+# 90 s later with no idea why.
+#
+# Measured on this device: `menus/main_menu.lua` appears ~20 s after launch, and the menu does not
+# become interactive until ~60 s. The old `sleep 8` was never going to be enough.
+#
+# The only trustworthy marker is `levels/<name>`, which is written when a level's assets actually
+# load. So: attempt the whole sequence, check that ONE marker, and retry from a known screen. The
+# coordinates were never wrong — every one of them was re-confirmed by screenshot on this device —
+# the timing was.
+in_a_level(){ "$ADB" logcat -d -s abshim 2>/dev/null | grep -aq "levels/"; }
+
+# BACK IS NOT A RESET. The first version of this retry loop pressed KEYCODE_BACK twice between
+# attempts to "return to a known screen". From the main menu that LEAVES THE GAME: the launcher takes
+# focus, the process stays alive (so nothing looks wrong), and every subsequent tap lands on the home
+# screen. All four attempts then failed identically while the log happily reported "process alive".
+# Verified with dumpsys: mCurrentFocus was com.sec.android.app.launcher.
+#
+# The correct reset is to bring the activity back to the front, and then to CHECK that it is actually
+# frontmost before tapping — tapping without knowing who has focus is how the device ended up in the
+# Shop once already.
+bring_to_front(){
+    "$ADB" shell am start -n "$PKG/com.rovio.fusion.App" >/dev/null 2>&1
+    sleep 6
+}
+is_frontmost(){
+    "$ADB" shell dumpsys window 2>/dev/null | grep -aoE "mCurrentFocus=[^ ]+ [^}]*" | grep -aq "$PKG"
+}
+
+say "  letting the menu become interactive (it is not ready when main_menu.lua appears)"
+sleep 30
+
+ATTEMPTS=4
+for a in $(seq 1 $ATTEMPTS); do
+    say "  -- navigation attempt $a of $ATTEMPTS --"
+    if ! is_frontmost; then
+        say "     (game is not frontmost — bringing it back before tapping)"
+        bring_to_front
+        is_frontmost || { say "     still not frontmost; another app has focus"; bring_to_front; }
+    fi
+    tap 1170 793 4                               # dismiss a centre modal if one is up (harmless if not)
+    tap 760  791 10                              # EPISODES ▶
+    tap 439  527 12                              # POACHED EGGS
+    tap 230  187 14                              # level 1  (may start a CUTSCENE, not the level)
+    # The bottom-right corner is the cutscene-skip button once a level/cutscene is up. On the menu it
+    # is the shop cart, which is why this is only tapped after the level tile.
+    tap 2258 992 6
+    tap 2258 992 8
+    tap 1437 826 6                               # dismiss the level hint card, if shown
+    if in_a_level; then
+        say "  reached: a level (on attempt $a)"
+        break
+    fi
+    say "  not in a level yet — re-fronting the game and retrying"
+    bring_to_front
+done
 
 say
 say "== DID A LEVEL ACTUALLY LOAD? =="

@@ -192,6 +192,14 @@ fi
 # it is a diagnostic and is named accordingly.
 if [ "${ABSHIM_LUAVM_FAST:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_FAST"
+elif [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then
+    # VERIFY already named this artifact above. It REQUIRES FAST=0 (jni_entry.c has a hard #error
+    # making them mutually exclusive), so it always reaches this branch — and the unconditional
+    # assignment that used to be here overwrote the name every single time. The effect was that
+    # `-luavmverify.apk` could not be produced by any invocation, while variant_freshness.sh still
+    # demanded it be fresh, so the freshness gate became unsatisfiable and every phone script gated
+    # on it was blocked. Keep the name VERIFY chose.
+    :
 else
     OUT_APK="angrybirds-8.0.3-arm64-noluavm.apk"
 fi

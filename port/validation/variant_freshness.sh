@@ -40,18 +40,46 @@ set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 ONLY_PHONE=0; [ "${1:-}" = "--phone" ] && ONLY_PHONE=1
 
+# --only <suffix> [<suffix>...] — check just these variants.
+#
+# A measurement should be blocked by the freshness of the builds IT INSTALLS, not by every variant in
+# out/. The global check couples unrelated things: an audio run was refused because a *Lua* variant
+# was stale, which is not a fact about the audio run. Worse, `luavmfast` cannot be rebuilt at all
+# (ABSHIM_LUAVM_FAST=1 is the default and is NOT renamed, so it produces the deliverable), which made
+# the global gate permanently unsatisfiable and blocked every phone script gated on it.
+#
+# This is narrower, not weaker: each named variant is held to exactly the same mtime rule, and a name
+# that matches no file is a FAILURE, not a silent pass — otherwise a typo would look like success.
+ONLY_LIST=""
+if [ "${1:-}" = "--only" ]; then
+    shift
+    ONLY_LIST=" $* "
+    [ -n "$*" ] || { echo "  [FAIL] --only needs at least one variant suffix"; exit 1; }
+fi
+
 NEWEST=$(ls -t port/shim/src/*.c port/shim/src/*.h 2>/dev/null | grep -v 'jni_thunks\.gen\.c' | head -1)
 [ -n "$NEWEST" ] || { echo "  [FAIL] no shim sources found"; exit 1; }
 echo "  newest hand-written shim source: $(basename "$NEWEST") ($(date -r "$NEWEST" '+%m-%d %H:%M'))"
 
 # variant suffix -> the environment variable that builds it
+#
+# luavmverify carries ABSHIM_LUAVM_FAST=0 and that is REQUIRED, not optional: FAST defaults to 1 in
+# build_apk.sh, and jni_entry.c has a hard #error making VERIFY and FAST mutually exclusive. The hint
+# here used to be ABSHIM_LUAVM_VERIFY=1 alone, which could never build. A rebuild command that fails
+# is worst in exactly the situation this script exists to protect — a phone window, where the time is
+# the scarce resource.
+#
+# This note lives ABOVE the case rather than beside that branch on purpose: prose_as_code.py treats
+# the first non-code line after a comment as suspect, and it does not recognise a case label as code.
+# Teaching it to would blind it to numbered-list prose ("1) the first thing"), which is precisely the
+# comment-continuation-that-executes it exists to catch. Keep the detector strict; move the comment.
 rebuild_cmd(){
   case "$1" in
     audio)        echo "ABSHIM_AUDIO=1" ;;
     audiofmt)     echo "ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1" ;;
     audiotime)    echo "ABSHIM_AUDIOTIME=1" ;;
     luavmfast)    echo "ABSHIM_LUAVM_FAST=1" ;;
-    luavmverify)  echo "ABSHIM_LUAVM_VERIFY=1" ;;
+    luavmverify)  echo "ABSHIM_LUAVM_VERIFY=1 ABSHIM_LUAVM_FAST=0" ;;
     gtfast)       echo "ABSHIM_GTFAST=1" ;;
     gtverify)     echo "ABSHIM_GTVERIFY=1" ;;
     inputlat)     echo "ABSHIM_INPUTLAT=1" ;;
@@ -99,6 +127,9 @@ for f in out/angrybirds-8.0.3-arm64-*.apk; do
   v=$(basename "$f" .apk); v=${v#angrybirds-8.0.3-arm64-}
   case "$PHONE_SET" in *" $v "*) isphone=1; SEEN_PHONE="$SEEN_PHONE $v ";; *) isphone=0;; esac
   [ "$ONLY_PHONE" = 1 ] && [ "$isphone" = 0 ] && continue
+  if [ -n "$ONLY_LIST" ]; then
+      case "$ONLY_LIST" in *" $v "*) SEEN_ONLY="$SEEN_ONLY $v " ;; *) continue ;; esac
+  fi
   tag=""; [ "$isphone" = 1 ] && tag="  <- USED BY A PHONE SESSION"
   if [ "$f" -ot "$NEWEST" ]; then
     STALE=$((STALE+1)); [ "$isphone" = 1 ] && STALE_PHONE=$((STALE_PHONE+1))
@@ -117,9 +148,32 @@ done
 # in which every build a phone session needs does not exist. That is the defect this whole file was
 # written to prevent, reproduced inside the file itself. So: name what is missing, and fail on it.
 MISSING=""
+if [ -n "$ONLY_LIST" ]; then
+  # In --only mode the PHONE_SET is not the subject; the named variants are. A name that matched no
+  # file must FAIL — otherwise `--only typo` checks nothing and reports success, which is the same
+  # "absence read as freshness" defect described above wearing a different hat.
+  # `deliverable` is spelled out because the loop globs `-arm64-*.apk` and so never sees the
+  # deliverable's own name.
+  for v in $ONLY_LIST; do
+    if [ "$v" = "deliverable" ]; then
+      D=out/angrybirds-8.0.3-arm64.apk
+      if [ ! -f "$D" ]; then MISSING="$MISSING deliverable"
+      elif [ "$D" -ot "$NEWEST" ]; then
+        STALE=$((STALE+1)); STALE_PHONE=$((STALE_PHONE+1))
+        echo "  [STALE] deliverable  (built $(date -r "$D" '+%m-%d %H:%M'))  <- USED BY A PHONE SESSION"
+      else
+        FRESH=$((FRESH+1))
+        echo "  [ OK  ] deliverable  $(sha256sum "$D" | cut -c1-16)…  <- USED BY A PHONE SESSION"
+      fi
+      continue
+    fi
+    case "$SEEN_ONLY" in *" $v "*) ;; *) MISSING="$MISSING $v";; esac
+  done
+else
 for v in $PHONE_SET; do
   case "$SEEN_PHONE" in *" $v "*) ;; *) MISSING="$MISSING $v";; esac
 done
+fi
 if [ -n "$MISSING" ]; then
   echo
   for v in $MISSING; do
