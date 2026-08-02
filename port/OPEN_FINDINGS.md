@@ -800,6 +800,29 @@ Not defects — limits of the environment. Stated so they are never implied to b
   orphaned children by exact pid released the lock and the gate returned to 238 green. **The gate
   catching an interrupted run as a test failure is the guard working, not a false alarm.**
 
+  **THE LUA VM'S GAMEPLAY BENEFIT IS NOW ESTABLISHED — 1.27x, DISJOINT (R239).** Re-run with the
+  fixed harness, alternating, 3 rounds each, 100 s of measured gameplay per round, level asserted
+  every round:
+
+  ```
+  A  deliverable (native Lua VM)   17.68  17.81  18.45     median 17.81
+  B  noluavm     (emulated Lua)    13.54  14.01  14.10     median 14.01
+  ranges  A [17.68, 18.45]  B [13.54, 14.10]  -> DISJOINT
+  ```
+
+  **17.81 / 14.01 = 1.27x, and the ranges do not overlap**, so this passes the rule this repo has been
+  failing to satisfy for the whole project: a speedup is quoted only when the samples separate. It is
+  the first in-gameplay, alternating, disjoint performance result here.
+
+  It also RESCUES the claim it corrects. R238 found the recorded pair "25.60-28.43 vs 18.38" was a
+  MENU comparison; the honest replacement is not "the Lua VM does nothing", it is **1.27x in
+  gameplay** — which lands inside the x86 proxy's pooled 1.125-1.495x (R174) rather than contradicting
+  it. Two independent methods on two different machines agreeing is worth more than either alone.
+
+  And it re-bases the deliverable's own frame rate: **17.68-18.45 fps in a real level, median 17.81**,
+  measured on fresh alternating rounds rather than the single 10-minute idle session that produced
+  16.99 (R224).
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
