@@ -15,12 +15,6 @@ UNI="/opt/unicorn/b/libunicorn-static.a /opt/unicorn/b/libunicorn-common.a /opt/
 IN=/work/apks/com.rovio.angrybirds@8.0.3.apk
 ENGINE=/work/work803/libv7/libAngryBirdsClassic.so
 
-# Inputs (decompressed APK + extracted engine) are not tracked in git; prepare them from the
-# committed .xz so every documented direct invocation works from a fresh clone.
-. /work/port/prepare_inputs.sh
-REPO=/work prepare_inputs || exit 1
-OUTDIR=/work/out; mkdir -p "$OUTDIR"
-WORK=/tmp/apkwork
 
 # Optional AUDIO-enabled variant: `ABSHIM_AUDIO=1 bash build_apk.sh` compiles the shim with
 # -DABSHIM_AUDIO (the cont.121 nested-gt re-entrancy fix + nativeMixData enabled) and writes a
@@ -32,6 +26,18 @@ WORK=/tmp/apkwork
 # The audio variant is EXPERIMENTAL: crash-free + full playthrough+win validated on the x86 proxy,
 # but continuous audio playback is only verifiable on real audio HW (the A56). See ONDEVICE.md.
 AUDIO_FLAG=""; OUT_APK="angrybirds-8.0.3-arm64.apk"
+# WHAT "AUDIO ON" MEANS, in one place. It is not -DABSHIM_AUDIO alone: WAVSUB+REALAUDIO are what
+# route the .ogg assets through the HOST decoder (oggdec.c) so Rovio's ARM32 Vorbis decoder never
+# runs under emulation. R203 measured the difference at 86.6 s load vs 28.4 s and 15.68/17.44 fps vs
+# 25.60-28.43 — the two are not variations of one build, they are different products.
+#
+# R272: five diagnostic variants (audiotime, audiofmt, nativemix, halfrate, mixprobe) used to append
+# a BARE -DABSHIM_AUDIO. With the default ABSHIM_AUDIO=1 that was merely redundant, but with
+# ABSHIM_AUDIO=0 it built a half-audio shim — mixer live, host decoder GONE — and wrote it under the
+# SAME filename as the full-audio variant. An audio measurement taken from that build would be
+# attributed to the shipping audio path while measuring the emulated Vorbis decoder instead. Every
+# one of them now enables audio the way the product does.
+AUDIO_ON="-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"
 # ABSHIM_AUDIO now also turns on WAVSUB + REALAUDIO: the .ogg assets are decoded to PCM on the HOST
 # (oggdec.c / stb_vorbis) and handed to the engine as WAV, so Rovio's ARM32 Vorbis decoder never
 # runs under emulation. R203 measured what that decoder costs on the A56: 86.6 s load vs 28.4 s,
@@ -43,10 +49,14 @@ AUDIO_FLAG=""; OUT_APK="angrybirds-8.0.3-arm64.apk"
 # decoder never executes: load 86.6 s -> 32.0 s, fps 15.7-17.4 -> 19.1-19.8, measured on the device.
 # ABSHIM_AUDIO=0 builds the silent artifact for an A/B; it is a diagnostic, not the product.
 if [ "${ABSHIM_AUDIO:-1}" = 1 ]; then
-    AUDIO_FLAG="-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"
-else
-    OUT_APK="angrybirds-8.0.3-arm64-silent.apk"
+    AUDIO_FLAG="$AUDIO_ON"
 fi
+# The "-silent" mark is applied LAST, from the flags actually compiled in — see the block just before
+# the APK is written. It used to be an OUT_APK assignment right here, and every variant below that
+# sets its own OUT_APK silently CLOBBERED it: `ABSHIM_AUDIO=0 ABSHIM_SLOWCALL=1` produced
+# `...-slowcall.apk`, the SAME filename as the audio-on slowcall build. Two different binaries under
+# one name is the exact shape of this project's recurring defect — a number attributed to the wrong
+# build — and it would have hit the first A/B that needed a silent control arm.
 
 # ABSHIM_GPUCAP=1 — the arm64 GPU-DIAGNOSTIC variant. Release configuration plus the GPU-surface
 # dumps ([shader-src], [gl-str], [tex-dim], [tex-comp]); see build_apk_x86_shaders.sh for what each
@@ -262,24 +272,24 @@ fi
 # nativeMixData is a no-op). R136ac measured ~22.9 ms per 8192-byte buffer on the x86 proxy and
 # predicts the A56 will NOT keep up; this is the build that checks that on the device.
 if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOTIME"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOTIME"
     OUT_APK="angrybirds-8.0.3-arm64-audiotime.apk"
 fi
 # ABSHIM_AUDIOFMT=1 — log the format the engine REQUESTS at AudioOutput.<init>. Implies ABSHIM_AUDIO.
 if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
 fi
 # ABSHIM_NATIVEMIX=1 — run the mixer's per-channel loop natively (R233/R234). Implies ABSHIM_AUDIO.
 # mixblock.c is added to MODS ONLY here, so the deliverable is byte-identical without this flag.
 if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_NATIVEMIX"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEMIX"
     OUT_APK="angrybirds-8.0.3-arm64-nativemix.apk"
 fi
 # ABSHIM_HALFRATE=1 — MEASUREMENT: halve the AudioTrack rate at the AudioOutput constructor, so the
 # mixer is asked for half the bytes per second (R243). Implies ABSHIM_AUDIO. Pitch correctness is NOT
 # established — see the comment in jni_entry.c.
 if [ "${ABSHIM_HALFRATE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_HALFRATE"; OUT_APK="angrybirds-8.0.3-arm64-halfrate.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_HALFRATE"; OUT_APK="angrybirds-8.0.3-arm64-halfrate.apk"
 fi
 # ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
 # r5/r6/r7, count, gain, and the voice's own src/dst buffer bounds) instead of inferring them from
@@ -287,14 +297,48 @@ fi
 # write the audio buffer at a silently wrong index, so it gets read rather than assumed. Implies
 # ABSHIM_AUDIO — with the mixer no-oped there are no operands to observe.
 if [ "${ABSHIM_MIXPROBE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_MIXPROBE"; OUT_APK="angrybirds-8.0.3-arm64-mixprobe.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_MIXPROBE"; OUT_APK="angrybirds-8.0.3-arm64-mixprobe.apk"
 fi
+
+# The layer-4 FCM control build's NAME lives here with every other variant's, while the manifest
+# behaviour it selects stays down in step 2/5. It used to be named at the point of use — below the
+# build — which is why the name could not be resolved without one. Losing this line would give the
+# CONTROL build the DELIVERABLE's filename; test_buildnames.sh checks exactly that.
+if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-fbcontrol.apk"
+fi
+
+# DERIVED FROM THE FLAGS, NOT FROM $ABSHIM_AUDIO. Some variants (halfrate, mixprobe) force
+# -DABSHIM_AUDIO on regardless of the env var, so keying the name off the variable would label a
+# build with a live mixer "silent". Keying it off AUDIO_FLAG cannot: the name reports what was
+# actually compiled. The default build has audio, so its name is untouched and stays byte-identical.
+case "$AUDIO_FLAG" in
+  *-DABSHIM_AUDIO*) : ;;
+  *) OUT_APK="${OUT_APK%.apk}-silent.apk" ;;
+esac
+# ABSHIM_PRINT_NAME=1 — resolve the output name and exit, running NO build. The naming rules are
+# spread over a dozen variant blocks and were where a real collision hid (see the comment above), so
+# they need a test; and a test that re-implemented them would be testing its own copy, not this file.
+# This makes the REAL code path answer the question in milliseconds.
+# Emits NAME<TAB>FLAGS. The flags matter as much as the name: the property worth testing is not
+# "these two env settings differ" but "these two settings compile DIFFERENT BINARIES yet would write
+# the same file". Variants like mixprobe force -DABSHIM_AUDIO on, so ABSHIM_AUDIO=0/1 compile the
+# IDENTICAL shim there — sharing a name is correct, not a collision, and only the flags show that.
+if [ "${ABSHIM_PRINT_NAME:-0}" = 1 ]; then printf '%s\t%s\n' "$OUT_APK" "$AUDIO_FLAG"; exit 0; fi
+
+# Inputs (decompressed APK + extracted engine) are not tracked in git; prepare them from the
+# committed .xz so every documented direct invocation works from a fresh clone.
+. /work/port/prepare_inputs.sh
+REPO=/work prepare_inputs || exit 1
+OUTDIR=/work/out; mkdir -p "$OUTDIR"
+WORK=/tmp/apkwork
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is
 # meant to run fully offline (docker run --network none). Fail loudly if a tool is
 # missing (a stale/wrong image), rather than silently reaching out to apt.
 require_build_tools || exit 1
+
 
 echo "== 1/5 build arm64 shim (.so) — hardened modular implementation =="
 S=/work/port/shim/src
@@ -355,7 +399,6 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # build - with the env unset this branch is not taken and the default output is byte-identical.
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
-  OUT_APK="angrybirds-8.0.3-arm64-fbcontrol.apk"
 else
   python3 /work/port/manifest_firebase_off.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml"
 fi

@@ -1,0 +1,140 @@
+#!/bin/bash
+# test_buildnames.sh — every build variant must write a DISTINCT, correctly-labelled APK. @stage1
+#
+# @negcontrol: a copy of build_apk.sh with the flag-derived "-silent" suffix removed — the exact
+#              pre-R272 code, in which ABSHIM_AUDIO=0 ABSHIM_SLOWCALL=1 and ABSHIM_SLOWCALL=1
+#              both produced angrybirds-8.0.3-arm64-slowcall.apk. Case 4 requires that to be caught.
+#
+# WHY THIS EXISTS
+# ---------------
+# R272. build_apk.sh decides its output name across ~24 variant blocks. The silent build used to be
+# named by an assignment near the top:
+#
+#     else OUT_APK="angrybirds-8.0.3-arm64-silent.apk"
+#
+# and EVERY variant block below it that sets its own OUT_APK silently clobbered that. So
+# `ABSHIM_AUDIO=0 ABSHIM_SLOWCALL=1` wrote `...-slowcall.apk` — byte-for-byte a DIFFERENT binary from
+# the one `ABSHIM_SLOWCALL=1` writes, under the SAME filename. Nothing detected it, and the two builds
+# differ in precisely the variable an audio A/B is trying to isolate.
+#
+# That is this project's single recurring defect in its purest form: a number attributed to the wrong
+# build. It has already produced four retracted headline claims. A filename collision is how the next
+# one would happen, so the property is now mechanical.
+#
+# The suffix is derived from AUDIO_FLAG — what was actually COMPILED — and not from $ABSHIM_AUDIO,
+# because variants like halfrate and mixprobe force -DABSHIM_AUDIO on regardless of the env var. Case
+# 3 pins that distinction: a build with a live mixer must never be labelled silent.
+#
+# Names come from build_apk.sh ITSELF via ABSHIM_PRINT_NAME=1, never from a copy of its rules here.
+# A test that reimplemented the naming would be testing its own reimplementation.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+BUILD=port/build_apk.sh
+fails=0
+ok(){ printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+
+echo "=== build-variant output names (from $BUILD itself, no build) ==="
+
+# resolve <script> <env...> -> the OUT_APK that script would write
+name_of(){ local sc="$1"; shift; env "$@" ABSHIM_PRINT_NAME=1 bash "$sc" 2>/dev/null | tail -1 | cut -f1; }
+# name AND compiled flags — a collision is same NAME with DIFFERENT flags, nothing else
+nf_of()  { local sc="$1"; shift; env "$@" ABSHIM_PRINT_NAME=1 bash "$sc" 2>/dev/null | tail -1; }
+# Compare the SET of -D macros, not the raw flag string. Enabling audio appends the shipping audio
+# macros, so a variant that also force-enables them lists some twice; the compiler sees one identical
+# definition either way, so the BINARY is the same and the differing string is not a difference.
+# Normalising here rather than tidying the string in build_apk.sh keeps the test insensitive to
+# ordering and duplication, which are not properties of the artifact.
+norm(){ printf '%s\n' $1 | grep '^-D' | LC_ALL=C sort -u | tr '\n' ' '; }
+
+# ---- 1. the deliverable's name is untouched --------------------------------------------------
+# The shipped artifact is cited by hash and by path in the README, the release notes and every gate
+# stage. If a refactor of the naming ever renamed the default build, all of those silently point at
+# nothing. This is the case that must never change.
+N=$(name_of "$BUILD")
+[ "$N" = "angrybirds-8.0.3-arm64.apk" ] \
+    && ok "default build is still angrybirds-8.0.3-arm64.apk" \
+    || bad "default build renamed to '$N' — the README/gate/release notes all cite the old path"
+
+# ---- 2. audio-off variants are labelled, and do not collide ----------------------------------
+declare -a CASES=(
+  "ABSHIM_AUDIO=0|angrybirds-8.0.3-arm64-silent.apk"
+  "ABSHIM_SLOWCALL=1|angrybirds-8.0.3-arm64-slowcall.apk"
+  "ABSHIM_AUDIO=0 ABSHIM_SLOWCALL=1|angrybirds-8.0.3-arm64-slowcall-silent.apk"
+  "ABSHIM_AUDIO=0 ABSHIM_NOMIX=1|angrybirds-8.0.3-arm64-nomix-silent.apk"
+  "ABSHIM_FIREBASE_CONTROL=1|angrybirds-8.0.3-arm64-fbcontrol.apk"
+)
+for c in "${CASES[@]}"; do
+    e="${c%%|*}"; want="${c#*|}"
+    got=$(name_of "$BUILD" $e)
+    [ "$got" = "$want" ] && ok "$e -> $want" || bad "$e -> '$got', expected '$want'"
+done
+
+# ---- 3. a build with a LIVE mixer is never labelled silent -----------------------------------
+# mixprobe and halfrate add -DABSHIM_AUDIO themselves, so ABSHIM_AUDIO=0 does NOT silence them.
+# Keying the suffix off the env var would call these "silent" while their mixer runs — the label
+# would assert the opposite of the truth, which is worse than no label.
+for v in ABSHIM_MIXPROBE ABSHIM_HALFRATE; do
+    got=$(name_of "$BUILD" ABSHIM_AUDIO=0 "$v=1")
+    case "$got" in
+      *-silent.apk) bad "$v with ABSHIM_AUDIO=0 is named '$got' but it force-enables -DABSHIM_AUDIO" ;;
+      *) ok "$v is not mislabelled silent (got $got)" ;;
+    esac
+done
+
+# ---- 4. NO TWO DIFFERENT BINARIES SHARE A FILENAME -------------------------------------------
+# The general property, rather than a list of the collisions known today. Every variant env var is
+# discovered FROM the script, so a variant added later is covered without editing this test.
+#
+# The comparison is on COMPILED FLAGS, not on env settings. Several variants force -DABSHIM_AUDIO on
+# themselves, so ABSHIM_AUDIO=0 and =1 compile the identical shim; those SHOULD share a name, and an
+# env-based check called all five of them collisions. Likewise ABSHIM_LINKCHECK exits before
+# packaging and writes no APK at all. Same flags, same name is correct; same name, DIFFERENT flags is
+# the defect — two distinct binaries that overwrite each other.
+VARS=$(grep -oE '\$\{ABSHIM_[A-Z_]+:-0\}' "$BUILD" | grep -oE 'ABSHIM_[A-Z_]+' | LC_ALL=C sort -u)
+collide=""
+declare -A seen
+probe(){ # $1=script  -> sets `collide` when two different configs map to one name
+    local sc="$1" v n cfg
+    unset seen; declare -gA seen
+    for v in $VARS; do
+        for a in 1 0; do
+            local row f
+            row=$(nf_of "$sc" $v=1 ABSHIM_AUDIO=$a)
+            n=${row%%	*}; f=$(norm "${row#*	}")
+            cfg="$v=1 ABSHIM_AUDIO=$a [$f]"
+            [ -n "$n" ] || continue
+            if [ -n "${seen[$n]:-}" ] && [ "${seen[$n]#*[}" != "${cfg#*[}" ]; then
+                collide="$collide
+     '$n' <- {${seen[$n]}} and {$cfg}"
+            else
+                seen[$n]="$cfg"
+            fi
+        done
+    done
+}
+probe "$BUILD"
+NV=$(printf '%s\n' $VARS | grep -c .)
+if [ -z "$collide" ]; then ok "all $NV variant flags x {audio on,off} produce distinct filenames"
+else bad "two configurations share one filename:$collide"; fi
+
+# ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
+# Without this, case 4 passing would only mean "no collision was reported" — which is also what a
+# broken detector reports. R150's lesson: a check nobody has seen fail is a check nobody knows works.
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/abnames.XXXXXX") || exit 1
+trap 'rm -rf "$TMP"' EXIT
+BROKEN="$TMP/build_apk_broken.sh"
+# reintroduce EXACTLY the old defect: drop the flag-derived suffix entirely
+sed 's|^  \*) OUT_APK="${OUT_APK%.apk}-silent.apk" ;;|  *) : ;;|' "$BUILD" > "$BROKEN"
+if ! grep -q '  \*) : ;;' "$BROKEN"; then
+    bad "could not construct the known-bad script — the negative control did NOT run"
+else
+    collide=""; probe "$BROKEN"
+    [ -n "$collide" ] \
+        && ok "negative control: the pre-fix script IS reported as colliding" \
+        || bad "negative control did NOT fire — case 4 cannot detect a collision, so its pass means nothing"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL BUILD-NAME CASES HOLD" || echo "BUILD-NAME FAILURES: $fails"
+exit "$fails"

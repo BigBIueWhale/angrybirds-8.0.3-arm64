@@ -2130,6 +2130,55 @@ static uint64_t slowcall_now_ns(void){
     return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
+#ifdef ABSHIM_SLOWCALL
+/* ---- IS THE RENDER THREAD *WAITING*, OR IS IT SLOW? (R272) -------------------------------------
+ * R241 measured that sound costs 14.09 fps in gameplay and pinned it to the MIXER. That was read as
+ * "the emulated mixer is slow". It is at least as likely to be "the mixer is SERIALISED against
+ * rendering", because this shim runs ONE guest CPU under a coarse lock (the BEL, see the comment at
+ * the top of this file) — and `nativeMixData` arrives on ART's audio thread while `nativeRender` /
+ * `nativeUpdate` arrive on the GL thread. On an 8-core phone with seven cores idle, mixer work can
+ * only cost RENDER frames if the two are made to take turns. The distinction decides which lever is
+ * the right one, and they point at completely different work:
+ *
+ *   WAITING dominates -> the fix is CONCURRENCY (a second CPU instance over the same map_ptr pages),
+ *                        and Rovio's mixer is never touched — which is this port's whole approach.
+ *   BODY dominates    -> the fix is a FASTER MIXER, i.e. the native-mixer route, which R270 showed
+ *                        has to stand in for vtable-dispatched per-source producers.
+ *
+ * The spike log below already separates these two, but only for calls over 120 ms — it was built to
+ * diagnose FREEZES. At the measured ~17.5 fps a frame is ~57 ms, so the steady state that actually
+ * costs the 14 fps never prints. These are the same two quantities accumulated over every call.
+ *
+ * PER-INTERVAL, not run-total: this game renders the MENU at 25-28 fps and a LEVEL at 15-18, and
+ * four headline claims in this project turned out to be menu measurements. A run-total would average
+ * the two into a number describing neither.
+ *
+ * No atomics, deliberately: every one of these updates happens with the BEL HELD (it is released at
+ * the end of shim_call, well after the accumulate below), so the threads are already serialised here
+ * — which is the very thing being measured. Adding a lock would perturb it. */
+static unsigned long long sc_w[3], sc_b[3], sc_n[3];      /* belwait ns, body ns, calls */
+static unsigned long long sc_w0[3], sc_b0[3], sc_n0[3];   /* last dump, for per-interval deltas */
+static int sc_bucket(const char *nm){
+    if(!nm) return 2;
+    if(strstr(nm,"nativeMixData")) return 1;                        /* ART audio thread */
+    if(strstr(nm,"nativeRender")||strstr(nm,"nativeUpdate")) return 0;  /* GL thread */
+    return 2;
+}
+static void sc_dump(const char *when){
+    static const char *NM[3] = {"render","mix","other"};
+    for(int i=0;i<3;i++){
+        unsigned long long w=sc_w[i]-sc_w0[i], b=sc_b[i]-sc_b0[i], n=sc_n[i]-sc_n0[i];
+        if(!n) continue;
+        unsigned long long tot=w+b;
+        /* The share is the headline. Guard the divide rather than assuming tot>0: a bucket can have
+         * calls that all measured zero, and a crash in a diagnostic is worse than a missing line. */
+        LOG("[belshare] %s %-6s calls=%llu belwait=%llu ms body=%llu ms  => %llu%% WAITING",
+            when, NM[i], n, w/1000000ull, b/1000000ull, tot? w*100ull/tot : 0ull);
+        sc_w0[i]=sc_w[i]; sc_b0[i]=sc_b[i]; sc_n0[i]=sc_n[i];
+    }
+}
+#endif
+
 /* R72's GATE. At engine+0x1dd3c8, inside nativeUpdate, r0 holds the return of the virtual call at
  * vtable+0x94:
  *      1dd3c4:  blx r3            ; the virtual call
@@ -3198,6 +3247,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #ifdef ABSHIM_INPUTLAT
             il_dump();
 #endif
+#ifdef ABSHIM_SLOWCALL
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); sc_dump(w); }   /* R272 */
+#endif
 #ifdef ABSHIM_PNGVERIFY
             pngv_final();   /* see pngv_final(): atexit does NOT fire under Android's process kill */
 #endif
@@ -3256,6 +3308,8 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
         if(name && strstr(name,"nativeUpdate")) s_upd_exit_ns = _sc_end;
         double bel_ms  = (double)(_sc_got  - _sc_want) / 1e6;
         double body_ms = (double)(_sc_end  - _sc_got ) / 1e6;
+        { int _b = sc_bucket(name);                    /* R272: the steady state, not just the spikes */
+          sc_w[_b] += (_sc_got - _sc_want); sc_b[_b] += (_sc_end - _sc_got); sc_n[_b]++; }
         /* 120 ms: well above a healthy frame at the measured ~20 fps, well below the spikes. */
         if (bel_ms + body_ms > 120.0)
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms  (%s)",
