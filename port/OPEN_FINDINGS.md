@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R304. A 12-minute soak of the PRODUCT'S configuration — healthy, and its bigger RSS is the audio, quantified
+
+R303 made the proxy able to mirror the deliverable, so for the first time a long run could exercise
+what actually ships rather than a stripped build. `emu_soak.sh` had never been run by anything.
+
+12 minutes of play on `ABSHIM_MIRROR=1`:
+
+* frames advanced in **every** sample (one flat sample, which is a level load)
+* **`h_fatal` = 0** across the whole session, over **35,284 shim log lines** — measured, not merely
+  absent, which is the distinction this project keeps having to make
+* still alive at the end; `soak_end.png` is a live level frame, looked at rather than assumed
+* RSS 687,048 kB → **745,700 kB**, 108% of the first sample
+
+**The 108% is fine; the ENDPOINT needed explaining rather than the script's stock reassurance.** That
+note cites earlier runs ending ~550,000 kB and ~617,824 kB and concludes "lower ceiling, so not a
+leak" — but this run ends HIGHER than both, so the note does not cover it and quoting it would have
+been borrowed comfort.
+
+Measured instead: this configuration hands the engine **206.4 MB of decoded PCM** across 465 `wavsub`
+substitutions, because `ABSHIM_REALAUDIO` decodes the .ogg assets on the host and keeps them
+resident. 745,700 − 206 MB ≈ 540 MB, which lands exactly on the ~550,000 kB endpoint those earlier
+release runs recorded. **The extra memory is the audio payload, and the earlier soaks did not carry
+it** — they were silent builds. Growth rate is comparable; the baseline is not, and now it is known
+why.
+
+Worth carrying: any future soak comparison must state whether the arm had REALAUDIO, or it is
+comparing a build that holds 206 MB of PCM against one that does not.
+
+
 ### R302. The x86 proxy differs from the product in THREE default flags, not one
 
 R300 lost a measurement because `build_apk_x86_release.sh` defaults `ABSHIM_LUAVM_FAST` to 0 while
