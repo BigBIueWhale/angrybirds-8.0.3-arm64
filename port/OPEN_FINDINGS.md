@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R308. Does the "mirror" build actually mirror? Six of seven features confirmed in the BINARIES
+
+R303 taught the x86 proxy to build the product's configuration, and R304/R305 then used it for a
+soak and for HALFRATE's first execution. All of that rests on one claim — that `ABSHIM_MIRROR=1`
+produces the same feature set as the deliverable — and that claim came from reading build flags. The
+flags are what R302 caught being wrong in the first place, so it is worth checking the artifacts.
+
+Feature markers extracted from the shipped shims themselves — `lib/arm64-v8a/libAngryBirdsClassic.so`
+from the deliverable, `lib/x86_64/libAngryBirdsClassic.so` from the mirror:
+
+| marker | arm64 deliverable | x86 mirror |
+|---|---|---|
+| `[luavmfast] armed` | present | present |
+| `[pngfast] armed` | present | present |
+| `wavsub` | present | present |
+| `nativeMixData ENABLED` | present | present |
+| `[gtfast] armed` | absent | absent |
+| `belshare` | absent | absent |
+
+Four features present in both, two correctly absent from both (GTFAST retired in R301; `belshare` is
+`ABSHIM_SLOWCALL`-only). **Six of seven agree by binary evidence.**
+
+**The seventh cannot be checked this way, and saying so matters more than the six that can.**
+`ABSHIM_SYNMEMCMP` does not emit a log line — it adds a row to `syncode.c`'s `SYN_TAB` and a blob of
+synthesised ARM32 — so there is no string to find, and its absence from BOTH binaries is a property
+of the probe, not of the builds. It is present in both by construction (`build_apk.sh` defaults it
+on; `ABSHIM_MIRROR` appends `-DABSHIM_SYNMEMCMP`), which is the same class of evidence R302 showed
+can be wrong. Adding a marker would move the deliverable's hash to buy a diagnostic, so it is
+recorded as a known gap rather than closed.
+
+So: the mirror is verified to mirror in every feature that leaves a fingerprint, and one feature
+rests on the build flags alone.
+
+
 ### R306. The proxy/product module gap was found twice by accident before anyone looked for it
 
 R303 found the proxy could not compile `oggdec`; R305 found it could not compile `resample2`. Both
