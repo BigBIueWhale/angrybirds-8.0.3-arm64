@@ -119,6 +119,33 @@ throughput was **withdrawn** — it compared a build against itself (R73/R69).
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
 
+#### Where those 18 fps go — measured IN A LEVEL, alternating, ranges disjoint (R239/R240/R241)
+
+Every number below was taken with `phone_nativemix_ab.sh`: the two builds alternate in one session,
+each round asserts a level was actually loaded before measuring, and a difference is only reported
+when the sample ranges do not overlap. Earlier figures in this file's history did not do that, and
+several of them turned out to be measurements of the MAIN MENU, which this game renders at 25-28 fps
+while a level runs at 15-18.
+
+| build | gameplay fps | what it tells you |
+|---|---|---|
+| silent | **32.20** | what the engine can do with no audio at all |
+| audio path intact, mixing skipped | **31.52** | only 0.68 below silent |
+| **what you are running** | **17.50** | — |
+| sound + emulated Lua (no native VM) | **14.01** | what the native Lua VM is worth |
+
+Two things follow, and they are the honest summary of this port's performance today:
+
+* **The native Lua VM is worth 1.27x** (17.81 vs 14.01, ranges disjoint). It is shipping.
+* **Sound costs 14.09 fps**, and essentially all of it is the emulated MIXER — the asset
+  substitution and host Ogg decode account for 0.68 of it. Sound was a requirement, and this is its
+  price on this hardware: **17.5 fps with it, 32.2 without.**
+
+That last line is a real trade, not a defect to be explained away. The mixer is Rovio's ARM32 code
+running under emulation ~45,000 times a second, and the attempts to replace it are documented in
+`OPEN_FINDINGS.md` — including one that worked, was bit-identical to the engine's own loop, and still
+made the game slightly slower, because the interception cost as much as the work it removed.
+
 ### 🔒 Most episodes are padlocked. That is the GAME, not the port.
 
 The episode-select screen shows `TUTORIAL 9/45 stars` and nearly everything else locked. **This is
