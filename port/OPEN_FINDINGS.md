@@ -38,10 +38,26 @@ read end and complete the write. Semantics preserved, deadlock impossible. The c
 variant is `fcntl(F_SETPIPE_SZ)` at creation — 1 MB moves the wall from ~29 minutes to ~7.7 hours
 without changing any semantics at all, but it is a mitigation, not a cure.
 
-**One gap before either ships, and it is the reason nothing was written today:** "zero reads" is
-proven for `f_read` only. `fdopen` is bridged, so a `fread` on a FILE* wrapping fd 106 would not have
-appeared in this probe. That has to be checked before draining is safe — draining a pipe something
-does read would corrupt it. Deliverable untouched, `3e86d877d62e8fe0`.
+**The `fdopen` gap is CLOSED, from the disassembly, with no further run needed.** "Zero reads" was
+proven for `f_read` only, and `fdopen` is bridged, so a `fread` on a FILE* wrapping fd 106 would have
+been invisible to the probe. `reports/eng.dis` at the creation site settles it:
+
+    6731f8:  bl  .plt+0x68c        <- pipe()
+    6731fc:  ldmib sp, {r2, r3}    <- the LR the probe logged
+    673200:  str r2, [r4, #0x24]   <- read fd  stored RAW at obj+0x24
+    673204:  str r3, [r4, #0x28]   <- write fd stored RAW at obj+0x28
+    ...
+    67324c:  ldr r0, [r4, #0x24]   \  the destructor closes both, through
+    673250:  bl  .plt+0x674         >  the same PLT entry
+    673258:  bl  .plt+0x674        /
+
+The object keeps the two fds as raw integers and closes them as raw integers. Nothing is wrapped in a
+FILE*, so no `fread` path to these pipes exists and the probe's "zero reads" is the whole picture.
+
+**So the drain fix is now justified by evidence rather than by hope**, and it should be limited to
+fds the shim itself created in `f_pipe` (already tracked there) and logged when it fires. That is the
+next change, and it is the first one in this sequence that is not built on an untested assumption.
+Deliverable untouched, `3e86d877d62e8fe0`.
 
 ### R326. `l_poll` was lying about live fds — a real bug, and NOT the hang's cause
 
