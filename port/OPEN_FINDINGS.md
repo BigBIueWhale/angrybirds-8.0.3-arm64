@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R328. THE 29-MINUTE HANG IS FIXED — verified over 38 minutes, and the deliverable moved
+
+R327 established what every earlier attempt was missing: the pipes are an event pool whose wait side
+never runs, so **nobody is ever coming to read**. That makes the remedy obvious once stated. Bytes
+nothing will ever read carry no information, so discarding the oldest of them changes nothing any
+guest code can observe — while the write it unblocks completes normally, with the byte count the
+guest expects. `f_write` now checks writability with `poll()` and, only when a write to a pipe **this
+shim created** would block, drains the read end and proceeds.
+
+Deliberately narrow: it applies to the write end of a `f_pipe` pipe and nothing else. Any other fd —
+a real file, a socket, a pipe from anywhere else — takes the original path untouched. It logs when it
+fires, because a silent discard would be indistinguishable from working.
+
+**Verified, and the log shows it engaging on the exact fd that deadlocked:**
+
+    [pipedrain] fd=107 was FULL and has no reader — discarded 4096 byte(s) so the write completes
+
+| | before | after |
+|---|---|---|
+| frame 61201 | R325b's refuted patch exited here | passed |
+| frame 65401 | **froze, six runs out of six** | passed |
+| end of run | — | **87601 frames, minute 38, still foreground** |
+| `h_fatal` | — | 0, over 8346 shim log lines |
+| RSS | — | 684272 → 769292 kB, a lower ceiling than the older ~101% runs — not a leak |
+
+`DONE (FAIL=0)`. That is 34% more frames than the wall that stopped every previous run, with one
+drain event, no crash and no stall captured.
+
+**Deliverable `3e86d877d62e8fe0` → `42da324135ff79b5`.** Documented hashes bumped through
+`port/tools/bump_deliverable_hash.sh` (which verifies the artifact really has the new hash before
+touching a word, and leaves this file alone on purpose), source manifest regenerated, claim gate
+reports the shim source byte-identical to the state that built the artifact.
+
+**What this does NOT claim.** The engine still signals events nobody waits on — that is the guest's
+own design meeting a shim that never runs its wait side, and it is unchanged. The fix stops that
+leak from freezing the machine; it does not make the wait side work. If some future change makes a
+reader appear, this drain must be revisited, which is why it is restricted to shim-created pipes and
+why it logs. The `l_poll` correctness fix from R326 is still unshipped and still worth landing.
+
+
 ### R327. THE READER DOES NOT EXIST: zero reads, ever, on any guest pipe — measured
 
 R326 excluded `poll`, `select`, `epoll_*`, `eventfd` and `ALooper_*`. A temporary probe in

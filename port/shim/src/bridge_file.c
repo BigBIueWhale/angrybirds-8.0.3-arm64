@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <sys/uio.h>
+#include <poll.h>     /* R328: detect a would-block pipe write without blocking */
 #include <utime.h>
 
 static uint32_t W (cpu_t*c, mcur*u){ return marshal_pull_word(&c->mem,u); }
@@ -243,8 +244,74 @@ static uint64_t f_open(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int fl=(int)W(c,u),mo
     flog("[open] '%s' (0x%x) -> %s",path,fl,fd>=0?"ok":"FAIL(->IOException)");
     return (uint32_t)fd; }
 static uint64_t f_openat(cpu_t*c,mcur*u){ int d=(int)W(c,u); uint32_t p=W(c,u); int fl=(int)W(c,u),mode=(int)W(c,u); char path[1024]; gstr(c,p,path,sizeof path); return (uint32_t)openat(d,path,fl,mode); }
+
+/* ---- R328: a guest pipe must never deadlock the emulated machine ---------------------------------
+ *
+ * MEASURED, not assumed (R327). The engine builds a pool of EIGHT pipe-backed event objects at
+ * startup, all from one constructor (engine+0x6731fc), stores the two fds RAW at obj+0x24/+0x28, and
+ * signals with a ONE-BYTE write from engine+0x6740a4 — the same LR the watchdog printed at the
+ * freeze. Across a full run the guest performs ZERO reads on any of those fds, and eng.dis shows the
+ * fds are never wrapped in a FILE*, so there is no fread path either. The wait side simply never runs.
+ *
+ * A 65536-byte pipe therefore fills at ~2,260 signals a minute and, at ~29 minutes, the writer blocks
+ * inside f_write WITH THE GEL HELD — and nothing in the machine can ever run again (R325). Six
+ * reproductions, always at the same frame, because the frame counter and the byte counter advance
+ * together.
+ *
+ * Both writer-side remedies failed, and for the same reason: nobody is coming.
+ *   - wait longer (yield the GEL): the reader never appears, so it waits for ever (R325b).
+ *   - give up and drop the byte: write() reports failure, the engine throws and shuts down (R325b).
+ *   - answer poll() truthfully: the reader does not use poll() at all (R326).
+ *
+ * So the shim makes room instead. Bytes that nothing will ever read carry no information, so
+ * discarding the oldest of them changes nothing any guest code can observe — while the write it
+ * unblocks is exactly the write the guest asked for, completing normally with the byte count it
+ * expects. That is the one remedy that keeps the observable contract intact.
+ *
+ * DELIBERATELY NARROW. It applies only to the write end of a pipe THIS SHIM CREATED in f_pipe, and
+ * only once poll() says the write would actually block. Any other fd — a real file, a socket, a pipe
+ * from anywhere else — takes the original path untouched. It logs when it fires, because a silent
+ * discard would be indistinguishable from working.
+ */
+#define PP_MAX 32
+static struct { int rd, wr; } g_pp[PP_MAX]; static int g_npp;
+static void pp_add(int rd, int wr){ if(g_npp<PP_MAX){ g_pp[g_npp].rd=rd; g_pp[g_npp].wr=wr; g_npp++; } }
+/* the read end paired with this write end, or -1 if we did not create it */
+static int pp_peer_rd(int wfd){ for(int i=0;i<g_npp;i++) if(g_pp[i].wr==wfd) return g_pp[i].rd; return -1; }
+
+static int pipe_writable(int fd){ struct pollfd wp; wp.fd=fd; wp.events=POLLOUT; wp.revents=0;
+    return poll(&wp,1,0) > 0 && (wp.revents & POLLOUT); }
+
+/* Returns 1 if the write may now proceed. Only ever called when poll() said POLLOUT was clear. */
+static int pipe_make_room(int wfd)
+{
+    int rfd = pp_peer_rd(wfd);
+    if(rfd < 0) return 0;                       /* not one of ours: leave the original behaviour alone */
+    unsigned char sink[4096]; long dropped = 0;
+    for(;;){
+        struct pollfd pf; pf.fd = rfd; pf.events = POLLIN; pf.revents = 0;
+        if(poll(&pf, 1, 0) <= 0 || !(pf.revents & POLLIN)) break;   /* nothing left to discard */
+        ssize_t got = read(rfd, sink, sizeof sink);
+        if(got <= 0) break;
+        dropped += (long)got;
+        struct pollfd wp; wp.fd = wfd; wp.events = POLLOUT; wp.revents = 0;
+        if(poll(&wp, 1, 0) > 0 && (wp.revents & POLLOUT)) break;    /* room made; stop early */
+    }
+    if(dropped){
+        static unsigned told = 0;
+        if(told++ < 16u)
+            flog("[pipedrain] fd=%d was FULL and has no reader — discarded %ld byte(s) so the write "
+                 "completes (R328: the guest never reads these; blocking here freezes the machine)",
+                 wfd, dropped);
+        return 1;
+    }
+    return 0;
+}
+
 static uint64_t f_read(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; ssize_t got=read(fd,buf,k); if(got<=0)break; gwr(c,p+done,buf,(uint32_t)got); done+=(uint32_t)got; if((uint32_t)got<k)break; n-=(uint32_t)got; } return done; }
-static uint64_t f_write(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; grd(c,p+done,buf,k); ssize_t put=write(fd,buf,k); if(put<=0)break; done+=(uint32_t)put; if((uint32_t)put<k)break; n-=(uint32_t)put; } return done; }
+static uint64_t f_write(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t p=W(c,u),n=W(c,u); uint8_t buf[8192]; uint32_t done=0; while(n){ uint32_t k=n<sizeof buf?n:sizeof buf; grd(c,p+done,buf,k);
+        if(!pipe_writable(fd)) pipe_make_room(fd);
+        ssize_t put=write(fd,buf,k); if(put<=0)break; done+=(uint32_t)put; if((uint32_t)put<k)break; n-=(uint32_t)put; } return done; }
 static uint64_t f_close(cpu_t*c,mcur*u){ (void)c; return (uint32_t)close((int)W(c,u)); }
 static uint64_t f_lseek(cpu_t*c,mcur*u){ int fd=(int)W(c,u); int32_t off=(int32_t)W(c,u); int wh=(int)W(c,u); return (uint32_t)lseek(fd,off,wh); }
 static uint64_t f_dup(cpu_t*c,mcur*u){ (void)c; return (uint32_t)dup((int)W(c,u)); }
@@ -252,7 +319,9 @@ static uint64_t f_ftruncate(cpu_t*c,mcur*u){ int fd=(int)W(c,u); int32_t len=(in
 static uint64_t f_fsync(cpu_t*c,mcur*u){ (void)c; return (uint32_t)fsync((int)W(c,u)); }
 static uint64_t f_fcntl(cpu_t*c,mcur*u){ int fd=(int)W(c,u),cmd=(int)W(c,u),arg=(int)W(c,u); return (uint32_t)fcntl(fd,cmd,arg); }
 static uint64_t f_ioctl(cpu_t*c,mcur*u){ (void)c;(void)W(c,u);(void)W(c,u); return 0xffffffffu; }  /* refuse ioctls (device-specific) */
-static uint64_t f_pipe(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int fds[2]; int r=pipe(fds); if(r==0&&p){ gm_wr32(&c->mem,p,(uint32_t)fds[0]); gm_wr32(&c->mem,p+4,(uint32_t)fds[1]); } return (uint32_t)r; }
+static uint64_t f_pipe(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int fds[2]; int r=pipe(fds); if(r==0&&p){ gm_wr32(&c->mem,p,(uint32_t)fds[0]); gm_wr32(&c->mem,p+4,(uint32_t)fds[1]);
+        pp_add(fds[0], fds[1]); }
+    return (uint32_t)r; }
 static uint64_t f_writev(cpu_t*c,mcur*u){ int fd=(int)W(c,u); uint32_t iov=W(c,u),n=W(c,u); uint32_t total=0; uint8_t buf[8192];
     for(uint32_t i=0;i<n;i++){ uint32_t base=gm_rd32(&c->mem,iov+i*8), len=gm_rd32(&c->mem,iov+i*8+4); uint32_t off=0;
         while(len){ uint32_t k=len<sizeof buf?len:sizeof buf; grd(c,base+off,buf,k); ssize_t put=write(fd,buf,k); if(put<=0) return total; total+=(uint32_t)put; off+=k; len-=k; } }
