@@ -479,7 +479,10 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - Experimental **audio** variant (crash‑free, plays with audio; continuous playback pending on‑device).
 
 **Assets**
-- `angrybirds-8.0.3-arm64.apk` — the deliverable (silent, fully validated). Sideload and play.
+- `angrybirds-8.0.3-arm64.apk` — the deliverable. **Sound is ON** (it has been since R204 moved Ogg
+  decoding off the emulator); this line said "silent" long after that stopped being true, which is
+  the kind of stale word that makes a reader go looking for a build that no longer exists.
+  Sideload and play.
 - ~~`angrybirds-8.0.3-arm64-audio.apk`~~ — retired (R276): sound is on in the deliverable, so this is the same build.
 - `angrybirds-8.0.3-arm64-luavmverify.apk` / `‑luavmfast.apk` — the native Lua VM, verify and
   executing builds. **Diagnostics, not deliverables**: they exist to answer the on‑device question
