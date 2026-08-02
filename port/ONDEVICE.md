@@ -398,7 +398,6 @@ are referenced by a phone script or a document, and the rest are residue**:
 |---|---|---|
 | `angrybirds-8.0.3-arm64.apk` | `846dff44b8133d11…` | **the deliverable — install this one** |
 | `…-arm64-luavmfast.apk` | `e6aa451935eefd8a…` | the optional faster build (1.125x–1.495x, see below) |
-| `…-arm64-audio.apk` | `846dff44b8133d11…` | the audio variant, if you want sound |
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
 | `…-arm64-luavmverify.apk` | `5586d14683455bad…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
