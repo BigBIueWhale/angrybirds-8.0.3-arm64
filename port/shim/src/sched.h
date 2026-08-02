@@ -112,6 +112,14 @@ typedef struct gthread {
      * push on inject, and when the routine returns to RG_RET, pop to complete that once
      * (mark done + wake waiters) and resume its caller (once_ret) with r0=0. */
     uint32_t   once_inject_pc;
+#ifdef ABSHIM_NATIVEMIX
+    /* R235: a native substitution produced the effect of some guest code and wants the gthread to
+     * resume PAST it. It must go through the SCHEDULER, not cpu_run: the mixer runs on the audio
+     * thread, whose guest execution is driven by run_loop here, so a cpu_run-only redirect is never
+     * consumed and the UC_HOOK_CODE callback re-fires at the same address forever (measured as an
+     * ANR, R234). Same shape as once_inject_pc above: set it, uc_emu_stop, run_loop moves resume_pc. */
+    uint32_t   redirect_pc;
+#endif
     void      *once_obj[8];
     uint32_t   once_ret[8];
     int        once_depth;

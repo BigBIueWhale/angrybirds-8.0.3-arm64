@@ -2784,7 +2784,11 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     g_nmix_blocks++; g_nmix_frames += r8;
     if ((g_nmix_blocks % 200000ul) == 1ul)
         LOG("[nativemix] %lu block(s), %lu frame(s) run natively", g_nmix_blocks, g_nmix_frames);
-    cpu_set_redirect(RG_ENGINE + 0x646a9cu);
+    /* Through the SCHEDULER, not cpu_run: this runs on the audio thread, which run_loop drives.
+     * R234 used cpu_set_redirect() here and the target was never consumed — uc_emu_stop returned,
+     * emulation resumed at the same PC, and this callback re-fired forever (ANR on the device). */
+    if(G.sch.cur) G.sch.cur->redirect_pc = RG_ENGINE + 0x646a9cu;
+    else { g_nmix_blocks--; g_nmix_frames -= r8; return; }   /* no gthread: leave the guest alone */
     uc_emu_stop(uc);
 }
 #endif

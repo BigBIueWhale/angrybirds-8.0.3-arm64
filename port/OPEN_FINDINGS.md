@@ -664,6 +664,46 @@ Not defects — limits of the environment. Stated so they are never implied to b
   out of `cpu_run` (an ungated version moved the hash 8729b609 -> b5bf4960 for a flag that build never
   sets), and the phone was restored to `8729b609374da16c` and relaunched.
 
+  **THE DELIVERY NOW WORKS, AND IT IS SLOWER (R235).** R234's ANR was the redirect going through
+  `cpu_run`, which the audio thread never reaches. Routing it through the SCHEDULER instead — a
+  `redirect_pc` on the gthread, consumed by `run_loop` exactly like the existing `once_inject_pc` —
+  fixes it completely: the level loads, no ANR, and **3,400,001 blocks / 6,800,002 frames run
+  natively**.
+
+  And the frame rate does not improve:
+
+  | build | median | range | windows |
+  |---|---|---|---|
+  | deliverable `8729b609` | **16.99** | 13.19 - 19.90 | 31 |
+  | `nativemix` | **15.90** | 14.46 - 18.79 | 8 |
+
+  Overlapping ranges, median slightly WORSE. The native path is running — the counter proves it — and
+  it buys nothing.
+
+  **The cause is a defect in the integration, not in the block.** The hook fires once per 2-frame
+  block, 3.4 MILLION times, and each firing does:
+
+  ```
+  uc_mem_read (uc, db, dbuf, dst_floats*4)   /* 16384 BYTES */
+  ... mix 2 frames ...
+  uc_mem_write(uc, db, dbuf, dst_floats*4)   /* 16384 BYTES */
+  ```
+
+  That is ~32 KB of guest<->host copying to save two frames of arithmetic — on the order of 100 GB of
+  memcpy across the run. The emulated loop it replaces touches **2 floats**. Replacing a cheap thing
+  with an expensive thing and measuring no gain is the correct outcome of a bad design, not a
+  surprise.
+
+  **The fix is to transfer only the window actually touched** — dst indices `base .. base+dch-1` and
+  the corresponding source samples, i.e. a handful of bytes rather than the whole buffer. That changes
+  the calling convention, and the bounds semantics (`oi >= dst_floats` / `src_bytes <= byte` are
+  checked against the FULL buffer, and decide whether the guest STOPS) have to survive the change
+  exactly — so it does not get written by inspection. It gets written against
+  `mixer_arm_test.c`, which already drives base offsets past the end for precisely this reason.
+
+  Worth stating plainly: this is the second integration attempt and the second failure, and neither
+  was predicted by the proof that the arithmetic is right. R233 remains true and remains insufficient.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.

@@ -379,6 +379,17 @@ static uc_err run_loop(sched *S, gthread *gt){
             continue;
         }
 
+#ifdef ABSHIM_NATIVEMIX
+        /* R235: forward redirect from a native substitution (see sched.h). LR is NOT touched — this
+         * is a jump within the same function, not a call injection, so the guest's own frame and
+         * return address must be left exactly as they were. */
+        if(r->redirect_pc){
+            uint32_t rt=r->redirect_pc; r->redirect_pc=0;
+            r->resume_pc = rt;
+            continue;
+        }
+#endif
+
         /* S2 stop/restart for a blocking JNI Call*Method (audio/render deadlock fix). uc_emu_start
          * has ALREADY returned (env_dispatch_real stashed the call + redirected the guest to RG_RET
          * via LR, so pcnow==RG_RET — this MUST be checked before the RG_RET-exit handling below).
