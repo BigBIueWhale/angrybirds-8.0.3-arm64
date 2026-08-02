@@ -734,6 +734,41 @@ Not defects — limits of the environment. Stated so they are never implied to b
   arm that looks good. Nine windows against thirty-one, collected at different times, is exactly the
   shape that produces a confident wrong number.
 
+  **THE ALTERNATING A/B REVERSES IT: THE NATIVE MIXER DOES NOT PAY (R237).** R236's +10.7% was
+  measured with the two arms collected at different times, 9 windows against 31. Alternated properly —
+  same session, same level, 100 s per round, A/B/A/B/A/B — the result flips:
+
+  ```
+  ship      n=3  17.16 17.53 18.02      median 17.53
+  nativemix n=3  16.81 16.99 17.25      median 16.99
+  delta -0.54 fps (-3.1%)               ranges OVERLAP
+  ```
+
+  The native path is definitely running (3.4M+ blocks counted), it is bit-identical to the guest loop
+  (R233/R236, 1440 + 1080 cases), and it makes the game very slightly SLOWER. R236's "+10.7%, not
+  established" was right to be hedged: it was an artefact of the arms being collected at different
+  times on a phone that had been running for hours.
+
+  **Why it cannot pay, stated as the structural fact it is:** the loop being replaced runs 2 frames
+  and touches 2 floats. Replacing it costs a `UC_HOOK_CODE` callback, ~10 `uc_reg_read`s, two
+  `uc_mem_read`s, a `uc_mem_write`, a `uc_emu_stop`, and a full round-trip through the scheduler's
+  run loop — 3.4 MILLION times. **The interception overhead is the same order as the emulated work it
+  removes.** Shrinking the transfer (R236) removed the gross waste and revealed the floor; the floor
+  is the hook itself.
+
+  So R232's "the loop is 100% of the hot path, therefore the ~8 fps is takeable" was half right. The
+  loop IS the cost. It does not follow that intercepting the loop *per invocation* can capture it,
+  because the interception is not free and the invocation is tiny.
+
+  **The only shape left that could pay is a per-CALLBACK intercept** — one hook per 2048 frames at
+  `nativeMixData` instead of ~1024 hooks inside it — which means reproducing the WHOLE mixer,
+  including the per-source virtual dispatch at `0x646850` that R231 flagged as Rovio's code and R232
+  measured as not-on-this-path. That is a much larger and riskier piece of work than the loop was, and
+  its prize is the same ~8 fps.
+
+  `ABSHIM_NATIVEMIX` stays OFF. The work is kept — the block, both differential paths, the scheduler
+  redirect and the A/B harness are all correct and all reusable — but it does not ship.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
