@@ -34,12 +34,9 @@ set +e
 cd "$(dirname "$0")/.."
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
-MIN_CLAIM_CHECKS=53   # 59 -> 53, LOWERED DELIBERATELY (R276). Retiring the phantom
-                      # angrybirds-8.0.3-arm64-audio.apk removed 6 checks, and all six were the
-                      # per-variant loops (alignment, import resolvability) running a SECOND time
-                      # over bytes identical to the deliverable's — RELEASE_NOTES listed both with
-                      # the same SHA-256, which was the tell. The deliverable is still checked by
-                      # every one of them; verified after the change, not assumed.
+MIN_CLAIM_CHECKS=54   # 53 + 1: the docs must agree with the shipped build about SOUND
+                      # (R293) — R292 found RELEASE_NOTES and README calling the deliverable
+                      # "silent" long after R204 turned audio on, six lines from a note saying so.
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
 MIN_SELFTEST_CASES=267   # 262 + 5: device runs refuse a stale build (test_freshguard.sh, R286)
 

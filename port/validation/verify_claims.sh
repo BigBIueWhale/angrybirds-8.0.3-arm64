@@ -351,6 +351,36 @@ if have "$SHIM" "perf instrumentation"; then
                     || bad "the shipped shim contains perf instrumentation:$PERFHIT (a measurement build was released)"
 fi
 
+echo "== CLAIM: the docs agree with the shipped build about SOUND =="
+# R293. R292 found RELEASE_NOTES calling the deliverable "(silent)" SIX LINES above a note saying
+# sound is on, and README repeating it — both left over from before R204 moved Ogg decoding onto the
+# host. A reader would go looking for an audio build that R276 retired.
+#
+# That is not a prose problem, it is a claim about the ARTIFACT, and the artifact can answer it: the
+# mixer's own log line is compiled in only when audio is. So the docs are held to what shipped.
+#
+# Guarded by have(): a failed unzip must not read as "no audio", which would then "agree" with a
+# stale silent claim and pass — absence of evidence presented as evidence, the defect this file
+# names as its most repeated.
+if have "$SHIM" "audio state"; then
+  if strings -a "$SHIM" | grep -qF 'nativeMixData ENABLED'; then SHIPPED_AUDIO=1; else SHIPPED_AUDIO=0; fi
+  # Only the DELIVERABLE-describing phrasings, not any mention of the word: ONDEVICE legitimately
+  # discusses silent DIAGNOSTIC builds, and a check that fired on those would be noise.
+  SILENTCLAIM=""
+  for d in README.md RELEASE_NOTES.md port/ONDEVICE.md port/REPRODUCE.md; do
+    [ -f "$d" ] || continue
+    grep -qiE 'the deliverable \(silent|deliverable — the deliverable \(silent|arm64\.apk`? — the deliverable \(silent' "$d" \
+      && SILENTCLAIM="$SILENTCLAIM $d"
+  done
+  if [ "$SHIPPED_AUDIO" = 1 ] && [ -n "$SILENTCLAIM" ]; then
+      bad "the shipped shim HAS the mixer, but these docs still call the deliverable silent:$SILENTCLAIM"
+  elif [ "$SHIPPED_AUDIO" = 1 ]; then
+      ok "the shipped shim has the mixer and no doc calls the deliverable silent"
+  else
+      ok "the shipped shim has no mixer (silent build) — docs describing it as silent are correct"
+  fi
+fi
+
 echo "== CLAIM: minSdk 16 / targetSdk 26, and NO live network permission =="
 # The PERMISSION half is checked self-contained, always. depermission.py mangles each permission's
 # first letter (INTERNET -> XNTERNET) preserving byte length, so the literal string's presence or
