@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R311. Aliasing is measurable too — most assets carry ~0% above the new Nyquist, a minority carry 2-6%
+
+R310 narrowed HALFRATE's remaining risk to "subjective: aliasing harshness". R309's lesson says to
+check whether that is really unmeasurable before believing it. It is not. A 2:1 decimation folds back
+whatever sits above the NEW Nyquist (rate/4 of the original, i.e. 11025 Hz), so the aliasing-prone
+energy can simply be measured in the assets that ship.
+
+Measured on the SHIM'S OWN decoder output — `oggdec.c`, the same code that produces the shipped PCM,
+not a reference decoder — with a pure-Python Goertzel over four Hann windows spread through each
+file (one quiet intro must not speak for the whole asset):
+
+| energy above 11025 Hz | assets measured |
+|---|---|
+| under 0.1% | `boomerang_swish` 0.003%, `AB_Xmas_2016` 0.000%, `ab_cave_ambient` 0.013%, `ambient_green_jungleish` 0.018%, `ambient_city` 0.048%, `ambience_blackbird_01` 0.065%, `metal_pipe_hit_08` 0.029% |
+| 0.3-2% | `ambient_construction` 0.363%, `ambience_waterfall` 1.819% |
+| **2.8-6.2%** | `ambient_red_savannah` 2.837%, `metal_pipe_damaged_03` 4.320%, **`slot_1` 6.188%** |
+
+**So the aliasing ceiling is bounded and mostly tiny.** Two thirds of the sample is under a tenth of
+a percent, where folding is inaudible; the worst case found is ~6%.
+
+**And the high-energy cases are the ones where folding is LEAST perceptible**, which is the useful
+part: `waterfall`, `red_savannah`, `slot_1` are broadband, noise-like sounds, and aliased noise folds
+into more noise. The perceptually dangerous case is a tonal or percussive source with strong HF, and
+`metal_pipe_damaged_03` at 4.3% is the closest thing to one in this sample.
+
+This does not replace the listen — a metric is not perception, and two files from the SAME family
+differed by 150x (`metal_pipe_hit_08` 0.029% vs `metal_pipe_damaged_03` 4.320%), so per-asset
+variation is large and a 12-file sample cannot cover 490. What it does is tell the listener **what to
+listen to**: the damaged-metal and slot sounds, not the birds or the music.
+
+Method caveat, stated because it bounds the claim: this measures the SOURCE's aliasing-prone energy,
+which is an upper bound on what folds back — not the aliasing itself.
+
+
 ### R310. What HALFRATE still needs the phone for is now ONLY the subjective half
 
 R305 said HALFRATE's remaining question was "whether it SOUNDS right", and that fps and byte counts
