@@ -2753,6 +2753,36 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
         pcm0, pcm1, (unsigned)(pcm1-pcm0), dst0, dst1,
         (unsigned)(dst1-dst0), (unsigned)((dst1-dst0)/4u));
     LOG("[mixprobe]   gain(s16)=%.6f  norm8(s22)=%.1f  norm16(s23)=%.1f", s16, s22, s23);
+    /* ---- DUMP A REAL VOICE (R271) -------------------------------------------------------------
+     * mixer_full_test.c can drive the engine's whole mixer on synthetic state right up to the point
+     * where it dereferences voice+0x00 as a VTABLE pointer (R270) — and a voice cannot be fabricated,
+     * because that object is Rovio's and its vtable must hold real function pointers.
+     *
+     * But the harness loads the engine at RG_ENGINE, the SAME base the shim uses. So a voice captured
+     * here, verbatim, is directly valid there: its vtable pointer will land on the same code. One
+     * device run therefore unblocks the harness permanently.
+     *
+     * Dumps the 52-byte voice (R211/R264 stride) and the first words of whatever voice+0x00 points
+     * at, engine-relative so it can be checked against a disassembly. */
+    {
+        uint32_t vb = 0, vp = 0;
+        uc_mem_read(uc, sl + 0x74, &vb, 4);          /* ctx+0x74 = voice array begin (R266) */
+        if (vb) {
+            unsigned char v[52];
+            if (uc_mem_read(uc, vb, v, sizeof v) == UC_ERR_OK) {
+                char hex[52 * 3 + 1];
+                for (int i = 0; i < 52; i++) sprintf(hex + i * 3, "%02x ", v[i]);
+                hex[52 * 3] = 0;
+                LOG("[mixvoice] voice@0x%08x = %s", vb, hex);
+                memcpy(&vp, v, 4);
+                if (vp) {
+                    uint32_t vt = 0; uc_mem_read(uc, vp, &vt, 4);
+                    LOG("[mixvoice]   voice+0x00 -> 0x%08x, its vtable = 0x%08x (engine+0x%x)",
+                        vp, vt, vt >= RG_ENGINE ? vt - RG_ENGINE : vt);
+                }
+            }
+        }
+    }
     /* The number that sizes the native mixer: frame-loop iterations vs per-source virtual calls. */
     LOG("[mixsplit] frame-loop hits=%lu  vtable[+0x24] calls=%lu  ratio=%lu frames per call",
         h + 1ul, g_vcalls, g_vcalls ? (h + 1ul) / g_vcalls : 0ul);
