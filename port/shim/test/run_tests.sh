@@ -159,6 +159,19 @@ PYEOF
     echo "== wavceiling: SKIPPED (no input APK at $WC_APK) =="
     echo
   fi
+  # R233: the native mix block vs the engine's OWN executed loop, bit-for-bit. This is what makes it
+  # safe to replace the mixer's hot path at all — a wrong index there writes the audio buffer with
+  # silently wrong data rather than crashing. Carries its own negative controls (see the file header).
+  if [ -n "$ENG_SO" ] && [ -f "$ENG_SO" ]; then
+    echo "== mixer_arm (device: native mix block vs the engine's own loop) =="
+    cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/mixer_arm_test.c" "$SRC/mixblock.c" \
+       "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_mixer_arm"
+    "$OUT/test_mixer_arm" "$ENG_SO"
+    echo
+  else
+    echo "== mixer_arm: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run it) =="
+    echo
+  fi
   echo "== memcmp_arm (device: execute the synthesised ARM32 memcmp) =="
   # -DABSHIM_SYNMEMCMP: the blob and its SYN_TAB row are behind that flag, because an unreferenced
   # `const` with external linkage still lands in the shipped binary and moved the deliverable hash.
