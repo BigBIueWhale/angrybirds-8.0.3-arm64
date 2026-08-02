@@ -298,6 +298,26 @@ Not defects — limits of the environment. Stated so they are never implied to b
   25% of frame rate NOMIX recovered, and **why R207's hardware-divide replacement bought nothing — the
   integer divisions were never the cost.**
 
+  **RE-TESTED AND STILL TRUE (R227), because R226 gave a reason to doubt it.** R226 showed the mixer's
+  setup block runs once per output frame and spends FOUR `__aeabi_idivmod` calls doing it — ~8192
+  software divisions per audio callback at the observed buffer size. That is a lot of division, and
+  R207's "no gain" had been measured before audio was the default AND with `fps_metric.py`, whose
+  window R224 later found could cover the MENU. Both objections are real, so the experiment was re-run
+  properly: audio on, in `levels/1_PoachedEggs`, scored with `fps_gameplay.py`.
+
+  | build | median | range | windows |
+  |---|---|---|---|
+  | deliverable `8729b609` | **16.99** | 13.19 - 19.90 | 31 |
+  | `idivfast` `45f966c4` | **16.42** | 14.88 - 20.53 | 15 |
+
+  The ranges overlap almost entirely and the median moves AGAINST the change. By this repo's accept
+  rule — a speedup is quoted only when the sample ranges are DISJOINT — that is no effect. Hardware
+  divide remains semantically correct (R206: 729 pairs, 0 mismatches) and worth nothing here.
+
+  Which is consistent rather than surprising: under TCG integer instructions are INLINED, so 55 cheap
+  inlined instructions still lose to one helper call. Counting instructions is not counting time. The
+  divisions are numerous and cheap; the VFP work is sparse and expensive.
+
   Also worth knowing before writing a replacement: the mixer calls `operator new`/`operator delete`
   (heap allocation on the audio path, and malloc/free are BRIDGED here, so each is a host crossing).
 
