@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R321. The hang's scheduler state WAS captured — one thread RUNNING, run queue empty, mixer parked
+
+R320 said the next evidence needed was `sched_dump` plus lock state at the freeze. It turns out the
+watchdog already takes that dump, and the run already contains it — there are TWO `[sched-dump]`
+blocks, and the second is timestamped **17:15:31.279, the same instant as the first `FROZEN`
+report**. (The first, at 16:55:43, is 20 minutes earlier and unrelated; reading only that one would
+have described a healthy scheduler and closed the investigation on the wrong evidence.)
+
+Decoded against `sched.h:62-63` — `st`: 3=RUNNING 4=BLOCKED 5=IDLE; `wk`: 2=COND 7=SLEEP:
+
+| thread | state | detail |
+|---|---|---|
+| `gt[1] id=2` | **RUNNING** | `wk=0`, `resume=+0x8de1e4` — the only running thread |
+| `gt[8] id=15` | IDLE | `resume=+0x646b6c` — **inside the mixer** (R209 puts it at 0x646390) |
+| `gt[3] id=4` | BLOCKED | `wk=COND` on `obj=0x50220084 mtx=0x50220080` |
+| `gt[6] id=7` | BLOCKED | `wk=COND` on `obj=0x502478c4 mtx=0x502478c0` |
+| several | BLOCKED | `wk=SLEEP` with deadlines |
+
+and the header: `nthreads=16 cur=2 runq=n` — **nothing runnable**.
+
+**So the shape is now precise.** Exactly one green thread is RUNNING, the scheduler has nothing else
+it could switch to, and that thread never returns from the `close` bridge (R320) — while the JNI call
+the watchdog names as frozen is `nativeMixData`. Everything else is parked behind condition variables
+or sleeping, which is what you would expect if the one runnable thread is holding the GEL and never
+gives it back.
+
+That is consistent with `jni_entry.c:2968`'s documented hazard and inconsistent with `close` itself
+blocking, which `bridge_file.c:230` cannot do.
+
+**What is still not established** is why the running thread does not return. The dump shows the
+scheduler's view; it does not show which host lock the CARRIER thread is sitting in. That is the
+remaining gap, and it is a different instrument — the green-thread dump cannot see a pthread wait.
+
+**One diagnostic weakness found and worth fixing:** the watchdog's dump is `static int dumped=0`, so
+it fires ONCE per process. Here it happened to fire at the real hang, but only because the earlier
+16:55 dump came from a different call site. A hang preceded by any watchdog-dumped freeze would spend
+the one shot and leave the real event undumped.
+
+
 ### R320. The hang's stub is `close(107)` — and that rules OUT the obvious explanation rather than confirming one
 
 R319 left a specific next step: name the import at `RG_STUB+0x254`. Done, offline, by loading the
