@@ -308,6 +308,15 @@ PYEOF
      "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_libc"
   "$OUT/test_libc"
   echo
+  # R328: pins the fix for the 29-minute freeze — a write to a full, reader-less guest pipe must
+  # COMPLETE instead of blocking with the GEL held. Includes the negative control that matters:
+  # an un-full pipe must still round-trip its bytes, so an over-eager drain cannot pass silently.
+  echo "== pipedrain (device: a full reader-less pipe must not freeze the machine) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_pipedrain.c" \
+     "$SRC/bridge_file.c" "$SRC/cpu.c" "$SRC/galloc.c" "$SRC/marshal.c" "$SRC/format.c" \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_pipedrain"
+  "$OUT/test_pipedrain"
+  echo
   echo "== file (device: bridge_file stdio FILE round-trip)  =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_file.c" \
      "$SRC/bridge_file.c" "$SRC/cpu.c" "$SRC/galloc.c" "$SRC/marshal.c" "$SRC/format.c" \
