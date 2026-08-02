@@ -311,6 +311,16 @@ PYEOF
   "$OUT/test_twocpu"
   echo
 
+  # R280. Unicorn supporting two engines is NOT the same as this SHIM supporting two CPUs: g_hb is
+  # file-static and hb_find returns the FIRST match, so a second live cpu_t reads the first one's
+  # host buffers. This pins that constraint — it is the blocker between R273's measured parallelism
+  # and an audio thread with its own CPU.
+  echo "== twocpu_shim (the shim's own two-CPU constraint) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_twocpu_shim.c" \
+     "$SRC/cpu.c" "$SRC/galloc.c" "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_twocpu_shim"
+  "$OUT/test_twocpu_shim"
+  echo
+
 else
   echo "== boot: SKIP (set ABSHIM_UNICORN to a dir with include/ + lib/libunicorn.a) =="
 fi
