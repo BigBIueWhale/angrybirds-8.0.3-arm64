@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R320. The hang's stub is `close(107)` — and that rules OUT the obvious explanation rather than confirming one
+
+R319 left a specific next step: name the import at `RG_STUB+0x254`. Done, offline, by loading the
+real engine and asking the loader — the arena is one 4-byte stub per import in resolution order
+(`loader.c:44`), so the offset is index 149 of 343:
+
+    RG_STUB+0x250  idx 148  sigaction
+    RG_STUB+0x254  idx 149  close      <-- the hang
+    RG_STUB+0x258  idx 150  write
+
+With `r0=0x6b`, the frozen call is **`close(fd=107)`**.
+
+**That is evidence against the tidy story, not for it.** `f_close` is a one-line passthrough to the
+host `close()` (`bridge_file.c:230`), which cannot block on a regular fd. And the watchdog's own
+progress counters — `seq=193898123 tick=229915` — are IDENTICAL across all 33 reports spanning four
+minutes, so the emulator executed nothing at all. A guest spinning on `close` would advance `seq`.
+So `PC=+0x254` is where execution STOPPED, not what is running.
+
+**The second obvious story also fails.** The log tail shows `/dev/urandom` opened **65,556 times**,
+~3,400 per minute, sustained — and the rate collapses in the same minute the frames stop. That
+smells like fd exhaustion feeding a bad `close`. It is not: `fdtable.c:89` ROUTES `/dev/urandom` to
+`ROUTE_URANDOM` and serves it from a CSPRNG, so those are bridge calls, not host opens, and no host
+fd is consumed. (The behaviour itself is known — ONDEVICE.md records the engine repeatedly reading
+`/etc/hosts` and `/dev/urandom` — but the RATE was not, and 3,400/min is worth knowing on its own.)
+
+**So what is left is a lock, which is where the evidence pointed from the start.** The watchdog says
+the frozen JNI call is `nativeMixData`; `jni_entry.c:2968` documents exactly this hazard — that call
+makes a blocking JNI callout while holding the coarse BEL plus the scheduler GEL, starving every
+other green thread — and calls the mitigation "interim, clearly NOT the final state". A guest that
+stopped between a bridge entry and its return, with no progress on any counter, is what a
+cross-thread lock cycle looks like from inside.
+
+Next, and again specific: `[sched-dump] nthreads=16 cur=2 runq=n` appears once in that tail —
+`runq=n` means NOTHING was runnable. That dump plus the BEL/GEL ownership at the moment of the
+freeze is the evidence that would close this, and `sched_dump()` already exists to print it.
+
+
 ### R319. THE GAME HANGS AFTER ~29 MINUTES, IN nativeMixData — reproducible, and the shim's own watchdog names it
 
 R318 found a stall it could not attribute and fixed the harness. The re-run attributes it, and the
