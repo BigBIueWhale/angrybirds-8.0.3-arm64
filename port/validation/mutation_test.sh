@@ -440,6 +440,26 @@ mut_proof_prov() {
 
 mut_diagnostics() { repack_member "$1" lib/arm64-v8a/libAngryBirdsClassic.so m_append_diag; }
 mut_perf()        { repack_member "$1" lib/arm64-v8a/libAngryBirdsClassic.so m_append_perf; }
+
+# R294. The docs-vs-shipped-sound claim (R293) had no mutation case, so re-running this file would
+# have re-stamped verify_claims.sh while leaving its NEWEST check unproven — the stamp would then
+# assert more than had been tested, which is the exact shape of the vacuous check this file exists
+# to prevent (see the header: a claim "negative-tested" against a copy in /tmp).
+#
+# The mutation is the REAL defect R292 found and fixed: a doc describing the deliverable as silent
+# while the shipped shim carries the mixer. It edits the doc rather than the APK, because that is the
+# side that actually went stale — the binary was right all along and the prose drifted away from it.
+mut_soundclaim() {
+    local tree="$1" f="$tree/README.md"
+    [ -f "$f" ] || return 1
+    grep -q 'angrybirds-8.0.3-arm64.apk` — the deliverable' "$f" || return 1
+    local tmp; tmp=$(mktemp)
+    sed 's|angrybirds-8.0.3-arm64.apk` — the deliverable\.|angrybirds-8.0.3-arm64.apk` — the deliverable (silent, fully validated).|' \
+        "$f" > "$tmp" || { rm -f "$tmp"; return 1; }
+    grep -q 'the deliverable (silent' "$tmp" || { rm -f "$tmp"; return 1; }   # the mutation must have taken
+    rm -f "$f"; mv "$tmp" "$f"            # rm FIRST: editing a hard-linked file corrupts the real repo
+    return 0
+}
 mut_payload()     { repack_member "$1" lib/arm64-v8a/libengine32.so          m_flip_byte;  }
 
 # Give the shim slot a binary that DOES import sockets. Rovio's own engine imports 18 network
@@ -705,6 +725,7 @@ vacuity_audit || VACUOUS=1
 
 case_run diagnostics   "diagnostic string(s) leaked into release"       mut_diagnostics
 case_run perf          "contains perf instrumentation"                  mut_perf
+case_run soundclaim    "still call the deliverable silent"              mut_soundclaim
 case_run payload       "libAngryBirdsClassic.so != libengine32.so"      mut_payload
 case_run sockets       "the socket-import scan failed"                 mut_sockets
 case_run manifest      "STILL LIVE in the shipped manifest"            mut_manifest
