@@ -551,6 +551,28 @@ Not defects — limits of the environment. Stated so they are never implied to b
   (that write IS the per-source enumeration, and a `UC_HOOK_MEM_WRITE` watch on those four bytes will
   name it), and the float-buffer → output-buffer conversion with clipping.
 
+  **R229's GUESS ABOUT VOICE ENUMERATION IS REFUTED (R230).** R229 said "enumeration of multiple
+  sounds must happen INSIDE the mixer, by rewriting `ctx+0x5c`/`+0x60` per source". Two probes say no.
+
+  Watching that word change on every frame, through ~2.9 MILLION frames of a live level: it changed
+  **twice**. Not twice per callback — twice in the whole run. And logging DISTINCT `ctx` values at the
+  mixer entry for a whole run (rather than the first 16 calls, which is what made "there is one ctx"
+  look established): **exactly one**, even across three bird launches driven by `input swipe` and
+  confirmed by screenshot to have actually flown and landed.
+
+  So sound effects were definitely playing, and neither the ctx nor the source pointer moved. The
+  per-sound mixing therefore does **not** happen via `ctx+0x5c` rewrites, and it does not happen by
+  calling `0x646390` once per sound.
+
+  It must still happen somewhere under `nativeMixData`, because NOMIX — skipping that JNI entry
+  entirely — recovers the whole 8 fps (R208). The remaining candidate is a nested call inside
+  `0x646390` that mixes the sounds into the single staging buffer before the gain/channel-mapping loop
+  runs over it. `0x646390` looks less like "the mixer" and more like its final per-frame output stage.
+
+  **The next probe is a call trace, not another field watch:** hook every `BL` inside `0x646390` and
+  record the targets. Two field watches have now each answered a different question than the one asked,
+  which is the signal to stop guessing which field matters and enumerate the control flow instead.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.

@@ -2592,17 +2592,29 @@ static uc_hook g_mixhook, g_mixentry;
 static void mixentry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
     (void)addr; (void)size; (void)ud;
-    static int n = 0;
-    if (n >= 16) return;
-    n++;
+    /* DISTINCT ctx values, not the first N calls.
+     *
+     * The first version logged the first 16 entries — all at startup, all with the same ctx — and
+     * that was read as "there is one ctx". Then R230 found the source pointer changing only twice in
+     * ~2.9M frames EVEN WITH a bird launched and landing (verified by screenshot), which means the
+     * effect sounds are not flowing through the ctx being watched. Several ctx objects, one per
+     * stream, each accumulating into the shared float buffer, explains both observations — and a
+     * probe bounded to the first 16 calls could never have seen it.
+     *
+     * So: remember which ctx values have been seen and log only the NEW ones, for the whole run. */
+    static uint32_t seen[16];
+    static int nseen = 0;
     uint32_t r0=0,r1=0,r2=0,r3=0,lr=0;
     uc_reg_read(uc, UC_ARM_REG_R0, &r0);
     uc_reg_read(uc, UC_ARM_REG_R1, &r1);
     uc_reg_read(uc, UC_ARM_REG_R2, &r2);
     uc_reg_read(uc, UC_ARM_REG_R3, &r3);
     uc_reg_read(uc, UC_ARM_REG_LR, &lr);
-    LOG("[mixentry] r0=0x%08x r1=0x%08x buf=0x%08x len=%u  LR=0x%08x (engine+0x%x)",
-        r0, r1, r2, r3, lr, (unsigned)(lr - RG_ENGINE));
+    for (int i = 0; i < nseen; i++) if (seen[i] == r1) return;
+    if (nseen >= (int)(sizeof seen / sizeof seen[0])) return;
+    seen[nseen++] = r1;
+    LOG("[mixentry] NEW ctx #%d: r0=0x%08x r1=0x%08x buf=0x%08x len=%u  LR=engine+0x%x",
+        nseen, r0, r1, r2, r3, (unsigned)(lr - RG_ENGINE));
 }
 static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -2619,6 +2631,34 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     static unsigned long hits = 0;
     static int logged = 0;
     unsigned long h = hits++;
+
+    /* HOW MANY SOURCES PER CALLBACK, and where does one end and the next begin?
+     *
+     * R229 established the mixer is entered ONCE per callback with ONE ctx, so if several sounds are
+     * playing they must be enumerated INSIDE it by rewriting ctx+0x5c/+0x60 (= sl+0x50/+0x54) between
+     * runs of the frame loop. Watching that word CHANGE is equivalent to watching the enumeration,
+     * and needs no memory hook and no dynamically-installed watch on an address that varies per
+     * launch — this callback already fires once per frame, so it can just look.
+     *
+     * One 4-byte guest read per frame in a diagnostic build; the sampled detail logging below is
+     * unchanged and still sparse. */
+    {
+        uint32_t sl_now = 0, src_now = 0;
+        static uint32_t src_last = 0;
+        static unsigned long last_change_at = 0;
+        static int changes = 0;
+        uc_reg_read(uc, UC_ARM_REG_R10, &sl_now);
+        uc_mem_read(uc, sl_now + 0x50, &src_now, 4);
+        if (src_now != src_last) {
+            if (changes < 24)
+                LOG("[mixsrc] #%lu source -> 0x%08x (previous ran %lu frames)",
+                    h, src_now, h - last_change_at);
+            changes++;
+            src_last = src_now;
+            last_change_at = h;
+        }
+    }
+
     if (logged >= 24) return;
     if (!(h < 4 || (h % 4093ul) == 0ul)) return;
     logged++;
