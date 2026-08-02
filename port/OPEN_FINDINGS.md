@@ -8,6 +8,32 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R315. R313's improvement verified against the SHIPPED function, not the prototype
+
+R313 measured "31-tap FIR: 18.7-48.9% error" using a **prototype** filter written inside the
+comparator. The function that actually ships is not that prototype: it clamps at the buffer edges
+rather than reading past, rounds to int16, and folds its symmetric taps (R314). Any of those could
+have eaten the improvement, and the whole point of R308 was that verifying the design is not
+verifying the artifact.
+
+Re-measured by linking `resample2.c` itself into the comparator and running the real
+`abshim_downsample2` on the six worst assets:
+
+| asset | prototype (R313) | shipped function |
+|---|---|---|
+| `coin_collect_04` | 27.55% | **27.55%** |
+| `coin_collect_02` | 48.89% | **48.89%** |
+| `coin_collect_05` | 48.88% | **48.88%** |
+| `coin_collect_01` | 29.19% | **29.19%** |
+| `coindrop_big_01` | 20.33% | **20.33%** |
+| `ui_gen_spend_currency_01` | 18.66% | **18.66%** |
+
+Identical to two decimal places on all six. So the tap folding is genuinely the same arithmetic
+reassociated rather than an approximation, edge clamping does not disturb the interior, and int16
+rounding contributes nothing at these magnitudes. The 2-4x improvement over the pair-average
+(73.5-93.4%) is a property of the code that ships.
+
+
 ### R314. The FIR has now RUN end-to-end, and what it costs at load is measured
 
 R313 implemented the low-pass and unit-tested it. It had never executed against real assets, and it
