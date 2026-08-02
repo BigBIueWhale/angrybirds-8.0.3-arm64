@@ -769,6 +769,37 @@ Not defects — limits of the environment. Stated so they are never implied to b
   `ABSHIM_NATIVEMIX` stays OFF. The work is kept — the block, both differential paths, the scheduler
   redirect and the A/B harness are all correct and all reusable — but it does not ship.
 
+  **THE HEADLINE LUA-VM NUMBERS WERE NEVER GAMEPLAY EITHER (R238).** `phone_luavm_ab.sh` — the script
+  behind the recorded A56 claim "25.60-28.43 fps vs 18.38 for the old emulated-Lua build" — launches
+  the app and then taps `1170 540` every 30 s "to keep it out of an idle menu". It never navigates to
+  a level and never asserts `levels/`. And 25.60-28.43 is exactly the MENU band R224 measured
+  (menu 25-28, in-level 15-18).
+
+  So that pair is a menu comparison. Re-measured in a real level with the alternating harness, first
+  round: **deliverable 18.06 fps vs `noluavm` 11.27 fps — 1.60x.** One round is not a result, but it
+  is a strong first data point, and it points the same way as the claim rather than against it: the
+  native Lua VM's benefit in GAMEPLAY looks LARGER than the 1.125-1.495x on record, not smaller.
+
+  ⚠️ **A BUG IN THE NEW HARNESS, caught live and worth recording.** `round()` used `say` for its
+  "[void]" message, and `say` tees to stdout — which the caller captures as the measured value. A
+  round that failed to reach a level therefore appended *"[void] A: never reached a level"* to the
+  sample list, where the verdict's `float()` would have died on it. The log line
+  `A angrybirds-8.0.3-arm64       [void] A: never reached a level fps` is what that looks like.
+  Diagnostics now go to stderr and the log; only a number is ever printed on stdout; and the caller
+  additionally refuses any non-numeric token. A harness that can corrupt its own sample list is worse
+  than no harness, because its output still looks like data.
+
+  Also: `pgrep -f "phone_nativemix_ab"` matches the invoking shell's own command line, so a loop that
+  kills every match kills itself. Terminate measured runs by exact pid.
+
+  And killing a device run has a tail this repo should expect: `SIGKILL` skips the release trap, the
+  `phone_enter_level.sh` CHILDREN survive their parent and keep tapping the phone, and the flock-based
+  runlock stays held — which then failed `test_phoneprov.sh` and `test_phoneverify.sh` in the gate
+  with "another evidence run holds the lock" and dropped the case count 238 -> 224. Nothing was wrong
+  with those suites; the gate was correctly reporting that a device run was still live. Killing the
+  orphaned children by exact pid released the lock and the gate returned to 238 green. **The gate
+  catching an interrupted run as a test failure is the guard working, not a false alarm.**
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.

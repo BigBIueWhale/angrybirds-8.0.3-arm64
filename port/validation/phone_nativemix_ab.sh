@@ -22,7 +22,7 @@
 #   * every round asserts it reached a LEVEL before measuring (R221: a menu run measures nothing)
 #   * a round that fails to reach gameplay is DISCARDED, not silently averaged in
 #
-#   bash port/validation/phone_nativemix_ab.sh [rounds] [seconds_per_round]
+#   bash port/validation/phone_nativemix_ab.sh [rounds] [secs] [apkA] [apkB]
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 source "$HERE/lib_runlock.sh" 2>/dev/null && acquire_run_lock "$(basename "$0")" 2>/dev/null
@@ -30,8 +30,12 @@ source "$HERE/lib_install.sh"
 
 N="${1:-3}"; SECS="${2:-100}"
 PKG=com.rovio.angrybirds
-SHIP=out/angrybirds-8.0.3-arm64.apk
-NMIX=out/angrybirds-8.0.3-arm64-nativemix.apk
+# Arms are parameterisable (R238): the harness is not specific to the native mixer. Its value is the
+# METHOD — alternating, matched rounds, level asserted per round, disjoint-ranges verdict — and that
+# applies to any two builds. Defaults keep the original invocation working.
+SHIP="${3:-out/angrybirds-8.0.3-arm64.apk}"
+NMIX="${4:-out/angrybirds-8.0.3-arm64-nativemix.apk}"
+A_LABEL="$(basename "$SHIP" .apk)"; B_LABEL="$(basename "$NMIX" .apk)"
 OUT=reports/shots; mkdir -p "$OUT"
 LOG="$OUT/phone_nativemix_ab.txt"; : >"$LOG"
 say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
@@ -70,8 +74,13 @@ round(){
     "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     # A round that never reaches a level is VOID. R221: measuring the menu is measuring nothing, and
     # averaging a menu round into a gameplay mean is worse than discarding it.
+    # DIAGNOSTICS GO TO STDERR, NEVER STDOUT. The caller captures this function's stdout as the
+    # measured value, so a `say` here (which tees to stdout) made the void MESSAGE become the value:
+    # "[void] A: never reached a level" was appended to the sample list, and the verdict's float()
+    # would have died on it. Observed live. Only the number is ever printed on stdout.
     if ! bash "$HERE/phone_enter_level.sh" --warm >>"$LOG" 2>&1; then
-        say "     [void] $label: never reached a level"
+        { printf '%s\n' "     [void] $label: never reached a level" >>"$LOG"; } 2>/dev/null
+        printf '%s\n' "     [void] $label: never reached a level" >&2
         return 1
     fi
     sleep "$SECS"
@@ -79,22 +88,28 @@ round(){
     local m
     m=$(python3 port/validation/fps_gameplay.py "$cap" 2>/dev/null | sed -n 's/.*GAMEPLAY FPS (median of [0-9]* windows): //p')
     rm -f "$cap"
-    [ -n "$m" ] || { say "     [void] $label: no gameplay fps could be computed"; return 1; }
+    [ -n "$m" ] || { printf '%s\n' "     [void] $label: no gameplay fps" >>"$LOG"
+                     printf '%s\n' "     [void] $label: no gameplay fps" >&2; return 1; }
     printf '%s' "$m"
     return 0
 }
 
 say "== alternating A/B: deliverable vs native mix =="
-say "   ship     $(sha256sum "$SHIP" | cut -c1-16)…"
-say "   nativemix $(sha256sum "$NMIX" | cut -c1-16)…"
+say "   A: $A_LABEL  $(sha256sum "$SHIP" | cut -c1-16)…"
+say "   B: $B_LABEL  $(sha256sum "$NMIX" | cut -c1-16)…"
 say "   $N round(s) per arm, ${SECS}s of gameplay each, A/B interleaved"
 say ""
 
 A_VALS=""; B_VALS=""
 for i in $(seq 1 "$N"); do
     say "  -- round $i/$N --"
-    v=$(round "$SHIP" "ship");      [ -n "$v" ] && { A_VALS="$A_VALS $v"; say "     ship      $v fps"; }
-    v=$(round "$NMIX" "nativemix"); [ -n "$v" ] && { B_VALS="$B_VALS $v"; say "     nativemix $v fps"; }
+    # Accept only a number. Even with stdout kept clean above, a value that is not numeric must
+    # never reach the sample list — the verdict is arithmetic and a stray token would either crash it
+    # or, worse, be silently dropped by a laxer parser.
+    v=$(round "$SHIP" "A")
+    case "$v" in ''|*[!0-9.]*) say "     A $A_LABEL  (round discarded)";; *) A_VALS="$A_VALS $v"; say "     A $A_LABEL  $v fps";; esac
+    v=$(round "$NMIX" "B")
+    case "$v" in ''|*[!0-9.]*) say "     B $B_LABEL  (round discarded)";; *) B_VALS="$B_VALS $v"; say "     B $B_LABEL  $v fps";; esac
 done
 
 say ""
@@ -106,20 +121,19 @@ a, b = parse(sys.argv[1]), parse(sys.argv[2])
 def med(v):
     n=len(v)
     return None if not n else (v[n//2] if n%2 else (v[n//2-1]+v[n//2])/2.0)
-print("  ship      n=%d  %s" % (len(a), " ".join("%.2f"%x for x in a)))
-print("  nativemix n=%d  %s" % (len(b), " ".join("%.2f"%x for x in b)))
+print("  A n=%d  %s" % (len(a), " ".join("%.2f"%x for x in a)))
+print("  B n=%d  %s" % (len(b), " ".join("%.2f"%x for x in b)))
 if len(a) < 2 or len(b) < 2:
     print("\nNOT ESTABLISHED — need at least 2 valid rounds per arm; got %d and %d." % (len(a), len(b)))
     sys.exit(1)
 ma, mb = med(a), med(b)
-print("  medians   ship %.2f   nativemix %.2f   delta %+.2f (%+.1f%%)"
-      % (ma, mb, mb-ma, (mb-ma)/ma*100.0))
+print("  medians   A %.2f   B %.2f   delta %+.2f (%+.1f%%)" % (ma, mb, mb-ma, (mb-ma)/ma*100.0))
 disjoint = b[0] > a[-1] or a[0] > b[-1]
 if disjoint:
-    print("  ranges    ship [%.2f, %.2f]  nativemix [%.2f, %.2f]  -> DISJOINT" % (a[0],a[-1],b[0],b[-1]))
-    print("\nESTABLISHED: %s is faster." % ("nativemix" if mb>ma else "ship"))
+    print("  ranges    A [%.2f, %.2f]  B [%.2f, %.2f]  -> DISJOINT" % (a[0],a[-1],b[0],b[-1]))
+    print("\nESTABLISHED: %s is faster." % ("B" if mb>ma else "A"))
 else:
-    print("  ranges    ship [%.2f, %.2f]  nativemix [%.2f, %.2f]  -> OVERLAP" % (a[0],a[-1],b[0],b[-1]))
+    print("  ranges    A [%.2f, %.2f]  B [%.2f, %.2f]  -> OVERLAP" % (a[0],a[-1],b[0],b[-1]))
     print("\nNOT ESTABLISHED — the ranges overlap. This repo quotes a speedup only when they are")
     print("disjoint; R142's '+1.5% fps' came from overlapping ranges and meant nothing.")
 PYEOF
