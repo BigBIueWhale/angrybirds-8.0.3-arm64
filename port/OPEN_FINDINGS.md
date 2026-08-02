@@ -1132,6 +1132,40 @@ Not defects — limits of the environment. Stated so they are never implied to b
   R242 named is softer than stated, and the remaining risk is a wrong index writing silently wrong
   audio — which `mixer_arm_test.c` is already built to catch.
 
+  **THE FRAME LOOP IS COUNTED, WITH A SINGLE EXIT — a per-callback intercept is expressible (R260).**
+  R237 killed the per-BLOCK hook because its overhead matched the two frames of work it replaced, and
+  the per-frame setup block runs at the same rate, so the only shape that can pay is one hook per
+  CALLBACK. That requires skipping the whole frame loop in one jump, which needed the loop's shape.
+  At `0x646704`:
+
+  ```
+  0x646704  ldr  r3, [sp,#0x30]      the bound
+  0x646708  add  r5, r5, r7          source offset += SOURCE CHANNELS, once per frame
+  0x64670c  ldr  r2, [sp,#0x28]
+  0x646710  cmp  r3, r2
+  0x646714  ldr  r3, [sp,#0x14]      the counter
+  0x646718  add  r3, r3, #1
+  0x64671c  str  r3, [sp,#0x14]
+  0x646720  ble  0x646ad0            <- THE SINGLE EXIT
+  0x646728  vmov s18, r3
+  0x64672c  vcvt.f32.s32 s18, s18    (float)counter — this is what feeds the fade ramp
+  ```
+
+  So it is a counted loop with one entry and one exit. `add r5, r5, r7` independently confirms R226
+  and R229 from a third direction: the source offset advances by the SOURCE channel count per frame,
+  which is why r5 and the destination base moved in step at 2 per frame on a stereo source.
+
+  **What that buys:** a hook on the first frame can compute every frame natively and redirect to
+  `0x646ad0`, one interception per audio callback (~19/s) instead of ~2048. That is the rate R237's
+  arithmetic says can actually pay.
+
+  **What is NOT yet established, and must be before any of it is written:** the full set of LIVE-OUT
+  state the loop leaves behind. Three are visible already — the counter at `[sp+0x14]`, `r5` advanced
+  by `N * r7`, and `s18` carrying `(float)counter` into the fade ramp — but "three I can see" is not
+  "all of them", and this is exactly the kind of list where the missing entry corrupts audio silently
+  rather than crashing. Enumerating the loop body's writes to registers and stack slots that are read
+  after `0x646ad0` is the next piece of work, and it is a static analysis, not a device one.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
