@@ -156,7 +156,22 @@ PID0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
 if [ -z "$PID0" ]; then
   say "  app not running — launching"
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 25
+  # WAIT FOR THE MENU TO BE INTERACTIVE, not for a fixed 25 s (R256).
+  #
+  # 25 s was enough for the build this script was written against. It is NOT enough for the current
+  # deliverable: measured 2026-08-02, `menus/main_menu.lua` appears ~20 s after launch and the menu
+  # does not become interactive until ~60 s — the extra load is the audio work. Tapping at 25 s lands
+  # on the LOADING SPLASH, and the taps that follow then hit whatever happens to be under them. That
+  # is exactly how a previous session captured an hour of "gameplay" that was really the main menu.
+  #
+  # `frame[` is not the signal either: the splash renders frames. main_menu.lua loading is, and then
+  # a settle. A scarce phone window should not be spent discovering this again.
+  for _i in $(seq 1 60); do
+      adb logcat -d -s abshim 2>/dev/null | grep -aq "menus/main_menu.lua" && break
+      sleep 5
+  done
+  say "  main_menu.lua seen; letting the menu become interactive"
+  sleep 40
   source port/validation/lib_dialogs.sh 2>/dev/null && dismiss_system_dialogs "$OUT/00_afterdialogs.png" >/dev/null 2>&1
   sleep 5
   PID0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
