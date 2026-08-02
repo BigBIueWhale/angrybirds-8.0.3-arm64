@@ -450,7 +450,13 @@ mut_perf()        { repack_member "$1" lib/arm64-v8a/libAngryBirdsClassic.so m_a
 # while the shipped shim carries the mixer. It edits the doc rather than the APK, because that is the
 # side that actually went stale — the binary was right all along and the prose drifted away from it.
 mut_soundclaim() {
-    local tree="$1" f="$tree/README.md"
+    # TWO statements, not one. `local tree="$1" f="$tree/README.md"` expands every argument BEFORE
+    # performing any assignment, so $tree is still empty when f is built and it becomes "/README.md".
+    # The harness then reports "mutation could not be applied" and SKIPS — which the suite correctly
+    # refuses to call a pass ("NOTHING WAS TESTED"), but which reads like the mutation being
+    # impossible rather than the mutation function being wrong.
+    local tree="$1"
+    local f="$tree/README.md"
     [ -f "$f" ] || return 1
     grep -q 'angrybirds-8.0.3-arm64.apk` — the deliverable' "$f" || return 1
     local tmp; tmp=$(mktemp)
