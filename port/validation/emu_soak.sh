@@ -173,6 +173,33 @@ for m in $(seq 1 "$MINUTES"); do
     printf "  %3s  %-9s  %-9s  %-3s %s\n" "$m" "${F:-?}" "${R:-?}" "${HF:-?}" "$FGST" | tee -a "$LOG"
 
     [ -n "$R" ] && { [ -z "$FIRSTRSS" ] && FIRSTRSS="$R"; LASTRSS="$R"; }
+    # R322: WHEN IT STALLS WHILE FOREGROUND, GRAB THE NATIVE STACKS. R321 pinned the scheduler's view
+    # of the hang — one green thread RUNNING, run queue empty, mixer parked — but the green-thread
+    # dump cannot see which HOST lock the carrier pthread is sitting in, and that is the last unknown.
+    # debuggerd -b dumps every native thread's backtrace, which names it directly.
+    #
+    # Harness-side on purpose: no shim change, so the deliverable is untouched and what gets dumped is
+    # the same binary the soak was already running. Captured once, on the FIRST foreground stall, so a
+    # long freeze does not produce forty identical dumps.
+    if [ -n "$F" ] && [ "$F" -le "$PREVF" ] && [ "$FGST" = "fg" ] && [ -z "${NATDUMPED:-}" ]; then
+        NATDUMPED=1
+        say "  [diag] foreground stall at minute $m — capturing native backtraces (R322)"
+        # debuggerd needs root, and the first attempt got exactly one useful line back:
+        # "debuggerd: root is required". These emulator images are userdebug, so adb root works —
+        # but ONLY on an emulator, which is why this is here and not in any phone script.
+        { echo "=== native stacks at minute $m (pid $PID) ==="
+          echo "--- adb root ---"; adb root 2>&1 | tr -d '\r'; sleep 3; adb wait-for-device
+          echo "--- debuggerd -b ---"; adb shell "debuggerd -b $PID" 2>&1 | tr -d '\r'
+          # SIGQUIT fallback: ART writes every thread's stack, native frames included, to the trace
+          # file. Slower and noisier than debuggerd but it does not need root.
+          echo "--- SIGQUIT + traces ---"; adb shell "kill -3 $PID" 2>&1 | tr -d '\r'; sleep 6
+          adb shell "ls -t /data/anr/ 2>/dev/null | head -3" 2>&1 | tr -d '\r'
+          T=$(adb shell "ls -t /data/anr/*.txt /data/anr/traces* 2>/dev/null | head -1" 2>/dev/null | tr -d '\r')
+          [ -n "$T" ] && adb shell "cat '$T'" 2>&1 | tr -d '\r' | head -400
+        } > "$OUT/soak_natstack.txt" 2>&1
+        NST=$(grep -ac . "$OUT/soak_natstack.txt" 2>/dev/null)
+        say "  [diag] native dump: ${NST:-0} lines -> $OUT/soak_natstack.txt"
+    fi
     # A flat sample while BACKGROUNDED is the harness losing the app, not the game hanging. Counted
     # separately so the verdict cannot blame the product for the tapper's mistake.
     if [ -n "$F" ] && [ "$F" -le "$PREVF" ]; then
