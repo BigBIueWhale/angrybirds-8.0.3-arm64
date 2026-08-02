@@ -35,8 +35,12 @@ source "$(dirname "$0")/lib_metrics.sh"
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 
-A=/work/out/angrybirds-8.0.3-x86shim-release.apk    # "build A" — the shipping configuration
-B=/work/out/angrybirds-8.0.3-x86shim-audio.apk      # "build B" — a genuinely different APK, same signer
+# R291: overridable, because the two defaults are PROOF-BACKING filenames — rebuilding them to run
+# this test invalidates the attribution of nine shipped PROOF images (see lib_proofguard.sh). Pass
+# differently-named copies instead and nothing is disturbed. The property under test is a property of
+# the SIGNER, not of any particular bytes, so any two same-signer APKs exercise it.
+A="${ABSHIM_UPD_A:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"   # "build A" — shipping configuration
+B="${ABSHIM_UPD_B:-/work/out/angrybirds-8.0.3-x86shim-audio.apk}"     # "build B" — a genuinely different APK, same signer
 PKG=com.rovio.angrybirds
 DIR=/data/data/$PKG
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/updinstall.txt"; : >"$LOG"

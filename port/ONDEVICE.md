@@ -413,6 +413,30 @@ are referenced by a phone script or a document, and the rest are residue**:
 | APK | sha256 | what it is |
 |---|---|---|
 | `angrybirds-8.0.3-arm64.apk` | `2c2efcf6368f1c3c…` | **the deliverable — install this one** |
+
+> **SAVES SURVIVE AN UPDATE-INSTALL — TESTED, not just asserted (R291).** This claim appears here,
+> in RELEASE_NOTES.md and in OPEN_FINDINGS.md, and until now nothing had exercised it: `emu_save_test.sh`
+> covers force-stop and relaunch of the SAME APK, which never makes the package manager replace the
+> app. It matters more than usual right now, because the deliverable's hash moved twice in one day
+> (`8729b609` → `846dff44` → `2c2efcf6`), so anyone following along is update-installing over their
+> own save data.
+>
+> Measured on API 34 with two genuinely different same-signer builds:
+>
+> | step | private files | settings md5 | highscores md5 |
+> |---|---|---|---|
+> | 1. play until saves are written | 46 | `149de396…` | `7bb1ef5b…` |
+> | 2. `install -r` the other build, hashed BEFORE relaunch | 46 | `149de396…` | `7bb1ef5b…` |
+> | 4. and back again, after an intervening relaunch | — | `4635157a…` | `7bb1ef5b…` |
+>
+> Step 2 is the one that answers the question, and it is byte-identical: the update preserves the
+> data. The settings hash differs by step 4 because step 3 RELAUNCHED the game and it rewrites
+> settings on start — which is why the test hashes immediately, before relaunching, rather than
+> attributing a normal rewrite to the update. **`highscores` — where stars and scores live — is the
+> same at every step.** The round trip (A over B, then B over A) also holds.
+>
+> Still true and unchanged: never `adb uninstall`. That wipes the data directory, and no signer
+> property protects you from it.
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
 | `…-arm64-luavmverify.apk` | `262d718fb9e90edd…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
