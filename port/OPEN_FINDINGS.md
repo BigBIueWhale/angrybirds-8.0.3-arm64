@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R319. THE GAME HANGS AFTER ~29 MINUTES, IN nativeMixData — reproducible, and the shim's own watchdog names it
+
+R318 found a stall it could not attribute and fixed the harness. The re-run attributes it, and the
+answer is not the harness.
+
+**Reproducible to the frame.** Two independent 32/34-minute soaks both froze at **frame 65401** —
+the same number, from separate runs. The app was **in the foreground** (the new column says `fg`),
+the process alive, `h_fatal` = 0.
+
+**The shim's own watchdog names the culprit**, 33 times over four minutes:
+
+    [WATCHDOG] FROZEN ~8s in native 'Java_com_rovio_fusion_AudioOutput_nativeMixData':
+               last op = bridge '?' (seq=193898123 tick=229915)
+    [WATCHDOG] live uc: PC=+0x10000254 lr=+0x6740a4 r0=0x6b r1=0x8f7feb40
+
+**Every one of the 33 reports carries IDENTICAL state** — same `seq`, same `tick`, same PC, same
+registers, from 17:15:31 to 17:19:47. The emulator made **zero** progress in four minutes. This is a
+hard hang, not slowness: `seq` and `tick` are the watchdog's own progress counters and neither moved.
+
+The last frame marker is at 17:15:20 and the first FROZEN report at 17:15:31, so rendering stopped
+within ~11 s of the mixer wedging — consistent with R272's finding that ONE guest CPU serves both
+threads under a coarse lock. The audio thread does not merely displace the render thread here; when
+it wedges, it takes the whole game with it.
+
+`PC=+0x10000254` is inside `RG_STUB` (0x10000000), the import-trampoline arena, with `lr` in engine
+code at `+0x6740a4`. So the guest called an imported function through a stub, entered the bridge and
+never came back. The watchdog could not name which bridge (`last op = bridge '?'`).
+
+**This affects the shipping deliverable.** Audio is on by default; this is the audio path.
+
+Evidence committed at `reports/soak_hang_evidence.txt`.
+
+**Next step, and it is specific:** identify the import bound at `RG_STUB+0x254`. The stub arena is
+laid out by the loader's UND-stub pass, so the mapping from offset to import name is recoverable
+without the device. That names the bridge that never returns.
+
+**Caveat, stated because it bounds the claim:** this is the x86 mirror in an emulator under blind
+tapping. The shim source is the same one the arm64 deliverable compiles, but whether it reproduces
+on the A56 is untested. It reproduced twice here at the identical frame.
+
+
 ### R318. A 32-minute soak found a stall no 10-minute test could — and the harness cannot say whose fault it is
 
 R317 left R304's 58 MB of growth over 12 minutes unexplained, and 12 minutes cannot distinguish a

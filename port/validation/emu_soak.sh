@@ -137,7 +137,7 @@ adb exec-out screencap -p > "$OUT/soak_start.png" 2>/dev/null   # what is actual
 say
 say "== soak: play and sample once a minute =="
 say "  min  frame      VmRSS(kB)  h_fatal"
-PREVF=0; FIRSTRSS=""; LASTRSS=""; STALLS=0; BGSTALLS=0
+PREVF=0; FIRSTRSS=""; LASTRSS=""; STALLS=0; BGSTALLS=0; UNKSTALLS=0
 for m in $(seq 1 "$MINUTES"); do
     # keep it playing: pan back to the slingshot (see header — otherwise the view drifts off the
     # level and the drags hit nothing), a slingshot drag, then advance past whatever card appears
@@ -155,8 +155,19 @@ for m in $(seq 1 "$MINUTES"); do
     # can navigate away or push the app to the background, and a backgrounded app also stops
     # rendering. Without this column the two are indistinguishable, and calling the second a hang
     # would be a serious false claim about the product.
-    FG=$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -ac "mResumedActivity.*$PKG")
-    if [ "${FG:-0}" -gt 0 ]; then FGST="fg"; else FGST="BACKGROUND"; fi
+    # THREE states, not two. The first version grepped one dumpsys form for mResumedActivity and
+    # printed BACKGROUND when it did not match — which reported BACKGROUND on every sample of a run
+    # whose frames were advancing 2100/min. It could not see the answer and said "no" instead of
+    # "cannot tell", which is precisely the failure this file keeps catching elsewhere.
+    #
+    # So: several forms are tried, and if NONE of them yields a usable answer the state is "?" —
+    # never "BACKGROUND". A flat sample with "?" is not attributed to either side.
+    FGRAW=$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -aE "mResumedActivity|topResumedActivity|ResumedActivity:" | head -3)
+    [ -z "$FGRAW" ] && FGRAW=$(adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -aE "mCurrentFocus|mFocusedApp" | head -2)
+    [ -z "$FGRAW" ] && FGRAW=$(adb shell dumpsys activity top 2>/dev/null | tr -d '\r' | grep -aE "^ *ACTIVITY " | head -1)
+    if [ -z "$FGRAW" ]; then FGST="?"
+    elif printf '%s' "$FGRAW" | grep -qa "$PKG"; then FGST="fg"
+    else FGST="BACKGROUND"; fi
     # h_fatal alone is not a health signal — see assert_no_absorbed_faults in lib_metrics.sh (R41).
     assert_no_absorbed_faults "${ABLOG}" || FAIL=$((FAIL+1))
     printf "  %3s  %-9s  %-9s  %-3s %s\n" "$m" "${F:-?}" "${R:-?}" "${HF:-?}" "$FGST" | tee -a "$LOG"
@@ -165,7 +176,11 @@ for m in $(seq 1 "$MINUTES"); do
     # A flat sample while BACKGROUNDED is the harness losing the app, not the game hanging. Counted
     # separately so the verdict cannot blame the product for the tapper's mistake.
     if [ -n "$F" ] && [ "$F" -le "$PREVF" ]; then
-        if [ "$FGST" = "fg" ]; then STALLS=$((STALLS+1)); else BGSTALLS=$((BGSTALLS+1)); fi
+        case "$FGST" in
+          fg)         STALLS=$((STALLS+1)) ;;
+          BACKGROUND) BGSTALLS=$((BGSTALLS+1)) ;;
+          *)          UNKSTALLS=$((UNKSTALLS+1)) ;;   # cannot attribute: counted, never charged
+        esac
     fi
     [ -n "$F" ] && PREVF="$F"
     if [ "${HF:-0}" -ne 0 ]; then say "  [FAIL] h_fatal appeared at minute $m — the shim crashed mid-session"; FAIL=1; break; fi
@@ -192,6 +207,10 @@ if [ "$STALLS" -gt 1 ]; then
     FAIL=1
 else
     say "  [ OK ] frames advanced in every sample but $STALLS (a single flat sample is a level load)"
+fi
+if [ "${UNKSTALLS:-0}" -gt 0 ]; then
+    say "  [note] $UNKSTALLS flat sample(s) where the foreground could NOT be determined — neither"
+    say "         the game nor the tapper is blamed for those; the probe simply had no answer."
 fi
 if [ "${BGSTALLS:-0}" -gt 0 ]; then
     say "  [note] $BGSTALLS further flat sample(s) with the app NOT in the foreground — the blind"
