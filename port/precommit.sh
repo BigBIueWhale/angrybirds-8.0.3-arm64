@@ -41,7 +41,7 @@ MIN_CLAIM_CHECKS=53   # 59 -> 53, LOWERED DELIBERATELY (R276). Retiring the phan
                       # the same SHA-256, which was the tell. The deliverable is still checked by
                       # every one of them; verified after the change, not assumed.
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=253   # 250 + 3: no asserting test is left unrun (test_orphans.sh, R274)
+MIN_SELFTEST_CASES=257   # 253 + 4: a replaced deliverable hash must stay cited (test_hashhistory.sh, R277)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
