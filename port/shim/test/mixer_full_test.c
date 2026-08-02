@@ -89,7 +89,7 @@ int main(void)
     /* Guest buffers from the REAL allocator, so their addresses are ones the engine could hold. */
     uint32_t ctx = galloc_malloc(cpu.heap, 0x100);
     uint32_t src = galloc_malloc(cpu.heap, FLOATS * 2u);
-    uint32_t flt = galloc_malloc(cpu.heap, FLOATS * 4u);
+    uint32_t flt = galloc_malloc(cpu.heap, FLOATS * 8u);   /* room for the vector to fill */
     uint32_t vox = galloc_malloc(cpu.heap, 52u);
     uint32_t out = galloc_malloc(cpu.heap, OUTBYTES);
     CK(ctx && src && flt && vox && out, "guest buffers allocated");
@@ -102,7 +102,8 @@ int main(void)
     w32(&cpu, ctx + 0x5c, src);
     w32(&cpu, ctx + 0x60, src + FLOATS * 2u);
     w32(&cpu, ctx + 0x68, flt);
-    w32(&cpu, ctx + 0x6c, flt + FLOATS * 4u);
+    w32(&cpu, ctx + 0x6c, flt);                 /* end == begin: an EMPTY vector */
+    w32(&cpu, ctx + 0x70, flt + FLOATS * 8u);   /* end_of_storage — R269: this was NULL */
     w32(&cpu, ctx + 0x74, vox);
     w32(&cpu, ctx + 0x78, vox + 52u);             /* exactly ONE voice */
 
@@ -119,13 +120,16 @@ int main(void)
       uc_mem_write(cpu.uc, vox, v, sizeof v);
       w32(&cpu, vox + 0x24, 0); }                             /* index <= 7, R264 */
 
-    arm(&cpu, 0x646424, 0);   /* voice array bounds loaded */
-    arm(&cpu, 0x646464, 1);   /* voice loop HEAD */
-    arm(&cpu, 0x646484, 2);   /* skip test 1: v[0x29] */
+    arm(&cpu, 0x6463e0, 0);   /* the __aeabi_idiv that computes the frame count */
+    arm(&cpu, 0x646418, 1);   /* cmp r2,#0 ; bne -> the sample-count branch */
+    arm(&cpu, 0x646b94, 2);   /* vector<float>::_M_fill_insert path */
+    arm(&cpu, 0x64641c, 3);   /* rejoin */
+    arm(&cpu, 0x646424, 4);   /* voice array bounds loaded */
+    arm(&cpu, 0x646464, 5);   /* voice loop head */
+    arm(&cpu, 0x6464a0, 6);   /* past all skips */
+    arm(&cpu, 0x646b30, 7);   /* output conversion */
     arm(&cpu, 0x646490, 3);   /* skip test 2: v[0x2a] */
-    arm(&cpu, 0x64649c, 4);   /* skip test 3: v[0x24] > 7 */
     arm(&cpu, 0x6464a0, 5);   /* PAST all three skips — the body */
-    arm(&cpu, 0x6468c8, 6);   /* the per-frame setup block */
     arm(&cpu, 0x646b30, 7);   /* the 16-bit output conversion */
 
     uint32_t mixer = RG_ENGINE + MIX_OFF;
@@ -141,7 +145,7 @@ int main(void)
     { static float fb[FLOATS]; uc_mem_read(cpu.uc, flt, fb, sizeof fb);
       int fnz=0; for (int i=0;i<FLOATS;i++) if (fb[i]!=0.0f) fnz++;
       printf("  FLOAT mix buffer non-zero: %d of %d  (distinguishes 'voice skipped' from 'conversion skipped')\n", fnz, FLOATS); }
-    printf("  trace: bounds=%lu head=%lu skip29=%lu skip2a=%lu skip24=%lu BODY=%lu frameset=%lu out16=%lu\n",
+    printf("  trace: idiv=%lu cmp0=%lu vecfill=%lu rejoin=%lu bounds=%lu head=%lu body=%lu out16=%lu\n",
            P[0],P[1],P[2],P[3],P[4],P[5],P[6],P[7]);
     static uint8_t got[OUTBYTES];
     uc_mem_read(cpu.uc, out, got, sizeof got);

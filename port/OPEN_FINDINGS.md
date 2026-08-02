@@ -1432,6 +1432,47 @@ Not defects — limits of the environment. Stated so they are never implied to b
   harness is kept, failing and not wired into the suite, because a test that catches an overclaim is
   worth more than the claim it removed.
 
+  **THE PROLOGUE DECODED, AND THE FLOAT BUFFER IS A `std::vector<float>` (R269).** Tracing the
+  harness instead of guessing at fields gave the flow exactly:
+
+  ```
+  0x6463e0  bl __aeabi_idiv        frames = len / (width * channels)
+  0x6463f8  str r1, [fp,#0x60]     ctx+0x6c = ctx+0x68   — END reset to BEGIN
+  0x646404  mul r2, r0, r4         total samples
+  0x64640c  cmp r2, #0
+  0x646418  bne 0x646b94           NON-zero sample count branches AWAY
+  ...
+  0x646b94  add r0, fp, #0x5c      -> ctx+0x68
+  0x646b9c  bl _ZNSt6vectorIfSaIfEE14_M_fill_insert...
+  0x646ba0  b  0x64641c            and rejoins
+  ```
+
+  **`ctx+0x68` is a `std::vector<float>`** — `begin`/`end`/`end_of_storage` at `+0x68`/`+0x6c`/`+0x70`
+  — and the mixer RESIZES AND ZERO-FILLS it every callback. R266 recorded `+0x68`/`+0x6c` as a plain
+  "float mix buffer begin/end", which is true but incomplete: `+0x70` exists, and the harness left it
+  NULL. The symbol was right there in the binary; the whole vector question was answerable by
+  resolving a `bl` target rather than by inference.
+
+  **The remaining blocker is the harness's environment, not the model.** With the vector given real
+  capacity, the trace reads:
+
+  ```
+  idiv=1  cmp0=1  vecfill=1  rejoin=1  bounds=0  head=0  body=0  out16=0
+  ```
+
+  so control reaches the rejoin at `0x64641c` and dies in the single call between there and
+  `0x646424`: `bl 0x645e78`, an unnamed function that immediately calls `0x72b9c8` with `ctx+0x14`
+  (a lock or an init) and then reads `ctx+0x80`/`+0x84`. The harness links `dispatch.c` but never
+  performs the bridge initialisation the shim does in `JNI_OnLoad`, so that call lands in
+  uninitialised state.
+
+  **Status, stated plainly: three iterations in, the harness has moved from "faults in the ELF header"
+  to "executes the prologue, computes the frame count, resizes the vector, and stops at one
+  identified call".** Each step forward was found by instrumenting rather than guessing, and each
+  correction was to MY model, never to the binary. That is progress, and it is also evidence that a
+  native mixer is a deeper project than the fps number alone suggests — which is the honest input to
+  the go/no-go, not a reason to abandon it.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
