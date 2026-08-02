@@ -103,6 +103,31 @@ for f in "$A" "$B"; do
 done
 say "  both arms carry the [belshare] probe"
 
+# ---- FRESHNESS PRECONDITION (R147, added R285) ------------------------------------------------
+# Refuse to spend device time on a build that cannot be SHOWN to match the shim source. This script
+# already checks that the probe is COMPILED IN, which is a different question: a build can carry the
+# probe and still predate the shim source, and then the number it produces belongs to code that is
+# no longer here. R285 found exactly that — both slowcall arms were built before R276 changed
+# jni_entry.c, so this measurement would have been taken on superseded code.
+#
+# --only, NOT the global check: variant_freshness.sh documents that the global form is
+# PERMANENTLY UNSATISFIABLE because `luavmfast` can never be fresh (ABSHIM_LUAVM_FAST=1 is the
+# default and is not renamed, so it rebuilds the DELIVERABLE). Gating on it would have blocked
+# this measurement forever. A run should be blocked by the freshness of the builds IT
+# INSTALLS — and a named variant that matches no file is a FAILURE here, not a silent pass.
+#
+# Runs BEFORE adb is touched, so a stale tree costs nothing but this message. Exit 1 also covers
+# ABSENT builds: a fresh clone has none, and absence is not freshness.
+if ! bash "$HERE/variant_freshness.sh" --only slowcall slowcall-silent >/dev/null 2>&1; then
+    say "  [FAIL] a phone-path build is stale or absent — refusing to spend device time on it."
+    say "         The measurement would be unattributable: the APK could not be shown to match the"
+    say "         source that is supposed to have produced it."
+    bash "$HERE/variant_freshness.sh" --only slowcall slowcall-silent 2>&1 \
+      | grep -aE "\[STALE\]|\[ABSENT\]|rebuild:|USED BY A PHONE SESSION" | head -10 | sed 's/^/    /'
+    exit 1
+fi
+say "  [ OK ] every phone-path variant is fresh against the shim source"
+
 # ---- one arm ---------------------------------------------------------------------------------
 # Prints "VOID" on stdout when no level was reached. Diagnostics go to stderr so the caller cannot
 # capture a status message as if it were a measurement — a mistake already made once in this repo.

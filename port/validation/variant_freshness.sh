@@ -95,7 +95,13 @@ rebuild_cmd(){
 # the shim-internal clock in this build: the screenshot protocol's own floor is ~768 ms against an
 # effect near 21 ms, so it cannot resolve the answer at all. A stale inputlat build would produce an
 # unattributable number for the one complaint the owner raised first.
-PHONE_SET=" luavmverify luavmfast audiofmt inputlat "
+# R285: `luavmfast` REMOVED from this set. It is a PHANTOM — no flag produces
+# angrybirds-8.0.3-arm64-luavmfast.apk any more, because the native Lua VM became the DEFAULT
+# (R198) and ABSHIM_LUAVM_FAST=1 now rebuilds the DELIVERABLE under its own name. Keeping it here
+# made the --phone gate permanently unsatisfiable, and the rebuild hint this script printed for it
+# would have silently rebuilt the deliverable while the operator believed they were refreshing a
+# variant. The fast-Lua build a phone session wants IS out/angrybirds-8.0.3-arm64.apk.
+PHONE_SET=" luavmverify audiofmt inputlat "
 
 # THE x86 PROXY WAS A BLIND SPOT (R152). This file globbed `out/angrybirds-8.0.3-arm64-*.apk` only,
 # so the build behind EVERY shipped PROOF image — angrybirds-8.0.3-x86shim-release.apk, cited by
