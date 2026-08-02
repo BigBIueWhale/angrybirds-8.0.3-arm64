@@ -8,6 +8,33 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R310. What HALFRATE still needs the phone for is now ONLY the subjective half
+
+R305 said HALFRATE's remaining question was "whether it SOUNDS right", and that fps and byte counts
+cannot substitute because a build that ignores the declared rate plays everything an octave off and
+improves both. That is true — but it lumps two different failures together, and only one of them is
+subjective. R309's lesson (a probe finding nothing is not the same as nothing being there) applies to
+my own conclusion, so the pieces were checked:
+
+| what could go wrong | status |
+|---|---|
+| the 2:1 downsample arithmetic is wrong | **tested** — `test_resample2.c`, in the host suite, with a negative control requiring a DECIMATING implementation to fail |
+| the assets are emitted at the wrong rate | **measured** — 460 × 22050 Hz and 5 × 24000 Hz, the latter being the 48000-rate sources |
+| the AudioTrack is left at the old rate | **measured** — the run logs `[halfrate] AudioOutput rate 44100 -> 22050` |
+| asset rate and playback rate DISAGREE | **cannot**, from the two rows above: both are 22050, and an octave error requires them to differ |
+| it crashes or fails to play | **measured** — plays and wins, `h_fatal` = 0 (R305) |
+| resident memory | **measured** — 206.4 MB → 103.2 MB (R305) |
+
+So the octave failure — the one the listen was chiefly guarding against, and the reason
+`phone_halfrate_check.sh` refuses to pass on numbers — is ruled out by two numbers that now exist.
+
+**What genuinely remains is subjective, and it is smaller than it was:** aliasing harshness from a
+naive pair-average downsample (glass, explosions), and the possibility that the engine hardcodes a
+rate somewhere that neither log reveals. Both need ears on the A56. The listen is still mandatory and
+the script should still refuse without it — but it is now confirming quality, not discovering
+whether the mechanism works.
+
+
 ### R308. Does the "mirror" build actually mirror? Six of seven features confirmed in the BINARIES
 
 R303 taught the x86 proxy to build the product's configuration, and R304/R305 then used it for a
