@@ -1196,6 +1196,40 @@ Not defects — limits of the environment. Stated so they are never implied to b
   reproduce-list longer, never silently drop something that mattered. Narrowing it is worth doing
   before writing code, and is more static analysis, not device work.
 
+  **NARROWED WITH REAL LIVENESS: 6 REGISTERS AND 1 STACK SLOT (R262).** R261's 15+2 was an
+  intersection, which over-counts: a register the code after the exit WRITES before reading is not
+  live-out, and this function's epilogue restores callee-saved registers. Walking forward from
+  `0x646ad0` and recording whichever comes first, a read or a write:
+
+  ```
+  GENUINELY LIVE-OUT      fp (read @0x646ae0)  r4 (@0x646bbc)  r5 (@0x646bb8)
+                          r6 (@0x646be8)  sl (@0x646ad0)  s15 (@0x646b00)   + [sp+0xc]
+  DEAD (written first)    r0 r1 r2 r3 sb s13 s14                            + [sp+0x0]
+  ```
+
+  An independent cross-check falls out of it: `0x646ad0` is `ldr sb, [sl,#0x6c]` — it READS `sl` and
+  WRITES `sb` — and the scan classifies exactly that way from a different direction. `[sp+0x0]` is
+  written at `0x646b18` before any read, so the loop's value there is discarded.
+
+  **So the reproduce-list is six registers and one slot, not seventeen.** Their recurrences, as far as
+  they are known: `r5 = initial + N*r7` (R260); `fp` is the per-channel counter and ends at `r8`
+  (R218); `r6` is the destination channel count, reloaded each frame and therefore unchanged in value;
+  `r4` is the destination base and advances per frame. **Two are not yet pinned and are the real
+  work:** `sl` is manipulated inside the loop (`mov sl, r4`, `mov sl, fp` appear in the body, so its
+  exit value is not simply its entry value), and `s15` is float scratch whose live-out value is
+  whatever the LAST iteration left in it — which means a native replacement cannot simply skip the
+  arithmetic, it has to finish holding the same float.
+
+  That last point is worth stating plainly because it is the kind of thing that turns a clean design
+  ugly: `s15` being live-out means the replacement must reproduce not just the BUFFER the loop writes
+  but a register value from its final iteration. It is entirely doable — the loop body is decoded —
+  but it is one more exact thing to get right, and getting it wrong is inaudible in testing and wrong
+  in play.
+
+  Method caveat unchanged: this walks straight-line address order, not the CFG, so a value read only
+  on a branch not taken in address order could be misjudged. It reports UNSEEN rather than guessing
+  when a register is neither read nor written before the function ends.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
