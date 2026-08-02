@@ -1320,6 +1320,41 @@ Not defects — limits of the environment. Stated so they are never implied to b
   stride and skip rules, and DECLINE whenever anything is outside the envelope proven by
   `mixer_arm_test.c` — the contract `abshim_mix_block_win` already uses.
 
+  **THE PROLOGUE MAPS THE FRAME, AND EVERY SLOT CONFIRMS AN EARLIER FINDING (R265).** A harness that
+  drives the mixer from its entry needs the frame layout. From `0x646390`:
+
+  ```
+  push {r4,r5,r6,r7,r8,sb,sl,fp,lr} ; vpush {d8-d15}    callee-saved, incl. ALL of d8..d15
+  mov  r5, r1                r5 = ctx
+  mov  fp, r0                fp = ctx+0xc      <- the base this file has been calling "sl";
+                                                  0x6464fc does `mov fp, sl`, so they alias
+  ldr  r4, [r5]              channels = ctx[0]
+  sub  sp, sp, #0x4c         76-byte frame
+  str  r1, [sp,#0x18]        [sp+0x18] = ctx
+  ldr  r1, [r1,#4]           bits = ctx[4]
+  str  r2, [sp,#0x3c]        [sp+0x3c] = the OUTPUT buffer
+  asr  r1, r1, #3            width = bits/8
+  str  ip, [sp,#0x34]        [sp+0x34] = a GOT-loaded pointer
+  ```
+
+  Four independent confirmations fall out of one read: `[sp+0x18]` is the ctx that R226 dereferenced
+  at `+8` to get the rate; `[sp+0x3c]` is the output pointer that R258's conversion loop loads;
+  `width = bits/8` is the value R225's three-way dispatch switches on; and `fp = ctx+0xc` finally
+  explains why `fp` and `sl` are used interchangeably as the base throughout — they are the same
+  pointer, and R228's "everything was 0xc low" applies to both spellings.
+
+  **What a differential harness now needs is fully known**: enter at `0x646390` with
+  `r0 = ctx+0xc, r1 = ctx, r2 = buf, r3 = len`, a ctx carrying channels/bits/rate at `+0/+4/+8`, the
+  voice-array bounds, and a 52-byte voice array. The one thing that cannot be faked cheaply is the
+  `operator new`/`delete` on the rare reallocation path (R242) — which the harness can avoid entirely
+  by presenting a state where that path is not taken, the same way `mixer_arm_test.c` already picks
+  its entry and exit to avoid the parts it does not model.
+
+  Also worth noting for any native replacement: the prologue `vpush {d8-d15}` saves EVERY callee-saved
+  VFP register, so the function is free to use them throughout — which is consistent with s16..s23
+  holding gains and normalisers across the whole body (R226), and means a replacement that runs
+  instead of the body need not preserve them, but one that runs BESIDE it must.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
