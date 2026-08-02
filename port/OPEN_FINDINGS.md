@@ -934,6 +934,38 @@ Not defects — limits of the environment. Stated so they are never implied to b
   nothing. The rate idea was never actually tried. It costs one build to find out, against a
   multi-day reimplementation that has to get guest heap lifetime right.
 
+  **THE ASSET RATES DE-RISK HALF-RATE, and they were checkable without the phone (R247).** The open
+  question on `ABSHIM_HALFRATE` was whether the engine honours a WAV's DECLARED rate or just assumes
+  the output rate — if the latter, halving the output rate plays everything an octave low, and no
+  frame-rate measurement can see that. The shipped assets answer it:
+
+  | count | rate / channels |
+  |---|---|
+  | 457 | 44100 mono |
+  | 28  | 44100 stereo |
+  | 3   | 48000 stereo |
+  | 2   | 48000 mono |
+
+  **Two different rates ship in the same game**, and AudioTrack runs at 44100 ([audiofmt]). So the
+  engine ALREADY resamples those five 48000 Hz assets in the build that is on the phone today. The
+  rate-conversion machinery exists and is exercised — which is exactly the assumption half-rate
+  depends on, now evidenced rather than hoped for.
+
+  It also holds under the substitution: `wav_real` declares the decoded rate, so with `HALFRATE` the
+  44100 assets become 22050 (matching the halved output, no conversion needed) and the 48000 ones
+  become 24000 (a conversion the engine is already doing today, just to a different target).
+
+  And the arithmetic that matters for pitch is trivially safe: halving BOTH the frame count and the
+  declared rate leaves `frames / rate` — the duration — unchanged, which is what pitch preservation
+  means. The failure mode R244 was written to avoid (halving the rate without halving the content)
+  is the one that breaks it.
+
+  457 of 490 assets being MONO is also a useful cross-check: it matches the probe reading `r7 = 1`
+  (source channel count) on the live device (R228), from a completely different direction.
+
+  **This does not make half-rate measured.** It removes the largest reason to expect it to be wrong.
+  It still needs an fps number and a listen.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
