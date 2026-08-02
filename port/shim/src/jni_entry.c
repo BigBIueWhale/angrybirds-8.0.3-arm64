@@ -2695,6 +2695,7 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * callback is scheduled promptly, only that the work fits. Stated that way in the dump so it is
      * never read as "audio verified". */
     static unsigned long long at_n, at_ns, at_max, at_units;
+    static unsigned long long at_in, at_ins, at_imax, at_imax_u, at_iunits;   /* reset each report */
     uint64_t at_t0 = 0;
     if(name && strstr(name,"nativeMixData")){
         struct timespec _t; clock_gettime(CLOCK_MONOTONIC,&_t);
@@ -2950,13 +2951,35 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     if(at_t0){
         struct timespec _t; clock_gettime(CLOCK_MONOTONIC,&_t);
         uint64_t d = ((uint64_t)_t.tv_sec*1000000000ull + (uint64_t)_t.tv_nsec) - at_t0;
+        unsigned long long u = (nargs>=3 && args[2].i>0) ? (unsigned long long)(unsigned)args[2].i : 0ull;
         at_n++; at_ns += d; if(d>at_max) at_max=d;
-        at_units += (nargs>=3 && args[2].i>0) ? (unsigned)args[2].i : 0u;
-        if((at_n % 200ull)==1ull)
+        at_units += u;
+        /* PER-INTERVAL, and that is the whole point (R222).
+         *
+         * `at_max` is cumulative and never resets, so once the startup stall lands in it every later
+         * line repeats the same number forever. The gameplay run measured max=9409356 us — 9.4 s for
+         * one mix call, a ~200x miss of a 46.6 ms buffer — and it was IDENTICAL in all four samples,
+         * which is exactly what a single early stall looks like and exactly what a recurring one does
+         * NOT look like. From the cumulative counter alone those two cannot be told apart, and they
+         * mean completely different things: a one-time glitch during load, versus audio breaking up
+         * throughout play.
+         *
+         * So also carry a max that RESETS every report, plus the byte count of that worst call. The
+         * deadline is a function of the format (bytes / bytes-per-second), which the host side
+         * already parses out of [audiofmt] — so the shim reports facts and the verdict library does
+         * the arithmetic, rather than hardcoding 176400 here where it would silently rot. */
+        at_in++; at_ins += d; at_iunits += u;
+        if(d > at_imax){ at_imax = d; at_imax_u = u; }
+        if((at_n % 200ull)==1ull){
             LOG("[audiotime] nativeMixData n=%llu mean=%llu us max=%llu us units=%llu meanunits=%llu "
                 "ns/unit=%llu  (throughput only: a pass is NECESSARY, not sufficient, for continuous audio)",
                 at_n, at_ns/at_n/1000ull, at_max/1000ull, at_units,
                 at_n?at_units/at_n:0ull, at_units?at_ns/at_units:0ull);
+            LOG("[audiojitter] interval n=%llu imax=%llu us imax_bytes=%llu imean=%llu us iunits=%llu"
+                "  (worst SINGLE call in this interval; compare against its own buffer's duration)",
+                at_in, at_imax/1000ull, at_imax_u, at_in?at_ins/at_in/1000ull:0ull, at_iunits);
+            at_in = 0; at_ins = 0; at_imax = 0; at_imax_u = 0; at_iunits = 0;
+        }
     }
 #endif
 #ifdef ABSHIM_INPUTLAT
