@@ -2582,7 +2582,22 @@ static uint32_t resolve_guest(const char*name){
  * state — would corrupt the run it is supposed to observe.
  *
  * Diagnostic only, never in the deliverable. */
-static uc_hook g_mixhook, g_mixentry;
+static uc_hook g_mixhook, g_mixentry, g_mixvcall;
+
+/* HOW BIG IS THE PRIZE, ACTUALLY? (R232)
+ *
+ * R231 found a scope boundary: the per-frame gain/channel-mapping loop CAN be replaced natively, but
+ * the per-source production behind `vtable[+0x24]` at 0x646850 cannot — those are Rovio's
+ * implementations, reached by C++ virtual dispatch. So the ~8 fps that NOMIX recovers is NOT all
+ * takeable, and how it splits decides whether a native mixer is worth building at all.
+ *
+ * The split is countable rather than arguable. 0x646850 sits ABOVE the frame loop, so the ratio of
+ * (virtual calls) to (frame-loop iterations) says directly whether the dispatch is a per-callback
+ * cost — negligible — or a per-frame one. Counting is nearly free; timing under a hook would perturb
+ * what it measures. */
+static unsigned long g_vcalls = 0;
+static void mixvcall_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{ (void)uc; (void)addr; (void)size; (void)ud; g_vcalls++; }
 
 /* Second hook, at the mixer's ENTRY (0x646390). R228 showed the per-call object differs between
  * invocations (0x52ac6bfc vs 0x52ac693c), so these are PER-VOICE objects and something enumerates
@@ -2703,6 +2718,9 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
         pcm0, pcm1, (unsigned)(pcm1-pcm0), dst0, dst1,
         (unsigned)(dst1-dst0), (unsigned)((dst1-dst0)/4u));
     LOG("[mixprobe]   gain(s16)=%.6f  norm8(s22)=%.1f  norm16(s23)=%.1f", s16, s22, s23);
+    /* The number that sizes the native mixer: frame-loop iterations vs per-source virtual calls. */
+    LOG("[mixsplit] frame-loop hits=%lu  vtable[+0x24] calls=%lu  ratio=%lu frames per call",
+        h + 1ul, g_vcalls, g_vcalls ? (h + 1ul) / g_vcalls : 0ul);
 }
 #endif
 
@@ -3922,6 +3940,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[mixentry] uc_hook_add FAILED");
         else
             LOG("[mixentry] armed at engine+0x646390 (mixer entry)");
+        uint64_t v = (uint64_t)(RG_ENGINE + 0x646850u);
+        if(uc_hook_add(G.cpu.uc,&g_mixvcall,UC_HOOK_CODE,(void*)mixvcall_cb,0,v,v))
+            LOGE("[mixvcall] uc_hook_add FAILED");
+        else
+            LOG("[mixvcall] armed at engine+0x646850 (per-source virtual dispatch)");
     }
 #endif
 #ifdef ABSHIM_IDIVFAST

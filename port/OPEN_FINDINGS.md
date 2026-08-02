@@ -613,6 +613,29 @@ Not defects — limits of the environment. Stated so they are never implied to b
   touching the dispatch; the source production behind `vtable[+0x24]` cannot. That is a real scope
   boundary and it is better to know it now than after writing the loop.
 
+  **THE SCOPE BOUNDARY DOES NOT BIND — THE PRIZE IS INTACT (R232).** R231 warned that the ~8 fps might
+  split, because the per-source production behind `vtable[+0x24]` at `0x646850` is Rovio's code reached
+  by virtual dispatch and cannot be replaced. Counting settles it. Hooking `0x646850` and the frame
+  loop together, in a live level with birds launched:
+
+  ```
+  frame-loop hits=53210  vtable[+0x24] calls=0
+  frame-loop hits=81861  vtable[+0x24] calls=0
+  ```
+
+  **The virtual dispatch never executes.** That branch is not taken in this configuration, and the
+  per-frame gain/channel-mapping loop is 100% of the mixer's hot path — so the ~8 fps NOMIX recovers is
+  takeable by replacing the loop alone, without reproducing any C++ dispatch.
+
+  **A zero is exactly the reading that is worthless if the probe was broken**, so note the control: all
+  three hooks logged `armed`, and the SAME hook type registered the SAME way at `0x6468e0` fired 81,861
+  times in the same run. One address firing massively and another firing zero, through one mechanism,
+  is what makes the zero mean "never taken" rather than "never watched".
+
+  Caveat, and it is the honest limit of this: one level, one audio configuration, ~82k frames. Other
+  sound types may well take that branch — the claim is that the branch is not on the hot path HERE, not
+  that it is dead code.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
