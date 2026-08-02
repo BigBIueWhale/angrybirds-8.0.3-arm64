@@ -2553,6 +2553,73 @@ static uint32_t resolve_guest(const char*name){
     return a;
 }
 
+#ifdef ABSHIM_MIXPROBE
+/* ---- MIXPROBE: read the mixer's loop operands instead of INFERRING them ------------------------
+ *
+ * R226. The mixer's inner loop is decoded (R218/R225): per iteration `fp`,
+ *
+ *     src_index = ((fp % r6) % r7) + r5      scaled by the sample width in r3
+ *     dst_index = r4 + (fp % r6)
+ *     dst[dst_index] += s16 * (src[src_index] / s23)
+ *
+ * What r5, r6 and r7 MEAN is still a hypothesis. R225 reasoned from `mul r4, r6, r4` that r6 looks
+ * like a destination block size, hence r7 a source loop length and r5 its start — coherent with
+ * every instruction, and still a guess. A wrong guess here does not crash; it writes the audio
+ * buffer at a silently wrong index.
+ *
+ * This repo's own rule for exactly this situation is to EXECUTE the real bytes rather than reason
+ * about them (memcmp_arm_test, floor_arm_test, idiv_arm_test all lift and run the engine's code).
+ * The same rule applies to operands: hook the address where they are all live and READ them.
+ *
+ * 0x6468e0 is that address — the `beq` that dispatches on sample width. By then `ldr r6,[r3]` and
+ * `mul r4,r6,r4` have both executed, so r4 is the final destination base, and r3/r5/r7/r8 and s16
+ * are all established. Engine vaddr -> guest address is RG_ENGINE + vaddr, the same mapping
+ * resolve_guest() uses.
+ *
+ * The callback only READS registers and logs, and stops after a few lines. That matters: a
+ * UC_HOOK_CODE callback re-fires at the same address when emulation resumes after uc_emu_stop
+ * (jni_passthrough.c:122), so anything non-idempotent in here — malloc, a JNI call, mutating guest
+ * state — would corrupt the run it is supposed to observe.
+ *
+ * Diagnostic only, never in the deliverable. */
+static uc_hook g_mixhook;
+static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    static int n = 0;
+    if (n >= 12) return;
+    n++;
+
+    uint32_t r3=0,r4=0,r5=0,r6=0,r7=0,r8=0,sl=0;
+    float s16=0.f, s22=0.f, s23=0.f;
+    uc_reg_read(uc, UC_ARM_REG_R3,  &r3);
+    uc_reg_read(uc, UC_ARM_REG_R4,  &r4);
+    uc_reg_read(uc, UC_ARM_REG_R5,  &r5);
+    uc_reg_read(uc, UC_ARM_REG_R6,  &r6);
+    uc_reg_read(uc, UC_ARM_REG_R7,  &r7);
+    uc_reg_read(uc, UC_ARM_REG_R8,  &r8);
+    uc_reg_read(uc, UC_ARM_REG_R10, &sl);
+    uc_reg_read(uc, UC_ARM_REG_S16, &s16);
+    uc_reg_read(uc, UC_ARM_REG_S22, &s22);
+    uc_reg_read(uc, UC_ARM_REG_S23, &s23);
+
+    /* The voice's own buffer fields, read straight out of guest memory at the offsets R214/R218
+     * identified. If these are wrong, THAT is what this probe is for. */
+    uint32_t pcm0=0,pcm1=0,dst0=0,dst1=0;
+    uc_mem_read(uc, sl+0x50, &pcm0, 4);
+    uc_mem_read(uc, sl+0x54, &pcm1, 4);
+    uc_mem_read(uc, sl+0x5c, &dst0, 4);
+    uc_mem_read(uc, sl+0x60, &dst1, 4);
+
+    LOG("[mixprobe] width=%u dstbase=%u r5=%d r6=%d r7=%d count=%u voice=0x%08x",
+        r3, r4, (int)r5, (int)r6, (int)r7, r8, sl);
+    LOG("[mixprobe]   src=[0x%08x,0x%08x) %u bytes   dst=[0x%08x,0x%08x) %u bytes (%u floats)",
+        pcm0, pcm1, (unsigned)(pcm1-pcm0), dst0, dst1,
+        (unsigned)(dst1-dst0), (unsigned)((dst1-dst0)/4u));
+    LOG("[mixprobe]   gain(s16)=%.6f  norm8(s22)=%.1f  norm16(s23)=%.1f", s16, s22, s23);
+}
+#endif
+
 #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)
 /* Time spent INSIDE the shim per Java->native entry, and by subtraction the time spent OUTSIDE it.
  * shim_call is the only door from ART into this port, so the gap between one return and the next
@@ -3756,6 +3823,16 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     if(load_engine_bytes()){ return JNI_VERSION_1_6; }
     if(cpu_create(&G.cpu)){ LOGE("cpu_create failed"); return JNI_VERSION_1_6; }
     if(loader_load(&G.ld,&G.cpu,G.engine,G.engine_len)){ LOGE("loader_load failed"); return JNI_VERSION_1_6; }
+#ifdef ABSHIM_MIXPROBE
+    /* One address, the width dispatch at engine+0x6468e0, where every mixer loop operand is live.
+     * Registered after loader_load because RG_ENGINE only means anything once the image is mapped. */
+    {   uint64_t a = (uint64_t)(RG_ENGINE + 0x6468e0u);
+        if(uc_hook_add(G.cpu.uc,&g_mixhook,UC_HOOK_CODE,(void*)mixprobe_cb,0,a,a))
+            LOGE("[mixprobe] uc_hook_add FAILED — no operands will be read");
+        else
+            LOG("[mixprobe] armed at engine+0x6468e0 (guest 0x%08x)", (unsigned)a);
+    }
+#endif
 #ifdef ABSHIM_IDIVFAST
     /* HARDWARE DIVIDE. ARMv7 has none in its baseline ISA, so the engine carries libgcc's
      * shift-and-subtract routines: __divsi3 is 220 bytes — 55 ARM instructions PER DIVISION — and an

@@ -269,6 +269,14 @@ fi
 if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
 fi
+# ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
+# r5/r6/r7, count, gain, and the voice's own src/dst buffer bounds) instead of inferring them from
+# the disassembly. R225 has a coherent HYPOTHESIS for what r5/r6/r7 mean; a wrong guess there would
+# write the audio buffer at a silently wrong index, so it gets read rather than assumed. Implies
+# ABSHIM_AUDIO — with the mixer no-oped there are no operands to observe.
+if [ "${ABSHIM_MIXPROBE:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_MIXPROBE"; OUT_APK="angrybirds-8.0.3-arm64-mixprobe.apk"
+fi
 
 # Hermetic: the ab-port image bakes in apksigner/zipalign/zip/unzip/keytool (see
 # port/docker/Dockerfile.ab-port). This conversion does NO network of its own — it is

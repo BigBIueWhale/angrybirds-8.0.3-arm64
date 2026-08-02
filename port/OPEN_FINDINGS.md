@@ -446,12 +446,36 @@ Not defects — limits of the environment. Stated so they are never implied to b
   **Read off the instructions:** `s16` is the gain, `r8` the iteration count, `fp` starts at 0, `r3`
   is the sample width, and the destination base is `r4 * r6`.
 
-  **INFERRED, and flagged as inference rather than fact:** because the base is `r4 * r6` and the index
-  is `r4*r6 + (fp % r6)`, `r6` looks like a destination BLOCK SIZE with the old `r4` a block index —
-  which in turn makes `r7` the source loop length and `r5` its start offset. That reading is coherent
-  with every instruction seen so far, and it is still a hypothesis. It must not be turned into code
-  until the differential test below confirms it; a plausible-but-wrong operand here writes the audio
-  buffer with a silently wrong index, which is the failure mode this whole section exists to avoid.
+  **THAT HYPOTHESIS WAS WRONG, AND THE OPERANDS WERE READ INSTEAD (R226).** `ABSHIM_MIXPROBE` hooks
+  `engine+0x6468e0` — the width dispatch, where every operand is live — and logs them. On the A56, in
+  `levels/1_PoachedEggs`:
+
+  ```
+  width=2  dstbase=0  r5=0  r6=2  r7=2  count=2   voice=0x52ac6bfc
+  width=2  dstbase=2  r5=2  r6=2  r7=2  count=2
+  width=2  dstbase=4  r5=4  r6=2  r7=2  count=2
+  src=[0x5202e110,0x52030110) 8192 bytes   dst=[0x5422b070,0x5422f070) 16384 bytes (4096 floats)
+  gain(s16)=0.800000   norm8(s22)=255.0   norm16(s23)=32767.0
+  ```
+
+  `r6` is **not** a block size. It is **2 — the destination channel count** — and `r7` is **2, the
+  source channel count**. So the nested modulo is not loop-region wrapping at all, it is **channel
+  mapping**: output channel `fp % r6`, mapped onto source channel `... % r7`, which is how a MONO
+  source feeds both output channels. `r5` and `dstbase` both advance by exactly 2 per call, i.e. one
+  frame of interleaved stereo, and `count` (`r8`) is 2.
+
+  **So this whole setup block runs ONCE PER OUTPUT FRAME and does two samples of work** — and it
+  spends two `__aeabi_idivmod` calls per sample doing it, i.e. FOUR software divisions per frame,
+  plus the per-call setup, to mix one stereo frame. For the 2048-frame buffer seen here that is the
+  block running 2048 times. That is the cost structure, and it is a far stronger argument for a
+  native mixer than the per-sample arithmetic ever was.
+
+  Also read rather than assumed: the gain is **0.8**, and the 16-bit normaliser is **32767.0, not
+  32768.0**. A reimplementation using 32768.0f would be wrong in the last bit on every single sample.
+
+  **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
+  with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
+  audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
 
   **What remains before a native mixer can be written**, now a short and bounded list:
 
