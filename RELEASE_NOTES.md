@@ -7,7 +7,7 @@
 > git tag -a v1.0.0 -m "Angry Birds Classic 8.0.3 → arm64 — v1.0.0" && git push origin v1.0.0
 > gh release create v1.0.0 --title "Angry Birds Classic 8.0.3 → arm64 — v1.0.0" \
 >     --notes-file RELEASE_NOTES.md \
->     out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.apk
+>     out/angrybirds-8.0.3-arm64.apk
 > ```
 >
 > Everything below the line is the release body. Re-check the SHA-256 block against
@@ -45,7 +45,7 @@ Treat this as a well‑engineered candidate build, not a shipped product. If it 
   ```
   On first launch, tap through the one‑time *"built for an older version of Android"* system dialog (the APK targets SDK 26 on purpose, so Unicorn's JIT can run under W^X).
   On Samsung One UI you may need to disable **Auto Blocker** to sideload at all.
-- **`angrybirds-8.0.3-arm64-audio.apk`** — experimental audio‑enabled variant (crash‑free, plays+wins with audio; *continuous* playback is pending on‑device confirmation — the emulator's host audio backend cannot init headless, so the buffer never drains there).
+- ~~`angrybirds-8.0.3-arm64-audio.apk`~~ — **RETIRED (R276): there is no separate audio build any more.** Sound is ON in the deliverable itself, so `ABSHIM_AUDIO=1` and the default now produce the SAME file. The two hashes listed here used to be identical, which was the tell.
 
 Both are signed with the same key, so either update‑installs over the other without losing saves.
 That key is the repo's committed `port/debug.ks`, and you can confirm the APK you have really came
@@ -63,8 +63,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-8729b609374da16cc34dda063664fe0f7e19aadf0f60ae57a9b8e487967d9fd7  angrybirds-8.0.3-arm64.apk
-8729b609374da16cc34dda063664fe0f7e19aadf0f60ae57a9b8e487967d9fd7  angrybirds-8.0.3-arm64-audio.apk
+846dff44b8133d11624eaaf9cedce733ba082380990568d0eaa776ebc6c6a666  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

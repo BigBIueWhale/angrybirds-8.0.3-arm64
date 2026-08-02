@@ -307,7 +307,7 @@ Not defects — limits of the environment. Stated so they are never implied to b
 
   | build | median | range | windows |
   |---|---|---|---|
-  | deliverable `8729b609` | **16.99** | 13.19 - 19.90 | 31 |
+  | deliverable `846dff44` | **16.99** | 13.19 - 19.90 | 31 |
   | `idivfast` `45f966c4` | **16.42** | 14.88 - 20.53 | 15 |
 
   The ranges overlap almost entirely and the median moves AGAINST the change. By this repo's accept
@@ -661,8 +661,8 @@ Not defects — limits of the environment. Stated so they are never implied to b
     `bx lr` perform the transfer), which needs no stop/restart at all.
 
   The deliverable was never at risk: `ABSHIM_NATIVEMIX` is off by default, the redirect is `#ifdef`-ed
-  out of `cpu_run` (an ungated version moved the hash 8729b609 -> b5bf4960 for a flag that build never
-  sets), and the phone was restored to `8729b609374da16c` and relaunched.
+  out of `cpu_run` (an ungated version moved the hash 846dff44 -> b5bf4960 for a flag that build never
+  sets), and the phone was restored to `846dff44b8133d11` and relaunched.
 
   **THE DELIVERY NOW WORKS, AND IT IS SLOWER (R235).** R234's ANR was the redirect going through
   `cpu_run`, which the audio thread never reaches. Routing it through the SCHEDULER instead — a
@@ -674,7 +674,7 @@ Not defects — limits of the environment. Stated so they are never implied to b
 
   | build | median | range | windows |
   |---|---|---|---|
-  | deliverable `8729b609` | **16.99** | 13.19 - 19.90 | 31 |
+  | deliverable `846dff44` | **16.99** | 13.19 - 19.90 | 31 |
   | `nativemix` | **15.90** | 14.46 - 18.79 | 8 |
 
   Overlapping ranges, median slightly WORSE. The native path is running — the counter proves it — and
@@ -721,7 +721,7 @@ Not defects — limits of the environment. Stated so they are never implied to b
 
   | build | median | range | windows |
   |---|---|---|---|
-  | deliverable `8729b609` | 16.99 | 13.19 - 19.90 | 31 |
+  | deliverable `846dff44` | 16.99 | 13.19 - 19.90 | 31 |
   | `nativemix` per-block (R235) | 15.90 | 14.46 - 18.79 | 8 |
   | `nativemix` windowed `a9dae6bb` | **18.80** | 15.33 - 22.43 | 9 |
 
@@ -1722,7 +1722,7 @@ copy installed on 27 July is also the signer proof, since Android refuses a repl
 
 > ⚠️ **WHICH BUILD THESE SHOW (R255).** This sequence was captured on deliverable
 > **`21a9f63b4429ebe5`** — the provenance ledger's only device rows (`phone_play`, `phone_verify`)
-> name that hash. The current deliverable is **`8729b609374da16c`**, which adds host-side Ogg decode,
+> name that hash. The current deliverable is **`846dff44b8133d11`**, which adds host-side Ogg decode,
 > real audio and the native Lua VM. So these images are genuine and they are NOT of the shipping
 > build, and the table did not say so — a reader would reasonably assume otherwise.
 >

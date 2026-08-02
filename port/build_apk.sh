@@ -16,11 +16,12 @@ IN=/work/apks/com.rovio.angrybirds@8.0.3.apk
 ENGINE=/work/work803/libv7/libAngryBirdsClassic.so
 
 
-# Optional AUDIO-enabled variant: `ABSHIM_AUDIO=1 bash build_apk.sh` compiles the shim with
-# -DABSHIM_AUDIO (the cont.121 nested-gt re-entrancy fix + nativeMixData enabled) and writes a
-# SEPARATE APK (…-arm64-audio.apk), so the default — silent, validated, bit-reproducible — is
-# completely untouched. (A specific hash used to be quoted here; it went stale two rebuilds ago.
-# The current one lives in RELEASE_NOTES.md, which is regenerated alongside the artifact.)
+# AUDIO IS ON BY DEFAULT, and this comment used to say the opposite (R276). It described an
+# arrangement that no longer exists: `ABSHIM_AUDIO=1` writing a SEPARATE …-arm64-audio.apk while
+# "the default — silent" stayed untouched. Sound became a requirement, ABSHIM_AUDIO defaults to 1,
+# and BOTH invocations now produce the same out/angrybirds-8.0.3-arm64.apk. RELEASE_NOTES.md was
+# still listing the two as separate deliverables with IDENTICAL hashes, which was the tell.
+# ABSHIM_AUDIO=0 builds the silent DIAGNOSTIC (…-silent.apk); it is not the product.
 # With the env unset, AUDIO_FLAG expands to NO token (identical
 # clang args) and OUT_APK is the default name => the default build stays BYTE-IDENTICAL.
 # The audio variant is EXPERIMENTAL: crash-free + full playthrough+win validated on the x86 proxy,

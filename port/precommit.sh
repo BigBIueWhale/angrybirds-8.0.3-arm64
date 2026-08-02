@@ -34,7 +34,12 @@ set +e
 cd "$(dirname "$0")/.."
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
-MIN_CLAIM_CHECKS=59   # +1: documented APK commands name out/ (R155)
+MIN_CLAIM_CHECKS=53   # 59 -> 53, LOWERED DELIBERATELY (R276). Retiring the phantom
+                      # angrybirds-8.0.3-arm64-audio.apk removed 6 checks, and all six were the
+                      # per-variant loops (alignment, import resolvability) running a SECOND time
+                      # over bytes identical to the deliverable's — RELEASE_NOTES listed both with
+                      # the same SHA-256, which was the tell. The deliverable is still checked by
+                      # every one of them; verified after the change, not assumed.
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
 MIN_SELFTEST_CASES=253   # 250 + 3: no asserting test is left unrun (test_orphans.sh, R274)
 

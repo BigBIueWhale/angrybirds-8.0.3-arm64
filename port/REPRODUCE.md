@@ -125,7 +125,8 @@ docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk
 
 # 2b) OPTIONAL experimental AUDIO variant (separate APK; default above is untouched + byte-identical):
 docker run --rm --network none -v "$PWD":/work ab-port env ABSHIM_AUDIO=1 bash /work/port/build_apk.sh
-# -> out/angrybirds-8.0.3-arm64-audio.apk  (also bit-reproducible; crash-free + plays/wins with audio
+# -> out/angrybirds-8.0.3-arm64.apk  (R276: NOT a separate file — sound is on by default, so this is
+#    the deliverable itself; bit-reproducible, crash-free, plays/wins with audio
 #    off-device, but continuous playback only verifiable on real audio HW — see port/ONDEVICE.md)
 ```
 

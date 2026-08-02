@@ -49,8 +49,15 @@ for f in (SRC, APK):
 s = open(SRC, encoding="utf-8", errors="replace").read()
 
 # ---- the table, as the shipped source declares it -------------------------------------------------
-ROW = re.compile(r'\{\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*\'(.)\'\s*,\s*(\d)\s*,\s*0\s*\}')
-rows = {m.group(1): (m.group(2), int(m.group(3))) for m in ROW.finditer(s)}
+# R276 added a SIGNATURE field: `{ name, sig-or-NULL, ret, inst, 0 }`. NULL means match by name
+# only, which is what every pre-existing row does. This regex REQUIRES the field, so if the table's
+# shape changes again the parse yields nothing and the guard below fires loudly — which is exactly
+# what happened when R276 landed, and is the reason that guard exists.
+ROW = re.compile(r'\{\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*,\s*(NULL|"[^"]*")\s*,\s*\'(.)\'\s*,\s*(\d)\s*,\s*0\s*\}')
+rows, rowsig = {}, {}
+for m in ROW.finditer(s):
+    rows[m.group(1)] = (m.group(3), int(m.group(4)))
+    rowsig[m.group(1)] = None if m.group(2) == "NULL" else m.group(2).strip('"')
 if not rows:
     bad("no g_neut_meth rows parsed out of %s" % SRC, "the table's shape changed; this test is blind")
     print("\nNEUTMETH: %d passed, %d failed" % (ok_n, len(fails))); sys.exit(1)
@@ -81,9 +88,17 @@ try:
 
     def tn(ti): return st(u32(tid_off + 4 * ti))
     def mname(mi): return st(u32(mid_off + 8 * mi + 4))
+    pid_off = u32(76)
+    def u16(o): return struct.unpack_from("<H", b, o)[0]
+    def mproto(mi):
+        o = pid_off + 12 * u16(mid_off + 8 * mi + 2)
+        ret = tn(u32(o + 4)); pl = u32(o + 8)
+        args = "".join(tn(u16(pl + 4 + 2 * k)) for k in range(u32(pl))) if pl else ""
+        return "(%s)%s" % (args, ret)
 
     ACC_STATIC = 0x8
     dex = {}                       # name -> set of "static"/"instance"
+    sigs = {}                      # name -> set of (proto, "static"/"instance")
     for i in range(cd_sz):
         o = cd_off + 32 * i
         cdo = u32(o + 24)
@@ -95,11 +110,14 @@ try:
         idx = 0
         for _ in range(dm):
             d, p = uleb(p); acc, p = uleb(p); _, p = uleb(p); idx += d
-            if acc & ACC_STATIC: dex.setdefault(mname(idx), set()).add("static")
+            if acc & ACC_STATIC:
+                dex.setdefault(mname(idx), set()).add("static")
+                sigs.setdefault(mname(idx), set()).add((mproto(idx), "static"))
         idx = 0
         for _ in range(vm):
             d, p = uleb(p); acc, p = uleb(p); _, p = uleb(p); idx += d
             dex.setdefault(mname(idx), set()).add("instance")
+            sigs.setdefault(mname(idx), set()).add((mproto(idx), "instance"))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
@@ -127,6 +145,39 @@ for name, (ret, inst) in sorted(rows.items()):
             "a row whose form contradicts the dex NEVER captures and NEVER matches — it is inert")
 
 print()
+print("== 1b. every SIGNATURE-qualified row names a signature the dex actually declares ==")
+# R276. A signature is a second way to be wrong, and a wrong one fails SILENTLY: the row simply never
+# matches, the route stays open, and the table still reads as though it were covered. That is the same
+# shape as R188's inert row, which claimed the wrong static/instance form and did nothing for a whole
+# release. So the signature is checked against the dex, not trusted.
+nsig = 0
+for name, sg in sorted(rowsig.items()):
+    if sg is None:
+        continue
+    nsig += 1
+    want = "instance" if rows[name][1] else "static"
+    have = sigs.get(name, set())
+    if (sg, want) in have:
+        ok("%s%s exists in the dex as %s" % (name, sg, want))
+    else:
+        bad("row %s claims signature %s (%s), which the dex does NOT declare" % (name, sg, want),
+            "the row would never match and the route would stay open: dex has %s"
+            % (sorted(have) if have else "no method of that name"))
+
+# THE COLLISION THE SIGNATURE EXISTS TO RESOLVE. The `open` row is signature-qualified precisely
+# because CameraWrapper.open(Z)V shares its bare name; a name-only row would neutralise the CAMERA
+# too. This asserts the collision is still real, so if Rovio's dex ever changed and the collision
+# went away, the reason recorded in jni_entry.c would be re-examined rather than silently stale.
+if rowsig.get("open"):
+    others = {pr for (pr, k) in sigs.get("open", set()) if pr != rowsig["open"]}
+    if others:
+        ok("the `open` collision is real: %d other signature(s) share the name, none matched" % len(others))
+    else:
+        bad("no other `open` overload exists in the dex",
+            "the signature qualification may no longer be needed; re-read the note in jni_entry.c")
+if nsig == 0:
+    ok("no signature-qualified rows to check (all rows match by name only)")
+
 print("== 2. enough rows were resolvable for that to mean anything ==")
 if checked >= 4:
     ok("%d of %d rows cross-checked against the dex" % (checked, len(rows)))

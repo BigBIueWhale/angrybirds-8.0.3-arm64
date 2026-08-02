@@ -427,7 +427,7 @@ An experimental audio build is validated **crash‑free and plays+wins a level w
 
 ```bash
 docker run --rm --network none -v "$PWD":/work ab-port \
-    env ABSHIM_AUDIO=1 bash /work/port/build_apk.sh    # -> out/angrybirds-8.0.3-arm64-audio.apk
+    bash /work/port/build_apk.sh                      # -> out/angrybirds-8.0.3-arm64.apk (sound is ON by default)
 ```
 
 (There is no release to download it from, and it must run **inside** `ab-port` — `port/build_apk.sh`
@@ -480,7 +480,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 
 **Assets**
 - `angrybirds-8.0.3-arm64.apk` — the deliverable (silent, fully validated). Sideload and play.
-- `angrybirds-8.0.3-arm64-audio.apk` — experimental audio‑enabled variant.
+- ~~`angrybirds-8.0.3-arm64-audio.apk`~~ — retired (R276): sound is on in the deliverable, so this is the same build.
 - `angrybirds-8.0.3-arm64-luavmverify.apk` / `‑luavmfast.apk` — the native Lua VM, verify and
   executing builds. **Diagnostics, not deliverables**: they exist to answer the on‑device question
   above, and the shipped APK is byte‑identical with or without them present.

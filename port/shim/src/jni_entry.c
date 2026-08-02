@@ -101,10 +101,10 @@ static const char* sig_of(uint32_t midtok){ int i=(int)(intptr_t)ht_id_desc(HT()
  * instance method could not be neutralized however many rows were added. Matching also requires the
  * row's `inst` to agree with the call form, so a static and an instance method sharing a name cannot
  * neutralize each other. */
-static struct { const char *name; char ret; int inst; jmethodID mid; } g_neut_meth[] = {
-    { "advertisingTrackingEnabled", 'Z', 0, 0 },  /* Utils: GMS AdvertisingIdClient.getAdvertisingIdInfo -> BLOCKS */
-    { "advertisingId",              'L', 0, 0 },  /* Utils: same GMS ad-id bind, returns String -> BLOCKS */
-    { "queryNewPlayReferrer",       'Z', 0, 0 },  /* Utils: InstallReferrerClient Play Store bind */
+static struct { const char *name; const char *sig; char ret; int inst; jmethodID mid; } g_neut_meth[] = {
+    { "advertisingTrackingEnabled", NULL, 'Z', 0, 0 },  /* Utils: GMS AdvertisingIdClient.getAdvertisingIdInfo -> BLOCKS */
+    { "advertisingId",              NULL, 'L', 0, 0 },  /* Utils: same GMS ad-id bind, returns String -> BLOCKS */
+    { "queryNewPlayReferrer",       NULL, 'Z', 0, 0 },  /* Utils: InstallReferrerClient Play Store bind */
     /* ---- ROUTES OUT OF THE PROCESS (R190) --------------------------------------------------------
      * None of these is a network call, which is why layer 1 (no INTERNET permission) and the libc
      * socket stubs both miss them: the Java side builds an Intent and hands it to startActivity, so
@@ -123,19 +123,34 @@ static struct { const char *name; char ret; int inst; jmethodID mid; } g_neut_me
      * exactly "I did not launch it" — and the two canOpen* queries returning false stop the game
      * offering the action at all, which is better than letting it ask and dropping the answer.
      *
-     * NOT neutralised, deliberately: com/rovio/rcs/ads/MRAIDController.open(String)V is an ad
-     * click-through, but it is the ONE instance method here and its bare name `open` collides with
-     * com/rovio/fusion/CameraWrapper.open(Z)V — this table matches by NAME, so a row would take both.
-     * No ad can load without a socket anyway. SocialManagerWrapper.share(...) is user-initiated and
-     * is left alone for the same reason as rcs/socialnetwork onOpenUrl. */
-    { "openURL",                    'V', 0, 0 },  /* Launcher: Intent(ACTION_VIEW, Uri.parse(url)) — the app-rater's route */
-    { "openEmail",                  'V', 0, 0 },  /* Launcher: createEmailIntent + startActivity */
-    { "openProgram",                'Z', 0, 0 },  /* Launcher: launch another installed app */
-    { "canOpenEmail",               'Z', 0, 0 },  /* Launcher: answer "no", so the offer never appears */
-    { "canOpenProgram",             'Z', 0, 0 },  /* Launcher: same */
-    { "launch_GooglePlay",          'Z', 0, 0 },  /* AppStoreLauncher: straight to the Play listing */
-    { "launch_Amazon",              'Z', 0, 0 },  /* AppStoreLauncher: the Amazon equivalent */
-    { "launchStore",                'Z', 0, 0 },  /* AppStoreLauncher: the generic entry both use */
+     * R276: THE `open` COLLISION IS NOW RESOLVED BY SIGNATURE, so the last known route is closed.
+     * A row may carry a SIGNATURE as well as a name; NULL keeps the original name-only behaviour, so
+     * every row above is unchanged. This was previously left undone on the argument that an ad
+     * click-through needs an ad, which needs a socket, which layer 1 denies — true, but that is a
+     * REACHABILITY argument for leaving a known route open, and the requirement is that there be no
+     * route. Defence in depth is the whole design here; three other layers already overlap.
+     *
+     * Read out of the SHIPPED dex rather than assumed — every method named `open` in it:
+     *     INSTANCE  MRAIDController               (Ljava/lang/String;)V  <- neutralised
+     *     INSTANCE  CameraWrapper                 (Z)V                   <- NOT matched
+     *     INSTANCE  BoltsMeasurementEventListener ()V                    <- NOT matched
+     *     STATIC    unity3d AdUnit / AdUnitOpen   (4 further overloads)  <- NOT matched (static)
+     * So the signature separates the ad click-through from the CAMERA, which a name-only row would
+     * have taken with it — exactly why this needed doing properly rather than quickly.
+     *
+     * SocialManagerWrapper.share(...) is user-initiated and is left alone for the same reason as
+     * rcs/socialnetwork onOpenUrl. */
+    { "openURL",                    NULL, 'V', 0, 0 },  /* Launcher: Intent(ACTION_VIEW, Uri.parse(url)) — the app-rater's route */
+    { "openEmail",                  NULL, 'V', 0, 0 },  /* Launcher: createEmailIntent + startActivity */
+    { "openProgram",                NULL, 'Z', 0, 0 },  /* Launcher: launch another installed app */
+    { "canOpenEmail",               NULL, 'Z', 0, 0 },  /* Launcher: answer "no", so the offer never appears */
+    { "canOpenProgram",             NULL, 'Z', 0, 0 },  /* Launcher: same */
+    { "launch_GooglePlay",          NULL, 'Z', 0, 0 },  /* AppStoreLauncher: straight to the Play listing */
+    { "launch_Amazon",              NULL, 'Z', 0, 0 },  /* AppStoreLauncher: the Amazon equivalent */
+    { "launchStore",                NULL, 'Z', 0, 0 },  /* AppStoreLauncher: the generic entry both use */
+    /* The ONLY signature-qualified row. Instance form, and the signature is what keeps
+     * CameraWrapper.open(Z)V working while this one is neutralised. */
+    { "open", "(Ljava/lang/String;)V", 'V', 1, 0 },  /* MRAIDController: ad click-through -> browser */
 };
 #define N_NEUT_METH ((int)(sizeof(g_neut_meth)/sizeof(g_neut_meth[0])))
 static int cap_sig(const char*s){ if(G.jni.nsig<1024){ snprintf(G.jni.sigs[G.jni.nsig],80,"%s",s); return G.jni.nsig++; } return -1; }
@@ -2553,11 +2568,13 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
                jmethodID m=(*e)->GetMethodID(e,(jclass)real_of(cl),s1,s2);
                /* R188: same capture as case 113, for INSTANCE rows. Without this the openURL row is
                 * inert — its mid stays 0 and the call-site match never fires. */
-               if(m) for(int i=0;i<N_NEUT_METH;i++) if(g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured instance method %s%s -> will neutralize",s1,s2); break; }
+               if(m) for(int i=0;i<N_NEUT_METH;i++) if(g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)
+                        && (!g_neut_meth[i].sig || !strcmp(s2,g_neut_meth[i].sig))){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured instance method %s%s -> will neutralize",s1,s2); break; }
                set_r0(m?ht_intern_id(HT(),(void*)m,(void*)(intptr_t)cap_sig(s2)):HT_NULL); } break;
     case 113:{ uint32_t cl=PW,nm=PW,sg=PW; rd_str(nm,s1,sizeof s1); rd_str(sg,s2,sizeof s2);
                jmethodID m=(*e)->GetStaticMethodID(e,(jclass)real_of(cl),s1,s2);
-               if(m) for(int i=0;i<N_NEUT_METH;i++) if(!g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured blocking SDK method %s -> will neutralize",s1); break; }
+               if(m) for(int i=0;i<N_NEUT_METH;i++) if(!g_neut_meth[i].inst && !strcmp(s1,g_neut_meth[i].name)
+                        && (!g_neut_meth[i].sig || !strcmp(s2,g_neut_meth[i].sig))){ g_neut_meth[i].mid=m; LOG("[de-phonehome] captured blocking SDK method %s -> will neutralize",s1); break; }
 #ifndef ABSHIM_RELEASE
                /* DIAG (dedup'd): trail of every distinct static method resolved -> pinpoints the next blocking-Call class/method if one freezes */
                { static char sseen[256][40]; static int nss; int sv=0; for(int i=0;i<nss;i++) if(!strcmp(sseen[i],s1)){sv=1;break;} if(!sv&&nss<256){ strncpy(sseen[nss],s1,39); sseen[nss][39]=0; nss++; LOG("[gsmid] %s %s", s1, s2); } }
