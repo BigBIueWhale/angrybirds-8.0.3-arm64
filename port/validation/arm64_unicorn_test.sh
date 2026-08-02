@@ -4,13 +4,17 @@
 # on an arm64 host — the closest thing to the A56 without the device.
 # Unicorn is built into the PERSISTED /scratch/uni-arm64 so re-runs skip the (slow) rebuild.
 #
-# HOW TO RUN IT — this was NOT written down, which is part of why the script rotted (R282). It needs
-# BOTH mounts: the repo, and a persisted arm64 Unicorn build at /scratch/uni-arm64. Without the
-# second it tries to build Unicorn, which needs apt and therefore network, and this project runs
-# everything with --network none.
+# HOW TO RUN IT — this was NOT written down, which is part of why the script rotted (R282):
 #
-#   docker run --rm --network none -v "$PWD":/work -v <scratch-dir>:/scratch -w /work \
+#   docker run --rm --network none -v "$PWD":/work -w /work \
 #       ab-arm64x bash port/validation/arm64_unicorn_test.sh
+#
+# ONE mount, since R283. It used to need a second (-v <scratch>:/scratch) holding a prebuilt arm64
+# Unicorn, and R282's fix depended on one that happened to survive in a session scratchpad under
+# /tmp — so that fix would have rotted again the moment the directory was cleaned. The build now
+# lives at port/shim/vendor/unicorn-arm64, the arm64 sibling of the x86 build the test suites
+# already use from port/shim/vendor/unicorn. Both are gitignored and absent on a fresh clone; the
+# script says so explicitly rather than falling through to an apt error under --network none.
 #
 # WHAT IT IS EVIDENCE FOR: the arm64 side of the port. The gate's stage 3 runs arm64_cross_test.sh —
 # the unit tests on AArch64 — which is a different and weaker claim. This one loads Rovio's REAL
@@ -20,7 +24,28 @@
 set -e
 export DEBIAN_FRONTEND=noninteractive
 echo "host arch: $(uname -m)"
-U=/scratch/uni-arm64
+# R283: PREFER A DURABLE LOCATION. This used to be /scratch/uni-arm64 only — a bind-mount of a
+# session scratchpad under /tmp. R282 fixed this script by reusing exactly such a build, which meant
+# the fix would rot again the moment that directory was cleaned: without it the script falls through
+# to building Unicorn, which needs apt, which needs network, and everything here runs --network none.
+# port/shim/vendor/unicorn-arm64 is the arm64 sibling of the x86 build the test suites already use
+# from port/shim/vendor/unicorn. Both are gitignored local conveniences, absent on a fresh clone,
+# which is why the failure path below has to be explicit rather than a confusing apt error.
+U=""
+for c in "${ABSHIM_UNICORN_ARM64:-}" \
+         "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/port/shim/vendor/unicorn-arm64" \
+         /scratch/uni-arm64; do
+    [ -n "$c" ] || continue
+    if [ -f "$c/b/libunicorn-static.a" ] || [ -f "$c/b/libunicorn.a" ]; then U="$c"; break; fi
+done
+if [ -z "$U" ]; then
+    U=/scratch/uni-arm64        # the build path below writes here
+    echo "  no prebuilt arm64 Unicorn found. Looked in: \$ABSHIM_UNICORN_ARM64,"
+    echo "  port/shim/vendor/unicorn-arm64, /scratch/uni-arm64."
+    echo "  Building it needs apt and therefore NETWORK, and this project runs --network none."
+    echo "  Provide one of those paths, or re-run with network to populate /scratch."
+fi
+echo "arm64 Unicorn: ${U}"
 if [ ! -f "$U/b/libunicorn-static.a" ] && [ ! -f "$U/b/libunicorn.a" ]; then
   # FIX (2026-07-27): the cmake/git bootstrap used to run unconditionally, at the top of the
   # script. That made even the REUSE path require network, so running this under the project's
