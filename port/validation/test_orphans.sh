@@ -46,10 +46,9 @@ allowed(){
       # captured from the device (R271's [mixvoice] probe). Wiring it in now would gate every commit
       # on a known failure.
       "mixer_full_test.c") return 0 ;;
-      # One-shot decision experiments: minutes to run and needing the extracted engine, so they are
-      # run deliberately rather than on every commit. Both verified to BUILD in R274 — the failure
-      # mode that matters for these is rot, not regression.
-      "test_dispatch_tax.c"|"test_luareach.c") return 0 ;;
+      # (test_dispatch_tax.c and test_luareach.c were allowlisted here in R274. R275 removed them:
+      #  run_decisions.sh now BUILDS both, so they are genuinely covered rather than exempt. An
+      #  allowlist entry hides exactly the rot that was found in one of them.)
       *) return 1 ;;
     esac
 }
