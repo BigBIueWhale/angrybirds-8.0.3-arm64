@@ -85,6 +85,22 @@ if [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]; then
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
 # here any more. The control arm for it is any build from before commit R81.
+# ABSHIM_NATIVEMIX=1 runs the mixer's per-channel loop natively (R233/R234).
+#
+# R330: THE MODULE WAS MIRRORED AND THE MACRO WAS NOT. Line 55 adds `mixblock` to MODS and line 428
+# renames the output to …-nativemix.apk, but nothing ever appended -DABSHIM_NATIVEMIX — so every
+# `#ifdef ABSHIM_NATIVEMIX` block compiled OUT, the uc hook was never installed, and the arm was
+# behaviourally IDENTICAL to baseline while being named, built and installed as the treatment.
+#
+# That is worse than a build failure. An A/B would have run to completion, found no difference, and
+# reported that the native mixer does not help — a confident wrong answer about the single biggest
+# remaining FPS item (R241 attributes ~14 fps to the emulated mixer). It is the same shape as R302
+# (three product defaults absent from the proxy) and R306 (conditional MODULES absent from the
+# proxy); the module half of R306 was fixed and the macro half was not.
+if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
+  echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
+fi
 # ABSHIM_SKIP_AUDIO_DECODE=1 builds the R93 treatment arm: silent-build-only, serves data/audio/**
 # as length-0 assets so the engine never decodes sound it will never mix. NEVER for the audio build.
 if [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ]; then
