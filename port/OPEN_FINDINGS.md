@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R290. The audio CPU needs SHARED regions — and that is what makes galloc locking necessary
+
+R288 gave every `cpu_t` its own host-buffer table, and R289 proved the change plays and wins. It is
+easy to read that as "the second CPU is now possible". It is not, and the missing piece is not the
+one R288 listed as remaining.
+
+**`cpu_create` gives SEPARATE guest memory.** Measured, not assumed — two CPUs, a write through A's
+engine at `RG_HEAP+0x40`, a read through B's:
+
+    A wrote 0xc0ffee at RG_HEAP+0x40; B reads 0x0  ->  regions are SEPARATE
+
+That is correct for two independent guests and **wrong for the intended use**. The audio CPU runs
+`nativeMixData` for the SAME guest process: it walks voice objects the engine built, reads PCM the
+asset path decoded, and takes locks the render thread holds. All of that is one address space. So
+the next step is not locking — it is a **share-aware creation path**: a second `uc` that maps the
+FIRST CPU's host pages (`uc_mem_map_ptr` with the same pointers), which R273 already measured
+running in genuine parallel (>=1.70x on memory-heavy work, ranges disjoint).
+
+**Why R288 was still necessary, which is subtler than it looked.** With shared regions the OLD
+file-static table would often have returned the right pointer anyway — both CPUs map the same memory
+at the same guest addresses, so the first CPU's entry resolves correctly for the second. Two things
+still break, and both are worse than a wrong lookup:
+
+  * the table is **8 entries** and `cpu_create` maps FIVE host-backed regions, so a second CPU
+    overflows it and its later regions silently stop being host-backed — a performance cliff with no
+    error;
+  * `hb_reset` in `cpu_destroy` **munmaps** every entry, so destroying either CPU frees pages the
+    other is still executing from. That is a use-after-free of the guest heap, and the R131c
+    precedent says it would pass a winning playthrough while corrupting the scheduler.
+
+**Corrected order of work**, replacing the list in R288's commit message:
+
+  1. per-CPU host-buffer table — DONE (R288), and required by 2 for the reasons above
+  2. share-aware creation: map CPU A's host pages into CPU B — NOT DONE
+  3. `galloc` locking — needed ONLY because of 2. It is safe today not because the GEL serialises
+     everything, but because there is one heap with one user; sharing the arena is what introduces
+     the race
+  4. the scheduler's sync-object and handle tables — same dependency on 2
+
+Nothing here is built, deliberately: the deliverable does not move for an unbuilt feature, and the
+worth-it half is still the queued `phone_belshare_check.sh`.
+
+
 ### R287. The launch audio glitch and the 46% gameplay cost are THE SAME DEFECT — one guest CPU
 
 `phone_audio_underrun.sh` recorded, on the shipping deliverable in a real level, an AudioFlinger
