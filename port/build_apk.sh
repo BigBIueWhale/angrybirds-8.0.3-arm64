@@ -83,14 +83,18 @@ fi
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"; OUT_APK="angrybirds-8.0.3-arm64-slowcall.apk"
 fi
-# ABSHIM_PNGFAST=1 — the native PNG Paeth un-filter. R102 measured that function at 15.2% of the
-# 41 GB asset-load interval, and R103's verification run proved the native result BIT-IDENTICAL to the
-# emulated one over 19,679 rows with 0 skipped, on a run that also won the level. Implies PNGVERIFY
-# because it reuses that arithmetic; it does NOT double-compute, since the comparison hook is only
-# registered when PNGFAST is off. Separately named until an on-device A/B earns it a promotion.
-if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"; OUT_APK="angrybirds-8.0.3-arm64-pngfast.apk"
-fi
+# ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
+# jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
+# shipped shim carries both of its log strings. The on-device A/B this comment was waiting for
+# HAPPENED and it won — 113/114/116 s to first gameplay against 119/128/132 s baseline on the A56,
+# every sample beating every baseline sample — which is what earned the promotion.
+#
+# The block that used to live here set -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST and renamed the output.
+# Both macros are already defined by the release path (via #ifndef, so no redefinition), which made
+# ABSHIM_PNGFAST=1 produce a BYTE-IDENTICAL copy of the deliverable under a different filename —
+# verified: 2c2efcf6368f1c3c both ways. That is the third such phantom (…-audio.apk R276,
+# …-luavmfast.apk R285), all from one cause: a feature promoted to default while its variant flag
+# stayed behind. To turn it OFF use ABSHIM_NO_PNGFAST, the escape hatch that actually exists.
 if [ "${ABSHIM_GPUCAP:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHADERDUMP"; OUT_APK="angrybirds-8.0.3-arm64-gpucap.apk"
 fi

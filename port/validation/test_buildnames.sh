@@ -52,6 +52,7 @@ norm(){ printf '%s\n' $1 | grep '^-D' | LC_ALL=C sort -u | tr '\n' ' '; }
 # stage. If a refactor of the naming ever renamed the default build, all of those silently point at
 # nothing. This is the case that must never change.
 N=$(name_of "$BUILD")
+DEFFLAGS=$(norm "$(nf_of "$BUILD" | sed "s/^[^\t]*\t//")")
 [ "$N" = "angrybirds-8.0.3-arm64.apk" ] \
     && ok "default build is still angrybirds-8.0.3-arm64.apk" \
     || bad "default build renamed to '$N' — the README/gate/release notes all cite the old path"
@@ -117,6 +118,39 @@ probe "$BUILD"
 NV=$(printf '%s\n' $VARS | grep -c .)
 if [ -z "$collide" ]; then ok "all $NV variant flags x {audio on,off} produce distinct filenames"
 else bad "two configurations share one filename:$collide"; fi
+
+# ---- 4b. no variant may add ONLY macros the release path already implies -----------------------
+# R298. ABSHIM_PNGFAST=1 used to set -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST and rename the output. Both
+# are defined by `#if defined(ABSHIM_RELEASE)` in jni_entry.c via #ifndef, so the compiler saw an
+# IDENTICAL translation unit and the variant was a byte-for-byte copy of the deliverable under
+# another name — the third such phantom after …-audio.apk (R276) and …-luavmfast.apk (R285).
+#
+# Case 4 cannot catch this: it compares macro SETS, and this variant's set differs (it names macros
+# the default leaves implicit) while the BYTES match. Comparing bytes would mean building every
+# variant, ~2 min each. This is the cheap sound test in between — derive what ABSHIM_RELEASE implies
+# straight from the source, and flag a variant whose only additions are already in that set.
+IMPLIED=$(awk '/^#if defined\(ABSHIM_RELEASE\)/,/^#endif/' port/shim/src/jni_entry.c \
+          | grep -oE 'define ABSHIM_[A-Z_]+' | grep -oE 'ABSHIM_[A-Z_]+' | LC_ALL=C sort -u)
+if [ -z "$IMPLIED" ]; then
+    ok "no macros are implied by ABSHIM_RELEASE — nothing for a variant to duplicate"
+else
+    PHANTOM=""
+    for v in $VARS; do
+        row=$(nf_of "$BUILD" "$v=1"); vf=$(norm "${row#*	}")
+        [ "$vf" = "$DEFFLAGS" ] && continue                 # adds nothing at all: case 4's business
+        extra=""
+        for m in $vf; do printf '%s\n' "$DEFFLAGS" | grep -qw -- "$m" || extra="$extra ${m#-D}"; done
+        [ -n "$extra" ] || continue
+        onlyimplied=1
+        for m in $extra; do printf '%s\n' "$IMPLIED" | grep -qx "$m" || onlyimplied=0; done
+        [ "$onlyimplied" = 1 ] && PHANTOM="$PHANTOM $v(${extra# })"
+    done
+    [ -z "$PHANTOM" ] \
+        && ok "no variant adds only macros ABSHIM_RELEASE already implies ($(printf '%s' "$IMPLIED" | grep -c .) implied)" \
+        || bad "variant(s) that compile the same translation unit as the deliverable:$PHANTOM
+         Those produce a byte-identical APK under a different name. Retire the flag, or make it
+         change something the release path does not already do."
+fi
 
 # ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
 # Without this, case 4 passing would only mean "no collision was reported" — which is also what a
