@@ -704,6 +704,36 @@ Not defects — limits of the environment. Stated so they are never implied to b
   Worth stating plainly: this is the second integration attempt and the second failure, and neither
   was predicted by the proof that the arithmetic is right. R233 remains true and remains insufficient.
 
+  **THE WINDOWED TRANSFER TURNS THE REGRESSION AROUND — BUT IT IS NOT ESTABLISHED YET (R236).**
+  R235's hook copied the whole 16 KB destination on every 2-frame block. `abshim_mix_block_win` moves
+  only the window the loop touches — `frames` floats and `frames` samples at `base` — while keeping
+  every bound against the FULL sizes, so the stop behaviour is unchanged, and DECLINING (returning 0)
+  whenever an access would fall outside the window, in which case the emulated loop runs as before.
+
+  Both paths are checked against the engine's own executed loop by `mixer_arm_test.c`:
+
+  ```
+  1440 case(s) compared, 0 mismatch(es), 0 guest run(s) refused
+  windowed: 1080 agreed, 0 mismatched, 0 declined
+  ```
+
+  On the device, in `levels/1_PoachedEggs`:
+
+  | build | median | range | windows |
+  |---|---|---|---|
+  | deliverable `8729b609` | 16.99 | 13.19 - 19.90 | 31 |
+  | `nativemix` per-block (R235) | 15.90 | 14.46 - 18.79 | 8 |
+  | `nativemix` windowed `a9dae6bb` | **18.80** | 15.33 - 22.43 | 9 |
+
+  Median 16.99 -> 18.80, about +10.7%, and the direction is now right. **It is NOT established.** The
+  ranges overlap (15.33-22.43 against 13.19-19.90), and this repo quotes a speedup only when the
+  sample ranges are DISJOINT — the rule exists because R142 once produced "+1.5% fps" from overlapping
+  ranges and it meant nothing.
+
+  What it needs is an alternating A/B with comparable sample counts on both arms, not more runs of the
+  arm that looks good. Nine windows against thirty-one, collected at different times, is exactly the
+  shape that produces a confident wrong number.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.

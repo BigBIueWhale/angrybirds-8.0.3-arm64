@@ -67,3 +67,53 @@ void abshim_mix_block(float *dst, uint32_t dst_floats,
             dst[oi] += gain * s;
     }
 }
+
+/* ---- WINDOWED VARIANT (R236) ------------------------------------------------------------------
+ *
+ * R235 measured the per-block hook running 3.4 MILLION times and copying the WHOLE 16 KB destination
+ * buffer in and out on each one, to mix two frames — ~100 GB of memcpy to replace an emulated loop
+ * that touches 2 floats. The native path ran correctly and was SLOWER (15.90 vs 16.99 median fps).
+ *
+ * So the transfer has to shrink to the window actually touched. What must NOT change is the stop
+ * behaviour: `src_bytes <= byte` and `oi >= dst_floats` are compared against the FULL buffer sizes
+ * and decide whether the guest LEAVES the loop, and the indices are not monotonic (f % dch cycles),
+ * so a stop can occur on the second iteration and not the first.
+ *
+ * This keeps every bound against the TOTALS and only redirects the ACCESS through a window. If an
+ * access falls outside the window the function refuses (returns 0) and changes nothing, so the caller
+ * can let the emulated loop run — a native path that guesses is worse than no native path.
+ *
+ * Returns 1 if it completed the work, 0 if it declined.
+ */
+int abshim_mix_block_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
+                         const unsigned char *swin, uint32_t swin_off, uint32_t swin_n,
+                         uint32_t src_bytes,
+                         int width, int dch, int sch, int frames, int base, float gain, float norm)
+{
+    if (!dwin || !swin || dch <= 0 || sch <= 0 || frames <= 0) return 0;
+
+    for (int f = 0; f < frames; f++) {
+        int si = ((f % dch) % sch) + base;
+        if (si < 0) continue;
+
+        int64_t byte = (int64_t)si * (int64_t)width;
+        if ((int64_t)src_bytes <= byte) return 1;            /* same stop as the full version */
+        if (byte < (int64_t)swin_off ||
+            byte + width > (int64_t)(swin_off + swin_n)) return 0;   /* outside the window: decline */
+
+        float s;
+        if (width == 2)
+            s = (float)*(const int16_t *)(swin + (byte - swin_off)) / norm;
+        else
+            s = (float)*(swin + (byte - swin_off)) / norm;
+
+        int oi = base + (f % dch);
+        if (oi < 0) continue;
+        if ((uint32_t)oi >= dst_floats) return 1;            /* same stop as the full version */
+        if ((uint32_t)oi < dwin_off || (uint32_t)oi >= dwin_off + dwin_n) return 0;
+
+        if (s != 0.0f)
+            dwin[oi - dwin_off] += gain * s;
+    }
+    return 1;
+}

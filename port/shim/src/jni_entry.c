@@ -2554,7 +2554,7 @@ static uint32_t resolve_guest(const char*name){
 }
 
 #ifdef ABSHIM_NATIVEMIX
-extern void abshim_mix_block(float*,uint32_t,const void*,uint32_t,int,int,int,int,int,float,float);
+extern int abshim_mix_block_win(float*,uint32_t,uint32_t,uint32_t,const unsigned char*,uint32_t,uint32_t,uint32_t,int,int,int,int,int,float,float);
 #endif
 
 #ifdef ABSHIM_MIXPROBE
@@ -2770,16 +2770,32 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     uint32_t src_bytes = se - sb, dst_floats = (de - db) / 4u;
     if (src_bytes > (1u<<22) || dst_floats > (1u<<20)) return;
 
-    static unsigned char *sbuf; static float *dbuf; static uint32_t scap, dcap;
-    if (src_bytes > scap) { unsigned char *n = realloc(sbuf, src_bytes); if(!n) return; sbuf=n; scap=src_bytes; }
-    if (dst_floats > dcap) { float *n = realloc(dbuf, dst_floats*4u); if(!n) return; dbuf=n; dcap=dst_floats; }
-    if (uc_mem_read(uc, sb, sbuf, src_bytes) != UC_ERR_OK) return;
-    if (uc_mem_read(uc, db, dbuf, dst_floats*4u) != UC_ERR_OK) return;
+    /* WINDOW ONLY (R236). The first version copied the whole 16 KB destination in and out on every
+     * one of 3.4 MILLION 2-frame blocks — ~100 GB of memcpy to replace a loop touching 2 floats, and
+     * it measured SLOWER than the emulated loop (15.90 vs 16.99 fps). The loop touches at most
+     * `frames` destination floats and `frames` source samples starting at `base`, so that is all that
+     * moves. abshim_mix_block_win keeps every bound against the FULL sizes, so the stop behaviour is
+     * unchanged; if an access would fall outside the window it DECLINES and we leave the guest to run.
+     * Both paths are checked against the engine's own executed loop by mixer_arm_test.c. */
+    if ((int)r8 > 64 || (uint32_t)r4 >= dst_floats) return;      /* window must stay small and in range */
+    uint32_t dn_n = (uint32_t)r8;
+    if (r4 + dn_n > dst_floats) dn_n = dst_floats - r4;
+    uint32_t soff = (uint32_t)r4 * 2u;
+    if (soff >= src_bytes) return;
+    uint32_t sn = dn_n * 2u;
+    if (soff + sn > src_bytes) sn = src_bytes - soff;
 
-    abshim_mix_block(dbuf, dst_floats, sbuf, src_bytes,
-                     2, (int)r6, (int)r7, (int)r8, (int)r4, gain, norm);
+    float dwin[64]; unsigned char swin[128];
+    if (dn_n == 0u || sn == 0u || dn_n > 64u || sn > 128u) return;
+    if (uc_mem_read(uc, db + (uint32_t)r4 * 4u, dwin, dn_n * 4u) != UC_ERR_OK) return;
+    if (uc_mem_read(uc, sb + soff, swin, sn) != UC_ERR_OK) return;
 
-    if (uc_mem_write(uc, db, dbuf, dst_floats*4u) != UC_ERR_OK) return;
+    if (!abshim_mix_block_win(dwin, (uint32_t)r4, dn_n, dst_floats,
+                              swin, soff, sn, src_bytes,
+                              2, (int)r6, (int)r7, (int)r8, (int)r4, gain, norm))
+        return;                                                  /* declined — let the guest do it */
+
+    if (uc_mem_write(uc, db + (uint32_t)r4 * 4u, dwin, dn_n * 4u) != UC_ERR_OK) return;
     uc_reg_write(uc, UC_ARM_REG_R11, &r8);          /* loop finished */
     g_nmix_blocks++; g_nmix_frames += r8;
     if ((g_nmix_blocks % 200000ul) == 1ul)

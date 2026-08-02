@@ -54,6 +54,11 @@
 #define SRC        (MEM_BASE + 0x4000u)
 #define DST        (MEM_BASE + 0x8000u)
 
+extern int abshim_mix_block_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
+                                const unsigned char *swin, uint32_t swin_off, uint32_t swin_n,
+                                uint32_t src_bytes,
+                                int width, int dch, int sch, int frames, int base,
+                                float gain, float norm);
 extern void abshim_mix_block(float *dst, uint32_t dst_floats,
                              const void *src, uint32_t src_bytes,
                              int width, int dch, int sch,
@@ -147,6 +152,7 @@ int main(int argc, char **argv)
     const int NC = (int)(sizeof corners / sizeof corners[0]);
 
     long cases = 0, mismatch = 0, guest_fail = 0;
+    long win_ok = 0, win_mismatch = 0, win_declined = 0;
 
     /* base runs past the end on purpose: the bounds branches are part of the semantics. */
     const int bases[]  = { 0, 1, 2, 30, 60, 62, 64, 120 };
@@ -173,6 +179,39 @@ int main(int argc, char **argv)
         abshim_mix_block(dn, ND, src, (uint32_t)sizeof src,
                          2, dchs[di], schs[si], frames[fi], bases[bi], 0.8f, 32767.0f);
 
+        /* R236: the WINDOWED call must agree with the same guest run. The window is what the shim
+         * would actually transfer — `frames` floats and `frames` samples starting at `base`, clamped
+         * to the real buffers — so this is the path that will ship, not a proxy for it. */
+        {
+            static float dwin[ND]; static unsigned char swin[NF * 4];
+            uint32_t doff = (uint32_t)(bases[bi] < 0 ? 0 : bases[bi]);
+            uint32_t dn_n = (uint32_t)frames[fi];
+            if (doff < ND) {
+                if (doff + dn_n > ND) dn_n = ND - doff;
+                uint32_t soff = doff * 2u, sn = dn_n * 2u;
+                if (soff < sizeof src) {
+                    if (soff + sn > sizeof src) sn = (uint32_t)sizeof src - soff;
+                    static float dw2[ND];
+                    memcpy(dw2, din, sizeof din);
+                    memcpy(dwin, &dw2[doff], dn_n * 4u);
+                    memcpy(swin, (const unsigned char *)src + soff, sn);
+                    int done = abshim_mix_block_win(dwin, doff, dn_n, ND,
+                                                    swin, soff, sn, (uint32_t)sizeof src,
+                                                    2, dchs[di], schs[si], frames[fi], bases[bi],
+                                                    0.8f, 32767.0f);
+                    if (done) {
+                        memcpy(dw2 + doff, dwin, dn_n * 4u);
+                        if (memcmp(dg, dw2, sizeof dg) != 0) {
+                            if (win_mismatch < 5)
+                                printf("  [FAIL] WINDOWED base=%d frames=%d dch=%d sch=%d\n",
+                                       bases[bi], frames[fi], dchs[di], schs[si]);
+                            win_mismatch++;
+                        } else win_ok++;
+                    } else win_declined++;
+                }
+            }
+        }
+
         cases++;
         if (memcmp(dg, dn, sizeof dg) != 0) {
             if (mismatch < 5) {
@@ -190,6 +229,10 @@ int main(int argc, char **argv)
 
     printf("\n  %ld case(s) compared, %ld mismatch(es), %ld guest run(s) refused\n",
            cases, mismatch, guest_fail);
+    printf("  windowed: %ld agreed, %ld mismatched, %ld declined (declining is safe — the guest runs)\n",
+           win_ok, win_mismatch, win_declined);
+    if (win_mismatch) { printf("MIXER TEST FAILED (windowed path)\n"); uc_close(UC); return 1; }
+    if (win_ok < 100) { printf("MIXER TEST INCONCLUSIVE — windowed path barely exercised\n"); uc_close(UC); return 1; }
     if (cases < 200) { printf("MIXER TEST INCONCLUSIVE — only %ld cases ran\n", cases); uc_close(UC); return 1; }
     if (mismatch)    { printf("MIXER TEST FAILED\n"); uc_close(UC); return 1; }
     printf("MIXER TEST PASSED — the native block is bit-identical to the engine's own loop\n");
