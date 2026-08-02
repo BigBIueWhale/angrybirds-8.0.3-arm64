@@ -53,6 +53,11 @@ fi
 
 # This reads the SHIPPING deliverable's behaviour, so it must be the thing installed.
 SHIP=out/angrybirds-8.0.3-arm64.apk
+# R286: guarded for the same reason as its siblings. Today SHIP is the deliverable, which the guard
+# skips (the claim gate covers it) — so this costs nothing now and starts protecting the moment this
+# script is pointed at a variant, which is exactly when it would otherwise be forgotten.
+. "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
+freshguard "$SHIP" || exit 1
 [ -f "$SHIP" ] || { say "FATAL: $SHIP missing"; exit 1; }
 WANT=$(sha256sum "$SHIP" | cut -d' ' -f1)
 P=$("$ADB" shell pm path "$PKG" 2>/dev/null | tr -d '\r' | sed 's/package://')

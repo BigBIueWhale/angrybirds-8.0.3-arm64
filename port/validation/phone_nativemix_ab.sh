@@ -36,6 +36,14 @@ PKG=com.rovio.angrybirds
 SHIP="${3:-out/angrybirds-8.0.3-arm64.apk}"
 NMIX="${4:-out/angrybirds-8.0.3-arm64-nativemix.apk}"
 A_LABEL="$(basename "$SHIP" .apk)"; B_LABEL="$(basename "$NMIX" .apk)"
+
+# R286: refuse a stale build BEFORE adb is touched. This harness takes its two APKs as arguments, so
+# the guard is given exactly what it will install rather than a hand-written list that could drift
+# from the parameters. Skipped when the caller has already checked (phone_belshare_check.sh does).
+if [ "${ABSHIM_FRESH_CHECKED:-0}" != 1 ]; then
+    . "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
+    freshguard "$SHIP" "$NMIX" || exit 1
+fi
 OUT=reports/shots; mkdir -p "$OUT"
 LOG="$OUT/phone_nativemix_ab.txt"; : >"$LOG"
 say(){ printf '%s\n' "$*" | tee -a "$LOG"; }

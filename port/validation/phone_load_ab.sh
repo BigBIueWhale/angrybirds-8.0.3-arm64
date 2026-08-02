@@ -46,6 +46,10 @@ say "== device: $DEV — $(adb shell getprop ro.product.model 2>/dev/null | tr -
 
 if [ -n "${ABSHIM_APK:-}" ]; then
   [ -f "$ABSHIM_APK" ] || { say "FATAL: ABSHIM_APK=$ABSHIM_APK does not exist"; exit 1; }
+  # R286: it exists is not the same as it matches the source. Refuse a stale variant before
+  # spending device time; the deliverable itself is skipped, being covered by the claim gate.
+  . "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
+  freshguard "$ABSHIM_APK" || exit 1
   say "== install -r $(basename "$ABSHIM_APK") ($(sha256sum "$ABSHIM_APK" | cut -c1-16)…)"
   # -r, NEVER uninstall: same signer keeps the user's saves and stars. This is a standing rule.
   O=$(adb install -r "$ABSHIM_APK" 2>&1 | tr -d '\r' | tail -2)

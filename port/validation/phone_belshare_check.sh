@@ -127,6 +127,10 @@ if ! bash "$HERE/variant_freshness.sh" --only slowcall slowcall-silent >/dev/nul
     exit 1
 fi
 say "  [ OK ] every phone-path variant is fresh against the shim source"
+# This script has just verified exactly the two APKs it passes down, so the harness need not repeat
+# it. Set explicitly rather than left implicit: a second identical check is harmless, but a reader
+# seeing two freshness verdicts would reasonably wonder which one the run was gated on.
+export ABSHIM_FRESH_CHECKED=1
 
 # ---- one arm ---------------------------------------------------------------------------------
 # Prints "VOID" on stdout when no level was reached. Diagnostics go to stderr so the caller cannot

@@ -41,7 +41,7 @@ MIN_CLAIM_CHECKS=53   # 59 -> 53, LOWERED DELIBERATELY (R276). Retiring the phan
                       # the same SHA-256, which was the tell. The deliverable is still checked by
                       # every one of them; verified after the change, not assumed.
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=262   # 257 + 5: rebuilds warn before invalidating proofs (test_proofguard.sh, R279)
+MIN_SELFTEST_CASES=267   # 262 + 5: device runs refuse a stale build (test_freshguard.sh, R286)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
