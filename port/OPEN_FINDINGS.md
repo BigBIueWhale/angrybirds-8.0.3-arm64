@@ -1276,6 +1276,50 @@ Not defects — limits of the environment. Stated so they are never implied to b
   trusting the previous step. The pattern is consistent with everything else in this file: on this
   binary, every inference has eventually been wrong and every direct reading has held.
 
+  **THE VOICE LOOP, AND THE STRUCTURE IS NOW COMPLETE (R264).** Reading the outermost loop head that
+  R263 found:
+
+  ```
+  0x646464  add  r4, r3, r3, lsl #1     r4 = i*3
+  0x64646c  add  r4, r3, r4, lsl #2     r4 = i + (i*3)*4 = i*13
+  0x646470  lsl  r3, r4, #2             r3 = i*52          <- STRIDE 52 BYTES
+  0x646468  ldr  r2, [sp,#0xc]          voice array BEGIN
+  0x646478  add  r2, r2, r3             r2 = &voices[i]
+  0x64647c  ldrb r1, [r2,#0x29] ; bne   skip if flag set
+  0x646488  ldrb r1, [r2,#0x2a] ; bne   skip if flag set
+  0x646494  ldr  r1, [r2,#0x24] ; cmp #7 ; bhi   skip if index > 7
+  0x6464a0  vldr s14, [r2,#0x14]        a per-voice FLOAT
+  0x6464a4  add  r1, sl, r1, lsl #2     table lookup: sl + index*4, 8 entries
+  ```
+
+  **The stride is 52 bytes — exactly the voice size R211 read out of the CONSTRUCTOR at `0x646c00`**,
+  arrived at here from completely different evidence (a multiply-by-13-then-shift-2 address
+  computation). Two independent derivations agreeing is worth more than either; it also retroactively
+  confirms R211's field map, whose `+0x29`/`+0x2a` byte flags are precisely the two skip conditions
+  tested here.
+
+  So the whole mixer is now mapped:
+
+  ```
+  for i in 0 .. voice_count-1:                    # [sp+4] index, bounds [sp+0xc] .. ctx+0x78
+      v = voices_begin + i*52
+      if v[0x29] or v[0x2a]: continue              # skip flags
+      if v[0x24] > 7:        continue              # small index, 0..7
+      s14 = v[0x14]                                # per-voice float state (R242's [r2,#0x14] write)
+      tbl = sl + v[0x24]*4                         # an 8-entry table hanging off ctx+0xc
+      for f in 0 .. frames-1:                      # [sp+0x14] counter, r5 += r7 per frame
+          for c in 0 .. channels-1:                # fp, count r8
+              dst[base + (f%dch)] += gain * src[((f%dch)%sch) + off] / 32767.0
+      ...
+  then: float mix buffer -> int16 output, clipped at +-1.0 and scaled by 32767.0 (R258)
+  ```
+
+  Every level, every bound, every skip condition and both conversion stages are now read off
+  instructions rather than inferred. What that leaves for a per-callback native replacement is a
+  scoping decision, not a research one: intercept at `0x646464`, walk the same array with the same
+  stride and skip rules, and DECLINE whenever anything is outside the envelope proven by
+  `mixer_arm_test.c` — the contract `abshim_mix_block_win` already uses.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
