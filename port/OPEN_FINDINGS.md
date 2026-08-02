@@ -30,6 +30,14 @@ from the deliverable, `lib/x86_64/libAngryBirdsClassic.so` from the mirror:
 Four features present in both, two correctly absent from both (GTFAST retired in R301; `belshare` is
 `ABSHIM_SLOWCALL`-only). **Six of seven agree by binary evidence.**
 
+**CORRECTED (R309): the seventh IS checkable, and my reason for saying otherwise was wrong.**
+`ABSHIM_SYNMEMCMP` emits no log line, but it compiles a **48-byte blob of synthesised ARM32**
+(`SYN_MEMCMP_ARM` in `syncode.c`) straight into the binary — so the BYTES can be searched for. They
+are present in **both** shims. That makes it **seven of seven by binary evidence**, and it needed no
+marker, no hash move and no gap. `test_mirrorfidelity.sh` now does all of it mechanically, reading
+the blob from the source so it cannot drift, with a negative control that requires the probes to
+FAIL on a non-mirror build. The paragraph below is what I wrote before checking:
+
 **The seventh cannot be checked this way, and saying so matters more than the six that can.**
 `ABSHIM_SYNMEMCMP` does not emit a log line — it adds a row to `syncode.c`'s `SYN_TAB` and a blob of
 synthesised ARM32 — so there is no string to find, and its absence from BOTH binaries is a property

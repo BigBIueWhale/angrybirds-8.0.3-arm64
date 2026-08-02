@@ -38,7 +38,8 @@ MIN_CLAIM_CHECKS=54   # 53 + 1: the docs must agree with the shipped build about
                       # (R293) — R292 found RELEASE_NOTES and README calling the deliverable
                       # "silent" long after R204 turned audio on, six lines from a note saying so.
 # Same reasoning for the self-tests: a suite that stops being discovered drops the total silently.
-MIN_SELFTEST_CASES=267   # 262 + 5: device runs refuse a stale build (test_freshguard.sh, R286)
+MIN_SELFTEST_CASES=270   # 267 + 3: the x86 mirror really carries the deliverable's features
+                         # (test_mirrorfidelity.sh, R309)
 
 echo "== 1/3 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
