@@ -40,6 +40,7 @@
 #include "loader.h"
 #include "galloc.h"
 #include "regions.h"
+#include "dispatch.h"
 
 #define MIX_OFF   0x646390u              /* the mixer, engine-relative (R209) */
 #define FRAMES    64
@@ -85,6 +86,13 @@ int main(void)
     int rc = loader_load(&L, &cpu, elf, (size_t)len);
     CK(rc == 0, "loader_load (relocations + UND stubs — the step R267 was missing)");
     if (rc) { printf("  rc=%d err=%d\n", rc, L.err); return 1; }
+
+    /* THE STEP THE HARNESS WAS MISSING (R270): install the dispatch, exactly as test_ctors.c does.
+     * Without it the engine's bridged calls have no implementation behind them, and R269's trace
+     * showed the run dying in `bl 0x645e78` -> `bl 0x72b9c8`, which is a guarded call through the
+     * GOT into a PLT stub. Linking dispatch.c is not installing it. */
+    dispatch_t D;
+    CK(dispatch_install(&D, &cpu, &L) == 0, "dispatch_install (the step R269 was missing)");
 
     /* Guest buffers from the REAL allocator, so their addresses are ones the engine could hold. */
     uint32_t ctx = galloc_malloc(cpu.heap, 0x100);

@@ -1473,6 +1473,48 @@ Not defects — limits of the environment. Stated so they are never implied to b
   native mixer is a deeper project than the fps number alone suggests — which is the honest input to
   the go/no-go, not a reason to abandon it.
 
+  **THE HARNESS REACHES THE VOICE BODY — AND FINDS THE STRUCTURAL WALL (R270).** R269's blocker was
+  that the harness linked `dispatch.c` without INSTALLING it. `dispatch_install(&D,&cpu,&L)`, exactly
+  as `test_ctors.c` does, changes the trace from all-zeros to:
+
+  ```
+  idiv=1  cmp0=1  vecfill=1  rejoin=2  bounds=1  head=2  BODY=1  out16=0
+  ```
+
+  **`BODY=1` means the synthetic voice passed all three of R264's skip conditions and entered the
+  mixing body.** That is those conditions validated by EXECUTION rather than by reading — the voice
+  layout, the stride, the flag polarity and the index bound are all confirmed.
+
+  Then it faults: `UC_ERR_READ_UNMAPPED` at `engine+0x646548`.
+
+  ```
+  0x64653c  ldr r0, [r2]         r0 = *(voice+0x00)
+  0x646548  ldr r2, [r0]         <- FAULT: dereferenced as a VTABLE pointer
+  0x646554  ldr r2, [r2,#0x20]   a virtual slot
+  ```
+
+  **`voice+0x00` is a pointer to a polymorphic C++ object**, and the mixer dispatches through its
+  vtable. That is the per-source producer R231 found at `0x646850`, reached here from the other end.
+
+  **This is a real limit on the synthetic-state approach, not another missing field.** A voice cannot
+  be constructed from a table of offsets: it points at an engine object whose vtable must contain
+  real function pointers into engine code, and those functions are Rovio's per-sound-type
+  implementations. Filling `voice+0x00` with anything fabricated either faults (as here) or, worse,
+  dispatches somewhere plausible and wrong.
+
+  **What that means for the native mixer, concretely.** R232 measured the `0x646850` dispatch as never
+  firing in a live level, and R259 proposed handling the common case natively while DECLINING on
+  anything outside the proven envelope. This finding sharpens that: the decline test cannot be a
+  property of the voice's scalar fields alone — it has to establish that the vtable path is not
+  needed, on a per-voice basis, before touching anything. That is implementable (compare the vtable
+  pointer against the one observed on the device, decline on any other) but it is a harder contract
+  than "check three flags", and it is the kind of thing that has to be designed in rather than added.
+
+  **Where the harness stands: it loads the engine correctly, installs dispatch, executes the prologue,
+  resizes the vector, walks to the voice, passes every skip condition, and stops at the first thing
+  that genuinely cannot be synthesised.** Four iterations, four corrections, all to the model rather
+  than the binary — and the wall it found is the one worth knowing before writing a replacement.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
