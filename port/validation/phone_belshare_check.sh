@@ -9,16 +9,27 @@
 # AUDIO thread and `nativeRender`/`nativeUpdate` on the GL thread. On an 8-core phone with seven cores
 # idle, mixer work can only cost RENDER frames if the two are made to take turns.
 #
-# So "slow mixer" and "serialised mixer" are not rival theories — serialisation is a necessary part of
-# any explanation. What is NOT known is the split, and the split picks the lever:
+# R272b settled the architecture by reading it rather than guessing: sched.c's own comment says "The
+# GEL stays HELD across uc_emu_start -> exactly one host thread ever drives the shared engine", the
+# threads are time-sliced at SCHED_SLICE_NS = 16 ms (sched.h:43), and there is exactly one uc
+# instance. So no two guest threads EVER execute at the same instant, on a phone with 8 cores.
 #
-#   render mostly WAITING -> CONCURRENCY: a second uc instance over the same map_ptr-backed pages.
-#                            Rovio's mixer is never touched, which is this port's whole approach.
-#   render mostly BODY    -> a NATIVE MIXER, which R270 showed has to stand in for a vtable-dispatched
-#                            per-source producer — a far larger and riskier surface.
+# That changes what this number means, and the earlier framing here was wrong. Render's BEL-wait is
+# NOT lock overhead in the usual sense — it is CPU TIME THE SINGLE GUEST CORE SPENT ON SOMETHING
+# ELSE. The delta between the two arms is therefore exactly the CPU the mixer takes away from
+# rendering, which is precisely what true parallelism (a second uc instance over the same
+# map_ptr-backed pages) would give back, without touching Rovio's mixer at all.
 #
-# Building the wrong one of those is weeks of work aimed at the wrong bottleneck, so it is measured
-# first. `[belshare]` (ABSHIM_SLOWCALL) reports, per 300-frame interval, each bucket's BEL-wait and
+# WHICH MAKES THIS A PREDICTION, NOT A DESCRIPTION. With one core shared 1:1, the mixer's CPU share
+# should equal the frame-rate loss it causes. R241 measured 17.50 fps with sound and 32.20 silent, so
+#
+#     expected render WAITING% in the LIVE arm  ~=  1 - 17.50/32.20  =  ~46%
+#
+# and much lower in the NO-OP arm. If the live arm lands near 46%, the single-core displacement model
+# is confirmed and a second uc instance is worth roughly the whole 14.09 fps. If it lands far off,
+# then one of those two fps numbers came from a different context — this project's recurring defect —
+# and R241 must be re-run before ANY mixer work is started. Either outcome is informative, which is
+# the point of predicting it in advance. `[belshare]` (ABSHIM_SLOWCALL) reports, per 300-frame interval, each bucket's BEL-wait and
 # call-body totals. This script runs it with the mixer LIVE and with the mixer NO-OP, so the WAITING
 # share can be attributed to mixing rather than to whatever else holds the lock.
 #
@@ -135,15 +146,26 @@ case "$RA$RB" in
   *) PA=$(set -- $RA; echo "$4"); PB=$(set -- $RB; echo "$4")
      say ""
      say "  The comparison that matters is the CHANGE: waiting that appears only when the mixer is"
-     say "  live is waiting CAUSED by mixing. Waiting present in both arms is something else holding"
-     say "  the lock, and a native mixer would not remove it either."
-     say "  live=$PA%  noop=$PB%"
+     say "  live is CPU the mixer took from rendering. Waiting present in BOTH arms is some other"
+     say "  guest thread holding the core, and neither a native mixer nor a second CPU removes it."
+     say "  live=$PA%  noop=$PB%   (predicted live ~46%, from 1 - 17.50/32.20 at one shared core)"
      say ""
-     say "  If live is much higher than noop -> SERIALISATION. Build concurrency (a second uc instance"
-     say "     over the same map_ptr pages); Rovio's mixer is not touched. Blockers, both real:"
-     say "     galloc has no lock, and RG_STUB/RG_JNI/RG_GUESTDATA use plain uc_mem_map, not map_ptr."
-     say "  If both are low -> the render thread is genuinely doing the work, and the mixer's cost"
-     say "     arrives some other way. Re-read R241 before building anything."
+     say "  live near 46% -> the single-core displacement model HOLDS. A second uc instance over the"
+     say "     same map_ptr pages is worth roughly the whole 14.09 fps, with Rovio's mixer untouched."
+     say "     Blockers, corrected by reading cpu.c rather than assuming (R272b):"
+     say "       - galloc has NO lock; it is safe today only because the GEL serialises."
+     say "       - the scheduler's sync-object and handle tables would need their own locking."
+     say "       - g_hb is file-static and hb_find returns the FIRST match, so a second cpu_create"
+     say "         aliases the new CPU's guest addresses onto the FIRST CPU's host buffers. That is"
+     say "         not hypothetical: it is exactly the R131c bug that shipped once and was reverted,"
+     say "         and it passed a full winning playthrough while breaking 7 scheduler cases."
+     say "     NOT a blocker, contrary to what this script said before: memory sharing. HOSTMEM is a"
+     say "     source-level default that is never disabled, so RG_HEAP/RG_ASSET/RG_STACK/RG_TCB and"
+     say "     RG_GUESTDATA are ALREADY host-backed and shareable. The only plain-mapped regions are"
+     say "     RG_STUB/RG_JNI/RG_RET, which are R-X trampoline arenas — immutable, so a second"
+     say "     instance simply maps its own identical copies and shares nothing."
+     say "  live far from 46% -> the model is wrong or 17.50/32.20 came from different contexts."
+     say "     Re-run R241 before starting ANY mixer or concurrency work."
      ;;
 esac
 
