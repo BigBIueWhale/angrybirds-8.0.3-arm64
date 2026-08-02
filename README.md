@@ -106,6 +106,15 @@ and none of it means the build is broken:
   section previously said "roughly 6–8 fps", from R51/R54; that figure predated the loading, audio,
   PNG and host‑memory work and was stale by roughly 3×. It is corrected here rather than left to
   flatter the older measurements.*
+- **And ~14 of those frames-per-second are being spent on SOUND** (R240/R241, 2026‑08‑02). Measured
+  in a real level, alternating builds in one session, ranges disjoint: **silent 32.20 fps · audio
+  path intact but mixing skipped 31.52 · shipping (with sound) 17.50**. So essentially the whole cost
+  is the engine's own mixer running under emulation — the host‑side Ogg decode and WAV substitution
+  account for 0.68 of it. Sound was a requirement, and **this is its price on this hardware: 17.5 fps
+  with it, 32.2 without.** The attempts to reclaim it — including one that was proven bit‑identical
+  to the engine's own mixing loop and *still* made the game slower — are in `port/OPEN_FINDINGS.md`.
+- **The native Lua VM is worth 1.27x of what remains** (R239): 17.81 fps against 14.01 for the
+  emulated‑Lua build, same method, ranges disjoint.
 - **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
   `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
   vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls
