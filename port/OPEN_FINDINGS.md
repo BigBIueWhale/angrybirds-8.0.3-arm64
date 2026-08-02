@@ -823,6 +823,44 @@ Not defects — limits of the environment. Stated so they are never implied to b
   measured on fresh alternating rounds rather than the single 10-minute idle session that produced
   16.99 (R224).
 
+  **WHAT SOUND ACTUALLY COSTS, MEASURED IN GAMEPLAY: 14.70 fps (+84%), ESTABLISHED (R240).** The
+  recorded figure — "audio is ~8 fps" — came from R208's NOMIX probe: 19.11/19.78 mixing against
+  28.04/27.43 not. Those numbers sit in the MENU band R224 identified, like every other headline this
+  project has had to re-measure. Alternating, in `levels/1_PoachedEggs`, 3 rounds each:
+
+  ```
+  A  deliverable (sound)   17.48  17.50  17.82    median 17.50
+  B  silent                31.51  32.20  32.23    median 32.20
+  ranges  A [17.48, 17.82]  B [31.51, 32.23]  -> DISJOINT
+  delta  +14.70 fps  (+84.0%)
+  ```
+
+  **Sound is costing 46% of the frame rate**, not the ~25% on record. The engine reaches **32.20 fps in
+  real gameplay** with audio off — a number this project has never recorded, and far above the
+  25.60-28.43 that was quoted as the silent build's rate (itself a menu figure).
+
+  This re-orders the whole performance picture, all three now measured the same way in gameplay:
+
+  | configuration | gameplay fps |
+  |---|---|
+  | silent + native Lua VM | **32.20** |
+  | sound + native Lua VM (SHIPPING) | **17.50** |
+  | sound + emulated Lua | 14.01 |
+
+  **Audio now dominates: it costs more (14.70 fps) than the native Lua VM gains (3.80 fps).** Every
+  performance decision in this repo was made against an 8 fps audio estimate that was 1.8x too small.
+
+  It also revives the native mixer — for the RIGHT shape. R237 refuted the per-BLOCK intercept
+  because the hook cost matched the 2 frames of work it replaced; that reasoning is unchanged. But the
+  prize it was chasing was 8 fps and is actually 14.70, so the per-CALLBACK intercept (one hook per
+  2048 frames at `nativeMixData`, reproducing the whole mixer including the virtual dispatch) is worth
+  substantially more than it appeared when it was set aside. It is still the larger, riskier piece of
+  work; it is no longer obviously not worth it.
+
+  ⚠️ And it sharpens what the user is actually being asked to trade. Sound was a stated requirement,
+  and it is not cheap here: **17.50 fps with it, 32.20 without.** That is a real, quantified tension
+  and it belongs in front of them rather than buried in a findings file.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
