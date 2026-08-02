@@ -8,7 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R312. R311's aliasing conclusion was WRONG — the 12-file sample was not representative
+
+R311 measured twelve assets, concluded "two thirds under a tenth of a percent, worst ~6%", and said
+in its own last paragraph that twelve files cannot stand for 490. That caveat was right and I should
+have acted on it rather than published the number. All 488 decodable assets have now been measured —
+the Python Goertzel was too slow, which is why it was a sample; a radix-2 FFT in C does the lot in
+seconds, reusing the same `oggdec.c`.
+
+| energy above 11025 Hz | assets | share |
+|---|---|---|
+| under 0.1% | 178 | 36% |
+| 0.1-1% | 146 | 30% |
+| 1-3% | 61 | 13% |
+| **3% or more** | **103** | **21%** |
+
+**Both halves of R311's claim fail.** "Two thirds under a tenth of a percent" is really 36%. "Worst
+~6%" is really **70.3%** — `coin_collect_04`, with `coin_collect_02/05/01`, `coindrop_big_01`,
+`ui_gen_spend_currency_01` and `coindrop_small_01` all between 47% and 58%.
+
+**And the shape is the opposite of what I argued.** R311 reasoned the high-energy files were
+broadband noise, where folding is least perceptible. The real high group is 101 sfx against 2 music
+(sfx median 0.290%, max 70.3%; music median 0.086%, max 8.2%), and its largest families are
+`character_bounce`, `ticket_appears`, `coin_collect`, `vial_break`, `metal_pipe_damaged`,
+`ice light collision`, `ticket_rip`, `pigs_electricity_zap` — bright, short, transient UI and
+collision sounds. That is precisely the tonal/percussive shape I called rare and perceptually
+dangerous.
+
+**So HALFRATE's audio risk is materially higher than recorded**, and it is concentrated in sounds a
+player triggers constantly. The full census is committed at `reports/aliasing_census.tsv` so the next
+reader gets the data rather than my summary of it.
+
+This does not veto HALFRATE — it still halves the mixer's work and 103 MB of resident PCM, and a
+pair-average is not the only possible downsample; a proper low-pass before decimation would remove
+most of this. It does mean the listen must start at the coin and ticket sounds, and that shipping it
+on the strength of "aliasing is probably inaudible" would have been wrong.
+
 ### R311. Aliasing is measurable too — most assets carry ~0% above the new Nyquist, a minority carry 2-6%
+
+**⚠️ SUPERSEDED BY R312 ABOVE: this entry's numbers come from a 12-file sample that was not
+representative. Its own caveat said twelve cannot stand for 490; the full census found 21% of assets
+at 3% or more and a worst case of 70%, not 6%. Left in place because the sampling error is the
+lesson.**
 
 R310 narrowed HALFRATE's remaining risk to "subjective: aliasing harshness". R309's lesson says to
 check whether that is really unmeasurable before believing it. It is not. A 2:1 decimation folds back
