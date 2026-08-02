@@ -2467,7 +2467,7 @@ copy installed on 27 July is also the signer proof, since Android refuses a repl
 
 > ⚠️ **WHICH BUILD THESE SHOW (R255).** This sequence was captured on deliverable
 > **`21a9f63b4429ebe5`** — the provenance ledger's only device rows (`phone_play`, `phone_verify`)
-> name that hash. The current deliverable is **`2c2efcf6368f1c3c`**, which adds host-side Ogg decode,
+> name that hash. The current deliverable is **`3e86d877d62e8fe0`**, which adds host-side Ogg decode,
 > real audio, the native Lua VM and (R276) the signature-qualified neutralisation of
 > `MRAIDController.open`, and (R288) a per-CPU host-buffer table. It was `8729b609374da16c`
 > up to R276 and `846dff44b8133d11` up to R288; device A/B tables above that name

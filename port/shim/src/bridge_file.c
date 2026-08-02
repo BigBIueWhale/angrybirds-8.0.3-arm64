@@ -167,7 +167,25 @@ static uint64_t f_fopen(cpu_t*c,mcur*u){ uint32_t p=W(c,u),m=W(c,u); char path[1
           flog("[fopen] '%s' (%s) -> %s",path,mode,h?"ok":"FAIL(->IOException)");
       } }
 #else
-    flog("[fopen] '%s' (%s) -> %s",path,mode,h?"ok":"FAIL(->IOException)");
+    /* R323: CAP THIS EVEN WITHOUT ABSHIM_FOPEN_LOGCAP. The uncapped form logged EVERY fopen, and a
+     * 33-minute soak of the shipping configuration produced 65,556 [fopen] lines — the guest reopens
+     * /dev/urandom continuously. At minute 29 the game froze, four runs running, always at the
+     * identical frame 65401, with "GraphicsThread" blocked in libc write() directly beneath shim
+     * frames while every green thread was parked and the run queue was empty (R319-R321).
+     *
+     * __android_log_print writes to logd's socket, and logd applies backpressure. A thread blocked
+     * there while holding the coarse BEL stops the whole emulator, which is exactly the state the
+     * watchdog reported: seq and tick frozen, nothing runnable.
+     *
+     * So the diagnostic that exists to explain a hang was a plausible cause of one. The cap is now
+     * unconditional: first 64 of any path class, then every 4096th, which keeps the signal that a
+     * path is being hammered without emitting a line per open. ABSHIM_FOPEN_LOGCAP still selects the
+     * finer per-class accounting above. */
+    { static unsigned long ln_all = 0;
+      unsigned long n = ++ln_all;
+      if (n <= 64u || (n & 4095u) == 0u)
+          flog("[fopen] '%s' (%s) -> %s%s", path, mode, h?"ok":"FAIL(->IOException)",
+               n > 64u ? " [capped: every 4096th]" : ""); }
 #endif
     res_throttle(path);
     return h?mk_gfile(c,h):0; }
