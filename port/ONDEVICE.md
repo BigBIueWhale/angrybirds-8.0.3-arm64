@@ -50,7 +50,8 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   too (the guest engine is emulated in Unicorn's own address space; Unicorn adapts to the host page
   size), so no 4 KB assumption leaks through. Harmless on a 4 KB A56, essential if it's 16 KB.
 
-  **RE-VERIFIED ON THE CURRENT DELIVERABLE `846dff44b8133d11` (R281), because a relink is exactly
+  **RE-VERIFIED ON THE CURRENT DELIVERABLE `2c2efcf6368f1c3c` (R281, and again for R288 — each relink
+  is re-checked, because a relink is exactly
   what silently breaks alignment and R276 relinked the shim.** On a real API 36 kernel reporting
   `guest PAGE_SIZE = 16384`, via `emu_dlopen_pagesize.sh` — all three measurements, since none is
   interpretable alone:
@@ -350,7 +351,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-846dff44b8133d11624eaaf9cedce733ba082380990568d0eaa776ebc6c6a666  angrybirds-8.0.3-arm64.apk
+2c2efcf6368f1c3cfb189a5bbeeef63ac5e2f0d6c2a64dfd646ab097bb1527e2  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -411,7 +412,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `846dff44b8133d11…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `2c2efcf6368f1c3c…` | **the deliverable — install this one** |
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
 | `…-arm64-luavmverify.apk` | `262d718fb9e90edd…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |

@@ -43,14 +43,18 @@ if [ ! -d .git ] || ! command -v git >/dev/null; then
     echo "  [SKIP] no git here — the history cannot be derived"; echo "HASH-HISTORY SKIPPED"; exit 0
 fi
 
-echo "=== the deliverable's hash history, derived from git ==="
+echo "=== the deliverable's hash history (current from the tree, predecessor from git) ==="
 
-# newest-first, stopping once two DISTINCT hashes are known
-CUR="" PREV=""
+# CUR comes from the WORKING TREE, not from git. "The documented current hash matches the artifact"
+# is a statement about the tree you are about to commit; deriving it from the last COMMIT made the
+# check fail for the whole duration of any deliverable change — RELEASE_NOTES already updated, git
+# not yet — which would have blocked the very commit that fixes it. R288 hit exactly that.
+# git is still the source for the PREDECESSOR, which is the part no file records.
+CUR="$(grep -aoE "$LINE" "$RN" 2>/dev/null | head -1 | cut -d' ' -f1)"
+PREV=""
 for c in $(git log --format='%H' -n 400 -- "$RN" 2>/dev/null); do
     h=$(git show "$c:$RN" 2>/dev/null | grep -aoE "$LINE" | head -1 | cut -d' ' -f1)
     [ -n "$h" ] || continue
-    if [ -z "$CUR" ]; then CUR="$h"; continue; fi
     if [ "$h" != "$CUR" ]; then PREV="$h"; break; fi
 done
 
@@ -58,7 +62,7 @@ if [ -z "$CUR" ]; then
     bad "no deliverable hash line found in $RN's history" "the '<sha256>  <name>.apk' shape changed; this test is blind"
     echo; echo "HASH-HISTORY FAILURES: $fails"; exit "$fails"
 fi
-ok "history readable — current ${CUR:0:16}, previous ${PREV:0:16}"
+ok "history readable — current ${CUR:0:16} (tree), previous ${PREV:0:16} (git)"
 
 # ---- 1. the documented current hash IS the artifact ------------------------------------------
 if [ -f "$APK" ]; then

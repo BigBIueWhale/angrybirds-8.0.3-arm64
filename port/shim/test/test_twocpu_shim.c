@@ -1,4 +1,4 @@
-/* test_twocpu_shim.c — can the SHIM hold two live CPUs? Pin the answer, because it is NO.
+/* test_twocpu_shim.c — two live CPUs must hold SEPARATE guest memory.
  *
  * WHY THIS EXISTS
  * ---------------
@@ -23,11 +23,18 @@
  * playthrough was never evidence enough to ship on. hb_reset() in cpu_destroy fixed the SEQUENTIAL
  * case (create, destroy, create). It cannot fix the CONCURRENT one, because both CPUs are alive.
  *
- * WHAT THIS TEST ASSERTS, and why it is written the way it is: it asserts the constraint that holds
- * TODAY — one live cpu_t, and a second aliases. It passes now. If someone moves g_hb into cpu_t (the
- * fix), the aliasing stops and THIS TEST FAILS, which is the point: it is a tripwire that makes the
- * concurrency work announce itself rather than a check that something is broken forever. When that
- * happens, flip the expectation to isolation and delete this paragraph.
+ * WHAT THIS TEST ASSERTS, since R288 fixed it: ISOLATION. The table moved into cpu_t, so each CPU
+ * resolves its own host buffers and a second live cpu_t no longer reads the first one's memory. The
+ * test was written as a TRIPWIRE for exactly this moment — it asserted the old constraint, failed
+ * the moment the fix landed, and told the reader to flip it. That is what happened, and this is the
+ * flipped form.
+ *
+ * It still matters. This is the property the whole concurrency lever rests on: R273 measured two uc
+ * instances running genuinely in parallel (>=1.70x on memory-heavy work), R240 measured sound costing
+ * 46% of the frame rate on the one shared CPU, and R287 showed the launch dropout is the same
+ * starvation. None of that is reachable if two CPUs cannot hold separate memory, so it is checked
+ * rather than assumed — and if the table ever becomes shared again, this fails loudly instead of the
+ * audio thread quietly reading the render thread's heap.
  */
 #include <stdio.h>
 #include <string.h>
@@ -69,33 +76,20 @@ int main(void)
     B.mem.read(&B.mem, &sb, addr, 4);
     printf("  through the shim's mem interface: A=0x%08x  B=0x%08x\n", sa, sb);
 
-    /* BRANCH ON WHAT WAS OBSERVED, NOT ON A MACRO. ABSHIM_HOSTMEM is defined INSIDE cpu.c (a
-     * source-level default), so this translation unit cannot see it and an #ifdef here silently
-     * took the wrong arm — reporting "no host-backed shortcut in this build" for a build that
-     * demonstrably has one. The behaviour is the ground truth and it is already in hand. */
-    CK(sa == 0xAAAAAAAAu, "CPU A reads its own value through the shim interface");
+    /* Derived from OBSERVED values, not from a macro: ABSHIM_HOSTMEM is defined INSIDE cpu.c, so
+     * this translation unit cannot see it, and an #ifdef here silently took the wrong arm once. */
+    CK(sa == 0xAAAAAAAAu, "CPU A reads its OWN value through the shim interface");
+    CK(sb == 0xBBBBBBBBu, "CPU B reads its OWN value through the shim interface (ISOLATED)");
 
-    if (sb == 0xAAAAAAAAu) {
-        printf("  [ OK ] CONFIRMED: CPU B reads CPU A's memory — g_hb aliases across live CPUs\n");
-        printf("\n  => The shim supports exactly ONE live cpu_t. Unicorn is NOT the blocker (R273\n"
-               "     measured two engines running genuinely in parallel); THIS is. Before the audio\n"
-               "     thread can have its own CPU, g_hb/hb_find must move INTO cpu_t so each CPU\n"
-               "     resolves its own host buffers. Nothing else here needs to change for that —\n"
-               "     the engines are already independent, which the uc_mem_read check above proves.\n");
-    } else if (sb == 0xBBBBBBBBu) {
-        printf("  [FAIL] B reads its OWN value — the aliasing is GONE.\n");
-        printf("         That is good news, not a regression: someone has made the host-buffer\n"
-               "         table per-CPU. Update this test to assert ISOLATION and rewrite its\n"
-               "         header — it exists to make that change announce itself.\n");
-        fails++;
-    } else {
-        printf("  [FAIL] B read 0x%08x, which is neither CPU's value — investigate before drawing\n"
-               "         any conclusion about concurrency\n", sb);
-        fails++;
+    if (sa == 0xAAAAAAAAu && sb == 0xAAAAAAAAu) {
+        printf("  [FAIL] B read A's value — the host-buffer table is SHARED across live CPUs again.\n"
+               "         That is the R131c bug's shape and it breaks the audio-thread CPU before it\n"
+               "         is built: the mixer would read the render thread's memory. Check that\n"
+               "         cpu_t owns hb[]/hb_n and that m_read/m_write resolve through cpu_of_mem().\n");
     }
 
     cpu_destroy(&B);
     cpu_destroy(&A);
-    printf("\nTWO-CPU (SHIM): %s\n", fails ? "FAILED" : "PASSED — the constraint is where it was documented");
+    printf("\nTWO-CPU (SHIM): %s\n", fails ? "FAILED" : "PASSED — two live CPUs hold SEPARATE memory");
     return fails ? 1 : 0;
 }

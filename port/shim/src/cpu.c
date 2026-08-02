@@ -142,28 +142,44 @@ unsigned long g_gm_rfail = 0, g_gm_wfail = 0;
 
 #ifdef ABSHIM_HOSTMEM
 #include <sys/mman.h>
-static struct { uint32_t lo, hi; unsigned char *host; } g_hb[8];
-static int g_hb_n;
+#include <stddef.h>
+/* R288: the table lives in cpu_t now (see cpu.h). Only the aggregate hit/miss counters stay file-
+ * static — they are pure diagnostics summed across the process, and cpu_hb_hits()/cpu_hb_misses()
+ * are a global API with no CPU argument. */
 static unsigned long g_hb_hit, g_hb_miss;
-static inline unsigned char *hb_find(uint32_t a, uint32_t n){
-    for (int i = 0; i < g_hb_n; i++)
-        if (a >= g_hb[i].lo && (uint64_t)a + n <= (uint64_t)g_hb[i].hi)
-            return g_hb[i].host + (a - g_hb[i].lo);
+
+/* The one legacy global: cpu_hostmem(a,n) takes no CPU, and is called from jni_entry.c's native-Lua
+ * fast paths where there is exactly one. It resolves against the FIRST CPU created, which is that
+ * CPU — preserving today's behaviour exactly rather than guessing. Cleared in cpu_destroy so a
+ * destroyed CPU cannot be consulted, which is the bug this whole change is about. */
+static cpu_t *g_primary;
+
+static inline unsigned char *hb_find(const cpu_t *c, uint32_t a, uint32_t n){
+    if (!c) return NULL;
+    for (int i = 0; i < c->hb_n; i++)
+        if (a >= c->hb[i].lo && (uint64_t)a + n <= (uint64_t)c->hb[i].hi)
+            return c->hb[i].host + (a - c->hb[i].lo);
     return NULL;
 }
+/* guest_mem is EMBEDDED in cpu_t and m_read/m_write are bound only at cpu_create, so the containing
+ * CPU is recoverable from the interface pointer with no signature change and no extra indirection.
+ * That is what keeps this change inside cpu.c: the 135 call sites that pass &cpu.mem are untouched. */
+static inline cpu_t *cpu_of_mem(guest_mem *m){
+    return (cpu_t *)((char *)m - offsetof(cpu_t, mem));
+}
 /* Map `size` bytes at `base` host-backed. Returns 0 on success (either way the region IS mapped). */
-static int hb_map(uc_engine *uc, uint32_t base, uint32_t size, uint32_t prot){
+static int hb_map(cpu_t *c, uint32_t base, uint32_t size, uint32_t prot){
     void *p = mmap(NULL, (size_t)size, PROT_READ|PROT_WRITE,
                    MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE, -1, 0);
     if (p != MAP_FAILED){
-        if (uc_mem_map_ptr(uc, base, size, prot, p) == UC_ERR_OK){
-            if (g_hb_n < 8){ g_hb[g_hb_n].lo = base; g_hb[g_hb_n].hi = base + size;
-                             g_hb[g_hb_n].host = (unsigned char*)p; g_hb_n++; }
+        if (uc_mem_map_ptr(c->uc, base, size, prot, p) == UC_ERR_OK){
+            if (c->hb_n < 8){ c->hb[c->hb_n].lo = base; c->hb[c->hb_n].hi = base + size;
+                              c->hb[c->hb_n].host = (unsigned char*)p; c->hb_n++; }
             return 0;
         }
         munmap(p, (size_t)size);            /* map_ptr refused it — fall back, do not leak */
     }
-    return uc_mem_map(uc, base, size, prot) == UC_ERR_OK ? 0 : -1;
+    return uc_mem_map(c->uc, base, size, prot) == UC_ERR_OK ? 0 : -1;
 }
 unsigned long cpu_hb_hits(void){ return g_hb_hit; }
 unsigned long cpu_hb_misses(void){ return g_hb_miss; }
@@ -173,10 +189,13 @@ unsigned long cpu_hb_misses(void){ return g_hb_miss; }
  * because its table was still the live one, and T2-T6 all read the freed first CPU's memory. The
  * shipped app calls cpu_create once, so it never hit this — which is why a playthrough could not
  * find it and the test suite could. */
-static void hb_reset(void){
-    for (int i = 0; i < g_hb_n; i++)
-        if (g_hb[i].host) munmap(g_hb[i].host, (size_t)(g_hb[i].hi - g_hb[i].lo));
-    memset(g_hb, 0, sizeof g_hb); g_hb_n = 0;
+static void hb_reset(cpu_t *c){
+    if (!c) return;
+    for (int i = 0; i < c->hb_n; i++)
+        if (c->hb[i].host) munmap(c->hb[i].host, (size_t)(c->hb[i].hi - c->hb[i].lo));
+    memset(c->hb, 0, sizeof c->hb); c->hb_n = 0;
+    /* A destroyed CPU must not remain the one cpu_hostmem() resolves against. */
+    if (g_primary == c) g_primary = NULL;
 }
 #endif
 
@@ -210,7 +229,7 @@ static void hb_reset(void){
     defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)
 unsigned char *cpu_hostmem(uint32_t a, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
-    return hb_find(a, n);
+    return hb_find(g_primary, a, n);
 #else
     (void)a; (void)n; return NULL;
 #endif
@@ -219,7 +238,7 @@ unsigned char *cpu_hostmem(uint32_t a, uint32_t n){
 
 static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
-    { unsigned char *h = hb_find(a, n); if (h){ memcpy(d, h, n); g_hb_hit++; return; } g_hb_miss++; }
+    { unsigned char *h = hb_find(cpu_of_mem(m), a, n); if (h){ memcpy(d, h, n); g_hb_hit++; return; } g_hb_miss++; }
 #endif
     if (uc_mem_read((uc_engine*)m->ctx, a, d, n) != UC_ERR_OK){
         memset(d, 0, n);
@@ -234,7 +253,7 @@ static void     m_read (guest_mem *m, void *d, uint32_t a, uint32_t n){
 }
 static void     m_write(guest_mem *m, uint32_t a, const void *s, uint32_t n){
 #ifdef ABSHIM_HOSTMEM
-    { unsigned char *h = hb_find(a, n); if (h){ memcpy(h, s, n); g_hb_hit++; return; } g_hb_miss++; }
+    { unsigned char *h = hb_find(cpu_of_mem(m), a, n); if (h){ memcpy(h, s, n); g_hb_hit++; return; } g_hb_miss++; }
 #endif
     if (uc_mem_write((uc_engine*)m->ctx, a, (void*)s, n) != UC_ERR_OK){
         if (g_gm_wfail++ < 16) clog("[gm] write FAIL a=%08x n=%u -> dropped (#%lu)", a, n, g_gm_wfail);
@@ -320,11 +339,16 @@ int cpu_create(cpu_t *c){
 #ifdef ABSHIM_HOSTMEM
     /* Host-backed, busiest FIRST: hb_find is a linear scan, so the region carrying the most bridge
      * traffic should be found on the first comparison. RG_HEAP is where the allocator arena lives. */
-    uc_err mr_heap = hb_map(c->uc, RG_HEAP, RG_HEAP_SZ, UC_PROT_READ|UC_PROT_WRITE) == 0 ? UC_ERR_OK : UC_ERR_NOMEM;
-    hb_map(c->uc, RG_ASSET,     RG_ASSET_SZ,     UC_PROT_READ|UC_PROT_WRITE);   /* AAsset copy arena */
-    hb_map(c->uc, RG_STACK,     RG_STACK_SZ,     UC_PROT_READ|UC_PROT_WRITE);
-    hb_map(c->uc, RG_TCB,       RG_TCB_SZ,       UC_PROT_READ|UC_PROT_WRITE);   /* per-thread TCB/errno */
-    hb_map(c->uc, RG_GUESTDATA, RG_GUESTDATA_SZ, UC_PROT_READ|UC_PROT_WRITE);
+    uc_err mr_heap = hb_map(c, RG_HEAP, RG_HEAP_SZ, UC_PROT_READ|UC_PROT_WRITE) == 0 ? UC_ERR_OK : UC_ERR_NOMEM;
+    hb_map(c, RG_ASSET,     RG_ASSET_SZ,     UC_PROT_READ|UC_PROT_WRITE);   /* AAsset copy arena */
+    hb_map(c, RG_STACK,     RG_STACK_SZ,     UC_PROT_READ|UC_PROT_WRITE);
+    hb_map(c, RG_TCB,       RG_TCB_SZ,       UC_PROT_READ|UC_PROT_WRITE);   /* per-thread TCB/errno */
+    hb_map(c, RG_GUESTDATA, RG_GUESTDATA_SZ, UC_PROT_READ|UC_PROT_WRITE);
+    /* FIRST CPU WINS. cpu_hostmem() has no CPU argument and is called from jni_entry.c's native-Lua
+     * fast paths, where the shipped app creates exactly one CPU — so resolving against the first
+     * preserves today's behaviour precisely. It is NOT "the current CPU": guessing that from a
+     * global would reintroduce the aliasing this change removes, just with a different owner. */
+    if (!g_primary) g_primary = c;
 #else
     uc_mem_map(c->uc, RG_GUESTDATA, RG_GUESTDATA_SZ, UC_PROT_READ|UC_PROT_WRITE);
     uc_mem_map(c->uc, RG_TCB,       RG_TCB_SZ,       UC_PROT_READ|UC_PROT_WRITE);  /* per-thread TCB/errno */
@@ -377,7 +401,7 @@ int cpu_create(cpu_t *c){
 
 void cpu_destroy(cpu_t *c){
 #ifdef ABSHIM_HOSTMEM
-    hb_reset();                 /* before uc_close: the engine still references these pages */
+    hb_reset(c);                /* before uc_close: the engine still references these pages */
 #endif
     if (c->heap) galloc_destroy(c->heap);
     if (c->asset_heap) galloc_destroy(c->asset_heap);
