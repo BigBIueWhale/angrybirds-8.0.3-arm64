@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R316. Halving everything is the wrong shape: the bright assets are only 18% of the bytes
+
+R312 found 103 of 488 assets carrying 3% or more of their energy above the new Nyquist, topping out
+at 70%, and R313 reduced the damage with a proper low-pass. Neither asked the design question
+underneath: **why halve everything?** The answer needs the census weighted by SIZE rather than by
+file count, since a coin chime and an ambience track are not the same amount of memory.
+
+Decoded PCM per asset measured for all 490 files (committed as `reports/asset_pcm_sizes.tsv`):
+
+| HF content | decoded PCM | share of bytes |
+|---|---|---|
+| under 0.1% | 64.6 MB | 29.8% |
+| 0.1-1% | 68.4 MB | 31.6% |
+| 1-3% | 44.6 MB | 20.6% |
+| **3% or more** | **38.8 MB** | **17.9%** |
+
+**The assets that suffer from halving are short.** All 103 of them together are 17.9% of the bytes,
+because the bright sounds are coin pings and UI clicks while the quiet ones are music and ambience
+loops.
+
+So a **selective** halving — downsample only what tolerates it — keeps most of the prize:
+
+* halve only assets under **1%** HF: saves **66.5 MB** of the 108.2 MB full halving = **61%** of the
+  saving, and touches nothing above 1%
+* halve everything under **3%**: saves ~88.8 MB = **82%** of the saving, leaving only the 17.9% of
+  bytes that are genuinely bright at full rate
+
+**82% of the memory win with no quality cost on the sounds a player notices** is a better trade than
+100% of it with `coin_collect_04` degraded, and it needs no filter heroics.
+
+Mechanism, not built: the decision is per-asset and can be made at decode time from a cheap
+one-pass estimator — e.g. the ratio of first-difference energy to total energy — rather than an FFT.
+Recorded rather than implemented because HALFRATE itself is still awaiting its device verdict, and
+adding adaptivity to an unshipped feature before knowing whether the feature ships is the wrong
+order.
+
+Discrepancy worth stating: this totals **216.4 MB** across 490 decodable files, while the running
+game reported **206.4 MB** across 465 `wavsub` substitutions. 25 files are decodable here but not
+served through that path in a playthrough. The 10 MB gap is those files, not a measurement error in
+either number.
+
+
 ### R315. R313's improvement verified against the SHIPPED function, not the prototype
 
 R313 measured "31-tap FIR: 18.7-48.9% error" using a **prototype** filter written inside the
