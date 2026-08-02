@@ -2582,7 +2582,28 @@ static uint32_t resolve_guest(const char*name){
  * state — would corrupt the run it is supposed to observe.
  *
  * Diagnostic only, never in the deliverable. */
-static uc_hook g_mixhook;
+static uc_hook g_mixhook, g_mixentry;
+
+/* Second hook, at the mixer's ENTRY (0x646390). R228 showed the per-call object differs between
+ * invocations (0x52ac6bfc vs 0x52ac693c), so these are PER-VOICE objects and something enumerates
+ * them — in the caller, which this repo has not identified. LR names the call site; r0..r3 are the
+ * documented signature (r0=ctx+12, r1=ctx, r2=buf, r3=len), and logging successive calls shows
+ * whether the caller walks an array (constant stride) or a linked structure. */
+static void mixentry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    static int n = 0;
+    if (n >= 16) return;
+    n++;
+    uint32_t r0=0,r1=0,r2=0,r3=0,lr=0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &r0);
+    uc_reg_read(uc, UC_ARM_REG_R1, &r1);
+    uc_reg_read(uc, UC_ARM_REG_R2, &r2);
+    uc_reg_read(uc, UC_ARM_REG_R3, &r3);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    LOG("[mixentry] r0=0x%08x r1=0x%08x buf=0x%08x len=%u  LR=0x%08x (engine+0x%x)",
+        r0, r1, r2, r3, lr, (unsigned)(lr - RG_ENGINE));
+}
 static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
     (void)addr; (void)size; (void)ud;
@@ -3856,6 +3877,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[mixprobe] uc_hook_add FAILED — no operands will be read");
         else
             LOG("[mixprobe] armed at engine+0x6468e0 (guest 0x%08x)", (unsigned)a);
+        uint64_t e = (uint64_t)(RG_ENGINE + 0x646390u);
+        if(uc_hook_add(G.cpu.uc,&g_mixentry,UC_HOOK_CODE,(void*)mixentry_cb,0,e,e))
+            LOGE("[mixentry] uc_hook_add FAILED");
+        else
+            LOG("[mixentry] armed at engine+0x646390 (mixer entry)");
     }
 #endif
 #ifdef ABSHIM_IDIVFAST

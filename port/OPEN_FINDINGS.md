@@ -520,6 +520,37 @@ Not defects — limits of the environment. Stated so they are never implied to b
   looked anywhere else. The stride is now 4093, which is prime and walks the whole period. An aliased
   sampler is the measurement equivalent of a checker that cannot fail.
 
+  **THE CALL SHAPE, READ AT THE MIXER'S ENTRY (R229).** A second hook at `0x646390` logs the arguments
+  and the return address:
+
+  ```
+  r0=0x52ac6c9c  r1=0x52ac6c90  buf=0x5421b140  len=65536  LR=engine+0x642364
+  r0=0x52ac6c9c  r1=0x52ac6c90  buf=0x5425ae00  len=8192   LR=engine+0x642364
+  r0=0x52ac6c9c  r1=0x52ac6c90  buf=0x5426fad0  len=8192   LR=engine+0x642364
+  ```
+
+  `r0` and `r1` are **constant across every call** — one stable ctx at `0x52ac6c90`, with `r0 = ctx+0xc`
+  exactly as R228 established. Only `buf` moves (a fresh Java `byte[]` per callback). `LR` is always
+  `engine+0x642364`, inside `nativeMixData` (`0x642324`), confirming the documented call site.
+
+  So the mixer is entered **once per audio callback with a single ctx**, and any enumeration of
+  multiple sounds must happen INSIDE it, by rewriting `ctx+0x5c`/`+0x60` per source.
+
+  **And the per-frame indices are the same counter.** With the sampler de-aliased, `dstbase` and `r5`
+  are equal at every sample: `0/0, 2/2, 4/4, 6/6, … 4072/4072, 4078/4078, 4090/4090`. `dstbase` runs to
+  4090 in steps of 2 against a 4096-float destination — 2048 stereo frames, exactly one callback — and
+  the source span is 8192 B = 4096 int16 = the same 2048 frames.
+
+  That rules something out: **this function does no resampling and carries no independent play
+  position.** Source offset == destination offset, and the source buffer is exactly one callback long
+  and already at the output rate and channel count. It accumulates a PRE-STAGED buffer into the float
+  mix buffer, applying gain and channel mapping. Whatever advances a sound through its own PCM over
+  time happens somewhere else.
+
+  **What is left for a native mixer is now precisely two things:** where `ctx+0x5c`/`+0x60` is written
+  (that write IS the per-source enumeration, and a `UC_HOOK_MEM_WRITE` watch on those four bytes will
+  name it), and the float-buffer → output-buffer conversion with clipping.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
