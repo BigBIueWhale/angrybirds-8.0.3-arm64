@@ -861,6 +861,35 @@ Not defects — limits of the environment. Stated so they are never implied to b
   and it is not cheap here: **17.50 fps with it, 32.20 without.** That is a real, quantified tension
   and it belongs in front of them rather than buried in a findings file.
 
+  **AND IT IS ALL THE MIXER — 14.09 OF THE 14.70, ESTABLISHED (R241).** R240 measured what SOUND
+  costs; this measures what the MIXER costs, which is the part a native replacement could actually
+  take. `ABSHIM_NOMIX` keeps the whole audio path — WAV substitution, host Ogg decode, buffer
+  plumbing, the JNI entry — and skips only the guest mixing:
+
+  ```
+  A  deliverable (full mixer)   16.45  17.43  18.62    median 17.43
+  B  nomix (mixer skipped)      31.27  31.52  32.05    median 31.52
+  ranges  A [16.45, 18.62]  B [31.27, 32.05]  -> DISJOINT
+  delta  +14.09 fps  (+80.8%)
+  ```
+
+  Against the fully silent build's 32.20, that leaves **~0.7 fps for everything in the audio path that
+  is NOT the mixer** — WAV substitution, decode, plumbing — which is inside the run-to-run spread and
+  therefore not worth attacking.
+
+  So the prize for a native mixer is **~14 fps, taking the shipping build from 17.4 to ~31.5 WITH
+  SOUND** — not the 8 fps that was on record when the per-block attempt was made and abandoned. The
+  three configurations now bracket it precisely:
+
+  | build | gameplay fps | difference |
+  |---|---|---|
+  | silent | 32.20 | — |
+  | mixer skipped, audio path intact | 31.52 | 0.68 below silent |
+  | shipping (full mixer) | 17.43 | **14.09 below** |
+
+  That is the strongest case yet for the per-CALLBACK intercept, and it also says exactly where NOT to
+  spend effort: the substitution and decode machinery is already free.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
