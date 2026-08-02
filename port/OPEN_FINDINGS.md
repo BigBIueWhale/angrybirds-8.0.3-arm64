@@ -1398,6 +1398,40 @@ Not defects — limits of the environment. Stated so they are never implied to b
   Nothing about the mixer's shape is now unknown. A harness can construct a ctx, a voice array and the
   buffers entirely from this table.
 
+  **THE HARNESS RUNS THE REAL MIXER — AND DISPROVES R266's "NOTHING IS UNKNOWN" (R268).** R267's
+  version mapped the image raw and faulted on an unrelocated GOT entry. Loading it the way the shim
+  does — `cpu_create()` + `loader_load()`, which applies relocations, builds UND stubs and places the
+  image at `RG_ENGINE` — fixes that completely:
+
+  ```
+  [ OK ] loader_load (relocations + UND stubs — the step R267 was missing)
+  [ OK ] the mixer ran to completion
+  ```
+
+  It also means `operator new` reaches the REAL bridged allocator instead of a stub, so the
+  reallocation path R242 flagged is exercised rather than faked.
+
+  **And then it wrote nothing.** Not the output buffer, and not the float mix buffer either — which
+  rules out "the conversion was skipped" and leaves "the voice never contributed". Three probes at
+  plausible per-voice gain fields (`+0x10`, `+0x14`, `+0x18`) changed nothing.
+
+  Rather than keep guessing field values, the loop was instrumented — eight `UC_HOOK_CODE` probes at
+  the points R264 decoded. **Every one of them reports ZERO, including `0x646424`, where the voice
+  array bounds are loaded.** So the function returns before it ever reaches the voice walk: something
+  in the PROLOGUE, between `0x646390` and `0x646424`, gates the whole thing on state this ctx does not
+  provide.
+
+  **That contradicts R266's closing claim that "nothing about the mixer's shape is now unknown".** The
+  ctx map is right as far as it goes — every field in it was read off instructions and three of its
+  constants were confirmed from multiple directions — but it is INSUFFICIENT, and the difference only
+  became visible by executing the function instead of reading it. A native mixer written against that
+  map would have been written against a model that never reaches the code it was replacing.
+
+  This is the fifth time on this binary that a confident structural claim has been corrected by
+  measurement, and the first where the correction came from something built specifically to try. The
+  harness is kept, failing and not wired into the suite, because a test that catches an overclaim is
+  worth more than the claim it removed.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
