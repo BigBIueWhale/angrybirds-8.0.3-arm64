@@ -41,32 +41,12 @@ ls $UNI >/dev/null && echo "   x86_64 unicorn libs OK"
 # GTFAST probe built here answered 85% of luaV_gettable calls natively and read as "GTFAST is alive",
 # when the real answer with the VM on is 18 of 571,600. The proxy was not wrong — it was a different
 # program, and nothing said so.
-# R302 widened this from the Lua flag alone to every default that differs from the product. The
-# proxy is where most measurements are taken, so each divergence is a chance to attribute a number
-# to the deliverable that was produced by a different program.
-# Newline-separated, not space: the descriptions contain spaces and a `for` over an unquoted
-# variable split them into one bullet per WORD.
-DIVERGE=""
-[ "${ABSHIM_LUAVM_FAST:-0}" = 1 ] || DIVERGE="$DIVERGE
-      - ABSHIM_LUAVM_FAST   the native Lua VM"
-case "$CUTFLAG" in *-DABSHIM_SYNMEMCMP*) ;; *) DIVERGE="$DIVERGE
-      - ABSHIM_SYNMEMCMP    memcmp synthesised as ARM32";; esac
-case "$CUTFLAG" in *-DABSHIM_AUDIO*)     ;; *) DIVERGE="$DIVERGE
-      - ABSHIM_AUDIO        sound, and host-side Ogg decode";; esac
-if [ -n "$DIVERGE" ]; then
-  echo "   !! THIS PROXY IS NOT THE PRODUCT. build_apk.sh ships these ON and they are OFF here:"
-  printf '%s\n' "$DIVERGE"
-  echo "      Fine for exercising a code change, which is compiled in regardless. NOT fine for"
-  echo "      quoting behaviour or performance as the deliverable's — that is a different program,"
-  echo "      and R300 lost a whole measurement to exactly this (GTFAST read 85% alive on a build"
-  echo "      with no native VM; the real answer with the VM on is 18 of 571,600)."
-fi
 
 echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
 S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
-MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file"
+MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -121,6 +101,19 @@ if [ "${ABSHIM_MDCTPROBE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MDCTPROBE";
 # the engine sniffs audio format by CONTENT (in which case native decoding can replace Vorbis entirely,
 # worth 55.8% of boot) or by EXTENSION (in which case the avenue is closed). Never a deliverable.
 if [ "${ABSHIM_WAVSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAVSUB"; fi
+# ABSHIM_REALAUDIO=1 — decode the .ogg assets on the HOST (oggdec.c) and hand the engine real PCM,
+# which is what the product does. Added in R303 together with the oggdec module: until then this
+# script could not express the deliverable's audio path AT ALL, so "mirror the product" was
+# impossible rather than merely inconvenient.
+if [ "${ABSHIM_REALAUDIO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"; fi
+# ABSHIM_MIRROR=1 — build the PRODUCT'S configuration. R302 found three defaults diverging and R303 a
+# fourth (the missing decoder); remembering four flags is how the next measurement gets taken on the
+# wrong program. One switch, and the divergence notice below then has nothing to report.
+if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"
+    ABSHIM_LUAVM_FAST=1
+    echo "   MIRROR: building the PRODUCT's configuration (native Lua VM + synthesised memcmp + real audio)"
+fi
 # ABSHIM_SLOWBRIDGE=1 — R112's CONTROL ARM: restores the byte-at-a-time guest reads in memcmp and
 # em_str that the chunked versions replaced. Exists so the change can be PRICED against itself rather
 # than asserted; R112 currently records the call counts and explicitly refuses to quote a speedup.
@@ -349,6 +342,27 @@ JNIN=$(readelf --dyn-syms -W /tmp/shim_x86.so 2>/dev/null | grep -cE ' (Java_com
     echo "       gen_thunks.py failed and '>' had already truncated it. Refusing to emit an APK that"; \
     echo "       would die at launch with UnsatisfiedLinkError."; exit 1; }
 
+# R302 widened this from the Lua flag alone to every default that differs from the product. The
+# proxy is where most measurements are taken, so each divergence is a chance to attribute a number
+# to the deliverable that was produced by a different program.
+# Newline-separated, not space: the descriptions contain spaces and a `for` over an unquoted
+# variable split them into one bullet per WORD.
+DIVERGE=""
+[ "${ABSHIM_LUAVM_FAST:-0}" = 1 ] || DIVERGE="$DIVERGE
+      - ABSHIM_LUAVM_FAST   the native Lua VM"
+case "$CUTFLAG" in *-DABSHIM_SYNMEMCMP*) ;; *) DIVERGE="$DIVERGE
+      - ABSHIM_SYNMEMCMP    memcmp synthesised as ARM32";; esac
+case "$CUTFLAG" in *-DABSHIM_AUDIO*)     ;; *) DIVERGE="$DIVERGE
+      - ABSHIM_AUDIO        sound, and host-side Ogg decode";; esac
+if [ -n "$DIVERGE" ]; then
+  echo "   !! THIS PROXY IS NOT THE PRODUCT. build_apk.sh ships these ON and they are OFF here:"
+  printf '%s\n' "$DIVERGE"
+  echo "      Fine for exercising a code change, which is compiled in regardless. NOT fine for"
+  echo "      quoting behaviour or performance as the deliverable's — that is a different program,"
+  echo "      and R300 lost a whole measurement to exactly this (GTFAST read 85% alive on a build"
+  echo "      with no native VM; the real answer with the VM on is 18 of 571,600)."
+fi
+
 echo "== 2/5 unpack + de-phone-home =="
 rm -rf "$WORK"; mkdir -p "$WORK"; (cd "$WORK" && unzip -q "$IN")
 python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml" || true
@@ -381,6 +395,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-luavmfast.apk"
+# LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
+# name — an A/B arm's filename for a build that is not that arm (R303).
+[ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
