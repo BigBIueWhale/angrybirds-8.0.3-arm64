@@ -1060,6 +1060,47 @@ Not defects — limits of the environment. Stated so they are never implied to b
   Provenance recorded in the tracked ledger: `playthroughR <- e2c218e34046…`, replacing the row for the
   build that no longer exists.
 
+  **THE FLOAT -> OUTPUT CONVERSION IS DECODED — the mixer RE is now COMPLETE (R258).** This was the
+  last of the three items R242 listed as outstanding. At `0x646b30`:
+
+  ```
+  0x646b40  vmov.f32 s14, #1.0            upper clip threshold
+  0x646b48  vldr     s12, [pc,#0xac]      s12 = 32767.0   (constant lives at 0x646bfc)
+  0x646b4c  vmov.f32 s13, #-1.0           lower clip threshold
+  loop:
+  0x646b60  vldmia   r3!, {s15}           s15 = *float_ptr++   (fp+0x5c/+0x60 = ctx+0x68/+0x6c)
+  0x646b64  vcmpe.f32 s15, s14
+  0x646b6c  movwgt   r1, #0x7fff          f >  1.0f  ->  +32767
+  0x646b74  vcmpe.f32 s15, s13
+  0x646b80  movmi    r1, #0x8000          f < -1.0f  ->  -32768
+  0x646b7c  vmulpl.f32 s15, s15, s12      otherwise  ->  f * 32767.0f
+  0x646b84  vcvtpl.s32.f32 s15, s15                      truncated toward zero (vcvt default)
+  0x646b8c  ldrhpl   r1, [sp]                            low 16 bits
+  0x646b58  strh     r1, [r0], #2         *out++ = r1    (into the Java byte[])
+  ```
+
+  So the conversion is exactly:
+
+      out = f >  1.0f ?  32767
+          : f < -1.0f ? -32768
+          : (int16)(f * 32767.0f)          /* truncate toward zero, NOT round */
+
+  Three details a reimplementation would get wrong by default. The scale is **32767.0f**, the same
+  constant as the input normaliser (R226) — not 32768.0f. The clip is **asymmetric**: +32767 against
+  -32768, because the positive side saturates to the largest representable value and the negative side
+  to the smallest. And `vcvt.s32.f32` **truncates toward zero**; a reimplementation using `lrintf` or
+  `(int)(x + 0.5f)` differs on roughly half of all samples.
+
+  There is an 8-bit variant alongside it (`strb r1, [r0], #1` at `0x646b24`), matching the width
+  dispatch R225 found on the input side.
+
+  **The mixer is now fully understood**: input loop and operands (R218/R226), buffer fields re-based
+  against ctx (R228), call shape and absence of resampling (R229), voice enumeration via a table plus
+  `vtable[+0x24]` (R231) which is not on the hot path (R232), and now the output stage. What still
+  makes a per-callback replacement hard is unchanged and is not knowledge — it is that the function
+  OWNS its staging buffer's lifetime (`operator new`/`delete`, R242), so a native version must
+  reproduce guest heap behaviour rather than just arithmetic.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
