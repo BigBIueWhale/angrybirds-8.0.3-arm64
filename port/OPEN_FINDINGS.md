@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R287. The launch audio glitch and the 46% gameplay cost are THE SAME DEFECT — one guest CPU
+
+`phone_audio_underrun.sh` recorded, on the shipping deliverable in a real level, an AudioFlinger
+underrun counter that never moved across 72 s — but which had already accumulated **114,556 frames,
+2.6 s of dropout, before play began**. That is the audible glitch this port has: it is at LAUNCH,
+and it is not in gameplay. Nothing had explained it.
+
+**Explained now, from a capture already in the tree** (`reports/shots/phone_audio_abshim.txt`), no
+device needed:
+
+| | time |
+|---|---|
+| first shim log (launch) | `03:32:08.148` |
+| `AudioOutput.<init> rate=44100 channels=2 bits=16 bufSize=65536` | `03:32:12.026` |
+
+So the AudioTrack exists **3.9 s after launch**, and the load takes ~32 s (R203/R204: 86.6 s → 32.0 s
+once ogg decode moved to the host). For roughly **28 seconds the audio track is live while the single
+guest CPU is saturated** by asset loading and per-asset ogg decode — which `bridge_asset.c` does
+lazily, on the engine's own `AAsset` open path, i.e. throughout the load rather than in one block.
+
+`bufSize=65536` is 16384 frames at stereo/16-bit — exactly the `FrmCnt 16384` the underrun script
+recorded, so the two measurements are describing the same track.
+
+**This is the same root cause as the frame-rate cost, not a separate audio bug.** R272/R280
+established there is exactly ONE guest CPU, time-sliced at 16 ms (`SCHED_SLICE_NS`), with
+`nativeMixData` arriving on ART's audio thread and rendering on the GL thread. During gameplay that
+displacement costs 46% of the frame rate (R240). During the load it starves the mixer instead, and
+the 371 ms buffer — ample against R222's 113 ms worst-case stall in play — cannot cover a CPU that is
+busy for seconds at a time.
+
+**Consequence for the plan:** it needs no separate fix. A second `uc` instance for the audio thread
+addresses both, and the reverse also holds — *any* audio work that stays on the shared CPU will keep
+glitching at launch however fast the mixer becomes, which is a further argument against the native-
+mixer route (R270) over concurrency (R273 measured the parallelism; R280 pinned the one blocker,
+`g_hb`).
+
+Not fixed here, and deliberately: the deliverable is not moved for an unbuilt feature, and the
+worth-it half is still the queued `phone_belshare_check.sh`.
+
+
 ### 2. Not verifiable from this machine
 
 Not defects — limits of the environment. Stated so they are never implied to be covered.
