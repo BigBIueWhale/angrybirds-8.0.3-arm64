@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R330. The proxy built a "-nativemix.apk" it never compiled the native mixer into
+
+Going after the biggest remaining FPS item — R240 measured sound costing **14.70 fps** in gameplay
+and R241 pinned it to the **mixer** (`nomix` ran 31.52 vs 32.20 silent) — the native mixer turned out
+to be built, proven bit-identical over 1440 lifted cases (R233), wired in (R234), and **never
+shipped**: `ABSHIM_NATIVEMIX` is opt-in, default 0, like HALFRATE. Its benefit was never established.
+
+Preparing to establish it on the proxy found this:
+
+| `build_apk_x86_release.sh` | |
+|---|---|
+| line 55 | `ABSHIM_NATIVEMIX=1` → `MODS="$MODS mixblock"` |
+| line 428 | `ABSHIM_NATIVEMIX=1` → output renamed `…-nativemix.apk` |
+| `-DABSHIM_NATIVEMIX` | **appended nowhere** |
+
+So the proxy linked `mixblock.c`, named the artifact after the treatment, and compiled every
+`#ifdef ABSHIM_NATIVEMIX` block **out**. The hook was never installed and the arm was behaviourally
+identical to baseline. Confirmed in the binary, not inferred: the `armed at engine+0x646a10` string
+had **0** occurrences before the fix and **1** after, and a coverage run now shows the hook arming and
+**400,001 blocks / 800,002 frames run natively** within ten seconds of gameplay.
+
+**Worse than a build failure.** A failed build gets fixed. This one runs to completion, measures no
+difference, and reports that the native mixer does not help — a confident wrong answer about the
+single biggest FPS item left. Third appearance of this gap, the first two found by accident: R302
+(three product *defaults* absent from the proxy), R306 (conditional *modules* absent from the proxy),
+and now the *macro* half of R306 that was never fixed.
+
+`test_proxyflags.sh` enforces the general rule: if the proxy references an `ABSHIM_*` switch outside a
+comment, it must also define the matching `-D`, exactly as the product does — referencing it is the
+claim that the proxy can express it. 21 switches claimed, all now defined; both negative controls fire.
+
+**No FPS claim is made here.** This only makes the measurement possible. `emu_nativemix_ab.sh` is the
+measurement: alternating A/B/A/B in one session, matched round counts, gated on non-zero native
+coverage, and reporting through `fps_gameplay.py` (which starts at the `levels/` marker and refuses
+without one) rather than `fps_metric.py`, whose fixed window has reported a menu number as gameplay.
+R236's earlier attempt is exactly the shape not to repeat: +10.7% with overlapping ranges and 9-vs-31
+samples taken at different times.
+
+
 ### R329. `l_poll`'s correctness fix is SHIPPED — with a test that is proven to discriminate
 
 R326 wrote this fix, showed it was not the hang's cause, and deliberately did not ship it: correct on
