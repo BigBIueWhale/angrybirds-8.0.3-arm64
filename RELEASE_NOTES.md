@@ -71,7 +71,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-42da324135ff79b5fb06e9071eff9f3c30fffb2716c1671fa6dd766fabe4cc28  angrybirds-8.0.3-arm64.apk
+a69c91647f42eb1f32f4d08af9539a93514249b4e029ce838afe9555440d6e4c  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

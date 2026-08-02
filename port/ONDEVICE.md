@@ -351,7 +351,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-42da324135ff79b5fb06e9071eff9f3c30fffb2716c1671fa6dd766fabe4cc28  angrybirds-8.0.3-arm64.apk
+a69c91647f42eb1f32f4d08af9539a93514249b4e029ce838afe9555440d6e4c  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -412,7 +412,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `42da324135ff79b5…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `a69c91647f42eb1f…` | **the deliverable — install this one** |
 
 > **SAVES SURVIVE AN UPDATE-INSTALL — TESTED, not just asserted (R291).** This claim appears here,
 > in RELEASE_NOTES.md and in OPEN_FINDINGS.md, and until now nothing had exercised it: `emu_save_test.sh`

@@ -22,6 +22,7 @@
 #include <wctype.h>
 #include <time.h>
 #include <fnmatch.h>
+#include <poll.h>     /* R326: l_poll answers truthfully about real fds (the guest's pipes) */
 #include <dlfcn.h>
 #include "sched.h"    /* g_sched + sched_errno_addr: set the CURRENT guest thread's errno */
 
@@ -129,10 +130,50 @@ NETERR(l_getsockopt,111) NETERR(l_setsockopt,111) NETERR(l_gethostname,111) NETE
  * of times while nativeInit+render crawled). Emulate the timeout as a scheduler-YIELDING sleep so
  * that loop parks and the render thread runs. Clear revents (nothing ready); cap the nap so an
  * infinite/long timeout still wakes periodically. r0=0 (0 fds ready) is injected on wake. */
+/* R326: THE COMMENT ABOVE STATES A PREMISE THAT IS FALSE, AND IT COST A 29-MINUTE HANG.
+ *
+ * "no bridged socket ever yields a real fd (network is cut), so poll can only ever time out" is true
+ * of SOCKETS and false of poll(). The guest also polls PIPES, and its pipes are real host pipes —
+ * f_pipe (bridge_file.c:255) calls the host pipe() and hands back both raw fds. Reporting "nothing
+ * ready" for one of those is not a harmless stub; it is a wrong answer about a live fd.
+ *
+ * That is what made the hang unfixable from the writer's side. The engine runs the ordinary self-pipe
+ * pattern: a thread writes one wakeup byte to fd 107, a reader waits on fd 106 with poll(). Told
+ * "nothing ready" forever, the reader NEVER calls read(), so the pipe is never drained — an ABSENT
+ * reader, not a starved one, which is why 64 KB accumulated across 29 minutes while the machine was
+ * otherwise healthy. At 65536 bytes the writer blocks in f_write with the GEL held and everything
+ * stops (R325). Both attempted fixes at the writer failed for the same reason: waiting longer cannot
+ * help when nobody is ever going to read, and dropping the byte makes the engine shut down.
+ *
+ * So poll now answers truthfully about fds it can actually see, and keeps its old behaviour for the
+ * ones it cannot. POLLNVAL — a closed or bogus fd, which every dead socket is, since l_socket returns
+ * -1 — is masked back to "not ready", so the de-phone-home behaviour that this stub existed for is
+ * bit-for-bit what it was. The scheduler-yielding nap still happens whenever nothing is ready, so the
+ * busy-spin this function was written to cure cannot come back either.
+ */
 static uint64_t l_poll(cpu_t*c,mcur*u){
     uint32_t fds=W(c,u); uint32_t nfds=W(c,u); int32_t tmo=(int32_t)W(c,u);
     netlog("l_poll");
-    if(fds && nfds){ uint16_t z=0; for(uint32_t i=0;i<nfds && i<512u;i++) c->mem.write(&c->mem, fds+i*8u+6u, &z, 2); } /* pollfd.revents=0 */
+    uint32_t n = (nfds < 512u) ? nfds : 512u;   /* same bound the old revents loop used */
+    uint32_t ready = 0;
+    if(fds && n){
+        struct pollfd hp[512];
+        for(uint32_t i=0;i<n;i++){
+            int32_t gfd=0; uint16_t ev=0;
+            c->mem.read(&c->mem,&gfd, fds+i*8u,    4);   /* struct pollfd { int fd; short events; short revents; } */
+            c->mem.read(&c->mem,&ev,  fds+i*8u+4u, 2);
+            hp[i].fd = (int)gfd; hp[i].events = (short)ev; hp[i].revents = 0;
+        }
+        poll(hp, (nfds_t)n, 0);                          /* non-blocking: never hold the GEL in here */
+        for(uint32_t i=0;i<n;i++){
+            short rv = hp[i].revents;
+            if(rv & POLLNVAL) rv = 0;                    /* dead/bogus fd -> exactly the old answer */
+            uint16_t w = (uint16_t)rv;
+            c->mem.write(&c->mem, fds+i*8u+6u, &w, 2);
+            if(w) ready++;
+        }
+    }
+    if(ready) return ready;
     uint32_t ms=(tmo<0||tmo>200)?200u:(tmo==0?1u:(uint32_t)tmo);
     if(g_sched && sched_current(g_sched)) sched_sleep(g_sched,(uint64_t)ms*1000000ull);
     return 0;

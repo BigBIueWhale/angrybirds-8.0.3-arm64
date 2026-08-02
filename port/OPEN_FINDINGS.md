@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R329. `l_poll`'s correctness fix is SHIPPED — with a test that is proven to discriminate
+
+R326 wrote this fix, showed it was not the hang's cause, and deliberately did not ship it: correct on
+its own merits, but unproven benefit is not a reason to move a deliverable. With R328's real fix in
+and verified, the remaining objection was gone, so it lands now — properly gated rather than on the
+grounds that it is obviously right.
+
+**The bug.** `l_poll` zeroed every `revents` and returned 0 unconditionally, ignoring the fds. Its
+comment named the premise — *"no bridged socket ever yields a real fd (network is cut), so poll can
+only ever time out"* — which is true of sockets and false of `poll()`. The guest polls **pipes**, and
+its pipes are real host pipes, so the stub returned a wrong answer about a live fd.
+
+**The fix keeps the de-phone-home behaviour bit-for-bit.** Real `poll()` on the array, `POLLNVAL`
+masked back to "not ready" — every bridged socket is exactly that case, since `l_socket` returns -1 —
+and the scheduler-yielding nap retained whenever nothing is ready, so the busy-spin the stub was
+written to cure cannot return.
+
+**`test_pollreal.c`, and it is verified to DISCRIMINATE.** Four cases: an empty pipe reports nothing;
+a pipe with a byte pending reports `POLLIN`; a *closed* fd still reports `revents=0`; and in a mixed
+array only the live fd counts. Run against the OLD stub, the two truth cases **FAIL** and both
+de-phone-home controls **PASS** — which is the whole claim, demonstrated rather than asserted: the
+new behaviour is genuinely new, and the old behaviour is genuinely preserved where it matters.
+
+**Soak: clean, and past the wall.** Mirror `c85f508fade96584` reached **84601 frames at minute 36**,
+foreground throughout, `h_fatal=0`, `DONE (FAIL=0)`, memory ending at a lower ceiling than the older
+runs. Six `[pipedrain]` events fired (one in the previous run) — expected, since truthful readiness
+shifts engine timing; the drain handling them is R328's fix doing its job.
+
+**Deliverable `42da324135ff79b5` → `a69c91647f42eb1f`.** Bumped through
+`port/tools/bump_deliverable_hash.sh`, manifest regenerated.
+
+With this, the two defects this investigation turned up are both closed: the pipe self-deadlock
+(R328) and the poll stub that lied about live fds (R329). What remains open is not a defect but a
+property of the port: **the engine still signals events nobody waits on.** The shim now refuses to
+freeze because of it, and says so in the log when it happens.
+
+
 ### R328. THE 29-MINUTE HANG IS FIXED — verified over 38 minutes, and the deliverable moved
 
 R327 established what every earlier attempt was missing: the pipes are an event pool whose wait side

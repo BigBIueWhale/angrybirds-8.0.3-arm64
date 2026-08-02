@@ -308,6 +308,14 @@ PYEOF
      "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_libc"
   "$OUT/test_libc"
   echo
+  # R326: poll must tell the TRUTH about live fds (the guest polls real pipes) while keeping the
+  # de-phone-home answer for dead ones. Verified to DISCRIMINATE: against the old unconditional stub
+  # the two truth cases fail and both control cases still pass.
+  echo "== pollreal (device: poll is honest about live fds, silent about dead) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_pollreal.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_pollreal"
+  "$OUT/test_pollreal"
+  echo
   # R328: pins the fix for the 29-minute freeze — a write to a full, reader-less guest pipe must
   # COMPLETE instead of blocking with the GEL held. Includes the negative control that matters:
   # an un-full pipe must still round-trip its bytes, so an over-eager drain cannot pass silently.
