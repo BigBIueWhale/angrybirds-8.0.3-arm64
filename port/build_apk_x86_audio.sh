@@ -11,6 +11,11 @@ NDK=/opt/android-ndk-r26d
 CC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang
 IN=/work/apks/com.rovio.angrybirds@8.0.3.apk
 # Prepare untracked inputs from the committed .xz (fresh-clone safe) — see prepare_inputs.sh
+# R279: say BEFORE the build which shipped proofs this overwrite will invalidate. The gate
+# catches it afterwards; nothing said so beforehand, which is how R278 spent a build and an
+# emulator run to find out.
+. /work/port/validation/lib_proofguard.sh 2>/dev/null || true
+proofguard_warn "angrybirds-8.0.3-x86shim-audio.apk" 2>/dev/null || true
 . /work/port/prepare_inputs.sh
 REPO=/work prepare_inputs || exit 1
 require_build_tools || exit 1
