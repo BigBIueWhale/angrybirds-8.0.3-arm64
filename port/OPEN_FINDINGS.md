@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R326. `l_poll` was lying about live fds — a real bug, and NOT the hang's cause
+
+R325 left one question: which green thread should drain fd 106, and what is it doing instead. The
+obvious answer was in `bridge_libc.c`, whose own comment states the premise:
+
+> "no bridged socket ever yields a real fd (network is cut), so poll can only ever time out"
+
+True of sockets, false of `poll()`. `l_poll` zeroed **every** `revents` and returned 0 unconditionally
+— ignoring the fds entirely — so it reported "nothing ready" about the guest's own **pipes**, which
+are real host pipes from `f_pipe`. A self-pipe reader waiting on fd 106 would then never call
+`read()`, which is exactly the *absent* reader R325 described.
+
+It was fixed properly (real `poll()` on the array, `POLLNVAL` masked back to "not ready" so every dead
+socket keeps its old answer bit-for-bit, nap retained so the busy-spin it was written to cure cannot
+return). Host suite and coverage gate pass.
+
+**It did not fix the hang.** Mirror `1c2b5bc79697f855` froze at frame **65401** — the seventh
+reproduction — in the identical state: `GraphicsThread 1 0x6b … 0x1`, i.e. `write`, fd 107, one byte.
+So the reader does not use the bridged `poll()`, and this hypothesis is refuted.
+
+**What that excludes, checked rather than assumed:** `select`, `pselect`, `epoll_*` and `eventfd` are
+neither bridged **nor imported by the engine** (`readelf --dyn-syms` on the shipped payload), and
+neither is any `ALooper_*`. So the reader is not waiting on any of the usual event-loop primitives.
+Its only remaining pipe-related imports are `pipe`, `read`, `write` and `poll`.
+
+**Not shipped.** The `l_poll` change is correct on its own merits but fixes nothing user-visible yet,
+and shipping it means a deliverable rebuild plus a full hash/manifest cycle. That is not worth doing
+on a change whose benefit is unproven, so it is kept as
+`reports/r326_lpoll_correct_but_not_the_fix.patch` to go in alongside the real fix. It caused no
+regression: the run reached 65401 exactly like the six baseline runs, and passed 61201 where R325b's
+refuted patch exited. `3e86d877d62e8fe0` still reproduces.
+
+**Next, and it needs only a SHORT run:** log the guest LR inside `f_pipe` (the `[restrace]` technique
+already in `bridge_file.c` — `reg_get(14)` minus `RG_ENGINE` gives a payload offset that
+`reports/eng.dis` can be searched for). The pipe is created early, so five minutes is enough to name
+the function that creates it, and from there its intended reader.
+
 ### R325. THE 29-MINUTE HANG IS A SELF-DEADLOCK ON A GUEST-OWNED PIPE — root cause, from kernel state
 
 Six reproductions, always frame **65401**. R324 narrowed it to `f_write` blocked on fd 107 with the
