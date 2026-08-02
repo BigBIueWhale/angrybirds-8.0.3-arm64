@@ -129,6 +129,39 @@ if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   echo "$OUT" | grep -q "ARM64 CROSS TEST PASSED" && pass "arm64 suite" || fail "arm64 suite"
 fi
 
+stage "3b/6 the REAL engine loads and its 125 C++ ctors run — on AArch64"
+# R284. Stage 3 runs the unit tests on the phone's ABI. This is the stronger claim it does not make:
+# Rovio's ACTUAL engine loaded into Unicorn and every C++ constructor executed, on AArch64. It is
+# the closest thing to the A56 that exists without the device.
+#
+# It was not here before, and that is exactly why it broke: R282 found it dead from THREE independent
+# faults (bare `gcc` in an image that ships only the cross compiler; absolute, mutually inconsistent
+# source paths; a missing -D_GNU_SOURCE), all invisible because its compile output was filtered
+# through `grep -iE 'error|undefined'` and "gcc: command not found" matches neither word. A
+# verification nothing runs is one nobody can tell is broken.
+#
+# SKIPS, honestly, when the vendored arm64 Unicorn is absent — it is gitignored, so a fresh clone has
+# none, and building it needs network while everything here runs --network none. A skip is NOT a
+# pass and validate_all counts it as such.
+if [ ! -f port/shim/vendor/unicorn-arm64/b/libunicorn.a ] && \
+   [ ! -f port/shim/vendor/unicorn-arm64/b/libunicorn-static.a ]; then
+  skip "arm64 engine-load + ctor execution (no port/shim/vendor/unicorn-arm64 — gitignored, needs a network build)" \
+       "arm64 engine load + 125 C++ ctors on AArch64"
+elif need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
+  OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-arm64x \
+          bash port/validation/arm64_unicorn_test.sh 2>&1)
+  echo "$OUT" | grep -aE "ctors ran CLEAN|in-use bytes=|exidx finder OK|did not link" | sed 's/^/  /'
+  # BOTH halves, and the ctor COUNT, not just the "ALL PASS" marker: test_boot printing ALL PASS
+  # while test_ctors silently "did not link" is precisely the state R282 found and fixed.
+  if echo "$OUT" | grep -q "did not link"; then
+      fail "arm64 engine load + ctors (a half did not build — read the error, it is no longer filtered)"
+  elif echo "$OUT" | grep -qE "125/125 constructors ran CLEAN"; then
+      pass "the real engine loads and all 125 C++ ctors run on AArch64"
+  else
+      fail "arm64 engine load + ctors (no 125/125 line — did the ctor test actually run?)"
+  fi
+fi
+
 stage "4b/6 the native VM's INTEGER decoding is bit-identical x86 vs AArch64"
 # 4a covers floating point (R136aa). This covers the other half of "identical C, two architectures":
 # the opcode decode, including `(uint32_t)((int32_t)(Bx - 131071u) * 4)`, whose unsigned->signed
