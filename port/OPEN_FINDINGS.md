@@ -8,6 +8,68 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R324. R323 is REFUTED — and R320's dismissal of fd exhaustion rested on code that never runs
+
+R323 shipped a `[fopen]` log cap and said so in its own commit message: *"if it still hangs, the cap
+is a good change for a different reason and the real cause is still open."* That branch is the one
+that happened, and it is recorded here rather than left in a commit message.
+
+**The experiment ran and the hypothesis lost.** A 33-minute soak of a mirror built with the cap
+(`a60717aca53a73a9`) contains **65** `[fopen]` lines in total — 30 of them `/dev/urandom` — against
+R320's **65,556** for `/dev/urandom` alone. The cap works. The hang did not move: frames froze at
+**65401**, app foreground, same as the four runs before it. Log backpressure is not the cause. The
+cap is retained on its own merits (it was always a per-call diagnostic cost in a shipping build).
+
+**Symbolising the stall turned the last unknown into a specific one.** R322 captured the native
+backtrace but printed raw offsets; resolved against the built mirror's own symbols:
+
+| frame | symbol |
+|---|---|
+| `#00 write+7` | libc |
+| `#01 +0xb9713` | **`f_write`** (`bridge_file.c`) |
+| `#02 +0xb7d86` | `file_try` |
+| `#03 +0x95f93` | `stub_cb` (`dispatch.c`) |
+| `#04 +0xca9db` | `helper_uc_tracecode` |
+
+So the **guest** called `write()` and the **host** `write()` has not returned. `f_write` runs with
+the GEL held, which is why `nativeMixData` is what the watchdog reports as frozen: the mixer is
+starving behind the writer, not stuck itself.
+
+**It is a true standstill, not a slow loop.** Across four watchdog samples 8s apart (18:47:02 →
+18:47:26) every field is *identical*: `PC=+0x10000254 r0=0x6b r1=0x8f7feb40`, `seq=197757180
+tick=230139`. Nothing executed. With `r0` as the first argument the blocked call is on **fd 107**,
+and `r1=0x8f7feb40` has the shape of a guest buffer pointer — `write`'s second argument.
+
+**An unresolved contradiction, flagged rather than resolved by preference.** R320 named
+`RG_STUB+0x254` as `close` and `+0x258` as `write`, from an offline reconstruction of the import
+arena. The native backtrace names `write`. One of them is wrong; `r1` looking like a buffer favours
+the backtrace, but that is an argument, not a measurement. The probe now running settles it outright
+by reading the syscall number from the kernel (x86_64: `write`=1, `close`=3) instead of inferring it.
+
+**The premise that closed the fd-exhaustion line is false.** R320 dismissed it because
+"`fdtable.c:89` ROUTES `/dev/urandom` to `ROUTE_URANDOM`, so those are bridge calls, not host opens,
+and no host fd is consumed." `fdtable.c` is compiled into the shim (it is in `build_apk.sh`'s `MODS`)
+and **has zero callers** — the only files referencing `fdt_alloc`/`fdt_get`/`fd_route` are
+`fdtable.c` and `fdtable.h` themselves, which `test_fdtable.c`'s own header already stated. The live
+path is `f_fopen` → the **real host `fopen()`** (`bridge_file.c:120`). Every one of those ~3,400
+opens a minute takes a genuine host fd. Whether they are closed again is not yet known: `f_fclose`
+logs nothing, so the capture cannot answer it.
+
+That matters beyond this hang. `f_open` returns the raw host fd and `f_write`/`f_read`/`f_close`
+pass it straight back to the host, so the guest shares ONE fd namespace with ART, binder, logd and
+the GPU driver — with the virtualisation layer written, tested, compiled and never wired up.
+
+**Ruled out on the way:** the shim `dup2`s a pipe onto fd 2, so a flood of guest stderr would block
+there — but the capture forwards **3** `ERR ` lines out of 7,185. Not that channel.
+
+**What is running now** (harness-side, deliverable untouched): the soak captures
+`/proc/<pid>/task/*/syscall` — every thread's blocked syscall *with its arguments*, which names both
+the syscall and the fd from the kernel — plus `ls -l /proc/<pid>/fd`, which says what fd 107 actually
+points at. A `socket:`/`pipe:` target confirms the cross-namespace story; a game file refutes it.
+Alongside it, `reports/shots/soak_fdsize.tsv` samples `/proc/<pid>/status` `FDSize` once a minute
+(world-readable, so no `adb root` to bounce adbd mid-run): flat means opens are matched by closes and
+the leak story dies; climbing means it does not.
+
 ### R321. The hang's scheduler state WAS captured — one thread RUNNING, run queue empty, mixer parked
 
 R320 said the next evidence needed was `sched_dump` plus lock state at the freeze. It turns out the
@@ -48,6 +110,13 @@ the one shot and leave the real event undumped.
 
 
 ### R320. The hang's stub is `close(107)` — and that rules OUT the obvious explanation rather than confirming one
+
+> **PARTLY WRONG — see R324.** Two of this entry's steps do not survive. (1) The stub identification
+> (`+0x254` = `close`) is contradicted by the symbolised native backtrace, which names `f_write`;
+> unresolved, and being settled from the kernel's own syscall number. (2) The paragraph below that
+> dismisses fd exhaustion rests on `fdtable.c` routing `/dev/urandom` — **that module has zero callers
+> and never runs.** The live path is a real host `fopen()`, so those opens DO consume host fds. The
+> reasoning about frozen `seq`/`tick` meaning "stopped, not spinning" still holds and R324 reuses it.
 
 R319 left a specific next step: name the import at `RG_STUB+0x254`. Done, offline, by loading the
 real engine and asking the loader — the arena is one 4-byte stub per import in resolution order

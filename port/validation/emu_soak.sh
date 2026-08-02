@@ -190,6 +190,29 @@ for m in $(seq 1 "$MINUTES"); do
         { echo "=== native stacks at minute $m (pid $PID) ==="
           echo "--- adb root ---"; adb root 2>&1 | tr -d '\r'; sleep 3; adb wait-for-device
           echo "--- debuggerd -b ---"; adb shell "debuggerd -b $PID" 2>&1 | tr -d '\r'
+          # R324: NAME THE fd. R323 refuted log backpressure (80 [fopen] lines instead of 65,556, hang
+          # unchanged), and symbolising the stack turned the last unknown into a specific one:
+          #
+          #     #01 f_write (bridge_file.c)  <- the GUEST called write(), the HOST write() never returned
+          #
+          # with the watchdog printing r0=0x6b, PC/seq/tick IDENTICAL across four samples 8s apart. So
+          # the guest is blocked writing to fd 107 and the whole engine is stopped behind it, because
+          # f_write runs with the GEL held.
+          #
+          # "fd 107" is not an answer. bridge_file.c keeps NO fd table — f_open returns the raw host fd
+          # and f_write/f_close pass it straight back to the host — so the guest shares one fd namespace
+          # with ART, binder, logd and the GPU driver. A regular file write cannot block forever, and
+          # regular files are all the guest ever opens, which makes "fd 107 is not what the guest thinks
+          # it is" the leading hypothesis. /proc settles it instead of arguing it:
+          #   - task/*/syscall gives each thread's blocked syscall WITH ARGUMENTS, so the fd is read from
+          #     the kernel rather than inferred from a guest register.
+          #   - fd/ names what 107 actually points at. socket:/pipe: confirms; a game file refutes.
+          echo "--- /proc/$PID/task/*/syscall (nr + 6 args; x86_64: 0=read 1=write 202=futex) ---"
+          adb shell "for t in /proc/$PID/task/*; do \
+                       printf '%s %s %s\n' \"\${t##*/}\" \"\$(cat \$t/comm 2>/dev/null)\" \"\$(cat \$t/syscall 2>/dev/null)\"; \
+                     done" 2>&1 | tr -d '\r'
+          echo "--- /proc/$PID/fd (what each fd REALLY is; look up 107) ---"
+          adb shell "ls -l /proc/$PID/fd 2>/dev/null" 2>&1 | tr -d '\r' | sed 's/   */ /g'
           # SIGQUIT fallback: ART writes every thread's stack, native frames included, to the trace
           # file. Slower and noisier than debuggerd but it does not need root.
           echo "--- SIGQUIT + traces ---"; adb shell "kill -3 $PID" 2>&1 | tr -d '\r'; sleep 6
