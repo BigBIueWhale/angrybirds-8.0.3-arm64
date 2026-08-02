@@ -8,6 +8,32 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R297. R288's per-CPU lookup costs nothing measurable — and I had only reasoned it
+
+R288 moved the host-buffer table into `cpu_t`, changing `m_read`/`m_write` — the path every bridge
+and the whole dispatch layer takes. I described that as "essentially identical cost" from reading the
+code. That was a guess, and reading it again it is not obviously free: the new `hb_find` takes a
+`cpu_t *` and opens with `if (!c) return NULL;`, a branch the old one did not have, in exchange for
+resolving `c->hb[]` register-relative instead of loading file-static globals through the GOT.
+
+Measured instead, by compiling ONE benchmark against both versions of `cpu.c` taken from git
+(`git show 55e952e^:port/shim/src/cpu.c` vs the current file), 20M `cpu.mem.read()` calls, best-of-5
+per run, six runs each:
+
+| | ns per guest read |
+|---|---|
+| pre-R288 (file-static `g_hb`) | 2.038, 2.047, 2.044, 2.037, 2.041, 2.067 → **[2.037, 2.067]** |
+| post-R288 (per-CPU `hb`) | 2.035, 2.045, 2.015, 2.016, 2.041, 2.037 → **[2.015, 2.045]** |
+
+**The ranges OVERLAP, so nothing is claimed.** By this project's accept rule that means no difference
+is usable — not that the new code is faster, which its slightly lower median might otherwise be read
+as. The null check costs nothing detectable and the register-relative loads do not demonstrably help.
+
+What this does establish: the concurrency prerequisite was **not** paid for with hot-path speed,
+which was the one real risk in touching this function. It also means a future change here has a
+baseline to be compared against, measured the same way, rather than argued from the source.
+
+
 ### R290. The audio CPU needs SHARED regions — and that is what makes galloc locking necessary
 
 R288 gave every `cpu_t` its own host-buffer table, and R289 proved the change plays and wins. It is

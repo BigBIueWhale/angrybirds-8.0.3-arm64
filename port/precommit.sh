@@ -95,7 +95,9 @@ else echo "  provenance ledger unchanged by the suite"; fi
 
 # IS THE CLAIM GATE ITSELF PROVEN ABLE TO FAIL? (R153) The 58 checks below are the project's central
 # guarantee, and the ONLY evidence they can fail is mutation_test.sh — which is in no automated stage
-# and costs hours, so an edit to verify_claims.sh can land with its proof unrun. This does not run it
+# and takes ~25-30 min (33 cases, MEASURED R296 — the "hours" this used to say was an estimate
+# nobody had timed, and it is the kind of figure that makes a reader skip the run), so an edit to
+# verify_claims.sh can land with its proof unrun. This does not run it
 # (that would tax every commit with hours of container work); it reports whether the last full
 # mutation run proved THE CURRENT FILE. Informational by design: a stale stamp means "unproven since
 # your edit", which is a fact worth seeing, not a reason to block unrelated work.

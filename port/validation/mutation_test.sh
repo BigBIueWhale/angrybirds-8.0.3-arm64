@@ -813,7 +813,7 @@ elif [ "$SKIPPED" -ne 0 ]; then
 else
     echo "  ALL $PASS MUTATIONS DETECTED"
     # STAMP THE GATE THIS PROVED (R153). mutation_test.sh is the ONLY thing that shows the 58-check
-    # claim gate can fail, it is in no automated stage, and it costs hours — so a verify_claims.sh
+    # claim gate can fail, it is in no automated stage, and it takes ~25-30 min (MEASURED, R296) — so a verify_claims.sh
     # edit can land with its proof unrun. It did: R137 widened the provenance lint's regex and the
     # case that proves that lint works was not re-run until R153 went looking. Recording WHICH gate
     # was proven lets precommit say when the proof no longer applies to the current file.
