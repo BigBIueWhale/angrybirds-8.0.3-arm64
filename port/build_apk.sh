@@ -152,7 +152,7 @@ fi
 if [ "${ABSHIM_LUATIME_ONLY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME"; OUT_APK="angrybirds-8.0.3-arm64-luatime.apk"
 fi
-# ABSHIM_GTVERIFY / ABSHIM_GTFAST — native luaV_gettable on arm64. VERIFY computes the native answer
+# ABSHIM_GTVERIFY — native luaV_gettable on arm64. VERIFY computes the native answer
 # and lets the emulated body run anyway, asserting both agree; FAST skips the body. Verify before
 # fast, every time — the ordering R107 established for the PNG un-filter.
 #
@@ -170,10 +170,17 @@ if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"
     OUT_APK="angrybirds-8.0.3-arm64-gtverify.apk"
 fi
-if [ "${ABSHIM_GTFAST:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"
-    OUT_APK="angrybirds-8.0.3-arm64-gtfast.apk"
-fi
+# ABSHIM_GTFAST / ABSHIM_HGETFAST — RETIRED (R301). MEASURED obsolete, not assumed: with the native
+# Lua VM on (which is what ships), `luaV_gettable` takes 571,600 calls in a playthrough and gt_native
+# answers EIGHTEEN of them — 0.003%. With the VM off the same probe answers 3,139,499 of 3,699,900
+# (85%), which is the pre-R198 world its 1.16x came from. Two effects compound: the VM retires most
+# GETTABLEs inside its own loop so 85% fewer calls arrive at all, and it skims exactly the simple
+# cases gt_native could have answered, leaving the metatable / non-table-base ones it must decline.
+#
+# gt_native and hg_native are NOT removed — ABSHIM_LUAVM_FAST compiles them (jni_entry.c:1007/1151)
+# and the shipped VM uses them. What is retired is the pair of hooks that let a native answer SKIP
+# the emulated body, and the variant APK names that went with them. GTVERIFY above stays: it checks
+# the same functions the VM depends on, so it is worth more now than when it was written.
 # ABSHIM_LUAVM_VERIFY / ABSHIM_LUAVM_FAST — the native Lua 5.1 interpreter, on arm64.
 #
 # VERIFY predicts each instruction and checks it against the emulator at the next loop head, writing

@@ -36,6 +36,18 @@ fi
 UNI="$UB/libunicorn-static.a $UB/libunicorn-common.a $UB/libarm-softmmu.a"
 ls $UNI >/dev/null && echo "   x86_64 unicorn libs OK"
 
+# R301: SAY SO WHEN THIS PROXY DOES NOT MIRROR THE PRODUCT. build_apk.sh ships the native Lua VM
+# (ABSHIM_LUAVM_FAST) ON; this script defaults it OFF. R300 lost a measurement to exactly that: a
+# GTFAST probe built here answered 85% of luaV_gettable calls natively and read as "GTFAST is alive",
+# when the real answer with the VM on is 18 of 571,600. The proxy was not wrong — it was a different
+# program, and nothing said so.
+if [ "${ABSHIM_LUAVM_FAST:-0}" != 1 ]; then
+  echo "   !! NOTE: ABSHIM_LUAVM_FAST is OFF in this build, but the DELIVERABLE SHIPS IT ON."
+  echo "      This proxy therefore does NOT mirror the product's Lua path. If you are comparing"
+  echo "      behaviour or performance against the deliverable, pass ABSHIM_LUAVM_FAST=1 — otherwise"
+  echo "      you are measuring a different program (R300)."
+fi
+
 echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
 S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
@@ -137,11 +149,11 @@ if [ "${ABSHIM_LUACALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -DABSHI
 if [ "${ABSHIM_HGETVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY"; fi
 # ABSHIM_HGETFAST=1 — R129: native luaH_get SKIPS the emulated body. Earned by HGETVERIFY reporting
 # 21,466,486 calls verified identical with 0 mismatches and 0 re-entrant entries.
-if [ "${ABSHIM_HGETFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST"; fi
 # ABSHIM_GTVERIFY / ABSHIM_GTFAST — R129b: native luaV_gettable, which subsumes luaH_get and covers
 # GETTABLE+GETGLOBAL+SELF = 42.60% of all executed bytecodes through ONE hook. Verify before fast.
 if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"; fi
-if [ "${ABSHIM_GTFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_HGETFAST -DABSHIM_GTFAST"; fi
+# GTFAST/HGETFAST RETIRED (R301) — measured obsolete with the native VM on: 18 native answers in
+# 571,600 luaV_gettable calls. See build_apk.sh for the full figures.
 # ABSHIM_LUAVM_VERIFY=1 — R136: the native Lua interpreter, PREDICT-ONLY, checked in lockstep at the
 # loop head (engine+0x7d1680). Writes nothing to guest memory, so it cannot corrupt a run; a wrong
 # prediction is a counted mismatch, not a crash. Covers MOVE/LOADK/LOADBOOL/JMP so far.
@@ -350,7 +362,6 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LUAOP:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-luaop.apk"
 [ "${ABSHIM_LUACALL:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luacall.apk"
 [ "${ABSHIM_HGETVERIFY:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-hgetverify.apk"
-[ "${ABSHIM_HGETFAST:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-hgetfast.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
@@ -362,7 +373,6 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LEVELSUB:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-levelsub.apk"
 [ "${ABSHIM_UBSAN:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-ubsan.apk"
 [ -n "${LVM_MAXRUN:-}" ]                     && X86R_APK="angrybirds-8.0.3-x86shim-maxrun${LVM_MAXRUN}.apk"
-[ "${ABSHIM_GTFAST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-gtfast.apk"
 [ "${ABSHIM_HOSTMEM:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-hostmem.apk"
 [ "${ABSHIM_NO_HOSTMEM:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-nohostmem.apk"
 [ "${ABSHIM_PNGVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pngverify.apk"
