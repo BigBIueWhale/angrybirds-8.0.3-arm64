@@ -391,6 +391,21 @@ static __thread int      t_lj_pending;
 static __thread uint32_t t_lj_target;
 void cpu_set_longjmp(uint32_t target){ t_lj_pending = 1; t_lj_target = target; }
 
+/* A GENERIC forward redirect, separate from longjmp on purpose (R234).
+ *
+ * A UC_HOOK_CODE callback cannot simply write PC and return: the write is not honoured on resume,
+ * and uc_emu_stop makes the callback RE-FIRE at the same address (jni_passthrough.c:122). The proven
+ * shape in this file is the one longjmp already uses — record a pending target, stop, and let
+ * cpu_run's loop restart there. This is that mechanism with its own flag, so a native-code
+ * substitution skipping a guest loop cannot be confused with, or clobbered by, a real longjmp.
+ *
+ * Only ever used to jump FORWARD past code whose effect has already been produced natively. */
+#ifdef ABSHIM_NATIVEMIX
+static __thread int      t_redir_pending;
+static __thread uint32_t t_redir_target;
+void cpu_set_redirect(uint32_t target){ t_redir_pending = 1; t_redir_target = target; }
+#endif
+
 uc_err cpu_run(cpu_t *c, uint32_t start, uint64_t budget){
     uint32_t pc = start;
     t_lj_pending = 0;
@@ -398,6 +413,9 @@ uc_err cpu_run(cpu_t *c, uint32_t start, uint64_t budget){
         uc_err e = uc_emu_start(c->uc, pc, RG_RET, 0, budget);
         if (e != UC_ERR_OK) return e;
         if (t_lj_pending){ t_lj_pending = 0; pc = t_lj_target; continue; }  /* longjmp: resume at setjmp site */
+#ifdef ABSHIM_NATIVEMIX
+        if (t_redir_pending){ t_redir_pending = 0; pc = t_redir_target; continue; }  /* native substitution */
+#endif
         return UC_ERR_OK;                                                    /* reached RG_RET */
     }
 }

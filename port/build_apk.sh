@@ -269,6 +269,12 @@ fi
 if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
 fi
+# ABSHIM_NATIVEMIX=1 — run the mixer's per-channel loop natively (R233/R234). Implies ABSHIM_AUDIO.
+# mixblock.c is added to MODS ONLY here, so the deliverable is byte-identical without this flag.
+if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_NATIVEMIX"
+    OUT_APK="angrybirds-8.0.3-arm64-nativemix.apk"
+fi
 # ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
 # r5/r6/r7, count, gain, and the voice's own src/dst buffer bounds) instead of inferring them from
 # the disassembly. R225 has a coherent HYPOTHESIS for what r5/r6/r7 mean; a wrong guess there would
@@ -290,6 +296,11 @@ S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
 MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec"
+# mixblock only when ABSHIM_NATIVEMIX asked for it. This append MUST come after the assignment
+# above: the first version put it in the flag block ~20 lines earlier, where MODS was still unset,
+# so the assignment here silently discarded it and the build would have failed to link
+# abshim_mix_block — or, worse, linked without the native path while claiming to have it.
+[ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
 # devices (Android 15+ / newer arm64 SoCs like the A56's Exynos 1580) as well as 4 KB ones — a

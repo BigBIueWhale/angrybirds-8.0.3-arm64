@@ -2553,6 +2553,10 @@ static uint32_t resolve_guest(const char*name){
     return a;
 }
 
+#ifdef ABSHIM_NATIVEMIX
+extern void abshim_mix_block(float*,uint32_t,const void*,uint32_t,int,int,int,int,int,float,float);
+#endif
+
 #ifdef ABSHIM_MIXPROBE
 /* ---- MIXPROBE: read the mixer's loop operands instead of INFERRING them ------------------------
  *
@@ -2721,6 +2725,67 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     /* The number that sizes the native mixer: frame-loop iterations vs per-source virtual calls. */
     LOG("[mixsplit] frame-loop hits=%lu  vtable[+0x24] calls=%lu  ratio=%lu frames per call",
         h + 1ul, g_vcalls, g_vcalls ? (h + 1ul) / g_vcalls : 0ul);
+}
+#endif
+
+
+#ifdef ABSHIM_NATIVEMIX
+/* ---- NATIVE MIX: run the mixer's per-channel loop on the host, then skip the guest's ----------
+ *
+ * R234. R232 counted this loop as 100% of the mixer's hot path, and R233 proved abshim_mix_block
+ * bit-identical to it over 1440 cases lifted from libengine32.so — including the two corners that
+ * would otherwise be invisible (-0.0f destinations, and 32767.0f vs 32768.0f).
+ *
+ * The intercept is at 0x646a10, the loop head, and the exit is 0x646a9c, where a completed loop
+ * falls through. Those are exactly the entry and exit the differential test drives, so what runs
+ * here is what was proven — not a reimplementation of it.
+ *
+ * PC is not written directly: a UC_HOOK_CODE callback cannot redirect that way, and uc_emu_stop
+ * makes the callback re-fire at the same address. cpu_set_redirect() + uc_emu_stop is the shape
+ * cpu_run already honours for longjmp, with its own flag so the two cannot interfere.
+ */
+static uc_hook g_nativemix;
+static unsigned long g_nmix_blocks, g_nmix_frames;
+
+static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    uint32_t fp=0,r4=0,r5=0,r6=0,r7=0,r8=0,sl=0;
+    float gain=0.f, norm=0.f;
+    uc_reg_read(uc, UC_ARM_REG_R11,&fp); uc_reg_read(uc, UC_ARM_REG_R8,&r8);
+    uc_reg_read(uc, UC_ARM_REG_R4,&r4);  uc_reg_read(uc, UC_ARM_REG_R5,&r5);
+    uc_reg_read(uc, UC_ARM_REG_R6,&r6);  uc_reg_read(uc, UC_ARM_REG_R7,&r7);
+    uc_reg_read(uc, UC_ARM_REG_R10,&sl);
+    uc_reg_read(uc, UC_ARM_REG_S16,&gain); uc_reg_read(uc, UC_ARM_REG_S23,&norm);
+
+    /* Bail to the guest on anything unexpected. The proven envelope is: entered at fp==0, with the
+     * counts and channel layout the differential test swept. Outside it, do nothing and let the
+     * emulated loop run — a native path that guesses is worse than no native path. */
+    if (fp != 0u || (int)r8 <= 0 || (int)r6 <= 0 || (int)r7 <= 0 || r4 != r5) return;
+
+    uint32_t sb=0,se=0,db=0,de=0;
+    uc_mem_read(uc, sl+0x50,&sb,4); uc_mem_read(uc, sl+0x54,&se,4);
+    uc_mem_read(uc, sl+0x5c,&db,4); uc_mem_read(uc, sl+0x60,&de,4);
+    if (se <= sb || de <= db) return;
+    uint32_t src_bytes = se - sb, dst_floats = (de - db) / 4u;
+    if (src_bytes > (1u<<22) || dst_floats > (1u<<20)) return;
+
+    static unsigned char *sbuf; static float *dbuf; static uint32_t scap, dcap;
+    if (src_bytes > scap) { unsigned char *n = realloc(sbuf, src_bytes); if(!n) return; sbuf=n; scap=src_bytes; }
+    if (dst_floats > dcap) { float *n = realloc(dbuf, dst_floats*4u); if(!n) return; dbuf=n; dcap=dst_floats; }
+    if (uc_mem_read(uc, sb, sbuf, src_bytes) != UC_ERR_OK) return;
+    if (uc_mem_read(uc, db, dbuf, dst_floats*4u) != UC_ERR_OK) return;
+
+    abshim_mix_block(dbuf, dst_floats, sbuf, src_bytes,
+                     2, (int)r6, (int)r7, (int)r8, (int)r4, gain, norm);
+
+    if (uc_mem_write(uc, db, dbuf, dst_floats*4u) != UC_ERR_OK) return;
+    uc_reg_write(uc, UC_ARM_REG_R11, &r8);          /* loop finished */
+    g_nmix_blocks++; g_nmix_frames += r8;
+    if ((g_nmix_blocks % 200000ul) == 1ul)
+        LOG("[nativemix] %lu block(s), %lu frame(s) run natively", g_nmix_blocks, g_nmix_frames);
+    cpu_set_redirect(RG_ENGINE + 0x646a9cu);
+    uc_emu_stop(uc);
 }
 #endif
 
@@ -3927,6 +3992,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     if(load_engine_bytes()){ return JNI_VERSION_1_6; }
     if(cpu_create(&G.cpu)){ LOGE("cpu_create failed"); return JNI_VERSION_1_6; }
     if(loader_load(&G.ld,&G.cpu,G.engine,G.engine_len)){ LOGE("loader_load failed"); return JNI_VERSION_1_6; }
+#ifdef ABSHIM_NATIVEMIX
+    {   uint64_t a = (uint64_t)(RG_ENGINE + 0x646a10u);
+        if(uc_hook_add(G.cpu.uc,&g_nativemix,UC_HOOK_CODE,(void*)nativemix_cb,0,a,a))
+            LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
+        else
+            LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
 #ifdef ABSHIM_MIXPROBE
     /* One address, the width dispatch at engine+0x6468e0, where every mixer loop operand is live.
      * Registered after loader_load because RG_ENGINE only means anything once the image is mapped. */

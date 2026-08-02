@@ -48,5 +48,8 @@ uc_err cpu_run(cpu_t *c, uint32_t start, uint64_t insn_budget);
 /* A setjmp/longjmp (or blocking) bridge calls this to request that cpu_run
  * resume at `target` (the guest regs have already been restored). Per-thread. */
 void   cpu_set_longjmp(uint32_t target);
+/* Forward-only redirect for a native substitution that has already produced the effect of the guest
+ * code it is skipping. Separate flag from longjmp so the two cannot clobber each other. */
+void   cpu_set_redirect(uint32_t target);
 
 #endif /* ABSHIM_CPU_H */

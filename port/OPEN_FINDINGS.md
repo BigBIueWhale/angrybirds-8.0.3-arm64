@@ -636,6 +636,34 @@ Not defects — limits of the environment. Stated so they are never implied to b
   sound types may well take that branch — the claim is that the branch is not on the hot path HERE, not
   that it is dead code.
 
+  **THE BLOCK IS PROVEN; THE INTEGRATION HANGS (R234).** `mixblock.c` is bit-identical to the guest
+  loop over 1440 lifted cases (R233). Wiring it in is a separate problem and the first attempt FAILED
+  on the device: **ANR — "Application Not Responding: com.rovio.angrybirds"**, not a crash.
+
+  The intercept works — `[nativemix] armed at engine+0x646a10`, then `1 block(s), 2 frame(s) run
+  natively` — and then the app stops responding. The cause is the redirect, not the arithmetic.
+
+  `cpu_set_redirect()` records a pending target that **`cpu_run`'s** stop/restart loop consumes. But
+  the mixer runs on the AUDIO thread, and that thread's guest execution goes through the SCHEDULER's
+  run loop (`sched_enter`), not `cpu_run`. So the pending target is never consumed; `uc_emu_stop`
+  returns, emulation resumes at the same PC, the `UC_HOOK_CODE` callback RE-FIRES at that address —
+  which `jni_passthrough.c:122` documents explicitly — and it never leaves.
+
+  This is the failure mode a correctness proof cannot catch, and it is worth being precise about why:
+  R233 proved the block computes the right samples, which it does. It said nothing about whether the
+  guest can be made to skip the loop, because the test drives the loop directly with `uc_emu_start`
+  and never exercises the redirect at all. **A proof of the payload is not a proof of the delivery.**
+
+  Two candidate fixes, neither guessed at yet:
+  * consume the pending redirect in the scheduler's run loop as well as `cpu_run`'s, so the mechanism
+    works on whichever thread reaches it; or
+  * use the LR-write redirect this repo already found robust (cont. 21: set LR and let the guest's own
+    `bx lr` perform the transfer), which needs no stop/restart at all.
+
+  The deliverable was never at risk: `ABSHIM_NATIVEMIX` is off by default, the redirect is `#ifdef`-ed
+  out of `cpu_run` (an ungated version moved the hash 8729b609 -> b5bf4960 for a flag that build never
+  sets), and the phone was restored to `8729b609374da16c` and relaunched.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
