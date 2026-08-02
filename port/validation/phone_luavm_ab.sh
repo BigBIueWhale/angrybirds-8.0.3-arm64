@@ -1,4 +1,23 @@
 #!/bin/bash
+# ============================================================================================
+# ⚠️  SUPERSEDED — THIS SCRIPT MEASURES THE MENU, NOT GAMEPLAY (R238/R239, 2026-08-02)
+#
+# It launches the app and taps 1170 540 every 30 s "to keep it out of an idle menu". It never
+# navigates into a level and never asserts a `levels/` marker. This game renders the MENU at 25-28
+# fps and a LEVEL at 15-18, so the numbers this produces are menu numbers.
+#
+# That is not hypothetical: the figures it produced — "25.60-28.43 fps vs 18.38 for the emulated-Lua
+# build" — sat in the project's headline claims for weeks and are exactly the menu band.
+#
+# USE INSTEAD:
+#     bash port/validation/phone_nativemix_ab.sh <rounds> <secs> <apkA> <apkB>
+# which alternates the arms in one session, ASSERTS a level was reached every round (voiding the
+# round if not), and reports a difference only when the sample ranges are DISJOINT. Re-measured that
+# way, the native Lua VM is worth 1.27x IN GAMEPLAY — 17.81 against 14.01, ranges disjoint (R239).
+#
+# Kept, not deleted: its coverage gating and install/restore handling are still sound, and the
+# history matters. But anything it prints about frame rate describes the menu.
+# ============================================================================================
 # phone_luavm_ab.sh — settle the native Lua VM ON THE A56, in one command, in one phone window.
 #
 # WHY THIS EXISTS
@@ -78,6 +97,8 @@ if printf '%s' "$LISTEN" | grep -qE '0\.0\.0\.0:5037|\[::\]:5037'; then
   say "FATAL: adb is listening on a wildcard address — refusing to run"; exit 1
 fi
 adb devices | awk 'NR>1 && $2=="device"{f=1} END{exit !f}' || { say "FATAL: no device"; exit 1; }
+echo "  [SUPERSEDED] this script never enters a level; its fps numbers are MENU numbers (R238)." >&2
+echo "               use phone_nativemix_ab.sh for a gameplay A/B with a disjoint-ranges verdict." >&2
 for f in "$SHIP" "$VERIFY" "$FAST"; do
   [ -f "$f" ] || { say "FATAL: $f missing — build it before measuring"; exit 1; }
 done
