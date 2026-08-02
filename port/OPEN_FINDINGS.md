@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R313. HALFRATE now low-passes before decimating — 2-4x closer to ideal, and the deliverable is untouched
+
+R312 ended by noting a pair-average is not the only downsample available. Measured, on the six worst
+assets, against the best-possible half-rate rendition (a 127-tap reference low-pass + decimate):
+
+| method | error vs ideal |
+|---|---|
+| pair-average (what shipped in the flag) | **73.5% - 93.4%** |
+| 31-tap windowed-sinc + decimate | **18.7% - 48.9%** |
+
+So `abshim_downsample2` now runs a 31-tap Hamming-windowed sinc at 0.225·Fs before decimating.
+31 taps is chosen to be cheap enough to run once per asset at load, where the host already spends
+time decoding — not to be optimal. Edges clamp rather than zero-pad, because a zero pad manufactures
+an edge transient in a sound effect. An allocation failure falls back to the old pair-average:
+worse sound beats no sound, and the caller cannot recover.
+
+**This cannot move the deliverable, and that was verified rather than assumed:** `resample2.c` is in
+`MODS` only under `ABSHIM_HALFRATE`, so the default build never compiles it. Rebuilt from a deleted
+file — still `2c2efcf6368f1c3c`.
+
+`test_resample2.c` had encoded the pair-average arithmetic, so two of its cases failed. They were
+rewritten rather than deleted, and the replacements are better than what they replaced:
+
+* the stereo case now feeds L and R **opposite signs** and requires them to stay separated. The old
+  version checked exact averages; what it was really protecting against is indexing interleaved
+  channels as if mono, and that property survives the algorithm change.
+* the ramp case became two: **above-Nyquist content must be attenuated** (the property the change
+  exists for), and **in-band content must survive** — without the second, "attenuates everything"
+  would pass the first.
+
+The attenuation case was then run against the OLD implementation and **fails** on it, while
+everything else passes. That is what makes it a test of the improvement rather than a restatement of
+the new code.
+
+Still true, and not fixed by any filter: an asset with most of its energy above the new Nyquist
+cannot survive halving. The coin sounds lose brightness; the filter only stops that loss arriving as
+alias noise on top.
+
+
 ### R312. R311's aliasing conclusion was WRONG — the 12-file sample was not representative
 
 R311 measured twelve assets, concluded "two thirds under a tenth of a percent, worst ~6%", and said

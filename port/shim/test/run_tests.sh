@@ -67,7 +67,9 @@ run fdtable      "$SRC/fdtable.c"
 # flag-gated — an unreferenced external function would otherwise land in the shipped binary and move
 # the deliverable's hash (this repo has been bitten by that once, with SYN_TAB).
 echo "== resample2 =="
-$CC $CFLAGS -DABSHIM_HALFRATE "$HERE/test_resample2.c" "$SRC/resample2.c" -o "$OUT/test_resample2"
+# -lm since R313: the downsampler builds its FIR window with cos(), and without this the test
+# fails to LINK — which reads as a broken test rather than a missing flag.
+$CC $CFLAGS -DABSHIM_HALFRATE "$HERE/test_resample2.c" "$SRC/resample2.c" -lm -o "$OUT/test_resample2"
 "$OUT/test_resample2"
 echo
 
