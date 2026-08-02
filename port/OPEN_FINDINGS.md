@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R331. The x86 proxy CANNOT measure the native mixer — it is vsync-capped, and fps has no headroom
+
+The native-mixer A/B was set up correctly — alternating arms, matched rounds, coverage-gated,
+`fps_gameplay.py` — and round 1 came back **A 56.49 vs B 55.98** with coverage of 18,000,001 native
+blocks, i.e. the substitution unquestionably ran and the frame rate did not move.
+
+**That result is uninterpretable, and reporting it as "the native mixer does not help" would have
+been a false negative.** The proxy is frame-capped:
+
+    76 gameplay windows   min 40.11   median 56.49   max 59.71   — nothing above 60, ever
+
+A hard 60 fps vsync ceiling, with the baseline median already at **94% of it**. The largest speedup
+fps can express here is **1.06x**. The effect being looked for is R240's 14.70 fps on a phone running
+17.50 — roughly **1.84x** — and there is simply nowhere for it to appear. An arm that freed half the
+CPU would still read ~56-59 fps.
+
+So the instrument, not the mixer, is what round 1 measured. The run was stopped rather than spend
+another 35 minutes producing a number that cannot answer the question either way.
+
+**This also qualifies, without overturning, the Lua-VM proxy A/B (R174).** Those medians were
+43.32 → 54.36, so that comparison had real headroom below the cap and could show its effect — and it
+agreed with the device afterwards (1.27x measured on the A56, inside the proxy's pooled 1.125-1.495x).
+The lesson is not "the proxy lies"; it is that **a capped instrument can only resolve effects smaller
+than its remaining headroom**, and that headroom must be checked before the arms are compared, not
+after a null result is in hand.
+
+**The right offline instrument for a capped system is CPU COST PER FRAME, not frames per second.**
+Under vsync both arms render the same frames; a cheaper mixer shows up as fewer CPU-seconds burned
+producing them, which is exactly the quantity that converts to fps on the phone, where gameplay runs
+at 17.5 fps and is nowhere near any cap. `utime+stime` from `/proc/<pid>/stat` sampled between two
+frame markers measures it directly and is immune to the ceiling.
+
+**Nothing is claimed about the native mixer's value.** It remains built, proven bit-identical
+(R233), now genuinely compiled into the proxy (R330), executing 18M blocks per run — and its benefit
+is still unestablished. What changed is that the reason is now understood, and the next measurement
+is the right one.
+
+
 ### R330. The proxy built a "-nativemix.apk" it never compiled the native mixer into
 
 Going after the biggest remaining FPS item — R240 measured sound costing **14.70 fps** in gameplay
