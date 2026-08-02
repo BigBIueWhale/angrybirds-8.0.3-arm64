@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R305. HALFRATE has now RUN — it wins, and it halves 206 MB of resident audio
+
+R304 measured the deliverable holding **206.4 MB of decoded PCM** resident, because
+`ABSHIM_REALAUDIO` decodes every .ogg on the host and keeps it. That is a property of the product on
+your phone, not a measurement artifact — and it gives `ABSHIM_HALFRATE` an argument nobody had
+recorded. HALFRATE was only ever discussed as a CPU saving (a halved AudioTrack rate, less mixing);
+but `bridge_asset.c` runs `abshim_downsample2` on the decoded PCM *before serving it*, so the stored
+asset is half the bytes too.
+
+**And it had never been executed anywhere.** `build_apk.sh` could build it for arm64, which cannot
+run on this box, and `build_apk_x86_release.sh` could not build it at all — `resample2.c` was not in
+its module list, the same omission R303 found for `oggdec`. Both are fixed; the proxy now builds it,
+under its own name.
+
+First run, on the product configuration plus half-rate:
+
+| | substitutions | resident PCM | rates emitted |
+|---|---|---|---|
+| MIRROR, full rate | 465 | **206.4 MB** | native |
+| MIRROR + HALFRATE | 465 | **103.2 MB** | 460 × 22050 Hz, 5 × 24000 Hz |
+
+Exactly half, `h_fatal` = 0, **WIN CONFIRMED from pixels**. The 5 files at 24000 Hz are the
+48000-rate sources, which is what halving them should give.
+
+So HALFRATE now has three things going for it — less mixer CPU (the original case), **103 MB less
+resident memory** (new), and it demonstrably plays a level. What it still does NOT have is the only
+judgement that matters for shipping it: **whether it SOUNDS right**. That cannot be settled here —
+the emulator's audio backend does not init headless — and fps or byte counts cannot substitute,
+because a build that ignores the declared rate plays everything an octave low and improves both.
+`phone_halfrate_check.sh` exists for exactly that and refuses to pass on numbers alone.
+
+
 ### R304. A 12-minute soak of the PRODUCT'S configuration — healthy, and its bigger RSS is the audio, quantified
 
 R303 made the proxy able to mirror the deliverable, so for the first time a long run could exercise

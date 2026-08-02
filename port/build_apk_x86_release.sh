@@ -46,7 +46,7 @@ echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
 S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
-MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec"
+MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -106,6 +106,15 @@ if [ "${ABSHIM_WAVSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAVSUB"; fi
 # script could not express the deliverable's audio path AT ALL, so "mirror the product" was
 # impossible rather than merely inconvenient.
 if [ "${ABSHIM_REALAUDIO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO"; fi
+# ABSHIM_HALFRATE=1 — R305. Emit every asset at HALF its sample rate and halve the AudioTrack rate
+# to match. It had never been executed ANYWHERE: build_apk.sh could build it for arm64, which cannot
+# run here, and this script could not build it at all (resample2.c was not in MODS). Implies the full
+# audio path, since there is nothing to downsample without it.
+if [ "${ABSHIM_HALFRATE:-0}" = 1 ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_HALFRATE"
+    ABSHIM_LUAVM_FAST=1; CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP"
+    echo "   HALFRATE: product configuration + half-rate audio"
+fi
 # ABSHIM_MIRROR=1 — build the PRODUCT'S configuration. R302 found three defaults diverging and R303 a
 # fourth (the missing decoder); remembering four flags is how the next measurement gets taken on the
 # wrong program. One switch, and the divergence notice below then has nothing to report.
@@ -398,6 +407,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+[ "${ABSHIM_HALFRATE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-halfrate.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
