@@ -152,6 +152,33 @@ else
          change something the release path does not already do."
 fi
 
+# ---- 4c. the x86 proxy: a flag that changes the BYTES must change the FILENAME ----------------
+# R307. Cases 1-4 cover build_apk.sh only, and R306 showed what that misses: ABSHIM_NATIVEMIX=1 in
+# build_apk_x86_release.sh wrote angrybirds-8.0.3-x86shim-release.apk — the filename SEVEN shipped
+# PROOF images are tied to — so merely building it destroyed their attribution. Naming that hazard
+# was not enough: ABSHIM_REALAUDIO, which I had added one commit earlier, was already doing it.
+#
+# Checked STATICALLY rather than by building: this script decides its name deep in the build, after
+# the shim is compiled, so a dry run would cost a full compile per flag. The property does not need
+# one — any flag that appends to CUTFLAG or MODS changes the bytes, and must therefore also assign
+# X86R_APK.
+X86=port/build_apk_x86_release.sh
+if [ ! -f "$X86" ]; then
+    ok "no x86 proxy script here — nothing to check (reported, not assumed)"
+else
+    UNNAMED=""; XN=0
+    for v in $(grep -oE '\$\{ABSHIM_[A-Z_0-9]+:-0\}' "$X86" | grep -oE 'ABSHIM_[A-Z_0-9]+' | LC_ALL=C sort -u); do
+        grep -qE "\\\$\{$v:-0\}.*(CUTFLAG|MODS)" "$X86" || continue   # does not change the bytes
+        XN=$((XN+1))
+        grep -qE "$v.*X86R_APK" "$X86" || UNNAMED="$UNNAMED $v"
+    done
+    [ -z "$UNNAMED" ] \
+        && ok "all $XN byte-changing x86 flag(s) assign their own artifact name" \
+        || bad "x86 flag(s) that change the build but write the DEFAULT filename:$UNNAMED
+         That filename is what shipped PROOF images are attributed to, so building one of these
+         silently invalidates them. Give each an X86R_APK of its own."
+fi
+
 # ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
 # Without this, case 4 passing would only mean "no collision was reported" — which is also what a
 # broken detector reports. R150's lesson: a check nobody has seen fail is a check nobody knows works.

@@ -417,6 +417,11 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+# R307: REALAUDIO changes CUTFLAG, so it changes the BYTES, so it needs its own filename —
+# without this it wrote angrybirds-8.0.3-x86shim-release.apk, the name seven shipped proofs are
+# tied to. I added the flag in R303 and named the hazard in R306 without noticing I had just
+# created an instance of it. test_buildnames.sh now checks this mechanically.
+[ "${ABSHIM_REALAUDIO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-realaudio.apk"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-halfrate.apk"
 # NATIVEMIX needs its OWN name too: without it the build inherited x86shim-release.apk, the
 # filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
