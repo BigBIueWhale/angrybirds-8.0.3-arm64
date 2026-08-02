@@ -8,6 +8,56 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R325. THE 29-MINUTE HANG IS A SELF-DEADLOCK ON A GUEST-OWNED PIPE — root cause, from kernel state
+
+Six reproductions, always frame **65401**. R324 narrowed it to `f_write` blocked on fd 107 with the
+GEL held. The kernel now names every remaining unknown, from `/proc` rather than from inference:
+
+    2320 GraphicsThread  1  0x6b  0x7a5900df8e90     <- /proc/<tid>/syscall: nr 1 = write, arg0 = 107
+    lr-x------  106 -> pipe:[37452]                  <- /proc/<pid>/fd: the READ end
+    l-wx------  107 -> pipe:[37452]                  <- the WRITE end, where it is stuck
+
+**Both ends are in this process, on consecutive fds** — precisely what `pipe(fds)` returns.
+`bridge_file.c:255` `f_pipe` calls the real host `pipe()` and hands the guest both raw fds, blocking,
+with the kernel's default 64 KB buffer. So this is the guest's own pipe, and the deadlock needs no fd
+recycling, no other subsystem, and nothing external:
+
+1. A green thread writes into fd 107 through `f_write`, **which runs with the GEL held**.
+2. The 64 KB buffer fills, because the green thread that reads fd 106 has not run.
+3. That reader can only be scheduled when the writer yields the GEL.
+4. The writer is blocked inside a host `write()` and never yields.
+
+**And the third argument explains the frame number.** The full syscall line is `1 0x6b
+0x7a5900df8e90 0x1` — count = **1 byte**. This is a self-pipe wakeup: one byte written to nudge
+another thread. A Linux pipe holds **65536** bytes, so a writer that is never drained blocks on the
+65537th byte — and the hang lands at frame **65401**, six times out of six. The reader is not merely
+late; across the whole run it never drains the pipe at all, so the frame counter and the byte counter
+are very nearly the same number. That is why the freeze is deterministic to the frame, which no
+timing-dependent explanation accounted for.
+
+Deadlock, and a total one: the emulated machine stops. It accounts for every symptom already on
+record — R321's single RUNNING green thread with an empty run queue, R320's `seq`/`tick` frozen
+across every sample, the watchdog blaming `nativeMixData` (it starves behind the GEL rather than
+being stuck itself), the app staying foreground with no crash, and the ~29-minute onset, which is
+simply how long this workload takes to leave 64 KB unread.
+
+**The rule it breaks is already written down in this tree**, for a different bridge — `sched.c:772`:
+a bridge that would block "MUST yield the GEL rather than busy-wait", the remedy `l_poll` applies to
+the dead-socket poll spin. `f_write` does not, and neither do `f_read` or `f_writev`, which have the
+same shape: a blocking host I/O call on a guest fd, made while holding the lock that the only party
+who could unblock it needs in order to run.
+
+Three independent methods agree the blocked call is `write`: the symbolised native backtrace, the
+`stubmap.c` comparison (R324b), and now the kernel's own syscall number. Two other candidates are
+dead: log backpressure (R323, refuted) and fd exhaustion (`FDSize` flat at 256 across 16 samples,
+~50,000 opens — opens are matched by closes).
+
+**Not yet fixed.** The fix is to make those three bridges wait by yielding the green thread instead
+of blocking the machine, which preserves blocking semantics exactly — the caller still does not
+return until the write completes — while letting the reader run and drain. `g_res_nap`, the existing
+hook that does this, is installed only under `ABSHIM_RESOLVER_THROTTLE` (an A/B arm the deliverable
+deliberately does not define), so it is NULL in the shipped build and a fix cannot lean on it.
+
 ### R324. R323 is REFUTED — and R320's dismissal of fd exhaustion rested on code that never runs
 
 R323 shipped a `[fopen]` log cap and said so in its own commit message: *"if it still hangs, the cap
@@ -83,8 +133,27 @@ there — but the capture forwards **3** `ERR ` lines out of 7,185. Not that cha
 the syscall and the fd from the kernel — plus `ls -l /proc/<pid>/fd`, which says what fd 107 actually
 points at. A `socket:`/`pipe:` target confirms the cross-namespace story; a game file refutes it.
 Alongside it, `reports/shots/soak_fdsize.tsv` samples `/proc/<pid>/status` `FDSize` once a minute
-(world-readable, so no `adb root` to bounce adbd mid-run): flat means opens are matched by closes and
-the leak story dies; climbing means it does not.
+(world-readable, so no `adb root` to bounce adbd mid-run).
+
+**That half has already answered, and it is a NEGATIVE result: there is no fd leak.** `FDSize` is
+the kernel's allocated fd-table capacity — it only ever grows, and in powers of two. It sat at
+**256 across 16 consecutive samples**, through roughly 50,000 opens at ~3,400/min. So the opens *are*
+matched by closes, and "the app runs out of fds after 29 minutes" is dead as an explanation.
+
+What that does NOT kill is **churn**. A flat count with 3,400 opens a minute means fd numbers are
+being recycled constantly, which is the precondition for a stale guest fd landing on a number some
+other subsystem now owns. And a third story needs no recycling at all: `pipe` IS bridged
+(`bridge_file.c:255` — `f_pipe` calls the real host `pipe()` and hands the guest both raw fds, which
+are blocking by default). A green thread that fills a 64 KB pipe buffer inside `f_write` is holding
+the GEL, so the green thread that would drain it can never be scheduled — a self-deadlock that
+requires nothing but the shim's own design, and that predicts every observed symptom including the
+~29-minute onset. `ls -l /proc/<pid>/fd` separates these: `pipe:[…]` at fd 107 confirms the last one.
+
+Worth noting for whichever it turns out to be: `sched.c:772` already states the governing rule, for a
+different bridge — a bridge that would block "MUST yield the GEL rather than busy-wait", the remedy
+`l_poll` applies to the dead-socket poll spin. `f_write` does not. (The `res_nap_cb` hook that
+implements it is behind `ABSHIM_RESOLVER_THROTTLE`, which the shipped build deliberately does not
+define — it is an A/B arm — so `g_res_nap` is NULL in the deliverable and a fix cannot lean on it.)
 
 ### R321. The hang's scheduler state WAS captured — one thread RUNNING, run queue empty, mixer parked
 
