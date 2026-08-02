@@ -177,6 +177,9 @@ static unsigned char *wav_silence(int ch, int rate, uint64_t samples, uint32_t *
  * The point is what does NOT happen: Rovio's ARM32 Vorbis decoder never runs, so none of this decode
  * is interpreted by Unicorn. That is where the 86.6s load and the 27->16 fps came from (R203). */
 extern int abshim_ogg_decode(const unsigned char *d, unsigned int n, short **pcm, int *ch, int *rate);
+#ifdef ABSHIM_HALFRATE
+extern int abshim_downsample2(short *pcm, int frames, int ch);
+#endif
 
 static unsigned char *wav_real(const unsigned char *d, size_t n,
                                int *ch, int *rate, uint64_t *smp, uint32_t *out_len){
@@ -184,35 +187,22 @@ static unsigned char *wav_real(const unsigned char *d, size_t n,
     int frames = abshim_ogg_decode(d, (unsigned int)n, &pcm, &dch, &drate);
     if(frames <= 0 || !pcm) return 0;
 #ifdef ABSHIM_HALFRATE
-    /* R244: emit the asset at HALF its rate, to match the halved AudioTrack rate (R243).
+    /* R244/R246: emit the asset at HALF its rate, to match the halved AudioTrack rate (R243).
      *
      * The mixer does NOT resample — R229 measured source offset == destination offset at every
-     * sample, and the only use of ctx+8 in the whole function is computing the gain RAMP length
-     * (0x64687c..0x6468bc), not stepping through source data. So the staging buffer is already at the
-     * output rate, and halving the output rate without halving the CONTENT would play everything at
-     * half speed, an octave down.
+     * sample, and the only use of ctx+8 in the whole function is the gain RAMP length
+     * (0x64687c..0x6468bc). So the staging buffer is already at the output rate, and halving the
+     * output rate without halving the CONTENT would play everything at half speed, an octave down.
      *
-     * Downsampling here is correct whether or not the engine resamples: if it does, it resamples
-     * 22050 -> 22050 (a no-op); if it does not, the data is already at the rate the output expects.
-     * Doing it on the host is also where it belongs — this is a one-off cost at load, natively, on
-     * the same decoded buffer that is already in hand.
+     * Correct either way: if the engine does resample, it resamples 22050 -> 22050 (a no-op); if it
+     * does not, the data is already at the rate the output expects.
      *
-     * Pairs of frames are AVERAGED rather than decimated: dropping every other sample aliases
-     * everything above 11 kHz back into the audible band, which is audible as harshness on exactly
-     * the bright content (glass, explosions) this game is full of. A 2-tap mean is a crude but real
-     * low-pass and costs one add and one shift per channel. */
+     * The arithmetic lives in resample2.c so it can be TESTED (test_resample2.c). Inline here it
+     * could not be: three quiet failure modes — interleaved channels indexed as mono, an off-by-one
+     * on odd frame counts, in-place clobbering — none of which crash. */
     if (drate >= 16000) {
-        int hframes = frames / 2;
-        if (hframes > 0) {
-            for (int f = 0; f < hframes; f++)
-                for (int c = 0; c < dch; c++) {
-                    int a = pcm[(size_t)(2*f)     * dch + c];
-                    int b = pcm[(size_t)(2*f + 1) * dch + c];
-                    pcm[(size_t)f * dch + c] = (short)((a + b) / 2);
-                }
-            frames = hframes;
-            drate  = drate / 2;
-        }
+        int hframes = abshim_downsample2(pcm, frames, dch);
+        if (hframes > 0 && hframes < frames) { frames = hframes; drate = drate / 2; }
     }
 #endif
     uint64_t data = (uint64_t)frames * (uint64_t)dch * 2ull;

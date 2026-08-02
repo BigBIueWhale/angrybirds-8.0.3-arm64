@@ -307,6 +307,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # so the assignment here silently discarded it and the build would have failed to link
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
 # devices (Android 15+ / newer arm64 SoCs like the A56's Exynos 1580) as well as 4 KB ones — a
