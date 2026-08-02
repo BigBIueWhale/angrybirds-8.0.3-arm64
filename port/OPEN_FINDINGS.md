@@ -890,6 +890,50 @@ Not defects — limits of the environment. Stated so they are never implied to b
   That is the strongest case yet for the per-CALLBACK intercept, and it also says exactly where NOT to
   spend effort: the substitution and decode machinery is already free.
 
+  **WHAT A PER-CALLBACK INTERCEPT WOULD HAVE TO REPRODUCE (R242) — enumerated from the STORES, not
+  guessed.** R241 sized the prize at ~14 fps and pointed at the per-callback shape, because the
+  arithmetic is now unambiguous: the per-block hook fired ~3.4M times and its overhead matched the
+  work, and a hook at the per-FRAME setup would fire at the SAME rate (2048x per callback). Only an
+  intercept at `0x646390` itself (~19/s) can pay. There is no middle ground.
+
+  So the question is what that function actually owns. Every store in `0x646390..0x646c00`, counted:
+  almost all are to `[sp, …]` — locals, which a replacement need not reproduce. Three are not:
+
+  ```
+  0x6464d0  vstr s15, [r2,#0x14]        persistent float state on some object
+  0x646628  str  r5,  [sl,#0x54]
+  0x646694  str  r5,  [sl,#0x50]        and, immediately before it:
+  0x646678  ldr  r0,  [sl,#0x50]
+  0x646684  blx  _ZdlPv                 <-- operator delete(OLD SOURCE BUFFER)
+  0x64669c  str  r8,  [sl,#0x54]
+  0x6466a0  str  r2,  [sl,#0x58]
+  ```
+
+  **The mixer OWNS THE STAGING BUFFER'S LIFETIME.** It `operator new`s a buffer, `operator delete`s
+  the previous one, and rewrites three pointers (`ctx+0x5c/+0x60/+0x64`). A whole-function native
+  replacement therefore has to reproduce GUEST HEAP ALLOCATION — not merely arithmetic on buffers
+  someone else manages.
+
+  That is a materially harder and riskier job than the loop was, and it is worth being explicit that
+  this is the thing that would have been discovered mid-build otherwise. The full list a per-callback
+  replacement must reproduce:
+
+  1. the float accumulation (proven bit-identical already — `mixblock.c`);
+  2. the source-buffer lifecycle: `operator new`, `operator delete`, three pointer updates;
+  3. the float-accumulator → output-buffer conversion and clipping (still undecoded);
+  4. the `[r2,#0x14]` float state;
+  5. the per-source virtual dispatch at `0x646850` — not observed firing (R232) but present, so a
+     replacement that ignores it is correct only for the configurations where it stays quiet.
+
+  **A CHEAPER OPTION THAT AVOIDS ALL OF IT, and which has never been validly tested.** The cost is
+  proportional to samples mixed, so mixing at HALF THE RATE halves it — ~7 of the ~14 fps — with no
+  reimplementation at all: tell the engine its output rate is 22050 via `ctx+8`, let it mix half as
+  many samples, and upsample 22050 -> 44100 on the HOST in `nativeMixData`, where it is nearly free.
+  R215 is often cited as having killed this, but R215 halved the FRAME COUNT, not the RATE — the
+  engine still owed the same audio and caught up on the next call, which is why that probe measured
+  nothing. The rate idea was never actually tried. It costs one build to find out, against a
+  multi-day reimplementation that has to get guest heap lifetime right.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
