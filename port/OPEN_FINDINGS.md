@@ -1007,6 +1007,33 @@ Not defects — limits of the environment. Stated so they are never implied to b
   bridge that refuses — and neither depends on the other. That is what makes it robust to the R188
   failure mode, where one route was closed and a whole family was missed.
 
+  **WHY THE AD SDK IN THE APK IS INERT — the payload naming is load-bearing (R253).** The shipped APK
+  still contains `libadcolony32.so`, and `classes.dex` references adcolony 302 times. That looks alarming
+  and is not, but the reason is structural rather than something anyone removed:
+
+  ```
+  libAngryBirdsClassic.so   AArch64   64-bit   Android CAN load it   <- the shim
+  libadcolony32.so          ARM       32-bit   renamed -> loadLibrary() cannot find it
+  libengine32.so            ARM       32-bit   renamed -> loadLibrary() cannot find it
+  libjs32.so                ARM       32-bit   renamed -> loadLibrary() cannot find it
+  ```
+
+  `System.loadLibrary("adcolony")` asks bionic for `libadcolony.so`. No such file exists in the APK —
+  only `libadcolony32.so` — so the lookup fails and the SDK never initialises. The same rename is what
+  keeps bionic away from the ARM32 engine and JS payloads, which the shim opens itself with its own
+  ELF loader. **The one library Android can load is the arm64 shim, which is the whole point of the
+  port**, and it is also why the 16 KB-page requirement applies to it alone (R187).
+
+  So the ad SDK is neutralised by three independent facts, any one of which suffices: the library
+  cannot be found under the name Java asks for; it is ARM32 in a 64-bit process; and it has no network
+  permission and no working socket bridge (R252).
+
+  `android.permission.INSTALL_PACKAGES` also survives in the manifest, with one dex reference and three
+  to `PackageInstaller`. It is left alone deliberately: it is a signature/system permission that the
+  platform will not grant to a normally-installed app, so it is inert, and mangling it would move the
+  deliverable's hash for no behavioural change. Recorded here rather than "fixed" so that a future
+  reader finding it in the manifest knows it was seen and judged, not missed.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
