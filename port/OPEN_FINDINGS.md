@@ -1034,6 +1034,32 @@ Not defects — limits of the environment. Stated so they are never implied to b
   deliverable's hash for no behavioural change. Recorded here rather than "fixed" so that a future
   reader finding it in the manifest knows it was seen and judged, not missed.
 
+  **PLAY/WIN RE-ESTABLISHED FOR THE CURRENT SOURCE (R254).** The play/win proof this project cites
+  (`PROOF_10_audio_levelwin.png`) is dated 2026-07-31 — it PREDATES the audio deliverable and every
+  change since. "It plays and wins" was therefore a claim about a build that no longer exists, which
+  is the same shape as the stale-hash problem `test_docdigest.sh` exists to catch, one level up.
+
+  Re-run end to end against a freshly built proxy (`x86shim-release` `e2c218e34046…`, rebuilt from
+  today's source; arm64 emulation on this box is structurally closed, R159, so the x86 shim is the
+  proxy by design):
+
+  ```
+  install=ok
+  [ OK ] resolver retry loop stays fixed (8 /etc/hosts opens, was ~5000)
+  [ OK ] no wild memory access was papered over (so h_fatal=0 means something here)
+  [ OK ] the process was still alive at the end (pid 2703)
+  win check:  WIN CONFIRMED from pixels — gold=0.0572 dark=0.5263 lum=57.7
+  script identity: unchanged during the run
+  DONE (FAIL=0)
+  ```
+
+  **And the screenshot was LOOKED AT, not just scored** — this repo's own rule for these runs, because
+  a pixel heuristic can be satisfied by the wrong screen. `reports/shots/playthroughR_end.png` shows
+  **"LEVEL CLEARED!", three gold stars, score 43110**. That is a win by inspection, not by threshold.
+
+  Provenance recorded in the tracked ledger: `playthroughR <- e2c218e34046…`, replacing the row for the
+  build that no longer exists.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
