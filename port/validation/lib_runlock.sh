@@ -33,14 +33,49 @@ else                  LOCKFILE="${ABSHIM_RUNLOCK:-/tmp/abshim-evidence-run.lock}
 acquire_run_lock() {
     local who="${1:-unknown}"
     command -v flock >/dev/null 2>&1 || { echo "  [runlock] flock unavailable — proceeding UNGUARDED ($who)"; return 0; }
-    exec 9>"$LOCKFILE" 2>/dev/null || { echo "  [runlock] cannot open $LOCKFILE — proceeding UNGUARDED"; return 0; }
+    # APPEND, not truncate. `exec 9>` truncates on OPEN — which destroyed the holder's recorded pid
+    # before it could be read, and worse, a merely-refused attempt wiped a LIVE holder's record too.
+    # Found by testing the staleness check below and watching it report "Holder: <unrecorded>".
+    exec 9>>"$LOCKFILE" 2>/dev/null || { echo "  [runlock] cannot open $LOCKFILE — proceeding UNGUARDED"; return 0; }
     if ! flock -n 9; then
+        # ---- IS THE HOLDER ACTUALLY ALIVE? (R249) ----------------------------------------------
+        # This lock has now blocked the gate twice with NO run in progress. The mechanism: the lock
+        # is held via `exec 9>LOCKFILE`, and CHILDREN INHERIT FD 9 — so killing a device script
+        # leaves whatever adb client it had spawned holding the lock forever. The symptom is
+        # indirect and expensive: test_phoneprov and test_phoneverify fail with "another evidence
+        # run holds the lock" and the suite count drops 238 -> 224, which reads like a broken test.
+        #
+        # The holder writes its own pid into the file on acquisition, so an orphaned lock is
+        # DETECTABLE: the recorded pid is dead while the fd lives on in a child. Break it only in
+        # exactly that case. If the pid is alive, or unreadable, refuse as before — a guard that
+        # breaks locks it does not understand is worse than one that occasionally over-refuses.
+        local rec pid
+        rec=$(head -1 "$LOCKFILE" 2>/dev/null)
+        pid=$(printf '%s' "$rec" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p')
+        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+            echo "  [runlock] the recorded holder (pid $pid) is DEAD — this is a leaked lock, not a"
+            echo "             live run. It happens when a device script is killed: fd 9 survives in"
+            echo "             an inherited child (usually adb). Breaking it and continuing."
+            exec 9>&- 2>/dev/null
+            rm -f "$LOCKFILE" 2>/dev/null
+            if exec 9>>"$LOCKFILE" 2>/dev/null && flock -n 9; then
+                : >"$LOCKFILE" 2>/dev/null
+                printf '%s pid=%s\n' "$who" "$$" >&9 2>/dev/null || true
+                echo "  [runlock] held by $who (pid $$) — after clearing a leaked lock"
+                return 0
+            fi
+            echo "  [runlock] could not take the lock even after clearing it — refusing."
+            return 1
+        fi
         echo "  [runlock] REFUSING TO RUN: another evidence run holds $LOCKFILE"
         echo "             ($who). Two runs share reports/shots and would blend their logs;"
         echo "             the resulting numbers would look normal and be meaningless."
+        echo "             Holder: ${rec:-<unrecorded>}"
         echo "             Wait for it, or check: docker ps | grep ab-emu"
+        echo "             If nothing is running: fuser -v $LOCKFILE names the process holding it."
         return 1
     fi
+    : >"$LOCKFILE" 2>/dev/null            # we hold it now; clear any previous holder's line
     printf '%s pid=%s\n' "$who" "$$" >&9 2>/dev/null || true
     echo "  [runlock] held by $who (pid $$)"
     return 0

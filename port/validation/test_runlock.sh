@@ -89,9 +89,44 @@ grep -q '/tmp/abshim-evidence-run.lock' "$LIB" \
   || bad "no fallback: host-side callers would have no lockfile at all"
 
 echo
+
+# ---- 6. a LEAKED lock self-heals; a LIVE one still refuses (R249) --------------------------------
+# This lock blocked the whole gate twice with no run in progress. It is held via `exec 9>LOCKFILE`
+# and CHILDREN INHERIT FD 9, so killing a device script leaves its adb client holding it forever —
+# and the symptom is indirect: test_phoneprov/test_phoneverify fail and the suite count drops
+# 238 -> 224, which reads like a broken test rather than a stuck lock.
+#
+# Both directions are checked, because a lock that breaks itself whenever it is contended would be
+# far worse than the bug it fixes.
+echo
+echo "== 6. leaked locks self-heal, live ones still refuse =="
+RL6=/tmp/abshim-runlock-case6.$$
+(
+  export ABSHIM_RUNLOCK="$RL6"
+  . "$LIB"
+  rm -f "$RL6"
+  ( flock 9; printf 'liveholder pid=%s\n' "$BASHPID" >&9; sleep 20 ) 9>"$RL6" &
+  BG=$!; sleep 2
+  if acquire_run_lock "case6-live" >/dev/null 2>&1; then echo "LIVE_ACQUIRED"; else echo "LIVE_REFUSED"; fi
+  kill -KILL $BG 2>/dev/null; wait 2>/dev/null
+
+  rm -f "$RL6"
+  ( flock 9; sleep 20 ) 9>"$RL6" &
+  BG=$!; sleep 2
+  printf 'ghost pid=999999\n' > "$RL6"          # a pid that cannot be alive
+  if acquire_run_lock "case6-dead" >/dev/null 2>&1; then echo "DEAD_HEALED"; else echo "DEAD_REFUSED"; fi
+  kill -KILL $BG 2>/dev/null; wait 2>/dev/null
+) > "$RL6.out" 2>&1
+rm -f "$RL6"
+grep -q LIVE_REFUSED "$RL6.out" && ok "a lock held by a LIVE process is still refused" \
+                                || bad "a live holder was overridden — the guard is broken"
+grep -q DEAD_HEALED  "$RL6.out" && ok "a lock leaked to a child of a DEAD holder is cleared" \
+                                || bad "a leaked lock still blocks — the gate can be wedged by a kill"
+rm -f "$RL6.out"
+
 echo "PASS=$PASS FAIL=$FAIL"
 # Vacuity guard: 8 assertions on the healthy path.
-EXPECT_CHECKS=8
+EXPECT_CHECKS=10
 TOT=$((PASS+FAIL))
 if [ "$TOT" -ne "$EXPECT_CHECKS" ]; then
   echo "  [FAIL] expected $EXPECT_CHECKS assertions, ran $TOT — update EXPECT_CHECKS deliberately"
