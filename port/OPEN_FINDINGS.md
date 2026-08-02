@@ -8,6 +8,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R302. The x86 proxy differs from the product in THREE default flags, not one
+
+R300 lost a measurement because `build_apk_x86_release.sh` defaults `ABSHIM_LUAVM_FAST` to 0 while
+the product ships it on. Fixing one instance is not the same as knowing the shape, so the two
+scripts' defaults were compared:
+
+| feature | `build_apk.sh` (product) | `build_apk_x86_release.sh` (proxy) |
+|---|---|---|
+| `ABSHIM_LUAVM_FAST` — native Lua VM | **ON** (`:-1`) | OFF (`:-0`) |
+| `ABSHIM_SYNMEMCMP` — memcmp as ARM32 | **ON** (`:-1`) | absent unless `ABSHIM_SYNMC=on` |
+| `ABSHIM_AUDIO` — sound + host Ogg decode | **ON** (`:-1`) | only added by `AUDIOTIME`/`AUDIOFMT` |
+
+Confirmed by running the proxy build, not by reading: it reports all three.
+
+The proxy script also carried a comment calling bridged memcmp "the shipped default", which has been
+the opposite of true since `ABSHIM_SYNMEMCMP` became default-on. Corrected.
+
+**WHAT THIS DOES AND DOES NOT INVALIDATE.** R278, R289 and R300 used proxy playthroughs to show that
+a change to the shim plays and wins. That evidence stands for what it claimed — those changes are in
+`jni_entry.c` and `cpu.c`, compiled in regardless of these flags, and exercised by every guest memory
+access and every JNI call. What those runs did **not** exercise is the deliverable's full
+configuration, and the commits should have said so rather than "the same source". A proxy playthrough
+is evidence that a code path works; it is not evidence about the product's behaviour or speed.
+
+The build now prints all three divergences whenever they hold, with that distinction spelled out, so
+the next person is told before spending the run instead of after.
+
+
 ### R300. GTFAST is dead with the native VM on: 18 native answers out of 571,600 calls
 
 R299 argued GTFAST was subsumed by the native Lua VM from the code — the VM models GETTABLE, so

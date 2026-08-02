@@ -41,11 +41,25 @@ ls $UNI >/dev/null && echo "   x86_64 unicorn libs OK"
 # GTFAST probe built here answered 85% of luaV_gettable calls natively and read as "GTFAST is alive",
 # when the real answer with the VM on is 18 of 571,600. The proxy was not wrong — it was a different
 # program, and nothing said so.
-if [ "${ABSHIM_LUAVM_FAST:-0}" != 1 ]; then
-  echo "   !! NOTE: ABSHIM_LUAVM_FAST is OFF in this build, but the DELIVERABLE SHIPS IT ON."
-  echo "      This proxy therefore does NOT mirror the product's Lua path. If you are comparing"
-  echo "      behaviour or performance against the deliverable, pass ABSHIM_LUAVM_FAST=1 — otherwise"
-  echo "      you are measuring a different program (R300)."
+# R302 widened this from the Lua flag alone to every default that differs from the product. The
+# proxy is where most measurements are taken, so each divergence is a chance to attribute a number
+# to the deliverable that was produced by a different program.
+# Newline-separated, not space: the descriptions contain spaces and a `for` over an unquoted
+# variable split them into one bullet per WORD.
+DIVERGE=""
+[ "${ABSHIM_LUAVM_FAST:-0}" = 1 ] || DIVERGE="$DIVERGE
+      - ABSHIM_LUAVM_FAST   the native Lua VM"
+case "$CUTFLAG" in *-DABSHIM_SYNMEMCMP*) ;; *) DIVERGE="$DIVERGE
+      - ABSHIM_SYNMEMCMP    memcmp synthesised as ARM32";; esac
+case "$CUTFLAG" in *-DABSHIM_AUDIO*)     ;; *) DIVERGE="$DIVERGE
+      - ABSHIM_AUDIO        sound, and host-side Ogg decode";; esac
+if [ -n "$DIVERGE" ]; then
+  echo "   !! THIS PROXY IS NOT THE PRODUCT. build_apk.sh ships these ON and they are OFF here:"
+  printf '%s\n' "$DIVERGE"
+  echo "      Fine for exercising a code change, which is compiled in regardless. NOT fine for"
+  echo "      quoting behaviour or performance as the deliverable's — that is a different program,"
+  echo "      and R300 lost a whole measurement to exactly this (GTFAST read 85% alive on a build"
+  echo "      with no native VM; the real answer with the VM on is 18 of 571,600)."
 fi
 
 echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
@@ -279,7 +293,8 @@ fi
 # arms of an experiment must not be able to become one file.
 if [ -n "${ABSHIM_SYNMC:-}" ]; then
   case "$ABSHIM_SYNMC" in
-    off) echo "   !! A/B ARM: memcmp stays BRIDGED (the shipped default)" ;;
+    off) echo "   !! A/B ARM: memcmp stays BRIDGED — NOT the shipped default (R302: build_apk.sh"
+         echo "      ships -DABSHIM_SYNMEMCMP; this comment said the opposite)" ;;
     on)  CUTFLAG="$CUTFLAG -DABSHIM_SYNMEMCMP"
          echo "   !! A/B ARM: memcmp bound to SYNTHESISED ARM32" ;;
     *)   echo "FATAL: ABSHIM_SYNMC must be 'on' or 'off', got '$ABSHIM_SYNMC'" >&2; exit 1 ;;
