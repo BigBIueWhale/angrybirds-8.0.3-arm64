@@ -183,6 +183,38 @@ static unsigned char *wav_real(const unsigned char *d, size_t n,
     short *pcm = 0; int dch = 0, drate = 0;
     int frames = abshim_ogg_decode(d, (unsigned int)n, &pcm, &dch, &drate);
     if(frames <= 0 || !pcm) return 0;
+#ifdef ABSHIM_HALFRATE
+    /* R244: emit the asset at HALF its rate, to match the halved AudioTrack rate (R243).
+     *
+     * The mixer does NOT resample — R229 measured source offset == destination offset at every
+     * sample, and the only use of ctx+8 in the whole function is computing the gain RAMP length
+     * (0x64687c..0x6468bc), not stepping through source data. So the staging buffer is already at the
+     * output rate, and halving the output rate without halving the CONTENT would play everything at
+     * half speed, an octave down.
+     *
+     * Downsampling here is correct whether or not the engine resamples: if it does, it resamples
+     * 22050 -> 22050 (a no-op); if it does not, the data is already at the rate the output expects.
+     * Doing it on the host is also where it belongs — this is a one-off cost at load, natively, on
+     * the same decoded buffer that is already in hand.
+     *
+     * Pairs of frames are AVERAGED rather than decimated: dropping every other sample aliases
+     * everything above 11 kHz back into the audible band, which is audible as harshness on exactly
+     * the bright content (glass, explosions) this game is full of. A 2-tap mean is a crude but real
+     * low-pass and costs one add and one shift per channel. */
+    if (drate >= 16000) {
+        int hframes = frames / 2;
+        if (hframes > 0) {
+            for (int f = 0; f < hframes; f++)
+                for (int c = 0; c < dch; c++) {
+                    int a = pcm[(size_t)(2*f)     * dch + c];
+                    int b = pcm[(size_t)(2*f + 1) * dch + c];
+                    pcm[(size_t)f * dch + c] = (short)((a + b) / 2);
+                }
+            frames = hframes;
+            drate  = drate / 2;
+        }
+    }
+#endif
     uint64_t data = (uint64_t)frames * (uint64_t)dch * 2ull;
     if(data + 44ull > WAVSUB_MAX){ free(pcm); return 0; }      /* same ceiling as the silent path */
     uint32_t total = (uint32_t)(44ull + data);
