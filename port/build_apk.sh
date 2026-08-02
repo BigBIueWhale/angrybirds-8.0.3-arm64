@@ -275,6 +275,12 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_NATIVEMIX"
     OUT_APK="angrybirds-8.0.3-arm64-nativemix.apk"
 fi
+# ABSHIM_HALFRATE=1 — MEASUREMENT: halve the AudioTrack rate at the AudioOutput constructor, so the
+# mixer is asked for half the bytes per second (R243). Implies ABSHIM_AUDIO. Pitch correctness is NOT
+# established — see the comment in jni_entry.c.
+if [ "${ABSHIM_HALFRATE:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_AUDIO -DABSHIM_HALFRATE"; OUT_APK="angrybirds-8.0.3-arm64-halfrate.apk"
+fi
 # ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
 # r5/r6/r7, count, gain, and the voice's own src/dst buffer bounds) instead of inferring them from
 # the disassembly. R225 has a coherent HYPOTHESIS for what r5/r6/r7 mean; a wrong guess there would

@@ -2401,6 +2401,37 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
             }
         }
 #endif
+#ifdef ABSHIM_HALFRATE
+        /* ---- HALVE THE OUTPUT RATE AT THE SOURCE (R243) ------------------------------------------
+         * R241 established the mixer costs 14.09 fps and that its work is proportional to the bytes
+         * it is asked to mix. Those bytes are set by AudioTrack, and AudioTrack's rate is chosen
+         * HERE, in the AudioOutput constructor the engine calls. Halving it halves the audio produced
+         * per second, so the mixer does half the work — with no reimplementation and no guest-heap
+         * surgery (R242 found the mixer owns its staging buffer's lifetime, which is what makes a
+         * full native replacement hard).
+         *
+         * bufSize (jv[4]) is deliberately LEFT ALONE. It is a BYTE count, so at half the rate the
+         * same buffer holds twice the duration and the callback fires half as often — which is where
+         * the saving comes from. Halving it too would restore the original callback rate and cancel
+         * the effect.
+         *
+         * NOT the same as R215's HALFMIX, which asked for half the FRAMES and left the buffer half
+         * filled, so the engine simply caught up on the next call and nothing was saved. And not the
+         * same as a host-side frame duplication, which would stretch the audio and drop it an octave:
+         * here the ENGINE is told the rate up front, so it produces correct audio for that rate and
+         * Android's own HAL resamples to the device rate for free.
+         *
+         * THE OPEN RISK, stated because it is not measured yet: whether the engine's decode/staging
+         * path honours this rate when resampling assets. If it does not, pitch will be wrong — which
+         * a frame-rate measurement cannot see. Diagnostic flag only until that is checked. */
+        if (sig && !strcmp(sig, "(JIIII)V") && (int)jv[1].i >= 16000) {
+            int was = (int)jv[1].i;
+            jv[1].i = was / 2;
+            static int said = 0;
+            if (!said++) LOG("[halfrate] AudioOutput rate %d -> %d (bufSize %d bytes left as-is)",
+                             was, (int)jv[1].i, (int)jv[4].i);
+        }
+#endif
         set_r0(tok((*e)->NewObjectA(e,rc,rm,jv),HK_LOCAL));
         return;
     }
