@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R327. THE READER DOES NOT EXIST: zero reads, ever, on any guest pipe — measured
+
+R326 excluded `poll`, `select`, `epoll_*`, `eventfd` and `ALooper_*`. A temporary probe in
+`f_pipe`/`f_read`/`f_write` (logging the guest LR, the `[restrace]` technique) settles what is left,
+in a 7-minute run rather than a 35-minute one, because the pipes are created at startup:
+
+| observation | value |
+|---|---|
+| pipes created | **8**, back to back at startup, all from **one** site `engine+0x6731fc` |
+| fd pairs | 88/91, 92/93, 94/95, 96/97, 98/99, 100/101, 102/103, **104/105, 106/107** |
+| writes | always **1 byte**, from `engine+0x6740a4` (and one from `+0x6727b0`) |
+| **reads** | **ZERO. On any pipe fd. For the whole run.** |
+
+`engine+0x6740a4` is the same `lr=+0x6740a4` the watchdog printed at the original freeze, so the
+writer site is confirmed rather than assumed.
+
+**This is an event/semaphore pool whose wait side never runs.** Eight pipes allocated together from a
+single constructor, signalled by a one-byte write, is the textbook pipe-backed event object; the
+matching wait is a `read()` that never happens. That is why every fix aimed at the writer failed:
+waiting longer cannot help when nobody will ever read (R325b), and the engine treats a failed write
+as an error and shuts down. It also explains the 29-minute constant — a 65536-byte pipe filling at
+roughly 2,260 signals a minute.
+
+**What this makes possible.** Since the bytes are never consumed, a full pipe carries no information
+anyone will read, so the shim can keep the guest's observable contract ("the write succeeded") while
+refusing to deadlock the machine: on a would-block write to a pipe **the shim created**, drain the
+read end and complete the write. Semantics preserved, deadlock impossible. The cheaper, zero-risk
+variant is `fcntl(F_SETPIPE_SZ)` at creation — 1 MB moves the wall from ~29 minutes to ~7.7 hours
+without changing any semantics at all, but it is a mitigation, not a cure.
+
+**One gap before either ships, and it is the reason nothing was written today:** "zero reads" is
+proven for `f_read` only. `fdopen` is bridged, so a `fread` on a FILE* wrapping fd 106 would not have
+appeared in this probe. That has to be checked before draining is safe — draining a pipe something
+does read would corrupt it. Deliverable untouched, `3e86d877d62e8fe0`.
+
 ### R326. `l_poll` was lying about live fds — a real bug, and NOT the hang's cause
 
 R325 left one question: which green thread should drain fd 106, and what is it doing instead. The
