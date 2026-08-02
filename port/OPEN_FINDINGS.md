@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R300. GTFAST is dead with the native VM on: 18 native answers out of 571,600 calls
+
+R299 argued GTFAST was subsumed by the native Lua VM from the code — the VM models GETTABLE, so
+those never reach `luaV_gettable`, which is what GTFAST hooks. An argument, not a measurement, so it
+was measured on the x86 proxy with the automated playthrough. Both runs won.
+
+| | calls to `luaV_gettable` | answered natively by GTFAST |
+|---|---|---|
+| native VM **OFF** | 3,699,900 | 3,139,499 — **85%** |
+| native VM **ON** (what ships) | 571,600 | **18** — 0.003% |
+
+Two effects compound. The VM retires most GETTABLEs inside its own loop, so **85% fewer calls reach
+`luaV_gettable` at all**; and of the few that do, `gt_native` declines almost every one. That is
+consistent rather than surprising: the VM skims the simple cases GTFAST could also have answered and
+leaves behind exactly the ones needing a metatable or a non-table base, which `gt_native` must hand
+back. **GTFAST is obsolete — retire it rather than carry a hook that answers 18 times in a
+playthrough.**
+
+**THE FIRST RUN OF THIS EXPERIMENT WAS WRONG AND SAID THE OPPOSITE.** It reported 3.7M calls with
+85% answered natively, which reads as "GTFAST is very much alive". The build had no native VM in it:
+`build_apk_x86_release.sh` defaults `ABSHIM_LUAVM_FAST` to **0**, while `build_apk.sh` ships it ON.
+So the proxy was measuring the pre-R198 world — the exact condition GTFAST's original 1.16x came
+from — and quoting it would have been this project's signature defect with a fresh coat on.
+
+**That divergence is itself worth knowing: the x86 proxy does NOT mirror the product's flags by
+default.** Anyone comparing proxy behaviour to the deliverable must pass `ABSHIM_LUAVM_FAST=1`
+explicitly, or they are measuring a different program.
+
+
 ### R299. Audit: is any optimisation built but unshipped WITHOUT a verdict? Almost none — one is queued
 
 R298 found the PNG un-filter had been promoted long ago while its build comment still said it was
@@ -25,7 +54,7 @@ build flag is a diagnostic (`GPROF`, `PERF`, `SLOWCALL`, `INPUTLAT`, `LUAPROF`, 
 | `ABSHIM_IDIVFAST` | **measured, no effect.** Re-tested in gameplay with audio (R227): deliverable median 16.99 [13.19, 19.90] vs idivfast 16.42 [14.88, 20.53] — ranges overlap and the median moves AGAINST it. Correctly unshipped. |
 | `ABSHIM_NATIVEMIX` | **refuted** (R235/R237): per-block intercept measured slower; only a per-callback shape could pay, and R270 showed that requires standing in for a vtable-dispatched per-source producer. |
 | `ABSHIM_HALFRATE` | **queued for the device** — built and arithmetic-tested, never run. `phone_halfrate_check.sh` measures fps AND requires a listen, because fps alone cannot detect the failure that matters (everything an octave low). |
-| `ABSHIM_GTFAST`/`HGETFAST` | **largely SUBSUMED, and that is new.** Its proxy result (~1.16x) predates the native Lua VM shipping in R198. GTFAST hooks `luaV_gettable` at engine+0x7d0c98; the native VM models GETTABLE (op 6 is in its modelled set) and retires it inside its own loop, so those GETTABLEs never reach the function GTFAST intercepts. The note that priced it said as much in advance — "a VM removes the dispatch too, which this change cannot". |
+| `ABSHIM_GTFAST`/`HGETFAST` | **SUBSUMED — now MEASURED, see R300 below.** Its proxy result (~1.16x) predates the native Lua VM shipping in R198. GTFAST hooks `luaV_gettable` at engine+0x7d0c98; the native VM models GETTABLE (op 6 is in its modelled set) and retires it inside its own loop, so those GETTABLEs never reach the function GTFAST intercepts. The note that priced it said as much in advance — "a VM removes the dispatch too, which this change cannot". |
 
 So there is **no forgotten optimisation** — three are judged and one is queued behind the phone.
 
