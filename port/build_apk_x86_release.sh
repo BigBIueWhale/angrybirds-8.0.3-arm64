@@ -46,7 +46,17 @@ echo "== 1/5 build x86_64 shim (.so) — SAME source as arm64 =="
 S=/work/port/shim/src
 DEX=/tmp/classes.dex; (cd /tmp && unzip -o -q "$IN" classes.dex 2>/dev/null || true)
 [ -f "$DEX" ] && python3 /work/port/shim/gen_thunks.py "$ENGINE" "$DEX" > "$S/jni_thunks.gen.c" && echo "   regenerated $(grep -c JNIEXPORT "$S/jni_thunks.gen.c") thunks"
-MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec resample2"
+MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen jni_argbuild galloc elf32 ctype_tables marshal format utf handle_table fdtable bridge_gl bridge_asset bridge_libc bridge_file oggdec"
+# R306: the product adds these two modules CONDITIONALLY (build_apk.sh:365-366) and this script had
+# NO conditional additions at all — which is why HALFRATE could not be built here until R305, and
+# NATIVEMIX still cannot. R303 diffed the DEFAULT module lists and found only oggdec; conditional
+# additions were outside what that diff compared, so the same gap was found twice by accident before
+# being looked for. Mirrored here so the proxy can express what the product can.
+[ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
+# Keyed off the ENV VAR, not $CUTFLAG: this runs before the flag blocks set CUTFLAG, so the case
+# form matched nothing and the HALFRATE build failed to link. The product keys off the env var
+# for the same reason (build_apk.sh:366).
+[ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -408,6 +418,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-halfrate.apk"
+# NATIVEMIX needs its OWN name too: without it the build inherited x86shim-release.apk, the
+# filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
+[ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"

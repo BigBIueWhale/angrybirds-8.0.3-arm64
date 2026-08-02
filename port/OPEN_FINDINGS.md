@@ -8,6 +8,36 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R306. The proxy/product module gap was found twice by accident before anyone looked for it
+
+R303 found the proxy could not compile `oggdec`; R305 found it could not compile `resample2`. Both
+were discovered incidentally, while trying to do something else. R303's diff compared the two
+scripts' **default** `MODS` lists and reported exactly one difference — which was true and
+incomplete, because the product also adds modules **conditionally**:
+
+    build_apk.sh:365  [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
+    build_apk.sh:366  [ "${ABSHIM_HALFRATE:-0}" = 1 ]  && MODS="$MODS resample2"
+
+The proxy had **no conditional additions at all**, so the same gap existed twice over and the diff
+that was supposed to find it could not see either. Both are mirrored now, keyed off the env vars
+exactly as the product does.
+
+Three bugs of my own on the way, each caught by running the thing rather than reading it:
+
+* I first added `resample2` **unconditionally**. It builds clean (0 complaints) but is dead code in
+  every non-HALFRATE proxy, and asymmetric with the product for no reason.
+* the conditional was first written as `case "$CUTFLAG" in *-DABSHIM_HALFRATE*)`, which runs
+  **before** the flag blocks set `CUTFLAG` — so it matched nothing and the HALFRATE build failed to
+  link. The product keys off the env var for precisely this reason.
+* `ABSHIM_NATIVEMIX=1` had no artifact name of its own, so it wrote
+  `angrybirds-8.0.3-x86shim-release.apk` — the filename **seven shipped proofs are tied to**. Merely
+  building it broke their attribution. It now has its own name, and the clobbered file was removed.
+
+That last one is the general hazard worth stating: **in this repo, adding a build flag without also
+giving it a filename is a way to silently destroy evidence.** `test_buildnames.sh` enforces this for
+`build_apk.sh`; it does not cover the x86 script, which is how this got through.
+
+
 ### R305. HALFRATE has now RUN — it wins, and it halves 206 MB of resident audio
 
 R304 measured the deliverable holding **206.4 MB of decoded PCM** resident, because
