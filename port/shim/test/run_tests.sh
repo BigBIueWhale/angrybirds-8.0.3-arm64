@@ -292,6 +292,25 @@ PYEOF
      "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_ninit"
   "$OUT/test_ninit"
   echo
+  # Does a uc_mem_map_ptr host pointer actually alias guest memory? This existed since R131 and was
+  # NEVER WIRED IN — a test nobody runs protects nothing, and this is the one that would have caught
+  # the R131 divergence before it shipped and cost seven proof re-captures.
+  echo "== mapptr (device: does a map_ptr host pointer alias guest memory?) =="
+  cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/test_mapptr.c" \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_mapptr"
+  "$OUT/test_mapptr"
+  echo
+
+  # R273. Can TWO uc instances execute at once over SHARED guest memory? This decides whether the
+  # concurrency lever for the audio thread EXISTS at all — separately from whether it is worth
+  # building, which is a device measurement. Unicorn is QEMU, and QEMU's TCG has historically carried
+  # global state; if it serialised across instances, a second CPU would buy nothing.
+  echo "== twocpu (device: two uc instances, shared memory, real parallelism?) =="
+  cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/test_twocpu.c" \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_twocpu"
+  "$OUT/test_twocpu"
+  echo
+
 else
   echo "== boot: SKIP (set ABSHIM_UNICORN to a dir with include/ + lib/libunicorn.a) =="
 fi
