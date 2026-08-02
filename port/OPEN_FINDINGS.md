@@ -966,6 +966,47 @@ Not defects — limits of the environment. Stated so they are never implied to b
   **This does not make half-rate measured.** It removes the largest reason to expect it to be wrong.
   It still needs an fps number and a listen.
 
+  **THE DE-PHONE-HOME AUDIT, RE-DONE INDEPENDENTLY FROM THE SHIPPED BYTES (R252).** The existing
+  stages (5d shipped-vs-input, 5e runtime behaviour) pass, but R188 twice claimed to have closed "the
+  LAST" phone-home route and was twice wrong — so this checks the same requirement from a different
+  direction, starting from the APK rather than from the checks.
+
+  **Layer 1, the manifest.** Parsed the AXML string pool properly (116 entries, UTF-8) rather than
+  scraping printable bytes — the first attempt found ZERO strings and reported "no INTERNET
+  permission", which is the absent-symptom trap: a parser that finds nothing reports everything as
+  absent. With a real parse, the surviving permissions are `WAKE_LOCK`, `WRITE_EXTERNAL_STORAGE`,
+  `INSTALL_PACKAGES` — and every network one is LETTER-MANGLED so Android cannot grant it:
+
+  ```
+  android.permission.XNTERNET                     (INTERNET)
+  android.permission.XCCESS_NETWORK_STATE         (ACCESS_NETWORK_STATE)
+  android.permission.XET_ACCOUNTS                 (GET_ACCOUNTS)
+  com.google.android.c2dm.permission.XECEIVE/XEGISTRATION/XEND
+  com.google.android.finsky.permission.XIND_GET_INSTALL_REFERRER_SERVICE
+  com.rovio.angrybirds.permission.X2D_MESSAGE
+  ```
+
+  **Layer 2, the native imports.** The ARM engine imports TEN network symbols — `socket`, `connect`,
+  `bind`, `send`, `recv`, `recvfrom`, `getaddrinfo`, `inet_addr`, `inet_ntop`, `inet_pton` — so it can
+  attempt network without any manifest permission at all. All ten are bridged, and all ten REFUSE with
+  a plausible errno rather than a bare zero:
+
+  ```
+  socket -> ENETUNREACH(101)     connect/bind -> ECONNREFUSED(111)
+  send/sendto/recv/recvfrom -> ECONNRESET(104)
+  getaddrinfo -> EAI_FAIL        inet_addr -> INADDR_NONE     inet_pton -> 0
+  ```
+
+  **Layer 3, what remains in Java.** `classes.dex` still CONTAINS network code — 205 `okhttp`
+  references, `HttpURLConnection`, `java/net/Socket`, `openConnection`. That is expected and is not a
+  gap: the code is Rovio's and its SDKs', it was never removed, and it cannot reach the network
+  because the permission it needs does not exist under a name Android recognises. Worth stating
+  explicitly so nobody later "discovers" okhttp in the dex and concludes the de-phone-homing failed.
+
+  So the guarantee rests on two independent layers — a permission Android will not grant, and a native
+  bridge that refuses — and neither depends on the other. That is what makes it robust to the R188
+  failure mode, where one route was closed and a whole family was missed.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
