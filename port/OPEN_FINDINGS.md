@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R314. The FIR has now RUN end-to-end, and what it costs at load is measured
+
+R313 implemented the low-pass and unit-tested it. It had never executed against real assets, and it
+adds 31 multiply-adds per sample across ~54M frames — a load cost I introduced and had not measured.
+
+**End-to-end, on the x86 mirror + HALFRATE:** plays and wins, `h_fatal` = 0, PCM still **103.2 MB**
+across 465 substitutions and rates still 460 × 22050 / 5 × 24000 — i.e. the filter changed the
+samples without disturbing anything the rest of the pipeline depends on.
+
+**Cost, isolated from decode rather than inferred from the emulator's wall clock:**
+
+| downsampler | 2M stereo frames | scaled to the 54M-frame corpus |
+|---|---|---|
+| pair-average (pre-R313) | 0.001 s | ~0.03 s |
+| 31-tap FIR, naive | 0.050 s | ~1.35 s |
+| 31-tap FIR, folded taps | 0.041 s | **~1.10 s** |
+
+A windowed sinc is symmetric (`h[j] == h[30-j]`), so the taps fold into 16 multiplies instead of 31 —
+the same arithmetic, reassociated, and the tests confirm the output still passes every case.
+
+**I expected that to halve the cost and it gave 18%.** The multiplies halve but the loads double —
+each folded tap reads two samples instead of one — so memory traffic absorbs most of the win. Worth
+recording as the measured result rather than the predicted one.
+
+So the filter costs ~1.1 s of one-time load on this host for 2-4x less aliasing error. **The A56 is
+slower and that cost there is UNMEASURED** — do not quote 1.1 s as a phone number. Against a ~32 s
+load it is likely a few percent, and HALFRATE is buying back mixer CPU and 103 MB of RAM in exchange.
+
+
 ### R313. HALFRATE now low-passes before decimating — 2-4x closer to ideal, and the deliverable is untouched
 
 R312 ended by noting a pair-average is not the only downsample available. Measured, on the six worst
