@@ -181,6 +181,31 @@ PYEOF
     echo "== mixer_arm: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run it) =="
     echo
   fi
+  # R324: a stub name is only meaningful WITH its synthesis set. Compiled both ways, and the two
+  # answers must DIFFER — that difference is the whole finding. R320 named RG_STUB+0x254 from a map
+  # built without ABSHIM_SYNMEMCMP and applied it to a build that has it, getting `close` for what is
+  # actually `write`, and reasoned a stage of the hang investigation from the wrong import.
+  echo "== stubmap (R324: stub indices are BUILD-FLAG dependent) =="
+  for F in "" "-DABSHIM_SYNMEMCMP"; do
+    cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 $F -I"$SRC" -I"$UNI/include" "$HERE/stubmap.c" \
+       "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
+       "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/stubmap" || { echo "  [FAIL] stubmap build ($F)"; break; }
+    "$OUT/stubmap" | tee "$OUT/stubmap${F:+_syn}.txt"
+  done
+  SM_PLAIN=$(sed -n 's/.*STUBMAP 0x254=\([a-z_]*\).*/\1/p' "$OUT/stubmap.txt"     2>/dev/null)
+  SM_SYN=$(sed   -n 's/.*STUBMAP 0x254=\([a-z_]*\).*/\1/p' "$OUT/stubmap_syn.txt" 2>/dev/null)
+  if [ -z "$SM_PLAIN" ] || [ -z "$SM_SYN" ]; then
+    echo "  [FAIL] stubmap produced no verdict line — nothing was compared"
+  elif [ "$SM_PLAIN" = "$SM_SYN" ]; then
+    echo "  [FAIL] both builds report RG_STUB+0x254='$SM_SYN'. Either synthesis stopped removing a"
+    echo "         stub slot, or this comparison is measuring nothing. R324's rationale is stale."
+  else
+    echo "  [ OK ] the map MOVES with the flags: no-syn='$SM_PLAIN'  shipped='$SM_SYN'"
+    [ "$SM_SYN" = "write" ] \
+      && echo "  [ OK ] the SHIPPED map puts write at RG_STUB+0x254 (agrees with the stall backtrace)" \
+      || echo "  [FAIL] shipped map says '$SM_SYN' at 0x254; R324 and the native backtrace say write"
+  fi
+  echo
   echo "== memcmp_arm (device: execute the synthesised ARM32 memcmp) =="
   # -DABSHIM_SYNMEMCMP: the blob and its SYN_TAB row are behind that flag, because an unreferenced
   # `const` with external linkage still lands in the shipped binary and moved the deliverable hash.

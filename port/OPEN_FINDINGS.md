@@ -40,11 +40,27 @@ starving behind the writer, not stuck itself.
 tick=230139`. Nothing executed. With `r0` as the first argument the blocked call is on **fd 107**,
 and `r1=0x8f7feb40` has the shape of a guest buffer pointer — `write`'s second argument.
 
-**An unresolved contradiction, flagged rather than resolved by preference.** R320 named
-`RG_STUB+0x254` as `close` and `+0x258` as `write`, from an offline reconstruction of the import
-arena. The native backtrace names `write`. One of them is wrong; `r1` looking like a buffer favours
-the backtrace, but that is an argument, not a measurement. The probe now running settles it outright
-by reading the syscall number from the kernel (x86_64: `write`=1, `close`=3) instead of inferring it.
+**The `close`/`write` contradiction is RESOLVED, offline and reproducibly — R320 read the
+neighbouring import.** R320 named `RG_STUB+0x254` as `close` from an offline reconstruction; the
+native backtrace names `write`. Both derivations were correct *about different binaries*. The stub
+numbering is not a property of the engine: `loader.c:44` gives a stub slot only to symbols it did
+not SYNTHESISE, so the map depends on build flags. Compiling the same loader over the same engine,
+one flag apart (`port/shim/test/stubmap.c`, now run by `run_tests.sh`):
+
+| build | `stub_count` | idx 24 | `RG_STUB+0x254` |
+|---|---|---|---|
+| no `-DABSHIM_SYNMEMCMP` — `run_tests.sh`'s default | 343 | `memcmp` **occupies a slot** | **`close`** |
+| `-DABSHIM_SYNMEMCMP` — what `build_apk.sh` ships | 342 | synthesised, no slot | **`write`** |
+
+Every index after 24 shifts by one. R320 derived its map the convenient way and applied it to a
+binary that was never built that way. For the shipped and mirror builds the frozen slot is **`write`**
+— agreeing with the symbolised backtrace and with `r1=0x8f7feb40`, which is a buffer pointer (write's
+second argument) and means nothing to `close`. Two independent methods, one answer, once the flags
+match. The running probe's syscall number is now a third, and confirmation rather than the arbiter.
+
+The general rule, and it is now enforced rather than remembered: **never quote a stub name without
+its synthesis set.** `run_tests.sh` compiles `stubmap.c` both ways and asserts the two answers
+DIFFER; if they ever stop differing, the comparison notices instead of the reader.
 
 **The premise that closed the fd-exhaustion line is false.** R320 dismissed it because
 "`fdtable.c:89` ROUTES `/dev/urandom` to `ROUTE_URANDOM`, so those are bridge calls, not host opens,
@@ -112,8 +128,10 @@ the one shot and leave the real event undumped.
 ### R320. The hang's stub is `close(107)` — and that rules OUT the obvious explanation rather than confirming one
 
 > **PARTLY WRONG — see R324.** Two of this entry's steps do not survive. (1) The stub identification
-> (`+0x254` = `close`) is contradicted by the symbolised native backtrace, which names `f_write`;
-> unresolved, and being settled from the kernel's own syscall number. (2) The paragraph below that
+> is off by one: `+0x254` is **`write`**, not `close`. The map was derived without
+> `-DABSHIM_SYNMEMCMP`, where `memcmp` still occupies stub idx 24; the shipped build synthesises it
+> and every later index shifts. Shown by compiling the same loader both ways (`stubmap.c`), and it
+> agrees with the stall backtrace. (2) The paragraph below that
 > dismisses fd exhaustion rests on `fdtable.c` routing `/dev/urandom` — **that module has zero callers
 > and never runs.** The live path is a real host `fopen()`, so those opens DO consume host fds. The
 > reasoning about frozen `seq`/`tick` meaning "stopped, not spinning" still holds and R324 reuses it.
