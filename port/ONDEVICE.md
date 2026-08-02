@@ -50,6 +50,21 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   too (the guest engine is emulated in Unicorn's own address space; Unicorn adapts to the host page
   size), so no 4 KB assumption leaks through. Harmless on a 4 KB A56, essential if it's 16 KB.
 
+  **RE-VERIFIED ON THE CURRENT DELIVERABLE `846dff44b8133d11` (R281), because a relink is exactly
+  what silently breaks alignment and R276 relinked the shim.** On a real API 36 kernel reporting
+  `guest PAGE_SIZE = 16384`, via `emu_dlopen_pagesize.sh` — all three measurements, since none is
+  interpretable alone:
+
+  | | result |
+  |---|---|
+  | A — 16 KB-aligned tester dlopens **the shim** | `DLOPEN-OK` |
+  | B — 16 KB-aligned tester dlopens system libc (positive control: the tester works) | `DLOPEN-OK` |
+  | C — 4 KB-aligned tester (negative control: does this kernel ENFORCE?) | **Segmentation fault** |
+
+  C is what makes A mean anything: without it, "the shim loaded" would be equally consistent with a
+  kernel that never checks. The three ARM 32-bit payloads in `lib/arm64-v8a/` remain 4 KB and are
+  correctly exempt — bionic never loads them, Unicorn maps them itself.
+
   **Update (2026-07-28): the ~64 KB gap is NO LONGER REPRODUCIBLE — both architectures now
   report `605096`.** Measured fresh on the same day: x86 via `run_tests.sh` = `605096`; AArch64 via
   the cross-compiled `arm64_cross_test.sh` = `605096`, and again `605096` when rebuilt without
