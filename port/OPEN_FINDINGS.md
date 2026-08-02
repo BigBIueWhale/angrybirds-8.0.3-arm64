@@ -8,6 +8,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R317. The 10 MB census gap explained, and a demand-loading hypothesis killed before it was written down
+
+R316 flagged 216.4 MB of decodable PCM against 206.4 MB served in a playthrough and said the 10 MB
+gap "is those files". That was a placeholder, not an explanation. It is now checked.
+
+**Which files:** 464 of 490 are served in a level-1 run. The 26 that are not are
+`confetti_1/2/3`, `claim_rewards_chime_only`, `dino_footstep_*`, `beaten_sign_*` — reward,
+celebration and event sounds a five-minute level-1 playthrough never triggers. Nothing is wrong with
+them; they are simply not that session's content.
+
+**Then a hypothesis that felt obvious and is FALSE.** If assets appear on demand, R304's soak growth
+(687 MB → 745 MB over 12 minutes) might be audio arriving as new content is touched rather than
+anything to explain. Checked against the soak capture before writing it down: **all 465 `wavsub`
+decodes carry the same minute stamp.** The engine decodes its asset set in one batch at load.
+
+So:
+
+* the audio footprint is **flat from minute one** — it does not creep during play
+* R304's RSS growth is therefore **not** audio, and its "growth comparable to prior runs, baseline
+  higher because of REALAUDIO" reading stands unchanged
+* memory is bounded per session by which content is reached: **206.4 MB for a level-1 session**,
+  rising toward 216.4 MB only if everything is touched
+
+The useful part is the near miss. "Assets load on demand" is a plausible story that explains the
+growth, and I nearly recorded it as the explanation of two things at once. One `uniq -c` on the
+timestamps refuted it.
+
+
 ### R316. Halving everything is the wrong shape: the bright assets are only 18% of the bytes
 
 R312 found 103 of 488 assets carrying 3% or more of their energy above the new Nyquist, topping out
