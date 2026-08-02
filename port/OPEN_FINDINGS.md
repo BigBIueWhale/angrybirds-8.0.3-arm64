@@ -1166,6 +1166,36 @@ Not defects — limits of the environment. Stated so they are never implied to b
   rather than crashing. Enumerating the loop body's writes to registers and stack slots that are read
   after `0x646ad0` is the next piece of work, and it is a static analysis, not a device one.
 
+  **THE LOOP'S LIVE-OUT SET, COMPUTED — and it corrects R260 in BOTH directions (R261).** R260 said a
+  native replacement must reproduce the state the frame loop leaves behind, listed three items visible
+  by eye, and flagged that "three I can see" is not "all of them". Computed properly — every
+  register/stack slot written in `[0x646704, 0x646ad0)` intersected with every one read in
+  `[0x646ad0, 0x646c00)`:
+
+  ```
+  registers live-out (15): fp r0 r1 r2 r3 r4 r5 r6 sb sl s13 s14 s15 pc fpscr_nzcv
+  stack slots live-out (2): [sp+0x0]  [sp+0xc]
+  written but NEVER read after (6): cpsr lr s16 s17 s18 s19
+  ```
+
+  **`s18` is NOT live-out.** R260 named it as one of the three, reasoning that it carries
+  `(float)counter` into the fade ramp — which it does, but only WITHIN the loop; nothing after the
+  exit reads it. So the eyeball list was wrong in both directions at once: it included something that
+  is not live-out, and missed roughly a dozen that are. That is the whole argument for computing it.
+
+  **What this does to the estimate, honestly: upward.** A native replacement must leave FIFTEEN
+  registers and TWO stack slots exactly as ~2048 iterations of the loop would have. Some are trivial
+  (`pc` is the redirect itself; `r0`-`r3` are scratch with known recurrences; `r5` is `initial + N*r7`
+  per R260), but `s13`/`s14`/`s15` are float state and `[sp+0x0]`/`[sp+0xc]` are slots whose meaning
+  is not yet decoded. Each one is a place where a wrong value produces audio that is subtly wrong
+  rather than absent.
+
+  **Method caveat, stated so the number is not over-trusted:** this is an OVER-approximation. It does
+  not do real liveness — a register read after the exit but re-written first is not truly live-out —
+  so the true set is a subset of these 17. Over-listing is the safe direction: it can only make the
+  reproduce-list longer, never silently drop something that mattered. Narrowing it is worth doing
+  before writing code, and is more static analysis, not device work.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
