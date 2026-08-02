@@ -25,11 +25,25 @@
 #
 #     expected render WAITING% in the LIVE arm  ~=  1 - 17.50/32.20  =  ~46%
 #
-# and much lower in the NO-OP arm. If the live arm lands near 46%, the single-core displacement model
-# is confirmed and a second uc instance is worth roughly the whole 14.09 fps. If it lands far off,
-# then one of those two fps numbers came from a different context — this project's recurring defect —
-# and R241 must be re-run before ANY mixer work is started. Either outcome is informative, which is
-# the point of predicting it in advance. `[belshare]` (ABSHIM_SLOWCALL) reports, per 300-frame interval, each bucket's BEL-wait and
+# and much lower in the NO-OP arm.
+#
+# THE INPUTS TO THAT PREDICTION WERE CHECKED, not assumed (R272c). This project's recurring defect is
+# a number reused from the wrong session, so the two fps figures were traced before being built on:
+# OPEN_FINDINGS records them as ONE alternating run in levels/1_PoachedEggs, 3 rounds each,
+# A [17.48, 17.82] vs B [31.51, 32.23] — same session, level asserted, ranges DISJOINT. They are a
+# legitimate pair.
+#
+# WHICH MAKES THIS A CONVERGENCE TEST BETWEEN TWO UNRELATED INSTRUMENTS, not merely a prediction.
+# OPEN_FINDINGS already states the loss as "46% of the frame rate", derived from FRAME TIMING. The
+# ~46% above is derived from LOCK ACCOUNTING — a different instrument measuring a different quantity
+# (CPU share of one core, not frame intervals). If they agree, the single-core displacement model is
+# confirmed twice over and a second uc instance is worth roughly the whole 14.09 fps.
+#
+# A DISAGREEMENT IS THE MORE INFORMATIVE OUTCOME, so do not treat it as a failed run. It would mean
+# the mixer's cost is NOT pure CPU displacement — the candidates being cache/TLB pollution of the
+# render thread's working set, or the audio thread blocking somewhere OUTSIDE the GEL (its JNI
+# callout releases both locks, jni_entry.c:2224). Neither of those is fixed by a second uc instance,
+# and both would be invisible to frame timing alone. Record which it is before building anything. `[belshare]` (ABSHIM_SLOWCALL) reports, per 300-frame interval, each bucket's BEL-wait and
 # call-body totals. This script runs it with the mixer LIVE and with the mixer NO-OP, so the WAITING
 # share can be attributed to mixing rather than to whatever else holds the lock.
 #
