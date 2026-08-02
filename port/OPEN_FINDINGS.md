@@ -1355,6 +1355,49 @@ Not defects — limits of the environment. Stated so they are never implied to b
   holding gains and normalisers across the whole body (R226), and means a replacement that runs
   instead of the body need not preserve them, but one that runs BESIDE it must.
 
+  **THE CTX LAYOUT IS COMPLETE, AND THE NORMALISERS CONFIRM A THIRD TIME (R266).** The loop setup at
+  `0x646420`:
+
+  ```
+  0x646424  ldr  r3, [fp,#0x68]     -> ctx+0x74  voice array BEGIN   (fp = ctx+0xc, R265)
+  0x646428  ldr  sb, [fp,#0x6c]     -> ctx+0x78  voice array END
+  0x646430  rsb  sb, r2, sb         end - begin
+  0x646434  str  r3, [sp,#0xc]      [sp+0xc] = BEGIN   (what R263 saw read at the exit)
+  0x64643c  asr  r2, sb, #2         /4 ... then x0xc4ec4ec5 = /13  =>  /52  = the COUNT
+  0x646450  vldr s23, [pc,#0x294]   s23 <- [0x6466ec] = 32767.0
+  0x646454  mov  sl, fp             sl = fp = ctx+0xc, stated outright
+  0x64645c  str  r3, [sp,#4]        voice index = 0
+  0x646460  vldr s22, [pc,#0x288]   s22 <- [0x6466f0] = 255.0
+  ```
+
+  `/4` then a magic-multiply by `0xc4ec4ec5` is division by 13, so the count is `(end-begin)/52` —
+  **the stride R264 derived from the address arithmetic and R211 read from the constructor, now
+  confirmed a third way by the division constant.**
+
+  And `s23 = 32767.0` / `s22 = 255.0` are here as static constants, matching the values R226 read out
+  of live registers on the phone and the `32767.0` R258 found feeding the output stage. Three routes,
+  same numbers.
+
+  **The full ctx map, every field read off instructions:**
+
+  | offset | field | reached as |
+  |---|---|---|
+  | `+0x00` | channels | `ctx[0]`, R265 |
+  | `+0x04` | bits (width = bits/8) | `ctx[4]`, R265 |
+  | `+0x08` | sample rate | `[sp+0x18]`+8, R226 |
+  | `+0x5c` / `+0x60` | source PCM begin/end | `sl+0x50`/`+0x54`, R229 |
+  | `+0x68` / `+0x6c` | float mix buffer begin/end | `sl+0x5c`/`+0x60`, R228 |
+  | `+0x74` / `+0x78` | voice array begin/end | `fp+0x68`/`+0x6c`, here |
+
+  Note the two pointer PAIRS are distinct fields, not a contradiction: `sl` and `fp` are the same
+  pointer (R265) but the offsets differ — `+0x5c/+0x60` and `+0x68/+0x6c` are read through `sl`, while
+  `+0x68/+0x6c` through `fp` lands at `ctx+0x74/+0x78`. Writing them all against `ctx` rather than
+  against whichever register happened to be in use is what makes that visible; keeping two spellings
+  is how R228's "everything was 0xc low" happened in the first place.
+
+  Nothing about the mixer's shape is now unknown. A harness can construct a ctx, a voice array and the
+  buffers entirely from this table.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
