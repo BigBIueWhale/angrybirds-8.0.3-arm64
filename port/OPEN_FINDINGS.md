@@ -1230,6 +1230,52 @@ Not defects — limits of the environment. Stated so they are never implied to b
   on a branch not taken in address order could be misjudged. It reports UNSEEN rather than guessing
   when a register is neither read nor written before the function ends.
 
+  **R261/R262's LIVENESS RESULT WAS WRONG, AND FOLLOWING THE REAL EXIT FOUND A THIRD LOOP (R263).**
+  Both analyses scanned `[0x646ad0, 0x646c00)` in ADDRESS ORDER. The caveat attached to them — "not
+  the CFG, so a value read only on a branch not taken could be misjudged" — is exactly what bit. The
+  loop's actual exit is four instructions long:
+
+  ```
+  0x646ad0  ldr sb, [sl,#0x6c]     reads sl
+  0x646ad4  ldr r3, [sp,#0xc]      reads [sp+0xc]
+  0x646ad8  rsb sb, r3, sb
+  0x646adc  b   0x6464d8           branches AWAY
+  ```
+
+  Everything from `0x646ae0` onward is a DIFFERENT block, not reachable from this exit — it is the
+  8-bit output path. So the scan attributed reads to the loop's continuation that belong to unrelated
+  code. Worse, at `0x646afc` `vldmia r3!, {s15}` WRITES `s15`, and the scanner checked reads before
+  writes, so it recorded a load DESTINATION as a live-out read. **`s15` is not live-out at all**, which
+  removes the "must finish holding the same float" problem R262 raised. That problem was an artefact of
+  my own tool.
+
+  **And following the branch properly found something the whole model was missing.** At `0x6464d8`:
+
+  ```
+  0x6464dc  asr  r1, sb, #2        sb = ctx[0x78] - [sp+0xc], then /4  -> an ELEMENT COUNT
+  0x6464e0  movt r2, #0xc4ec       magic-multiply constant (division by the element size)
+  0x6464e4  ldr  r3, [sp,#4]
+  0x6464ec  add  r3, r3, #1        a SECOND counter
+  0x6464f0  str  r3, [sp,#4]
+  0x6464f4  cmp  r3, r2
+  0x6464f8  blo  0x646464          loops back FURTHER OUT
+  ```
+
+  `sl+0x6c` and `[sp+0xc]` are an ARRAY's end and begin; `sb/4` divided by the element size is its
+  COUNT; `[sp+4]` is the index. **The mixer is THREE nested loops — voices, then frames, then channels
+  — and what R260 called "the frame loop" is the MIDDLE one.** That is the voice enumeration R230
+  could not find by watching `ctx+0x5c` and R231 half-found as a table plus virtual dispatch: it is an
+  indexed array walk in the outermost loop.
+
+  **Consequence for the intercept:** skipping the middle loop saves one voice's frames, not one
+  callback's work — the middle loop runs once PER VOICE. R230 measured only one source active in the
+  level tested, so in that case they coincide, but a design that assumes it would be wrong the moment
+  a second sound plays. A per-callback intercept has to sit at or above `0x646464`.
+
+  Three corrections in three iterations on this one question, each found by checking rather than
+  trusting the previous step. The pattern is consistent with everything else in this file: on this
+  binary, every inference has eventually been wrong and every direct reading has held.
+
   **This is why the operands were read and not inferred.** R225's reasoning was coherent, consistent
   with every instruction, and wrong. Turning it into code would have produced a mixer that indexed the
   audio buffer as though `r6` were a block size — no crash, no error, just wrong audio.
