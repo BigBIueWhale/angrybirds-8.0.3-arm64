@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R349. R348's contradiction is RESOLVED: `0x646a10` IS the mixer. The symbol was the liar.
+
+R348 found the decompiled *containing function* of `0x646a10` to be `std::vector` machinery and
+raised that as a contradiction against R233's bit-identical proof. It is resolved by reading the loop
+body itself, which I should have done before building a decompiler:
+
+    646a10:  mov  r0, r11
+    646a18:  bl   __aeabi_idivmod        ; position wrap (looping sample)
+    646a28:  bl   __aeabi_idivmod
+    646a38:  ldr  r2, [r10, #0x50]       ; source base
+    646a3c:  ldr  r3, [r10, #0x54]       ; source end   -> bounds check
+    646a4c:  ldrsh r3, [r2, r1]          ; load a SIGNED 16-BIT sample
+    646a54:  vmov  s15, r3
+    646a58:  vcvt.f32.s32 s15, s15       ; int -> float
+    646a5c:  vdiv.f32 s15, s15, s23      ; / normalisation — s23 is the 32767.0 MIXPROBE reported
+
+That is s16 PCM → float with the exact normalisation constant the probe printed. **`0x646a10` is the
+mixer's sample loop.** R232/R234's anchor was right all along.
+
+**Both instruments were misled by the same missing symbol.** The mixer is a stripped static function
+with no symbol of its own, so objdump attributed it to the nearest preceding symbol
+(`_ZNSt6vectorIfSaIfEE14_M_fill_insert`) and Ghidra inherited the same boundary and decompiled the
+neighbour. I dismissed the objdump label as an artefact (correctly), then treated Ghidra's agreement
+with it as independent corroboration (incorrectly) — it was the same error twice, not two witnesses.
+
+**R346 also survives intact and is not in tension with this.** `sl+0x50` really is a vector data
+pointer that changes on reallocation — and this loop reads its contents as int16 PCM. The vector
+*holds the decoded audio*; the realloc is the buffer being replaced. Both were true; only my reading
+of the realloc as "voice enumeration" was wrong, which R346 already withdrew.
+
+**What this restores, and what it does not.** It restores confidence that R333's negative result was
+aimed at the RIGHT code: substituting this loop genuinely recovers nothing, established twice with
+disjoint ranges. It does NOT restore R343's per-voice structure or R344's one-voice claim — those
+were withdrawn on separate evidence and stay withdrawn. Channels-vs-voices (R347) is still open.
+
+**Cheapest lesson available here:** twenty lines of `awk` over a disassembly I already had would have
+answered this before a 1.8 GB decompiler was built. The decompiler was not wasted — it is the right
+tool for the dataflow question that remains — but it was not needed for *this* question, and reading
+the instructions should have come first.
+
+
 ### R348. Ghidra is built and run — and it casts doubt on `0x646a10` being "the mixer's loop" at all
 
 R347b concluded this needed a decompiler. Built one (`port/docker/Dockerfile.ab-ghidra`, Ghidra 11.1.2
