@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R372. STOPPING the level-coverage probe: three attempts, three different failures, no result
+
+R371 named the gap (every test ever run is in `0_Tutorial`), R371b located the next-level button at
+`(400, 255)` by looking at the win screen, and R371c wrote a probe with an independent logcat. Three
+attempts have now failed, each differently:
+
+| attempt | failure |
+|---|---|
+| R371b | the playthrough stops its own logcat, so post-run taps logged nothing — inconclusive |
+| R371c | run cut short; emulator boot + scripted playthrough exceeds 25 min before the tap phase |
+| this | container ran 33 minutes with **`pgrep -c emulator` = 0** — the emulator was not running at all, so the script sat in a wait loop that could never satisfy |
+
+**Calling it here.** The button coordinate is found and the probe logic is sound; what defeats it is
+that each run needs a full emulator boot plus a complete scripted playthrough before the interesting
+part begins, and this box does not reliably deliver a ~40-minute emulator session. Three failures with
+three distinct causes is the signal to stop paying per-attempt and change the approach.
+
+**A cheaper approach exists and should be tried first next time.** Rather than winning the tutorial to
+reach the end card, place a save file with progression already unlocked and launch straight into a
+later level — the app's own `fusion.registry` under `/data/user/0/com.rovio.angrybirds/files/` is
+written and re-read every session, and `[fopen]` logging already shows it. That removes the
+playthrough, the win, the end card and the navigation from the critical path, leaving one boot and one
+level load.
+
+**What stands, and what it is worth.** The gap itself is real and recorded: every property verified in
+this port — plays, 60-minute endurance, suspend/resume — is verified *of the tutorial*. That is an
+honest limit on the evidence, not a suspicion of a defect, and it is now written where it qualifies
+those claims rather than sitting undiscovered. Three failed probes do not weaken the gap's statement;
+they only mean it is still open.
+
+
 ### R371. COVERAGE GAP: every test this port has ever run is in `0_Tutorial`
 
 A question worth asking after a session of "verified" claims: which levels has any of this actually
