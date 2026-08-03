@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R406. FLOATING ATTRIBUTIONS — the doc defect a hash-keyed check cannot see, and why no 5th checker
+
+R402–R405 fixed stale hashes and unbacked device claims, and R403/R404 made both mechanical. R405 then
+surfaced a third shape that **neither check can detect by construction**: an attribution naming *no
+hash at all*.
+
+> "RE-MEASURED 2026-08-01 **ON THE SHIPPED BUILD**: ~28 s to a playable level"
+
+Accurate the day it was written. It then **silently re-attributes itself to whatever ships next**, so a
+device measurement of an ancestor reads as a measurement of the current artifact. R404 greps for the
+current hash and finds nothing to check; R403 checks that hashes present are right, not that absent
+ones are missing. **The dangerous property is the absence.**
+
+**Swept all four current-state docs** for floating references near a measurement. Five hits, not
+equally bad:
+
+| line | verdict |
+|---|---|
+| `ONDEVICE:1108` "the current build's **two changes** … the first build going onto the phone" | **stale and wrong** — that was `6910c281`'s delta; `a69c9164` is many changes, and it is not "the first" |
+| `README:517`, `ONDEVICE:122`, `ONDEVICE:586` "re-measured on the current build **2026-08-01**" | **self-limiting** — proxy (x86) figures carrying an explicit date |
+| `ONDEVICE:1006` "a cheap re-confirmation on the current build" | **not an attribution** — forward-looking advice |
+
+`ONDEVICE:1108` is corrected: it names `a69c9164…`, points at `21a9f63b…` as the last artifact with a
+device row, says the delta is *many* changes, and keeps a note of what it used to claim so the
+correction is legible rather than invisible.
+
+**AND THE JUDGEMENT, stated because "add another checker" was the tempting move.** I did **not** write
+a fifth test. The four remaining hits are proxy measurements with a date attached, which a reader can
+already bound; a checker for them would fire on legitimate prose (`ONDEVICE:1006` is advice, not a
+claim), and this repo's own rule is that **a test which over-fires gets turned off** — `test_measmachine`
+is a ratchet for exactly that reason. The dangerous half, *device* claims, is already mechanical (R404).
+Four doc-hygiene checkers is about where the next one starts protecting the tests rather than the user.
+
+**The rule worth carrying instead:** when writing a measurement into a doc, name the build it was
+measured on. "The shipped build" is true exactly once.
+
 ### R400. THE REPLAY MIXES — a real guest-side reference now exists
 
 R399's replay ran the real loop for its real 2048 iterations and mixed nothing, because the source was

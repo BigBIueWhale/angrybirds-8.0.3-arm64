@@ -1105,9 +1105,11 @@ would be worse than no rollback, since it would only be discovered at the moment
 46c607f5f9e41560b6a260d7153670e8cf42014f0eca1f5d4c813b90594b87aa  angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
-It exists because the current build's two changes (display-cutout fix, resolver fix) have only ever run
-on x86 emulation. They pass every offline check and win levels there, but this is the first build going
-onto the phone without hardware evidence behind those specific changes.
+It exists because the shipped `a69c9164…` differs from the last artifact with a device row in
+`reports/shots/provenance.tsv` — `21a9f63b…` — by MANY changes, all of which have only ever run on x86
+emulation. (This paragraph used to say "two changes (display-cutout fix, resolver fix)"; that was the
+delta of a long-superseded build and became wrong as the deliverable moved.) They pass every offline
+check and win levels there, but none of them has hardware evidence behind it specifically.
 
 **All four in one pass** — get the game to a live level first, then:
 
