@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R356. IDENTIFIED: the engine's hottest block is an FFT BUTTERFLY — and the shim already decodes Ogg on the host
+
+Applying R355's method rule one step further — analysis, then declarations, then **the body** —
+identifies `FUN_0075b894` from its own arithmetic:
+
+    pfVar22  = pfVar15 + local_50 / 2;    /* pointer at HALF the length */
+    fVar24   = *pfVar12;
+    fVar23   = *pfVar15;
+    *pfVar12 = fVar24 - fVar23;           /* difference */
+    *pfVar15 = fVar24 + fVar23;           /* sum       */
+
+**Sum-and-difference on pairs separated by half the array length is the FFT butterfly**
+(Cooley-Tukey decimation), with operands fetched through a table of `float*` — which is exactly the
+function-pointer table at `0x00ab3fc0` that R354 found and could not explain. Every previously
+unexplained detail now fits: float arrays (R355), table dispatch (R354), and a byte-wise copy inside a
+transform (staging or bit-reversal permutation).
+
+**So the engine's single hottest block — 6.38% of all emulated bytes (GPROF, x86 mirror) — is a
+float transform.** That is established from the decompiled body, not inferred from a coincidence.
+
+**And here is why it matters, connecting to shipped code.** This port already decodes Ogg on the
+HOST: `oggdec.c` under `ABSHIM_REALAUDIO`/`ABSHIM_WAVSUB`, handing the engine real PCM. An FFT
+butterfly running in the GUEST is the signature of **Vorbis MDCT** — i.e. the engine decoding audio
+itself. If the guest is still running MDCT while the shim also decodes on the host, then either some
+audio path bypasses the host decoder, or the work is redundant.
+
+**That is a HYPOTHESIS with a cheap, decisive test**, and it is stated as one because "FFT therefore
+Vorbis" is a shape-inference of exactly the kind that has failed five times here. FFTs are also used
+for convolution reverb and spectral effects. The test needs no phone and no new code: **GPROF this
+block's share with host-side Ogg decode ON versus OFF.** `ABSHIM_SKIP_AUDIO_DECODE` and the
+`REALAUDIO`/`WAVSUB` flags already exist and are proxy-expressible. If the block's share collapses
+when the host serves PCM, it is Vorbis decode and the guest work is redundant; if it does not move, it
+is something else and the audio connection dies.
+
+**Why this is the strongest lead this investigation has produced.** It is the top of the profile, not
+0.04% of it; it is identified rather than guessed; it is uncovered by any existing fast path; and it
+has a one-run test that can kill it. Contrast the mixer thread, which cost many iterations to
+establish that substituting it gains nothing.
+
+
 ### R355. INFLATE IS DEAD: the hot function operates on FLOATS. Reading semantics beat five inferences.
 
 *(All percentages here are GPROF shares measured on the **x86 mirror** in the emulator — R344's
