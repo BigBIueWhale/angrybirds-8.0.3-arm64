@@ -1,0 +1,10 @@
+round	arm	apk	cost_s_per_1000f	frames	nativemix_blocks
+1	A	angrybirds-8.0.3-x86shim-mirror.apk	16.0927	24600	0
+1	B	angrybirds-8.0.3-x86shim-nativemix.apk	16.1028	24600	19400001
+1	N	angrybirds-8.0.3-x86shim-nomix.apk	14.9516	25200	0
+2	B	angrybirds-8.0.3-x86shim-nativemix.apk	16.2171	24600	19400001
+2	N	angrybirds-8.0.3-x86shim-nomix.apk	15.0952	25200	0
+2	A	angrybirds-8.0.3-x86shim-mirror.apk	16.2898	24600	0
+3	N	angrybirds-8.0.3-x86shim-nomix.apk	14.5867	25500	0
+3	A	angrybirds-8.0.3-x86shim-mirror.apk	15.8759	24900	0
+3	B	angrybirds-8.0.3-x86shim-nativemix.apk	15.8667	24900	19400001

@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R333. ESTABLISHED: the native mixer buys NOTHING — and R332's 15% capture does not reproduce
+
+Three rounds, three arms, rotating order (ABN/BNA/NAB), ~24-25k frames each, CPU-seconds per 1000
+frames — the metric R331 showed is required because the proxy's fps is vsync-capped:
+
+| arm | n | min | median | max |
+|---|---|---|---|---|
+| baseline | 3 | 15.8759 | 16.0927 | 16.2898 |
+| nativemix | 3 | 15.8667 | **16.1028** | 16.2171 |
+| nomix | 3 | 14.5867 | **14.9516** | 15.0952 |
+
+    MIXER COST      baseline vs nomix      ESTABLISHED — DISJOINT (worst nomix 15.0952 < best
+                                           baseline 15.8759), median 7.09% cheaper
+    NATIVE BENEFIT  baseline vs nativemix  NOT ESTABLISHED — ranges overlap almost exactly,
+                                           median -0.06% (i.e. very slightly WORSE)
+
+**The mixer really does cost something: 7.09% of CPU here, disjoint and repeatable. The native
+substitution recovers none of it**, with 19,400,001 native blocks confirmed in every treatment run,
+so this is not a coverage failure — the code ran and bought nothing.
+
+**R332 is superseded, and it is worth being precise about why it was wrong.** Its 14.7% capture came
+from ONE run per arm on a workload where the camera had drifted off the level (the claim gate caught
+that afterwards). With the pan restored and n=3, the effect reverses sign and vanishes into noise.
+Run-to-run spread on this instrument is ~2.6% of the mean, which dwarfs the 1.55% that R332 read as
+signal. A single pair could not have distinguished them, and the accept rule exists for exactly this.
+
+**Consequence for the record: `ABSHIM_NATIVEMIX` should NOT ship.** It adds a `uc_hook_add`, ~19.4M
+hook callbacks per run and a compiled module, for no measurable gain. It stays available behind its
+opt-in flag, which is the right home for it.
+
+**And the long-standing claim that "a native mixer is worth ~14 fps" needs correcting.** R241 was
+right that the MIXER costs a lot (on the phone, ~44% of the frame; here 7.09% of CPU). R232 was wrong
+that the substituted loop is "100% of the mixer's hot path" — by CPU it is approximately none of it.
+The 14 fps is real headroom, but this substitution does not reach it: whatever the mixer spends its
+time on, it is not the per-channel loop at `0x646a10`.
+
+**What this does not say.** It does not say the mixer is unattackable — 7.09% here and ~44% on the
+phone is the largest single item still on the table. It says this particular attack misses. Finding
+where the mixer's time actually goes (voice setup, resampling, per-voice iteration) is the open
+question, and `ABSHIM_MIXPROBE` already reads the loop operands, so the instrument exists.
+
+
 ### R332. The native mixer captures only ~15% of the mixer's cost — the rest is outside the loop
 
 R331 showed fps cannot answer this on a vsync-capped proxy, so the metric became **CPU-seconds per
