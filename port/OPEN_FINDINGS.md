@@ -19,6 +19,14 @@ and run for 8 minutes.
 2 distinct sources — identical to the passive run. Cost came out 15.7631 s/1000f, inside baseline's
 established range (15.5908–16.1451), which independently says no extra voices were mixed.
 
+**An attempt to distinguish them from asset traffic FAILED, and the reason is worth recording so it
+is not retried.** The run opens **440** SFX assets and performs 465 `wavsub` decodes — but splitting
+on the level-load boundary shows **all 440 before the level loaded and ZERO after**. SFX are
+PRELOADED, not streamed on demand. That is a real detail about the audio pipeline, and it is useless
+as evidence here: a preloaded sound needs no `open` to play, so "no opens during gameplay" is equally
+consistent with "SFX played from memory" and "no SFX played at all". Asset traffic cannot answer this
+question; only a playback-side signal can.
+
 So one of these holds, and this run does not distinguish them:
 
 * the blind drags never actually launched a bird (fixed coordinates, no feedback);
