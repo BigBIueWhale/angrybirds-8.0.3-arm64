@@ -2887,7 +2887,7 @@ static uc_hook g_ffthook, g_fftblkhook;
  * block is the block that ran BEFORE it. UC_HOOK_BLOCK records every basic-block start into a small
  * ring; the FFT hook then prints the last few. GPROF already does per-block hooking in a diagnostic
  * build, so the cost is known to be affordable. */
-#define FFT_RING 8
+#define FFT_RING 32
 static uint32_t g_fft_ring[FFT_RING];
 static unsigned g_fft_ringn;
 static void fftblk_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
@@ -2901,7 +2901,7 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     static unsigned long hits = 0;
     unsigned long h = hits++;
     if (h < 12u) {
-        char buf[220]; int o = 0;
+        char buf[700]; int o = 0;
         /* newest-last, skipping the entry itself */
         for (unsigned i = 1; i <= FFT_RING && o < (int)sizeof buf - 24; i++) {
             uint32_t b = g_fft_ring[(g_fft_ringn - i) & (FFT_RING - 1)];

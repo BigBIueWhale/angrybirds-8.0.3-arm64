@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R362. The FFT sits deep inside a 64 KB FULLY STRIPPED subsystem — deeper ring, still anonymous
+
+R361b resolved the FFT's entry path to `FUN_00755eec`. Deepening the predecessor ring from 8 to 32
+entries traces further back, and the chain never leaves one region:
+
+    e+0x756f54  e+0x755f80  e+0x755f6c  e+0x7577a4  e+0x7581f0  e+0x7581dc
+    e+0x758b3c  e+0x758b1c  e+0x758734  e+0x758700  e+0x7586f4
+
+Everything from the FFT (`0x75b894`) back through eleven distinct blocks lies between `0x755f6c` and
+`0x758b3c` — so the transform is deep inside a single subsystem spanning roughly `0x755000`-`0x75c000`.
+
+**And that subsystem has NO symbols at all:**
+
+    FUNC symbols in 0x750000-0x760000: 0
+
+Sixty-four kilobytes of code with not one function symbol, consistent with R353's finding of a 201 KB
+symbol-free span. **So this subsystem cannot be named from the symbol table, at any depth.** The ring
+can keep walking outward, but every block it reaches will be equally anonymous until it leaves the
+stripped region entirely — which, given R353's measurement, may be a long way out.
+
+**Assessment, stated rather than buried.** Four techniques have now been applied to name this code:
+static xrefs (no call site exists), LR (stale, branch-reached), the predecessor ring (works, but
+returns anonymous addresses), and symbol lookup (nothing within 64 KB). Each narrowed the answer and
+none produced a name. What remains is heavier: decompile the outermost blocks and identify the
+subsystem from what it *does* — the approach that worked for the FFT itself (R356) and for the mixer
+(R349) — or find data/string references reachable from it.
+
+**The measured facts have not moved through any of this, and they are what would justify further
+work:** `0x75b970` is 6.38% of all emulated bytes with audio content and 2.08% without (x86 mirror,
+GPROF), audio-content-driven by intervention, covered by no shipped fast path. That cost is real
+whether or not the subsystem is ever named — but a substitution cannot be written against an
+unidentified contract, so naming it remains the blocker.
+
+
 ### R361. The PREDECESSOR RING works where LR failed — the FFT is entered from engine+0x755f6c/0x756f54
 
 R360 recorded that hooking `0x75b894` and reading LR gives stale heap addresses, because the block is
