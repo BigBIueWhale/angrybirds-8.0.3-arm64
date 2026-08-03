@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R424. A NON-TUTORIAL EPISODE LEVEL HAS RUN — on the phone, in three taps, after five closed routes
+
+`data/levels/1_PoachedEggs/Level1.lua` loaded and ran on the **A56**, with `h_fatal 0`. That is the
+**first level outside `0_Tutorial/` this port has ever executed.**
+
+R378 established the coverage limit — 6 levels, all tutorial, **27 of 28 episode directories never
+entered** — and five routes to break it were closed: playing there needs ~10 aimed wins (R136aq),
+save-seeding is blocked by an encrypted save (R136ar), substitution takes the engine's own error path
+(R136as), more cycles buy nothing (R378), and the results-card level-select button is inert (R380/R381).
+
+**The sixth route was the owner's save file.** On the phone: main menu → EPISODES → Poached Eggs →
+level 1. Three taps.
+
+**AND IT CORRECTS R379, WHICH WAS A STATEMENT ABOUT SAVE STATE, NOT ABOUT THE BUILD.** R379 concluded
+*"THERE IS NO MAIN MENU — the build boots straight into the tutorial"* and every plan since was aimed
+at a screen it said did not exist. On the phone there is a full main menu (Episodes / Daily Challenge /
+Mighty League), an episode grid, and a per-level grid with stars. The emulator boots to the tutorial
+**because its save has no progress**; R379 measured a fresh install and generalised to the build.
+R381's tutorial-rails reading is consistent with this and survives.
+
+**What was observed working, none of it previously exercised:** the episode-select carousel (Poached
+Eggs unlocked at 67/189 stars, later episodes correctly padlocked), the Poached Eggs **intro cutscene**,
+the 21-level grid with per-level star counts, and Level 1 itself with the owner's **highscore 31730**
+intact after an `install -r` — so the reinstall preserved saves, as intended.
+
+**Scope, stated because it is easy to overclaim:** one level, one episode, loaded and rendering with
+zero fatals. Not a playthrough, not a win, and not the other 26 episodes. What it removes is the
+categorical claim that nothing outside the tutorial has ever run.
+
 ### R422. THE ARMS NOW SHARE A BASE — fixed, verified in the binaries, and pinned
 
 R421 found the A/B arms differed in more than the treatment: MIRROR carried `-DABSHIM_LUAVM_FAST` and
