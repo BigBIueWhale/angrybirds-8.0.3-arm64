@@ -45,9 +45,33 @@ is emulated guest instructions that never reach a bridge, so removing them remov
 rather than call overhead. Whether that converts to frame rate is exactly the question, and it is
 answerable with the CPU-cost harness that already exists.
 
-**Next, in order:** identify what calls `0x75b970` and what it copies (read the callers, do not guess
-from the stride); then, if it is a bulk copy with a stable contract, measure a native substitution the
-same way NATIVEMIX was measured — three rounds, rotating order, disjoint ranges, coverage-gated.
+**First step of that taken: the loop head does BIT arithmetic.** The branch at `75b964` targets
+`0x75b8ac`, and the setup there is:
+
+    75b8ac:  lsr r1, r12, #3      ; bit position -> byte position (>>3)
+    75b8b8:  mvn r2, #0           ; 0xFFFFFFFF
+
+A `>>3` converting a bit offset to a byte offset is a **bitstream reader**, and a bitstream feeding a
+byte-wise copy that advances a few bytes per step is the shape of an LZ77 back-reference match copy —
+i.e. **DEFLATE-family decompression**, not a plain `memcpy` and not RGB pixel conversion as the
+3-byte stride first suggested.
+
+**Held as a hypothesis, with the reason stated.** "Bitstream + byte copy therefore inflate" is a
+stronger inference than "3 bytes therefore RGB" but it is the same KIND, and this investigation has
+withdrawn four findings built that way. It needs the callers read.
+
+**And it immediately reframes the question, which is why it matters now.** This port already ships
+`ABSHIM_PNGFAST` (its `[pngfast] armed` marker is one of the features `test_mirrorfidelity.sh`
+verifies in both binaries). If this block is PNG/zlib inflate, then either PNGFAST does not cover this
+path, or it covers a different one — and **6.38% of all emulated work still landing here would mean
+the existing fast path is missing the case that actually costs.** That is a far cheaper thing to check
+than building anything: compare a PNGFAST-on run against a PNGFAST-off run on the CPU-cost harness and
+see whether this block's share moves at all.
+
+**Next, in order:** (1) read the callers of the enclosing function to confirm or kill the inflate
+reading; (2) if it is inflate, check whether `ABSHIM_PNGFAST` intercepts it, since a shipped fast path
+that misses the hot case is a bug rather than an opportunity; (3) only then consider substitution, and
+measure it as NATIVEMIX was — three rounds, rotating order, disjoint ranges, coverage-gated.
 
 
 ### R350. The outer loop is NEITHER channels NOR voices — R347's hypothesis is withdrawn
