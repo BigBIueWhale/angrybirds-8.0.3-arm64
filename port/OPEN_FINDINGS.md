@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R363. STOPPING the FFT identification: five routes exhausted, and the payoff does not justify a sixth
+
+String references were the last cheap naming route. Ghidra finds none:
+
+    NO string references found in 0x755000-0x75c000
+
+**That is the fifth technique to fail on this one question**, and the list is worth keeping together
+because each failure is a fact about the binary rather than about effort:
+
+| technique | result |
+|---|---|
+| grep for register definitions (R347b) | finds uses, not definitions across control flow |
+| static xrefs (R359) | none — dispatch is a runtime-indexed pointer table |
+| LR at the block (R360) | stale — the address is branch-reached, not called |
+| predecessor ring (R361/R362) | works, but every block it reaches is anonymous |
+| symbol lookup (R362) | zero FUNC symbols in 64 KB |
+| string references (this) | none in the whole subsystem |
+
+**Recommendation: stop here, and record why.** What is known is solid and was won by intervention:
+`0x75b970` is an FFT butterfly costing **6.38%** of all emulated bytes with audio content and **2.08%**
+without (x86 mirror, GPROF), inside a 64 KB stripped subsystem, covered by no shipped fast path. What
+is not known is what contract it implements — and a native substitution cannot be written against an
+unknown contract. Naming it now requires decompiling and comprehending an anonymous 64 KB subsystem,
+which is a large piece of reverse engineering.
+
+**Weighed against the payoff, that is the wrong trade right now.** 6.38% of *emulated bytes* is not
+6.38% of frame time — the frame is 56-73% raw emulation, so the ceiling here is roughly 3-4% of frame
+time, and only if a substitute were free and perfectly correct. Compare what this session's effort
+actually bought elsewhere: the pipe deadlock fix removed a **total freeze after 29 minutes**, which is
+the difference between a game that can be played for an hour and one that cannot.
+
+**What would change the calculus**, so this is resumable rather than abandoned: (a) the phone, which
+would show whether this block is a larger share of a real device's frame than of the proxy's — R344's
+lesson is that the proxy is good for mechanism and poor for magnitude; (b) a cheap identification
+falling out of unrelated work, since the subsystem is now bounded to `0x755000`-`0x75c000` and its
+entry path recorded; or (c) evidence that it is on the *latency* path rather than throughput, which
+the user cares about independently.
+
+**Deliberately left in the record rather than deleted:** the probe (`ABSHIM_FFTPROBE`) stays, opt-in
+and verified absent from the deliverable, so resuming costs one build rather than a rediscovery.
+
+
 ### R362. The FFT sits deep inside a 64 KB FULLY STRIPPED subsystem — deeper ring, still anonymous
 
 R361b resolved the FFT's entry path to `FUN_00755eec`. Deepening the predecessor ring from 8 to 32
