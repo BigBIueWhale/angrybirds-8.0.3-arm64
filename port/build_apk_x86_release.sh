@@ -101,6 +101,18 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
   echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
 fi
+# ABSHIM_HALFMIX=1 — MEASUREMENT ONLY: ask the mixer for HALF the frames.
+#
+# R338/R339: this is the cheap discriminator R337 wanted and the proxy could not run — setting the
+# flag here did nothing at all, because the script had zero references to it, so the build came out
+# as an ordinary mirror and the "treatment" was baseline. It answers one question: does the mixer's
+# cost SCALE WITH FRAME COUNT (arithmetic-bound, so a native mix path would pay) or barely move
+# (state/setup-bound, so it would not)? Half the frames should land near halfway between baseline and
+# nomix if the former.
+if [ "${ABSHIM_HALFMIX:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_HALFMIX"
+  echo "   HALFMIX: mixer asked for half the frames (measurement control)"
+fi
 # ABSHIM_NOMIX=1 — MEASUREMENT ONLY: the audio path intact, the guest MIX skipped (silent buffer).
 #
 # R332: this is the CONTROL that says whether the mixer costs anything on THIS machine. R241 used it
@@ -454,6 +466,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
+[ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"

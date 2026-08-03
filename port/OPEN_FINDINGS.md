@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R339. HALFMIX now runs on the proxy — and n=1 says the mixer's cost is NOT linear in frames
+
+R338 recorded that the HALFMIX probe could not run. It is now wired into the proxy (same shape as the
+NOMIX and NATIVEMIX additions; the unsupported-switch list drops 6 → 5). First sample, same harness
+and level as R333:
+
+| arm | CPU s/1000 frames |
+|---|---|
+| baseline | 16.0927 (R333 median) |
+| `nomix` — no mixing at all | 14.9516 (R333 median, range 14.5867–15.0952) |
+| **`halfmix` — half the frames** | **14.7098** (n=1) |
+
+**Halving the mix request captured the whole saving.** If the mixer's cost were arithmetic-bound —
+proportional to samples mixed — half the frames should land near the midpoint, ~15.52. Instead it
+lands at or below `nomix`, inside `nomix`'s own observed range.
+
+**That is evidence AGAINST the case for a native mix path**, which is the opposite of what I expected
+when proposing this probe in R337. If the cost does not scale with the number of samples, then
+replacing the arithmetic with faster arithmetic cannot claim it; the cost would be per-call or
+setup-shaped, or the halved request makes the engine skip voice work wholesale.
+
+**Explicitly NOT a finding: n=1.** R333 measured run-to-run spread at ~2.6% of the mean, and the gap
+between `halfmix` and `nomix` here is smaller than that. What this single sample supports is
+"`halfmix` is indistinguishable from `nomix`", not a precise value. The honest next step is the same
+triple treatment R333 used — three rounds, rotating order, disjoint-ranges rule — with `halfmix` as a
+fourth arm. `emu_cpucost_ab.sh` already does the rounds and rotation; it needs one more arm.
+
+**If it survives repetition, the audio direction closes.** R333 killed loop substitution; this would
+kill whole-mix substitution too, by showing there is no sample-proportional work to move off the
+emulator — and the ~44%-of-frame audio cost on the phone would need a different explanation
+(per-callback overhead, the JNI crossing itself, or the shim's own audio plumbing) before anything is
+built.
+
+
 ### R338. The HALFMIX probe could not run — six product switches do nothing on the proxy
 
 R337's cheap next step was to run `ABSHIM_HALFMIX` on the CPU-cost harness: if the mixer's cost
