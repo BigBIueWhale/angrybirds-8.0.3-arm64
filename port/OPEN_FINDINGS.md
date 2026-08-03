@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R338. The HALFMIX probe could not run — six product switches do nothing on the proxy
+
+R337's cheap next step was to run `ABSHIM_HALFMIX` on the CPU-cost harness: if the mixer's cost
+halves with half the frames it is arithmetic-bound and a native path pays; if it barely moves it is
+state/setup-bound and would not. **The probe did not run.** `ABSHIM_HALFMIX=1` on the proxy produced
+an ordinary mirror build, because `build_apk_x86_release.sh` contains **zero** references to it.
+
+Enumerating properly: of 28 `-DABSHIM_*` switches the product compiles, **six cannot be expressed by
+the proxy at all**:
+
+    ABSHIM_HALFCALL   ABSHIM_HALFMIX   ABSHIM_IDIVFAST
+    ABSHIM_MIXPROBE   ABSHIM_PERF      ABSHIM_SHADERDUMP
+
+**This is R330's shape arriving by a different route, and my own test permitted it.**
+`test_proxyflags.sh` checked only switches the proxy *references* — deliberately, since referencing
+one is the claim to support it. But a switch it never mentions passes silently, and the operator then
+sets the env var, gets a build that is behaviourally baseline, and measures nothing. That is the
+fourth time this family has appeared (R302 defaults, R306 modules, R330 macros, now absent entirely).
+The test now REPORTS the unsupported set rather than staying quiet; reported, not failed, because
+some switches are legitimately product-only — the point is that "you cannot run this experiment
+here" must be visible *before* a build and a soak are spent on it.
+
+**One of those six corrects something I wrote in R334.** I said of the mixer investigation that
+"`ABSHIM_MIXPROBE` already reads the loop operands, so the instrument exists". It exists in the
+product; it cannot be built on the proxy, which is where all this measuring has been happening. That
+sentence was misleading and this entry supersedes it.
+
+**Consequence for R337's question, which remains open:** the arithmetic-bound vs state-bound test
+needs either HALFMIX wired into the proxy (small change, same shape as the NOMIX and NATIVEMIX
+additions) or a device. Nothing about the mixer's feasibility is settled by this entry — it only
+records that the intended probe was not actually performed, which is worth saying plainly rather than
+leaving a gap that looks like a result.
+
+**No artifact was corrupted:** since the flag was ignored, the build was the plain mirror
+configuration, so `angrybirds-8.0.3-x86shim-mirror.apk` still holds baseline bytes.
+
+
 ### R337. Scoping the "replace the whole mix" idea: `nomix` skips the ENTIRE JNI call, not a loop
 
 R335 left the direction "replace the whole mix operation, not the per-channel loop". Before designing

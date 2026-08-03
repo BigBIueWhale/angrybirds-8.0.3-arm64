@@ -75,6 +75,27 @@ else
     ok "the proxy does not reference ABSHIM_NATIVEMIX at all (reported, not assumed)"
 fi
 
+# ---- 2b. R338: switches the proxy cannot express AT ALL ------------------------------------------
+# Case 1 only checks switches the proxy REFERENCES. A switch it never mentions passes silently — and
+# that is a real failure mode, not a loophole worth keeping quiet: setting ABSHIM_HALFMIX=1 on the
+# proxy produced an ordinary mirror build, because the proxy has zero references to it. The operator
+# gets a build named and treated as the treatment which is behaviourally BASELINE, which is R330's
+# shape arriving by a different route.
+#
+# Reported, not failed: some switches are legitimately product-only. The point is that "you cannot
+# run this experiment on the proxy" must be VISIBLE before someone spends a build and a soak on it.
+UNSUPP=""
+for f in $(grep -oE '\-DABSHIM_[A-Z0-9_]+' "$PROD" | sed 's/^-D//' | sort -u); do
+    grep -v '^[[:space:]]*#' "$PROXY" | grep -q "$f" || UNSUPP="$UNSUPP $f"
+done
+if [ -n "$UNSUPP" ]; then
+    echo "  [INFO] product switches the PROXY CANNOT EXPRESS (setting these does nothing there):"
+    for f in $UNSUPP; do echo "         $f"; done
+    echo "         A proxy A/B for any of these would compare baseline against baseline."
+else
+    ok "every product switch is at least referenced by the proxy"
+fi
+
 # ---- 3. THE NEGATIVE CONTROL: the checker must fire on a known-bad pair ---------------------------
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
