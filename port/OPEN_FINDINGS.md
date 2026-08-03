@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R346. R343 IS WRONG: `[mixsrc]` watches a std::vector realloc, not voice enumeration
+
+R343 read two `[mixsrc]` source changes, 2048 frames apart, as "each live source is run over the
+whole buffer, then the pointer is rewritten and the next voice accumulated". That was over-read from
+the signal, and the disassembly says so plainly. Around the store the probe watches (`sl+0x50`):
+
+    646678:  ldr r0, [r10, #0x50]     ; the OLD pointer
+    64667c:  cmp r0, #0
+    646684:  blx _ZdlPv               ; operator delete — the old block is FREED
+    646694:  str r5, [r10, #0x50]     ; new pointer
+    64669c:  str r8, [r10, #0x54]
+    6466a0:  str r2, [r10, #0x58]
+
+Free the old block, then three consecutive stores at +0x50/+0x54/+0x58 — that is
+`std::vector<float>`'s `{_M_start, _M_finish, _M_end_of_storage}` taking ownership of a new buffer,
+and the surrounding region symbolises as `_ZNSt6vectorIfSaIfEE...`. **`sl+0x50` is a vector's data
+pointer. It changes on REALLOCATION.**
+
+**So the observation was real and the interpretation was not.** Two changes over 30,900 frames means
+the vector was reallocated twice — once at startup and once more — which says nothing whatever about
+how many voices were mixed. R344 built on this to conclude "the proxy mixes ONE voice all session";
+that conclusion is **unsupported**, though not thereby false — it simply has no evidence behind it
+now. R345's failure to raise "concurrency" was measuring the same non-signal.
+
+**What survives, and what does not:**
+
+* SURVIVES — R340's scaling result (cost ∝ samples mixed) is a CPU measurement, established over three
+  rounds with disjoint ranges, and is untouched by this.
+* SURVIVES — R333/R334: loop substitution recovers nothing, and there is no hot block.
+* FALLS — R343's per-voice-pass structure, R343's claim that it explains R183 and R340 as one
+  mechanism, and the kernel signature derived from it.
+* FALLS — R344's "one voice all session" and therefore its tidy explanation of the 6.5% vs 44% gap.
+  That gap is once again **unexplained**.
+
+**The lesson, and it is the one this project keeps relearning:** I took a field name from a comment
+(`source`) plus a suggestive number (2048 = the buffer size) and built three findings on top without
+once checking what wrote that field. The 2048 coincidence made the wrong story fit neatly. Checking
+the store site costs one `awk` over `eng.dis` and would have stopped it at the first entry.
+
+**Where audio actually stands now:** mechanism is NOT established — R343 has to be withdrawn.
+Established remains: the mixer costs ~6.5-7.1% of proxy CPU (one workload, replicated), that cost is
+sample-proportional, there is no hot block, and substituting the loop at `0x646a10` is worthless.
+How voices are enumerated is once again an open question, and the honest way to answer it is to find
+the actual per-voice loop in the disassembly rather than to infer it from a watched word.
+
+
 ### R345. The busy-workload fix FAILED — concurrency could not be raised on the proxy
 
 R344 proposed a cheap fix for its own limitation: the soak's blind input rarely fires a bird, so drive
