@@ -75,7 +75,9 @@ static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
      * was only ever read off the disassembly, where R393/R394 already produced one wrong inference
      * (s13 "live-in"). Reading the registers at the loop head over real inputs shows what the
      * recurrences ARE, per frame, instead. */
-    if (g_rec && g_iters < 12) {
+    /* Sample the first 8 AND a sparse tail: R409 nearly concluded "the gain is constant" from the
+     * first 12 iterations of 2048. A prefix cannot show a value that moves later. */
+    if (g_rec && (g_iters < 8 || g_iters % 509 == 0)) {
         uint32_t r4=0,r5=0,r11=0; float s16=0.f,s18=0.f,s31=0.f;
         uc_reg_read(uc, UC_ARM_REG_R4,&r4);   uc_reg_read(uc, UC_ARM_REG_R5,&r5);
         uc_reg_read(uc, UC_ARM_REG_R11,&r11);

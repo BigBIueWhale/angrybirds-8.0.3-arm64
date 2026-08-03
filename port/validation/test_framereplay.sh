@@ -27,6 +27,7 @@ skip(){ printf '  [SKIP] %s\n' "$1"; }
 
 SRC=port/shim/test/mixer_frame_test.c
 FIX=port/shim/test/fixtures/frame_entry.snap
+FIX2=port/shim/test/fixtures/frame_fade.snap   # R409: stereo source + faded gain
 UNI=port/shim/vendor/unicorn
 ENG="$PWD/work803/libv7/libAngryBirdsClassic.so"
 
@@ -87,6 +88,24 @@ if printf '%s' "$OUT2" | grep -q 'err=OK'; then
     fi
 else
     ok "negative control: removing the source span breaks the replay outright (also discriminating)"
+fi
+
+# ---- 5. the SECOND fixture: a different voice configuration --------------------------------------
+# R409. frame_entry.snap is mono source / unity gain. A reference that only ever replays one
+# configuration proves the driver on one configuration. frame_fade.snap was captured by holding out
+# for a frame whose gain had MOVED (1 -> 0.7665) and turns out to be stereo-source as well, so it
+# exercises a different channel mapping AND a non-unity gain.
+if [ -f "$FIX2" ]; then
+    OUT5=$(run_snap "$FIX2")
+    CH5=$(changed_of "$OUT5")
+    TR5=$(trips_of "$OUT5")
+    if printf '%s' "$OUT5" | grep -q 'err=OK' && [ "${CH5:-0}" -gt 0 ] 2>/dev/null; then
+        ok "the fade/stereo fixture also replays and mixes ($CH5 float(s) changed, $TR5 trips)"
+    else
+        bad "the fade/stereo fixture did not replay-and-mix (changed=${CH5:-none}, trips=${TR5:-none})"
+    fi
+else
+    skip "no $FIX2 — the second voice configuration is not covered"
 fi
 
 echo

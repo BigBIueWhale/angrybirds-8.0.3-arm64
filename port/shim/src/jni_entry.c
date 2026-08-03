@@ -2970,6 +2970,38 @@ static void mixsnap_cb(uc_engine *uc, uint64_t a, uint32_t sz, void *ud)
 {
     (void)a; (void)sz; (void)ud;
     if (g_snap_done) return;
+    /* -DABSHIM_SNAPFADE — hold out for a frame where the GAIN IS MOVING (R409).
+     *
+     * COMPILE-TIME, not getenv. My first version tested getenv("ABSHIM_SNAPFADE") and the log line
+     * never appeared: an Android app inherits zygote's environment, not the shell's, so a docker -e
+     * never reaches the shim. Every runtime-selectable behaviour in this port is a -D producing its
+     * own APK for exactly that reason (ABSHIM_AUDIOFMT is documented as a "runtime flag" and is one);
+     * the getenv paths that do exist — ABSHIM_LOG, ABSHIM_JNI_TRACE — are only ever effective in the
+     * HOST test harnesses (run_ctor.sh, run_render.sh), never in the app.
+     *
+     * R407 measured that in the default (first-entry) capture s16 is 1.0 and unchanging across every
+     * sampled iteration: the fade ramp is never exercised. A driver validated only on that snapshot
+     * would have its fade path untested while agreeing perfectly — R399's silent-non-result shape.
+     * So this mode waits for the first entry whose gain DIFFERS from the previous entry's, which is
+     * exactly a frame inside a ramp, and captures there instead.
+     *
+     * It gives up after a bounded number of entries rather than never capturing: a run with no fade
+     * at all must still produce a snapshot, and must SAY it is the constant-gain kind, or the absence
+     * of a file becomes indistinguishable from a probe that silently never fired. */
+#ifdef ABSHIM_SNAPFADE
+    {
+        static float prev_gain; static int have_prev; static unsigned long waited;
+        float g = 0.f; uc_reg_read(uc, UC_ARM_REG_S16, &g);
+        if (have_prev && g != prev_gain) {
+            LOG("[mixsnap] FADE FOUND after %lu entries: gain %.9g -> %.9g", waited, (double)prev_gain, (double)g);
+        } else if (waited++ < 200000ul) {
+            prev_gain = g; have_prev = 1; return;              /* keep waiting */
+        } else {
+            LOG("[mixsnap] NO FADE in %lu entries — capturing a CONSTANT-GAIN frame (gain %.9g); "
+                "a driver validated on this snapshot has NOT exercised the ramp", waited, (double)g);
+        }
+    }
+#endif
     g_snap_done = 1;
     static const int core[16] = { UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
         UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,UC_ARM_REG_R8,UC_ARM_REG_R9,

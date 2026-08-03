@@ -143,6 +143,12 @@ fi
 if [ "${ABSHIM_MIXSNAP:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXSNAP"
   echo "   MIXSNAP: capturing frame-loop entry state at engine+0x646704"
+  # ABSHIM_SNAPFADE=1 — capture a frame where the GAIN IS MOVING instead of the first entry (R409),
+  # so the ramp path is represented. COMPILE-TIME because the app cannot see the shell's environment.
+  if [ "${ABSHIM_SNAPFADE:-0}" = 1 ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_SNAPFADE"
+    echo "   SNAPFADE: holding out for a frame with a moving gain"
+  fi
 fi
 if [ "${ABSHIM_MIXPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXPROF"
@@ -523,6 +529,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_VOICEVT:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-voicevt.apk"
 [ "${ABSHIM_MIXPROF:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-mixprof.apk"
 [ "${ABSHIM_MIXSNAP:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-mixsnap.apk"
+[ "${ABSHIM_MIXSNAP:-0}" = 1 ] && [ "${ABSHIM_SNAPFADE:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-mixsnapfade.apk"
 [ "${ABSHIM_FFTPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-fftprobe.apk"
 # R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
 # inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR

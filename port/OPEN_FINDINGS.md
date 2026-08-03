@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R409. THE FADE IS PER-CALL, NOT PER-FRAME — and shim `getenv` never reaches the app
+
+R407 flagged that the captured snapshot has a constant unity gain, so a driver validated on it would
+leave the ramp path untested while agreeing perfectly. Closing that produced two results, one of them
+not the one being looked for.
+
+**A fade-seeking capture works.** `-DABSHIM_SNAPFADE` holds out for the first frame-loop entry whose
+gain DIFFERS from the previous entry's, and captures there:
+
+```
+[mixsnap] FADE FOUND after 43008 entries: gain 1 -> 0.766517699
+```
+
+`port/shim/test/fixtures/frame_fade.snap` is that frame, and it is a **genuinely different
+configuration**: `r7=2` (stereo source, against mono in the first fixture) with `r5` advancing **+2**
+per iteration instead of +1, and a non-unity gain. It replays and mixes — 1993 floats changed, 2048
+trips — so the reference now covers two channel mappings, not one. `test_framereplay.sh` runs both.
+
+**AND THE FINDING THAT MATTERS MORE: the gain is CONSTANT WITHIN A CALL, in both fixtures.** Sampled
+across the full 2048 iterations at a prime stride (0, 509, 1018, 1527, 2036):
+
+| fixture | gain at it=0 … 2036 |
+|---|---|
+| `frame_entry` | 1, 1, 1, 1, 1 |
+| `frame_fade` | 0.766517699 × 5 |
+
+So the ramp is applied **per mixer call**, not per frame inside the loop — the gain changes *between*
+invocations (1 → 0.7665) and never within one. **A driver reads it once per interception**, which is
+exactly what R384's operand-invariance measurement said and this now explains. R407's worry resolves
+differently than expected: there is no per-frame gain variation to leave untested.
+
+⚠️ **Method, because I nearly got this wrong twice.** First: I sampled the first 12 of 2048 iterations
+and was about to call the gain constant — *a prefix cannot show a value that moves later*, so the
+recorder now samples a sparse tail at a prime stride as well. Second: R407's caveat assumed the ramp
+must vary per frame; the measurement says it does not. The caveat was still worth writing — it is what
+prompted the capture that disproved it.
+
+**AND A DURABLE FACT ABOUT THIS PORT, learned by getting it wrong:** my first fade-seeking build tested
+`getenv("ABSHIM_SNAPFADE")` and the log line never appeared. **An Android app inherits zygote's
+environment, not the shell's — a `docker -e` never reaches the shim.** Every runtime-selectable
+behaviour here is a `-D` producing its own APK for exactly that reason (`ABSHIM_AUDIOFMT` is
+documented as a "runtime flag" and is one); the `getenv` paths that do exist — `ABSHIM_LOG`,
+`ABSHIM_JNI_TRACE` — are only ever effective in the **host** harnesses (`run_ctor.sh`,
+`run_render.sh`), never in the app. Confirmed two ways: the missing log line, and the design of every
+other flag.
+
 ### R408. THE FRAME REGION SPLITS 57/36 — the scaffolding is the majority, and it is NEW ground
 
 R407 corrected R397: the inner per-channel loop lies *inside* the profiled FRAME region, so 92.3%
