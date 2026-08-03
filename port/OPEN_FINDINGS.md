@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R380. THE LEVEL-SELECT BUTTON DOES NOT RESPOND — controlled, and it closes the fifth route
+
+R379 derived the cheapest remaining path to a second episode from a screenshot: the "LEVEL CLEARED"
+card carries three buttons, every harness here taps the next-level arrow, and the `≡` is level select —
+the ordinary way into episode select. It needed one different tap. **It does not work.**
+
+`port/validation/emu_levelselect.sh`, **x86 emulator `ab-emu-34`** (not the A56). Button centres were
+measured from the capture by colour centroid rather than eyeballed: **`≡` (241,250) · replay (327,249)
+· next-level (403,253)**.
+
+| input at the `≡` | result |
+|---|---|
+| double-tap × 5 positions, x = 215/228/241/254/267 at y = 252 | **no change** |
+| press-and-hold 150 ms / 400 ms / 900 ms at (241,250) | **no change** |
+| **positive control:** next-level (378,256) ×2, same run, seconds later | **level 2 loaded** |
+
+**THE CONTROL IS WHAT MAKES THIS A RESULT.** The first attempt tapped once at (240,255) and nothing
+happened — which is indistinguishable from "no tap works on this card", the state that would make
+every conclusion worthless. So the run now pokes the button that is *known* to work with the recipe
+that is *known* to work, in the same run and seconds later. It advanced a level. The card was live.
+
+Two hypotheses were tested and refuted rather than assumed:
+- **Coordinate bias** — the centroids are of colour classes and are glyph-skewed (the control works at
+  (378,256), 25 px off the orange centroid), so a single candidate could miss for that reason alone.
+  Sweeping five positions across the whole button row removes it.
+- **Press dwell** — `input tap` sends DOWN/UP with no dwell while a finger holds ~100 ms, so a control
+  handled on UP-after-dwell would ignore synthetic taps. Holds up to 900 ms changed nothing.
+
+**And the engine never tried.** The shim log for the whole run shows no asset open, no exception and
+no fatal attributable to those thirteen inputs — only the ordinary boot-time 16 `IOException` / 7
+`ParseError` / `JSON BadType` set that every run has. So this is not a level-select screen failing to
+load; nothing is dispatched at all.
+
+**So the route is closed — the fifth**, after playing (R136aq), save-seeding (R136ar), substitution
+(R136as) and more cycles (R378). Coverage stays at 6 levels, all `0_Tutorial/`, 27 of 28 episodes
+never entered.
+
+**WHAT IS NOT ESTABLISHED, and it is the one thing worth doing on hardware.** This is synthetic input
+on an emulator. A real finger on the A56 delivers a genuine touch stream (pressure, minor movement,
+real timing) that `adb input` only approximates, and the phone has cleared levels via the *next-level*
+button, which is the forgiving one. So "the button is dead for the user" is **NOT** shown — only "it is
+unreachable by this harness". **Device queue: on the A56, tap the `≡` on the results card and see.** If
+it works there, the limitation is the harness's and the user loses nothing; if it does not, the user
+cannot reach level select either, and that is worth telling them plainly.
+
 ### R378. LEVEL COVERAGE IS UNDERSTATED BY THE RECORD — 6 levels, not 1, and the ability birds HAVE run
 
 The coverage claim in circulation is R136aq's: *"of 1082 level scripts, the automated corpus opens
