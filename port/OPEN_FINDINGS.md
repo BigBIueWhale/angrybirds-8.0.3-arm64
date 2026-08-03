@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R413. 63.5% OF MIXER TRAFFIC IS MONO — NATIVEMIX's ceiling was 36.5% before any overhead
+
+R412 established that `ABSHIM_NATIVEMIX` declines whenever `sch != dch`. The obvious next question is
+how much traffic that is, and it is a counter, not an argument. Both arms counted at the inner-loop
+head, **x86 emulator `ab-emu-34`**, real level:
+
+```
+[mixouter] NATIVEMIX coverage: eligible(sch==dch)=3,935,498 (36.5%)  declined(mono)=6,832,886 (63.5%)
+```
+
+Identical across the last three samples.
+
+**NEARLY TWO THIRDS OF THE MIXER'S INNER-LOOP TRAFFIC IS MONO, AND THE NATIVE PATH NEVER TOUCHED IT.**
+Its ceiling was **36.5% of the work, before a single nanosecond of overhead** — and on the eligible
+third it then paid interception equal to **97.8%** of what it replaced (R410).
+
+**THE NULL RESULT IS NOW OVER-DETERMINED, FROM TWO INDEPENDENT DIRECTIONS.** R332/R333 measured ~15%
+capture and could not say why. R382/R410 gave one reason (granularity: overhead ≈ the work). This
+gives a second, entirely separate one (coverage: it ran on a third of the traffic). Either alone would
+have produced a disappointing number; together they make ~15% look generous. **And neither was
+visible in the flag's own instrumentation** — `nativemix_blocks` counted 19.4 M *firings* and had no
+counter for *declines*, so the flag reported enthusiastic activity while skipping most of its target.
+
+**A DECLINE THAT IS NOT COUNTED IS INVISIBLE.** The guard is correct — declining outside a proven
+envelope is why this path never produced wrong audio (R233/R259). But a probe that counts what it DID
+and not what it SKIPPED cannot distinguish "handled everything, modestly faster" from "handled a third,
+and paid for it". **Every decline-based contract in this port should count both arms.** That is the
+transferable lesson, and it applies to the coarse driver's own decline test before it is written.
+
+**REQUIREMENT ON THE DRIVER, now quantified.** It must handle `sch != dch` — the channel-mapping case
+the nested modulo exists for (R226) — or it is capped at 36.5% of the inner-loop traffic *by
+construction*, at a granularity where each decline forfeits a whole 2048-frame block instead of two
+frames.
+
 ### R412. `ABSHIM_NATIVEMIX` SILENTLY DECLINES ON MONO SOURCES — and the driver must not inherit it
 
 Recording the inner loop's entry parameters (rather than the frame head's) to specify what a driver

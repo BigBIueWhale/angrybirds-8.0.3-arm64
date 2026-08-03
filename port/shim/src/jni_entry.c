@@ -3208,6 +3208,7 @@ static unsigned long g_mo_calls, g_mo_inner_total, g_mo_inner_this, g_mo_latch_t
 static uint32_t g_mo_prev_r4; static int g_mo_have_prev;
 static uint32_t g_mo_t_r6,g_mo_t_r7,g_mo_t_r8,g_mo_t_sl; static float g_mo_t_gain,g_mo_t_norm;
 static int g_mo_have_tuple; static unsigned long g_mo_tuple_changes_this, g_mo_tuple_changes_total;
+static unsigned long long g_mo_eligible, g_mo_declined;
 static long g_mo_step_min = 0x7fffffffL, g_mo_step_max = -0x7fffffffL;
 
 static void mixouter_entry_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
@@ -3225,6 +3226,10 @@ static void mixouter_entry_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
                 (double)g_mo_inner_total/(double)g_mo_calls,
                 (double)g_mo_tuple_changes_total/(double)g_mo_calls,
                 g_mo_step_min, g_mo_step_max);
+        {   unsigned long long tot = g_mo_eligible + g_mo_declined; if (!tot) tot = 1;
+            LOG("[mixouter] NATIVEMIX coverage: eligible(sch==dch)=%llu (%.1f%%) declined(mono)=%llu (%.1f%%)",
+                g_mo_eligible, 100.0*(double)g_mo_eligible/(double)tot,
+                g_mo_declined, 100.0*(double)g_mo_declined/(double)tot); }
     }
     g_mo_calls++; g_mo_inner_this = 0; g_mo_latch_this = 0; g_mo_have_prev = 0;
     g_mo_tuple_changes_this = 0; g_mo_have_tuple = 0;
@@ -3263,6 +3268,12 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
     (void)a;(void)s;(void)u;
     g_mo_inner_this++;
     uint32_t r6=0,r7=0,r8=0,sl=0; float gain=0.f, norm=0.f;
+    /* R413: would ABSHIM_NATIVEMIX have FIRED here? Its guard bails on r4 != r5, and r5 = r4*sch/dch,
+     * so it fires iff sch == dch — i.e. it declines on every MONO source (R412). Counting both arms
+     * turns "it declines sometimes" into a coverage number, which bounds every measurement ever taken
+     * of that flag. */
+    { uint32_t q4=0,q5=0; uc_reg_read(uc, UC_ARM_REG_R4,&q4); uc_reg_read(uc, UC_ARM_REG_R5,&q5);
+      if (q4 == q5) g_mo_eligible++; else g_mo_declined++; }
     uc_reg_read(uc, UC_ARM_REG_R6,&r6);   uc_reg_read(uc, UC_ARM_REG_R7,&r7);
     uc_reg_read(uc, UC_ARM_REG_R8,&r8);   uc_reg_read(uc, UC_ARM_REG_R10,&sl);
     uc_reg_read(uc, UC_ARM_REG_S16,&gain);uc_reg_read(uc, UC_ARM_REG_S23,&norm);
