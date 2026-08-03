@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R428 (cont. 607). THE INTERCEPT WORKS — bit-identical output and live-out state, in 3 loop trips instead of 2048
+
+R425 proved the arithmetic; R427 proved the fast-forward. Both **separately**, and an intercept is
+the two composed — which is exactly where an indexing error hides that neither proof can show. Now
+composed and judged against a pure-guest replay of the same snapshot. Measured **on the x86 host**
+(`mixer_frame_test.c`, Unicorn replay of real captured state), both fixtures:
+
+| | frame_entry (mono, gain 1.0) | frame_fade (stereo, gain 0.7665) |
+|---|---|---|
+| destination buffer | **0 of 4096 floats differ** | **0 of 4096 differ** |
+| live-out registers | **0 of 13 differ** | **0 of 13 differ** |
+| head trips executed | **3**, was 2048 | **3**, was 2048 |
+
+Identical at every intercept point tried (K = 1, 100, 1000, 2045), so the result does not depend on
+where the loop is entered.
+
+**R427's register fast-forward was not sufficient, and the hybrid run said so immediately**: it
+executed all 2048 trips anyway. The loop's termination state is not in any of the 47 registers R426
+surveyed — it is in MEMORY. The same census applied to the words around `sp` found four that walk +1
+per trip, `[sp+0x10] [sp+0x14] [sp+0x1c] [sp+0x28]`, three of them with ZERO off-step transitions.
+Fast-forwarding those as well is what took 2048 trips down to 3. Only words at or above `sp` are
+touched; the three below it are the callee's dead scratch and walk arbitrarily.
+
+**THE CONTROL IS THE FINDING.** Before it existed, the hybrid reported **1008 of 4096 floats differ**
+— a number that reads exactly like a wrong native mixing range, and survived a K-sweep from 1 to 2045
+unchanged. It was the harness: the snapshot's `DST` lines do not cover the whole destination buffer,
+so re-parsing for the second replay left the uncovered part holding the FIRST replay's output. Running
+the comparison with the intercept **switched off** — which must by construction give zero — exposed it
+in one command. That control now runs FIRST in `test_framereplay.sh` case 9 and is a hard failure;
+a "1008 floats differ" that is a property of the apparatus is precisely this project's recurring
+defect, and the K-sweep's flat response was the tell that should have been read sooner.
+
+Case 9 also refuses a vacuous pass: a bit-identical buffer proves nothing if the loop still ran, so
+the trip count must have collapsed as well.
+
+STILL OPEN: this is the harness intercept, not the shim's. It is **not in the shipped build** and no
+fps number has moved. What remains is porting it into `jni_entry.c`/`cpu.c` against the real emulator
+(where the destination is `map_ptr`-backed rather than copied), and the operand derivation at the
+head — the harness reads the block bases from the first inner entry, which a real intercept at
+`0x646704` cannot do. `fpscr_nzcv` remains uncomparable through this unicorn.
+
+---
+
 ### R427 (cont. 606). THE FAST-FORWARD IS PROVEN EXACT — head state at trip k, from trip 0, at every trip
 
 R426 established the loop-carried walk is a constant step. That is necessary and **not sufficient**:

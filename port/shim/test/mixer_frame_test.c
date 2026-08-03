@@ -137,6 +137,31 @@ static long ff_nodd[NFF], ff_oddat[NFF]; static long ff_ntrans = 0;
  * the design hands the last trip back to the guest.
  * The step per trip, from the census: r3 +1, r4 +1, r5 +sch, sb +2, and s13/s14/s18 +1.0f. */
 static uint32_t ff0[NFF]; static int ff_have0 = 0;
+/* R428: THE SAME CENSUS, ON THE STACK. The register fast-forward is exact (R427) and the hybrid run
+ * still executed all 2048 trips, so the loop's TERMINATION state is not in a register -- R426
+ * surveyed 47 registers and none of them is the trip counter. Words around sp get the identical
+ * treatment: first value, last value, per-trip delta, and how many transitions are off-step. */
+#define SKLO 0x20u              /* bytes below sp */
+#define SKHI 0x60u              /* bytes at/above sp */
+#define NSK  ((int)((SKLO + SKHI) / 4u))
+static uint32_t sk_first[NSK], sk_last[NSK], sk_prev[NSK], sk_d1[NSK], sk_dlast[NSK];
+static long sk_nodd[NSK]; static int sk_have = 0, sk_nprev = 0;
+static void sk_step(uc_engine *u)
+{
+    uint32_t sp = 0; uc_reg_read(u, UC_ARM_REG_SP, &sp);
+    uint32_t now[NSK];
+    for (int i = 0; i < NSK; i++) { now[i] = 0; uc_mem_read(u, sp - SKLO + 4u*(uint32_t)i, &now[i], 4); }
+    if (!sk_have) { memcpy(sk_first, now, sizeof now); sk_have = 1; }
+    if (sk_nprev) for (int i = 0; i < NSK; i++) {
+        uint32_t d = now[i] - sk_prev[i];
+        if (!sk_dlast[i] && !sk_d1[i]) sk_d1[i] = d;
+        if (d != sk_d1[i]) sk_nodd[i]++;
+        sk_dlast[i] = d;
+    }
+    memcpy(sk_prev, now, sizeof now); sk_nprev = 1;
+    memcpy(sk_last,  now, sizeof now);
+}
+
 static long ff_pred_ok[NFF], ff_pred_bad[NFF], ff_pred_first_bad[NFF];
 static uint32_t ff_sch_step = 1;
 static void ff_predict(uc_engine *u, long k)
@@ -199,6 +224,81 @@ static void     wr32(uint32_t addr, uint32_t v){ uc_mem_write(UC, addr, &v, 4); 
 static void lo_snap(uc_engine *u, uint32_t *v)
 { for (int i = 0; i < NLO; i++) { v[i] = 0; uc_reg_read(u, LOSET[i].r, &v[i]); } }
 
+/* ---- THE INTERCEPT (R428) --------------------------------------------------------------------
+ * R425 proved the arithmetic bit-identical; R426/R427 proved the fast-forward exact at every trip.
+ * Both were proved SEPARATELY, and an intercept is the two composed -- which is where an indexing
+ * error lives that neither half can show. This runs them together against the real code:
+ *
+ *   let the guest run K trips (so the operands are the ones a real intercept would read),
+ *   natively mix the frames for trips [K, target),
+ *   fast-forward the loop-carried registers to trip `target` by the R427 closed form,
+ *   hand control back and let the guest run the final trips itself.
+ *
+ * `target` is the SECOND-TO-LAST trip, which is the whole point: the one transition R426 measured as
+ * deviating is then executed by Rovio's code rather than predicted. The judge is a pure-guest run of
+ * the same snapshot -- buffer AND live-out registers, bit for bit. */
+static unsigned char g_gout[0x20000]; static uint32_t g_gout_n = 0;
+/* The destination AS IT WAS BEFORE THE GUEST RAN, kept at file scope so the second replay can start
+ * from the same bytes. The snapshot's DST lines do NOT cover the whole destination buffer, so
+ * re-parsing it leaves the uncovered part holding the FIRST replay's output -- which made replay 2
+ * diverge by 1008 floats with the intercept switched off entirely. That number looked exactly like
+ * a wrong native range and was a property of the harness. */
+static unsigned char g_pre[0x20000]; static uint32_t g_pre_n = 0;
+static uint32_t g_lo_guest[NLO]; static int g_have_guest = 0;
+static int g_mode = 0;
+static int g_hyb_on = 0; static long g_hyb_at = 1, g_hyb_target = -1; static int g_hyb_done = 0;
+static uint32_t g_hyb_dstp, g_hyb_dstn, g_hyb_srcp, g_hyb_srcn;
+static int g_hyb_declined = 0;      /* both arms counted (test_declinecount.sh's rule) */
+static void hybrid_intercept(uc_engine *uc, long k)
+{
+    static float  dwin[16384];
+    static unsigned char swin[65536];
+    uint32_t dfloats = g_hyb_dstn / 4u; if (dfloats > 16384) dfloats = 16384;
+    uint32_t sbytes  = g_hyb_srcn;      if (sbytes  > 65536) sbytes  = 65536;
+    long iters = g_hyb_target - k;
+    if (!dfloats || !sbytes || iters <= 0 || !g_have_op) { g_hyb_declined++; return; }
+    if (uc_mem_read(uc, g_hyb_dstp, dwin, dfloats * 4u) != UC_ERR_OK ||
+        uc_mem_read(uc, g_hyb_srcp, swin, sbytes)       != UC_ERR_OK) { g_hyb_declined++; return; }
+    /* The block bases advance per FRAME by dch/sch (R412's walk), from the values a real intercept
+     * reads at the first inner entry. Trip k has already had k frames mixed by the guest. */
+    int dbase = (int)o_r4 + (int)o_r6 * (int)k;
+    int sbase = (int)o_r5 + (int)o_r7 * (int)k;
+    printf("      [hyb] dbase=%d sbase=%d dch=%u sch=%u fpb=%u iters=%ld dfloats=%u sbytes=%u\n",
+           dbase, sbase, o_r6, o_r7, o_r8, iters, dfloats, sbytes);
+    if (!abshim_mix_frames(dwin, 0, dfloats, dfloats, swin, 0, sbytes, sbytes,
+                           2, (int)o_r6, (int)o_r7, (int)o_r8,
+                           sbase, dbase, (int)iters, o_gain, o_norm)) { g_hyb_declined++; return; }
+    if (uc_mem_write(uc, g_hyb_dstp, dwin, dfloats * 4u) != UC_ERR_OK) { g_hyb_declined++; return; }
+    /* FAST-FORWARD, by the closed form R427 checked at every trip. Only the registers measured to be
+     * loop-carried are touched; the other 38 are left exactly alone, which R426 showed is correct. */
+    for (int i = 0; i < NFF; i++) {
+        const char *n = FFNAME[i]; uint32_t v;
+        if      (!strcmp(n,"r3")) v = ff0[i] + (uint32_t)g_hyb_target;
+        else if (!strcmp(n,"r4")) v = ff0[i] + (uint32_t)g_hyb_target;
+        else if (!strcmp(n,"r5")) v = ff0[i] + (uint32_t)g_hyb_target * ff_sch_step;
+        else if (!strcmp(n,"sb")) v = ff0[i] + 2u * (uint32_t)g_hyb_target;
+        else if (!strcmp(n,"s13") || !strcmp(n,"s14") || !strcmp(n,"s18")) {
+            float b; memcpy(&b, &ff0[i], 4); float f2 = b + (float)g_hyb_target; memcpy(&v, &f2, 4);
+        } else continue;
+        uc_reg_write(uc, FFSET[i], &v);
+    }
+    /* AND THE STACK. R427's register fast-forward alone left the loop running all 2048 trips: the
+     * trip counter is not in any of the 47 registers, it is in memory. The same census applied to
+     * the words around sp found four that walk +1 per trip -- [sp+0x10], [sp+0x14], [sp+0x1c] and
+     * [sp+0x28] -- three of them with ZERO off-step transitions. Only words AT OR ABOVE sp are
+     * touched; the three below it are the callee's dead scratch and walk arbitrarily. */
+    { uint32_t sp = 0; uc_reg_read(uc, UC_ARM_REG_SP, &sp);
+      for (int i = 0; i < NSK; i++) {
+          long off = (long)(4*i) - (long)SKLO;
+          if (off < 0) continue;                       /* below sp: dead */
+          if (sk_first[i] == sk_last[i]) continue;     /* not loop-carried */
+          if (sk_nodd[i] > 1) continue;                /* not a constant walk -- leave it alone */
+          uint32_t v = sk_first[i] + sk_d1[i] * (uint32_t)g_hyb_target;
+          uc_mem_write(uc, sp + (uint32_t)off, &v, 4);
+      } }
+    g_hyb_done = 1;
+}
+
 /* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
 /* The INNER loop's entry parameters, per frame (R412). The driver must produce exactly this sequence
  * and hand it to abshim_mix_block_win — the frame head shows r4!=r5, but nativemix_cb asserts r4==r5
@@ -246,8 +346,8 @@ static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
      * recurrences ARE, per frame, instead. */
     /* Sample the first 8 AND a sparse tail: R409 nearly concluded "the gain is constant" from the
      * first 12 iterations of 2048. A prefix cannot show a value that moves later. */
-    ff_step(uc);
-    ff_predict(uc, (long)g_iters);
+    if (g_mode == 0) { ff_step(uc); sk_step(uc); ff_predict(uc, (long)g_iters); }
+    if (g_hyb_on && !g_hyb_done && (long)g_iters == g_hyb_at) hybrid_intercept(uc, (long)g_iters);
     { uint32_t *slot = (g_iters == 0) ? ff_first : ff_last;
       for (int i = 0; i < NFF; i++) { slot[i] = 0; uc_reg_read(uc, FFSET[i], &slot[i]); }
       if (g_iters) ff_have = 1; }
@@ -357,6 +457,7 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
     /* Bounded budget: a spin must FAIL, not hang the suite. 2,000,000 instructions is far more than
      * any legitimate frame count here needs and still returns in well under a second. */
     uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
+    g_hyb_on = 0;
     *iters = g_iters;
     uc_mem_read(UC, DST, dst_out, dst_floats * 4u);
     return e;
@@ -439,11 +540,23 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
      * "absent symptom read as a good one" defect this project names, and it was one printf away. */
     static unsigned char pre[0x20000];
     uint32_t cmpn = *dst_len > sizeof pre ? (uint32_t)sizeof pre : *dst_len;
-    if (cmpn) uc_mem_read(UC, db, pre, cmpn);
+    if (cmpn) {
+        if (g_mode == 0) { uc_mem_read(UC, db, pre, cmpn);
+                           g_pre_n = cmpn; memcpy(g_pre, pre, cmpn); }
+        else if (g_pre_n >= cmpn) { memcpy(pre, g_pre, cmpn);
+                                    uc_mem_write(UC, db, pre, cmpn); }
+        else uc_mem_read(UC, db, pre, cmpn);
+    }
     /* TIME THE GUEST LOOP (R410). The whole arc has argued about what a native driver could save;
      * this measures the thing it would replace, over REAL state, for its real 2048 iterations.
      * Timed with the recorder OFF — the per-iteration printf would dominate what is being measured. */
     g_iters = 0;
+    if (g_mode == 1) { g_hyb_dstp = db; g_hyb_dstn = cmpn;
+                       g_hyb_srcp = 0;  g_hyb_srcn = 0;
+                       uc_mem_read(UC, core[10] + 0x50, &g_hyb_srcp, 4);
+                       { uint32_t se = 0; uc_mem_read(UC, core[10] + 0x54, &se, 4);
+                         g_hyb_srcn = (se > g_hyb_srcp) ? (se - g_hyb_srcp) : 0; }
+                       g_hyb_done = 0; g_hyb_declined = 0; g_hyb_on = 1; }
     struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
     uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
     clock_gettime(CLOCK_MONOTONIC, &t1);
@@ -471,6 +584,53 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
                        chg ? "CHANGED" : "same"); }
             else printf("    %-4s 0x%08x     -> 0x%08x     %s\n", LOSET[i].n, lo_in[i], lo_out[i],
                         chg ? "CHANGED" : "same");
+        }
+        /* ---- R428: THE TWO HALVES COMPOSED --------------------------------------------------
+         * R425 proved the arithmetic, R426/R427 the fast-forward, SEPARATELY. An indexing error
+         * between them shows up in neither. So the snapshot is replayed a SECOND time with the
+         * intercept armed and judged against this run: destination buffer AND live-out registers.
+         * A second full replay, rather than rewinding in place -- the in-place attempt restored
+         * registers and the destination but not the loop counter living in the stack, so the loop
+         * exited after ONE trip with err=OK and printed a confident-looking diff from a loop that
+         * never ran. Re-parsing the snapshot restores every region it captured, by construction. */
+        if (g_mode == 0) {
+            g_gout_n = cmpn > sizeof g_gout ? (uint32_t)sizeof g_gout : cmpn;
+            uc_mem_read(UC, db, g_gout, g_gout_n);
+            memcpy(g_lo_guest, lo_out, sizeof lo_out);
+            g_have_guest = 1;
+        } else if (g_have_guest) {
+            static unsigned char hout[0x20000];
+            uint32_t n = cmpn > g_gout_n ? g_gout_n : cmpn;
+            uc_mem_read(UC, db, hout, n);
+            uint32_t bdiff = 0;
+            for (uint32_t i = 0; i + 4 <= n; i += 4) if (memcmp(hout + i, g_gout + i, 4)) bdiff++;
+            int rdiff = 0;
+            for (int i = 0; i < NLO; i++) if (lo_out[i] != g_lo_guest[i]) rdiff++;
+            printf("  HYBRID(K=%ld target=%ld): trips=%lu fired=%d declined=%d\n",
+                   g_hyb_at, g_hyb_target, g_iters, g_hyb_done, g_hyb_declined);
+            printf("  HYBRID vs GUEST: buffer %u of %u floats differ, live-out %d of %d registers differ\n",
+                   bdiff, n / 4, rdiff, NLO);
+            for (int i = 0; i < NLO; i++) if (lo_out[i] != g_lo_guest[i])
+                printf("      %-4s hybrid 0x%08x != guest 0x%08x\n",
+                       LOSET[i].n, lo_out[i], g_lo_guest[i]);
+            /* WHERE the buffer differs is the diagnosis, not how much. "Every other float" is a
+             * channel/base error; "a contiguous tail" is a count error; "a contiguous head" means
+             * the native range started too late. Print the first differing indices and the extent. */
+            if (bdiff) {
+                uint32_t first = 0xffffffffu, last = 0, shown = 0;
+                printf("      differing float indices:");
+                for (uint32_t i = 0; i + 4 <= n; i += 4)
+                    if (memcmp(hout + i, g_gout + i, 4)) {
+                        uint32_t idx = i / 4;
+                        if (first == 0xffffffffu) first = idx;
+                        last = idx;
+                        if (shown < 12) { printf(" %u", idx); shown++; }
+                    }
+                printf(" ...  range [%u..%u] of %u\n", first, last, n / 4);
+            }
+            printf("  %s\n", (!bdiff && !rdiff && g_hyb_done)
+                   ? "  -> INTERCEPT REPRODUCES THE GUEST EXACTLY"
+                   : "  -> INTERCEPT DOES NOT YET REPRODUCE THE GUEST");
         }
         uint32_t sp_now = 0; uc_reg_read(UC, UC_ARM_REG_SP, &sp_now);
         uint32_t s0 = 0, sc = 0;
@@ -505,6 +665,13 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
             }
             for (int i = 0; i < NFF; i++) if (ff_first[i] != ff_last[i])
                 printf("      %-4s 0x%08x -> 0x%08x\n", FFNAME[i], ff_first[i], ff_last[i]);
+            printf("  stack words that change across the loop (sp-0x%x .. sp+0x%x):\n", SKLO, SKHI);
+            for (int i = 0; i < NSK; i++) if (sk_first[i] != sk_last[i]) {
+                long off = (long)(4*i) - (long)SKLO;
+                printf("      [sp%c0x%02lx] 0x%08x -> 0x%08x  step=%-6d off-step=%ld %s\n",
+                       off < 0 ? '-' : '+', off < 0 ? -off : off, sk_first[i], sk_last[i],
+                       (int)sk_d1[i], sk_nodd[i], sk_nodd[i] <= 1 ? "CONSTANT-ish" : "varies");
+            }
             printf("  closed form: head state at trip k, predicted from trip 0, checked at EVERY trip\n");
             for (int i = 0; i < NFF; i++) {
                 if (!ff_pred_ok[i] && !ff_pred_bad[i]) continue;
@@ -534,7 +701,7 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
      * The guest just ran from `pre`; capture its result, restore `pre`, run the driver, compare. A
      * driver that agrees on a buffer the guest never wrote would prove nothing, so the count of
      * CHANGED floats is reported for both. */
-    if (cmpn && g_have_op) {
+    if (cmpn && g_have_op && g_mode == 0) {
         static unsigned char gout[0x20000];
         uc_mem_read(UC, db, gout, cmpn);
         static float dwin[16384]; static unsigned char swin[65536];
@@ -547,6 +714,8 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
         if (dfloats > 16384) dfloats = 16384;
         if (src_bytes && uc_mem_read(UC, sb2, swin, src_bytes) == UC_ERR_OK) {
             memcpy(dwin, pre, dfloats * 4u);                  /* restore the pre-run destination */
+            printf("      [r425] dbase=%u sbase=%u dch=%u sch=%u fpb=%u iters=%lu dfloats=%u sbytes=%u\n",
+                   o_r4, o_r5, o_r6, o_r7, o_r8, g_inner_n / (o_r8 ? o_r8 : 1), dfloats, src_bytes);
             int ok = abshim_mix_frames(dwin, 0, dfloats, dfloats,
                                        swin, 0, src_bytes, src_bytes,
                                        2, (int)o_r6, (int)o_r7, (int)o_r8,
@@ -617,6 +786,13 @@ int main(void)
     if (getenv("ABSHIM_FRAMESNAP")) {
         unsigned long it = 0; uint32_t dp = 0, dl = 0;
         int rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it, &dp, &dl);
+        if (rc == 0 && getenv("ABSHIM_HYBRID")) {
+            long K = atol(getenv("ABSHIM_HYBRID")); if (K < 1) K = 1;
+            g_mode = 1; g_hyb_at = K; g_hyb_target = (long)it - 2;
+            unsigned long it2 = 0; uint32_t dp2 = 0, dl2 = 0;
+            rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it2, &dp2, &dl2);
+            g_mode = 0;
+        }
         if (rc == 0 && dl) {
             static unsigned char before[65536], after[65536];
             uint32_t n = dl > sizeof after ? (uint32_t)sizeof after : dl;

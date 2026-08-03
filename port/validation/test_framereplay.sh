@@ -218,6 +218,58 @@ else
     fi
 fi
 
+# ---- 9. THE TWO HALVES COMPOSED (R428) -----------------------------------------------------------
+# R425 proved the arithmetic and R427 the fast-forward, SEPARATELY. An intercept is the two composed,
+# and an indexing error between them appears in neither proof. So the snapshot is replayed a second
+# time with the intercept armed and judged against the pure-guest run: destination buffer AND
+# live-out registers, bit for bit.
+#
+# THE CONTROL RUNS FIRST, AND IT IS NOT CEREMONIAL. With the intercept switched off entirely, the
+# second replay initially differed from the first by 1008 floats -- a number that looked exactly like
+# a wrong native mixing range, and was in fact the harness: the snapshot's DST lines do not cover the
+# whole destination, so re-parsing it left the uncovered part holding the FIRST replay's output. Any
+# hybrid result read before that control passes is measuring the apparatus. Hence: control, then
+# result, in that order, and the control is a hard failure.
+run_hyb(){ ABSHIM_HYBRID="$1" ABSHIM_FRAMESNAP="$2" ABSHIM_ENGINE_SO="$ENG" "$T/ft" 2>&1; }
+bufdiff_of(){ printf '%s' "$1" | sed -n 's/.*buffer \([0-9]*\) of .* floats differ.*/\1/p' | head -1; }
+regdiff_of(){ printf '%s' "$1" | sed -n 's/.*live-out \([0-9]*\) of .* registers differ.*/\1/p' | head -1; }
+trips_h(){    printf '%s' "$1" | sed -n 's/.*HYBRID(.*trips=\([0-9]*\) .*/\1/p' | head -1; }
+fired_of(){   printf '%s' "$1" | sed -n 's/.*fired=\([0-9]*\).*/\1/p' | head -1; }
+
+for fx in "$FIX" "$FIX2"; do
+    [ -f "$fx" ] || continue
+    n=$(basename "$fx")
+    # 9a. CONTROL: intercept never fires => the second replay must reproduce the first exactly.
+    C=$(run_hyb 3000 "$fx")
+    CB=$(bufdiff_of "$C"); CF=$(fired_of "$C")
+    if [ "${CF:-1}" != 0 ]; then
+        bad "$n: control run still fired the intercept — it is not a control"
+    elif [ "${CB:-x}" = 0 ]; then
+        ok "$n: control — with the intercept off, the second replay reproduces the first exactly"
+    else
+        bad "$n: control FAILED — replaying the snapshot twice differs by ${CB:-?} float(s) with the
+         intercept switched off. The harness is not faithful, so no hybrid number below means
+         anything. This is exactly the 1008-float artifact that once read as a native-range bug."
+        continue
+    fi
+    # 9b. THE RESULT: buffer and registers identical, and the loop actually skipped.
+    H=$(run_hyb 1 "$fx")
+    HB=$(bufdiff_of "$H"); HR=$(regdiff_of "$H"); HT=$(trips_h "$H"); HF=$(fired_of "$H")
+    if [ "${HF:-0}" != 1 ]; then
+        bad "$n: the intercept did not fire, so nothing was tested"
+    elif [ "${HB:-x}" != 0 ]; then
+        bad "$n: intercept buffer differs from the guest in $HB float(s) — wrong audio, not slow audio"
+    elif [ "${HR:-x}" != 0 ]; then
+        bad "$n: intercept leaves $HR live-out register(s) different from the guest. The engine would
+         resume on state the loop never produced."
+    elif [ "${HT:-9999}" -ge 100 ] 2>/dev/null; then
+        bad "$n: the intercept fired but the loop still ran $HT trips — it did not actually skip the
+         work, so a bit-identical buffer proves only that nothing was replaced (R399's shape)."
+    else
+        ok "$n: intercept reproduces the guest EXACTLY (buffer 0, live-out 0) in $HT trips, not 2048"
+    fi
+done
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
 exit "$fails"
