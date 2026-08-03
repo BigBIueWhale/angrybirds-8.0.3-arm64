@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R416. THE PROVEN BLOCK CANNOT DO MONO AT ALL — the guard is load-bearing, not merely cautious
+
+R413 made "handle `sch != dch`" the driver's requirement. The natural assumption is that this only
+means relaxing `nativemix_cb`'s guard, since `abshim_mix_block_win` takes `dch` and `sch` separately
+and `mixer_arm_test.c` advertises *"mono source into stereo destination (sch=1, dch=2) — the
+channel-mapping case"* among its 1440 proven cases. **Both halves of that assumption are wrong.**
+
+`mixblock.c` has **one** base, used for source *and* destination:
+
+```
+si = ((f % dch) % sch) + base
+oi = base + (f % dch)
+```
+
+and says so itself (line 32): *"`base` is BOTH the source offset and the destination offset — R229
+measured r5 == dstbase at every sample."* But R412 established `r5 == r4` **iff `sch == dch`**. On real
+mono traffic `r4=2, r5=1` — **two different bases**, which this function cannot express.
+
+**AND THE SWEEP NEVER TESTED THE REAL MONO STATE.** `mixer_arm_test.c:95-96` drives the guest with
+
+```
+r = base; uc_reg_write(UC, UC_ARM_REG_R4, &r);   /* destination base */
+r = base; uc_reg_write(UC, UC_ARM_REG_R5, &r);   /* source base — same counter (R229) */
+```
+
+**both registers set to the same value, in every one of the 1440 cases.** So its "mono" cases are mono
+*channel counts* with equal bases — a state the real mixer never presents. The proof is sound for what
+it drove; it simply never drove the configuration that is **63.5% of live traffic** (R413).
+
+**SO THE GUARD IS LOAD-BEARING.** `r4 != r5 → decline` is not excess caution that can be relaxed to
+pick up the mono traffic: it is the precise boundary of what the function can represent. **Relaxing it
+without extending `mixblock` would feed a two-base invocation into a one-base model and produce
+silently wrong audio** — the failure mode this project treats as unacceptable, arrived at by
+"optimising away" a guard that looked conservative.
+
+**WHAT COVERING THE 63.5% ACTUALLY COSTS**, now scoped honestly: extend `abshim_mix_block_win` to take
+`src_base` and `dst_base` separately; extend `mixer_arm_test.c` to drive `r4 != r5` and re-run the
+differential; only then relax the guard. That is a real piece of work with a real proof obligation —
+not a one-line change — and it was hiding behind a comment that read as though the case were already
+covered.
+
 ### R415. THE DECLINE COUNTER CONFIRMS R413 FROM A SECOND INSTRUMENT — 62.3% vs 63.5%
 
 R414 gave `nativemix_cb` the decline counter it was missing. Running it — **x86 emulator `ab-emu-34`,
