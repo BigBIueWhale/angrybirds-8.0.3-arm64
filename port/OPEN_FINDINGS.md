@@ -8,6 +8,53 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R439 (cont. 617). ⭐ THE 33% REGION IS **DECOMPRESSION** — Adler-32 alone is 8.3% of the load
+
+R438 found a 33.2% contiguous region (`0x750000-0x76ffff`) and could not identify it: the engine's
+exported table is 1361 entries and the region is a large stripped span. Disassembly identifies it,
+and it is the most targetable thing found in this project since the mixer.
+
+**#1, `engine+0x75097c` — 8.30% of the entire load — is Adler-32.** The instruction pattern is
+unambiguous, unrolled over 16 bytes:
+
+```
+ldrb r6, [r0, #-0xc]      ; byte
+add  r3, r3, r7           ; s1 += byte
+add  r4, r4, r3           ; s2 += s1
+```
+
+Two running accumulators where the second sums the first. That is the Adler-32 recurrence and nothing
+else looks like it. **The engine ships `zlib 1.2.8`** (version string present, alongside `inflate`/
+`deflateEnd failed (ignored)`/`unexpected zlib return code`), which settles the attribution.
+
+**#2, `engine+0x75b970` — 6.57%** — is a `ldrb`/`strb` byte-copy loop unrolled by 4 with a 3-byte
+tail, i.e. inflate's LZ77 match copy.
+
+**#6, `engine+0x769818` — 2.53%** — is a **range decoder**: `lsl r3, r3, #8` / `orrlo r2, r0, r2,
+lsl #8` byte renormalisation, `lsr r0, r3, #11` and `rsb r10, r1, #2048` — 2048 = 1<<11 is
+`kBitModelTotal` and 11 is `kNumBitModelTotalBits`. That is the LZMA-family probability model. So the
+region holds **two different decompressors**, not one.
+
+**Why this matters more than R437 concluded.** These are not bridge-crossing questions — the R141/R142
+rule ("synthesise arithmetic, never memory work") was about whether *substituting a bridged call* pays,
+and concluded it does not when the work is memory-bound. This is the OTHER shape entirely, the one
+that just won +52.5%: a large loop the guest **emulates instruction by instruction**, replaceable
+wholesale by native code. Adler-32 is additionally the easiest correctness case this project has ever
+had — `s1 = (s1 + b) % 65521; s2 = (s2 + s1) % 65521`, a total function of the input bytes with no
+guest state, no live-out registers beyond one return value, and a reference implementation that can be
+differentially tested against the guest exactly as `mixer_frame_test.c` did.
+
+**Ceiling, stated honestly:** Adler-32 is 8.3% of load ≈ 2.5 s of 30 s. The whole `0x750-0x76f`
+region is 33.2% ≈ 10 s, but that requires replacing inflate and a range decoder too, which are real
+work with real state. Nothing here is measured as a speedup yet — this is an identification, and the
+project's own history says an identified target is not a win until it is built and A/B'd with disjoint
+ranges.
+
+NEXT: differentially test a native Adler-32 against the guest's own loop, the way R425-R428 did for
+the mixer, then measure. It is the smallest, safest, best-specified item on the list.
+
+---
+
 ### R438 (cont. 616). ⚠️ R437's "NO TARGET" IS TOO PESSIMISTIC — the load is flat per BLOCK and concentrated per REGION
 
 R437 concluded from a flat block histogram that load has no hotspot worth attacking (top block 8.3%,
