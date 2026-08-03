@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R436 (cont. 614). ⭐ THE AUDIO IS PROVEN IDENTICAL ON THE DEVICE — 9.8M floats of real game audio, 0 differ
+
+Everything establishing the intercept correct was measured against a **replay of two captured
+fixtures**. Strong, and not the device: real gameplay has voice configurations nobody captured, and
+"it sounded fine" is not a measurement.
+
+`ABSHIM_NFVERIFY` settles it. It computes the native result and then **does not use it** — no write,
+no fast-forward — letting the guest run the entire loop exactly as it always has, and compares the
+guest's own output against the prediction at the loop exit. It is deliberately **not faster**; it is
+the differential rather than the optimisation. The guest's output is the reference, so a bug in the
+intercept cannot hide by corrupting what it is checked against.
+
+On the **A56**, ~2.5 minutes of real gameplay audio:
+
+```
+[nfverify] 2401 loop(s): 9,820,090 float(s) compared, 0 DIFFER, 0 bad loop(s)
+```
+
+**9,820,090 floats of real game audio, zero differences, zero bad loops**, and `h_fatal 0`.
+
+That is a different and much stronger claim than the replay: not "the driver reproduces a captured
+frame", but "on this phone, on whatever the game actually played, the native result was the guest's
+result, every float, every loop."
+
+Combined with what was already established:
+
+| | |
+|---|---|
+| frame rate | 18.47 → **28.17 fps**, ranges disjoint (R432) |
+| soak | 40 min, 108.8M frames native, 0 declines, `stuck=0` every minute (R434) |
+| underruns | AudioFlinger `partial=0 empty=0` throughout |
+| audio content | **9.8M floats on device, 0 differ** (this finding) |
+| load | 32.0 → 29.8 s, disjoint (R435) |
+
+**This is what promotes it to the deliverable.** The remaining unexercised case is unchanged and
+still honest: the **8-bit voice path is declined by design** and never occurred in 108M frames, so it
+has never run — and if it ever does, it falls back to the guest loop, which is correct and slower.
+
+---
+
 ### R435 (cont. 613). LOAD TIME IS 32.0 → 29.8 s — established, and NOT a fix for the owner's complaint
 
 The owner's complaint had two halves: frame rate, and **"such huge latencies for actual menu and

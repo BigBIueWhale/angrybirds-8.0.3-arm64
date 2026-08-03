@@ -74,3 +74,4 @@ r188probe	c621528fa53c64bca610f2ad3f9a478cd9964a3b380fd3899c84fa4c4a52177b	angry
 r190run	d1730153554e24203c93c992404313343ab9e4b4e0ee67811edc03194bf55c02	angrybirds-8.0.3-x86shim-release.apk	emu_modern_playthrough.sh	abtest34	665fe365fc342e9d
 phone_verify	a69c91647f42eb1f32f4d08af9539a93514249b4e029ce838afe9555440d6e4c	angrybirds-8.0.3-arm64.apk	phone_verify_all.sh	device:SM-A566B/api36	c3fc90beb2dce7a1
 phone_play	21a9f63b4429ebe5ccfab3ed6e2d1a30527300ca7e349fa4bd63cd585f664008	angrybirds-8.0.3-arm64.apk	phone_play.sh	device:SM-A566B/api36	7103b0789ea53ec4
+2026-08-03T21:52:11Z	f4c2f5cf7a086577ff9b234e64cb7017b0e0106bc7d43924328146ce5158e45f	device:SM-A566B/R5GYC5E7KTJ	install -r + launch of the promoted deliverable (NATIVEFRAME default); measured 28.17 fps median, 40-min soak, 9.8M floats audio-differential 0 differ

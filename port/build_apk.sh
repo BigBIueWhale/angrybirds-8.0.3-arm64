@@ -301,9 +301,24 @@ fi
 # NATIVEMIX intercepts every 2 frames and R382/R410 measured that interception at 97.8% of the work
 # it replaces; this replaces the loop in one call and amortises over ~2047 frames. Like NATIVEMIX it
 # adds mixblock.c to MODS ONLY here, so the deliverable stays byte-identical without the flag.
-if [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEFRAME"
-    OUT_APK="angrybirds-8.0.3-arm64-nativeframe.apk"
+# R436: ON BY DEFAULT — this is the deliverable's mixer now. Promoted on device evidence, not on
+# the replay alone: 9,820,090 floats of real gameplay audio compared against the guest's OWN output
+# with 0 differing (ABSHIM_NFVERIFY), 18.47 -> 28.17 fps with disjoint ranges (R432), a 40-minute
+# soak at 108.8M frames native / 0 declines / 0 AudioFlinger underruns (R434).
+# Set ABSHIM_NATIVEFRAME=0 to build the old emulated-mixer arm for comparison; it is named
+# distinctly so the two can never be confused for each other (test_buildnames.sh).
+if [ "${ABSHIM_NATIVEFRAME:-1}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NATIVEFRAME"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-nonativeframe.apk"
+fi
+# ABSHIM_NFVERIFY=1 — MEASUREMENT ONLY, and deliberately NOT faster. Computes the native result, then
+# lets the GUEST run the whole loop anyway and compares the guest's own output against the prediction
+# at the loop exit. The replay fixtures cover two voice configurations; real gameplay covers whatever
+# it covers, and this is how that gets checked instead of assumed. Implies ABSHIM_NATIVEFRAME.
+if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEFRAME -DABSHIM_NFVERIFY"
+    OUT_APK="angrybirds-8.0.3-arm64-nfverify.apk"
 fi
 # ABSHIM_HALFRATE=1 — MEASUREMENT: halve the AudioTrack rate at the AudioOutput constructor, so the
 # mixer is asked for half the bytes per second (R243). Implies ABSHIM_AUDIO. Pitch correctness is NOT
@@ -394,7 +409,8 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # so the assignment here silently discarded it and the build would have failed to link
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
-[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_NATIVEFRAME:-1}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_NFVERIFY:-0}" = 1 ]    && MODS="$MODS mixblock"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page

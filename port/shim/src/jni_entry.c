@@ -3329,6 +3329,11 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
  * point is that this replaces what NATIVEMIX could not. */
 static uc_hook g_nf_head, g_nf_entry, g_nf_i8, g_nf_i16, g_nf_exit;
 static unsigned long g_nf_fired, g_nf_declined, g_nf_frames, g_nf_entries, g_nf_loops;
+#ifdef ABSHIM_NFVERIFY
+static float g_nf_ref[32768]; static uint32_t g_nf_ref_n, g_nf_ref_lo, g_nf_ref_hi;
+static int g_nf_verify_pending;
+static unsigned long g_nf_v_cmp, g_nf_v_diff, g_nf_v_loops, g_nf_v_badloops;
+#endif
 static int      g_nf_stage;                 /* 0 idle, 1 armed at mixer entry, 2 latched at trip 0 */
 static int      g_nf_width;                 /* 0 unknown, 1 = 8-bit, 2 = 16-bit */
 static uint32_t g_nf_dbase, g_nf_sbase, g_nf_dch, g_nf_sch, g_nf_fpb;
@@ -3357,7 +3362,30 @@ static void nf_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  * the "this loop is done, the next one may start" signal. Counted separately so the coverage this
  * buys is visible rather than assumed. */
 static void nf_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
-{ (void)uc;(void)a;(void)z;(void)u; if (g_nf_stage >= 0) { g_nf_stage = 1; g_nf_width = 0; g_nf_loops++; } }
+{
+    (void)a;(void)z;(void)u;
+#ifdef ABSHIM_NFVERIFY
+    /* The guest has just finished the loop. Its destination IS the reference. */
+    if (g_nf_verify_pending) {
+        g_nf_verify_pending = 0;
+        static float act[32768];
+        if (g_nf_ref_n && g_nf_ref_n <= 32768u &&
+            uc_mem_read(uc, g_nf_db, act, g_nf_ref_n * 4u) == UC_ERR_OK) {
+            unsigned long diff = 0, cmp = 0;
+            for (uint32_t i = g_nf_ref_lo; i < g_nf_ref_hi; i++) {
+                cmp++;
+                if (memcmp(&act[i], &g_nf_ref[i], 4)) diff++;
+            }
+            g_nf_v_cmp += cmp; g_nf_v_diff += diff; g_nf_v_loops++;
+            if (diff) g_nf_v_badloops++;
+            if ((g_nf_v_loops % 200ul) == 1ul)
+                LOG("[nfverify] %lu loop(s): %lu float(s) compared, %lu DIFFER, %lu bad loop(s)",
+                    g_nf_v_loops, g_nf_v_cmp, g_nf_v_diff, g_nf_v_badloops);
+        }
+    }
+#endif
+    if (g_nf_stage >= 0) { g_nf_stage = 1; g_nf_width = 0; g_nf_loops++; }
+}
 static void nf_w8_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 { (void)uc;(void)a;(void)z;(void)u; if (!g_nf_width) g_nf_width = 1; }
 static void nf_w16_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
@@ -3413,6 +3441,25 @@ static void nativeframe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
                            sbase, dbase, (int)iters, g_nf_gain, g_nf_norm)) {
         nf_decline("driver declined"); return;
     }
+#ifdef ABSHIM_NFVERIFY
+    /* VERIFY MODE (R436). Everything proving this correct was measured against a REPLAY of two
+     * captured fixtures. That is strong and it is not the device: real gameplay has voice
+     * configurations nobody captured. So verify on the real thing -- compute the native result, then
+     * DO NOT write it and DO NOT fast-forward, let the guest run the whole loop exactly as it always
+     * has, and compare the guest's own output against what native predicted, at the loop exit.
+     *
+     * This deliberately produces NO speedup. It is the differential, not the optimisation: any
+     * divergence on real audio shows up as a mismatch instead of as a sound the owner has to notice.
+     * The guest's output is the reference, so a bug in the intercept cannot hide by corrupting it. */
+    memcpy(g_nf_ref, g_nf_dwin, dn * 4u);
+    g_nf_ref_n    = dn;
+    g_nf_ref_lo   = (uint32_t)dbase;                       /* first float native wrote */
+    g_nf_ref_hi   = (uint32_t)dbase + (uint32_t)g_nf_dch * (uint32_t)iters;  /* one past the last */
+    if (g_nf_ref_hi > dn) g_nf_ref_hi = dn;
+    g_nf_verify_pending = 1;
+    g_nf_fired++; g_nf_frames += (unsigned long)iters;
+    return;                                                /* guest runs the loop; exit compares */
+#endif
     if (uc_mem_write(uc, g_nf_db, g_nf_dwin, dn * 4u) != UC_ERR_OK) { nf_decline("destination write"); return; }
 
     /* FAST-FORWARD to the second-to-last trip (R427/R428). We are AT trip 1, so the advance is
