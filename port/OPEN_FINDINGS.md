@@ -41,9 +41,21 @@ it has to perform two double-indirect loads and decline if anything is not as ob
 
 ⚠️ **SCOPE.** One run, one level, x86 emulator `ab-emu-34`, and R378 is blunt that 6 of 1082 levels have
 ever executed here. That both sites shared one object and one vtable is an **observation, not a
-guarantee** — the decline contract must test both sites independently. The three-call count is static
-over `0x646390–0x646aff`; if the function extends past `0x646aff`, that range is the bound, not the
-function.
+guarantee** — the decline contract must test both sites independently.
+
+**THE THREE-CALL BOUND IS NOW THE FUNCTION, NOT AN ADDRESS I PICKED.** The count above was taken over
+`0x646390–0x646aff`, and I flagged that as a weakness: if the function ran past `0x646aff` the count
+was a property of my window. It does run past it, so the flag was right and worth chasing — widening
+to `0x646fff` finds **three more** indirect calls at `0x646c94`, `0x646da8`, `0x646e80`. **They are not
+the mixer's.** The next function's prologue is at **`0x646c48`** (`push {r4,r5,r6,r7,r8,lr}` — the only
+`push …lr` between `0x646ad0` and `0x646d00`), and everything below it still branches *back* into the
+mixer (`0x646adc → 0x6464d8`, `0x646aec → 0x646518`), with the literal pool at `0x646bf8` referenced
+from `0x646af8` inside the body. Consistent with a large function laid out as prologue → body →
+epilogue at `0x646534` (`pop {r4-r11,pc}`, the full-frame restore) → out-of-line loop bodies → pool.
+
+So the mixer spans **`0x646390–0x646c47`**, the three later `blx`s belong to subsequent functions
+(whose small `pop {r4,pc}` epilogues at `0x646d24/0x646d54/0x646dc0` confirm they are different, much
+smaller functions), and **the count of three is a property of the mixer rather than of a window.**
 
 ### R386. THE VOICE VTABLE, OBSERVED — R270's decline contract now has a value, and there is only ONE
 
