@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R350. The outer loop is NEITHER channels NOR voices — R347's hypothesis is withdrawn
+
+R347 hypothesised that the outer loop at `0x646970` iterates CHANNELS (from `[sp+0x1c]`=1,2 with
+`[sp+0x2c]`=2 and `width=2`), and flagged it as a lead not a finding. Reading its body — the method
+R349 established should come first — retires the hypothesis without confirming the alternative:
+
+    646704:  ldr  r3, [sp, #0x30]
+    646708:  add  r5, r5, r7            ; advance an offset each iteration
+    646714:  ldr  r3, [sp, #0x14]
+    646718:  add  r3, r3, #1            ; counter++
+    64671c:  str  r3, [sp, #0x14]
+    646724:  sub  r3, r3, #1
+    646728:  vmov s18, r3
+    64672c:  vcvt.f32.s32 s18, s18      ; counter -> FLOAT
+    646730:  vcmpe.f32 s29, s18         ; against one float threshold
+    64673c:  vcmpe.f32 s31, s18         ; and a second
+
+**An integer counter converted to float and tested against TWO float thresholds is neither.** A
+channel index would be a bare integer compare against 2. A voice-list walk would load a per-voice
+pointer and follow it; there is no traversal here at all. Two float bounds around a running counter
+is the shape of a time/segment test — envelope breakpoints, or loop start/end within the sample.
+
+**So both candidate answers to "channels or voices?" are unsupported**, and the question as R347
+framed it may simply be the wrong question: this nest looks like (segment × frame), with voice
+selection happening somewhere else entirely — which is consistent with R346's finding that the source
+buffer at `sl+0x50` is *replaced* rather than iterated.
+
+**Recorded as a withdrawal plus a narrower observation, deliberately.** I am not naming s29/s31 as
+"envelope bounds" — that would be the fourth time in this investigation I put a label on a register
+because its behaviour resembled something familiar. What is established: the outer loop counts, and
+gates on two float thresholds. What those thresholds are requires tracing s29/s31 to their writers,
+which is a genuine dataflow question and exactly what the `ab-ghidra` image is for — used on the
+right function this time, with the boundary problem of R349 in mind.
+
+**Unchanged by any of this:** the mixer costs ~6.5-7.1% of proxy CPU, is sample-proportional, has no
+hot block, and substituting `0x646a10` recovers nothing (established twice, disjoint). Those are CPU
+measurements via `nomix` and do not depend on understanding the loop nest at all.
+
+
 ### R349. R348's contradiction is RESOLVED: `0x646a10` IS the mixer. The symbol was the liar.
 
 R348 found the decompiled *containing function* of `0x646a10` to be `std::vector` machinery and
