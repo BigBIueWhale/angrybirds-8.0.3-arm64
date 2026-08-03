@@ -1,0 +1,17 @@
+== emu_cpucost: angrybirds-8.0.3-x86shim-nomix.apk, 7 min ==
+  pid 2247
+  USER_HZ=100
+  waiting for a level to load (the 'levels/' marker)...
+  level loaded: levels/0_Tutorial/Tutorial_red_niko.lua
+  start: frame=1 cpu_jiffies=1243
+  min 1: frame=3601 cpu=6496
+  min 2: frame=6901 cpu=11543
+  min 3: frame=10201 cpu=16439
+  min 4: frame=13801 cpu=21246
+  min 5: frame=17101 cpu=26108
+  min 6: frame=20701 cpu=30921
+  min 7: frame=24001 cpu=35746
+  end:   frame=24001 cpu_jiffies=35747
+  nativemix blocks: 0
+  frames=24000  cpu=345.04s
+  CPUCOST 14.3767 sec_per_1000_frames  frames=24000  nativemix_blocks=0

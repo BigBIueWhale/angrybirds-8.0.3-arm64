@@ -8,6 +8,55 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R332. The native mixer captures only ~15% of the mixer's cost — the rest is outside the loop
+
+R331 showed fps cannot answer this on a vsync-capped proxy, so the metric became **CPU-seconds per
+1000 frames**: under a frame cap both arms render the same frames, and what differs is the CPU burned
+producing them. Three arms, one instrument, the same level (`0_Tutorial/Tutorial_red_niko.lua`),
+~23-24k frames each:
+
+| arm | CPU s/1000 frames | mixing | coverage |
+|---|---|---|---|
+| `nomix` (control) | **14.3767** | skipped entirely | — |
+| `nativemix` | **15.8179** | native | 18,200,001 blocks |
+| baseline | **16.0662** | emulated | 0 blocks |
+
+The control is what makes this readable, and it is why it was worth adding `ABSHIM_NOMIX` to the
+proxy (it could not build that arm at all):
+
+    whole mixer          16.0662 - 14.3767 = 1.6895 s/1000f   10.52% of CPU
+    native substitution  16.0662 - 15.8179 = 0.2483 s/1000f    1.55% of CPU
+    captured of mixer    0.2483 / 1.6895   = 14.70%   ->  85.3% of the mixer is ELSEWHERE
+
+**That last figure is the finding, and it is the one that travels.** Machine speed cancels in a
+ratio: whatever the mixer costs on a given device, the substituted loop is only about a seventh of
+it. So the native mixer cannot deliver R241's ~14 fps on the phone either — at best roughly a
+seventh of it. It also explains R236's phone attempt landing at +10.7% (and failing the
+disjoint-ranges test) rather than the predicted near-doubling.
+
+**It contradicts R232**, which counted this loop as "100% of the mixer's hot path". By instruction
+count inside the mixer it may well be; by CPU it is not, and CPU is what a frame rate is made of.
+
+**Not established, and the scale of the claim is bounded accordingly.** One run per arm, no
+alternation, so the repo's accept rule (disjoint ranges over repeated alternating samples) is NOT
+met. What is solid is the ordering and the rough magnitude: `nomix` < `nativemix` < `baseline`, with
+the native arm sitting far closer to baseline than to the control. A second and third triple would
+establish it; that is the obvious next step, and it is cheap now that the harness exists.
+
+**One caveat found by the claim gate, after the runs.** `emu_cpucost.sh` repeated the slingshot drag
+each round without panning the camera back, which this repo already knows lets the view drift off the
+level so a run "silently measures nothing" while still counting frames. All three arms used the
+IDENTICAL input sequence, so the comparison between them — and the 14.7% capture ratio, which is a
+ratio of differences — is unaffected. What it does weaken is how representative the absolute
+workload is of real play. The pan is now in the script, and the triple should be repeated with it.
+
+**Also worth recording: the proxy's mixer share is 10.5% of CPU, where the phone's is ~44%** (R240:
+14.09 of ~32 fps). So the proxy is a poor model for how much mixing this game does — probably fewer
+concurrent voices, and the emulator runs `-no-audio`. That does not weaken the 14.7% capture ratio,
+which is internal to the mixer, but it does mean the ABSOLUTE fps figure this predicts for the phone
+should not be quoted from proxy numbers.
+
+
 ### R331. The x86 proxy CANNOT measure the native mixer — it is vsync-capped, and fps has no headroom
 
 The native-mixer A/B was set up correctly — alternating arms, matched rounds, coverage-gated,

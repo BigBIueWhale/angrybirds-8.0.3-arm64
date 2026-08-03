@@ -101,6 +101,17 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
   echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
 fi
+# ABSHIM_NOMIX=1 — MEASUREMENT ONLY: the audio path intact, the guest MIX skipped (silent buffer).
+#
+# R332: this is the CONTROL that says whether the mixer costs anything on THIS machine. R241 used it
+# on the phone and found the mixer worth 14.09 fps. The proxy could not build it at all — the product
+# can express a configuration the proxy cannot, which is the R306 family again, though an honest
+# absence this time rather than R330's mislabelled build. Without it, "the native mixer saved 1.55%"
+# cannot be told apart from "the mixer is cheap here, so there was never 45% to save".
+if [ "${ABSHIM_NOMIX:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NOMIX"
+  echo "   NOMIX: audio path intact, guest mix SKIPPED (measurement control)"
+fi
 # ABSHIM_SKIP_AUDIO_DECODE=1 builds the R93 treatment arm: silent-build-only, serves data/audio/**
 # as length-0 assets so the engine never decodes sound it will never mix. NEVER for the audio build.
 if [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ]; then
@@ -442,6 +453,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # NATIVEMIX needs its OWN name too: without it the build inherited x86shim-release.apk, the
 # filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
+[ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
