@@ -45,10 +45,17 @@ is something else and the audio connection dies.
 **FIRST ATTEMPT AT THAT TEST FAILED — recorded before the result, not after.** Building the
 `GPROF + SKIP_AUDIO_DECODE` arm and running it produced nothing usable, for two independent reasons:
 
-* **GPROF was not compiled into the arm.** Both flags were passed; the binary contains **zero**
-  occurrences of GPROF's `blocks executed` string. A flag-COMPOSITION failure — `test_proxyflags.sh`
-  checks that each switch the proxy references is DEFINED, but nothing checks that two switches
-  compose. This is R330's family arriving through a door the guard does not cover.
+* **~~GPROF was not compiled into the arm~~ — WRONG, and the correction matters more than the
+  original claim.** I reported a flag-COMPOSITION failure. It was not one. `ABSHIM_GPROF` appends to
+  `CUTFLAG` with a plain `if`, exactly like `SKIP_AUDIO_DECODE`; nothing prevents them composing.
+  **The file I tested was four days old** (`noaudiodec.apk` mtime 07-30, the attempt was 08-03). My
+  build never produced it: I did not delete the target first, sent build output to `/dev/null`, and
+  then read a stale artifact as if it were the arm I had just built. The "zero occurrences of
+  `blocks executed`" was true of that stale file and said nothing about the build.
+  **This repo has already been bitten by precisely this and already recorded the fix — "always delete
+  the artifact first and check the exit code" — which I did not do.** A guard exists too
+  (`variant_freshness.sh` / `freshguard`), and it protects the phone scripts, not ad-hoc builds like
+  this one.
 * **The run never reached a level**, and `emu_cpucost.sh` refused to report rather than measuring the
   menu — the refusal working as designed.
 
