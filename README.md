@@ -25,8 +25,10 @@ speedup**: 39.8 s vs 39.9 s median over three runs per arm; it is kept because i
 work and semantically identical, not because it made anything faster). And the big one: the silent
 build no longer decodes audio it will never play — every `.ogg` is served as a same-duration silent
 WAV, so Rovio's Ogg decoder never runs. **Load halves: 19.8 s against 39.8 s, three runs per arm,
-non-overlapping ranges** (R114). All are emulator‑validated only. It is installed and hash‑verified on the A56; a full device
-playthrough of this exact revision is still outstanding. `69cedda8…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (`git worktree add /tmp/ab-rollback 598db93 && bash port/reproduce.sh`), see `port/ONDEVICE.md`.
+non-overlapping ranges** (R114). All are emulator‑validated only. **Nothing about *this* artifact has been
+confirmed on the phone**: `reports/shots/provenance.tsv` carries no device row naming `a69c9164…` — the
+install, hash‑verify and playthrough rows all name the older `21a9f63b…`. Both statements below are
+therefore about ancestors, not about the file you would build today. `69cedda8…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (`git worktree add /tmp/ab-rollback 598db93 && bash port/reproduce.sh`), see `port/ONDEVICE.md`.
 Full scope note under [What's verified](#whats-verified).
 
 <p align="center">
