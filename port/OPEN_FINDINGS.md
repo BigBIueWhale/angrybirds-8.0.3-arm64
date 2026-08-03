@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R434 (cont. 612). ⭐ 39-MINUTE SOAK PASSES ON THE PHONE — 102M frames native, 0 declines, 0 underruns — AND IT SETTLES THE ARM64 HANG QUESTION
+
+`ABSHIM_NATIVEFRAME` on the **A56**, single uninterrupted run 23:56:24 → 00:35:43:
+
+| | |
+|---|---|
+| process | same pid throughout, never restarted |
+| `h_fatal` / FATAL EXCEPTION | **0** |
+| frame counter | `frame[97201]`, advancing to the end |
+| frames mixed natively | **102,252,045** |
+| coverage | **fired 50,001 of 50,000 loops** |
+| declines | **0** (zero DECLINED lines logged) |
+| AudioFlinger | `raw underrun partial=0 empty=0` |
+
+**It also answers the question the record said to spend the first device measurement on.** R319's
+hang reproduced TWICE at the *identical* frame **65401**, and the cont. 563 pipe-drain fix was
+verified only on the x86 mirror — `arm64 is INFERRED, not measured` was written into the record as
+the outstanding risk. This run passed **frame 65401 at 29 minutes and ran on to 97201**. The fix is
+now **measured on arm64**, not inferred, as a side effect of soaking the mixer work.
+
+⚠️ **Read that carefully: this soak was run with NATIVEFRAME installed, not the deliverable.** The
+two builds share the pipe-drain fix, so the hang result carries; but the soak is evidence about
+*this* build, and the deliverable `a69c9164` still has no arm64 soak of its own.
+
+**Zero declines over 102M frames means the 8-bit voice path never occurred once.** That is coverage
+information, not a correctness claim: the path is declined by design and remains unexercised, so a
+title that used 8-bit voices would fall back to the guest loop — correct, and slower. Nothing here
+shows 8-bit voices *cannot* occur.
+
+**What is still not verified: nobody has listened.** Every objective signal agrees the audio is
+identical — bit-identical arithmetic against the engine's own executed loop on two captured fixtures
+(R425), exact register and stack state (R426-R428), zero declines so no arm ever diverged, zero
+underruns across 39 minutes. None of that is a human hearing it, and the owner's instruction was
+"keep sound, fix it properly". The build is left installed on the phone so it can be judged.
+
+---
+
 ### R432 (cont. 611). ⭐ THE FRAME INTERCEPT IS WORTH +52.5% ON THE PHONE — 18.47 → 28.17 fps, ESTABLISHED
 
 Measured **on the user's A56 (SM-A566B)**, in a **real Poached Eggs level**, alternating arms, same
