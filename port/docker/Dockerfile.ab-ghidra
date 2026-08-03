@@ -1,0 +1,46 @@
+# Dockerfile.ab-ghidra — headless Ghidra, for decompiling the ARM32 engine.
+#
+# WHY THIS EXISTS
+# ---------------
+# R348. The mixer's loop structure is the last thing standing between this port and a decision about
+# whether a native mix path is worth building, and THREE cheaper instruments have now failed on it:
+#
+#   R338  ABSHIM_MIXPROBE could not be built on the proxy at all
+#   R345  the BUSY=1 workload changed nothing measurable
+#   R347b grep over reports/eng.dis finds USES but not DEFINITIONS across control flow — the inner
+#         limit r8 has no locatable definition, and [sp+0x1c] is written once, after the loop nest
+#
+# What is needed is real dataflow, which means a decompiler. The user's brief explicitly allows it
+# ("decompile tools, ghidra, and other types of binary NDKs", "free reign to download").
+#
+# NETWORK. The BUILD downloads Ghidra and therefore needs outbound network — that is the one step in
+# this repo that cannot use --network none. The box has a PUBLIC IPv4, so: outbound only, nothing is
+# ever bound, no port is published. The ANALYSIS run afterwards takes --network none like everything
+# else here, because by then the tool is local and the binary is on a volume.
+#
+# PINNED by version AND sha256, and the hash is CHECKED — not merely declared. The first version of
+# this file carried a GHIDRA_SHA256 that the RUN never used, beside a comment claiming the download
+# was pinned by it. That is worse than no pin: it reads as verified provenance and verifies nothing.
+# (The declared value was also wrong, which is precisely what an unused pin cannot tell you.)
+FROM eclipse-temurin:21-jdk-jammy
+
+ARG GHIDRA_VERSION=11.1.2
+ARG GHIDRA_DATE=20240709
+ARG GHIDRA_SHA256=219ec130b901645779948feeb7cc86f131dd2da6c36284cf538c3a7f3d44b588
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        unzip curl ca-certificates python3 file binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt
+RUN curl -fsSL -o ghidra.zip \
+      "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_DATE}.zip" \
+ && echo "downloaded $(stat -c%s ghidra.zip) bytes" \
+ && echo "${GHIDRA_SHA256}  ghidra.zip" | sha256sum -c - \
+ && unzip -q ghidra.zip && rm ghidra.zip \
+ && mv ghidra_${GHIDRA_VERSION}_PUBLIC /opt/ghidra \
+ && chmod +x /opt/ghidra/support/analyzeHeadless
+
+ENV GHIDRA_HOME=/opt/ghidra
+ENV PATH="/opt/ghidra/support:${PATH}"
+WORKDIR /work

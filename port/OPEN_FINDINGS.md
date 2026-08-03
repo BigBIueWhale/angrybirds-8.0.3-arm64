@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R348. Ghidra is built and run — and it casts doubt on `0x646a10` being "the mixer's loop" at all
+
+R347b concluded this needed a decompiler. Built one (`port/docker/Dockerfile.ab-ghidra`, Ghidra 11.1.2
+on JDK 21, download pinned AND sha256-CHECKED) and ran `analyzeHeadless` over the shipped ARM32
+engine, decompiling the function containing `0x646a10`. Output kept as
+`reports/ghidra_mixer_decompile.txt`.
+
+**The decompiled function is vector machinery, not mixing:**
+
+    piVar3 = (int *)operator_new(uVar2);
+    ...
+    *param_1     = piVar3;
+    param_1[1]   = piVar10;
+    param_1[2]   = piVar3 + uVar2 * 3;      /* end_of_storage = start + n*3 ints */
+    ...
+    operator_delete(piVar16);
+
+`{start, finish, end_of_storage}` plus `operator_new`/`operator_delete`, with an element stride of
+**three 4-byte words (12 bytes)**. That is `std::vector<T>` reallocation for a 12-byte `T`.
+
+**This corroborates R346 and goes further.** R346 established that the word the probe watched is a
+vector data pointer. The decompiler now says the *containing function* of `0x646a10` — the address
+this project has called "the mixer's per-channel loop" since R232/R234 — is vector code. The objdump
+symbol labels said `_ZNSt6vectorIfSaIfEE14_M_fill_insert...` all along, and I had dismissed those as
+"nearest preceding symbol" artefacts. They may simply have been right.
+
+**What this does NOT settle, and I am not going to over-read it a second time.** R233 proved
+`abshim_mix_block` bit-identical to the code at `0x646a10` over 1440 lifted cases, so *something*
+arithmetic and mix-shaped executes there. Both can be true if Ghidra's function boundary is wrong, if
+the mixer is inlined into a vector operation, or if the region genuinely serves both. This entry
+records a **contradiction between two pieces of evidence**, not a resolution of it.
+
+**Why it matters anyway.** Every audio structural claim in this investigation was anchored to
+"`0x646a10` is the mixer's inner loop". If that anchor is wrong, then R232's "100% of the hot path",
+R234's intercept, and the whole native-mixer premise were aimed at the wrong code — which would also
+explain, far more simply than anything proposed so far, why substituting it recovered **nothing**
+(R333, established twice, ranges overlapping).
+
+**Next, and it is now cheap:** the tooling exists. Decompile with the function boundary forced (or ask
+Ghidra which function `abshim_mix_block`'s 1440-case behaviour corresponds to), and check whether
+`0x646a10` sits inside a vector routine that merely *neighbours* the mixer. The unchanged facts —
+mixer costs ~6.5-7.1% of proxy CPU, sample-proportional, no hot block — are CPU measurements taken
+via `nomix`, which never depended on this address at all.
+
+
 ### R347. The mixer is a LOOP NEST — outer at 0x646970, frame loop at 0x646a10 (addresses, not a story)
 
 R346 withdrew a structure I had inferred from a watched word. This entry replaces it with what the
