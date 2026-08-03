@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R343. The mixer's structure is now fully determined — and the native kernel's signature with it
+
+R342b said concurrency needed watching `ctx+0x5c/+0x60` change rather than counting `voice=` values,
+and that the probe's 24-record cap blocked it. Both true — but the data was already captured. The
+same run carries `[mixsrc]` lines, which is exactly that watch, and I had not looked at them:
+
+    [mixsrc] #0     source -> 0x517deec0 (previous ran 0 frames)
+    [mixsrc] #2048  source -> 0x50d21010 (previous ran 2048 frames)
+
+**The first source ran for exactly 2048 frames before the next was swapped in — and 2048 is precisely
+the buffer size** (4096 floats ÷ 2 channels, from R342's `dst=16384 bytes (4096 floats)`).
+
+So the mixer's structure is settled, and it matches R229's model exactly: **within a single callback,
+each live source is run over the WHOLE 2048-frame buffer, then the source pointer is rewritten and the
+next one is accumulated over the same buffer.** Per-voice accumulate, not per-frame voice iteration.
+
+**That closes the loop on three previously separate measurements:**
+
+* cost is proportional to samples mixed (R340, established, disjoint) — because each voice walks the full buffer;
+* cost rises with concurrent voices (R183) — because each additional voice adds another full pass;
+* the work is diffuse with no hot block (R334) — because it is one short convert-scale-accumulate body reached per frame per voice, spread over the dispatch.
+
+All three are the same fact seen through different instruments, which is the first time this
+investigation has had a single coherent mechanism instead of a pile of numbers.
+
+**And it gives the native kernel its signature**, which is what R337 said was missing:
+
+    mix_voice(float *dst /*2048 frames x 2ch*/, const void *src, int fmt /*8/16-bit*/,
+              float gain, uint32_t frames /*2048*/)
+
+called once per live voice per callback, accumulating into `dst`. Gain is a live parameter (R342b:
+many distinct values, so envelopes are applied here). The stateful machinery R337 worried about —
+voice lifetimes, positions, looping, streaming — sits ABOVE this and would not be reimplemented; the
+guest keeps deciding which source and which gain, and only the inner pass moves native.
+
+**Still not established:** the maximum concurrent voice count (this quiet capture saw 2 sources; busy
+gameplay will show more) and whether any source is 8-bit (only `norm16` was exercised). Neither
+changes the kernel's shape — they size its worst case and decide whether the 8-bit branch is
+reachable. The 24-record cap does not block this: `[mixsrc]` counts every change and only its LOGGING
+is capped, so raising that one cap, not redesigning the probe, is what an enumeration run needs.
+
+
 ### R342. MIXPROBE now runs on the proxy — the mixer's inner contract, observed rather than inferred
 
 R338 listed `ABSHIM_MIXPROBE` among six product switches the proxy could not express, which also made
