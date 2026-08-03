@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R420. A TRANSIENT PRECOMMIT FAILURE, SEEN TWICE — recorded rather than shrugged off
+
+Twice this session `port/precommit.sh` has failed and then passed seconds later with no intervening
+change. That is a flaky gate, which is worse than a failing one: it teaches you to re-run instead of
+to look.
+
+**First occurrence, symptom captured:** `[FAIL] test_phoneprov.sh — reports/shots/provenance.tsv is
+not writable by user (owner: root)`. **Second occurrence (R419):** summary only — I had piped through
+`tail -3` and lost the stage name, then the commit hook's own run passed and the evidence was gone.
+Two runs immediately afterwards: both `PRECOMMIT OK`. Current state: **0 root-owned files** under
+`reports/`.
+
+**The mechanism is understood, the second instance is not proven to be it.** Emulator containers run
+as root against a bind mount, so anything they write lands root-owned; `lib_runlock.sh`'s EXIT trap
+chowns `reports/` back on the way out (R370). A precommit that runs while that trap is still settling
+sees a root-owned ledger and fails. In most turns I normalise ownership explicitly before committing —
+**in the R419 turn I skipped that step**, which fits, but I did not capture the failing stage and will
+not claim a cause I cannot show.
+
+**What is actually actionable:**
+1. **Never `tail` a gate's output when it fails.** The summary line is the least useful part; the
+   stage name is the whole diagnosis. That is how the second instance became unpinnable.
+2. Run the chown after any container that writes `reports/`, rather than relying on the trap having
+   finished — it is one command and removes the race entirely.
+3. If it recurs, capture the full output *before* re-running, since the retry destroys the evidence.
+
+**Not fixed, and deliberately not papered over with a retry.** A `sleep` before the gate would hide it;
+a gate that is allowed to be flaky stops being a gate. Recorded as open with its symptom, its likely
+mechanism, and the reason the second instance could not be pinned — so a third occurrence starts from
+here instead of from scratch.
+
 ### R419. NATIVEMIX NOW COVERS EVERYTHING — declines 62.3% → 0%, and the game still wins
 
 R418 proved the two-base arithmetic. Wiring it in is the payoff of R412–R418, and it is three changes:
