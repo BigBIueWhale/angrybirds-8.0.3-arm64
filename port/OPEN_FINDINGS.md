@@ -466,6 +466,22 @@ fires, because a silent discard would be indistinguishable from working.
 `DONE (FAIL=0)`. That is 34% more frames than the wall that stopped every previous run, with one
 drain event, no crash and no stall captured.
 
+**ON WHICH ARCHITECTURE, because the entry above does not say and the distinction matters.** The
+38-minute soak, the frame-65401 pass and every `[pipedrain]` line come from the **x86 mirror**. The
+deliverable is **arm64**, and arm64 execution on this box is closed (R159/R159b), with the phone
+away — so the endurance run cannot be repeated on the shipped architecture here.
+
+What IS established for arm64: the fix is in shared source compiled into both, the arm64 cross suite
+passes the same tests (`validate_all` stage 3, plus 3b loading the real engine and running its 125
+C++ ctors on AArch64), the guest allocation sequence is identical x86 vs AArch64 (stage 4), and
+`test_pipedrain.c` — which pins the exact property, that a write to a full reader-less pipe completes
+— runs in the host suite. The deadlock is also architecture-independent by construction: it is a
+blocking host `write()` under the GEL, not anything the guest ISA affects.
+
+So the fix is **proven on x86 and inferred on arm64 from shared source plus cross-suite parity**.
+That inference is strong but it is an inference, and if the phone returns the 30-minute soak is the
+one device measurement worth spending first.
+
 **Deliverable `3e86d877d62e8fe0` → `42da324135ff79b5`.** Documented hashes bumped through
 `port/tools/bump_deliverable_hash.sh` (which verifies the artifact really has the new hash before
 touching a word, and leaves this file alone on purpose), source manifest regenerated, claim gate
