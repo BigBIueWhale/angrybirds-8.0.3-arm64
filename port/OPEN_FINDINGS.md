@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R369. Background/resume PASSES — and my two failed attempts were my error, not the environment
+
+The drain (R328) and honest `poll()` (R329) both changed I/O the engine depends on, and a
+suspend/resume cycle is where that would show. Nothing had tested it on this build. It passes:
+
+    pid after resume: 3137   frames 4201 -> 4801 over 15s
+    [ OK ] rendering resumed (+600 frames in 15s)
+    (same process throughout — pid 3137, so this was a real resume, not a relaunch)
+    [ OK ] no wild memory access was papered over (so h_fatal=0 means something here)
+
+**The same pid throughout is the load-bearing detail.** Android did not kill and relaunch the app, so
+this exercised suspend and resume of a LIVE process — which is the case that could have deadlocked on
+a half-drained pipe or a poll that lies about readiness. Rendering resumed at ~40 fps.
+
+**Two prior attempts failed and I misattributed both.** The emulator never booted; after the second I
+wrote that it "looked transient" and then that it was "an environment failure, not a product defect".
+Both readings were wrong. `emu_background_resume.sh` requires the **`ab-emu-36`** image with AVD
+`ab36` — and says so in its own usage block on line 28 — while I ran it in `ab-emu-34`, which has no
+such AVD. The emulator could not start because I asked for a device that did not exist there.
+
+**Worth recording as a habit, not just an incident.** "It didn't boot" invited an environment
+explanation, and I reached for one twice before reading the script's own header. The cost of checking
+was one `grep` of the file I was already invoking. This is the same shape as R364 (citing a suite
+without checking what it runs) and R356c (blaming flag composition for a stale artifact): **when a
+tool misbehaves, read the tool's own stated contract before theorising about the machine.**
+
+**With this, four independent properties are verified on the shipped configuration this session:**
+correctness (R367, win from pixels), endurance (R366, 60 min / 139,501 frames), suspend/resume (this),
+and reproducibility (bare clone → byte-identical). All on x86; the phone remains the one thing that
+would confirm them on-device.
+
+
 ### R367. The game is still WINNABLE with this session's fixes in — verified from pixels, not from a log line
 
 Every endurance run this session proved that frames advance. None proved the game still *plays*. That
