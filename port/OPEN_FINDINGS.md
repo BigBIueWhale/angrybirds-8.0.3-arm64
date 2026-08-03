@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R357. The stale APK had a worse cause: the build was OVERWRITING THE BASELINE, and my own guard was blind to it
+
+R356c corrected a misdiagnosis and blamed a stale artifact. Adding a freshness assert to
+`build_apk_x86_release.sh` — refuse to report success if the named APK is older than the build that
+claims to have made it — immediately exposed what was actually happening, which is worse:
+
+    $ ABSHIM_MIRROR=1 ABSHIM_GPROF=1 ABSHIM_SKIP_AUDIO_DECODE=1 ... build_apk_x86_release.sh
+    DONE -> /work/out/angrybirds-8.0.3-x86shim-mirror.apk
+
+The output name resolved to **`-mirror.apk`** — not `-gprof`, not `-noaudiodec`. So that build did not
+fail and did not produce the arm I asked for: **it overwrote `angrybirds-8.0.3-x86shim-mirror.apk`,
+the BASELINE used as arm A in R333 and R340**, with a GPROF + audio-decode-skipped binary. Meanwhile
+the `-noaudiodec.apk` I then tested was a four-day-old file from an unrelated session.
+
+**And R336's naming guard — which I wrote for exactly this hazard — stayed silent**, because its flag
+list omitted `ABSHIM_MIRROR`. A guard that covers ten flags and not the one that wins the name is a
+guard against the wrong thing.
+
+Both are fixed and both verified:
+
+* the freshness assert refuses any build whose artifact predates it (`stat -c %Y` vs a start stamp);
+* the guard's list now includes `ABSHIM_MIRROR`, `SKIP_AUDIO_DECODE`, `HALFMIX`, `MIXPROBE` and
+  `RESOLVER_THROTTLE`, and it now fires on the exact combination that caused this:
+  `!! NAMING: 3 naming flags set ( ABSHIM_MIRROR ABSHIM_GPROF ABSHIM_SKIP_AUDIO_DECODE )`;
+* the baseline mirror has been rebuilt clean and verified to contain no GPROF.
+
+**What this means for measurements already recorded.** R333 and R340 used the mirror as arm A and were
+measured BEFORE this overwrite, so their numbers stand. But the overwrite was silent, and had it
+happened before those runs instead of after, they would have compared a GPROF diagnostic build against
+`nomix` and reported it as baseline. That is the failure this pair of fixes now makes impossible
+rather than unlikely.
+
+**Third guard in this session to be defeated by a case just outside its list** (R330's macro check
+missed unreferenced switches; R336's name check missed `MIRROR`; `test_proxyflags` checks definition
+but not composition). The pattern is worth stating: each guard was written from the specific failure
+that prompted it, and each was then evaded by the neighbouring case. Widening at the moment of failure
+is cheap; the habit to keep is asking "what is the nearest case this does NOT cover?" when writing one.
+
+
 ### R356. IDENTIFIED: the engine's hottest block is an FFT BUTTERFLY — and the shim already decodes Ogg on the host
 
 Applying R355's method rule one step further — analysis, then declarations, then **the body** —

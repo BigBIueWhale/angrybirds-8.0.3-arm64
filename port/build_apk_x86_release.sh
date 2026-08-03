@@ -7,6 +7,7 @@
 # rendering in the emulator ==> the arm64 shim renders on the A56.
 #   docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk_x86.sh
 set -e
+ABSHIM_BUILD_START=$(date +%s)   # R357: freshness assert, see the end of this file
 NDK=/opt/android-ndk-r26d
 CC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang
 IN=/work/apks/com.rovio.angrybirds@8.0.3.apk
@@ -526,8 +527,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # Names the collision instead of hiding it. A warning rather than a refusal because several enumerated
 # combinations above are legitimate and in use; what was missing was any signal at all.
 {   _nf=0; _set=""
-    for _v in ABSHIM_NOMIX ABSHIM_GPROF ABSHIM_NATIVEMIX ABSHIM_BRPROF ABSHIM_NOHOOKS ABSHIM_ONEHOOK \
-              ABSHIM_NOHOT ABSHIM_NOPC ABSHIM_NOWP ABSHIM_FLOORVERIFY ABSHIM_PNGFAST ABSHIM_HALFRATE; do
+    for _v in ABSHIM_MIRROR ABSHIM_NOMIX ABSHIM_GPROF ABSHIM_NATIVEMIX ABSHIM_BRPROF ABSHIM_NOHOOKS ABSHIM_ONEHOOK \
+              ABSHIM_NOHOT ABSHIM_NOPC ABSHIM_NOWP ABSHIM_FLOORVERIFY ABSHIM_PNGFAST ABSHIM_HALFRATE \
+              ABSHIM_SKIP_AUDIO_DECODE ABSHIM_HALFMIX ABSHIM_MIXPROBE ABSHIM_RESOLVER_THROTTLE; do
         eval "_x=\${$_v:-0}"
         [ "$_x" = 1 ] && { _nf=$((_nf+1)); _set="$_set $_v"; }
     done
@@ -594,5 +596,22 @@ KS=/work/port/debug.ks
   -alias d -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AngryBirdsShim" >/dev/null 2>&1
 apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
   --out "$OUTDIR/$X86R_APK" /tmp/al_x86.apk
+# R357: REFUSE TO LEAVE A STALE ARTIFACT. If this build did not actually write $X86R_APK — because it
+# failed earlier, or because a flag combination resolved to a DIFFERENT output name — then whatever is
+# sitting at that path is from some previous run, and the next thing to read it will attribute old
+# bytes to the flags just passed. That is not hypothetical: R356b diagnosed a "flag composition
+# failure" from a FOUR-DAY-OLD apk that this script never produced, and the wrong diagnosis outlived
+# the mistake. The repo already knew the rule ("delete the artifact first, check the exit code"); it
+# was written down and not enforced, so it is enforced here instead of remembered.
+if [ ! -f "$OUTDIR/$X86R_APK" ]; then
+  echo "  [FAIL] $OUTDIR/$X86R_APK does not exist after a build that claims to have made it." >&2
+  exit 1
+fi
+if [ "$(stat -c %Y "$OUTDIR/$X86R_APK")" -lt "$ABSHIM_BUILD_START" ]; then
+  echo "  [FAIL] $OUTDIR/$X86R_APK is OLDER than this build ($(date -d @$(stat -c %Y "$OUTDIR/$X86R_APK") '+%F %T')" >&2
+  echo "         vs start $(date -d @$ABSHIM_BUILD_START '+%F %T')). This run did not write it, so the" >&2
+  echo "         file belongs to an earlier build with different flags. Refusing to report success." >&2
+  exit 1
+fi
 echo "DONE -> $OUTDIR/$X86R_APK"
 unzip -l "$OUTDIR/$X86R_APK" | grep -E 'lib/x86_64|classes.dex'
