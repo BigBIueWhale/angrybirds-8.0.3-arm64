@@ -40,10 +40,25 @@ what writes `[sp+0x1c]`. R346 cost three findings to that pattern. The check is 
 settled it: find the store to `[sp+0x1c]` in the disassembly and see what computes it. Until then this
 is a lead, not a result.
 
-**Concrete next step, with the addresses it needs:** locate the writer of `[sp+0x1c]` and of `r8` (the
-inner limit, which was observed as the frame count). If the outer bound tracks `width` it is channels;
-if it tracks a voice/source count it is voices. Either answer resolves what R343 got wrong, and both
-are one `awk` away — no emulator run, no phone.
+**That next step was run, and it did NOT resolve the question. Recorded so it is not retried as
+written.** Searching the mixer region for the writers:
+
+* `[sp+0x1c]` is stored exactly once, at `646f9c: str r4, [sp, #0x1c]` — which is *after* the loop
+  nest (`0x646f9c` > `0x646a9c`), so it does not obviously establish the bound before loop entry. The
+  value reaching the outer test must arrive by a path not visible in a single-address grep.
+* `r8`, the inner limit, has **no definition** anywhere in `0x646xxx` that a register-write grep
+  finds — only comparisons (`646960`, `646a00`). It is set outside the window, or through a form the
+  pattern misses.
+
+So the channels-vs-voices question stands open, and the "one `awk` away" estimate in the paragraph
+above was wrong: grep finds *uses* cheaply but not *definitions* across control flow. Resolving it
+needs real dataflow — Ghidra's decompiler on this function, which the toolchain here already has —
+rather than more pattern matching over a flat listing.
+
+**This is the third time in this investigation that a cheap-looking shortcut has failed** (R338's
+probe that could not build, R345's workload that changed nothing, and now this). None of them cost
+much individually, but the pattern is worth naming: the mixer's structure is resisting every
+instrument short of a decompiler, and the honest read is that it needs one.
 
 
 ### R346. R343 IS WRONG: `[mixsrc]` watches a std::vector realloc, not voice enumeration
