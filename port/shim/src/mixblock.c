@@ -85,6 +85,49 @@ void abshim_mix_block(float *dst, uint32_t dst_floats,
  *
  * Returns 1 if it completed the work, 0 if it declined.
  */
+/* TWO BASES (R418). The engine advances a SOURCE index and a DESTINATION index separately:
+ * `r5 = r4 * sch/dch`, so they coincide only when sch == dch (R412). The single-`base` version below
+ * is exactly that special case, and driving the differential with the real relation showed it wrong
+ * in 450 of 1440 cases — every one of them sch != dch (R417). Since sch != dch is 63.5% of live
+ * mixer traffic (R413), the single-base model cannot serve a driver that stops declining.
+ *
+ * `abshim_mix_block_win` is KEPT, byte-for-byte, as a wrapper passing base twice: it is the function
+ * R233 proved over 1440 cases and R417 re-confirmed at 0 mismatches, and nothing that depends on it
+ * should shift because a more general one now exists. */
+int abshim_mix_block2_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
+                          const unsigned char *swin, uint32_t swin_off, uint32_t swin_n,
+                          uint32_t src_bytes,
+                          int width, int dch, int sch, int frames,
+                          int sbase, int dbase, float gain, float norm)
+{
+    if (!dwin || !swin || dch <= 0 || sch <= 0 || frames <= 0) return 0;
+
+    for (int f = 0; f < frames; f++) {
+        int si = ((f % dch) % sch) + sbase;
+        if (si < 0) continue;
+
+        int64_t byte = (int64_t)si * (int64_t)width;
+        if ((int64_t)src_bytes <= byte) return 1;
+        if (byte < (int64_t)swin_off ||
+            byte + width > (int64_t)(swin_off + swin_n)) return 0;
+
+        float s;
+        if (width == 2)
+            s = (float)*(const int16_t *)(swin + (byte - swin_off)) / norm;
+        else
+            s = (float)*(swin + (byte - swin_off)) / norm;
+
+        int oi = dbase + (f % dch);
+        if (oi < 0) continue;
+        if ((uint32_t)oi >= dst_floats) return 1;
+        if ((uint32_t)oi < dwin_off || (uint32_t)oi >= dwin_off + dwin_n) return 0;
+
+        if (s != 0.0f)
+            dwin[oi - dwin_off] += gain * s;
+    }
+    return 1;
+}
+
 int abshim_mix_block_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
                          const unsigned char *swin, uint32_t swin_off, uint32_t swin_n,
                          uint32_t src_bytes,

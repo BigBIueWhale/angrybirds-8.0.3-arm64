@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R418. THE TWO-BASE BLOCK IS BIT-IDENTICAL ON THE MONO RELATION — 702/702, 0 mismatches
+
+R417 proved the one-base model wrong for real mono traffic (450/1440) and scoped the fix. Implemented:
+`abshim_mix_block2_win` takes `sbase` and `dbase` separately —
+
+```
+si = ((f % dch) % sch) + sbase        oi = dbase + (f % dch)
+```
+
+— and `abshim_mix_block_win` is **kept byte-for-byte**, now the special case `sbase == dbase`. Nothing
+depending on the proven function shifts because a more general one exists.
+
+Driven against the guest at the **real** relation `r5 = base·sch/dch` (**host x86 dev box**,
+`port/shim/test/mixer_twobase_test.c`):
+
+| function | windowed result |
+|---|---|
+| one-base `abshim_mix_block_win` (R417) | 450 mismatched |
+| **two-base `abshim_mix_block2_win`** | **702 agreed, 0 mismatched, 378 declined** |
+
+**Zero mismatches on every comparable case.** The 378 declines are window-bound (the source or
+destination index falls outside the captured window) and are safe by the standing contract — the guest
+runs. The original function re-checked afterwards: still **1080 agreed / 0 mismatched**, unchanged.
+
+**This removes the correctness obstacle to covering the 63.5%.** It does *not* by itself relax the
+guard — `nativemix_cb` still passes one base and must keep declining until it is changed to pass two,
+and the coarse driver is still unbuilt. What is now true is that the arithmetic for mono **exists and
+is proven against the engine's own bytes**, which was the blocking item.
+
+⚠️ **A RUN I ALMOST BELIEVED, AND THE COMPILER CAUGHT.** The first attempt reported
+**"0 agreed, 702 mismatched"** — which reads as *the extension is completely wrong*. It was not: my
+`extern` declaration had not been inserted, so the call went through an **implicit `int`** with the
+wrong ABI, and the numbers were garbage. The only signal was a warning line
+(`implicit declaration of abshim_mix_block2_win`) among the build output. **A wrong-ABI call produces
+plausible-looking failure data, not a crash** — rebuilding with `-Wall` and reading the warnings before
+the results is what separated "the idea is wrong" from "the call never happened."
+
 ### R417. TRIED TO FALSIFY R416 AND CONFIRMED IT — 450/1440 mismatches on the real mono relation
 
 R416 argued from source that `mixblock.c`'s single `base` cannot express real mono traffic, and that

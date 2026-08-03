@@ -177,8 +177,17 @@ PYEOF
        "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_mixer_arm"
     "$OUT/test_mixer_arm" "$ENG_SO"
     echo
+    # R418: the SAME differential driven at the REAL source-base relation r5 = base*sch/dch (R412),
+    # through the two-base block. mixer_arm_test drives r4 == r5 in all 1440 cases, which is a state
+    # the live mixer only presents when sch == dch — 36.5% of the time (R413). This covers the other
+    # 63.5%, and without it the two-base function would be an untested file that nothing runs.
+    echo "== mixer_twobase (device: two-base block vs the engine at r5 != r4) =="
+    cc -Wall -Wextra -O2 -I"$SRC" -I"$UNI/include" "$HERE/mixer_twobase_test.c" "$SRC/mixblock.c" \
+       "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_mixer_twobase"
+    "$OUT/test_mixer_twobase" "$ENG_SO"
+    echo
   else
-    echo "== mixer_arm: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run it) =="
+    echo "== mixer_arm / mixer_twobase: SKIPPED (set ABSHIM_ENGINE_SO to libengine32.so to run them) =="
     echo
   fi
   # R324: a stub name is only meaningful WITH its synthesis set. Compiled both ways, and the two
