@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R344. The proxy mixes ONE voice — which explains the 6.5% vs 44% gap, and caveats every proxy audio number
+
+R343 said an enumeration run needed the `[mixsrc]` logging cap raised. Raised 24 → 2000, rebuilt, and
+**the deliverable's hash did not move** (`a69c91647f42eb1f` byte-identical), which is the proof that
+MIXPROBE is genuinely absent from the shipped build rather than merely believed to be.
+
+The enumeration then produced a result I did not expect: **the cap was never the limit.** Over a
+10-minute run reaching **frame[33001]** in a real level, there are exactly **two** source changes —
+one at startup, one at frame 2048 — and then the source never changes again.
+
+**So this workload mixes ONE voice, continuously, for the entire session.** Almost certainly looping
+background music, with no overlapping SFX: the blind tap/swipe input drives the renderer but rarely
+triggers the collision and explosion sounds that real play produces.
+
+**That explains a gap I had left dangling.** The mixer is ~6.5-7.1% of CPU on the proxy (R333/R340,
+established twice) but ~44% of the frame on the phone (R240). I had noted the discrepancy and moved
+on. It is not machine speed: by R343 each live voice costs one full pass over the buffer, so total
+mixer cost ∝ **voices × frames**. The proxy was measuring the one-voice case; the phone number came
+from real play with many simultaneous sounds. Same mechanism, different voice counts.
+
+**Consequences, and they cut both ways:**
+
+* **Every proxy audio measurement here is a ONE-VOICE measurement** and understates the mixer's real
+  share. R333's 7.09%, R340's 6.54%, and the halfmix scaling all describe the quiet case. They remain
+  correct as measurements — they are simply not the busy case, and none of them said so until now.
+* **The native kernel's value therefore scales with voice count**, and is larger on the phone than any
+  proxy number suggests. R343's per-voice structure says a native `mix_voice` would claim its share of
+  every pass, so the busier the audio, the more it pays.
+* **The proxy cannot settle how much.** That needs either a workload driving real SFX concurrency, or
+  the phone. This is the second time the proxy has proven structurally unable to answer an audio
+  question (R331: vsync-capped fps), and the pattern is worth naming: the proxy is good for MECHANISM
+  and poor for MAGNITUDE.
+
+**What would fix the workload**, and it is cheap: the soak's blind input rarely fires a bird. A probe
+run that deliberately launches shots — the playthrough scripts already know how — would raise
+concurrency and let the voices × frames relationship be measured directly rather than inferred.
+
+
 ### R343. The mixer's structure is now fully determined — and the native kernel's signature with it
 
 R342b said concurrency needed watching `ctx+0x5c/+0x60` change rather than counting `voice=` values,

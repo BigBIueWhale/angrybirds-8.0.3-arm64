@@ -2766,9 +2766,17 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
         uc_reg_read(uc, UC_ARM_REG_R10, &sl_now);
         uc_mem_read(uc, sl_now + 0x50, &src_now, 4);
         if (src_now != src_last) {
-            if (changes < 24)
+            /* R344: cap raised 24 -> 2000. The counter always counted every change; only the
+             * LOGGING stopped at 24, which is what made R342b conclude concurrency was unobservable
+             * and blocked on the probe's design. It was not the design — it was this number. 2000
+             * changes is enough to enumerate the distinct sources over a busy level while still
+             * being a bounded diagnostic; MIXPROBE is opt-in and never in the deliverable. */
+            if (changes < 2000)
                 LOG("[mixsrc] #%lu source -> 0x%08x (previous ran %lu frames)",
                     h, src_now, h - last_change_at);
+            /* Periodic total, so a capped log still reports the true count. */
+            if (changes && (changes % 500) == 0)
+                LOG("[mixsrc] TOTAL source changes so far: %d (frame %lu)", changes, h);
             changes++;
             src_last = src_now;
             last_change_at = h;
