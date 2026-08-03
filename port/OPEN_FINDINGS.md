@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R361. The PREDECESSOR RING works where LR failed — the FFT is entered from engine+0x755f6c/0x756f54
+
+R360 recorded that hooking `0x75b894` and reading LR gives stale heap addresses, because the block is
+branched to rather than called, and named the alternative: record what ran BEFORE it. Implemented as a
+`UC_HOOK_BLOCK` ring inside `ABSHIM_FFTPROBE` (GPROF already proves per-block hooking is affordable in
+a diagnostic build). It works:
+
+    #0 predecessors (newest first):
+       e+0x75b890  e+0x75b5b0  e+0x75b568  e+0x75b40c  e+0x756f54  e+0x755f80  e+0x755f6c
+
+The near predecessors (`0x75b40c`-`0x75b890`) are the routine's own loop body — consistent with R354's
+1152-byte extent and with R360's conclusion that the "entry" is a branch target. **The chain then
+leaves that region entirely, into `e+0x756f54` and `e+0x755f6c`/`0x755f80`.** That is the entry path
+from outside, and it is the first concrete handle on the caller after three failed approaches: static
+xrefs (R359), LR at the block (R360), and grep for definitions (R347b).
+
+**Method note worth keeping.** LR answers "who called me" only for call targets; a predecessor ring
+answers "how did I get here" for anything, including branch-reached blocks and computed dispatch. In a
+binary where the hot code is stripped, inlined and table-dispatched — which R353 showed this one is —
+the ring is the more general instrument and should be reached for first.
+
+**Not yet the answer.** `0x755f6c`/`0x756f54` is a region, not an identified function, and the ring
+shows an execution path rather than a call graph: those blocks precede the FFT in time, which is
+strong evidence they lead into it but not proof they contain the call. The next step is the one that
+has worked reliably on this binary — decompile the function containing `0x755f6c` and read its
+declarations and body (R355's order), rather than inferring from the address.
+
+**Cost and state, stated plainly.** The FFT block is still: an FFT butterfly, 6.38% of emulated bytes
+with audio content and 2.08% without (x86 mirror, GPROF), audio-content-driven by intervention,
+covered by no shipped fast path, role unnamed. This entry moves the identification forward by one
+concrete step and does not claim more.
+
+
 ### R360. The runtime LR probe RAN and did NOT name the caller — LR is stale at that address
 
 R359 concluded the caller could only be found at run time and pointed at the `[restrace]` technique.

@@ -2879,19 +2879,36 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
  * Capped hard. This fires on a hot path, and an uncapped log here would drown the run it is meant to
  * explain — the mistake R323 made with fopen logging.
  */
-static uc_hook g_ffthook;
+static uc_hook g_ffthook, g_fftblkhook;
+
+/* R361: a PREDECESSOR RING, because LR does not work here. R360 hooked 0x75b894 and read LR: the
+ * values landed in the guest HEAP (0x52xxxxxx), not the engine image, because the address is branched
+ * to rather than called, so LR still held a stale return address. What identifies a branch-reached
+ * block is the block that ran BEFORE it. UC_HOOK_BLOCK records every basic-block start into a small
+ * ring; the FFT hook then prints the last few. GPROF already does per-block hooking in a diagnostic
+ * build, so the cost is known to be affordable. */
+#define FFT_RING 8
+static uint32_t g_fft_ring[FFT_RING];
+static unsigned g_fft_ringn;
+static void fftblk_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)uc; (void)size; (void)ud;
+    g_fft_ring[g_fft_ringn++ & (FFT_RING - 1)] = (uint32_t)addr;
+}
 static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
-    (void)addr; (void)size; (void)ud;
+    (void)uc; (void)addr; (void)size; (void)ud;
     static unsigned long hits = 0;
     unsigned long h = hits++;
-    if (h < 24u || (h & 0xffffful) == 0u) {
-        uint32_t lr = 0, r0 = 0, r1 = 0;
-        uc_reg_read(uc, UC_ARM_REG_LR, &lr);
-        uc_reg_read(uc, UC_ARM_REG_R0, &r0);
-        uc_reg_read(uc, UC_ARM_REG_R1, &r1);
-        LOG("[fftprobe] #%lu LR=0x%08x (engine+0x%x) r0=0x%08x r1=0x%08x",
-            h, lr, (unsigned)(lr - RG_ENGINE), r0, r1);
+    if (h < 12u) {
+        char buf[220]; int o = 0;
+        /* newest-last, skipping the entry itself */
+        for (unsigned i = 1; i <= FFT_RING && o < (int)sizeof buf - 24; i++) {
+            uint32_t b = g_fft_ring[(g_fft_ringn - i) & (FFT_RING - 1)];
+            if (!b || b == (uint32_t)(RG_ENGINE + 0x75b894u)) continue;
+            o += snprintf(buf + o, sizeof buf - (size_t)o, " e+0x%x", (unsigned)(b - RG_ENGINE));
+        }
+        LOG("[fftprobe] #%lu predecessors (newest first):%s", h, buf);
     }
 }
 #endif
@@ -4198,6 +4215,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[fftprobe] uc_hook_add FAILED — no caller will be named");
         else
             LOG("[fftprobe] armed at engine+0x75b894 (the FFT butterfly, R358)");
+        if(uc_hook_add(G.cpu.uc,&g_fftblkhook,UC_HOOK_BLOCK,(void*)fftblk_cb,0,1,0))
+            LOGE("[fftprobe] block-ring hook FAILED — predecessors will be empty");
     }
 #endif
 #ifdef ABSHIM_MIXPROBE
