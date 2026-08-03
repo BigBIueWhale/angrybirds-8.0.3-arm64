@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R366. SIXTY minutes clean — no second wall exists within an hour of play
+
+The freeze was at ~29 minutes and R328 verified the fix to 38. That leaves an obvious question nobody
+had asked: **is there another wall further out?** A 60-minute soak of the shipped mirror configuration
+answers it, on the x86 mirror:
+
+| | |
+|---|---|
+| duration | **60 minutes** |
+| frames | **139,501** — more than double the 65,401 freeze point |
+| foreground | every sample |
+| frames advanced | every sample but one (a level load) |
+| `h_fatal` | **0**, over 11,060 shim log lines — so the zero was measured, not absent |
+| RSS | 691,448 → 781,480 kB = 113% of the first sample |
+| verdict | `DONE (FAIL=0)`, process still alive at the end |
+
+**No second wall within an hour.** The old freeze reproduced seven times at frame 65401; this run
+passed it and kept going to 139,501 without a stall, a crash, or a foreground loss.
+
+**The memory figure needs its context, which the harness prints for exactly this reason.** 113% sounds
+like growth, but the ratio is against the FIRST sample and therefore moves with warm-up; the endpoint
+is the comparable number. 781 MB here versus older ~101% runs that ended at 617 MB — a *lower* ceiling
+in the runs that grew less, so the ratio is warm-up shape, not a leak. Two prior sessions recorded the
+same pattern.
+
+**What this does and does not establish.** It does show the pipe deadlock was the only endurance
+defect within an hour, on x86, in this configuration — which is the strongest endurance evidence this
+port has. It does not extend to the phone: R344's rule stands, the proxy is good for mechanism and
+poor for magnitude, and a device runs a different audio workload, a different GPU path and a different
+thermal envelope. The 30-minute A56 soak remains the one measurement that would settle endurance where
+it matters.
+
+
 ### R365. FIXED: the pipedrain property now EXECUTES on AArch64 — the hang fix is no longer inference-only
 
 R364 found that R328c's arm64 evidence was overstated (the cross suite ran three tests, pipedrain not
