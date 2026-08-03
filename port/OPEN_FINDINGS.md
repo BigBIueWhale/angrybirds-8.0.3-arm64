@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R438 (cont. 616). ⚠️ R437's "NO TARGET" IS TOO PESSIMISTIC — the load is flat per BLOCK and concentrated per REGION
+
+R437 concluded from a flat block histogram that load has no hotspot worth attacking (top block 8.3%,
+by rank 171 it is 0.11%, over 51,512 distinct blocks). **That conclusion was drawn at the wrong
+granularity.** Aggregating the same histogram by 64 KB region, on the **A56**:
+
+| region | share of emulated bytes | blocks | volume |
+|---|---|---|---|
+| `engine+0x750000..75ffff` | **23.56%** | 31 | 4.96 GB |
+| `engine+0x7c0000..7cffff` | **14.04%** | 67 | 2.94 GB |
+| `engine+0x760000..76ffff` | **9.60%** | 24 | 2.02 GB |
+| `engine+0x7d0000..7dffff` | 5.77% | 23 | 1.22 GB |
+| `engine+0x6f0000..6fffff` | 3.40% | 3 | 0.72 GB |
+
+Top 3 regions = **47.2%**. The ranked top-200 covers 70.1% of all emulated bytes, so this is most of
+the load, not a tail sample.
+
+Two contiguous super-regions dominate:
+* **`0x750000-0x76ffff` = 33.2%**, in 55 blocks
+* **`0x7c0000-0x7dffff` = 19.8%**, in 90 blocks — and this one is **identifiable**: `0x7d1680` is the
+  Lua interpreter loop that `ABSHIM_LUAVM_FAST` already hooks, and it resolves into the same
+  unexported region, so this super-region is Lua's runtime. **~20% of load is Lua**, with the
+  interpreter loop already accelerated.
+
+`0x750000-0x76ffff` is **unidentified** and is the single largest thing in the load. Symbols do not
+resolve it — the engine's exported table is 1361 entries and the nearest preceding symbols are
+`std::thread::_Impl<...>` +0x26250 and further, i.e. a large stripped span. Identifying it is the
+obvious next step and needs disassembly, not another measurement.
+
+**What changes and what does not.** R437's *measurements* stand: 10.04 GB emulated between frame 301
+and 601, `lost=0.000%`, no single block above 8.3%. What does not stand is the inference that
+therefore nothing is targetable — a 33% contiguous region is exactly the shape that made the mixer
+win possible, and it was invisible because the histogram was read at block granularity only. **The
+same data supported both readings; only the aggregation differed.** That is worth remembering: "flat"
+was a property of how the numbers were grouped, not of the program.
+
+This does NOT promise a win. `0x750-0x76f` may be 55 unrelated blocks that merely share an address
+range, and unlike the mixer's frame loop there is no reason yet to believe it is one replaceable
+structure. But R437 said stop looking, and that was premature.
+
+Deliverable `f4c2f5cf` restored to the phone and verified (`[gprof]` 0 after a log clear,
+`[nativeframe]` present, app alive).
+
+---
+
 ### R437 (cont. 615). THE 30-SECOND LOAD IS PROFILED AT LAST — 10 GB of emulated ARM32, and the profile is FLAT
 
 R435 established load is the largest unfixed complaint and had **never been profiled on the device**.
