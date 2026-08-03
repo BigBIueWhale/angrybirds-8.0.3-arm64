@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R354. The hot block, by ANALYSIS: a 1152-byte table-driven function reached through a pointer table
+
+R353 established that symbols are worthless here (nearest one 201 KB away), so `ab-ghidra` was used
+the way R353 prescribed — boundaries and cross-references by analysis. Concrete results, kept as
+`reports/ghidra_hotblock_identity.txt`:
+
+| fact | value |
+|---|---|
+| function entry | **`0x75b894`** (the 6.38% block at `0x75b970` is 220 bytes in) |
+| size | **1152 bytes** |
+| references to entry | **exactly one, from `0x00ab3fc0` — a DATA address, not a call site** |
+| constants | `0x75bd14`, `0x75bd18`, `0x75bd1c` |
+
+**Two of those are load-bearing.** First, `0x75b894 + 1152 = 0x75bd14` exactly — so the three
+constants are **tables placed immediately after the code**, the classic layout for a table-driven
+decoder. Second, the sole reference is from a data region: the function is **dispatched through a
+function-pointer table**, which is precisely why no caller could be found by static call analysis, and
+why R351's "read the callers" step could not have worked as written.
+
+**Consistent with the inflate reading (R351b), still not proof.** Bitstream reader (`>>3`), byte-wise
+back-reference copy, three lookup tables adjacent to the code, pointer-table dispatch — that is what a
+DEFLATE decoder looks like. It is also what several other table-driven decoders look like. The honest
+position is unchanged from R351b: the shape is right, and shape has been wrong four times in this
+investigation.
+
+**What would settle it cheaply**, now that the entry and tables are known: dump the three tables at
+`0x75bd14`/`18`/`1c` and compare against zlib's published fixed Huffman length/distance tables, which
+are well-known constants. A match is conclusive; a mismatch kills the hypothesis outright. That is a
+data comparison, not an inference, and it needs no emulator, no phone, and no further analysis passes.
+
+**Also worth recording as a method result:** R351 planned to "read the callers", and R353's symbol
+finding plus this pointer-table dispatch together explain why that plan was unexecutable. Two
+consecutive planned next-steps (R347b's grep, R351's callers) turned out to be blocked by properties
+of the binary rather than by effort. That is not wasted work — knowing an approach is structurally
+blocked is worth recording so it is not attempted a third time — but it is a reason to prefer checks
+that compare DATA against known values over checks that trace control flow through this binary.
+
+
 ### R353. The hot block sits in a 201 KB SYMBOL-FREE region — which is why every label here has lied
 
 Trying to identify `0x75b970` (R351/R352's 6.38% hot block) from the symbol table gives a decisive
