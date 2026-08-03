@@ -38,8 +38,23 @@ ONE voice for a whole session — which is itself a property of *this workload*,
 blind input. A later level with several simultaneous effects might mix quite differently, which is one
 more reason the mixer's real cost is a device-and-workload question rather than a settled one.
 
-**Recorded, not started.** It is a genuine gap and a substantial piece of automation, and naming it is
-more useful right now than half-building it.
+**FIRST ATTEMPT MADE — the button is located, the probe was flawed.** Rather than leave this purely
+documented, the win screen was inspected directly (`reports/shots/playthroughR_end.png`): it shows
+`LEVEL CLEARED!`, three stars, and three controls along the bottom — menu, replay, and an **orange
+fast-forward at roughly (400, 255)**, which is the next-level button. The image scale matches the
+script's existing tap coordinates (`390 266` for the start card), so that maps straight to an `input
+tap`.
+
+The probe that followed could not observe its own result: `emu_playthrough_release.sh` stops its
+logcat capture when it finishes, so taps issued afterwards produced no log lines. The level marker
+therefore still read `0_Tutorial/Tutorial_red_niko` whether or not the game had advanced —
+**inconclusive, not negative.** A useful failure to record, because the obvious next attempt is to
+issue the taps and grep the same stale file again.
+
+**What the next attempt needs:** an independently started `adb logcat -s abshim` that outlives the
+playthrough, then tap `(400, 255)`, then look for a NEW `levels/` marker. That is a small script, not
+the large automation this entry originally estimated — locating the button was the hard part and it is
+done.
 
 
 ### R369. Background/resume PASSES — and my two failed attempts were my error, not the environment
