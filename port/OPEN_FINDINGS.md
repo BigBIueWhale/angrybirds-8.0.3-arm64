@@ -8,6 +8,86 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R378. LEVEL COVERAGE IS UNDERSTATED BY THE RECORD — 6 levels, not 1, and the ability birds HAVE run
+
+The coverage claim in circulation is R136aq's: *"of 1082 level scripts, the automated corpus opens
+exactly ONE"*, with R136as adding that the ability-bird levels *"are NOT known to be broken; they are
+still simply unexecuted"*. **Both are stale.** They were true when written and were never revisited
+after `emu_progression.sh` was given a per-shot bird finder and a camera reset.
+
+Re-read from the artifact of the 2026-08-01 run (`reports/shots/progression_abshim.txt`, **x86
+emulator, `ab-emu-34`** — not the A56), counting `AAsset_open` of `data/levels/**` and the frame
+counter between successive opens:
+
+| level | bird | frames simulated |
+|---|---|---|
+| `Tutorial_red_niko` | red | 3,900 |
+| `Tutorial_red2_niko` | red | 2,400 |
+| `Tutorial_chuck_niko` | **yellow — accelerates** | **7,200** |
+| `Tutorial_bomb_niko` | **black — explodes** | **10,200** |
+| `Tutorial_blues_niko` | **blue — splits into three** | **21,000** (entered 3×) |
+| `Tutorial_6_niko` | — | opened at frame 44,701, run ended there |
+
+**`h_fatal`: 0 across the entire run**, and the run's own summary already said so — *"distinct level
+files opened: 6 · wins confirmed from pixels: 5 of 22 cycles · reached 6 distinct levels"*. So the three
+ability birds did not merely open: each simulated **thousands of frames**. The specific worry behind
+R136aq — that the blue/yellow/black Lua paths spawn physics bodies this port has never constructed —
+**is answered**. They construct fine.
+
+**THE REAL GAP IS AN EPISODE, NOT A LEVEL.** The APK carries **1,082 level scripts across 28 episode
+directories** (`0_Tutorial`, `1_PoachedEggs` … `22_Dino`, plus `eagleDemo`, `goldeneggs1`,
+`MightyLeagueLevels`, `packTalkweb_1_1`, `powerupSchool`, `siege`, `ugc`). All six covered levels are
+inside `0_Tutorial/`. So the honest statement is not "1081 levels unexecuted" but **"27 of 28 episodes
+have never had a single level loaded"** — a sharper and more useful risk: what is untested is
+episode-specific content (new object types, boss levels like `MightyFeathers`/`eagleDemo`), not bird
+abilities.
+
+⚠️ *I first wrote "24 of 25 episodes" here. Wrong: I had listed the episode directories through
+`head -25` and read a TRUNCATED list as the whole inventory. `emu_progression.sh`'s own summary line —
+"episodes never entered: 27" — is what caught it. Second counting slip in one entry (see the `6 of 6`
+note below); both were caught by cheap re-derivation rather than by review, which is the argument for
+having the script print the count itself instead of a human carrying it.*
+
+⚠️ **A CLAIM I WROTE AND WITHDREW IN THE SAME SESSION, recorded because the shape of the error is the
+point.** I first wrote that the run *"stopped exactly at the episode boundary — `Tutorial_6_niko`, the
+sixth and last tutorial level"*. It is not the last. **`0_Tutorial/` contains 15 level scripts**, not 6:
+also `birdquake`, `bubbles`, `kingsling`, `mayhem_niko`, `powerpotion`, `pucombo_niko`, `shockwave`,
+`slingscope`, `terence`. I had read the **6th distinct level opened** as **"6 of 6"**, helped along by
+the numeral in the filename `Tutorial_6_niko` — which is a NAME, not a count. This is this repo's
+named recurring defect (an arithmetic coincidence read as a result) caught inside one session only
+because the episode inventory was cheap to list. **Coverage is 6 of 15 tutorial levels and 0 of the
+other 24 episodes.** Several of the nine unseen tutorial levels are power-up tutorials
+(`kingsling`, `powerpotion`, `shockwave`, `slingscope`) that a player probably only reaches while
+holding those power-ups, so "never opened" there may mean "not reachable from a clean save" rather
+than "broken".
+
+**MORE CYCLES DO NOT BUY COVERAGE — tested, not assumed.** `LEVELS=40` on the **x86 emulator,
+`ab-emu-34`**, against the MIRROR build: **6 distinct levels, 5 wins of 40 cycles, `h_fatal: 0`,
+process alive at the end**, 15,797 shim log lines so the zero was measured rather than absent. It
+reached 6 levels by cycle ~14 and then flatlined for 26 more cycles. The Aug 1 run got the same 6 in
+22 cycles, so nearly doubling the cycles bought **nothing**.
+
+**The bottleneck is WINNING, not navigating.** 35 of 40 cycles were `win=no`: a fixed pull vector,
+even anchored per-shot to the bird by `find_bird.py`, cannot clear arbitrary level geometry. Adding
+cycles cannot fix that, so this route is now **closed** — the fourth closed route, after playing
+(R136aq), save-seeding (R136ar) and level substitution (R136as).
+
+**THE ROUTE THAT IS STILL OPEN, AND IT AVOIDS WINNING ENTIRELY.** In this game the later episodes do
+not have to be EARNED to be OPENED — `1_PoachedEggs` level 1 is reachable from a clean save and the
+tutorial is optional. If that holds here, a second episode costs a few TAPS and zero wins. What has
+always blocked that is not tapping but *not knowing what is on screen*: coordinates were inherited
+from the tutorial and reused blind, which is how R136 spent five cycles panning the camera off the
+level and read it as an aiming failure. `port/validation/emu_menu_map.sh` (R379, written, not yet run)
+attacks exactly that — it walks candidate taps and **photographs before and after each**, recording
+which level files open. It deliberately does not try to navigate; the screenshots are the deliverable,
+so the real coordinates get derived once from evidence instead of guessed again.
+
+**Also fixed here:** `emu_progression.sh` was hard-wired to `…-x86shim-release.apk`, **a build that is
+no longer produced** — the script could not run at all, and would have died inside `install_apk` with a
+message about the install rather than about the missing file. It now takes `ABSHIM_APK`, defaults to
+the MIRROR build (the proxy carrying the deliverable's flags), and fails loudly with the build command.
+A default that has rotted is worse than no default: it makes a dead script look merely broken.
+
 ### R377. THE LAUNCH DIALOG IS PERMANENT — settled offline on API 36, and R376's open question is closed
 
 R376 built the patcher, showed targetSdk 28 runs, and filed the actual question — *does the dialog go

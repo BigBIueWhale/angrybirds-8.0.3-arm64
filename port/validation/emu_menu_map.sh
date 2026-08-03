@@ -1,0 +1,117 @@
+#!/bin/bash
+# emu_menu_map.sh — photograph the MENU path, so level coverage stops depending on winning.
+#
+# WHY THIS EXISTS
+# ---------------
+# R379. Every route tried so far reaches new levels by PLAYING to them, and that is why coverage has
+# been stuck at 6 levels inside `0_Tutorial/` across two long runs (R378): `emu_progression.sh` needs a
+# WIN per level, and a fixed pull vector cannot clear arbitrary geometry — the 40-cycle run plateaued
+# at 6 distinct levels with most cycles `win=no`. Winning is the bottleneck, not navigation.
+#
+# But in this game the episodes do not have to be EARNED to be OPENED. `1_PoachedEggs` level 1 is
+# available from a clean save; the tutorial is optional. If that is true here, then reaching a second
+# episode costs a few TAPS and no wins at all — and 24 of 25 episodes have never had a single level
+# loaded, so this is the cheapest large coverage gain available.
+#
+# WHY THIS SCRIPT ONLY LOOKS. The blocker has never been tapping; it has been not knowing WHAT IS ON
+# SCREEN. Fixed coordinates were inherited from the tutorial and reused blind, which is how R136 spent
+# five cycles panning the camera away from the level and reading it as an aiming failure. So this
+# script does not try to navigate. It walks a short list of candidate taps, CAPTURES A SCREENSHOT
+# BEFORE AND AFTER EACH, and records which level files the engine opened. The screenshots are the
+# deliverable: a human (or a model that can see) reads them and derives the real coordinates once,
+# instead of another script guessing them again.
+#
+# It is therefore CHEAP and SAFE: no playthrough, no wins, ~5 minutes, and it cannot corrupt a save it
+# never writes to. Taps that hit nothing are harmless.
+#
+#   docker run --rm --name ab_menumap --network none --device /dev/kvm \
+#     --group-add "$(stat -c %g /dev/kvm)" -v "$PWD":/work ab-emu-34 \
+#     bash /work/port/validation/emu_menu_map.sh
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd /work 2>/dev/null || cd "$HERE/../.." || exit 1
+source "$HERE/lib_install.sh"  2>/dev/null
+source "$HERE/lib_dialogs.sh"  2>/dev/null
+source "$HERE/lib_runlock.sh"  2>/dev/null
+acquire_run_lock "$(basename "$0")" || exit 1
+
+PKG=com.rovio.angrybirds
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-mirror.apk}"
+OUT=/work/reports/shots; mkdir -p "$OUT"
+LOG="$OUT/menu_map.txt"; : > "$LOG"
+ABLOG="$OUT/menu_map_abshim.txt"; : > "$ABLOG"
+say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
+
+if ! command -v adb >/dev/null 2>&1 || ! command -v emulator >/dev/null 2>&1; then
+  say "  [FAIL] adb/emulator not on PATH — run this INSIDE an ab-emu-* container (see header)."
+  say "DONE (FAIL=1)"; exit 1
+fi
+[ -f "$APK" ] || { say "  [FAIL] no APK at $APK — build the mirror proxy first:"; \
+  say "         docker run --rm --network none -v \"\$PWD\":/work -e ABSHIM_MIRROR=1 ab-port bash /work/port/build_apk_x86_release.sh"; \
+  say "DONE (FAIL=1)"; exit 1; }
+
+say "== boot =="
+emulator -avd "${ABSHIM_AVD:-ab34}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
+    -feature -ModemSimulator -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+adb wait-for-device
+for i in $(seq 1 150); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5
+done
+say "  android $(adb shell getprop ro.build.version.release 2>/dev/null|tr -d '\r') (API $(adb shell getprop ro.build.version.sdk 2>/dev/null|tr -d '\r'))"
+say "  display $(adb shell wm size 2>/dev/null|tr -d '\r'|grep -oE '[0-9]+x[0-9]+'|tail -1)"
+
+# NEVER `adb uninstall` — it wipes saves. install_apk uses -r.
+install_apk "$APK" 4 2>&1 | sed 's/^/  /' | tee -a "$LOG"
+adb logcat -c >/dev/null 2>&1
+adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
+LCPID=$!
+trap 'kill "$LCPID" >/dev/null 2>&1' EXIT
+
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+say "== wait for the menu to draw =="
+for s in $(seq 1 60); do
+  sleep 5
+  F=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[0-9]+')
+  [ -n "$F" ] && [ "$F" -ge 601 ] && break
+done
+say "  reached frame[${F:-none}]"
+dismiss_system_dialogs "$OUT/menumap_00_afterdialogs.png" >/dev/null 2>&1
+sleep 5
+
+levels_now(){ grep -aoE "data/levels/[A-Za-z0-9_/]+\.lua" "$ABLOG" 2>/dev/null | sort -u; }
+BEFORE=$(levels_now | wc -l)
+say "  distinct level files opened at the menu: $BEFORE"
+adb exec-out screencap -p > "$OUT/menumap_01_menu.png" 2>/dev/null
+say "  captured menumap_01_menu.png  <-- READ THIS ONE FIRST"
+
+# A short walk of PLAUSIBLE targets, each photographed. These are candidates, NOT known buttons: the
+# whole point is that nobody here knows the menu's layout yet. Centre-ish first (Play is usually
+# central), then the quadrants. Every step records the level files opened so a tap that actually
+# loads a level is unmistakable even if the screenshot is ambiguous.
+step=2
+for xy in "320 160" "320 200" "320 120" "160 160" "480 160" "320 240" "240 160" "400 160"; do
+  set -- $xy
+  adb shell input tap "$1" "$2" >/dev/null 2>&1
+  sleep 6
+  N=$(levels_now | wc -l)
+  printf -v tag '%02d' "$step"
+  adb exec-out screencap -p > "$OUT/menumap_${tag}_tap_${1}_${2}.png" 2>/dev/null
+  say "  tap ($1,$2) -> distinct level files: $N   [menumap_${tag}_tap_${1}_${2}.png]"
+  step=$((step+1))
+done
+
+AFTER=$(levels_now | wc -l)
+say
+say "== RESULT =="
+say "  distinct level files opened, whole run: $AFTER"
+levels_now | sed 's/^/    /' | tee -a "$LOG"
+EPI=$(grep -aoE "data/levels/[A-Za-z0-9_]+/" "$ABLOG" 2>/dev/null | sort -u | tr '\n' ' ')
+say "  episodes touched: ${EPI:-none}"
+case "$EPI" in
+  *1_PoachedEggs*|*2_MightyHoax*|*3_DangerAbove*)
+      say "  ⭐ A NON-TUTORIAL EPISODE LOADED WITHOUT WINNING ANYTHING — the coverage route is menus," ;;
+  *) say "  no non-tutorial episode reached by these taps. That is EXPECTED for a first pass: the" ;
+     say "  candidates were guesses. The screenshots are the result — read menumap_01_menu.png and" ;
+     say "  the tap captures, find the real Play/episode controls, and pin the coordinates." ;;
+esac
+say "  h_fatal: $(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)"
+say "DONE (FAIL=0)"

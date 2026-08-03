@@ -60,7 +60,19 @@ source "$(dirname "$0")/lib_wincheck.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_camera.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+# R378: overridable, and it must EXIST. This was hard-wired to …-x86shim-release.apk, which is not
+# built any more — the script could not run at all, and would have failed somewhere inside install_apk
+# with a message about the install rather than about the missing file. A default that has rotted is
+# worse than no default: it makes a dead script look merely broken.
+# The MIRROR build is the right default now — it is the proxy that carries the deliverable's flags.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-mirror.apk}"
+if [ ! -f "$APK" ]; then
+    echo "  [FAIL] no APK at $APK"
+    echo "         build the proxy first, or point ABSHIM_APK at one:"
+    echo "           docker run --rm --network none -v \"\$PWD\":/work -e ABSHIM_MIRROR=1 \\"
+    echo "               ab-port bash /work/port/build_apk_x86_release.sh"
+    exit 1
+fi
 PKG=com.rovio.angrybirds
 WANT="${LEVELS:-5}"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/progression.txt"; : >"$LOG"
