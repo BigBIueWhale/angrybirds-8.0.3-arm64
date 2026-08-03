@@ -38,7 +38,8 @@ echo "=== does every declining fast path count BOTH arms? ==="
 ROWS="PNGFAST:pngv_fast:pngv_fallback
 HGETFAST:hgv_fast:hgv_hand
 GTFAST:gtv_fast:gtv_hand
-NATIVEMIX:g_nmix_blocks:g_nmix_declined"
+NATIVEMIX:g_nmix_blocks:g_nmix_declined
+NATIVEFRAME:g_nf_fired:g_nf_declined"
 
 # The checker, as a function, so the negative control runs the SAME code.
 missing_arm(){      # $1 = file, $2 = fire counter, $3 = decline counter
@@ -68,6 +69,28 @@ printf '%s\n' "$ROWS" | while IFS=: read -r name fire dec; do
 done
 N=$(wc -l < "$TMPFAIL" 2>/dev/null | tr -d ' '); rm -f "$TMPFAIL"
 [ "${N:-0}" -gt 0 ] && fails=$((fails+N))
+
+# ---- NATIVEFRAME MUST ALSO REPORT ITS DENOMINATOR (R432) -----------------------------------------
+# Counting fired and declined is necessary and not sufficient. NATIVEMIX's real blind spot was that
+# nothing said how much traffic EXISTED, so "19.4M firings" sounded like coverage when it was 36.5%.
+# NATIVEFRAME counts loops seen (g_nf_loops, bumped at the loop's single exit) and mixer entries
+# (g_nf_entries), so "fired 1401 of 1400 loops" is a ratio rather than a bare tally. Pinned because
+# the denominator is the thing that gets dropped as redundant.
+if grep -q 'ABSHIM_NATIVEFRAME' port/shim/src/jni_entry.c; then
+    miss=""
+    grep -q 'g_nf_loops'   port/shim/src/jni_entry.c || miss="$miss g_nf_loops"
+    grep -q 'g_nf_entries' port/shim/src/jni_entry.c || miss="$miss g_nf_entries"
+    # the fired log must actually PRINT the denominator, not merely maintain it
+    grep -q 'fired %lu of %lu loop' port/shim/src/jni_entry.c || miss="$miss fired-of-loops-log"
+    if [ -z "$miss" ]; then
+        ok "NATIVEFRAME reports coverage as a RATIO (fired of loops seen), not a bare tally"
+    else
+        bad "NATIVEFRAME is missing its coverage denominator:$miss
+         A fast path that reports only what it DID cannot distinguish 'handled everything' from
+         'handled a third'. That is exactly how NATIVEMIX reported 19.4M firings while skipping
+         63.5% of its traffic (R413)."
+    fi
+fi
 
 # ---- THE GUARD ITSELF IS LOAD-BEARING (R417) -----------------------------------------------------
 # nativemix_cb declines on `r4 != r5`, which looks like excess caution and is not: driving the proven
