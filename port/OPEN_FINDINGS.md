@@ -38,6 +38,23 @@ shared output directory silently mixes sessions**, which is exactly "a number re
 session" — the defect the record names as recurring. Caught by noticing the magnitude was implausible,
 not by any check.
 
+**AUDITED, AND NO CHECKER ADDED — the committed scripts do not have this bug.** Before proposing a
+rule about globs, I swept `port/validation/*.sh` for the pattern. Five files match `reports/shots/*`,
+and **most matches are comments** explaining `.gitignore` behaviour rather than code. The two real
+uses are sound: `verify_claims.sh:1228` audits *committed* logs via `git ls-files`, and
+`test_recapture.sh:88` hands every log to a staleness auditor that genuinely wants all of them.
+
+Better still, `verify_claims.sh:1218` records that this exact hardening already happened: *"AUDIT WHAT
+IS COMMITTED, AND ALL OF IT. This globbed `reports/shots/*.txt` and required >= 40 logs. Both halves
+were wrong, and only a fresh clone showed it."* Someone hit the session-mixing glob, understood it,
+and fixed it — the scripted layer is clean and has been for a while.
+
+**So the hazard is real for ad-hoc interactive analysis and absent from the committed tooling.** No
+fifth-checker is warranted (same judgement as R406): a test policing greps that only ever appear in a
+shell transcript would protect nothing and fire on prose. The durable form is the sentence, not a
+script: **`reports/shots/` accumulates across sessions — scope to one run's log before comparing two
+numbers out of it.**
+
 ### R413. 63.5% OF MIXER TRAFFIC IS MONO — NATIVEMIX's ceiling was 36.5% before any overhead
 
 R412 established that `ABSHIM_NATIVEMIX` declines whenever `sch != dch`. The obvious next question is
