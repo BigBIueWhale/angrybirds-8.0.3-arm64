@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R390. THE VTABLE IS NOT ON THE INTERCEPT'S CRITICAL PATH — the dispatches run OUTSIDE the loop
+
+R386 and R387 spent two rounds characterising the mixer's virtual dispatches, and I let that read as
+*the* blocker on the native mixer. **Static control flow says it is not.** The dispatches sit outside
+the region a coarse intercept would replace, so the driver never executes them.
+
+* The frame loop is **entered by fall-through**. All four branches to its head `0x646704` come from
+  *inside* the nest — `0x64674c`, `0x646780`, `0x646798`, `0x64697c` — i.e. they are back-edges, not
+  entries. Nothing outside jumps in.
+* The virtual-call block at `0x646538` is reached from **`0x6464d4`** (`bhi 0x646538`), which is
+  *before* the loop head, on the path into it.
+* The only branch from the loop region back into `0x6465xx` is `0x646aec → 0x646518`, and `0x646aec`
+  is **past the loop's exit** `0x646ad0` — post-loop code, not loop body.
+
+So the order is **setup (virtual dispatches, once per voice) → fall through → frame-loop nest (many
+iterations) → exit at `0x646ad0`**. A hook at `0x646704` that computes every frame natively and
+redirects to `0x646ad0` — R260's shape — **replaces only per-frame arithmetic and never touches a
+vtable**. The guest performs the dispatches itself, before the intercept fires.
+
+**WHAT THAT CORRECTS.** R270's wall is real and unmoved, but its scope is narrower than my last two
+entries implied: it blocks **the offline harness**, which must *synthesise* a voice from a table of
+offsets and therefore needs a real object with a real vtable. It does **not** block the intercept,
+because in a live run the engine has already built the voice and already made those calls. R386/R387
+are still worth having — they describe what the dispatches do, which matters if a future attempt ever
+replaces the *voice* loop rather than the *frame* loop — but they were **not** on the critical path,
+and I implied otherwise.
+
+**Net effect: the driver's job is smaller than it looked.** Reproduce the per-frame arithmetic
+(`abshim_mix_block_win`, already proven bit-identical over 1440 lifted cases — R233) plus the loop's
+live-out set (already computed — R261), under the operand invariance already measured (R384). No
+vtable, no per-sound-type producer, no voice synthesis.
+
+⚠️ Static analysis only. It says what the *code* can reach, not what a given run does; the intercept
+must still decline outside the envelope, and nothing here is a substitute for the differential proof
+`mixer_arm_test.c` sets the standard for.
+
 ### R389. THE HEADER-STALENESS FIX IS NOW MECHANICAL — advisory at every commit, gate at none
 
 R388 ended with "run `validate_all.sh` periodically". **That is a human-memory fix for a
