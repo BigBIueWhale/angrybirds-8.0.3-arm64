@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R411. THE COST CHAIN IS COMPLETE — 3000 ns emulated vs ~11 ns native, on the host
+
+R410 measured what the frame loop costs and left one link unmeasured: what a native version would
+cost. That does **not** require a correct driver — only a timing of the arithmetic, using the block
+function already proven bit-identical over 1440 lifted cases (R233). `port/shim/test/mixblock_bench.c`
+runs it over the same shape the guest runs (2048 iterations × 2 frames, mono→stereo, matching
+`frame_entry.snap`). **Host x86 dev box, best of 5:**
+
+```
+native block loop: 16.9 us for 2048 iteration(s) = 8.2 ns/frame
+```
+
+| link | ns/frame | status |
+|---|---|---|
+| guest frame loop, emulated | **3000.0** | measured (R410) |
+| native accumulate (`abshim_mix_block_win`) | **8.2** | measured, here |
+| interception amortised over 2048 frames | **2.9** | measured (R382) ÷ 2048 (R383) |
+| **native total** | **11.1** | accumulate + amortised overhead |
+| **ratio on this loop** | **~271×** | |
+
+**Every link in the chain is now a measurement.** Nothing in it is inferred from the others: the
+guest cost from timing the real loop over captured state, the native cost from timing proven code, the
+interception cost from a microbenchmark of the mechanism, the amortisation from counting real
+interceptions per call.
+
+⚠️ **THE 8.2 ns IS THE ACCUMULATE ONLY — 35.9% of the frame region (R408).** A complete driver must
+also reproduce the **57.2% scaffolding** — ramp, rate scaling, index advance, bounds — natively, and
+that is **not** in this measurement. Natively it is index arithmetic and a few float compares, so it
+is arithmetically small, but "small" here is an expectation, not a number. Read the row as
+**11.1 ns is a floor, not the driver's cost.** Even at 3–4× that, the ratio stays around two orders
+of magnitude.
+
+⚠️ **AND THE FPS CONSEQUENCE IS NOT ESTABLISHED.** The mixer is ~93% frame loop (R408) and costs
+**~14 fps on the A56** (R240/R241, phone, disjoint ranges) — but this ratio is measured on the **host**,
+and this repo's own standing rule is that the proxy is good for MECHANISM and poor for MAGNITUDE.
+Multiplying a host ratio into a phone frame-rate is exactly the cross-machine inference the record
+warns about. What is established: on this loop, on this machine, native is ~271× cheaper than emulated
+and interception no longer costs anything meaningful. What is **not**: how many frames per second that
+returns on your phone. Only a device A/B answers that, and it needs the driver first.
+
 ### R410. THE FRAME LOOP COSTS ~3000 ns/FRAME — and that is why NATIVEMIX recovered nothing
 
 Every link in the coarse-intercept argument was measured except the one it is all about: what the
