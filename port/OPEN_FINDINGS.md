@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R388. THE FULL GATE CAUGHT WHAT TWELVE PRECOMMITS COULD NOT — run `validate_all.sh` periodically
+
+After a long run of analysis entries I stopped to re-verify the whole system rather than add another
+finding. That was worth doing, and not for the reason expected: **`port/validate_all.sh` failed, on
+something twelve consecutive `precommit.sh` runs had no way to see.**
+
+```
+== 5f/6 the project record's header points at its newest entry ==
+    newest entry in the file : cont. 604
+    header claims            : 592 entries, start at cont. 590
+    [FAIL] the header is STALE: it sends a fresh session to cont. 590 when the newest is
+           cont. 604, so everything after that point would be missed.
+```
+
+**I caused it.** Fourteen entries were added to the durable record this session and the header pointer
+was updated once, early. A fresh session reading `READ THIS FIRST` would have been sent to cont. 590
+and silently missed everything after — including the R385 correction that says the four entries before
+it overstate their own novelty. **The stalest pointer is the one in the document that tells you where
+to start.** `memory_header_check.sh --fix` repaired it; the gate is green afterwards.
+
+**THE OPERATIONAL POINT, because this will recur.** `precommit.sh` is 3 stages and runs on every
+commit; `validate_all.sh` is 15 stages/sub-stages and runs when someone chooses to. The
+memory-header check lives only in the second, so **accumulated staleness cannot surface at commit
+time by construction** — it is invisible until the full gate runs. That is the right design (the
+header changes outside the repo), but it means the full gate is not optional maintenance: **run
+`bash port/validate_all.sh` after any stretch of work that adds record entries.**
+
+**And what it confirmed while it was at it**, freshly, after ~8 edits to `port/shim/src/jni_entry.c`
+this session: the arm64 cross suite on the phone's ABI, the real engine's **125 C++ constructors on
+AArch64**, native-VM integer decoding **bit-identical x86 vs AArch64**, native-VM float semantics,
+**guest allocation sequence identical on both hosts**, the de-phone-home block audited from what
+actually happened at runtime, the shipped APK audited against the input APK from the bytes alone, all
+6 build scripts still linking, and **a bare clone reproducing the deliverable byte-for-byte, offline**
+— `a69c91647f42eb1f…`. **ALL OFFLINE VALIDATION PASSED (0 stages skipped).**
+
 ### R387. THE MIXER'S WHOLE VIRTUAL SURFACE IS THREE CALLS, AND IN A LIVE LEVEL NONE NEEDS STANDING IN
 
 R386 probed **one** dispatch, found a trivial getter behind it, and that very nearly became "R270's
