@@ -10,8 +10,8 @@
 #
 # But in this game the episodes do not have to be EARNED to be OPENED. `1_PoachedEggs` level 1 is
 # available from a clean save; the tutorial is optional. If that is true here, then reaching a second
-# episode costs a few TAPS and no wins at all — and 24 of 25 episodes have never had a single level
-# loaded, so this is the cheapest large coverage gain available.
+# episode costs a few TAPS and no wins at all — and 27 of 28 episode directories have never had a
+# single level loaded, so this is the cheapest large coverage gain available.
 #
 # WHY THIS SCRIPT ONLY LOOKS. The blocker has never been tapping; it has been not knowing WHAT IS ON
 # SCREEN. Fixed coordinates were inherited from the tutorial and reused blind, which is how R136 spent
@@ -50,7 +50,7 @@ fi
   say "DONE (FAIL=1)"; exit 1; }
 
 say "== boot =="
-emulator -avd "${ABSHIM_AVD:-ab34}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
+emulator -avd "${ABSHIM_AVD:-abtest34}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
     -feature -ModemSimulator -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
 adb wait-for-device
 for i in $(seq 1 150); do
@@ -64,7 +64,12 @@ install_apk "$APK" 4 2>&1 | sed 's/^/  /' | tee -a "$LOG"
 adb logcat -c >/dev/null 2>&1
 adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
 LCPID=$!
-trap 'kill "$LCPID" >/dev/null 2>&1' EXIT
+# DELIBERATELY NO `trap ... EXIT` HERE. The first version of this script had one to kill the logcat,
+# and `trap` REPLACES rather than appends — so it silently destroyed the EXIT trap that
+# acquire_run_lock had already installed, which is R370's chown returning reports/ to the host user.
+# The run then left 12 root-owned files behind, which is exactly what blocks the next commit. The
+# logcat is killed explicitly at the end instead; if the script dies early the container is --rm and
+# takes the process with it, so there is nothing to clean up anyway.
 
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 say "== wait for the menu to draw =="
@@ -114,4 +119,5 @@ case "$EPI" in
      say "  the tap captures, find the real Play/episode controls, and pin the coordinates." ;;
 esac
 say "  h_fatal: $(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)"
+kill "$LCPID" >/dev/null 2>&1        # see the note above: explicit, so the runlock's EXIT trap survives
 say "DONE (FAIL=0)"

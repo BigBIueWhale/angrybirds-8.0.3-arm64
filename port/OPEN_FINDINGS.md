@@ -77,10 +77,27 @@ not have to be EARNED to be OPENED — `1_PoachedEggs` level 1 is reachable from
 tutorial is optional. If that holds here, a second episode costs a few TAPS and zero wins. What has
 always blocked that is not tapping but *not knowing what is on screen*: coordinates were inherited
 from the tutorial and reused blind, which is how R136 spent five cycles panning the camera off the
-level and read it as an aiming failure. `port/validation/emu_menu_map.sh` (R379, written, not yet run)
-attacks exactly that — it walks candidate taps and **photographs before and after each**, recording
-which level files open. It deliberately does not try to navigate; the screenshots are the deliverable,
-so the real coordinates get derived once from evidence instead of guessed again.
+level and read it as an aiming failure. `port/validation/emu_menu_map.sh` (R379) attacks exactly that — it walks
+candidate taps and **photographs before and after each**, recording which level files open. It
+deliberately does not try to navigate; the screenshots are the deliverable.
+
+**R379 RESULT (x86 emulator, `ab-emu-34`, ~6 min, `h_fatal: 0`).** Eight candidate taps, no new
+episode, 1 level file open — and the screenshots explain why, which is exactly what the run was for:
+
+1. **THERE IS NO MAIN MENU TO NAVIGATE.** The build boots *straight into the tutorial level*. At
+   frame[601] the screen is the tutorial's animated instruction card (slingshot drawing back across
+   successive captures), with `Tutorial_red_niko.lua` already open. Every plan that assumed a
+   title/menu screen was aimed at a screen this build never shows.
+2. **The eight candidates all missed by geometry, not by concept.** The card's confirm button is the
+   orange check at **~(405, 275)**; every candidate was `y ≤ 240`. So the taps landed on the card art
+   and did nothing — the run is a clean negative about the *coordinates*, not about the route.
+
+**THE DERIVED NEXT STEP, read off the win card rather than guessed.** `reports/shots/playthroughR_end.png`
+shows the "LEVEL CLEARED" card carrying **three** buttons at `y ≈ 255`: **`≡` list at x ≈ 240**,
+replay at x ≈ 320, next-level at x ≈ 400. Every harness in this repo taps the *next-level* arrow. The
+**`≡` is the level-select control**, and level select is the normal way into episode select — so the
+cheapest path to a second episode is: run the existing, reliable playthrough to a win, then tap
+**(240, 255)** instead of (400, 255), and screencap. That needs no new win and no aiming.
 
 **Also fixed here:** `emu_progression.sh` was hard-wired to `…-x86shim-release.apk`, **a build that is
 no longer produced** — the script could not run at all, and would have died inside `install_apk` with a
