@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R389. THE HEADER-STALENESS FIX IS NOW MECHANICAL — advisory at every commit, gate at none
+
+R388 ended with "run `validate_all.sh` periodically". **That is a human-memory fix for a
+machine-checkable property**, which is the exact substitution this repo exists to refuse — its own
+pre-commit hook was written because "a rule in prose does not hold and a mechanical check does".
+
+The obvious move — put the header check in the gate — is **wrong, and `memory_header_check.sh` says so
+in its own header**: *"refusing a CODE commit because a note file outside the repository is stale is
+the wrong coupling."* That reasoning is correct and I did not override it.
+
+**So: visible every commit, blocking never.** `precommit.sh` now runs the check and prints an
+ADVISORY, touching neither the failure counter nor `exit`. Verified end to end against a deliberately
+stale record:
+
+```
+  ⚠ ADVISORY (not blocking): the project record's READ-THIS-FIRST header is STALE.
+      newest entry in the file : cont. 604
+      header claims            : 592 entries, start at cont. 604
+    Fix: bash port/validation/memory_header_check.sh --fix
+
+PRECOMMIT OK
+```
+
+`test_memheader.sh` pins **two properties that pull in opposite directions**, which is the point:
+the advisory must be **present** (or R388 recurs — staleness becomes invisible again) *and* must be
+**unable to block** (or it becomes the coupling the author deliberately avoided). A test for only the
+first would be satisfied by turning it into a gate, i.e. by making the wrong fix. Case 5 extracts the
+advisory block and asserts it contains neither `FAIL=$((FAIL+1))` nor `exit 1`.
+
+⚠️ **My first version of the test failed its own negative control, and the fixture was at fault, not
+the checker.** I wrote a synthetic header saying *"Start at **cont. 604** and read down"*; the checker
+matches `` `cont. N` and down ``, found no pointer, and reported the "current" record stale — which
+reads exactly like the checker over-firing. **A synthetic that does not look like the real thing tests
+nothing**, and had I trusted the first result I would have "fixed" a working checker.
+
 ### R388. THE FULL GATE CAUGHT WHAT TWELVE PRECOMMITS COULD NOT — run `validate_all.sh` periodically
 
 After a long run of analysis entries I stopped to re-verify the whole system rather than add another

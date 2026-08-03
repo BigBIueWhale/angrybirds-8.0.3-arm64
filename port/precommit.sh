@@ -141,6 +141,32 @@ else
     FAIL=$((FAIL+1))
 fi
 
+# ---- ADVISORY: the project record's header pointer (R389) ---------------------------------------
+# NOT a gate, and deliberately so. memory_header_check.sh states its own reason for staying out of
+# precommit — "refusing a CODE commit because a note file outside the repository is stale is the
+# wrong coupling" — and that is right; this does not touch $FAIL and cannot block a commit.
+#
+# But R388 measured what the exclusion costs: the pointer went FOURTEEN entries stale across one
+# session and nothing surfaced it, because the check lives only in validate_all.sh, which runs when
+# someone chooses to. A fresh session would have been sent to cont. 590 and silently missed every
+# correction after it — including the one saying the four entries before it overstate themselves.
+#
+# So: visible at commit time, blocking never. The distinction between "the code is wrong" (blocks)
+# and "the map into the record is stale" (says so, loudly, and moves on) is the whole design here.
+if [ -f port/validation/memory_header_check.sh ]; then
+    MH=$(bash port/validation/memory_header_check.sh 2>&1)
+    if printf '%s' "$MH" | grep -q 'MEMORY HEADER FAIL=0'; then
+        printf '%s' "$MH" | grep -q '\[INFO\]' \
+            && echo "  [note] project record absent — header pointer not checked (expected off the original machine)"
+    else
+        echo
+        echo "  ⚠ ADVISORY (not blocking): the project record's READ-THIS-FIRST header is STALE."
+        printf '%s\n' "$MH" | grep -aE 'newest entry|header claims' | sed 's/^/    /'
+        echo "    A fresh session follows that pointer and would miss everything after it."
+        echo "    Fix: bash port/validation/memory_header_check.sh --fix"
+    fi
+fi
+
 echo
 [ "$FAIL" -eq 0 ] && echo "PRECOMMIT OK" || echo "PRECOMMIT FAILED ($FAIL stage(s)) — do not commit"
 exit "$FAIL"
