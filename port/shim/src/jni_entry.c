@@ -2913,6 +2913,52 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 }
 #endif
 
+#ifdef ABSHIM_VOICEVT
+/* ---- VOICEVT (R386): read the voice's VTABLE POINTER live ---------------------------------------
+ *
+ * R270 is the ACTUAL blocker on the native mixer, and R385 is the correction that says so: the
+ * offline harness reaches the mixing body and then faults UC_ERR_READ_UNMAPPED at engine+0x646548,
+ * because `voice+0x00` is a pointer to a POLYMORPHIC C++ object and the mixer dispatches through its
+ * vtable. A voice cannot be synthesised from a table of offsets — fabricating that word either faults
+ * or, worse, dispatches somewhere plausible and wrong.
+ *
+ * R270's own way through is a DECLINE CONTRACT: "compare the vtable pointer against the one observed
+ * on the device, decline on any other". That sentence needs a VALUE, and nothing in the record has
+ * one. This reads it.
+ *
+ *   0x64653c  ldr r0, [r2]        r0 = *(voice+0x00)   -- the polymorphic object
+ *   0x646548  ldr r2, [r0]        <- HOOK HERE: r0 is live, *r0 is the vtable
+ *   0x646554  ldr r2, [r2,#0x20]  the virtual slot actually called
+ *
+ * Logs r0 (object), *r0 (vtable) and *(vtable+0x20) (the per-source producer), engine-relative where
+ * they fall inside the image — an absolute guest address means nothing to a later reader, while
+ * `engine+0x...` can be looked up in reports/eng.dis.
+ *
+ * DISTINCT VALUES, NOT THE FIRST N. R230's ctx mistake was a probe bounded to the first 16 calls: all
+ * startup, all identical, read as "there is one". The whole question here is HOW MANY distinct vtables
+ * exist in a live level — one makes the decline contract trivial, several make it a classification
+ * problem — so a first-N probe would answer the wrong question by construction.
+ *
+ * READ-ONLY: no guest writes, no redirect, no uc_emu_stop.
+ */
+static uc_hook g_voicevt;
+static void voicevt_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)a;(void)s;(void)u;
+    static uint32_t seen_vt[32]; static int nseen = 0; static unsigned long hits = 0;
+    hits++;
+    uint32_t obj = 0, vt = 0, fn = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &obj);
+    if (!obj || uc_mem_read(uc, obj, &vt, 4) != UC_ERR_OK) return;
+    for (int i = 0; i < nseen; i++) if (seen_vt[i] == vt) return;      /* already reported */
+    if (nseen < 32) seen_vt[nseen++] = vt;
+    uc_mem_read(uc, vt + 0x20u, &fn, 4);
+    LOG("[voicevt] NEW vtable #%d after %lu hit(s): obj=0x%08x vtable=0x%08x (engine+0x%x) slot+0x20=0x%08x (engine+0x%x)",
+        nseen, hits, (unsigned)obj, (unsigned)vt, (unsigned)(vt - RG_ENGINE),
+        (unsigned)fn, (unsigned)(fn - RG_ENGINE));
+}
+#endif
+
 #ifdef ABSHIM_MIXOUTER
 /* ---- MIXOUTER (R383): how much would a COARSER intercept actually amortise? ---------------------
  *
@@ -4303,6 +4349,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_VOICEVT
+    /* R386. One read-only hook at the instruction R270 faulted on, to give its decline contract a value. */
+    {   uint64_t v = (uint64_t)(RG_ENGINE + 0x646548u);
+        if(uc_hook_add(G.cpu.uc,&g_voicevt,UC_HOOK_CODE,(void*)voicevt_cb,0,v,v))
+            LOGE("[voicevt] uc_hook_add FAILED — no vtable will be observed");
+        else
+            LOG("[voicevt] armed at engine+0x646548 (the ldr r2,[r0] R270 faulted on)");
     }
 #endif
 #ifdef ABSHIM_MIXOUTER

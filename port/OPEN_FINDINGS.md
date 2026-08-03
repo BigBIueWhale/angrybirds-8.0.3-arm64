@@ -8,6 +8,50 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R386. THE VOICE VTABLE, OBSERVED — R270's decline contract now has a value, and there is only ONE
+
+R385 established that the real blocker on the native mixer is R270, not the loop measurements I had
+been producing: the offline harness reaches the mixing body and faults `UC_ERR_READ_UNMAPPED` at
+`engine+0x646548`, because `voice+0x00` points at a **polymorphic C++ object** the mixer dispatches
+through. R270's proposed way through is a decline contract — *"compare the vtable pointer against the
+one observed on the device, decline on any other"* — and **that sentence had no value behind it.**
+Nothing in the record said what the pointer is. This reads it.
+
+`ABSHIM_VOICEVT` (**read-only**: no guest writes, no redirect, no `uc_emu_stop`) hooks the exact
+instruction R270 faulted on and logs each **distinct** vtable. Measured **on the x86 emulator
+`ab-emu-34`**, real level, `emu_playthrough_release.sh`:
+
+```
+[voicevt] armed at engine+0x646548 (the ldr r2,[r0] R270 faulted on)
+[voicevt] NEW vtable #1 after 1 hit(s): obj=0x5676fdf0
+          vtable=0x40aabf90 (engine+0xaabf90)  slot+0x20=0x4063cf48 (engine+0x63cf48)
+```
+
+**Exactly ONE distinct vtable for the whole run.** The probe reports every new distinct value (up to
+32) and never logged a `#2`. So the contract R270 called "implementable but a harder contract" is in
+fact trivial to express:
+
+* **vtable = `engine+0xaabf90`** — the single value to compare against
+* **virtual slot +0x20 = `engine+0x63cf48`** — the per-source producer actually dispatched
+* the object pointer itself is a heap address and varies, so it is **not** part of the test
+
+**And the producer is a thunk, not the work.** `engine+0x63cf48` is two instructions —
+`ldr r0,[r0,#0xc]` / `b 0x63f194` — so a native stand-in would have to reproduce
+**`engine+0x63f194`**, which is where the real per-source work lives. That is the next thing to read,
+and it is static analysis, not a device run.
+
+**DISTINCT VALUES, NOT FIRST-N — deliberately.** The whole question was *how many* vtables exist in a
+live level: one makes the contract a comparison, several make it a classification problem. R230's ctx
+error was a probe bounded to the first 16 calls, all from startup, all identical, read as "there is
+one". A first-N probe here would have answered the wrong question by construction.
+
+⚠️ **SCOPE, stated because it bounds the contract's safety.** One run, one level, on the x86 emulator.
+"Exactly one vtable" is established **for the tutorial level this harness can reach** — and R378 is
+blunt that 6 of 1082 levels have ever executed here. Other sound types (streamed music vs SFX) could
+introduce another producer in content never run. **That is an argument FOR R270's decline contract,
+not against it:** compare against `engine+0xaabf90`, and anything else falls back to the guest, which
+is correct-by-construction for cases this port has never seen.
+
 ### R385. CORRECTION — R382–R384 LARGELY REDISCOVERED R237/R260/R261, and I overstated them
 
 **I did not check what the record already knew before announcing a correction to it.** R382 opened

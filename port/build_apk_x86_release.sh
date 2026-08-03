@@ -130,6 +130,14 @@ if [ "${ABSHIM_MIXOUTER:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXOUTER"
   echo "   MIXOUTER: counting inner-loop entries per mixer call (entry+0x646390 / inner+0x646a10)"
 fi
+# ABSHIM_VOICEVT=1 — MEASUREMENT ONLY (R386). Reads the voice's vtable pointer at engine+0x646548,
+# the instruction R270's offline harness faulted on. R270's decline contract ("compare against the
+# vtable observed live") needs a value and the record has none. Read-only; implies AUDIO, since with
+# the mixer silent no voice is ever dispatched.
+if [ "${ABSHIM_VOICEVT:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_VOICEVT"
+  echo "   VOICEVT: reading the voice vtable pointer at engine+0x646548"
+fi
 # ABSHIM_HALFMIX=1 — MEASUREMENT ONLY: ask the mixer for HALF the frames.
 #
 # R338/R339: this is the cheap discriminator R337 wanted and the proxy could not run — setting the
@@ -498,6 +506,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
 [ "${ABSHIM_MIXOUTER:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixouter.apk"
+[ "${ABSHIM_VOICEVT:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-voicevt.apk"
 [ "${ABSHIM_FFTPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-fftprobe.apk"
 # R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
 # inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR
