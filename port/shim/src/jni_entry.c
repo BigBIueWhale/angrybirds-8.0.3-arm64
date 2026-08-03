@@ -2655,6 +2655,16 @@ extern int abshim_mix_block_win(float*,uint32_t,uint32_t,uint32_t,const unsigned
 extern int abshim_mix_block2_win(float*,uint32_t,uint32_t,uint32_t,const unsigned char*,uint32_t,uint32_t,uint32_t,int,int,int,int,int,int,float,float);
 #endif
 
+#ifdef ABSHIM_NATIVEFRAME
+/* DECLARED, not left implicit. A missing declaration here does not fail loudly on every toolchain:
+ * under C89 rules it becomes an implicit int returning a 17-argument call through the wrong ABI,
+ * which produces plausible-looking WRONG RESULTS rather than a crash -- that is exactly what
+ * manufactured R418's "0 agreed, 702 mismatched" and R425's "4094 of 4096 differ", both of which
+ * read as the driver being broken when the call had simply never happened. This build treats it as
+ * an error; the declaration is what makes that true everywhere. */
+extern int abshim_mix_frames(float*,uint32_t,uint32_t,uint32_t,const unsigned char*,uint32_t,uint32_t,uint32_t,int,int,int,int,int,int,int,float,float);
+#endif
+
 #ifdef ABSHIM_MIXPROBE
 /* ---- MIXPROBE: read the mixer's loop operands instead of INFERRING them ------------------------
  *
@@ -3286,6 +3296,146 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
     g_mo_t_gain=gain; g_mo_t_norm=norm; g_mo_have_tuple=1;
 }
 #endif
+
+/* ===== ABSHIM_NATIVEFRAME — replace the mixer's whole FRAME LOOP, not every 2 frames ============
+ *
+ * ABSHIM_NATIVEMIX intercepts at the inner head (0x646a10), which fires every 2 audio frames, and
+ * R382/R410 measured the interception itself at ~5867 ns against ~3000 ns of replaced work: it costs
+ * 97.8% of what it replaces and cannot pay at that granularity. This replaces the FRAME LOOP
+ * [0x646704, 0x646ad0) in ONE call, amortising the same overhead over ~2047 frames (2.9 ns/frame,
+ * R383).
+ *
+ * Every precondition is measured, not argued, against the real code in mixer_frame_test.c:
+ *   R425  the arithmetic is bit-identical on both captured fixtures
+ *   R426  7 of 13 live-out registers change; the walk is constant except its FINAL transition
+ *   R427  the closed form is exact at EVERY trip (2047/2047); a perturbed step IS caught
+ *   R428  composed, it reproduces the guest exactly -- buffer AND live-out -- in 3 trips of 2048
+ *   R430  operands and trip count derive from the loop head alone; nothing comes from an oracle
+ *
+ * TWO STAGES, and the second is why. The harness is TOLD which trip to fire on and hardcodes 16-bit;
+ * the shim is told nothing. So this latches at the first trip and fires at the second: one guest
+ * frame buys both first-trip detection and the sample WIDTH, which is only knowable once an inner
+ * head has been reached (8-bit at 0x646980, 16-bit at 0x646a10 -- the frame head covers both and
+ * cannot tell them apart). Firing blind at trip 0 would mix 8-bit voices with a 16-bit stride:
+ * wrong audio, not slow audio.
+ *
+ * IT DECLINES OUTSIDE THE MEASURED ENVELOPE, and counts every decline (R414 -- an uncounted decline
+ * is how NATIVEMIX reported 19.4M firings while skipping 63.5% of its traffic). Both fixtures are
+ * dch==2, fpb==2, 16-bit, so anything else is declined rather than guessed: `sb += 2` and
+ * `sb += dch` are indistinguishable in the data on hand, and a guess there is unfalsifiable. */
+#ifdef ABSHIM_NATIVEFRAME
+/* Declared HERE, not beside g_nativemix: that spot is inside #ifdef ABSHIM_NATIVEMIX, so building
+ * NATIVEFRAME on its own would have lost them. The two flags are independent by design -- the whole
+ * point is that this replaces what NATIVEMIX could not. */
+static uc_hook g_nf_head, g_nf_entry, g_nf_i8, g_nf_i16;
+static unsigned long g_nf_fired, g_nf_declined, g_nf_frames, g_nf_entries;
+static int      g_nf_stage;                 /* 0 idle, 1 armed at mixer entry, 2 latched at trip 0 */
+static int      g_nf_width;                 /* 0 unknown, 1 = 8-bit, 2 = 16-bit */
+static uint32_t g_nf_dbase, g_nf_sbase, g_nf_dch, g_nf_sch, g_nf_fpb;
+static uint32_t g_nf_db, g_nf_sb, g_nf_dstf, g_nf_srcb;
+static long     g_nf_target;
+static float    g_nf_gain, g_nf_norm;
+/* Static, not stack: the destination can be 16 KB and this runs under the GEL, one guest CPU. */
+static float         g_nf_dwin[32768];
+static unsigned char g_nf_swin[131072];
+
+static void nf_decline(const char *why)
+{
+    g_nf_declined++;
+    if ((g_nf_declined % 100000ul) == 1ul)
+        LOG("[nativeframe] DECLINED %lu (fired %lu, entries %lu) - last: %s",
+            g_nf_declined, g_nf_fired, g_nf_entries, why);
+}
+static void nf_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; g_nf_stage = 1; g_nf_width = 0; g_nf_entries++; }
+static void nf_w8_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (!g_nf_width) g_nf_width = 1; }
+static void nf_w16_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (!g_nf_width) g_nf_width = 2; }
+
+static void nativeframe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+
+    /* ---- stage 1: the loop's FIRST trip. Latch, and let the guest run one frame. --------------- */
+    if (g_nf_stage == 1) {
+        g_nf_stage = 0;
+        uint32_t r4=0,r5=0,r6=0,r7=0,r8=0,sl=0; float gain=0.f, norm=0.f;
+        uc_reg_read(uc, UC_ARM_REG_R4,&r4);  uc_reg_read(uc, UC_ARM_REG_R5,&r5);
+        uc_reg_read(uc, UC_ARM_REG_R6,&r6);  uc_reg_read(uc, UC_ARM_REG_R7,&r7);
+        uc_reg_read(uc, UC_ARM_REG_R8,&r8);  uc_reg_read(uc, UC_ARM_REG_R10,&sl);
+        uc_reg_read(uc, UC_ARM_REG_S16,&gain); uc_reg_read(uc, UC_ARM_REG_S23,&norm);
+        /* THE MEASURED ENVELOPE. Both fixtures are dch==2 and fpb==2; outside that the register
+         * steps were never observed and `sb += 2` cannot be told from `sb += dch`. */
+        if ((int)r6 != 2 || (int)r8 != 2 || (int)r7 <= 0) { nf_decline("layout outside dch==2/fpb==2"); return; }
+        uint32_t sb=0,se=0,db=0,de=0;
+        uc_mem_read(uc, sl+0x50,&sb,4); uc_mem_read(uc, sl+0x54,&se,4);
+        uc_mem_read(uc, sl+0x5c,&db,4); uc_mem_read(uc, sl+0x60,&de,4);
+        if (se <= sb || de <= db) { nf_decline("empty source or destination span"); return; }
+        uint32_t src_bytes = se - sb, dst_floats = (de - db) / 4u;
+        if (dst_floats > 32768u || src_bytes > 131072u) { nf_decline("span exceeds the window"); return; }
+        if (r4 >= dst_floats) { nf_decline("dbase outside the destination"); return; }
+        long frames_total = ((long)dst_floats - (long)r4) / (long)r6;   /* R430 */
+        if (frames_total < 4) { nf_decline("too few frames to be worth it"); return; }
+        g_nf_dbase = r4; g_nf_sbase = r5 + r7;      /* R429: sbase = r5 + sch, at trip 0 */
+        g_nf_dch = r6; g_nf_sch = r7; g_nf_fpb = r8;
+        g_nf_db = db; g_nf_sb = sb; g_nf_dstf = dst_floats; g_nf_srcb = src_bytes;
+        g_nf_gain = gain; g_nf_norm = norm;
+        g_nf_target = frames_total - 1;
+        g_nf_stage = 2;
+        return;                                     /* guest runs frame 0; width becomes known */
+    }
+    if (g_nf_stage != 2) return;                    /* mid-loop trip: not ours, silently */
+    g_nf_stage = 0;
+
+    /* ---- stage 2: the SECOND trip. Width is known; mix frames [1, target) and fast-forward. ---- */
+    if (g_nf_width != 2) { nf_decline("not the proven 16-bit path"); return; }
+    long iters = g_nf_target - 1;
+    if (iters <= 0) { nf_decline("nothing left to replace"); return; }
+    uint32_t dn = g_nf_dstf, sn = g_nf_srcb;
+    if (uc_mem_read(uc, g_nf_db, g_nf_dwin, dn * 4u) != UC_ERR_OK) { nf_decline("destination read"); return; }
+    if (uc_mem_read(uc, g_nf_sb, g_nf_swin, sn)      != UC_ERR_OK) { nf_decline("source read"); return; }
+    /* frame 1's bases: one frame past what was latched at trip 0 */
+    int dbase = (int)g_nf_dbase + (int)g_nf_dch;
+    int sbase = (int)g_nf_sbase + (int)g_nf_sch;
+    if (!abshim_mix_frames(g_nf_dwin, 0, dn, dn, g_nf_swin, 0, sn, sn,
+                           2, (int)g_nf_dch, (int)g_nf_sch, (int)g_nf_fpb,
+                           sbase, dbase, (int)iters, g_nf_gain, g_nf_norm)) {
+        nf_decline("driver declined"); return;
+    }
+    if (uc_mem_write(uc, g_nf_db, g_nf_dwin, dn * 4u) != UC_ERR_OK) { nf_decline("destination write"); return; }
+
+    /* FAST-FORWARD to the second-to-last trip (R427/R428). We are AT trip 1, so the advance is
+     * target-1 steps. Only the registers measured as loop-carried are touched; the other 38 are
+     * left alone, which R426 measured as correct. The single deviating transition is the LAST one,
+     * and the guest executes it -- that is the whole reason for stopping one trip short. */
+    long adv = g_nf_target - 1;
+    { uint32_t v; float f;
+      uc_reg_read(uc, UC_ARM_REG_R3,&v); v += (uint32_t)adv;            uc_reg_write(uc, UC_ARM_REG_R3,&v);
+      uc_reg_read(uc, UC_ARM_REG_R4,&v); v += (uint32_t)adv;            uc_reg_write(uc, UC_ARM_REG_R4,&v);
+      uc_reg_read(uc, UC_ARM_REG_R5,&v); v += (uint32_t)adv * g_nf_sch; uc_reg_write(uc, UC_ARM_REG_R5,&v);
+      uc_reg_read(uc, UC_ARM_REG_R9,&v); v += (uint32_t)adv * 2u;       uc_reg_write(uc, UC_ARM_REG_R9,&v);
+      uc_reg_read(uc, UC_ARM_REG_S13,&f); f += (float)adv;              uc_reg_write(uc, UC_ARM_REG_S13,&f);
+      uc_reg_read(uc, UC_ARM_REG_S14,&f); f += (float)adv;              uc_reg_write(uc, UC_ARM_REG_S14,&f);
+      uc_reg_read(uc, UC_ARM_REG_S18,&f); f += (float)adv;              uc_reg_write(uc, UC_ARM_REG_S18,&f); }
+    /* AND THE STACK. R428: the trip counter is not in any register -- four words at/above sp walk
+     * +1 per trip, and without these the loop runs all 2048 trips anyway. */
+    { uint32_t sp = 0; uc_reg_read(uc, UC_ARM_REG_SP, &sp);
+      static const uint32_t OFF[4] = { 0x10u, 0x14u, 0x1cu, 0x28u };
+      for (int i = 0; i < 4; i++) { uint32_t w = 0;
+          if (uc_mem_read(uc, sp + OFF[i], &w, 4) != UC_ERR_OK) continue;
+          w += (uint32_t)adv; uc_mem_write(uc, sp + OFF[i], &w, 4); } }
+
+    g_nf_fired++; g_nf_frames += (unsigned long)iters;
+    if ((g_nf_fired % 20000ul) == 1ul)
+        LOG("[nativeframe] %lu loop(s), %lu frame(s) native, %lu declined of %lu entries",
+            g_nf_fired, g_nf_frames, g_nf_declined, g_nf_entries);
+    /* NO REDIRECT. Unlike nativemix_cb this does not jump to the loop exit: it leaves the machine in
+     * the state trip `target` would have had and lets the guest run the last trips itself. That is
+     * what makes the final, deviating transition genuine rather than predicted, and it sidesteps
+     * R234's redirect trap entirely. */
+}
+#endif /* ABSHIM_NATIVEFRAME */
 
 #ifdef ABSHIM_NATIVEMIX
 /* ---- NATIVE MIX: run the mixer's per-channel loop on the host, then skip the guest's ----------
@@ -4603,6 +4753,27 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_NATIVEFRAME
+    /* FOUR hooks, and all four are load-bearing. The head is where the work is replaced; the mixer
+     * entry is the only reliable "a new frame loop is starting" signal (the head itself fires on
+     * every trip and cannot tell trip 0 from trip 900); and the two inner heads are what reveal the
+     * sample width, which the frame head cannot see. If any of them fails to arm, DISARM the whole
+     * thing rather than run a partial intercept -- a head hook without the entry hook would fire on
+     * an arbitrary trip and mix from the wrong offsets. */
+    {   uint64_t h = (uint64_t)(RG_ENGINE + 0x646704u);
+        uint64_t e = (uint64_t)(RG_ENGINE + 0x646390u);
+        uint64_t w8 = (uint64_t)(RG_ENGINE + 0x646980u);
+        uint64_t w16= (uint64_t)(RG_ENGINE + 0x646a10u);
+        if(uc_hook_add(G.cpu.uc,&g_nf_head, UC_HOOK_CODE,(void*)nativeframe_cb,0,h,h)
+        || uc_hook_add(G.cpu.uc,&g_nf_entry,UC_HOOK_CODE,(void*)nf_entry_cb,   0,e,e)
+        || uc_hook_add(G.cpu.uc,&g_nf_i8,   UC_HOOK_CODE,(void*)nf_w8_cb,      0,w8,w8)
+        || uc_hook_add(G.cpu.uc,&g_nf_i16,  UC_HOOK_CODE,(void*)nf_w16_cb,     0,w16,w16)) {
+            LOGE("[nativeframe] uc_hook_add FAILED — DISARMED, the guest loop runs as usual");
+            g_nf_stage = -1;                     /* never latches, so the head hook is inert */
+        } else
+            LOG("[nativeframe] armed at engine+0x646704 (frame loop), entry 0x646390, widths 0x646980/0x646a10");
     }
 #endif
 #ifdef ABSHIM_MIXSNAP

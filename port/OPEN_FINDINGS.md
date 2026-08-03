@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R431 (cont. 610). THE INTERCEPT IS IN THE SHIM AND BUILDS — `ABSHIM_NATIVEFRAME`, opt-in, unmeasured
+
+R425-R430 proved every precondition in the harness. This puts it in `jni_entry.c` as a real uc hook.
+It **builds, links and is verifiably present in the binary** — and it has never executed a frame.
+
+**Four hooks, all load-bearing.** The head (`0x646704`) is where the work is replaced. The mixer
+entry (`0x646390`) is the only reliable "a new frame loop is starting" signal, because the head fires
+on every trip and cannot tell trip 0 from trip 900. The two inner heads (`0x646980` 8-bit,
+`0x646a10` 16-bit) are what reveal the sample WIDTH. If any fails to arm, the whole thing disarms
+rather than running partially — a head hook without the entry hook would fire on an arbitrary trip
+and mix from the wrong offsets.
+
+**Two stages, and the second is the point.** The harness is TOLD which trip to fire on and hardcodes
+16-bit; the shim is told nothing. So it latches at trip 0 and fires at trip 1: one guest frame buys
+first-trip detection AND the width. Firing blind at trip 0 would mix 8-bit voices with a 16-bit
+stride — wrong audio, not slow audio. The frame head genuinely cannot distinguish them.
+
+**It declines outside the measured envelope and counts every decline** (R414). Both fixtures are
+`dch==2`, `fpb==2`, 16-bit, so anything else is declined rather than guessed — notably `sb += 2` and
+`sb += dch` are **indistinguishable in the data on hand**, and a guess there would be unfalsifiable.
+
+Three things the toolchain and the gate caught, all of them real:
+* **`abshim_mix_frames` was undeclared.** This build makes that an error; under C89 rules it is an
+  implicit-int call through the wrong ABI, which produces plausible WRONG RESULTS rather than a
+  crash — the exact mechanism behind R418's "0 agreed, 702 mismatched" and R425's "4094 of 4096
+  differ", both of which read as a broken driver when the call had never happened.
+* **The hook handles were declared inside `#ifdef ABSHIM_NATIVEMIX`**, so building NATIVEFRAME alone
+  would have lost them. The two flags are independent by design.
+* **`test_buildnames.sh` rejected the variant for writing the DEFAULT filename** — an A/B whose two
+  arms produce identically-named APKs is the confound this repo has been bitten by before (R605's
+  overwrite). Now `…-x86shim-nativeframe.apk`.
+
+VERIFIED PRESENT, not assumed: the built x86 shim contains `[nativeframe]` log strings, all three
+decline reasons (`layout outside dch==2/fpb==2`, `not the proven 16-bit path`, `span exceeds the
+window`) and the linked `abshim_mix_frames` symbol. The SHIPPED arm64 deliverable contains **zero**
+`[nativeframe]` strings — it is opt-in and has not been enabled. Deliverable still `a69c9164`.
+
+STILL OPEN, and this is the whole remaining risk:
+* **It has never run.** Not one frame, on any machine. Building is not executing.
+* **Coverage is unmeasured.** How many frame-loop entries per mixer call actually reach stage 2, and
+  how many decline, is exactly the number NATIVEMIX got wrong for months.
+* **No fps number has moved**, and none may be quoted until it runs and its audio is verified.
+
+---
+
 ### R430 (cont. 609). THE INTERCEPT IS SELF-CONTAINED — it now depends on nothing but the loop head
 
 R429 closed the operand gap but the harness still took ONE thing from the pure-guest replay: **how

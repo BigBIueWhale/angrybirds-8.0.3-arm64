@@ -54,6 +54,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # additions were outside what that diff compared, so the same gap was found twice by accident before
 # being looked for. Mirrored here so the proxy can express what the product can.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
 # Keyed off the ENV VAR, not $CUTFLAG: this runs before the flag blocks set CUTFLAG, so the case
 # form matched nothing and the HALFRATE build failed to link. The product keys off the env var
 # for the same reason (build_apk.sh:366).
@@ -104,6 +105,17 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
   ABSHIM_LUAVM_FAST=1
   CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
   echo "   NATIVEMIX: mixer's per-channel loop runs natively (MIRROR base)"
+fi
+# ABSHIM_NATIVEFRAME=1 replaces the mixer's whole FRAME LOOP rather than every 2 frames. NATIVEMIX
+# could not pay because interception cost 97.8% of what it replaced at that granularity (R382/R410);
+# this amortises the same overhead over ~2047 frames. Correctness is measured, not argued: R425 the
+# arithmetic, R426/R427 the state, R428 the composition, R429/R430 the operands -- all bit-identical
+# against the engine's own executed loop in mixer_frame_test.c.
+if [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]; then
+  # SAME BASE AS MIRROR. An A/B arm must differ from its baseline in exactly one thing (R421).
+  ABSHIM_LUAVM_FAST=1
+  CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEFRAME"
+  echo "   NATIVEFRAME: mixer's whole frame loop runs natively (MIRROR base)"
 fi
 # ABSHIM_FFTPROBE=1 — hook engine+0x75b894 and log the guest LR, naming the CALLER of the engine's
 # hottest block. R359 proved the caller cannot be found statically (runtime-indexed pointer table,
@@ -532,6 +544,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # NATIVEMIX needs its OWN name too: without it the build inherited x86shim-release.apk, the
 # filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
+[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-nativeframe.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
