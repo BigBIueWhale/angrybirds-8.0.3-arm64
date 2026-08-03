@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R345. The busy-workload fix FAILED — concurrency could not be raised on the proxy
+
+R344 proposed a cheap fix for its own limitation: the soak's blind input rarely fires a bird, so drive
+the real slingshot and the SFX will overlap. Implemented (`BUSY=1`, using the playthrough scripts' own
+coordinates `input swipe 207 118 122 140 700`, gated off by default so R333/R340's input is untouched)
+and run for 8 minutes.
+
+**It did not work.** Over **30,900 frames** in a real level: still exactly **2** source changes, still
+2 distinct sources — identical to the passive run. Cost came out 15.7631 s/1000f, inside baseline's
+established range (15.5908–16.1451), which independently says no extra voices were mixed.
+
+So one of these holds, and this run does not distinguish them:
+
+* the blind drags never actually launched a bird (fixed coordinates, no feedback);
+* SFX played but do NOT rotate this context's source pointer — they may use a separate mixer context
+  or callback, in which case `[mixsrc]` on this ctx is blind to them by construction.
+
+The second would matter a great deal: it would mean R343's per-voice-pass structure describes only
+the music path, and the SFX path — the one that actually gets busy — has not been observed at all.
+
+**What this changes:** R344's caveat stands and hardens. Every proxy audio measurement is a one-voice
+measurement, and I now have direct evidence that this is **not** cheaply fixable here — an attempt was
+made and failed. The voices × frames relationship that R343 predicts, and on which the whole case for
+a native `mix_voice` rests, remains **inferred from structure and never measured**.
+
+**Honest status of the audio line.** The mechanism is well established: per-voice full-buffer passes
+(R343), cost proportional to samples at one voice (R340, established twice), no hot block (R334), and
+loop substitution worthless (R333, established twice). The magnitude on the phone — the number that
+decides whether a native kernel is worth building — rests on R240's ~44% plus an unmeasured scaling
+assumption. **That is not enough to start implementing on**, and the honest next step is the phone,
+not another proxy run: `phone_audio_check.sh` already navigates into a level and refuses without one.
+
+
 ### R344. The proxy mixes ONE voice — which explains the 6.5% vs 44% gap, and caveats every proxy audio number
 
 R343 said an enumeration run needed the `[mixsrc]` logging cap raised. Raised 24 → 2000, rebuilt, and

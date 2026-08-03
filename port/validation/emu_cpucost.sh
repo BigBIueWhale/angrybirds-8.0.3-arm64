@@ -91,6 +91,18 @@ say "  start: frame=$F0 cpu_jiffies=$C0"
 
 for m in $(seq 1 "$MINUTES"); do
     for k in 1 2 3; do
+        # R345: BUSY=1 fires the SLINGSHOT with the playthrough scripts' real coordinates, so sounds
+        # actually overlap. R344 found the default input mixes ONE voice for a whole session — looping
+        # music, essentially no SFX — which makes every proxy audio number a one-voice measurement.
+        # Gated behind an env var and OFF by default ON PURPOSE: R333 and R340 were measured with the
+        # default input, and silently changing it would invalidate them without anyone noticing.
+        if [ "${BUSY:-0}" = 1 ]; then
+            adb shell input swipe 80 150 600 150 >/dev/null 2>&1; sleep 1
+            adb shell input swipe 207 118 122 140 700 >/dev/null 2>&1; sleep 2
+            adb shell input swipe 207 118 110 150 700 >/dev/null 2>&1; sleep 2
+            adb shell input swipe 207 118 118 136 700 >/dev/null 2>&1; sleep 2
+            continue
+        fi
         # RESET THE CAMERA FIRST. The claim gate caught this: repeating a slingshot drag across
         # rounds without panning back lets the view drift off the level, and the run then measures
         # an empty sky while still counting frames — "silently measures nothing". This is the pan
