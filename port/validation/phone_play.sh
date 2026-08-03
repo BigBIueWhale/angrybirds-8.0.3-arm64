@@ -317,6 +317,19 @@ say "== level files loaded during this run =="
 grep -aoE 'data/levels/[A-Za-z0-9_]+/[A-Za-z0-9_]+' "$LOGF" 2>/dev/null | sort | uniq -c | tee -a "$RUN" | sed 's/^/  /'
 NL=$(grep -aoE 'data/levels/[A-Za-z0-9_]+/[A-Za-z0-9_]+' "$LOGF" 2>/dev/null | sort -u | grep -ac .)
 say "  distinct level files: ${NL:-0}"
+# A PLAY HARNESS THAT LOADED NO LEVEL HAS NOT PLAYED (R442). This run reported DONE (FAIL=0) with
+# "distinct level files: 0" -- every capture was a real frame, h_fatal was 0, and not one level had
+# been entered, because a "Welcome!" modal for the Mighty League sat over the menu and swallowed the
+# taps. That is a PASS that proves only that the app did not crash while sitting still, which is
+# precisely this project's recurring defect: an absent symptom read as a good one.
+# Navigation can legitimately fail (dialogs move, saves differ), so this is not fatal to the run --
+# but it MUST NOT be reported as a pass.
+if [ "${NL:-0}" -eq 0 ] 2>/dev/null; then
+    bad "no level file was loaded — this run did not play anything.
+       The captures may still be useful, but nothing here says the game is playable. Check
+       reports/shots/phone_play/c*.png for a modal dialog sitting over the menu (a 'Welcome!'
+       panel for the Mighty League is the known one) and dismiss it before re-running."
+fi
 
 say
 say "== every capture must be a real frame =="

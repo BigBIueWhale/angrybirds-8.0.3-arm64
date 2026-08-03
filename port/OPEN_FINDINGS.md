@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R442 (cont. 620). THE SHIPPED BUILD PLAYS — verified by hand end to end — and `phone_play.sh` passed a run that played NOTHING
+
+Two intercepts shipped today and only launch and load had been verified on the combined artifact.
+Closed by hand on the **A56**, on the shipped `7afedc95`:
+
+| step | result |
+|---|---|
+| main menu | renders correctly, all UI intact |
+| episode select | **the owner's save is intact** — Poached Eggs 1,591,260 / 67 of 189 stars, Tutorial 28/45 |
+| level select | all per-level star ratings present |
+| level load | **`levels/1_PoachedEggs/Level1.lua` loaded** |
+| in-level | slingshot armed, 3 birds in reserve, HUD and power-ups drawn, highscore 31730 |
+| fast-forward button | **works, responds in under a second** |
+| `h_fatal` | 0 throughout |
+
+The fast-forward button is worth calling out: the owner suspected it "doesn't work at all". It does,
+and at 28 fps it is visibly responsive. What it was, was slow.
+
+**But the automated harness passed a run that played nothing.** `phone_play.sh` reported
+`DONE (FAIL=0)` with **`distinct level files: 0`** — every capture a real frame, `h_fatal 0`, and not
+one level entered. A **"Welcome!" modal for the Mighty League** was sitting over the menu and
+swallowing every tap, so the script tapped a dialog for its whole run and scored itself green.
+
+That is this project's named defect exactly: *an absent symptom read as a good one*. The harness now
+FAILS when no level file is loaded, and says where to look. Navigation can legitimately fail — modals
+move, saves differ — but it must never be reported as a pass.
+
+Worth noting what the *other* checks did during that run: they all passed, honestly, and none of them
+could have caught it. "Every capture is a real frame" is true of a dialog. "h_fatal 0" is true of an
+app doing nothing. Only the level count could tell, and it was printed rather than asserted.
+
+---
+
 ### R441 (cont. 619). NATIVE ADLER-32 IS WORTH 0.8 s OF LOAD — established, and only a THIRD of what its profile share predicted
 
 `ABSHIM_ADLERFAST` intercepts `engine+0x7506bc` and computes zlib's adler32 on the host. Measured on
