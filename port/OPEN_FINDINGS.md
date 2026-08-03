@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R358. CONFIRMED BY INTERVENTION: the hottest block is Vorbis decode — and host-side decode is NOT covering it
+
+The test R356 proposed, R356b botched and R357 unblocked has now run properly — arm verified to
+contain GPROF *before* the run, baseline verified untouched, both on the x86 mirror:
+
+| build | `engine+0x0075b970` |
+|---|---|
+| audio decode ON (`ABSHIM_MIRROR`) | **6.38%** — the hottest block in the engine |
+| audio decode SKIPPED (`+ABSHIM_SKIP_AUDIO_DECODE`) | **2.08%** — no longer even #01 |
+
+**Skipping audio decode removes two-thirds of it.** The direction matters more than the exact figure:
+GPROF shares are RELATIVE, so removing audio work shrinks the denominator and *inflates* every other
+block — the new #01/#02 (`0x769818`, `0x768f70`) rose from 2.55%/2.27% to 7.36%/7.17% for exactly that
+reason. The FFT block's share falling anyway means its absolute drop is larger than 6.38 → 2.08
+suggests.
+
+So the R356 identification holds and is now confirmed causally: **`FUN_0075b894` is Vorbis MDCT**, the
+transform stage of Ogg decoding. The FFT butterfly read from the decompiled body, and the response to
+removing audio decode, agree.
+
+**The finding that matters is the second one.** The `ABSHIM_MIRROR` arm **already includes host-side
+Ogg decode** (`REALAUDIO` + `WAVSUB`, `oggdec.c` handing the engine real PCM) — and the guest was
+still spending **6.38% of all emulated work** on MDCT. Host-side decoding is therefore **not
+preventing the guest from decoding**. Something is falling through: the most likely candidate is
+`WAVSUB_MAX`, the substitute ceiling that `run_tests.sh` already checks assets against (R219), with
+oversized assets falling back to guest decode — but that is a hypothesis and this entry does not
+assert it.
+
+**Why this is worth pursuing where the mixer was not.** It is the top of the profile; the mechanism is
+confirmed by intervention rather than shape; the shim ALREADY has the replacement machinery built and
+shipped (`oggdec.c`), so the work is extending coverage rather than writing a decoder; and the
+measurement to size it is one GPROF run per coverage change. Contrast the native mixer: many
+iterations to establish that substituting it gains nothing.
+
+**Next:** find which assets still decode in-guest despite `WAVSUB` — instrument the fallback path
+rather than guessing at `WAVSUB_MAX` — then measure whether widening coverage moves the block.
+
+
 ### R357. The stale APK had a worse cause: the build was OVERWRITING THE BASELINE, and my own guard was blind to it
 
 R356c corrected a misdiagnosis and blamed a stale artifact. Adding a freshness assert to

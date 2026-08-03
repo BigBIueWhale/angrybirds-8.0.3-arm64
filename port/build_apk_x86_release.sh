@@ -482,6 +482,17 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
+# R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
+# inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR
+# baseline (R357). These rules sit AFTER every single-flag rule so they win, and each names ALL the
+# flags it represents. R336's warning still fires for combinations not listed here; these are the ones
+# actually used as measurement arms, and a measurement arm must never share a path with a baseline.
+[ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-gprof-noaudiodec.apk"
+[ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_MIRROR:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-gprof-mirror.apk"
+[ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-gprof-mirror-noaudiodec.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
