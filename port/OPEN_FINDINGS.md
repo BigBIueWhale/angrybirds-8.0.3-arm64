@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R365. FIXED: the pipedrain property now EXECUTES on AArch64 — the hang fix is no longer inference-only
+
+R364 found that R328c's arm64 evidence was overstated (the cross suite ran three tests, pipedrain not
+among them) and that a first attempt to add it did not link. The link error, once captured properly:
+
+    ld: cannot find /opt/unicorn-src/lib/libunicorn.a
+
+One wrong variable. The cross-built unicorn is not at `$USRC/lib/` — it is globbed into `$UL` and
+linked inside `-Wl,--start-group`, exactly as `test_boot` two lines above already did. Corrected, and
+the arm64 cross suite now reports:
+
+    [ OK ] test_pipedrain is an AArch64 binary
+    [ OK ] test_pipedrain ran on AArch64 — the R328 fix holds on the phone's ABI
+
+`validate_all` stage 3 goes from 20 to **22 checks on AArch64**, and the full gate passes with 0
+stages skipped.
+
+**What this changes about the hang fix's standing**, which has now been stated three ways and should
+finally be right:
+
+* the 38-minute endurance soak remains **x86 only** — that has not changed and cannot, with the phone away;
+* but the PROPERTY the fix turns on — a write to a full, reader-less guest pipe must COMPLETE rather
+  than block with the GEL held — is now **executed and asserted on the phone's ABI**, cross-compiled
+  and run under qemu-aarch64, with the same negative control that guards it on x86 (an un-full pipe
+  must still round-trip its bytes);
+* so the arm64 case is no longer "shared source plus an architecture-independence argument". It is
+  "the property is tested there", plus the argument, plus the x86 soak.
+
+**Still missing, and still the honest gap:** nobody has played this build on the A56 for thirty
+minutes. Endurance is a property of the whole system over time, and no unit test substitutes for it.
+That remains the single most valuable thing the phone could buy.
+
+**Worth noting how this was found:** by checking a claim I had written myself two entries earlier
+rather than by measuring anything new. R328c's "passes the same tests" read as reasonable and was
+false; the cost of verifying it was one `grep` of the cross suite.
+
+
 ### R364. R328c OVERSTATED the arm64 evidence: the cross suite does NOT run the pipedrain test
 
 R328c was written to correct an overclaim — that the hang fix was "verified" when the soak was x86 —

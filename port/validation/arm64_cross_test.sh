@@ -57,6 +57,29 @@ echo "unicorn: $UL"
 echo "pinned commit: $(cat /IMAGE_VERSIONS 2>/dev/null | head -1)"
 
 echo
+# R365: the PIPEDRAIN property, on the phone's ABI. R328 fixed the 29-minute freeze and verified it
+# with a 38-minute x86 soak; R328c cited "the arm64 cross suite passes the same tests" as part of the
+# arm64 inference, and R364 found that was false — this suite ran three tests and pipedrain was not
+# among them, so the property that matters (a write to a full, reader-less guest pipe must COMPLETE
+# rather than block with the GEL held) had never executed on AArch64 at all.
+#
+# R364's first attempt did not link because it used "$USRC/lib/libunicorn.a", which does not exist
+# here; the cross-built unicorn is globbed into $UL and linked inside --start-group. Same form as
+# test_boot above.
+echo "== build test_pipedrain (a full reader-less pipe must not freeze the machine) for AArch64 =="
+$CC -Wall -O2 -D_GNU_SOURCE -iquote "$SRC" -I"$USRC/include" "$T/test_pipedrain.c" \
+    "$SRC/bridge_file.c" "$SRC/cpu.c" "$SRC/galloc.c" "$SRC/marshal.c" "$SRC/format.c" \
+    -Wl,--start-group $UL -Wl,--end-group -lpthread -lm -o /tmp/t_pipedrain 2>/tmp/pd.err
+if [ -x /tmp/t_pipedrain ]; then
+  file /tmp/t_pipedrain | grep -qi "ARM aarch64" && ok "test_pipedrain is an AArch64 binary" \
+                                                 || bad "test_pipedrain is not AArch64"
+  $QEMU /tmp/t_pipedrain > /tmp/pd.out 2>&1
+  if [ "${PIPESTATUS[0]}" = 0 ]; then ok "test_pipedrain ran on AArch64 — the R328 fix holds on the phone's ABI"
+  else bad "test_pipedrain FAILED on AArch64"; tail -6 /tmp/pd.out | sed 's/^/    /'; fi
+else
+  bad "test_pipedrain did not link"; head -6 /tmp/pd.err | sed 's/^/    /'
+fi
+
 echo "== build test_boot (load the real engine into Unicorn) for AArch64 =="
 $CC -Wall -O2 -D_GNU_SOURCE -iquote "$SRC" -I"$USRC/include" "$T/test_boot.c" \
     "$SRC/cpu.c" "$SRC/loader.c" "$SRC/syncode.c" "$SRC/galloc.c" "$SRC/elf32.c" "$SRC/ctype_tables.c" \
