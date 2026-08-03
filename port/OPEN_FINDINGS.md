@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R393. THE FRAME LOOP HAS A **FLOAT** LIVE-IN SET — three gates found by tracing, one still closed
+
+R392 left the loop iterating correctly and writing nothing. A `UC_HOOK_BLOCK` trace turned that from a
+guess into a walk: each zeroed input reveals the next gate, in order, and the reason zeroing beat
+guessing is exactly this — a wrong non-zero value would have sailed past a gate and hidden it.
+
+| # | gate | why it fired | supplied |
+|---|---|---|---|
+| 1 | `0x64673c` `vcmpe.f32 s31,s18` / `bls head` | `s18 = (float)(counter-1)`, **`s31` was 0** → always `<=` | `s31 = 1e9`, `s29 = 0` |
+| 2 | `0x646790` `ldr r3,[sp,#0x20]; cmp r4,r3; bge head` | `r4 = 0` and the slot **0** → always `>=` | `[sp+0x20] = dst_floats` |
+| 3 | — | flow now reaches the inner-loop region | `[sp+0x24] = dch` |
+
+Trace before: `646704 → 646724 → 64673c → 646704`, forever.
+Trace now: `646704 → 646724 → 64673c → 646750 → 646784 → 646790 → 64679c → 6467d8 → 6467e8 →
+646a08 → 646970 → 64697c → 646704`.
+
+**THE HEADLINE: THE FRAME LOOP HAS A FLOAT LIVE-IN SET, AND NOTHING IN THE RECORD ENUMERATED IT.**
+R261 computed live-**out** (registers + 2 stack slots); R391 computed the stack live-**in**. Both are
+integer/stack. But the very first gate is a **VFP compare against `s31`**, and `s31` is produced by the
+**voice setup before the loop** — `0x646574: vmul.f32 s31, s15, s20`, from the result of virtual call
+A. So the loop's inputs include float registers established outside it, and a driver that restores
+only R261's list and R391's slots would enter with the wrong float state. `s29`, `s20` and `s18` are
+implicated at the same two gates.
+
+⚠️ **STILL NOT MIXING — `dst written=no` in all four configurations.** The flow now reaches
+**`0x646a08`, which `mixer_arm_test.c` documents as the inner loop's EARLY exit, taken when a bounds
+check fails** — so the accumulate is still skipped, one gate further in than before. This is progress
+with a known next step, not a result. The harness still reports `FRAME HARNESS INCOMPLETE` and exits
+1, and it is still **not wired into `@stage1`** for that reason.
+
+**Why this matters beyond the harness.** The native driver must reproduce the loop's effect *and*
+enter with its true live-in state. Two of the three gates found so far were invisible to every static
+analysis done to date — one because it is a float register, one because the slot's *meaning* (a
+destination bound) only shows up when a zero makes the loop degenerate. **The static live-in work
+(R391) was right about WHICH slots must come from outside; it could not say what they are for, and
+execution can.**
+
 ### R392. THE FRAME LOOP IS DRIVABLE IN ISOLATION — control flow right, body not yet reached
 
 `port/shim/test/mixer_frame_test.c` (new) enters the mixer's frame loop at `0x646704` with synthetic

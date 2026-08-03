@@ -54,6 +54,14 @@ static uc_engine *UC;
 static uc_hook g_stop, g_count;
 static unsigned long g_iters;
 
+/* ABSHIM_FRAMETRACE=1 records the basic blocks the loop actually visits, in order, first pass only.
+ * R392 left the loop iterating correctly and writing NOTHING, which means the flow leaves the path to
+ * the accumulate at some branch. Guessing which of the zeroed inputs gates it would be another
+ * inference; the block trace SHOWS the divergence instead. */
+static uint32_t g_trace[256]; static int g_ntrace; static int g_tracing;
+static void blk_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{ (void)uc;(void)s;(void)u; if (g_tracing && g_ntrace < 256) g_trace[g_ntrace++] = (uint32_t)a; }
+
 static void stop_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 { (void)a;(void)s;(void)u; uc_emu_stop(uc); }
 /* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
@@ -90,6 +98,13 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
     wr32(STACK + 0x14, 0);                   /* counter        (recurrence, R260) */
     wr32(STACK + 0x10, 0);
     wr32(STACK + 0x1c, (uint32_t)frames);
+    /* Gate discovered by trace (R393): 0x646790 `ldr r3,[sp,#0x20]; cmp r4,r3; bge head` sends the
+     * flow straight back while r4 (the destination index, 0 at entry) >= [sp+0x20]. So that slot is a
+     * destination BOUND, and zero made it unsatisfiable. [sp+0x24] is read immediately after, at
+     * 0x64679c, so it is supplied too. Both are R391 PURE INPUTS — the list was right about WHICH
+     * slots must come from outside; this is what they are FOR. */
+    wr32(STACK + 0x20, dst_floats);
+    wr32(STACK + 0x24, (uint32_t)dch);
 
     uint32_t r;
     r = STACK;  uc_reg_write(UC, UC_ARM_REG_SP,  &r);
@@ -101,6 +116,17 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
     r = sch;    uc_reg_write(UC, UC_ARM_REG_R7,  &r);
     r = sl;     uc_reg_write(UC, UC_ARM_REG_R10, &r);
     r = CTX;    uc_reg_write(UC, UC_ARM_REG_R9,  &r);
+    /* FLOAT LIVE-IN (R393). The block trace showed the loop taking 646704->646724->64673c->646704
+     * forever: the body is gated at 0x64673c by `vcmpe.f32 s31,s18` / `bls head`, where s18 is
+     * (float)(counter-1) and s31 was left ZERO — so s31<=s18 always held and the accumulate was never
+     * reached. s31 is produced by the VOICE SETUP before the loop (0x646574: vmul.f32 s31,s15,s20),
+     * i.e. it is live-in, and neither R261 (live-out) nor R391 (stack live-in) covers float registers.
+     * s29 gates the other direction at 0x646730 (`bgt`), so it is set BELOW s18 rather than above. */
+    { float big = 1.0e9f, zero = 0.0f;
+      uc_reg_write(UC, UC_ARM_REG_S31, &big);    /* > s18 for any frame count here */
+      uc_reg_write(UC, UC_ARM_REG_S29, &zero);   /* not > s18, so 0x646738's bgt is not taken */
+      uc_reg_write(UC, UC_ARM_REG_S20, &norm);
+      uc_reg_write(UC, UC_ARM_REG_S18, &zero); }
     uc_reg_write(UC, UC_ARM_REG_S16, &gain);
     uc_reg_write(UC, UC_ARM_REG_S22, &norm);
     uc_reg_write(UC, UC_ARM_REG_S23, &norm);
@@ -144,12 +170,21 @@ int main(void)
       cpacr |= (0xfu << 20); uc_reg_write(UC, UC_ARM_REG_C1_C0_2, &cpacr);
       uint32_t fpexc = 0x40000000u; uc_reg_write(UC, UC_ARM_REG_FPEXC, &fpexc); }
     uc_hook_add(UC, &g_stop,  UC_HOOK_CODE, (void*)stop_cb, NULL, FRAME_EXIT,  FRAME_EXIT);
+    { static uc_hook hb; if (getenv("ABSHIM_FRAMETRACE")) uc_hook_add(UC, &hb, UC_HOOK_BLOCK, (void*)blk_cb, NULL, 1, 0); }
     uc_hook_add(UC, &g_count, UC_HOOK_CODE, (void*)head_cb, NULL, FRAME_ENTRY, FRAME_ENTRY);
 
     printf("=== can the frame loop [0x%06x -> 0x%06x) be driven in isolation? ===\n",
            FRAME_ENTRY, FRAME_EXIT);
     int fails = 0;
     static float out[4096];
+    if (getenv("ABSHIM_FRAMETRACE")) {
+        unsigned long it = 0; g_tracing = 1; g_ntrace = 0;
+        run_frame(4, 2, 2, 0.5f, 32767.0f, 512, 2048, &it, out);
+        g_tracing = 0;
+        printf("  block trace (frames=4), first %d blocks:\n   ", g_ntrace);
+        for (int i = 0; i < g_ntrace; i++) printf(" %06x", g_trace[i]);
+        printf("\n\n");
+    }
     const int counts[] = { 2, 8, 64, 256 };
     for (unsigned c = 0; c < sizeof counts / sizeof *counts; c++) {
         int n = counts[c];
