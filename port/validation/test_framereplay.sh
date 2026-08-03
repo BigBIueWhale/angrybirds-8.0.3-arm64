@@ -41,7 +41,7 @@ done
 
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-cc -O2 -I "$UNI/include" -o "$T/ft" "$SRC" "$UNI/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"
+cc -O2 -I port/shim/src -I "$UNI/include" -o "$T/ft" "$SRC" port/shim/src/mixblock.c "$UNI/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"
 [ -x "$T/ft" ] || { bad "replay harness did not build:"; sed 's/^/         /' "$T/cc.log" | head -5; \
     echo; echo "FRAMEREPLAY FAILURES: 1"; exit 1; }
 
@@ -107,6 +107,26 @@ if [ -f "$FIX2" ]; then
 else
     skip "no $FIX2 — the second voice configuration is not covered"
 fi
+
+# ---- 6. THE DRIVER MUST BE BIT-IDENTICAL TO THE GUEST (R425) -------------------------------------
+# The whole point of the reference. A driver that agreed on a buffer the guest never wrote would
+# prove nothing, so the harness prints both the difference AND how much the guest changed.
+for fx in "$FIX" "$FIX2"; do
+    [ -f "$fx" ] || continue
+    O=$(run_snap "$fx")
+    D=$(printf '%s' "$O" | sed -n 's/.*DRIVER vs GUEST: \([0-9]*\) of .*/\1/p' | head -1)
+    G=$(printf '%s' "$O" | sed -n 's/.*(guest changed \([0-9]*\)).*/\1/p' | head -1)
+    n=$(basename "$fx")
+    if [ -z "$D" ]; then
+        bad "$n: the driver comparison did not run at all"
+    elif [ "${G:-0}" -eq 0 ] 2>/dev/null; then
+        bad "$n: the guest changed NOTHING, so 'identical' is vacuous (R399's shape)"
+    elif [ "$D" -eq 0 ] 2>/dev/null; then
+        ok "$n: native driver is BIT-IDENTICAL to the guest ($G float(s) actually mixed)"
+    else
+        bad "$n: native driver differs from the guest in $D float(s) — wrong audio, not slow audio"
+    fi
+done
 
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"

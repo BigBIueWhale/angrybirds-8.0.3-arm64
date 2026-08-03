@@ -160,3 +160,43 @@ int abshim_mix_block_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32
     }
     return 1;
 }
+
+/* ---- THE COARSE DRIVER (R425) -------------------------------------------------------------------
+ * Replaces the engine's whole FRAME LOOP in one call instead of intercepting every 2 audio frames.
+ *
+ * WHY THIS SHAPE. R382 measured a substitution-shaped interception at ~5867 ns; at the guest's 2-frame
+ * granularity that is ~2934 ns/frame against ~3000 ns/frame of work (R410) — the intercept cost 97.8%
+ * of what it replaced, which is why the fine-grained native mixer never paid. Amortised over the
+ * loop's 2048 iterations the same overhead is 2.9 ns/frame (R383). Everything else needed was measured
+ * rather than assumed: the operands are invariant across the walk (R384), the vtable dispatches run
+ * OUTSIDE the region (R390), and the recurrences are r4 += dch, r5 += sch per iteration with the gain
+ * constant for the whole call (R407/R412).
+ *
+ * TWO BASES, NOT ONE. r5 = r4*sch/dch, so they coincide only when sch == dch; 63.5% of live traffic is
+ * mono (R413) and the one-base model is wrong there in 450/1440 cases (R417). This drives
+ * abshim_mix_block2_win, which is bit-identical on the real relation (R418).
+ *
+ * DECLINES, and says so. Anything outside the envelope returns 0 and the caller must let the guest
+ * run — the contract every fast path here follows, and the reason none has produced wrong audio.
+ */
+int abshim_mix_frames(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
+                      const unsigned char *swin, uint32_t swin_off, uint32_t swin_n, uint32_t src_bytes,
+                      int width, int dch, int sch, int frames_per_block,
+                      int sbase0, int dbase0, int iterations, float gain, float norm)
+{
+    if (!dwin || !swin || dch <= 0 || sch <= 0) return 0;
+    if (frames_per_block <= 0 || iterations <= 0) return 0;
+    /* Bound the walk: a wild iteration count must decline, not scribble. */
+    if (iterations > (1 << 20)) return 0;
+
+    for (int k = 0; k < iterations; k++) {
+        int dbase = dbase0 + k * dch;      /* R407/R412: destination advances by dch per iteration */
+        int sbase = sbase0 + k * sch;      /*            source advances by sch                    */
+        if (!abshim_mix_block2_win(dwin, dwin_off, dwin_n, dst_floats,
+                                   swin, swin_off, swin_n, src_bytes,
+                                   width, dch, sch, frames_per_block,
+                                   sbase, dbase, gain, norm))
+            return 0;                      /* one block declined -> the whole call declines */
+    }
+    return 1;
+}

@@ -52,6 +52,12 @@
 #define DST        (MEM_BASE + 0x8000u)
 #define STACK      (MEM_BASE + 0x20000u)   /* sp; the loop touches [sp+0x00 .. sp+0x30] */
 
+extern int abshim_mix_frames(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
+                             const unsigned char *swin, uint32_t swin_off, uint32_t swin_n,
+                             uint32_t src_bytes, int width, int dch, int sch,
+                             int frames_per_block, int sbase0, int dbase0, int iterations,
+                             float gain, float norm);
+
 static uc_engine *UC;
 static uc_hook g_stop, g_count, g_inner;
 static unsigned long g_iters;
@@ -62,6 +68,10 @@ static int g_rec;
  * the accumulate at some branch. Guessing which of the zeroed inputs gates it would be another
  * inference; the block trace SHOWS the divergence instead. */
 static uint32_t g_trace[256]; static int g_ntrace; static int g_tracing;
+/* R425: the driver's inputs, captured at the FIRST inner-loop entry — which is exactly where an
+ * in-situ intercept would read them. The frame HEAD's r4/r5 are not these (R407 vs R412). */
+static int g_have_op; static uint32_t o_r4,o_r5,o_r6,o_r7,o_r8; static float o_gain,o_norm;
+static unsigned long g_inner_n;
 static void blk_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 { (void)uc;(void)s;(void)u; if (g_tracing && g_ntrace < 256) g_trace[g_ntrace++] = (uint32_t)a; }
 
@@ -76,6 +86,14 @@ static void inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 {
     (void)a;(void)s;(void)u;
     static unsigned long n;
+    if (!g_have_op) {
+        uc_reg_read(uc,UC_ARM_REG_R4,&o_r4); uc_reg_read(uc,UC_ARM_REG_R5,&o_r5);
+        uc_reg_read(uc,UC_ARM_REG_R6,&o_r6); uc_reg_read(uc,UC_ARM_REG_R7,&o_r7);
+        uc_reg_read(uc,UC_ARM_REG_R8,&o_r8);
+        uc_reg_read(uc,UC_ARM_REG_S16,&o_gain); uc_reg_read(uc,UC_ARM_REG_S23,&o_norm);
+        g_have_op=1;
+    }
+    g_inner_n++;
     if (!g_rec) { n++; return; }
     if (n < 6 || n % 509 == 0) {
         uint32_t r4=0,r5=0,r6=0,r7=0,r8=0,fp=0; float g=0.f,nz=0.f;
@@ -310,6 +328,44 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
     }
     printf("  replay: err=%s  head trips=%lu  dst=[0x%08x,+%u)\n",
            uc_strerror(e), g_iters, db, *dst_len);
+
+    /* ---- R425: the SAME state through the native driver, compared bit-for-bit -------------------
+     * The guest just ran from `pre`; capture its result, restore `pre`, run the driver, compare. A
+     * driver that agrees on a buffer the guest never wrote would prove nothing, so the count of
+     * CHANGED floats is reported for both. */
+    if (cmpn && g_have_op) {
+        static unsigned char gout[0x20000];
+        uc_mem_read(UC, db, gout, cmpn);
+        static float dwin[16384]; static unsigned char swin[65536];
+        uint32_t sb2=0, se2=0;
+        uc_mem_read(UC, core[10] + 0x50, &sb2, 4);
+        uc_mem_read(UC, core[10] + 0x54, &se2, 4);
+        uint32_t src_bytes = (se2 > sb2) ? (se2 - sb2) : 0;
+        if (src_bytes > sizeof swin) src_bytes = sizeof swin;
+        uint32_t dfloats = cmpn / 4;
+        if (dfloats > 16384) dfloats = 16384;
+        if (src_bytes && uc_mem_read(UC, sb2, swin, src_bytes) == UC_ERR_OK) {
+            memcpy(dwin, pre, dfloats * 4u);                  /* restore the pre-run destination */
+            int ok = abshim_mix_frames(dwin, 0, dfloats, dfloats,
+                                       swin, 0, src_bytes, src_bytes,
+                                       2, (int)o_r6, (int)o_r7, (int)o_r8,
+                                       (int)o_r5, (int)o_r4,
+                                       (int)(g_inner_n / (o_r8 ? o_r8 : 1)),
+                                       o_gain, o_norm);
+            if (!ok) {
+                printf("  DRIVER: declined (safe — the guest would run)\n");
+            } else {
+                uint32_t diff = 0, gchanged = 0;
+                for (uint32_t i = 0; i < dfloats; i++) {
+                    if (memcmp((unsigned char*)dwin + i*4, gout + i*4, 4)) diff++;
+                    if (memcmp(pre + i*4, gout + i*4, 4)) gchanged++;
+                }
+                printf("  DRIVER vs GUEST: %u of %u floats differ   (guest changed %u)\n",
+                       diff, dfloats, gchanged);
+                printf("  %s\n", diff ? "  -> NOT bit-identical yet" : "  -> BIT-IDENTICAL");
+            }
+        }
+    }
     return (e == UC_ERR_OK) ? 0 : 1;
 }
 
