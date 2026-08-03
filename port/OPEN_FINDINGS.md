@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R335. CORRECTION to R334: the mixer IS guest-side — 23% of all emulated work, just never hot
+
+R334 found no mixer block in GPROF's top 200 and speculated the cost was "very likely partly
+host-side shim work in the audio path". **That speculation is refuted.** GPROF dumps are
+frame-indexed, so the two arms can be compared at the SAME frame — `frame[2101]`, cumulative:
+
+| arm | blocks executed | emulated bytes | distinct blocks |
+|---|---|---|---|
+| baseline | 1,171,150,416 | 28,088,136,308 | 50,625 |
+| `nomix` | 821,668,779 | 21,616,366,268 | 52,538 |
+| **mixing is** | **29.8%** | **23.0%** | — |
+
+Skipping the guest mix removes **23% of all emulated bytes and 30% of all executed blocks**. That is
+emulated ARM, not shim-native plumbing. R334's top-200 observation stays true and is not in tension
+with this: 23% of the work spread over thousands of blocks leaves none of them individually above
+0.04%, which is exactly why nothing appeared.
+
+**Both numbers together are the real shape of the problem:** mixing is ~23% of emulated *work* but
+only ~7% of *CPU* (R333). The mixer's blocks are cheaper per byte than the Lua/physics blocks that
+top the profile — simple arithmetic over buffers, which TCG translates well.
+
+**And this re-opens the audio opportunity in a specific direction.** R333 killed *substituting one
+loop*, and R334 correctly explained why (no hot loop exists to substitute). But the work is guest-side
+and it is a quarter of everything the emulator does, so a native path that replaced the **whole mix
+operation** — not the per-channel loop at `0x646a10`, the entire thing `nomix` skips — is a different
+proposition and is not ruled out by anything measured so far. What is ruled out is finding a hot loop
+inside it, because there isn't one.
+
+**Caveat on the artifact:** building this arm with `ABSHIM_NOMIX=1 ABSHIM_GPROF=1` overwrote
+`out/angrybirds-8.0.3-x86shim-nomix.apk` (the NOMIX rename wins), so that file is no longer R333's
+control arm. R333's numbers are recorded and unaffected; the file is a gitignored variant and must be
+rebuilt without GPROF before being reused as a control.
+
+
 ### R334. WHY the native mixer bought nothing: the mixer has no hot block at all
 
 R333 established the substitution recovers none of the mixer's 7.09%. `ABSHIM_GPROF` — a
