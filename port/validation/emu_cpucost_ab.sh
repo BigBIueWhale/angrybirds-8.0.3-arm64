@@ -37,9 +37,10 @@ apk_for(){ case "$1" in
     A) echo out/angrybirds-8.0.3-x86shim-mirror.apk ;;
     B) echo out/angrybirds-8.0.3-x86shim-nativemix.apk ;;
     N) echo out/angrybirds-8.0.3-x86shim-nomix.apk ;;
+    H) echo out/angrybirds-8.0.3-x86shim-halfmix.apk ;;
 esac; }
 
-for a in A B N; do
+for a in A B N H; do
     f=$(apk_for "$a"); [ -f "$f" ] || { echo "  [FAIL] missing $f — build all three arms first"; exit 1; }
 done
 
@@ -72,9 +73,9 @@ run_one(){  # $1=round $2=arm
 echo "=== CPU-cost triple, $ROUNDS round(s), ${MINUTES} min/run, ROTATING arm order ==="
 for r in $(seq 1 "$ROUNDS"); do
     case $(( (r - 1) % 3 )) in
-        0) ORDER="A B N" ;;
-        1) ORDER="B N A" ;;
-        2) ORDER="N A B" ;;
+        0) ORDER="A B N H" ;;
+        1) ORDER="B N H A" ;;
+        2) ORDER="N H A B" ;;
     esac
     echo "  round $r order: $ORDER"
     for arm in $ORDER; do run_one "$r" "$arm"; done
@@ -86,10 +87,10 @@ import sys, csv
 rows=list(csv.DictReader(open(sys.argv[1]), delimiter='\t'))
 arms={}
 for r in rows: arms.setdefault(r['arm'],[]).append(float(r['cost_s_per_1000f']))
-name={'A':'baseline  ','B':'nativemix ','N':'nomix     '}
+name={'A':'baseline  ','B':'nativemix ','N':'nomix     ','H':'halfmix   '}
 def med(v):
     v=sorted(v); n=len(v); return v[n//2] if n%2 else (v[n//2-1]+v[n//2])/2.0
-for a in 'ABN':
+for a in 'ABNH':
     v=arms.get(a,[])
     if v: print("  %s n=%d  min %.4f  median %.4f  max %.4f" % (name[a],len(v),min(v),med(v),max(v)))
     else: print("  %s NO SAMPLES" % name[a])
@@ -108,6 +109,24 @@ def verdict(lbl, X):
           % (lbl, min(A), max(A), min(X), max(X), (med(A)-med(X))/med(A)*100))
     return False
 mixer_real = verdict("MIXER COST     (baseline vs nomix)     ", N)
+H=arms.get('H',[])
+if len(H)>=2:
+    # R339: does the cost SCALE with samples mixed? Arithmetic-bound predicts halfmix near the
+    # midpoint of baseline and nomix. Landing at nomix instead means it does NOT scale, and a native
+    # mix path cannot claim the cost.
+    mid=(med(A)+med(N))/2.0
+    verdict("HALFMIX        (baseline vs halfmix)    ", H)
+    print("  SCALING: halfmix median %.4f | midpoint(baseline,nomix) %.4f | nomix median %.4f"
+          % (med(H), mid, med(N)))
+    if max(H) < min(A):
+        if med(H) <= med(N) + (med(A)-med(N))*0.25:
+            print("           -> halfmix sits at NOMIX, not the midpoint: cost does NOT scale with")
+            print("              samples mixed. A native mix path cannot claim it (R339).")
+        elif abs(med(H)-mid) <= (med(A)-med(N))*0.25:
+            print("           -> halfmix sits at the MIDPOINT: cost DOES scale with samples mixed,")
+            print("              so a native mix path could claim roughly the mixer's whole cost.")
+        else:
+            print("           -> halfmix sits between the two landmarks; neither model is clean.")
 native_real= verdict("NATIVE BENEFIT (baseline vs nativemix) ", B)
 if mixer_real:
     cap=(med(A)-med(B))/(med(A)-med(N))*100.0
