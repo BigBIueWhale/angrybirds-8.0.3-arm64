@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R342. MIXPROBE now runs on the proxy — the mixer's inner contract, observed rather than inferred
+
+R338 listed `ABSHIM_MIXPROBE` among six product switches the proxy could not express, which also made
+R334's "the instrument exists" wrong in the place it mattered. Wired in now, the same one-block change
+as NOMIX/NATIVEMIX/HALFMIX (unsupported list 6 → 4). What it reports, from the x86 mirror, in a level:
+
+    [mixprobe] #0 width=2 dstbase=0 r5=0 r6=2 r7=1 count=2 voice=0x52a99cec
+                 src=[0x517deec0,0x517dfec0)  4096 bytes
+                 dst=[0x541f7d50,0x541fbd50) 16384 bytes (4096 floats)
+                 gain(s16)=1.000000  norm8(s22)=255.0  norm16(s23)=32767.0
+    [mixprobe] #1 width=2 dstbase=2 ...
+    [mixprobe] #2 width=2 dstbase=4 ...
+
+**`dstbase` advances by 2 per hit.** The hooked dispatch fires ONCE PER OUTPUT FRAME — 2048 times for
+a 4096-float stereo buffer, per voice — which is exactly the "many short per-sample paths" that R340
+inferred from the cost being sample-proportional. Two independent instruments now agree on the shape.
+
+**And the operand set is small.** Per call the mixer needs: a source pointer and extent, a destination
+pointer and extent, a frame count, a channel width, a per-voice gain, and integer→float normalisation
+constants (255.0 for 8-bit, 32767.0 for 16-bit). That is an int→float convert-scale-accumulate over N
+voices — a well-defined, self-contained numeric kernel.
+
+**This softens R337's pessimism in a specific way.** R337 warned that a native `nativeMixData` must
+reproduce voice lifetimes, positions, looping, streaming and envelopes. That is still true of
+`nativeMixData` as a whole — but the per-frame dispatch observed here does not touch any of it; it is
+handed pointers and a gain and asked to convert and accumulate. The stateful machinery lives above it.
+So the replaceable unit may be considerably smaller than "the whole subsystem", which is the first
+encouraging thing this line of investigation has produced.
+
+**What is NOT established.** This capture saw a **single voice** (`voice=0x52a99cec`, one distinct
+value across 24 probe records) and only `width=2`. A single-voice, stereo-only sample says nothing
+about the multi-voice case, which is where R183 measured the mixer's cost rising with concurrent
+voices, and nothing about 8-bit sources. Before any implementation, the probe should be run over busy
+gameplay and the distinct (width, voice-count, source-format) combinations enumerated — the kernel has
+to handle all of them, and this sample only proves the easy one exists.
+
+
 ### R340. ESTABLISHED: the mixer's cost SCALES with samples — a native mix path would pay after all
 
 Three rounds, four arms, rotating order (ABNH/BNHA/NHAB), ~25k frames each:

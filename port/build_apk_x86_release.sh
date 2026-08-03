@@ -101,6 +101,19 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
   echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
 fi
+# ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
+# voice pointer, src/dst extents) instead of inferring them.
+#
+# R342: R338 listed this among six product switches the proxy could not express, and R334 had already
+# leaned on it — "ABSHIM_MIXPROBE already reads the loop operands, so the instrument exists" — which
+# was true of the product and false of the proxy, where every one of these measurements happens.
+# Wired here for the same reason NOMIX, NATIVEMIX and HALFMIX were: R340 established the mixer's cost
+# is sample-proportional, so a whole-nativeMixData native path is worth sizing, and sizing it needs to
+# know what the mixer is actually handed per call.
+if [ "${ABSHIM_MIXPROBE:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXPROBE"
+  echo "   MIXPROBE: reading the mixer's loop operands at engine+0x6468e0"
+fi
 # ABSHIM_HALFMIX=1 — MEASUREMENT ONLY: ask the mixer for HALF the frames.
 #
 # R338/R339: this is the cheap discriminator R337 wanted and the proxy could not run — setting the
@@ -467,6 +480,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
+[ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
