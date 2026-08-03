@@ -132,8 +132,9 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
 ## Known limitations
 
 - **This revision has not been on the phone yet** — the port has (three levels cleared on the A56,
-  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `6910c281…`.
-  The delta is two emulator‑validated fixes; `46c607f5…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (see *If the new build misbehaves, roll back* in `port/ONDEVICE.md`). What covers
+  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `a69c9164…`.
+  The delta is many emulator‑validated changes, not two — the last build with a device row in
+  `reports/shots/provenance.tsv` is `21a9f63b…`; `46c607f5…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (see *If the new build misbehaves, roll back* in `port/ONDEVICE.md`). What covers
   the arm64 side without a device is the full test suite under qemu-user — 20/20, including the
   engine load and all 125 C++ constructors — plus an identical guest allocation sequence between
   x86 and AArch64 at two depths.
