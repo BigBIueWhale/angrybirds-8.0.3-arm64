@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R375. THE USER WILL SEE AN ANDROID WARNING DIALOG ON LAUNCH — unavoidable, and worth saying plainly
+
+Chasing the level-coverage coordinate produced something more useful than the coordinate. A
+`screencap` taken after the win sequence shows an Android system dialog covering the game:
+
+> **Angry Birds** — This app was built for an older version of Android. It might not work properly
+> and doesn't include the latest security and privacy protections. Check for an update, or contact
+> the app's developer.  **[OK]**
+
+**This is Android's targetSdk warning, and the A56 will show it.** The APK targets SDK 26; the phone
+is API 36. Nothing in the record mentioned that a dialog appears — every soak counts frames and every
+playthrough scores an end screen, and neither notices a system dialog that the user cannot miss.
+
+**It also explains R374.** The "next level" taps were landing on this dialog, not on the end card's
+buttons — which is why the level was replayed ten times instead of advancing. The coordinate was
+probably fine; the screen was not what I assumed it was.
+
+**It cannot be fixed by raising targetSdk**, and the reason is already in `port/ONDEVICE.md:42`:
+targetSdk 26 is deliberate, because **`targetSdk<29` is what keeps writable+executable memory
+permitted** — which Unicorn's JIT requires. Raising it to silence the dialog would break the
+emulation this entire port depends on. So the dialog is a consequence of a necessary choice, not an
+oversight, and the honest thing is to tell the user it is there rather than let them meet it cold.
+
+**What it costs the user:** one tap on OK, at launch. It does not affect gameplay, and the 60-minute
+soak and the pixel-scored win both happened with this dialog in the picture — the game runs fine
+behind and after it.
+
+**What it costs the test harness:** more than it costs the user. Any blind-input script can have its
+taps swallowed by a dialog it does not know is there, and every timing-based probe in this repo is
+blind in exactly that way. That is a plausible contributor to R372's three "failures" as well.
+
+
 ### R374. The coverage harness now WORKS — the win is confirmed, but the tap REPLAYS instead of advancing
 
 R372 stopped the playthrough-based probe because each attempt needed a ~40-minute emulator session.
