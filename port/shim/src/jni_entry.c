@@ -3302,7 +3302,7 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
  * cpu_run already honours for longjmp, with its own flag so the two cannot interfere.
  */
 static uc_hook g_nativemix;
-static unsigned long g_nmix_blocks, g_nmix_frames;
+static unsigned long g_nmix_blocks, g_nmix_frames, g_nmix_declined;
 
 static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -3318,7 +3318,22 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     /* Bail to the guest on anything unexpected. The proven envelope is: entered at fp==0, with the
      * counts and channel layout the differential test swept. Outside it, do nothing and let the
      * emulated loop run — a native path that guesses is worse than no native path. */
-    if (fp != 0u || (int)r8 <= 0 || (int)r6 <= 0 || (int)r7 <= 0 || r4 != r5) return;
+    /* R413/R414: COUNT THE DECLINE. Every other substitution path in this shim already does —
+     * pngv_fallback, hgv_hand, gtv_hand, the [luavmbail] opcode histogram — and NATIVEMIX was the
+     * lone exception, which is exactly why nobody noticed it never fires on a MONO source (r4 != r5
+     * iff sch != dch). It reported 19.4M enthusiastic firings while skipping 63.5% of the traffic.
+     * A decline that is not counted is invisible, and every measurement of this flag was silently
+     * bounded by it. */
+    if (fp != 0u || (int)r8 <= 0 || (int)r6 <= 0 || (int)r7 <= 0 || r4 != r5) {
+        if (fp == 0u) {                        /* one count per block, not per inner iteration */
+            g_nmix_declined++;
+            if ((g_nmix_declined % 200000ul) == 1ul)
+                LOG("[nativemix] DECLINED %lu block(s) (fired %lu) — declines are %s of the traffic",
+                    g_nmix_declined, g_nmix_blocks,
+                    (g_nmix_declined > g_nmix_blocks) ? "the MAJORITY" : "a minority");
+        }
+        return;
+    }
 
     uint32_t sb=0,se=0,db=0,de=0;
     uc_mem_read(uc, sl+0x50,&sb,4); uc_mem_read(uc, sl+0x54,&se,4);

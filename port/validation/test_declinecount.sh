@@ -1,0 +1,90 @@
+#!/bin/bash
+# test_declinecount.sh — a substitution that can DECLINE must count both arms. @stage1
+#
+# @negcontrol: a synthetic callback that increments only a "fast" counter and returns silently on its
+#              guard must be reported; one that counts both must not. Without both, a checker that
+#              matched anything (or nothing) would pass case 1 and guarantee nothing.
+#
+# WHY THIS EXISTS
+# ---------------
+# R414. Every "native fast path" in this shim is allowed to DECLINE and fall back to emulation — that
+# contract is why none of them has ever produced wrong output (R233/R259). But a probe that counts what
+# it DID and not what it SKIPPED cannot tell "handled everything, modestly faster" from "handled a
+# third, and paid for it".
+#
+# That is not hypothetical. `ABSHIM_NATIVEMIX` counted 19.4 MILLION firings and had no decline counter
+# at all, so nothing revealed that its guard (`r4 != r5`, i.e. `sch != dch`) skips every MONO source —
+# **63.5% of the mixer's inner-loop traffic** (R413). Its ceiling was 36.5% of the work before any
+# overhead, and every measurement ever taken of that flag was silently bounded by it.
+#
+# The striking part, found by auditing rather than assuming: **it was the only one.** pngv_fallback,
+# hgv_hand, gtv_hand and the [luavmbail] histogram all already count declines. The rule was the house
+# standard and NATIVEMIX was the lone deviation — which is precisely why the blind spot survived.
+#
+# So the standard gets a checker, rather than a sentence in a findings file that the next fast path
+# will not read.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){ printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+
+SRC=port/shim/src/jni_entry.c
+[ -f "$SRC" ] || { bad "no $SRC"; echo; echo "DECLINECOUNT FAILURES: 1"; exit 1; }
+
+echo "=== does every declining fast path count BOTH arms? ==="
+
+# name : the counter it bumps when it FIRES : the counter it bumps when it DECLINES
+ROWS="PNGFAST:pngv_fast:pngv_fallback
+HGETFAST:hgv_fast:hgv_hand
+GTFAST:gtv_fast:gtv_hand
+NATIVEMIX:g_nmix_blocks:g_nmix_declined"
+
+# The checker, as a function, so the negative control runs the SAME code.
+missing_arm(){      # $1 = file, $2 = fire counter, $3 = decline counter
+    local f="$1" fire="$2" dec="$3" miss=""
+    grep -q "$fire" "$f" 2>/dev/null || miss="$miss fire:$fire"
+    grep -q "$dec"  "$f" 2>/dev/null || miss="$miss decline:$dec"
+    printf '%s' "$miss"
+}
+
+printf '%s\n' "$ROWS" | while IFS=: read -r name fire dec; do
+    [ -n "$name" ] || continue
+    M=$(missing_arm "$SRC" "$fire" "$dec")
+    if [ -z "$M" ]; then
+        printf '  [ OK ] %s counts both arms (%s / %s)\n' "$name" "$fire" "$dec"
+    else
+        printf '  [FAIL] %s is missing:%s\n' "$name" "$M"
+        printf '         A decline that is not counted is invisible: NATIVEMIX reported 19.4M\n'
+        printf '         firings while skipping 63.5%% of its traffic, and every measurement of it\n'
+        printf '         was silently bounded by that (R413).\n'
+        echo x >> "${TMPFAIL:-/dev/null}"
+    fi
+done
+TMPFAIL=$(mktemp); export TMPFAIL
+printf '%s\n' "$ROWS" | while IFS=: read -r name fire dec; do
+    [ -n "$name" ] || continue
+    M=$(missing_arm "$SRC" "$fire" "$dec"); [ -n "$M" ] && echo x >> "$TMPFAIL"
+done
+N=$(wc -l < "$TMPFAIL" 2>/dev/null | tr -d ' '); rm -f "$TMPFAIL"
+[ "${N:-0}" -gt 0 ] && fails=$((fails+N))
+
+# ---- NEGATIVE CONTROL: a one-armed callback must be reported -------------------------------------
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+printf 'static void cb(void){ if (bad_shape) return; only_fast++; }\n' > "$T/one_arm.c"
+if [ -n "$(missing_arm "$T/one_arm.c" only_fast never_counted)" ]; then
+    ok "negative control: a path with no decline counter IS reported"
+else
+    bad "negative control: a one-armed path was NOT reported — the check cannot fire"
+fi
+printf 'static void cb(void){ if (bad_shape){ decl_ctr++; return; } fast_ctr++; }\n' > "$T/two_arm.c"
+if [ -z "$(missing_arm "$T/two_arm.c" fast_ctr decl_ctr)" ]; then
+    ok "negative control: a path counting both arms is NOT reported (no false positives)"
+else
+    bad "a two-armed path was reported — the check over-fires"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL DECLINECOUNT CASES HOLD" || echo "DECLINECOUNT FAILURES: $fails"
+exit "$fails"
