@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R412. `ABSHIM_NATIVEMIX` SILENTLY DECLINES ON MONO SOURCES — and the driver must not inherit it
+
+Recording the inner loop's entry parameters (rather than the frame head's) to specify what a driver
+must hand `abshim_mix_block_win` turned up something about the *existing* native path instead.
+
+```
+frame_entry (mono):    INNER r4=2 r5=1  dch=2 sch=1  frames=2  gain=1          R4!=R5
+frame_fade  (stereo):  INNER r4=2 r5=2  dch=2 sch=2  frames=2  gain=0.7665     r4==r5
+```
+
+`nativemix_cb` opens with `if (fp != 0u || … || r4 != r5) return;`. Since **`r5 = r4 · sch/dch`**,
+`r4 == r5` holds **iff `sch == dch`**. So:
+
+> **`ABSHIM_NATIVEMIX` never fires on a mono source. It declines, silently, every time — and a decline
+> is indistinguishable from a slow path in every measurement taken of it.**
+
+That is not a defect in the guard — declining outside a proven envelope is exactly the "decline rather
+than guess" contract R233/R259 demand, and it is why the native path never produced wrong audio. But
+it **bounds every measurement ever taken of that flag**: R332/R333's ~15% capture, R330's coverage
+gate, the 19.4 M `nativemix_blocks` — all of it is **stereo-source traffic only**. Mono voices ran
+emulated throughout and were never in the treatment arm at all.
+
+**AND IT CORRECTS THE READING OF R229.** R229 concluded "r5 == dstbase at every sample — one counter,
+not two". True *for the samples it saw*, which were stereo. On a mono source they are **two counters**
+advancing at different rates (`r4` +2, `r5` +1 per inner pair). The relationship is `r5 = r4·sch/dch`,
+of which `r5 == r4` is the special case.
+
+**THE REQUIREMENT THIS PLACES ON THE COARSE DRIVER:** it must handle `sch != dch` — the actual
+channel-mapping case the inner loop's nested modulo exists for (R226) — or it silently inherits the
+same blind spot and, worse, does so at a granularity where declining costs a whole 2048-frame block
+rather than two frames. **A driver that declines on mono would leave the commonest case emulated while
+appearing to work.**
+
+**Also decoded, and needed for the driver:** the hook at `0x646a10` fires **twice per frame**
+(`fp=0` then `fp=1`) because `r8=2`, so the "2-frame block" is two inner iterations, not one call.
+`norm = 32767` in both fixtures, confirming R226's normaliser from live state.
+
 ### R411. THE COST CHAIN IS COMPLETE — 3000 ns emulated vs ~11 ns native, on the host
 
 R410 measured what the frame loop costs and left one link unmeasured: what a native version would

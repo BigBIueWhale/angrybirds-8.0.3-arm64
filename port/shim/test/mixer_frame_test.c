@@ -53,7 +53,7 @@
 #define STACK      (MEM_BASE + 0x20000u)   /* sp; the loop touches [sp+0x00 .. sp+0x30] */
 
 static uc_engine *UC;
-static uc_hook g_stop, g_count;
+static uc_hook g_stop, g_count, g_inner;
 static unsigned long g_iters;
 static int g_rec;
 
@@ -68,6 +68,27 @@ static void blk_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 static void stop_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 { (void)a;(void)s;(void)u; uc_emu_stop(uc); }
 /* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
+/* The INNER loop's entry parameters, per frame (R412). The driver must produce exactly this sequence
+ * and hand it to abshim_mix_block_win — the frame head shows r4!=r5, but nativemix_cb asserts r4==r5
+ * at the inner entry, so the head's values are NOT what the block receives. Record where the block
+ * would actually be called. */
+static void inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)a;(void)s;(void)u;
+    static unsigned long n;
+    if (!g_rec) { n++; return; }
+    if (n < 6 || n % 509 == 0) {
+        uint32_t r4=0,r5=0,r6=0,r7=0,r8=0,fp=0; float g=0.f,nz=0.f;
+        uc_reg_read(uc,UC_ARM_REG_R4,&r4); uc_reg_read(uc,UC_ARM_REG_R5,&r5);
+        uc_reg_read(uc,UC_ARM_REG_R6,&r6); uc_reg_read(uc,UC_ARM_REG_R7,&r7);
+        uc_reg_read(uc,UC_ARM_REG_R8,&r8); uc_reg_read(uc,UC_ARM_REG_R11,&fp);
+        uc_reg_read(uc,UC_ARM_REG_S16,&g); uc_reg_read(uc,UC_ARM_REG_S23,&nz);
+        printf("    INNER n=%-5lu r4=%-6u r5=%-6u dch=%u sch=%u frames=%u fp=%u gain=%.9g norm=%.9g%s\n",
+               n, r4, r5, r6, r7, r8, fp, (double)g, (double)nz, (r4==r5)?"  r4==r5":"  R4!=R5");
+    }
+    n++;
+}
+
 static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 {
     (void)a;(void)s;(void)u;
@@ -322,6 +343,8 @@ int main(void)
       cpacr |= (0xfu << 20); uc_reg_write(UC, UC_ARM_REG_C1_C0_2, &cpacr);
       uint32_t fpexc = 0x40000000u; uc_reg_write(UC, UC_ARM_REG_FPEXC, &fpexc); }
     uc_hook_add(UC, &g_stop,  UC_HOOK_CODE, (void*)stop_cb, NULL, FRAME_EXIT,  FRAME_EXIT);
+    /* 0x646a10 is the 16-bit inner loop head — the address ABSHIM_NATIVEMIX intercepts. */
+    uc_hook_add(UC, &g_inner, UC_HOOK_CODE, (void*)inner_cb, NULL, 0x00646a10u, 0x00646a10u);
     { static uc_hook hb; if (getenv("ABSHIM_FRAMETRACE")) uc_hook_add(UC, &hb, UC_HOOK_BLOCK, (void*)blk_cb, NULL, 1, 0); }
     uc_hook_add(UC, &g_count, UC_HOOK_CODE, (void*)head_cb, NULL, FRAME_ENTRY, FRAME_ENTRY);
 
