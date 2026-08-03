@@ -169,6 +169,82 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
     return e;
 }
 
+
+/* ---- SNAPSHOT REPLAY (R399) --------------------------------------------------------------------
+ * Load a real frame-loop entry state captured by ABSHIM_MIXSNAP and run the guest loop from it.
+ *
+ * WHY THIS EXISTS: R392-R395 built state by hand and spent four rounds discovering, one fault at a
+ * time, that the loop reads through pointers into a structure nobody has fully decoded (R396 = R270's
+ * wall from the data side). Replaying real state skips ALL of that: fields nobody understands are
+ * correct because they were copied, not invented.
+ *
+ * Format (one line each, from logcat):
+ *   CORE  <16 hex words>      r0..r12, sp, lr, pc
+ *   VFP   <32 hex words>      s0..s31 as raw bit patterns
+ *   STACK <addr> <hex bytes>
+ *   REGMEM|SLOTMEM <addr> <hex bytes>
+ */
+static int hexpair(const char *p){ int h=0; for(int i=0;i<2;i++){ char c=p[i]; h<<=4;
+    h |= (c>='0'&&c<='9')?c-'0':(c>='a'&&c<='f')?c-'a'+10:(c>='A'&&c<='F')?c-'A'+10:0; } return h; }
+
+static void map_cover(uint32_t addr, uint32_t len)
+{
+    /* Map a 64 KB-aligned span covering [addr,addr+len). Already-mapped overlaps make uc_mem_map
+     * fail, which is fine and expected — the regions overlap by construction. */
+    uint32_t lo = addr & ~0xFFFFu;
+    uint32_t hi = (addr + len + 0xFFFFu) & ~0xFFFFu;
+    for (uint32_t a = lo; a < hi; a += 0x10000u) uc_mem_map(UC, a, 0x10000u, UC_PROT_ALL);
+}
+
+static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst_ptr, uint32_t *dst_len)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) { printf("  no snapshot at %s\n", path); return -1; }
+    char line[8192];
+    uint32_t core[16]; int have_core = 0, nregions = 0;
+    uint32_t sp = 0;
+    while (fgets(line, sizeof line, f)) {
+        char *p = strstr(line, "[mixsnap]"); if (!p) continue; p += 9;
+        while (*p == ' ') p++;
+        if (!strncmp(p, "CORE ", 5)) {
+            p += 5; for (int i = 0; i < 16; i++) { core[i] = (uint32_t)strtoul(p, &p, 16); }
+            have_core = 1; sp = core[13];
+        } else if (!strncmp(p, "VFP ", 4)) {
+            p += 4; for (int i = 0; i < 32; i++) { uint32_t b = (uint32_t)strtoul(p, &p, 16);
+                float fv; memcpy(&fv, &b, 4); uc_reg_write(UC, UC_ARM_REG_S0 + i, &fv); }
+        } else {
+            char tag[16] = {0}; uint32_t addr = 0;
+            if (sscanf(p, "%15s 0x%x", tag, &addr) != 2) continue;
+            if (strcmp(tag,"STACK") && strcmp(tag,"REGMEM") && strcmp(tag,"SLOTMEM")) continue;
+            char *hx = strchr(p, 'x'); if (!hx) continue; hx = strchr(hx + 1, ' '); if (!hx) continue; hx++;
+            int n = 0; static unsigned char buf[4096];
+            while (hx[0] && hx[1] && hx[0] != '\n' && n < (int)sizeof buf) { buf[n++] = (unsigned char)hexpair(hx); hx += 2; }
+            if (!n) continue;
+            map_cover(addr, (uint32_t)n);
+            if (uc_mem_write(UC, addr, buf, (size_t)n) == UC_ERR_OK) nregions++;
+        }
+    }
+    fclose(f);
+    if (!have_core) { printf("  snapshot has no CORE line\n"); return -1; }
+    static const int cr[16] = { UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
+        UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,UC_ARM_REG_R8,UC_ARM_REG_R9,
+        UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12,UC_ARM_REG_SP,UC_ARM_REG_LR,UC_ARM_REG_PC };
+    for (int i = 0; i < 15; i++) uc_reg_write(UC, cr[i], &core[i]);   /* not PC: we set it by entry */
+    printf("  snapshot: %d region(s), sp=0x%08x r10=0x%08x r6=%u r7=%u r8=%u\n",
+           nregions, sp, core[10], core[6], core[7], core[8]);
+    /* The destination the loop accumulates into: r10 points at ctx+0xc, whose +0x5c/+0x60 bracket it. */
+    uint32_t db = 0, de = 0;
+    uc_mem_read(UC, core[10] + 0x5c, &db, 4);
+    uc_mem_read(UC, core[10] + 0x60, &de, 4);
+    *dst_ptr = db; *dst_len = (de > db) ? (de - db) : 0;
+    g_iters = 0;
+    uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
+    *iters = g_iters;
+    printf("  replay: err=%s  head trips=%lu  dst=[0x%08x,+%u)\n",
+           uc_strerror(e), g_iters, db, *dst_len);
+    return (e == UC_ERR_OK) ? 0 : 1;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -204,6 +280,22 @@ int main(void)
 
     printf("=== can the frame loop [0x%06x -> 0x%06x) be driven in isolation? ===\n",
            FRAME_ENTRY, FRAME_EXIT);
+    /* SNAPSHOT MODE takes priority: replaying real state is the whole point of R396-R398, and the
+     * synthetic path below is kept only because it is what decoded the gates in the first place. */
+    if (getenv("ABSHIM_FRAMESNAP")) {
+        unsigned long it = 0; uint32_t dp = 0, dl = 0;
+        int rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it, &dp, &dl);
+        if (rc == 0 && dl) {
+            static unsigned char before[65536], after[65536];
+            uint32_t n = dl > sizeof after ? (uint32_t)sizeof after : dl;
+            uc_mem_read(UC, dp, after, n);
+            int nz = 0; for (uint32_t i = 0; i < n; i++) if (after[i]) { nz = 1; break; }
+            printf("  destination non-zero after replay: %s\n", nz ? "YES" : "no");
+            (void)before;
+        }
+        uc_close(UC);
+        return rc == 0 ? 0 : 1;
+    }
     int fails = 0;
     static float out[4096];
     if (getenv("ABSHIM_FRAMETRACE")) {

@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R399. THE REPLAY RUNS THE REAL LOOP — 2048 iterations, no faults, and still no mix
+
+Step 2 of R396's plan. `mixer_frame_test.c` now loads an `ABSHIM_MIXSNAP` capture and runs the guest
+loop from it instead of hand-built state:
+
+```
+snapshot: 6 region(s), sp=0x8dffef30 r10=0x52a9510c r6=2 r7=1 r8=2
+replay:   err=OK (UC_ERR_OK)  head trips=2048  dst=[0x541f3170,+16384)
+destination non-zero after replay: no
+```
+
+**`head trips=2048`, no faults, first attempt.** That is the real iteration count — it matches R383's
+independently measured 2048-wide `r4` walk and R260's "~2048" estimate, from a completely different
+direction. **Compare with synthesis: four rounds (R392–R395) to pass four gates and still bail early.
+Replay ran the whole loop immediately.** That is R396's argument demonstrated rather than asserted.
+
+⚠️ **It still does not mix, and the cause is the limit R398 wrote down.** R398 flagged: *"The 128-byte
+region size is a guess that will need raising if a replay reads past it; that failure is loud (an
+unmapped read), not silent."* **Half right — and the wrong half matters.** The region size *is* the
+problem, but the failure is **silent**: the source buffer was captured as a 128-byte stub (64 int16
+samples), so the inner accumulate's own bounds check (`src_bytes <= byte`, R233) declines after a few
+samples and simply stops mixing. No fault, no error, `err=OK`. **A truncated capture does not crash a
+bounds-checked loop; it makes it politely do nothing** — which is exactly the class of silent
+non-result this harness was built to refuse, arriving by a route I had predicted and mis-classified.
+
+The destination is likewise untouched for a checkable reason: `dst=[0x541f3170,+16384)` — **16 KB, and
+never faulted**, which is itself the proof the accumulate never ran. Had it run, that address was not
+among the snapshot's mapped regions and the write would have raised `UC_ERR_WRITE_UNMAPPED`.
+
+**Next increment is specific, not exploratory:** the probe must capture the *spans*, not fixed stubs —
+`r10+0x50/+0x54` bracket the source and `r10+0x5c/+0x60` the destination (the fields
+`mixer_arm_test.c` already uses), so their real lengths are readable at capture time. Dump those in
+full (16 KB destination, whatever the source span is) rather than 128 bytes behind a pointer.
+
+**Status against R396's three steps:** (1) capture — done, R398. (2) replay — **runs**, this entry,
+but on truncated buffers. (3) driver — still not started, and still should not be until a replay
+actually mixes, because a driver compared against a guest run that mixes nothing would agree
+perfectly and mean nothing.
+
 ### R398. REAL FRAME-LOOP STATE IS CAPTURED — and it decodes fields static analysis could not
 
 R396 argued for lifting the engine's **state**, not just its code; R397 established the target is worth
