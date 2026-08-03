@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R429 (cont. 608). THE LAST CORRECTNESS GAP IS CLOSED — the operands are readable at the loop head
+
+R428's intercept was bit-identical but read the block bases from the first **inner** entry. A real
+intercept at `0x646704` cannot do that: by the time the inner loop is entered, the head is already
+past. That was the one remaining thing standing between the proven design and a shim implementation.
+
+The bases turn out to be readable at the head, and the relation is simple. Measured **on the x86
+host**, driving the entire loop from head-derived operands only:
+
+| | frame_entry (mono) | frame_fade (stereo) |
+|---|---|---|
+| `dbase = r4` at trip 0 | 2 (inner: 2) | 2 (inner: 2) |
+| `sbase = r5 + sch` at trip 0 | 0 + 1 = **1** (inner: 1) | 0 + 2 = **2** (inner: 2) |
+| buffer vs guest | **0 of 4096 differ** | **0 of 4096 differ** |
+| live-out vs guest | **0 of 13 differ** | **0 of 13 differ** |
+| head trips | **2**, was 2048 | **2**, was 2048 |
+
+`dch`, `sch`, `fpb`, gain and norm need no derivation at all — R426 measured them as not loop-carried,
+so they read the same at any trip.
+
+The path **declines on any trip but the first**, because only there are the bases the trip-0 values by
+definition; it does not guess a walk it cannot see. That is the house decline contract, and the
+harness reports `fired`/`declined` so a run that quietly replaced nothing cannot pass as bit-identical
+— which it would, trivially.
+
+**A near miss worth recording.** The first attempt at this edit failed its second anchor and wrote
+NOTHING, then the rebuild and the run both succeeded and printed a clean bit-identical result — for
+the OLD code path. The give-away was in the output: `[hyb]` without the `/head` tag, `dbase=4` instead
+of 2, and `K=1` where 0 was requested. A no-op edit that leaves a passing test passing is the same
+defect as R405's silent `str.replace`, and the only reason it was caught is that the tag, the base and
+the trip index were all printed rather than summarised into a verdict.
+
+STILL OPEN: every correctness precondition for the intercept is now measured — arithmetic (R425),
+register state (R426/R427), memory state and composition (R428), operands (R429) — but it lives in the
+harness, **not in the shim**. It is not in the shipped build and no fps number has moved. What remains
+is genuinely an implementation: `map_ptr`-backed destination instead of copy-in/copy-out, and the hook
+wired in `cpu.c`. `fpscr_nzcv` remains uncomparable through this unicorn.
+
+---
+
 ### R428 (cont. 607). THE INTERCEPT WORKS — bit-identical output and live-out state, in 3 loop trips instead of 2048
 
 R425 proved the arithmetic; R427 proved the fast-forward. Both **separately**, and an intercept is

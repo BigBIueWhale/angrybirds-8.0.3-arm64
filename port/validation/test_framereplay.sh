@@ -270,6 +270,36 @@ for fx in "$FIX" "$FIX2"; do
     fi
 done
 
+# ---- 10. OPERANDS DERIVED AT THE HEAD (R429) -----------------------------------------------------
+# Case 9's intercept read the block bases from the first INNER entry. A real intercept at 0x646704
+# cannot: by the time the inner loop is entered the head is already past. So the bases have to come
+# from registers readable AT the head -- dbase = r4, sbase = r5 + sch -- and that is a claim about
+# Rovio's register allocation, not a convenience. It is checked the only way that means anything:
+# drive the whole loop from head-derived operands and require the same bit-identity.
+#
+# The path DECLINES on any trip but the first, because only there are the bases the trip-0 values by
+# definition. A fast path that declines must count both arms (test_declinecount.sh's rule), and the
+# harness reports fired/declined so a silent decline cannot masquerade as a pass.
+run_head(){ ABSHIM_HEADOP=1 ABSHIM_HYBRID="$1" ABSHIM_FRAMESNAP="$2" ABSHIM_ENGINE_SO="$ENG" "$T/ft" 2>&1; }
+for fx in "$FIX" "$FIX2"; do
+    [ -f "$fx" ] || continue
+    n=$(basename "$fx")
+    H=$(run_head 0 "$fx")
+    HB=$(bufdiff_of "$H"); HR=$(regdiff_of "$H"); HT=$(trips_h "$H"); HF=$(fired_of "$H")
+    if [ "${HF:-0}" != 1 ]; then
+        bad "$n: the head-operand intercept never fired — it declined everything, and a run that
+         replaces nothing is bit-identical for free"
+    elif [ "${HB:-x}" != 0 ] || [ "${HR:-x}" != 0 ]; then
+        bad "$n: head-derived operands give buffer ${HB:-?} / live-out ${HR:-?} differences.
+         dbase = r4 and sbase = r5 + sch does not hold at the loop head, so an intercept there
+         would mix from the wrong offsets — wrong audio, not slow audio."
+    elif [ "${HT:-9999}" -ge 100 ] 2>/dev/null; then
+        bad "$n: head-operand intercept fired but the loop still ran $HT trips"
+    else
+        ok "$n: operands read AT THE HEAD reproduce the guest exactly, in $HT trips"
+    fi
+done
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
 exit "$fails"

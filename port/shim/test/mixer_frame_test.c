@@ -256,18 +256,39 @@ static void hybrid_intercept(uc_engine *uc, long k)
     uint32_t dfloats = g_hyb_dstn / 4u; if (dfloats > 16384) dfloats = 16384;
     uint32_t sbytes  = g_hyb_srcn;      if (sbytes  > 65536) sbytes  = 65536;
     long iters = g_hyb_target - k;
-    if (!dfloats || !sbytes || iters <= 0 || !g_have_op) { g_hyb_declined++; return; }
+    /* OPERANDS FROM THE HEAD (R429). The harness has been reading the block bases from the first
+     * INNER entry, which a real intercept at 0x646704 cannot do -- by then the head is already
+     * past. ABSHIM_HEADOP derives them from registers readable AT the head instead. dch/sch/fpb/
+     * gain/norm are not loop-carried at all (R426) so they read the same at any trip; the BASES are
+     * only the trip-0 values by definition, so this path declines on any later trip rather than
+     * guessing a walk it cannot see. */
+    uint32_t h_r4 = 0, h_r5 = 0, h_r6 = 0, h_r7 = 0, h_r8 = 0; float h_g = 0.f, h_n = 0.f;
+    int headop = getenv("ABSHIM_HEADOP") ? 1 : 0;
+    if (headop) {
+        if (k != 0) { g_hyb_declined++; return; }
+        uc_reg_read(uc, UC_ARM_REG_R4, &h_r4); uc_reg_read(uc, UC_ARM_REG_R5, &h_r5);
+        uc_reg_read(uc, UC_ARM_REG_R6, &h_r6); uc_reg_read(uc, UC_ARM_REG_R7, &h_r7);
+        uc_reg_read(uc, UC_ARM_REG_R8, &h_r8);
+        uc_reg_read(uc, UC_ARM_REG_S16, &h_g); uc_reg_read(uc, UC_ARM_REG_S23, &h_n);
+    }
+    if (!dfloats || !sbytes || iters <= 0 || (!g_have_op && !headop)) { g_hyb_declined++; return; }
     if (uc_mem_read(uc, g_hyb_dstp, dwin, dfloats * 4u) != UC_ERR_OK ||
         uc_mem_read(uc, g_hyb_srcp, swin, sbytes)       != UC_ERR_OK) { g_hyb_declined++; return; }
     /* The block bases advance per FRAME by dch/sch (R412's walk), from the values a real intercept
      * reads at the first inner entry. Trip k has already had k frames mixed by the guest. */
-    int dbase = (int)o_r4 + (int)o_r6 * (int)k;
-    int sbase = (int)o_r5 + (int)o_r7 * (int)k;
-    printf("      [hyb] dbase=%d sbase=%d dch=%u sch=%u fpb=%u iters=%ld dfloats=%u sbytes=%u\n",
-           dbase, sbase, o_r6, o_r7, o_r8, iters, dfloats, sbytes);
+    int dch  = headop ? (int)h_r6 : (int)o_r6;
+    int sch  = headop ? (int)h_r7 : (int)o_r7;
+    int fpb  = headop ? (int)h_r8 : (int)o_r8;
+    float gn = headop ? h_g : o_gain, nz = headop ? h_n : o_norm;
+    /* At the head of trip 0 the destination base IS r4; the inner loop's first source read is one
+     * channel-step ahead of the head's r5. Both are checked by the bit-identity below, not asserted. */
+    int dbase = headop ? (int)h_r4       : (int)o_r4 + (int)o_r6 * (int)k;
+    int sbase = headop ? (int)h_r5 + sch : (int)o_r5 + (int)o_r7 * (int)k;
+    printf("      [hyb%s] dbase=%d sbase=%d dch=%d sch=%d fpb=%d iters=%ld dfloats=%u sbytes=%u\n",
+           headop ? "/head" : "", dbase, sbase, dch, sch, fpb, iters, dfloats, sbytes);
     if (!abshim_mix_frames(dwin, 0, dfloats, dfloats, swin, 0, sbytes, sbytes,
-                           2, (int)o_r6, (int)o_r7, (int)o_r8,
-                           sbase, dbase, (int)iters, o_gain, o_norm)) { g_hyb_declined++; return; }
+                           2, dch, sch, fpb,
+                           sbase, dbase, (int)iters, gn, nz)) { g_hyb_declined++; return; }
     if (uc_mem_write(uc, g_hyb_dstp, dwin, dfloats * 4u) != UC_ERR_OK) { g_hyb_declined++; return; }
     /* FAST-FORWARD, by the closed form R427 checked at every trip. Only the registers measured to be
      * loop-carried are touched; the other 38 are left exactly alone, which R426 showed is correct. */
@@ -787,7 +808,7 @@ int main(void)
         unsigned long it = 0; uint32_t dp = 0, dl = 0;
         int rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it, &dp, &dl);
         if (rc == 0 && getenv("ABSHIM_HYBRID")) {
-            long K = atol(getenv("ABSHIM_HYBRID")); if (K < 1) K = 1;
+            long K = atol(getenv("ABSHIM_HYBRID")); if (K < 0) K = 0;
             g_mode = 1; g_hyb_at = K; g_hyb_target = (long)it - 2;
             unsigned long it2 = 0; uint32_t dp2 = 0, dl2 = 0;
             rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it2, &dp2, &dl2);
