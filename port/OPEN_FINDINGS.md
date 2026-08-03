@@ -8,6 +8,36 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R415. THE DECLINE COUNTER CONFIRMS R413 FROM A SECOND INSTRUMENT — 62.3% vs 63.5%
+
+R414 gave `nativemix_cb` the decline counter it was missing. Running it — **x86 emulator `ab-emu-34`,
+real level, `emu_playthrough_release.sh`** — verifies the fix does more than compile, and because it
+counts at a **different place in the code** than R413 did, it is an independent check of the coverage
+number rather than a restatement of it. (R413's figure was measured on the same rig.)
+
+```
+[nativemix] DECLINED 3,200,001 block(s) (fired 1,936,924) — declines are the MAJORITY of the traffic
+```
+
+| probe | counts at | declines |
+|---|---|---|
+| `MIXOUTER` (R413) | inner-loop head, testing `r4 == r5` externally | **63.5%** |
+| `nativemix_cb` (R414) | inside the guard's own decline branch | **62.3%** |
+
+**Agreement within 1.2 percentage points, from two instruments that share no code.** The small
+residual is expected: `MIXOUTER` counts every inner entry (both `fp=0` and `fp=1`), while the decline
+counter counts once per block at `fp==0`. The flag now reports the majority verdict itself, in its own
+log, where any future measurement of it will see it.
+
+⚠️ **AND A NEAR-MISS WORTH RECORDING, because it is this project's named defect and I walked into it.**
+My first reading grepped `reports/shots/*.txt` and compared **3.2 M declines against 18 M firings** — a
+10× discrepancy that would have looked like a serious bug in the counter. It was not: `reports/shots/`
+accumulates logs across *sessions*, and the 18 M line came from an earlier R382-era `cpucost` run.
+Scoped to this run's single log the firing count is 1.9 M and the ratio is sane. **A glob over a
+shared output directory silently mixes sessions**, which is exactly "a number reused from the wrong
+session" — the defect the record names as recurring. Caught by noticing the magnitude was implausible,
+not by any check.
+
 ### R413. 63.5% OF MIXER TRAFFIC IS MONO — NATIVEMIX's ceiling was 36.5% before any overhead
 
 R412 established that `ABSHIM_NATIVEMIX` declines whenever `sch != dch`. The obvious next question is
