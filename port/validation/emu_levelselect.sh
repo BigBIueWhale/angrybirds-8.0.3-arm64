@@ -184,21 +184,58 @@ fi
 EP_AFTER_LIST=$(episodes_now | tr '\n' ' ')
 say "  episodes so far: ${EP_AFTER_LIST:-none}"
 
+# THE DISCRIMINATOR. The REPLAY button (327,249) sits on the same card, in the same style and the same
+# row as the `≡`, and differs from it only in which action it invokes. That splits the two candidate
+# explanations apart in one tap, which instrumenting the input stream would take a build to do:
+#
+#   replay REACTS   -> touch delivery to this card is fine, and the `≡` is SPECIFICALLY inert
+#   replay IGNORED  -> both GREY buttons are dead while the ORANGE one works, which is systematic
+#                      (hit regions, or only the primary action being wired) and not about level select
+#
+# Replay reloads the SAME level, so the level COUNT cannot show it — the screen comparison can, because
+# the card is replaced by the level. That is why the raw comparator exists rather than a level counter.
+if [ -z "$HIT" ]; then
+    say "== discriminator: the REPLAY button (327,249), same card, same row, different action =="
+    adb shell input tap 327 249 >/dev/null 2>&1; sleep 3
+    adb shell input tap 327 249 >/dev/null 2>&1; sleep 10
+    shot 02a_replay
+    raw_grab /tmp/cand.raw
+    changed_vs /tmp/base.raw /tmp/cand.raw; rc=$?
+    case "$rc" in
+      0) say "  REPLAY REACTED -> touch on this card works; the ≡ is SPECIFICALLY inert."
+         REPLAY=reacted ;;
+      1) say "  replay ignored too -> both GREY buttons dead while the orange one works: systematic,"
+         say "     not a level-select problem."
+         REPLAY=ignored ;;
+      *) say "  replay -> COMPARISON FAILED (rc=$rc) — instrument problem, not a result"; REPLAY=unknown ;;
+    esac
+fi
+
 # POSITIVE CONTROL, and it is what makes a negative here mean anything. If the `≡` changed nothing,
 # "level select does not work" is indistinguishable from "no tap works on this card in this run" —
 # which is exactly the state the first attempt was in. So poke the button that is KNOWN to work, with
 # the coordinates and timing that are known to work, and photograph the result. If THIS also does
 # nothing, the finding is about input on the card, not about level select.
-say "== positive control: the next-level button, proven recipe (378,256) x2 =="
-adb shell input tap 378 256 >/dev/null 2>&1; sleep 3
-adb shell input tap 378 256 >/dev/null 2>&1; sleep 12
-shot 02b_control_next
-say "  after control tap -> levels: $(levels_now | wc -l)  frame: $(frame_now)"
-if [ "$(levels_now | wc -l)" -gt 1 ]; then
-    say "  [control OK] the card DOES respond to taps — a second level loaded."
+# CONDITIONAL, deliberately. If replay reacted, the card is GONE and the level has restarted, so
+# tapping (378,256) now lands on live gameplay and cannot advance a level — it would report
+# "control FAILED" and flatly contradict the discriminator that just succeeded. A control that fires
+# in a state it cannot possibly pass is worse than no control: it manufactures a false negative.
+if [ "${REPLAY:-}" = reacted ]; then
+    say "== positive control SKIPPED — replay already reacted, so the card is gone =="
+    say "   Touch on the results card is proven to work by the discriminator; re-testing it against"
+    say "   a running level would fail for the wrong reason."
 else
-    say "  [control FAILED] even the proven next-level tap changed nothing, so nothing below is"
-    say "                   evidence about level select. Suspect input on the results card itself."
+    say "== positive control: the next-level button, proven recipe (378,256) x2 =="
+    adb shell input tap 378 256 >/dev/null 2>&1; sleep 3
+    adb shell input tap 378 256 >/dev/null 2>&1; sleep 12
+    shot 02b_control_next
+    say "  after control tap -> levels: $(levels_now | wc -l)  frame: $(frame_now)"
+    if [ "$(levels_now | wc -l)" -gt 1 ]; then
+        say "  [control OK] the card DOES respond to taps — a second level loaded."
+    else
+        say "  [control FAILED] even the proven next-level tap changed nothing, so nothing below is"
+        say "                   evidence about level select. Suspect input on the results card itself."
+    fi
 fi
 
 # From a level-select grid, the episode chooser is normally reachable by a further control; and on a

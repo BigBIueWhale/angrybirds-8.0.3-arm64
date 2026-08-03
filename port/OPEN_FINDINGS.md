@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R381. ONLY THE ORANGE BUTTON WORKS — this is TUTORIAL RAILS, and it reframes the coverage gap
+
+R380 concluded that the `≡` level-select button is inert. One extra tap shows that conclusion was
+**too narrow**, and the correct one is more interesting.
+
+The REPLAY button (327,249) sits on the same card, in the same row, in the same style as the `≡`
+(241,250), and differs only in the action it invokes. Tapping it splits the two explanations apart
+without instrumenting anything. **Replay is dead too.**
+
+| button on the LEVEL CLEARED card | drawn at | result |
+|---|---|---|
+| `≡` level select | (241,250) | inert — 5 tap positions × double-tap, holds to 900 ms |
+| replay | (327,249) | **inert** — double-tap |
+| next level | (403,253) | **works** — loads the next level |
+
+**Cross-checked by a second, independent instrument.** A replay would re-open the SAME level script, so
+the asset log settles it without reference to the screen comparator: the whole run logs exactly **two**
+level opens — `Tutorial_red_niko` (initial) and `Tutorial_red2_niko` (from the next-level control).
+No second `red_niko`. Replay never fired. Screen comparison and asset log agree.
+
+**So it is not "level select is broken". Both GREY buttons are dead while the ORANGE one works** — and
+that pattern has an obvious candidate cause: **this is the TUTORIAL, and tutorials put the player on
+rails.** Disabling replay and level-select while leaving "continue" active is exactly how a guided
+first level keeps you moving forward. The buttons are drawn (they are in the capture) but not wired,
+which is also why the engine dispatches *nothing* — no asset open, no exception — when they are tapped.
+
+**PREDICTION, so this is falsifiable rather than a story that fits:** on a NON-tutorial completion card
+the grey buttons should work. Testing it needs a win outside `0_Tutorial/`, which is the same aiming
+bottleneck that closed R378 — so it is queued, not claimed.
+
+**WHY THIS MATTERS MORE THAN THE BUTTON: it reframes the whole coverage gap.** "6 of 1082 levels" has
+been read as a limit of the PORT. If the tutorial deliberately locks navigation, then the harness is
+stuck for a reason that has nothing to do with emulation quality: **it cannot aim well enough to clear
+the tutorial the way the game requires, and a human can.** A player on the A56 clears the tutorial with
+ordinary aimed shots and walks into `1_PoachedEggs` — the record already shows the phone clearing
+three levels at three stars. So the honest statement is **"we cannot automatically DRIVE the game
+beyond the tutorial", not "the game does not work beyond the tutorial"**, and those have been quietly
+conflated. Nothing observed to date is evidence of an episode-specific defect; every fatal counter is
+zero everywhere it has been measured.
+
 ### R380. THE LEVEL-SELECT BUTTON DOES NOT RESPOND — controlled, and it closes the fifth route
 
 R379 derived the cheapest remaining path to a second episode from a screenshot: the "LEVEL CLEARED"
