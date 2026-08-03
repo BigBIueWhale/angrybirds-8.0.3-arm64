@@ -168,12 +168,29 @@ PID=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
 
 say
 say "== 4. audio =="
-case "$BUILD" in
-    *-audio.apk) say "  the audio build is installed; listen for sound during play."
-                 skip "continuous playback is a human judgement — this script cannot score it" ;;
-    "")          skip "build unknown, so audio expectation is unknown" ;;
-    *)           ok "the silent build is installed, which is the recommended one (no sound is EXPECTED)" ;;
-esac
+# R423: KEY OFF THE ARTIFACT AND THE RUNNING SYSTEM, NOT THE FILENAME.
+# This used to switch on `*-audio.apk` and fall through to "the silent build is installed, which is
+# the recommended one (no sound is EXPECTED)". That naming scheme is GONE: build_apk.sh records that
+# "sound became a requirement, ABSHIM_AUDIO defaults to 1, and BOTH invocations now produce the same
+# out/angrybirds-8.0.3-arm64.apk". So the catch-all declared the AUDIO-CARRYING deliverable silent and
+# reported OK — a false pass that would also have masked a real audio failure, since a build with no
+# sound would still have matched "no sound is EXPECTED".
+if [ -z "$BUILD" ]; then
+    skip "build unknown, so audio expectation is unknown"
+else
+    _AUDSYM=$(unzip -p "$BUILD" lib/arm64-v8a/libAngryBirdsClassic.so 2>/dev/null \
+              | strings 2>/dev/null | grep -cE 'nativeMixData|AudioOutput|mixData')
+    _AFTRACK=$(adb shell dumpsys media.audio_flinger 2>/dev/null | grep -ac 'com.rovio.angrybirds')
+    if [ "${_AUDSYM:-0}" -eq 0 ]; then
+        ok "the shim carries no audio path — this is a silent build, no sound is expected"
+    elif [ "${_AFTRACK:-0}" -gt 0 ]; then
+        ok "audio is LIVE: the shim carries the mixer ($_AUDSYM symbol(s)) and AudioFlinger holds a track"
+    else
+        bad "the shim carries the audio path ($_AUDSYM symbol(s)) but AudioFlinger has NO track for the
+         package — sound is built in and is not reaching the device. Launch to a live level and re-run;
+         if it stays empty that is a real audio failure, not an expectation."
+    fi
+fi
 
 say
 say "PASS=$PASS FAIL=$FAIL SKIP=$SKIP"
