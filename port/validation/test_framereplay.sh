@@ -174,6 +174,50 @@ else
          verdict above is unfalsifiable."
 fi
 
+# ---- 8. THE CLOSED FORM IS EXACT AT EVERY TRIP (R427) --------------------------------------------
+# Case 7 established the walk is a constant step. That is necessary and NOT sufficient: an intercept
+# needs head state at trip k computed directly from trip 0, and a constant step plus a wrong seed or
+# a wrong multiplier still walks constantly. So the predictor is checked at EVERY trip against the
+# guest's own registers -- not at the endpoints, which R409's lesson says cannot show a value that
+# moves in between.
+#
+#   r3 r5 sb s18      2047/2047 EXACT
+#   r2 r4 s13 s14     2046/2047, the single miss being the known final trip
+#
+# which is exactly the state the design needs, because it fast-forwards to the SECOND-TO-LAST trip.
+OUT8=$(run_snap "$FIX")
+CF=$(printf '%s' "$OUT8" | sed -n '/closed form:/,/LIVEOUT/p')
+if [ -z "$CF" ]; then
+    bad "the closed-form predictor did not run — the fast-forward has no proof behind it"
+else
+    for r in r3 r5 sb s18; do
+        printf '%s\n' "$CF" | grep -qE "^      $r .*EXACT" \
+            && ok "$r: closed form agrees at EVERY trip" \
+            || bad "$r: the closed form no longer reproduces the guest at every trip.
+         An intercept fast-forwarding $r would resume the engine on state the loop never had."
+    done
+    for r in r2 r4 s13 s14; do
+        L=$(printf '%s\n' "$CF" | grep -E "^      $r " | head -1)
+        case "$L" in
+            *"the known final trip"*) ok "$r: closed form exact up to the final trip (which the guest runs)" ;;
+            *MID-LOOP*)               bad "$r: the closed form breaks MID-LOOP, not at the exit.
+         Fast-forwarding to the second-to-last trip is only safe while the single deviation is the
+         last one; a mid-loop break means the intercept would land on wrong state." ;;
+            *EXACT*)                  ok "$r: closed form agrees at every trip (stronger than required)" ;;
+            *)                        bad "$r: no closed-form line in the output" ;;
+        esac
+    done
+    # NEGATIVE CONTROL: a WRONG step must be reported. Without this, a predictor that compared a
+    # value to itself would print the same "EXACT" and case 8 would assert nothing.
+    OUT8B=$(ABSHIM_FFPERTURB=1 run_snap "$FIX")
+    if printf '%s' "$OUT8B" | grep -E '^      r5 ' | grep -q 'EXACT'; then
+        bad "negative control: r5 still reported EXACT with a deliberately wrong step — the
+         predictor is not actually comparing, and every EXACT above is unfalsifiable"
+    else
+        ok "negative control: perturbing r5's step by one IS reported (no longer EXACT)"
+    fi
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
 exit "$fails"

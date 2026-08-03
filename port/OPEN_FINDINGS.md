@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R427 (cont. 606). THE FAST-FORWARD IS PROVEN EXACT — head state at trip k, from trip 0, at every trip
+
+R426 established the loop-carried walk is a constant step. That is necessary and **not sufficient**:
+an intercept needs the CLOSED FORM — head state at trip k computed directly from trip 0 — and a
+constant step with a wrong seed or wrong multiplier still walks constantly. Endpoint agreement would
+not settle it either (R409: a prefix, or a pair of ends, cannot show a value that moves in between).
+
+So the predictor is checked at **every trip** against the guest's own registers. Measured **on the
+x86 host** (`mixer_frame_test.c` Unicorn replay of real captured state), both fixtures:
+
+| register | step | agreement |
+|---|---|---|
+| r3 | +1 | **2047/2047 EXACT** |
+| r5 | +sch | **2047/2047 EXACT** |
+| sb | +2 | **2047/2047 EXACT** |
+| s18 | +1.0f | **2047/2047 EXACT** |
+| r2 | (held) | 2046/2047 — single miss at trip 2047, the known final |
+| r4 | +1 | 2046/2047 — same |
+| s13 | +1.0f | 2046/2047 — same |
+| s14 | +1.0f | 2046/2047 — same |
+
+Which is exactly the state the design needs, because it fast-forwards to the **second-to-last** trip
+and hands the final one back to the guest. Every register it writes is proven exact there.
+
+**The control is inside the harness, not bolted on outside it.** `ABSHIM_FFPERTURB` corrupts r5's
+step by one; the predictor then reports **0/2047 agree, first mismatch at trip 1, MID-LOOP** instead
+of EXACT. A predictor that compared a value to itself — or compared nothing — would print the same
+reassuring "EXACT" line, and every row above would be unfalsifiable. That perturbation is what makes
+the table mean something.
+
+Note the classifier distinguishes *where* a break happens, not just that one did: "the known final
+trip" and "MID-LOOP" are different verdicts, and only the first is compatible with the design.
+
+STILL OPEN, unchanged from R426: the intercept is **not written**, is not in the shipped build, and
+no fps number has moved. What is now settled is that writing it requires no predicted-but-unverified
+register — the arithmetic (R425) and the state (R426/R427) are both proven against the real code.
+
+---
+
 ### R426 (cont. 605). THE INTERCEPT NEEDS NO PREDICTED REGISTERS — the loop-carried walk is constant except its FINAL transition
 
 R425 proved the coarse driver's **arithmetic** bit-identical on both fixtures. The remaining risk was

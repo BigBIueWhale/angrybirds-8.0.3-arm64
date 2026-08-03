@@ -128,6 +128,40 @@ static uint32_t ff_dmin[NFF], ff_dmax[NFF];
  * WHERE. So count the off-step transitions and record which trip the last one happened on. The
  * design is only safe when nodd==1 and oddat==the final transition. */
 static long ff_nodd[NFF], ff_oddat[NFF]; static long ff_ntrans = 0;
+/* THE FAST-FORWARD ITSELF (R427). The census says the walk is a constant step; that is necessary but
+ * not sufficient for an intercept, which needs the CLOSED FORM -- head state at trip k computed
+ * directly from trip 0. Endpoint agreement would not establish it (R409: a prefix, or a pair of ends,
+ * cannot show a value that moves in between), so this predicts at EVERY trip and compares against the
+ * guest's own registers. Trip 0 is the seed; the final trip is excluded because the census already
+ * established that exactly one transition deviates and that it is the last -- which is precisely why
+ * the design hands the last trip back to the guest.
+ * The step per trip, from the census: r3 +1, r4 +1, r5 +sch, sb +2, and s13/s14/s18 +1.0f. */
+static uint32_t ff0[NFF]; static int ff_have0 = 0;
+static long ff_pred_ok[NFF], ff_pred_bad[NFF], ff_pred_first_bad[NFF];
+static uint32_t ff_sch_step = 1;
+static void ff_predict(uc_engine *u, long k)
+{
+    uint32_t now[NFF];
+    for (int i = 0; i < NFF; i++) { now[i] = 0; uc_reg_read(u, FFSET[i], &now[i]); }
+    if (!ff_have0) { memcpy(ff0, now, sizeof now); ff_have0 = 1; return; }
+    for (int i = 0; i < NFF; i++) {
+        uint32_t pred; int checked = 1;
+        const char *n = FFNAME[i];
+        if      (!strcmp(n,"r3")) pred = ff0[i] + (uint32_t)k;
+        else if (!strcmp(n,"r4")) pred = ff0[i] + (uint32_t)k;
+        else if (!strcmp(n,"r5")) pred = ff0[i] + (uint32_t)k * ff_sch_step;
+        else if (!strcmp(n,"sb")) pred = ff0[i] + 2u * (uint32_t)k;
+        else if (!strcmp(n,"r2")) pred = ff0[i];
+        else if (!strcmp(n,"s13") || !strcmp(n,"s14") || !strcmp(n,"s18")) {
+            float b; memcpy(&b, &ff0[i], 4); float fp2 = b + (float)k; memcpy(&pred, &fp2, 4);
+        }
+        else checked = 0;
+        if (!checked) continue;
+        if (pred == now[i]) ff_pred_ok[i]++;
+        else { if (!ff_pred_bad[i]) ff_pred_first_bad[i] = k; ff_pred_bad[i]++; }
+    }
+}
+
 static void ff_step(uc_engine *u)
 {
     uint32_t now[NFF];
@@ -180,6 +214,12 @@ static void inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
         uc_reg_read(uc,UC_ARM_REG_R8,&o_r8);
         uc_reg_read(uc,UC_ARM_REG_S16,&o_gain); uc_reg_read(uc,UC_ARM_REG_S23,&o_norm);
         lo_snap(uc, lo_in); lo_have_in = 1;
+        ff_sch_step = o_r7 ? o_r7 : 1;   /* r5's step IS sch (census: +1 mono, +2 stereo) */
+        /* NEGATIVE CONTROL, in the harness rather than bolted on outside it. "2047/2047 EXACT" only
+         * means something if a WRONG step would be reported. ABSHIM_FFPERTURB corrupts r5's step by
+         * one; the predictor must then stop saying EXACT. Without this, a predictor that compared
+         * nothing -- or compared a value to itself -- would print the same reassuring line. */
+        if (getenv("ABSHIM_FFPERTURB")) ff_sch_step += 1;
         g_have_op=1;
     }
     g_inner_n++;
@@ -207,6 +247,7 @@ static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
     /* Sample the first 8 AND a sparse tail: R409 nearly concluded "the gain is constant" from the
      * first 12 iterations of 2048. A prefix cannot show a value that moves later. */
     ff_step(uc);
+    ff_predict(uc, (long)g_iters);
     { uint32_t *slot = (g_iters == 0) ? ff_first : ff_last;
       for (int i = 0; i < NFF; i++) { slot[i] = 0; uc_reg_read(uc, FFSET[i], &slot[i]); }
       if (g_iters) ff_have = 1; }
@@ -464,6 +505,18 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
             }
             for (int i = 0; i < NFF; i++) if (ff_first[i] != ff_last[i])
                 printf("      %-4s 0x%08x -> 0x%08x\n", FFNAME[i], ff_first[i], ff_last[i]);
+            printf("  closed form: head state at trip k, predicted from trip 0, checked at EVERY trip\n");
+            for (int i = 0; i < NFF; i++) {
+                if (!ff_pred_ok[i] && !ff_pred_bad[i]) continue;
+                long tot = ff_pred_ok[i] + ff_pred_bad[i];
+                if (!ff_pred_bad[i])
+                    printf("      %-4s %ld/%ld trips agree                              EXACT\n",
+                           FFNAME[i], ff_pred_ok[i], tot);
+                else
+                    printf("      %-4s %ld/%ld agree, %ld differ, first at trip %ld%s\n",
+                           FFNAME[i], ff_pred_ok[i], tot, ff_pred_bad[i], ff_pred_first_bad[i],
+                           (ff_pred_bad[i] == 1 && ff_pred_first_bad[i] == tot) ? "  (the known final trip)" : "  MID-LOOP");
+            }
         }
         printf("    LIVEOUT-CHANGED=%d of %d   entry r4=%u r5=%u dch=%u sch=%u fpb=%u\n",
                nchg, NLO, o_r4, o_r5, o_r6, o_r7, o_r8);
