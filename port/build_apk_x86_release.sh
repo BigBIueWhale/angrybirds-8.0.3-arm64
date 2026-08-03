@@ -485,6 +485,31 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_PNGFAST:-0}" = 1 ] \
                                             && X86R_APK="angrybirds-8.0.3-x86shim-gprof-pngfast.apk"
 [ "${ABSHIM_RESOLVER_THROTTLE:-0}" = 1 ] && [ "${ABSHIM_FOPEN_LOGCAP:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-throttle.apk"
+# R336: NAME COLLISION GUARD. The X86R_APK assignments above are LAST-WINS, with only a handful of
+# combinations enumerated explicitly (gprof-pngfast, brprof-synmc, resolver+logcap). Any other
+# combination silently produces the name of whichever flag is assigned last — so a build with two
+# naming flags OVERWRITES the single-flag artifact of one of them, with different bytes and no
+# warning.
+#
+# That is not hypothetical: ABSHIM_NOMIX=1 ABSHIM_GPROF=1 overwrote …-x86shim-nomix.apk, which was
+# R333's control arm, with a GPROF build. R333's numbers were already recorded so nothing was
+# corrupted, but the next run to reuse that file as a control would have measured the wrong binary
+# and had no way to notice.
+#
+# Names the collision instead of hiding it. A warning rather than a refusal because several enumerated
+# combinations above are legitimate and in use; what was missing was any signal at all.
+{   _nf=0; _set=""
+    for _v in ABSHIM_NOMIX ABSHIM_GPROF ABSHIM_NATIVEMIX ABSHIM_BRPROF ABSHIM_NOHOOKS ABSHIM_ONEHOOK \
+              ABSHIM_NOHOT ABSHIM_NOPC ABSHIM_NOWP ABSHIM_FLOORVERIFY ABSHIM_PNGFAST ABSHIM_HALFRATE; do
+        eval "_x=\${$_v:-0}"
+        [ "$_x" = 1 ] && { _nf=$((_nf+1)); _set="$_set $_v"; }
+    done
+    if [ "$_nf" -gt 1 ]; then
+        echo "   !! NAMING: $_nf naming flags set ($_set )"
+        echo "      output is $X86R_APK — verify that name reflects ALL of them, or this build will"
+        echo "      OVERWRITE another configuration's artifact with different bytes (R336)."
+    fi
+}
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
   X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"
