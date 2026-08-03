@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R359. STATIC ANALYSIS IS EXHAUSTED on the FFT block — the dispatch is computed at runtime
+
+R358b left the FFT block's role open and named its caller as the next thing to find. Ghidra's
+cross-reference query on the pointer table settles the method question, negatively:
+
+    === refs to 0xab3fc0 ===
+      (none)
+      dataAt = addr 0075b894
+
+**Nothing references that table slot, and the slot contains a pointer to `FUN_0075b894`.** The table
+is therefore indexed at RUNTIME with a computed offset — there is no static call site to find, in this
+binary or any disassembly of it. That explains, finally and completely, why every static approach has
+failed here: R347b's grep for definitions, R351's "read the callers", and now Ghidra's own xrefs.
+
+**So the identification needs RUNTIME observation, and the technique already exists in this repo.**
+`bridge_file.c`'s `[restrace]` block logs the guest LR at a chosen point and subtracts `RG_ENGINE` to
+give a payload offset; `mixprobe_cb` does the same shape with a `uc_hook` at a fixed address. A hook at
+`0x75b894` logging the guest LR would name the caller in one short run — the same instrument, pointed
+at a different address.
+
+**What is established about this block, after the full static sweep:** entry `0x75b894`, 1152 bytes,
+an FFT butterfly (from the decompiled body), reached through a runtime-indexed function-pointer table,
+costing **6.38%** of all emulated bytes with audio content present and **2.08%** without (x86 mirror,
+GPROF) — so audio-content-driven, by intervention. NOT inflate (floats), NOT Vorbis decode (WAVSUB
+covers 464/464 assets), NOT PNG, NOT the mixer, and covered by no shipped fast path.
+
+**A note on cost, since this thread is long.** The static sweep took several iterations and produced
+one identification (FFT), two eliminated hypotheses, and this negative result. The negative is worth
+having — "no static caller exists" is what stops a sixth attempt — but the honest summary is that
+naming this function needs a runtime hook, and that could have been reached sooner by asking "is the
+dispatch static?" before tracing callers. That question is cheap: a single xref query answers it.
+
+
 ### R358. CONFIRMED BY INTERVENTION: the hottest block is Vorbis decode — and host-side decode is NOT covering it
 
 The test R356 proposed, R356b botched and R357 unblocked has now run properly — arm verified to
