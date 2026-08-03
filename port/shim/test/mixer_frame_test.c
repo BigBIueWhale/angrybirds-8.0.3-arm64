@@ -35,6 +35,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <time.h>
 
 #define ENG_LO     0x00646000u
 #define ENG_HI     0x00647000u
@@ -268,9 +269,18 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
     static unsigned char pre[0x20000];
     uint32_t cmpn = *dst_len > sizeof pre ? (uint32_t)sizeof pre : *dst_len;
     if (cmpn) uc_mem_read(UC, db, pre, cmpn);
+    /* TIME THE GUEST LOOP (R410). The whole arc has argued about what a native driver could save;
+     * this measures the thing it would replace, over REAL state, for its real 2048 iterations.
+     * Timed with the recorder OFF — the per-iteration printf would dominate what is being measured. */
     g_iters = 0;
+    struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
     uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double us = (double)(t1.tv_sec - t0.tv_sec) * 1e6 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e3;
     *iters = g_iters;
+    if (!g_rec)
+        printf("  guest frame loop: %.1f us for %lu iteration(s) = %.0f ns/frame\n",
+               us, g_iters, g_iters ? us * 1000.0 / (double)g_iters : 0.0);
     if (cmpn) {
         static unsigned char post[0x20000];
         uc_mem_read(UC, db, post, cmpn);

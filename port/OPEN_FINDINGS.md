@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R410. THE FRAME LOOP COSTS ~3000 ns/FRAME — and that is why NATIVEMIX recovered nothing
+
+Every link in the coarse-intercept argument was measured except the one it is all about: what the
+replaced code actually costs. The replay makes that a one-line addition — time `uc_emu_start` over real
+state, recorder off so a printf cannot dominate. **Host x86 dev box**, both fixtures, three runs each:
+
+```
+frame_entry: 6138.3 / 6119.0 / 6108.4 us for 2048 iterations  = 2997 / 2988 / 2983 ns/frame
+frame_fade : 6146.8 / 6174.4 / 6258.1 us for 2048 iterations  = 3001 / 3015 / 3056 ns/frame
+```
+
+**~3000 ns/frame, ±2%, across two different voice configurations.** 6.1 ms per mixer call.
+
+**AND IT EXPLAINS R332/R333's NULL RESULT ARITHMETICALLY, from a direction R382 could not.** R382
+priced a substitution-shaped interception at **5867 ns** (`uc_emu_stop` + restart + ~18 `uc_*` calls).
+At `ABSHIM_NATIVEMIX`'s **2-frame** granularity that is:
+
+| granularity | interception cost | as a share of the ~3000 ns/frame it replaces |
+|---|---|---|
+| **2 frames** (`ABSHIM_NATIVEMIX`) | **2934 ns/frame** | **97.8%** |
+| **2048 frames** (coarse driver) | **2.9 ns/frame** | **0.10%** |
+
+**The old intercept paid 97.8% of the work's cost just to intercept it.** That is why substituting a
+proven bit-identical loop recovered ~15% instead of ~100%: it traded ~3000 ns of emulation for ~2934 ns
+of overhead. Two independently measured numbers — one a microbenchmark of the mechanism, one a timing
+of the real loop over real state — land within 2% of each other, and neither was derived from the other.
+
+At 2048-frame granularity the same overhead is **a thousandth** of the work. Interception stops being
+the obstacle; that is the entire content of the coarse-intercept case, now arithmetic rather than
+argument.
+
+⚠️ **WHAT THIS DOES NOT SAY.** It does **not** predict the speedup. It bounds what a driver may
+*recover* (the ~3000 ns/frame the guest spends) and shows what it must *pay* (2.9 ns/frame), but the
+native implementation's own cost is **unmeasured** — no driver exists. A native mix of two frames is
+plausibly tens of nanoseconds, which would make the loop's cost essentially vanish; *plausibly* is
+doing real work in that sentence and it is not a measurement. Also: **host, not phone.** The ratio is
+what transfers; the absolute numbers are the dev box's.
+
 ### R409. THE FADE IS PER-CALL, NOT PER-FRAME — and shim `getenv` never reaches the app
 
 R407 flagged that the captured snapshot has a constant unity gain, so a driver validated on it would
