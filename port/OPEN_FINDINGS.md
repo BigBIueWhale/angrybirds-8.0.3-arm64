@@ -21,11 +21,29 @@ the way R353 prescribed — boundaries and cross-references by analysis. Concret
 | references to entry | **exactly one, from `0x00ab3fc0` — a DATA address, not a call site** |
 | constants | `0x75bd14`, `0x75bd18`, `0x75bd1c` |
 
-**Two of those are load-bearing.** First, `0x75b894 + 1152 = 0x75bd14` exactly — so the three
-constants are **tables placed immediately after the code**, the classic layout for a table-driven
-decoder. Second, the sole reference is from a data region: the function is **dispatched through a
-function-pointer table**, which is precisely why no caller could be found by static call analysis, and
-why R351's "read the callers" step could not have worked as written.
+**The "tables" half of this was WRONG, and the check I proposed is what caught it — same day.** I
+wrote that `0x75b894 + 1152 = 0x75bd14` exactly, therefore those three constants are tables placed
+after the code. Dumping the bytes there kills it:
+
+    0x75bd14:  0a 00 5e e1    cmp ...
+               70 a0 8d e5    str ...
+               04 20 b3 e5    ldr ...
+
+Those are ARM **instructions**. `0x75bd14`/`18`/`1c` are branch targets or literal-pool addresses, and
+what follows the function is simply the next function. There is no table layout, so the "table-driven
+decoder" reading — and the structural support it lent the inflate hypothesis — is withdrawn. The
+bitstream `>>3` and the byte-wise copy remain; they were always the weaker evidence on their own.
+
+**That is the FIFTH time in this investigation that a suggestive number produced a structure I had
+not verified** (R343's 2048, R344's one-voice, R347's width-2, R348's Ghidra agreement, now this
+1152). Every one was caught, and four of the five were caught by checking DATA rather than by more
+reasoning. The rule earned here is worth more than the finding: **an arithmetic coincidence is a
+prompt to look at bytes, never a conclusion.**
+
+**What survives from R354, because it came from analysis rather than arithmetic:** the function entry
+`0x75b894`, its size of 1152 bytes, and the fact that its sole reference is from a DATA address at
+`0x00ab3fc0` — so it is dispatched through a function-pointer table. That last part still explains why
+R351's "read the callers" was unexecutable, and it is unaffected by the table error.
 
 **Consistent with the inflate reading (R351b), still not proof.** Bitstream reader (`>>3`), byte-wise
 back-reference copy, three lookup tables adjacent to the code, pointer-table dispatch — that is what a
