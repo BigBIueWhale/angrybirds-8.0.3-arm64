@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R347. The mixer is a LOOP NEST — outer at 0x646970, frame loop at 0x646a10 (addresses, not a story)
+
+R346 withdrew a structure I had inferred from a watched word. This entry replaces it with what the
+instructions actually say, and deliberately stops where the instructions stop.
+
+**Established from `reports/eng.dis`:**
+
+    646a90:  add r11, r11, #1          ; inner counter
+    646a94:  cmp r11, r8               ; against a limit in r8
+    646a98:  bne 0x646a10              ; INNER loop — the frame loop
+    646a9c:  ldr r4, [sp, #0x10]
+    646aa0:  b   0x646970              ; falls out of the inner loop into...
+
+    646970:  ldr r3, [sp, #0x1c]       ; OUTER loop head
+    646974:  cmp r3, r4
+    646978:  bge 0x646784              ; both targets are BACKWARD branches
+    64697c:  b   0x646704
+
+So the mixer is a **two-level loop nest**: an outer loop whose head is `0x646970`, wrapping the frame
+loop `0x646a10`–`0x646a98`. That much is structural fact and needs no interpretation.
+
+**Hypothesis, explicitly NOT established.** R342's probe records show `[sp+0x1c]` taking values 1 then
+2 while `[sp+0x2c]` stays 2, and the observed `width` was 2. A bounded outer loop of 2 iterations
+matching a channel width of 2 suggests the outer loop is over **CHANNELS**, not voices — which would
+mean the per-voice enumeration is somewhere else entirely, outside this nest.
+
+**Why this is written as a hypothesis and not a finding.** It is the same shape of reasoning that
+produced R343: a suggestive number (2) lining up with a known quantity (width=2), with no check of
+what writes `[sp+0x1c]`. R346 cost three findings to that pattern. The check is the same one that
+settled it: find the store to `[sp+0x1c]` in the disassembly and see what computes it. Until then this
+is a lead, not a result.
+
+**Concrete next step, with the addresses it needs:** locate the writer of `[sp+0x1c]` and of `r8` (the
+inner limit, which was observed as the frame count). If the outer bound tracks `width` it is channels;
+if it tracks a voice/source count it is voices. Either answer resolves what R343 got wrong, and both
+are one `awk` away — no emulator run, no phone.
+
+
 ### R346. R343 IS WRONG: `[mixsrc]` watches a std::vector realloc, not voice enumeration
 
 R343 read two `[mixsrc]` source changes, 2048 frames apart, as "each live source is run over the
