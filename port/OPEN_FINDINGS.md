@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R352. PNGFAST covers PNG *filtering*; the hottest block is a DIFFERENT, uncovered stage
+
+R351b asked whether the shipped `ABSHIM_PNGFAST` already intercepts the engine's hottest block. It
+does not, and the addresses say so cleanly:
+
+| | address | profile share |
+|---|---|---|
+| `ABSHIM_PNGFAST` intercepts | `png_read_filter_row_paeth_multibyte_pixel` @ **engine+0x6f538c** | — |
+| profile #08 / #09 | `0x6f51b8` / `0x6f52d4` — adjacent, the same PNG-filter region | 1.89% / 1.76% |
+| profile **#01** | **`0x75b970`** — bitstream-fed byte-wise copy | **6.38%** |
+
+So the fast path this port already ships addresses **row un-filtering** (the Paeth predictor), and its
+neighbourhood still costs ~3.7% of emulated work — those are the rows `[pngfast]` reports as "handed
+back to the emulator". Meanwhile the single largest consumer in the whole engine sits in a different
+region entirely and nothing intercepts it.
+
+**Two separate stages, one covered and one not.** If `0x75b970` is the decompression stage (R351b:
+bitstream reader `>>3` feeding an LZ77-shaped match copy), then PNG decode overall costs roughly
+**6.38% + 3.65% ≈ 10% of all emulated work** — the largest identified cost in this port — and the
+shipped optimisation covers the smaller half.
+
+**What is established vs inferred, stated plainly because this is the fourth lead in a row where the
+tempting story ran ahead of the evidence:**
+
+* ESTABLISHED — PNGFAST's target address, the two adjacent hot blocks and their shares, and that
+  `0x75b970` is in neither region and is a bitstream-fed byte copy.
+* INFERRED — that `0x75b970` is specifically zlib/inflate, and therefore that the two are stages of
+  one pipeline. The shape is right; the callers have still not been read.
+
+**Why this is the most promising lead in a long while, and also why it needs care.** It points at a
+gap in something already delivered rather than a speculative new build, and unlike the mixer it is the
+top of the profile rather than 0.04% of it. But "biggest block" is not "biggest win": R141/R142's rule
+that memory work resists substitution was earned here, and a decompressor is memory work. The honest
+sequence is unchanged — read the callers first, then measure with the CPU-cost harness before writing
+any substitute.
+
+
 ### R351. The hottest block in the whole engine is a BYTE-WISE 3-BYTE COPY — and R334 mislabelled it
 
 After many iterations on audio that produced no frame-rate gain, the profile deserved re-reading. Its
