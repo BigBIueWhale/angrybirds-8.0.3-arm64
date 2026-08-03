@@ -31,6 +31,18 @@
 if [ -d /work ]; then LOCKFILE="${ABSHIM_RUNLOCK:-/work/.abshim-evidence-run.lock}"
 else                  LOCKFILE="${ABSHIM_RUNLOCK:-/tmp/abshim-evidence-run.lock}"; fi
 acquire_run_lock() {
+    # R370: RESTORE FILE OWNERSHIP ON EXIT. These scripts run as ROOT inside the container and write
+    # into the bind-mounted repo, so every emulator run leaves reports/ owned by root. The host user
+    # then cannot write it, and `test_phoneprov.sh` correctly refuses the next commit with
+    # "provenance.tsv is not writable by user (owner: root)". That happened twice in one session, and
+    # each time the tempting fix was `git commit --no-verify` — i.e. bypassing a gate that was working.
+    #
+    # --reference=/work takes the uid/gid from the bind mount itself, which IS the host user, so this
+    # needs no hardcoded id and is correct whoever runs it. Guarded every way: only when running as
+    # root, only if /work exists, and never allowed to fail the run it is cleaning up after.
+    if [ "$(id -u 2>/dev/null)" = 0 ] && [ -d /work ]; then
+        trap 'chown -R --reference=/work /work/reports 2>/dev/null || true' EXIT
+    fi
     local who="${1:-unknown}"
     command -v flock >/dev/null 2>&1 || { echo "  [runlock] flock unavailable — proceeding UNGUARDED ($who)"; return 0; }
     # APPEND, not truncate. `exec 9>` truncates on OPEN — which destroyed the holder's recorded pid
