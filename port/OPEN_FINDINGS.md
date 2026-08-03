@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R340. ESTABLISHED: the mixer's cost SCALES with samples — a native mix path would pay after all
+
+Three rounds, four arms, rotating order (ABNH/BNHA/NHAB), ~25k frames each:
+
+| arm | n | min | median | max |
+|---|---|---|---|---|
+| baseline | 3 | 15.5908 | 15.7618 | 16.1451 |
+| nativemix | 3 | 15.3984 | 15.8494 | 15.8992 |
+| **halfmix** | 3 | 14.9231 | **15.2421** | 15.2623 |
+| nomix | 3 | 14.5286 | 14.7314 | 14.9290 |
+
+    MIXER COST      baseline vs nomix     ESTABLISHED, DISJOINT, median 6.54% cheaper
+    HALFMIX         baseline vs halfmix   ESTABLISHED, DISJOINT, median 3.30% cheaper
+    NATIVE BENEFIT  baseline vs nativemix NOT ESTABLISHED, ranges overlap, median -0.56%
+
+**Halving the samples halves the cost: 3.30% against 6.54%.** The halfmix median lands at 15.2421
+against a computed midpoint of 15.2466 — 0.03% apart. The mixer is **sample-proportional**, i.e.
+arithmetic-bound, so a native path covering the whole mix would claim roughly its entire cost.
+
+**This REVERSES R339, which was mine and was wrong.** That single sample put halfmix at nomix and I
+wrote it up as "evidence against a native mix path". With n=3 it sits at the midpoint instead. Round
+3's halfmix (14.9231) happens to land near nomix, so a one-sample draw could easily produce R339's
+answer — which is exactly why R339 was recorded as an observation and not a finding, and exactly what
+the repetition was for. I also briefly read the partial data as "all three arms disjoint" mid-run;
+round 3 broke that, and the medians are what carry the conclusion.
+
+**The audio picture is now coherent for the first time:**
+
+* the mixer costs ~6.5-7.1% of proxy CPU, replicated twice (R333: 7.09%, here: 6.54%), disjoint both times;
+* its cost is proportional to samples mixed (this entry);
+* it is guest-side emulated work, ~23% of all emulated bytes (R335);
+* yet it has **no hot block** — nothing in GPROF's top 200 (R334);
+* and substituting the per-channel loop at `0x646a10` recovers nothing, established twice (R333 median -0.06%, here -0.56%, ranges overlapping both times).
+
+A cost that is sample-proportional, diffuse across thousands of blocks, and untouched by replacing
+one loop is the signature of work spread over **many** short per-sample code paths. That is what a
+whole-`nativeMixData` native path would replace, and R340 says the payout would be the mixer's full
+cost — on the phone, where audio is ~44% of the frame (R240), not the ~6.5% seen here.
+
+**Still not a licence to build it.** R337's scoping stands: a native `nativeMixData` must reproduce
+voice lifetimes, positions, looping, streaming and envelopes, and audio correctness is a hard
+requirement. What has changed is that the payoff is now measured rather than assumed, and it is
+large. That makes it the best-justified performance item this port has left.
+
+
 ### R339. HALFMIX now runs on the proxy — and n=1 says the mixer's cost is NOT linear in frames
 
 R338 recorded that the HALFMIX probe could not run. It is now wired into the proxy (same shape as the
