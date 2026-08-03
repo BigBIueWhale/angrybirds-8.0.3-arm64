@@ -8,6 +8,60 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R382. "A NATIVE MIXER BUYS NOTHING" IS TOO BROAD — the intercept fires every 2 AUDIO FRAMES
+
+The record carries two results that cannot both be about the arithmetic, and nobody has put them side
+by side:
+
+* **HALFMIX (R339):** the mixer's cost **is sample-proportional** — halve the samples, halve the cost.
+  That says the per-sample work dominates.
+* **NATIVEMIX (R332/R333):** substituting that per-sample loop with a proven bit-identical native
+  implementation recovers only **~15%** of the mixer's cost, established over three rotated rounds.
+
+If per-sample arithmetic dominates *and* the arithmetic is replaced, the recovery should be large. It
+is not. **The resolution is the intercept GRANULARITY, and it is measurable from artifacts already on
+disk rather than by re-running anything.**
+
+**The guest mixes in blocks of exactly 2.000 audio frames.** From the shim's own counter in
+`reports/shots/cpucost_r*_B.txt`: `17,600,001 block(s), 35,200,002 frame(s)` → **2.000 frames per
+block**, holding across every logged sample. (19,400,001 in `cpucost_ab.tsv` is not a cap and not a
+total — the line is emitted on `blocks % 200000 == 1`, so it is the last *logged* value and a floor.)
+
+**What one interception costs, read off `nativemix_cb`:** 9 × `uc_reg_read`, 4 × `uc_mem_read` for the
+window bounds, 2 more `uc_mem_read` for the source/destination windows, 1 × `uc_mem_write`, 1 ×
+`uc_reg_write`, then `uc_emu_stop()` and a scheduler-driven restart at the redirect target — roughly
+**18 `uc_*` API calls plus a full engine stop/restart, to compute 2 frames** of
+`dst[oi] += gain * s`.
+
+**The rate:** ≥19.4 M interceptions in a ~7-minute run ≈ **46,000/second**, ≈ **780 per rendered
+frame** — which is just 44.1 kHz ÷ 2 frames × 2 channels, i.e. exactly what a 2-frame block size
+predicts.
+
+**So both earlier results are correct and consistent, and neither implicates the arithmetic.** At a
+2-frame granularity the *interception overhead is itself sample-proportional*, so HALFMIX sees
+proportional cost, and NATIVEMIX trades emulated arithmetic for host-API overhead of the same order
+and nets ~15%. R236 had already met the extreme form of this — copying the whole 16 KB destination per
+block measured **slower** than the emulated loop (15.90 vs 16.99 fps) — and fixed it by windowing the
+copy, which cut bytes per interception but left the **number** of interceptions untouched. That was
+the fix for the symptom one level below the cause.
+
+**THE CORRECTED CONCLUSION.** Not "a native mixer buys nothing", but **"a native mixer intercepted
+every 2 audio frames buys nothing, because per-interception overhead is amortised over 2 frames"**.
+The mixer's ~14 fps (R241) is still on the table; what is refuted is one intercept point.
+
+**WHAT WOULD SETTLE IT, and it needs no new mixer** — a *null-substitution control*: same hook, same
+register and memory reads, same `uc_emu_stop`/restart, but **decline** and let the guest run its own
+loop, so the build pays the full interception cost and gains no arithmetic. If interception overhead is
+the eater, that build lands at or below plain NATIVEMIX and well under baseline-with-audio; if it lands
+at baseline, the overhead theory is wrong and the arithmetic really is cheap. That is one flag, no
+correctness risk (the audio path is unchanged), and it discriminates cleanly.
+
+**NOT CLAIMED: that a coarser intercept will pay.** Doing the whole mix natively means reimplementing
+multi-voice iteration and format handling faithfully, and this file's own warning applies — a wrong
+index there does not crash, it writes silently wrong audio. The candidates one level up are the mixer
+entry (`engine+0x646390`) and whatever loop drives the 2-frame blocks; both need the same differential
+proof `mixblock` already has before any of it is believed.
+
 ### R381. ONLY THE ORANGE BUTTON WORKS — this is TUTORIAL RAILS, and it reframes the coverage gap
 
 R380 concluded that the `≡` level-select button is inert. One extra tap shows that conclusion was
