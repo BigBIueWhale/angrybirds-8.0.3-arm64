@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R422. THE ARMS NOW SHARE A BASE — fixed, verified in the binaries, and pinned
+
+R421 found the A/B arms differed in more than the treatment: MIRROR carried `-DABSHIM_LUAVM_FAST` and
+NOMIX / NATIVEMIX / HALFMIX did not, so every mixer comparison also measured the native Lua VM
+(~1.27×). Fixed at the definition: all three now take MIRROR's base
+(`-DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO`) plus
+their own treatment flag, so an arm differs from its baseline in **exactly one thing**.
+
+**Verified in the built binaries, not in the script** — rebuilt all four and counted native-Lua-VM
+symbols in each shipped `.so`:
+
+| arm | before | after |
+|---|---|---|
+| mirror (baseline) | 2 | 2 |
+| nomix | **0** | **2** |
+| nativemix | **0** | **2** |
+| halfmix | **0** | **2** |
+
+`test_armbase.sh` (@stage1) pins it: each arm's block must carry the base flag, with both controls —
+a synthetic arm lacking it is reported, one carrying it is not.
+
+⚠️ **A CONTROL OF MINE THAT PROVED NOTHING, and is not being counted.** I also tried to demonstrate the
+check would have fired on the *real* pre-fix source by `sed`-ing the flag out of a copy. The `sed` was
+malformed (it tried to match across a newline), the flag survived, and the check reported "base still
+found" — i.e. **the control was invalid, not the checker wrong.** The test's own negative control
+already constructs exactly the pre-fix shape and fires on it, which is the demonstration that counts;
+the ad-hoc one added nothing and is recorded only so it is not mistaken for evidence later.
+
+**The measurement is now runnable but has NOT been re-run** — the arms were rebuilt and verified, and
+the A/B itself is the next step. **No capture ratio should be quoted until it has been**, including the
+~15% figure R421 put in doubt.
+
 ### R421. THE CPU-COST A/B ARMS ARE CONFOUNDED — the baseline has the native Lua VM, the others do not
 
 R419 said the ~15% capture figure should be re-measured. Re-measuring it found something worse than a

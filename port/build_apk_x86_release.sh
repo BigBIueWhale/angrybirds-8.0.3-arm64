@@ -99,8 +99,11 @@ fi
 # (three product defaults absent from the proxy) and R306 (conditional MODULES absent from the
 # proxy); the module half of R306 was fixed and the macro half was not.
 if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
-  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
-  echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
+  # R421: SAME BASE AS MIRROR (see the NOMIX block). An A/B arm must differ from its baseline in
+  # exactly one thing, and without -DABSHIM_LUAVM_FAST this differed in two.
+  ABSHIM_LUAVM_FAST=1
+  CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
+  echo "   NATIVEMIX: mixer's per-channel loop runs natively (MIRROR base)"
 fi
 # ABSHIM_FFTPROBE=1 — hook engine+0x75b894 and log the guest LR, naming the CALLER of the engine's
 # hottest block. R359 proved the caller cannot be found statically (runtime-indexed pointer table,
@@ -167,8 +170,10 @@ fi
 # (state/setup-bound, so it would not)? Half the frames should land near halfway between baseline and
 # nomix if the former.
 if [ "${ABSHIM_HALFMIX:-0}" = 1 ]; then
-  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_HALFMIX"
-  echo "   HALFMIX: mixer asked for half the frames (measurement control)"
+  # R421: SAME BASE AS MIRROR (see the NOMIX block).
+  ABSHIM_LUAVM_FAST=1
+  CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_HALFMIX"
+  echo "   HALFMIX: mixer asked for half the frames (measurement control, MIRROR base)"
 fi
 # ABSHIM_NOMIX=1 — MEASUREMENT ONLY: the audio path intact, the guest MIX skipped (silent buffer).
 #
@@ -178,8 +183,13 @@ fi
 # absence this time rather than R330's mislabelled build. Without it, "the native mixer saved 1.55%"
 # cannot be told apart from "the mixer is cheap here, so there was never 45% to save".
 if [ "${ABSHIM_NOMIX:-0}" = 1 ]; then
-  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NOMIX"
-  echo "   NOMIX: audio path intact, guest mix SKIPPED (measurement control)"
+  # R421: SAME BASE AS MIRROR. Without -DABSHIM_LUAVM_FAST this arm lacks the native Lua VM that the
+  # baseline has (~1.27x), so "nomix vs mirror" measured the Lua VM, not the mixer — nomix came out
+  # SLOWER than baseline despite skipping mixing entirely. An A/B arm must differ from its baseline
+  # in exactly ONE thing. Line 41 warns about this class; it was inside the arm definitions.
+  ABSHIM_LUAVM_FAST=1
+  CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST -DABSHIM_SYNMEMCMP -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NOMIX"
+  echo "   NOMIX: audio path intact, guest mix SKIPPED (measurement control, MIRROR base)"
 fi
 # ABSHIM_SKIP_AUDIO_DECODE=1 builds the R93 treatment arm: silent-build-only, serves data/audio/**
 # as length-0 assets so the engine never decodes sound it will never mix. NEVER for the audio build.
