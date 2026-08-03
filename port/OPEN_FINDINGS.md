@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R391. THE FRAME LOOP'S STACK LIVE-IN SET — six slots a harness must supply, computed
+
+R261 computed what the frame loop leaves BEHIND (live-out). Nothing computed what it needs GOING IN,
+and that is precisely what a differential harness has to synthesise before it can drive the loop at
+all. Computed mechanically over the 243 instructions in `[0x646704, 0x646ad0)`:
+
+| slot | read | written | classification |
+|---|---|---|---|
+| `[sp+0x08]` | 2 | — | **PURE INPUT** |
+| `[sp+0x18]` | 2 | — | **PURE INPUT** |
+| `[sp+0x20]` | 1 | — | **PURE INPUT** |
+| `[sp+0x24]` | 1 | — | **PURE INPUT** |
+| `[sp+0x2c]` | 1 | — | **PURE INPUT** |
+| `[sp+0x30]` | 1 | — | **PURE INPUT** |
+| `[sp+0x00]` | 2 | 3 | read+written |
+| `[sp+0x0c]` | 1 | 1 | read+written |
+| `[sp+0x10]` | 3 | 1 | read+written |
+| `[sp+0x14]` | 2 | 1 | read+written |
+| `[sp+0x1c]` | 1 | 1 | read+written |
+| `[sp+0x28]` | 1 | 1 | read+written |
+
+**The PURE INPUT claim is order-independent and therefore sound.** A slot never written *anywhere* in
+the region must have been established before entry, whatever the execution order — so those six are
+exactly what a harness must supply, and the result does not depend on address order standing in for
+control flow.
+
+⚠️ **The read+written six are NOT classified.** Whether each is also an input depends on whether its
+first *dynamic* touch is a read, which this analysis cannot decide — address order is not execution
+order. Saying "6 inputs, 6 recurrences" would be over-reading; what is established is "6 are certainly
+inputs, and the other 6 are undetermined". R261's `s18` mistake was exactly this kind of confident
+eyeball classification, in both directions at once.
+
+**It cross-checks against two findings derived independently, which is the reason to trust it:**
+R260 read `[sp+0x30]` off the disassembly as "the bound" — here it is a pure input, never written,
+as a bound should be. R260 named `[sp+0x14]` as the counter (`ldr / add #1 / str`) — here it is
+read+written. And **R261's two live-out stack slots, `[sp+0x00]` and `[sp+0x0c]`, both appear in the
+read+written column**, which is where a live-out slot has to be.
+
+**And the loop is liftable.** Its only outbound call is `__aeabi_idivmod` at `0x646904` — the same
+routine `mixer_arm_test.c` already lifts for the inner loop. So a frame-loop harness needs the region,
+that one routine, six stack inputs, and the register state; no other engine code is reachable from
+inside.
+
 ### R390. THE VTABLE IS NOT ON THE INTERCEPT'S CRITICAL PATH — the dispatches run OUTSIDE the loop
 
 R386 and R387 spent two rounds characterising the mixer's virtual dispatches, and I let that read as
