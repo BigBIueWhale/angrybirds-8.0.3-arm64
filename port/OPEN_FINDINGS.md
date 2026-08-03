@@ -37,10 +37,23 @@ handed pointers and a gain and asked to convert and accumulate. The stateful mac
 So the replaceable unit may be considerably smaller than "the whole subsystem", which is the first
 encouraging thing this line of investigation has produced.
 
-**What is NOT established.** This capture saw a **single voice** (`voice=0x52a99cec`, one distinct
-value across 24 probe records) and only `width=2`. A single-voice, stereo-only sample says nothing
-about the multi-voice case, which is where R183 measured the mixer's cost rising with concurrent
-voices, and nothing about 8-bit sources. Before any implementation, the probe should be run over busy
+**CORRECTION to my own reading of `voice=`, made the same day.** I first wrote that the capture "saw
+a single voice", implying only one sound was mixed. That is a misreading of the field. `mixprobe_cb`'s
+own comment records R229's result: **the mixer is entered ONCE per callback with ONE ctx**, and
+several simultaneous sounds are enumerated INSIDE it by rewriting `ctx+0x5c/+0x60` between runs of the
+frame loop. So `voice=0x52a99cec` is the mixer CONTEXT, and one distinct value is the EXPECTED
+observation no matter how many sounds were playing. It says nothing about concurrency either way.
+
+**What is genuinely NOT established.** Concurrency — which needs watching `ctx+0x5c/+0x60` change,
+not counting `voice=` values — and source formats other than the `width=2` seen here. R183 measured
+the mixer's cost RISING with concurrent voices, so the multi-sound path is the one that matters for
+sizing, and this capture does not reach it. A longer run does not help: the probe is hard-capped at
+24 records (identical count from a 5-minute and a 12-minute run), so enumerating combinations needs
+the cap raised or a counting-only mode, not more wall-clock.
+
+**One thing the longer run did add:** `gain(s16)` takes many distinct values (0.000219, 0.007189,
+0.033774, 0.101256, …), so per-sound volume envelopes are applied at this level and a native kernel
+must take gain as a live parameter, not a constant. Before any implementation, the probe should be run over busy
 gameplay and the distinct (width, voice-count, source-format) combinations enumerated — the kernel has
 to handle all of them, and this sample only proves the easy one exists.
 
