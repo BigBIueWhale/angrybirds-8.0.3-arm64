@@ -102,6 +102,13 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEMIX"
   echo "   NATIVEMIX: mixer's per-channel loop runs natively (implies real audio, as build_apk.sh does)"
 fi
+# ABSHIM_FFTPROBE=1 — hook engine+0x75b894 and log the guest LR, naming the CALLER of the engine's
+# hottest block. R359 proved the caller cannot be found statically (runtime-indexed pointer table,
+# zero xrefs), so this reads it from LR the way [restrace] does.
+if [ "${ABSHIM_FFTPROBE:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_FFTPROBE"
+  echo "   FFTPROBE: naming the caller of engine+0x75b894"
+fi
 # ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
 # voice pointer, src/dst extents) instead of inferring them.
 #
@@ -482,6 +489,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
+[ "${ABSHIM_FFTPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-fftprobe.apk"
 # R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
 # inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR
 # baseline (R357). These rules sit AFTER every single-flag rule so they win, and each names ALL the

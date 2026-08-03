@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R360. The runtime LR probe RAN and did NOT name the caller — LR is stale at that address
+
+R359 concluded the caller could only be found at run time and pointed at the `[restrace]` technique.
+Built (`ABSHIM_FFTPROBE`, opt-in, hook at `engine+0x75b894` logging guest LR), ran it, and the probe
+armed and fired cleanly — but the answer is not usable:
+
+    [fftprobe] #0 LR=0x527490af (engine+0x127490af) r0=0x0000326a
+    [fftprobe] #2 LR=0x5274be60 (engine+0x1274be60) r0=0x000027af
+
+**`0x52xxxxxx` is the guest HEAP**, the same region as the mixer probe's `voice=0x52a99cec` and
+`src=0x517deec0` — not the ~11 MB engine image. So `engine+0x1274…` is nonsense arithmetic on an
+address that was never an engine offset, and LR is not a return address here at all.
+
+**The most likely reason, and it is consistent with everything else known about this function:**
+`0x75b894` is reached by a **branch, not a call**, so LR still holds whatever the last real `bl` left
+there. R354 derived the function boundary by ANALYSIS, and Ghidra's boundary is exactly the sort of
+thing that puts an "entry" at a loop head that no `bl` ever targets. R359 already showed nothing
+statically references it; this now suggests nothing *dynamically* calls it either — it is branched to
+from inside a larger routine.
+
+**So the identification remains open, and the technique that was supposed to close it has failed too.**
+Static: exhausted (R359). Runtime LR: stale, because the address is not a call target. What would
+work is a hook that records the guest PC at a point where the CALL frame is real — e.g. hooking the
+enclosing routine's true entry once that is known — or capturing a short PC trace leading into
+`0x75b894` rather than a single register.
+
+**Recorded as a failure with its reason**, because "run a probe and read LR" now looks like an obvious
+next step to anyone reading R359, and it does not work here. That is worth one entry to save the next
+attempt.
+
+**Unchanged and still the useful part:** the block is an FFT butterfly, 6.38% of emulated bytes with
+audio content and 2.08% without (x86 mirror, GPROF), audio-content-driven by intervention, covered by
+no shipped fast path. Its role is unnamed; its cost is measured.
+
+
 ### R359. STATIC ANALYSIS IS EXHAUSTED on the FFT block — the dispatch is computed at runtime
 
 R358b left the FFT block's role open and named its caller as the next thing to find. Ghidra's

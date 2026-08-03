@@ -2864,6 +2864,38 @@ static void mixprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 #endif
 
 
+#ifdef ABSHIM_FFTPROBE
+/* ---- FFTPROBE: who CALLS the engine's hottest block? ------------------------------------------
+ *
+ * R360. FUN_0075b894 is an FFT butterfly costing 6.38% of all emulated bytes with audio content
+ * present and 2.08% without (R358). Naming what it serves needs its caller — and R359 established
+ * that CANNOT be found statically: the function is reached through a pointer table at 0x00ab3fc0
+ * that nothing references, i.e. indexed at runtime with a computed offset. Ghidra's own xrefs return
+ * none.
+ *
+ * So the caller is read at run time from LR, exactly as bridge_file.c's [restrace] does: subtract
+ * RG_ENGINE to get a payload offset that reports/eng.dis can be searched for.
+ *
+ * Capped hard. This fires on a hot path, and an uncapped log here would drown the run it is meant to
+ * explain — the mistake R323 made with fopen logging.
+ */
+static uc_hook g_ffthook;
+static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    static unsigned long hits = 0;
+    unsigned long h = hits++;
+    if (h < 24u || (h & 0xffffful) == 0u) {
+        uint32_t lr = 0, r0 = 0, r1 = 0;
+        uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+        uc_reg_read(uc, UC_ARM_REG_R0, &r0);
+        uc_reg_read(uc, UC_ARM_REG_R1, &r1);
+        LOG("[fftprobe] #%lu LR=0x%08x (engine+0x%x) r0=0x%08x r1=0x%08x",
+            h, lr, (unsigned)(lr - RG_ENGINE), r0, r1);
+    }
+}
+#endif
+
 #ifdef ABSHIM_NATIVEMIX
 /* ---- NATIVE MIX: run the mixer's per-channel loop on the host, then skip the guest's ----------
  *
@@ -4158,6 +4190,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_FFTPROBE
+    {   uint64_t a = (uint64_t)(RG_ENGINE + 0x75b894u);
+        if(uc_hook_add(G.cpu.uc,&g_ffthook,UC_HOOK_CODE,(void*)fftprobe_cb,0,a,a))
+            LOGE("[fftprobe] uc_hook_add FAILED — no caller will be named");
+        else
+            LOG("[fftprobe] armed at engine+0x75b894 (the FFT butterfly, R358)");
     }
 #endif
 #ifdef ABSHIM_MIXPROBE
