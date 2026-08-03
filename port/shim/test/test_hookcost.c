@@ -56,6 +56,55 @@ static void cb_reg(uc_engine *uc, uint64_t a, uint32_t s, void *u){
  */
 static const uint32_t CODE[] = { 0xe3a01000u, 0xe2811001u, 0xe1510002u, 0xbafffffcu, 0xe12fff1eu };
 
+/* ---- ARM 4 (R382): what a SUBSTITUTION-SHAPED interception costs ---------------------------------
+ *
+ * Arms 1-3 price a hook that lets emulation continue. The mixer's native path does something
+ * strictly more expensive on EVERY interception: it reads a pile of registers and memory, produces
+ * the effect natively, then calls uc_emu_stop() and is restarted at a redirect target — because a
+ * UC_HOOK_CODE cannot move PC any other way (cpu.c:418). That stop/restart is the cost arms 1-3 do
+ * not contain, and it is the one the mixer pays 46,000 times a second, since the guest mixes in
+ * blocks of exactly 2.000 audio frames (R382).
+ *
+ * So this arm reproduces the SHAPE: 9 register reads (nativemix_cb does 9), do the work natively,
+ * stop, resume past the instruction. Fewer iterations, because each one is a full engine restart.
+ */
+#define NSTOP 1000000u
+static int g_stopped;
+static void cb_stop(uc_engine *uc, uint64_t a, uint32_t s, void *u){
+    (void)a;(void)s;(void)u;
+    uint32_t r1 = 0, scratch = 0;
+    for (int i = 0; i < 8; i++) uc_reg_read(uc, UC_ARM_REG_R2, &scratch);
+    uc_reg_read(uc, UC_ARM_REG_R1, &r1);
+    r1 += 1u;                                   /* the "native substitution" */
+    uc_reg_write(uc, UC_ARM_REG_R1, &r1);
+    g_stopped = 1;
+    uc_emu_stop(uc);
+}
+static double run_stop(void){
+    uc_engine *uc = NULL;
+    if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &uc) != UC_ERR_OK) return -1.0;
+    uc_mem_map(uc, BASE, SIZE, UC_PROT_ALL);
+    uc_mem_write(uc, BASE, CODE, sizeof CODE);
+    uint32_t n = NSTOP, sp = BASE + 0x800u, lr = BASE + 16u, zero = 0;
+    uc_reg_write(uc, UC_ARM_REG_R2, &n);
+    uc_reg_write(uc, UC_ARM_REG_R1, &zero);
+    uc_reg_write(uc, UC_ARM_REG_SP, &sp);
+    uc_reg_write(uc, UC_ARM_REG_LR, &lr);
+    uc_hook h;
+    uc_hook_add(uc, &h, UC_HOOK_CODE, (void*)cb_stop, NULL, BASE + 4u, BASE + 4u);
+    double t0 = now_ms();
+    uint32_t pc = BASE;
+    for (;;){
+        g_stopped = 0;
+        if (uc_emu_start(uc, pc, BASE + 16u, 0, 0) != UC_ERR_OK) break;
+        if (!g_stopped) break;                  /* fell out of the loop: done */
+        pc = BASE + 8u;                         /* redirect past the instruction we did natively */
+    }
+    double t1 = now_ms();
+    uc_close(uc);
+    return t1 - t0;
+}
+
 static double run(int with_hook, void *cb){
     uc_engine *uc = NULL;
     if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &uc) != UC_ERR_OK) return -1.0;
@@ -89,5 +138,25 @@ int main(void){
     printf("\n  READ IT LIKE THIS: this is paid on EVERY call to a hooked function, before the\n");
     printf("  substitution does any useful work. luaH_get emulates in roughly 155-310 ns, so a hook\n");
     printf("  costing a large fraction of that cannot be repaid by a handful of avoided instructions.\n");
+
+    /* ---- arm 4: the substitution shape, stop/restart included (R382) --------------------------- */
+    double d = run_stop();
+    if (d < 0){ printf("uc_open failed (arm 4)\n"); return 1; }
+    double per_stop = d * 1e6 / (double)NSTOP;
+    double per_plain = a * 1e6 / (double)N;
+    printf("\n=== cost of a SUBSTITUTION-SHAPED interception (%u iterations) ===\n", NSTOP);
+    printf("  9 reg reads + native work + uc_emu_stop + restart : %8.1f ms = %6.0f ns/interception\n",
+           d, per_stop);
+    printf("  (plain emulated iteration, arm 1, for scale       : %6.2f ns)\n", per_plain);
+    printf("\n  WHY THIS NUMBER DECIDES THE MIXER QUESTION (R382). The guest mixes in blocks of\n");
+    printf("  exactly 2.000 audio frames, so ABSHIM_NATIVEMIX pays this cost about 46,000 times a\n");
+    printf("  second to replace TWO multiply-adds. At %.0f ns that is %.1f%% of one core spent on\n",
+           per_stop, per_stop * 46000.0 / 1e7);
+    printf("  interception alone, before any arithmetic is saved — which is why substituting the\n");
+    printf("  loop measured only ~15%% recovery (R332/R333) while the cost is sample-proportional\n");
+    printf("  (R339). Both results are consistent, and neither is about the arithmetic.\n");
+    printf("\n  A coarser intercept — one firing per mix CALL instead of per 2 frames — pays this\n");
+    printf("  once per buffer instead of ~780 times per rendered frame. That is the untested\n");
+    printf("  direction; nothing here shows it WILL pay, only that this is what ate the last attempt.\n");
     return 0;
 }

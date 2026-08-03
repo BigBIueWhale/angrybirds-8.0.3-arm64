@@ -49,12 +49,29 @@ the fix for the symptom one level below the cause.
 every 2 audio frames buys nothing, because per-interception overhead is amortised over 2 frames"**.
 The mixer's ~14 fps (R241) is still on the table; what is refuted is one intercept point.
 
-**WHAT WOULD SETTLE IT, and it needs no new mixer** — a *null-substitution control*: same hook, same
-register and memory reads, same `uc_emu_stop`/restart, but **decline** and let the guest run its own
-loop, so the build pays the full interception cost and gains no arithmetic. If interception overhead is
-the eater, that build lands at or below plain NATIVEMIX and well under baseline-with-audio; if it lands
-at baseline, the overhead theory is wrong and the arithmetic really is cheap. That is one flag, no
-correctness risk (the audio path is unchanged), and it discriminates cleanly.
+**AND IT IS NOW MEASURED, not argued.** `port/shim/test/test_hookcost.c` gained a fourth arm that
+reproduces the substitution SHAPE — 9 register reads, do the work natively, `uc_emu_stop()`, restart at
+a redirect target — because arms 1–3 only priced a hook that lets emulation *continue*, and the
+stop/restart is exactly what they omit. **Measured on the host x86 build box** (`gcc -O2` against the
+repo's own `port/shim/vendor/unicorn`):
+
+| arm | ns per iteration |
+|---|---|
+| no hook | **1.05** |
+| hook, empty callback | 2.59 (+1.54) |
+| hook, reads a register | 4.10 (+3.05) |
+| **hook + native work + `uc_emu_stop` + restart** | **5,867** |
+
+**The stop/restart round trip costs ~5.9 µs — about 1,400× the hook alone, and ~5,600× a plain
+emulated iteration.** At the measured 46,000 interceptions/second that is **~27% of one core spent on
+interception before any arithmetic is saved**, which is the same order as the mixer's measured ~14 fps
+of ~32. The mechanism is quantitatively sufficient to explain the whole shortfall.
+
+⚠️ **What that number is and is not.** It is a microbenchmark: a 5-instruction guest loop with a nearly
+empty TB cache, on the host, without the shim's scheduler hop. The real restart carries more state and
+goes through `run_loop`, so treat 5.9 µs as the right ORDER, not the in-situ figure. It does not need
+to be exact — the conclusion turns on it being three orders of magnitude above the hook, which no
+plausible correction changes.
 
 **NOT CLAIMED: that a coarser intercept will pay.** Doing the whole mix natively means reimplementing
 multi-voice iteration and format handling faithfully, and this file's own warning applies — a wrong
