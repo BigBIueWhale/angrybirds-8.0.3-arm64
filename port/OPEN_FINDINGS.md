@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R337. Scoping the "replace the whole mix" idea: `nomix` skips the ENTIRE JNI call, not a loop
+
+R335 left the direction "replace the whole mix operation, not the per-channel loop". Before designing
+that, what `nomix` actually skips had to be established, because the whole cost figure hangs off it.
+It is not a mixing loop — `jni_thunks.gen.c:25` returns from the `nativeMixData` thunk before the
+guest is entered at all:
+
+    #ifdef ABSHIM_NOMIX
+      (void)a; return;   /* measurement build: skip the guest mix entirely */
+    #endif
+
+So the 23% of emulated work and ~7% of proxy CPU that `nomix` removes is **everything
+`nativeMixData` does inside the guest per audio callback**: voice iteration, decode/resample,
+per-channel mixing, buffer writes, and whatever engine state each of those touches.
+
+**That reprices the idea considerably, and honestly it is a much bigger job than "replace a loop"
+made it sound.** A native `nativeMixData` would have to reproduce Rovio's audio engine behaviour —
+not just arithmetic, but the *state*: voice lifetimes, playback positions, looping, streaming reads,
+volume/pan envelopes. R233's bit-identical proof covered ONE loop over 1440 lifted cases, which is a
+very different scale of verification from an entire subsystem, and audio correctness is a hard
+requirement here, not a nice-to-have.
+
+**The prize is still real and still the largest one left:** ~7% of CPU on the proxy but ~44% of the
+frame on the phone (R240), where a full native mix path could approach doubling gameplay frame rate.
+
+**So the honest state is: a large, high-risk, high-reward item, correctly scoped for the first time
+and NOT started.** What is now settled, and worth not re-deriving:
+
+* substituting the per-channel loop at `0x646a10` is dead (R333, established, disjoint ranges);
+* there is no hot block to find inside the mixer (R334 — nothing in GPROF's top 200);
+* the work is genuinely guest-side, so a native path *could* in principle claim it (R335);
+* the unit of replacement is the whole `nativeMixData` call, with all its state (this entry).
+
+A sensible next probe, far cheaper than implementing anything: `ABSHIM_HALFMIX` already exists and
+asks the mixer for half the frames. Measuring it on the CPU-cost harness would show whether the cost
+scales with frame count (arithmetic-bound, so a native path pays) or barely moves (state/setup-bound,
+so it would not).
+
+
 ### R335. CORRECTION to R334: the mixer IS guest-side — 23% of all emulated work, just never hot
 
 R334 found no mixer block in GPROF's top 200 and speculated the cost was "very likely partly
