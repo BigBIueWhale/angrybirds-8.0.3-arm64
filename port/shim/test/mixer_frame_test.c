@@ -284,6 +284,20 @@ static void hybrid_intercept(uc_engine *uc, long k)
      * channel-step ahead of the head's r5. Both are checked by the bit-identity below, not asserted. */
     int dbase = headop ? (int)h_r4       : (int)o_r4 + (int)o_r6 * (int)k;
     int sbase = headop ? (int)h_r5 + sch : (int)o_r5 + (int)o_r7 * (int)k;
+    /* THE TRIP COUNT, DERIVED (R430). The harness has been taking `target` from the pure-guest run's
+     * measured trip total, which a shim intercept cannot do -- it has to know how far to fast-forward
+     * BEFORE the loop runs. The loop walks the destination from dbase to its end in steps of dch, so
+     * the frame count is (dst_floats - dbase)/dch and the fast-forward target is one short of it.
+     * ABSHIM_DERIVET computes it that way instead, and the bit-identity below is the check. */
+    if (headop && getenv("ABSHIM_DERIVET")) {
+        long frames_total = ((long)dfloats - (long)dbase) / (long)dch;
+        long derived = frames_total - 1;
+        printf("      [derive] dst_floats=%u dbase=%d dch=%d -> frames=%ld target=%ld (measured %ld) %s\n",
+               dfloats, dbase, dch, frames_total, derived, g_hyb_target,
+               derived == g_hyb_target ? "MATCH" : "DIFFERS");
+        g_hyb_target = derived;
+        iters = g_hyb_target - k;
+    }
     printf("      [hyb%s] dbase=%d sbase=%d dch=%d sch=%d fpb=%d iters=%ld dfloats=%u sbytes=%u\n",
            headop ? "/head" : "", dbase, sbase, dch, sch, fpb, iters, dfloats, sbytes);
     if (!abshim_mix_frames(dwin, 0, dfloats, dfloats, swin, 0, sbytes, sbytes,

@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R430 (cont. 609). THE INTERCEPT IS SELF-CONTAINED — it now depends on nothing but the loop head
+
+R429 closed the operand gap but the harness still took ONE thing from the pure-guest replay: **how
+many trips the loop would make**. A shim intercept cannot — it has to know how far to fast-forward
+*before* the loop runs, and there is no oracle to ask.
+
+It is derivable from geometry. The loop walks the destination from `dbase` to its end in steps of
+`dch`, so `frames = (dst_floats - dbase) / dch` and the fast-forward target is one short of that.
+Measured **on the x86 host**, both fixtures:
+
+```
+[derive] dst_floats=4096 dbase=2 dch=2 -> frames=2047 target=2046 (measured 2046) MATCH
+```
+
+and with **operands and trip count both derived**, taking nothing at all from the guest run:
+
+| | frame_entry | frame_fade |
+|---|---|---|
+| buffer vs guest | **0 of 4096 differ** | **0 of 4096 differ** |
+| live-out vs guest | **0 of 13 differ** | **0 of 13 differ** |
+| head trips | **2**, was 2048 | **2**, was 2048 |
+
+`frames = 2047` also independently reproduces R425's proven `iters=2047`, which was derived a
+completely different way — from counting inner-loop entries and dividing by frames-per-block. Two
+unrelated routes to the same number is worth more than either alone.
+
+**Everything the intercept needs is now readable at `0x646704`**: the bases from r4/r5, the layout
+from r6/r7/r8, the gain from s16/s23, the destination and source spans from the context at r10, and
+the trip count from the destination geometry. That is the precondition for putting it in the shim,
+and it is the last one.
+
+STILL OPEN — and this is now purely implementation, not discovery:
+* the hook itself in `cpu.c`, alongside the existing `0x646a10` one
+* **first-trip detection.** The harness is told which trip to fire on; the shim is not. The bases are
+  the trip-0 values *by definition*, so firing on a later trip would mix from the wrong offsets. A
+  flag set at the mixer entry (`0x646390`) is the obvious mechanism, and the coverage it achieves —
+  how many frame-loop entries per mixer call actually get accelerated — must be MEASURED, not assumed,
+  because a decline that is not counted is invisible (R414).
+* it is not in the shipped build and **no fps number has moved.**
+
+---
+
 ### R429 (cont. 608). THE LAST CORRECTNESS GAP IS CLOSED — the operands are readable at the loop head
 
 R428's intercept was bit-identical but read the block bases from the first **inner** entry. A real

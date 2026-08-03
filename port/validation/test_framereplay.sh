@@ -300,6 +300,35 @@ for fx in "$FIX" "$FIX2"; do
     fi
 done
 
+# ---- 11. NOTHING IS TAKEN FROM THE GUEST RUN (R430) ----------------------------------------------
+# Case 10 still took ONE thing from the pure-guest replay: how many trips the loop would make. A shim
+# intercept cannot -- it must know how far to fast-forward BEFORE the loop runs. The loop walks the
+# destination from dbase to its end in steps of dch, so frames = (dst_floats - dbase)/dch and the
+# target is one short of that. With it derived that way the intercept depends on nothing but state
+# readable at the loop head, which is the precondition for implementing it in the shim at all.
+for fx in "$FIX" "$FIX2"; do
+    [ -f "$fx" ] || continue
+    n=$(basename "$fx")
+    D=$(ABSHIM_DERIVET=1 ABSHIM_HEADOP=1 ABSHIM_HYBRID=0 ABSHIM_FRAMESNAP="$fx" \
+        ABSHIM_ENGINE_SO="$ENG" "$T/ft" 2>&1)
+    DL=$(printf '%s' "$D" | grep -E '\[derive\]' | head -1)
+    DB=$(bufdiff_of "$D"); DR=$(regdiff_of "$D"); DF=$(fired_of "$D"); DT=$(trips_h "$D")
+    case "$DL" in
+        *MATCH*) ok "$n: trip count derived from buffer geometry matches the measured one" ;;
+        *DIFFERS*) bad "$n: the derived trip count DIFFERS from the loop's real one — an intercept
+         would fast-forward to the wrong trip. ${DL}" ;;
+        *) bad "$n: the derivation did not run" ;;
+    esac
+    if [ "${DF:-0}" != 1 ]; then
+        bad "$n: intercept did not fire with a derived trip count"
+    elif [ "${DB:-x}" = 0 ] && [ "${DR:-x}" = 0 ] && [ "${DT:-9999}" -lt 100 ] 2>/dev/null; then
+        ok "$n: with operands AND trip count derived, still bit-identical in $DT trips"
+    else
+        bad "$n: derived-everything run gives buffer ${DB:-?} / live-out ${DR:-?} differences in
+         ${DT:-?} trips. The intercept cannot be self-contained, so it cannot go in the shim."
+    fi
+done
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
 exit "$fails"
