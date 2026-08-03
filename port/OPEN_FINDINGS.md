@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R355. INFLATE IS DEAD: the hot function operates on FLOATS. Reading semantics beat five inferences.
+
+*(All percentages here are GPROF shares measured on the **x86 mirror** in the emulator — R344's
+one-workload caveat applies. The decompilation is architecture-independent: it reads the shipped ARM32
+engine binary, the same one that goes into the arm64 deliverable.)*
+
+Five consecutive over-readings on this block (R343, R344, R347, R348, R354b) all shared one method:
+pattern-matching instruction fragments. So the function was decompiled and its declarations read
+instead. `FUN_0075b894`'s locals:
+
+    float *pfVar12;  float *pfVar15;  float *pfVar16;  float *pfVar22;
+    float  fVar23;   float  fVar24;
+
+**Four float pointers and two float scalars.** A DEFLATE decoder has no floats — it works on bytes,
+bit accumulators and integer tables. So:
+
+* **the inflate hypothesis (R351b) is DEAD**, and with it R352's picture of PNG decode as ~10% of
+  emulated work with the shipped fast path covering only half. That picture was built on the inflate
+  reading and does not survive it;
+* the `lsr r12, #3` that suggested a bitstream reader (R351b) is just an index divided by 8 —
+  ordinary array arithmetic once floats are in play;
+* the byte-wise 3-byte copy at `0x75b970` is real and still 6.38%, but it is a fragment inside a
+  float-processing function, not a decompressor's match copy.
+
+**What is now established about the engine's single hottest block**, all of it from analysis or
+declarations rather than inference: entry `0x75b894`, 1152 bytes, dispatched through a
+function-pointer table at `0x00ab3fc0`, operating on float arrays, containing a byte-wise copy loop
+that alone accounts for 6.38% of all emulated bytes. **It is NOT PNG, NOT covered by `ABSHIM_PNGFAST`,
+and NOT the mixer.** What it *is* remains unnamed, and this entry deliberately does not guess —
+float arrays plus a pointer table would fit vertex/mesh handling, particle systems, or physics, and
+naming one of those without evidence is the exact move that has failed five times.
+
+**The method result is the durable part.** One decompile of declarations settled in a single step what
+five rounds of instruction-fragment reasoning got wrong. For this binary the working order is now:
+Ghidra function analysis → decompiled declarations → instructions → and never symbols (R353) or
+address arithmetic (R354b).
+
+**Honest accounting of this whole thread.** It began by chasing the biggest FPS item and has produced:
+a confirmed 6.38% hot block nothing intercepts, a confirmed gap in what PNGFAST covers, five withdrawn
+inferences, and no frame-rate gain. The block is worth identifying — 6.38% uncovered is real — but it
+should be done with the method above, not by another round of guessing.
+
+
 ### R354. The hot block, by ANALYSIS: a 1152-byte table-driven function reached through a pointer table
 
 R353 established that symbols are worthless here (nearest one 201 KB away), so `ab-ghidra` was used
