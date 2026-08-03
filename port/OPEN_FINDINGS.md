@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R373. The save-file route to level coverage: `fusion.registry` is ENCRYPTED — but there are `.lua` files
+
+R372 stopped the playthrough-based level-coverage probe after three failures and recorded a cheaper
+alternative: place a save with progression unlocked, skipping the win and the menu navigation
+entirely. That alternative is materially different in cost (one boot, one level load rather than a
+40-minute session), so it was worth a bounded look. The decision point was "is the save format
+tractable?" — and the answer is no, for the registry:
+
+    $ od -c fusion.registry | head
+    0000000   A  \0 264 025 244 306 306   m 252   \ 003 314   J   > 356 322
+    0000020 002 343   4   U 361 313 235 275 352   '   d 262 206 201 220   x
+
+**160 bytes of high-entropy binary** — no readable keys, no structure, byte values spread across the
+full range. That is encrypted or obfuscated, and editing it to unlock levels would mean reversing that
+first. Not worth it for a test-coverage improvement.
+
+**But the same listing surfaced a better lead**, which is why the probe was worth running:
+
+    bi_data.lua       144 B
+    highscores.lua     16 B
+    settings.lua      624 B
+    fusion.registry   160 B   (encrypted)
+    cacert.pem     207949 B
+
+Three `.lua` files sit beside the encrypted registry. Lua source is normally plain text, and 16 bytes
+for `highscores.lua` suggests something trivially structured. **If progression or level unlock state
+lives in one of those rather than in the registry, the save-file route is back on and cheap.** That is
+one `adb shell cat` away and needs no reverse engineering.
+
+**Also worth noting for the phone-home question:** `cacert.pem` — a 208 KB CA bundle — is written into
+the app's files directory at first launch. It is inert here (no socket ever succeeds, and the manifest
+grants no network), but it is a reminder that the engine still *carries* a full TLS trust store and
+would use it if anything reopened the network. Nothing to fix; worth knowing it is there.
+
+
 ### R372. STOPPING the level-coverage probe: three attempts, three different failures, no result
 
 R371 named the gap (every test ever run is in `0_Tutorial`), R371b located the next-level button at
