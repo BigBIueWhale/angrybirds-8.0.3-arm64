@@ -8,6 +8,53 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R421. THE CPU-COST A/B ARMS ARE CONFOUNDED — the baseline has the native Lua VM, the others do not
+
+R419 said the ~15% capture figure should be re-measured. Re-measuring it found something worse than a
+stale number: **the harness's arms are not comparable.**
+
+First, the arms were rebuilt from one source state, because they spanned **16 hours and many source
+changes** (mirror 08:43, nomix 04:35, nativemix 20:24, source 20:26). Comparing those would have been
+meaningless on its own. Then, **x86 emulator `ab-emu-34`, 7 min/run, rotating order:**
+
+```
+round 1   A mirror 15.6096   B nativemix 18.7873   N nomix 17.7059   H halfmix 18.7382
+round 2                      B nativemix 19.0551   N nomix 18.0769
+```
+
+**`nomix` SKIPS MIXING ENTIRELY AND IS SLOWER THAN THE BASELINE** (17.7–18.1 vs 15.6). That cannot be
+a mixer effect. Two hypotheses were tested and one survived:
+
+* *Monotone drift within a round* — **refuted.** Round 2 leads with B, and B reproduces (18.79 → 19.06)
+  despite moving from second position to first. The rotation did its job.
+* *The arms differ in more than the mixer* — **confirmed, from the binaries:**
+
+| arm | native Lua VM symbols in the shipped `.so` |
+|---|---|
+| **mirror (baseline)** | **2** |
+| nomix / nativemix / halfmix | **0** |
+
+`build_apk_x86_release.sh:228` gives MIRROR `-DABSHIM_LUAVM_FAST`; the NOMIX block (line 180) adds only
+`-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NOMIX`. **The baseline carries the native
+Lua VM and the three treatment arms do not.** The record puts that VM at **~1.27×** — far larger than
+any mixer effect being sought, and in the opposite direction.
+
+⚠️ **AND THE SCRIPT WARNS ABOUT THIS EXACT CLASS, at line 41:** *"(ABSHIM_LUAVM_FAST) ON; this script
+defaults it OFF. **R300 lost a measurement to exactly that.**"* The warning is about the deliverable
+vs the proxy; the same defect is sitting inside the A/B arm definitions, where it is harder to see
+because each arm is individually correct — it is only the *comparison* that is invalid.
+
+**WHAT THIS PUTS IN DOUBT.** Any capture ratio computed from `baseline vs nativemix` or
+`baseline vs nomix` through this harness — which includes R332/R333's **~15%**, the figure R382, R410
+and R413 have each been explaining. Those explanations stand on their own measurements (interception
+cost, region profile, coverage counts) and do not depend on the ratio; but **the ratio itself should
+not be quoted again until the arms share a base configuration.**
+
+**FIX, not attempted here:** give every arm the same base flags — simplest is to have NOMIX, NATIVEMIX
+and HALFMIX set `ABSHIM_LUAVM_FAST=1` exactly as MIRROR does, so the only difference is the mixer
+treatment. Then re-run. The run was stopped rather than completed, because finishing it would only
+produce more confounded numbers.
+
 ### R420. A TRANSIENT PRECOMMIT FAILURE, SEEN TWICE — recorded rather than shrugged off
 
 Twice this session `port/precommit.sh` has failed and then passed seconds later with no intervening
