@@ -42,6 +42,26 @@ block's share with host-side Ogg decode ON versus OFF.** `ABSHIM_SKIP_AUDIO_DECO
 when the host serves PCM, it is Vorbis decode and the guest work is redundant; if it does not move, it
 is something else and the audio connection dies.
 
+**FIRST ATTEMPT AT THAT TEST FAILED — recorded before the result, not after.** Building the
+`GPROF + SKIP_AUDIO_DECODE` arm and running it produced nothing usable, for two independent reasons:
+
+* **GPROF was not compiled into the arm.** Both flags were passed; the binary contains **zero**
+  occurrences of GPROF's `blocks executed` string. A flag-COMPOSITION failure — `test_proxyflags.sh`
+  checks that each switch the proxy references is DEFINED, but nothing checks that two switches
+  compose. This is R330's family arriving through a door the guard does not cover.
+* **The run never reached a level**, and `emu_cpucost.sh` refused to report rather than measuring the
+  menu — the refusal working as designed.
+
+Either alone would have voided the test. Catching it needed only checking the binary for the feature
+BEFORE trusting the run, which is the habit R330 was supposed to install and which I skipped here.
+
+**One thing the failure does NOT change, and it is worth separating.** The already-collected GPROF
+run used `ABSHIM_MIRROR=1`, which includes host-side Ogg decode (`REALAUDIO`+`WAVSUB`) — and the FFT
+block was 6.38% **with host decoding already on**. So "the guest MDCT is redundant because the host
+decodes" is, on its face, not what is happening: the transform runs hot regardless. That is a real
+observation from data already in hand, and it makes the SKIP_AUDIO_DECODE comparison more interesting
+rather than less — but it is one run, and the comparison still has to be made properly.
+
 **Why this is the strongest lead this investigation has produced.** It is the top of the profile, not
 0.04% of it; it is identified rather than guessed; it is uncovered by any existing fast path; and it
 has a one-run test that can kill it. Contrast the mixer thread, which cost many iterations to
