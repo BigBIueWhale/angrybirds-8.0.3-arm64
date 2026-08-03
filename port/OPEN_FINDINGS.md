@@ -56,6 +56,22 @@ playthrough, then tap `(400, 255)`, then look for a NEW `levels/` marker. That i
 the large automation this entry originally estimated — locating the button was the hard part and it is
 done.
 
+**That script was written and launched; it did not finish in the time available.** It runs the
+playthrough to a win, starts its OWN `adb logcat -s abshim` into
+`reports/shots/nextlevel_probe.txt`, taps `(400, 255)` four times alternating with the start-card tap,
+then reports every `levels/<dir>/<file>` marker in the fresh capture. Sequence is sound; the cost is
+not — emulator boot plus a full scripted playthrough runs past 25 minutes before the tap phase begins.
+
+**So the question is still open, and the state is:** if `reports/shots/nextlevel_probe.txt` exists,
+read it — a marker other than `0_Tutorial/Tutorial_red_niko` answers R371 affirmatively and the
+coverage gap is closable by extending `emu_playthrough_release.sh`. If it does not exist, the run was
+cut short and the script (kept in this entry's description) should be re-run with a longer budget.
+
+**One operational note that cost time here:** a `docker run` killed by a client-side timeout leaves
+the CONTAINER running — this repo already knew that and it caught me again. Use `-d` with an explicit
+`--name` for anything longer than a few minutes, so the run can be polled and stopped by name rather
+than orphaned under a random one.
+
 
 ### R369. Background/resume PASSES — and my two failed attempts were my error, not the environment
 
