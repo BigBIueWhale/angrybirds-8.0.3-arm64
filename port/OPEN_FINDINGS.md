@@ -52,6 +52,18 @@ into XNTERNET). The experiment to run, if the dialog is ever judged worth removi
 If the warning threshold turns out to be 29 itself, there is no gap between "no dialog" and "no JIT",
 and the dialog is permanent. That is a one-build question and nobody has asked it.
 
+**But it is not a one-*line* change, and the existing tooling does not extend to it.** `depermission.py`
+works by SAME-LENGTH STRING REPLACEMENT — it flips a character so `android.permission.INTERNET`
+becomes `…XNTERNET`, which needs no understanding of the binary XML structure at all.
+`targetSdkVersion` is an **integer attribute**, stored as a typed attribute record rather than a
+string, so that technique cannot touch it. Changing it means parsing AXML attribute records and
+rewriting a typed value — a genuinely different piece of work from anything this build currently does
+to the manifest.
+
+That does not make it hard, but it does mean the cost is "write an AXML attribute patcher, with a
+test", not "add a line to depermission.py". Worth knowing before someone estimates it at five
+minutes.
+
 **What it costs the test harness:** more than it costs the user. Any blind-input script can have its
 taps swallowed by a dialog it does not know is there, and every timing-based probe in this repo is
 blind in exactly that way. That is a plausible contributor to R372's three "failures" as well.
