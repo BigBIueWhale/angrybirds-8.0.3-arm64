@@ -174,6 +174,17 @@ and none of it means the build is broken:
 **Where it actually stands, measured on the A56.** Levels have been cleared at three stars, including a
 harder tutorial level, with every fault counter at zero.
 
+**How many levels are *tested*, and what that does and does not mean** (R378/R381). The automated
+harness has executed **6 distinct levels**, all inside `0_Tutorial/` — including the blue (splits in
+three), yellow (accelerates) and black (explodes) bird levels, each simulating thousands of frames with
+zero fatals. It has never reached another episode. **That is a limit of the test harness, not a known
+limit of the game.** The harness plays with fixed slingshot drags and cannot aim, so it wins about one
+level in eight; and on the tutorial's results card only the orange "next" button is wired — replay and
+level-select are drawn but inert, which is ordinary tutorial-rails behaviour and is what keeps an
+automated player boxed in. **A person aiming properly is not boxed in**, which is why the phone runs
+cleared levels the harness cannot. So: nothing observed anywhere suggests later episodes are broken —
+but they are **untested here**, and that is stated rather than papered over.
+
 > ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
 > device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
 > reclaimed, resolver loop gone, sha256-verified there). **For the shipped `6910c281…` there is no
