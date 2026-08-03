@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R334. WHY the native mixer bought nothing: the mixer has no hot block at all
+
+R333 established the substitution recovers none of the mixer's 7.09%. `ABSHIM_GPROF` — a
+UC_HOOK_BLOCK histogram over the engine image, weighted by emulated block bytes — says why, and it
+took one 7-minute run:
+
+| # | block | share |
+|---|---|---|
+| 01 | `engine+0x0075b970` | 6.38% |
+| 02 | `engine+0x0075097c` | 6.33% |
+| 03 | `engine+0x00750860` | 3.56% |
+| … | `0x75xxxx / 0x76xxxx / 0x6fxxxx` | Lua VM and physics |
+
+**The mixer region (`0x646xxx`/`0x647xxx`) does not appear in the top 200 at all** — the 200th entry
+is already down at 0.04%, so every individual mixer block is below that.
+
+That is the missing piece. `nomix` proves the mixer costs 7.09% of CPU (disjoint, R333), yet none of
+that cost is concentrated in a hot guest block. It is **diffuse** — spread across many blocks and,
+very likely, across host-side shim work in the audio path (decode, buffer plumbing, the AudioTrack
+write) rather than emulated ARM. Substituting ONE loop was therefore never going to pay, whatever
+that loop's instruction count inside the mixer looked like (R232's "100% of the hot path" was
+counting the wrong thing).
+
+**It also redirects the remaining audio work.** The 7.09% here (~44% of the frame on the phone) is
+still the largest single item, but it is not a hot-loop problem and no further loop substitution will
+touch it. The question is where the diffuse cost lives — and the first thing to check is whether it
+is guest-side at all, since GPROF only sees emulated blocks and would be blind to shim-native cost.
+A host profile of the audio path, or a `nomix` run under GPROF (does the guest histogram even change
+when mixing is skipped?), separates those two cases cheaply.
+
+**Meanwhile the top of the profile is a different, unrelated fact worth keeping:** the two hottest
+blocks are 6.38% and 6.33%, both in the `0x75xxxx` range, i.e. the Lua VM and physics dominate the
+emulated frame — which is consistent with the native Lua VM having been the one measured FPS win this
+port ever got (1.27x on the device, R239).
+
+
 ### R333. ESTABLISHED: the native mixer buys NOTHING — and R332's 15% capture does not reproduce
 
 Three rounds, three arms, rotating order (ABN/BNA/NAB), ~24-25k frames each, CPU-seconds per 1000
