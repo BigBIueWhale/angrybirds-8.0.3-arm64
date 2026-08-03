@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R417. TRIED TO FALSIFY R416 AND CONFIRMED IT — 450/1440 mismatches on the real mono relation
+
+R416 argued from source that `mixblock.c`'s single `base` cannot express real mono traffic, and that
+the 1440-case sweep never drove it. That was **reading, not measurement**, so the next step was to try
+to break it: drive `mixer_arm_test.c` with the real relation `r5 = base·sch/dch` instead of `r5 = base`
+and see whether the proven function still agrees. If it did, R416 was wrong.
+
+**Host x86 dev box**, same engine, same 1440 cases, only the source-base register changed:
+
+| guest driven with | cases | mismatches |
+|---|---|---|
+| `r5 = base` (the sweep's own convention) | 1440 | **0** |
+| `r5 = base·sch/dch` (the relation R412 measured live) | 1440 | **450** |
+
+**450 mismatches, and they are exactly the `sch != dch` cases** — 31% of the sweep, every one of them
+a configuration the live mixer presents 63.5% of the time (R413). R416 is confirmed by the strongest
+available means: an attempt to refute it that failed.
+
+**SO THE GUARD IS NOT CAUTION, IT IS THE CORRECTNESS BOUNDARY.** `r4 != r5 → decline` is the only thing
+between that traffic and silently wrong audio. This matters because the guard *looks* like an easy
+win: a future reader chasing the 63.5% would see a decline covering the majority of the traffic, with
+a function that already takes `sch` and `dch` separately and a test suite that advertises a
+"mono source into stereo destination" case. **Everything visible says "just relax it."** The 450
+mismatches say otherwise.
+
+`test_declinecount.sh` now pins the guard's **presence**, with the reason and the number in the
+failure message, so deleting it fails a test rather than shipping wrong audio.
+
+**Reproduce:** copy `mixer_arm_test.c`, replace the `r5 = base` write with
+`sb = base*sch/dch`, rebuild against `mixblock.c`, run. Baseline must stay 0/1440.
+
 ### R416. THE PROVEN BLOCK CANNOT DO MONO AT ALL — the guard is load-bearing, not merely cautious
 
 R413 made "handle `sch != dch`" the driver's requirement. The natural assumption is that this only

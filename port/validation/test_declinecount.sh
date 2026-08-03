@@ -69,6 +69,20 @@ done
 N=$(wc -l < "$TMPFAIL" 2>/dev/null | tr -d ' '); rm -f "$TMPFAIL"
 [ "${N:-0}" -gt 0 ] && fails=$((fails+N))
 
+# ---- THE GUARD ITSELF IS LOAD-BEARING (R417) -----------------------------------------------------
+# nativemix_cb declines on `r4 != r5`, which looks like excess caution and is not: driving the proven
+# differential with the REAL relation r5 = base*sch/dch produces 450 mismatches in 1440 cases, all of
+# them sch != dch. The single-`base` model in mixblock.c cannot express two bases, so removing this
+# guard to "pick up the mono traffic" (63.5% of it, R413) would emit silently wrong audio.
+# Pinned by presence: an optimiser-minded reader will see a decline they can delete.
+if grep -q 'r4 != r5' port/shim/src/jni_entry.c; then
+    ok "nativemix_cb still declines on r4 != r5 — the guard mixblock's one-base model requires"
+else
+    bad "the r4 != r5 guard is GONE from nativemix_cb. mixblock.c uses ONE base for source and
+         destination; real mono traffic has two (r4=2, r5=1). Driving the differential with the real
+         relation gives 450/1440 mismatches. Removing this guard emits silently wrong audio (R416/R417)."
+fi
+
 # ---- NEGATIVE CONTROL: a one-armed callback must be reported -------------------------------------
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
