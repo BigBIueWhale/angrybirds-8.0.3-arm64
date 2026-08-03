@@ -379,7 +379,7 @@ static uc_err run_loop(sched *S, gthread *gt){
             continue;
         }
 
-#ifdef ABSHIM_NATIVEMIX
+#if defined(ABSHIM_NATIVEMIX) || defined(ABSHIM_ADLERFAST)
         /* R235: forward redirect from a native substitution (see sched.h). LR is NOT touched — this
          * is a jump within the same function, not a call injection, so the guest's own frame and
          * return address must be left exactly as they were. */

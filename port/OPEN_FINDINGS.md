@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R441 (cont. 619). NATIVE ADLER-32 IS WORTH 0.8 s OF LOAD — established, and only a THIRD of what its profile share predicted
+
+`ABSHIM_ADLERFAST` intercepts `engine+0x7506bc` and computes zlib's adler32 on the host. Measured on
+the **A56**, both arms in the SAME session, three launches each, `frame[1] → frame[601]`:
+
+| build | samples | median |
+|---|---|---|
+| deliverable `f4c2f5cf` | 29.6, 29.9, 30.1 | **29.9 s** |
+| `adlerfast` | 28.8, 29.1, 29.2 | **29.1 s** |
+
+Ranges `[29.6, 30.1]` vs `[28.8, 29.2]` — **DISJOINT**, so the 0.8 s is real by the accept rule.
+On device it ran **20,001 calls / 67.9 MB checksummed natively, 29 declined**, `h_fatal 0`.
+
+**But 0.8 s is 2.7%, and the block was 8.30% of emulated bytes.** That gap is the useful part of this
+finding, and it generalises to every future target picked off the gprof histogram:
+
+* **"% of emulated bytes" is not "% of wall time."** The histogram weights by instruction bytes fed
+  to the interpreter. Adler-32 is a tight, register-resident, branch-free unrolled loop — close to
+  the *cheapest* possible bytes to emulate. A byte of Lua dispatch or allocator pointer-chasing costs
+  far more. So a share of emulated bytes systematically OVER-predicts the time a replacement recovers,
+  and by roughly 3x here.
+* **The intercept has its own cost.** 67.9 MB has to be copied out of guest memory with `uc_mem_read`
+  before the host can checksum it, which the guest loop never had to do — it read in place. That is
+  paid back only because the emulated per-byte cost is higher still.
+
+**Do not quote a gprof share as a predicted speedup again.** R432's mixer win was ~1:1 against its
+measured share because the replaced work was expensive per byte (float mixing with memory traffic);
+this one is 1:3. The share bounds the win from above; it does not estimate it.
+
+SHIPPING DECISION: it is bit-exact (R440: 88/88 with boundary cases and a wrong-BASE control), it is
+established faster, and it declines rather than guessing on anything unreadable. Promoted.
+
+---
+
 ### R440 (cont. 618). CONFIRMED: `engine+0x7506bc` IS zlib's adler32 — 88 of 88 cases agree with a native one
 
 R439 identified the load's largest block as Adler-32 from its instruction pattern. That was a reading

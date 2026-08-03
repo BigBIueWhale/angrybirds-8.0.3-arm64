@@ -316,6 +316,16 @@ fi
 # lets the GUEST run the whole loop anyway and compares the guest's own output against the prediction
 # at the loop exit. The replay fixtures cover two voice configurations; real gameplay covers whatever
 # it covers, and this is how that gets checked instead of assumed. Implies ABSHIM_NATIVEFRAME.
+# ABSHIM_ADLERFAST=1 — run zlib's adler32 natively (R437-R440). 8.30% of the LOAD is that one
+# function. Confirmed bit-exact against the engine's own by test_adler32.sh, 88/88.
+# R441: ON BY DEFAULT. Bit-exact against the engine's own function (88/88, boundary cases plus a
+# wrong-BASE control, test_adler32.sh) and 29.9 -> 29.1 s of load with disjoint ranges on the A56.
+# ABSHIM_ADLERFAST=0 builds the emulated-adler32 arm for comparison.
+if [ "${ABSHIM_ADLERFAST:-1}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ADLERFAST"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-noadlerfast.apk"
+fi
 if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEFRAME -DABSHIM_NFVERIFY"
     OUT_APK="angrybirds-8.0.3-arm64-nfverify.apk"

@@ -3297,6 +3297,102 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 }
 #endif
 
+/* ===== ABSHIM_ADLERFAST — run zlib's adler32 natively ===========================================
+ *
+ * R437-R440. The device load profile put `engine+0x75097c` at 8.30% of the ENTIRE load, the largest
+ * single block in it, inside a function at `engine+0x7506bc` confirmed to be zlib 1.2.8's adler32:
+ * 88 of 88 differential cases agree with a native implementation, across the lengths that separate
+ * its code paths, with a wrong-BASE control caught (test_adler32.sh).
+ *
+ * THIS IS THE EASY SHAPE, and worth contrasting with NATIVEFRAME above. The mixer intercept had to
+ * reproduce 7 live-out registers, 4 stack words and a closed form proven exact at every trip, then
+ * hand the final iteration back to the guest. adler32 is a TOTAL FUNCTION of (adler, buf[0..len)):
+ * one return value in r0, no guest state, no loop to resume, no fast-forward. Compute it, set r0,
+ * return to LR. If the numbers agree there is nothing else to get right.
+ *
+ * ENTRY IS 0x7506bc, NOT the push at 0x7506c4 (R440): the two instructions before the push set the
+ * flags a later `beq` consumes and seed sum2 from r0. Hooking the push would corrupt both. Because
+ * we intercept AT the entry, nothing has been pushed yet — sp is untouched and lr still holds the
+ * caller, so returning is just `pc = lr`.
+ *
+ * It DECLINES on anything it cannot read, and counts both arms (R414). */
+#ifdef ABSHIM_ADLERFAST
+#define ADLER_BASE 65521u
+#define ADLER_NMAX 5552u
+static unsigned long g_adler_fast, g_adler_declined, g_adler_bytes;
+static uc_hook g_adler_hook;
+static unsigned char g_adler_buf[65536];
+
+/* zlib 1.2.8's adler32, structurally — including the len<16 branch that still reduces mod BASE at
+ * len==0. R440: a tidied-up version of this got that case wrong (0xffffffff should give 0x000e000e),
+ * and the differential caught the CHECKER rather than the engine. Keep the branches as zlib has them. */
+static uint32_t abshim_adler32(uint32_t adler, const unsigned char *buf, uint32_t len)
+{
+    uint32_t s1 = adler & 0xffff, s2 = (adler >> 16) & 0xffff;
+    if (len == 1) {
+        s1 += buf[0]; if (s1 >= ADLER_BASE) s1 -= ADLER_BASE;
+        s2 += s1;     if (s2 >= ADLER_BASE) s2 -= ADLER_BASE;
+        return s1 | (s2 << 16);
+    }
+    if (len < 16) {
+        while (len--) { s1 += *buf++; s2 += s1; }
+        if (s1 >= ADLER_BASE) s1 -= ADLER_BASE;
+        s2 %= ADLER_BASE;
+        return s1 | (s2 << 16);
+    }
+    while (len >= ADLER_NMAX) {
+        len -= ADLER_NMAX;
+        for (uint32_t n = ADLER_NMAX; n; n--) { s1 += *buf++; s2 += s1; }
+        s1 %= ADLER_BASE; s2 %= ADLER_BASE;
+    }
+    if (len) {
+        while (len--) { s1 += *buf++; s2 += s1; }
+        s1 %= ADLER_BASE; s2 %= ADLER_BASE;
+    }
+    return s1 | (s2 << 16);
+}
+
+static void adlerfast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    uint32_t adler = 0, buf = 0, len = 0, lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &adler);
+    uc_reg_read(uc, UC_ARM_REG_R1, &buf);
+    uc_reg_read(uc, UC_ARM_REG_R2, &len);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    /* buf == NULL is zlib's "return 1" case and len==1 is its own special path; both are cheap and
+     * correct to leave to the guest rather than duplicate a second time. */
+    if (!buf || !lr) { g_adler_declined++; return; }
+    if (len > (1u << 26)) { g_adler_declined++; return; }   /* implausible; let the guest decide */
+
+    uint32_t s1 = adler & 0xffff, s2 = (adler >> 16) & 0xffff;
+    uint32_t acc = s1 | (s2 << 16), off = 0, remaining = len;
+    /* CHUNKED, because the guest buffer can be megabytes and this must not own one. adler32 is
+     * associative in exactly this way: feeding it successive slices with the running value gives
+     * the same answer as one call, which is the property zlib itself relies on for streaming.
+     * Chunks are a multiple of NMAX so a chunk boundary never lands mid-deferral. */
+    while (remaining) {
+        uint32_t n = remaining > sizeof g_adler_buf ? (uint32_t)sizeof g_adler_buf : remaining;
+        if (uc_mem_read(uc, buf + off, g_adler_buf, n) != UC_ERR_OK) {
+            g_adler_declined++; return;                      /* unreadable: guest runs, r0 untouched */
+        }
+        acc = abshim_adler32(acc, g_adler_buf, n);
+        off += n; remaining -= n;
+    }
+    uc_reg_write(uc, UC_ARM_REG_R0, &acc);
+    g_adler_fast++; g_adler_bytes += len;
+    if ((g_adler_fast % 20000ul) == 1ul)
+        LOG("[adlerfast] %lu call(s), %lu byte(s) native, %lu declined",
+            g_adler_fast, g_adler_bytes, g_adler_declined);
+    /* Return to the caller. Nothing was pushed (we are AT the entry), so sp is already correct and
+     * the return is just pc = lr. Through the scheduler, not cpu_set_redirect — R234: the latter's
+     * target was never consumed and the callback re-fired forever. */
+    if (G.sch.cur) G.sch.cur->redirect_pc = lr;
+    else { g_adler_fast--; g_adler_bytes -= len; g_adler_declined++; return; }
+    uc_emu_stop(uc);
+}
+#endif /* ABSHIM_ADLERFAST */
+
 /* ===== ABSHIM_NATIVEFRAME — replace the mixer's whole FRAME LOOP, not every 2 frames ============
  *
  * ABSHIM_NATIVEMIX intercepts at the inner head (0x646a10), which fires every 2 audio frames, and
@@ -4810,6 +4906,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_ADLERFAST
+    {   uint64_t a = (uint64_t)(RG_ENGINE + 0x7506bcu);
+        if(uc_hook_add(G.cpu.uc,&g_adler_hook,UC_HOOK_CODE,(void*)adlerfast_cb,0,a,a))
+            LOGE("[adlerfast] uc_hook_add FAILED — zlib's adler32 will run emulated");
+        else
+            LOG("[adlerfast] armed at engine+0x7506bc (zlib adler32, 8.3%% of load)");
     }
 #endif
 #ifdef ABSHIM_NATIVEFRAME
