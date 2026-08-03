@@ -54,6 +54,7 @@
 static uc_engine *UC;
 static uc_hook g_stop, g_count;
 static unsigned long g_iters;
+static int g_rec;
 
 /* ABSHIM_FRAMETRACE=1 records the basic blocks the loop actually visits, in order, first pass only.
  * R392 left the loop iterating correctly and writing NOTHING, which means the flow leaves the path to
@@ -67,7 +68,24 @@ static void stop_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 { (void)a;(void)s;(void)u; uc_emu_stop(uc); }
 /* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
 static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
-{ (void)uc;(void)a;(void)s;(void)u; g_iters++; }
+{
+    (void)a;(void)s;(void)u;
+    /* ABSHIM_FRAMEREC=1 records the per-iteration recurrences from REAL state (R407). The driver has
+     * to reproduce the per-frame arithmetic, and R397 showed that arithmetic IS the 92.3% — but it
+     * was only ever read off the disassembly, where R393/R394 already produced one wrong inference
+     * (s13 "live-in"). Reading the registers at the loop head over real inputs shows what the
+     * recurrences ARE, per frame, instead. */
+    if (g_rec && g_iters < 12) {
+        uint32_t r4=0,r5=0,r11=0; float s16=0.f,s18=0.f,s31=0.f;
+        uc_reg_read(uc, UC_ARM_REG_R4,&r4);   uc_reg_read(uc, UC_ARM_REG_R5,&r5);
+        uc_reg_read(uc, UC_ARM_REG_R11,&r11);
+        uc_reg_read(uc, UC_ARM_REG_S16,&s16); uc_reg_read(uc, UC_ARM_REG_S18,&s18);
+        uc_reg_read(uc, UC_ARM_REG_S31,&s31);
+        printf("    it=%-3lu r4=%-6u r5=%-6u fp=%-4u gain(s16)=%.9g s18=%.9g s31=%.9g\n",
+               g_iters, r4, r5, r11, (double)s16, (double)s18, (double)s31);
+    }
+    g_iters++;
+}
 
 static uint32_t rd32(uint32_t addr){ uint32_t v=0; uc_mem_read(UC, addr, &v, 4); return v; }
 static void     wr32(uint32_t addr, uint32_t v){ uc_mem_write(UC, addr, &v, 4); }
@@ -303,6 +321,7 @@ int main(void)
      * engine. reports/ is gitignored by design (run output), so the snapshot lives with the tests. */
     if (!getenv("ABSHIM_FRAMESNAP") && !access("port/shim/test/fixtures/frame_entry.snap", 4))
         setenv("ABSHIM_FRAMESNAP", "port/shim/test/fixtures/frame_entry.snap", 0);
+    g_rec = getenv("ABSHIM_FRAMEREC") ? 1 : 0;
     if (getenv("ABSHIM_FRAMESNAP")) {
         unsigned long it = 0; uint32_t dp = 0, dl = 0;
         int rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it, &dp, &dl);

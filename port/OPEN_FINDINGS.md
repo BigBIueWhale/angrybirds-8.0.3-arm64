@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R407. THE PER-FRAME RECURRENCES, DECODED FROM REAL STATE — and a correction to R397
+
+The replay (R400) can be instrumented, so the frame loop's arithmetic can be read off **real inputs**
+rather than off the disassembly — where R393/R394 already produced one confident wrong inference
+(`s13` as a live-in). Registers at the loop head, first 12 of 2048 iterations, from the committed
+snapshot:
+
+```
+it=0   r4=2   r5=0   fp=2  gain(s16)=1  s18=0  s31=2048
+it=1   r4=3   r5=1   fp=2  gain(s16)=1  s18=1  s31=2048
+it=11  r4=13  r5=11  fp=2  gain(s16)=1  s18=11 s31=2048
+```
+
+| quantity | behaviour | meaning |
+|---|---|---|
+| `r5` | +1 per iteration, from 0 | source index |
+| `r4` | +1 per iteration, `r4 − r5 = 2 = dch` **constant** | destination index |
+| `s18` | 0,1,2,… | the frame counter, as float |
+| **`s31`** | **2048, constant** | **the TOTAL frame count — the loop's own bound** |
+| `s16` | **1.0, constant** | the gain handed to the inner block |
+| `fp`/`r11` | 2 = `r8` | frames per inner-loop call (R382's 2-frame block) |
+
+**`s31` IS THE FRAME TOTAL.** During synthesis (R393) I forced that gate open with `s31 = 1e9` to stop
+the loop bailing — not knowing it was the *termination condition*. The value 2048 matches the measured
+trip count exactly, and matches R383's independently-measured 2048-wide `r4` walk. Three routes, one
+number.
+
+⚠️ **CORRECTION TO R397.** R397 split the mixer into SETUP / FRAME / TAIL and found FRAME = 92.3%, and
+I wrote that "the per-frame work **outside** the inner loop is the bulk … those gates were the hot
+code". **That does not follow.** The inner per-channel loop at `0x646a10` lies **inside** the FRAME
+region `[0x646704, 0x646acf]` — checked, not assumed — so the 92.3% *includes* the accumulate and
+cannot separate the two. What R397 establishes is that the frame region dominates the mixer; it says
+**nothing** about how that splits between the per-frame scaffolding and the inner loop it contains.
+Deciding that needs a finer split, which the same profiler can do by adding a fourth bucket.
+
+⚠️ **AND A LIMIT ON THE SNAPSHOT, which matters for the driver.** `s16 = 1.0` and unchanging across
+every sampled iteration means **the fade ramp is not exercised at all** in this capture. The ramp code
+is real (it is gate 4, R393), but a driver validated only against this snapshot would have its fade
+path untested while appearing to agree perfectly. That is the same shape as R399's silent
+non-result. A second capture taken *during* a fade — or an explicitly varied gain — is needed before
+any driver is believed beyond the constant-gain case.
+
+**What this buys:** the per-frame arithmetic in this configuration is now fully specified — two indices
+advancing by one, a constant gain, a 2-frame inner call, and a bound of 2048 — which is exactly what a
+native driver needs, plus a written-down statement of the one case it would *not* cover.
+
 ### R406. FLOATING ATTRIBUTIONS — the doc defect a hash-keyed check cannot see, and why no 5th checker
 
 R402–R405 fixed stale hashes and unbacked device claims, and R403/R404 made both mechanical. R405 then
