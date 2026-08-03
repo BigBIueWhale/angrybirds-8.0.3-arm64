@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R384. THE MIXER'S OPERANDS ARE INVARIANT ACROSS THE WALK — the coarse driver can hoist everything
+
+R383 established the coarse intercept amortises ~10⁴:1. That settles *how often* it would fire, not
+whether it can be **cheap**. A driver replacing the 2048-wide walk is only cheap if the inner loop's
+operands hold still across it: then they are read once and thousands of blocks run with no guest access
+at all. If they change per iteration, the driver must `uc_reg_read`/`uc_mem_read` every time, and
+R382's arithmetic says that is exactly where the benefit would go.
+
+`ABSHIM_MIXOUTER` extended (still **read-only**) to count how often the tuple
+`(r6, r7, r8, r10, gain, norm)` **changes** between consecutive inner-loop entries. Measured **on the
+x86 emulator `ab-emu-34`**, real level, `emu_playthrough_release.sh`:
+
+```
+call #501   inner/call= 8192  tuplechg/call=1   r4 step [-2047,1]
+call #1001  inner/call=12288  tuplechg/call=2   r4 step [-2047,1]
+```
+
+**1–2 changes against 8,192–12,288 entries.** The operands are constant across roughly **4,000–8,000
+consecutive iterations**. So the driver's shape is:
+
+```
+read (r6, r7, r8, r10, gain, norm) and the four window bounds ONCE
+for base = k0 .. bound:            # r4 == r5, advancing by exactly +1 (R383)
+    abshim_mix_block_win(..., base, ...)   # the function already proven bit-identical (R233)
+write the destination window back ONCE
+```
+
+— one interception, no per-iteration guest access, and the arithmetic is code that already exists and
+has already been proven over 1440 lifted cases. **Every quantity the driver needs is now measured
+rather than assumed:** the amortisation ratio (R383), the induction step (+1, R383), and the operand
+invariance (here).
+
+**COUNTING CHANGES, NOT DISTINCT VALUES — on purpose.** A tuple alternating A,B,A,B has only two
+distinct values and is *not* hoistable; a distinct-value set would have reported "2" and read as
+constant. Consecutive-difference is the property the driver actually needs, so that is what is counted.
+
+⚠️ **AND IT QUIETLY UNDERMINES THE "VOICES" READING I REFUSED TO MAKE IN R383.** If 8192 = 4 × 2048
+were four *voices*, each would carry its own source pointer and gain — so the tuple would change at
+least 4 times per call. **It changes once.** That is not proof of what the passes are, and I am still
+not claiming to know; it is evidence against the reading that looked obvious, and it is the reason
+R383 declined to state it.
+
+**Still unbuilt, and the remaining risk is unchanged:** the driver needs a differential proof of R233's
+standard before it is believed, because a wrong index there does not crash — it writes silently wrong
+audio. **Deliverable re-verified byte-identical after this edit, `a69c91647f42eb1f…`.**
+
 ### R383. THE COARSE INTERCEPT AMORTISES ~10,000:1 — measured, and the obvious hook point was wrong
 
 R382 showed why `ABSHIM_NATIVEMIX` cannot pay (an interception every 2 audio frames, ~5.9 µs each) and

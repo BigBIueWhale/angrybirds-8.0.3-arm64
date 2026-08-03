@@ -2940,6 +2940,8 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 static uc_hook g_mixo_entry, g_mixo_latch, g_mixo_inner;
 static unsigned long g_mo_calls, g_mo_inner_total, g_mo_inner_this, g_mo_latch_total, g_mo_latch_this;
 static uint32_t g_mo_prev_r4; static int g_mo_have_prev;
+static uint32_t g_mo_t_r6,g_mo_t_r7,g_mo_t_r8,g_mo_t_sl; static float g_mo_t_gain,g_mo_t_norm;
+static int g_mo_have_tuple; static unsigned long g_mo_tuple_changes_this, g_mo_tuple_changes_total;
 static long g_mo_step_min = 0x7fffffffL, g_mo_step_max = -0x7fffffffL;
 
 static void mixouter_entry_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
@@ -2950,14 +2952,16 @@ static void mixouter_entry_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
         g_mo_latch_total += g_mo_latch_this;
         /* Sparse, and NOT the first N: the first calls are startup, where no voice is playing and the
          * ratio is degenerate. R230's ctx mistake was exactly a probe bounded to the first 16 calls. */
+        g_mo_tuple_changes_total += g_mo_tuple_changes_this;
         if ((g_mo_calls % 500ul) == 1ul)
-            LOG("[mixouter] call #%lu  inner/call=%lu latch/call=%lu | means inner=%.1f latch=%.1f | r4 step [%ld,%ld]",
-                g_mo_calls, g_mo_inner_this, g_mo_latch_this,
+            LOG("[mixouter] call #%lu  inner/call=%lu latch/call=%lu tuplechg/call=%lu | means inner=%.1f chg=%.1f | r4 step [%ld,%ld]",
+                g_mo_calls, g_mo_inner_this, g_mo_latch_this, g_mo_tuple_changes_this,
                 (double)g_mo_inner_total/(double)g_mo_calls,
-                (double)g_mo_latch_total/(double)g_mo_calls,
+                (double)g_mo_tuple_changes_total/(double)g_mo_calls,
                 g_mo_step_min, g_mo_step_max);
     }
     g_mo_calls++; g_mo_inner_this = 0; g_mo_latch_this = 0; g_mo_have_prev = 0;
+    g_mo_tuple_changes_this = 0; g_mo_have_tuple = 0;
 }
 static void mixouter_latch_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 {
@@ -2971,9 +2975,37 @@ static void mixouter_latch_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
     }
     g_mo_prev_r4 = r4; g_mo_have_prev = 1;
 }
+/* THE DESIGN QUESTION, and the reason this probe grew a second half (R384).
+ *
+ * A native driver replacing the whole 2048-wide walk can only be cheap if the inner loop's operands
+ * are INVARIANT across that walk: then they are read once and 2048 blocks run with no guest access at
+ * all. If instead they change every iteration, the driver must uc_mem_read/uc_reg_read per iteration,
+ * and R382's arithmetic says that is where the benefit goes.
+ *
+ * So count how often the operand tuple (r6, r7, r8, r10, gain, norm) CHANGES within a mixer call, and
+ * compare it against the number of inner entries in that same call:
+ *
+ *   changes ~= passes (a handful)   -> invariant within a pass; fully hoistable; the driver is cheap
+ *   changes ~= inner entries        -> varies per iteration; hoisting is impossible; rethink
+ *
+ * Counting CHANGES rather than distinct values on purpose: a tuple that alternates A,B,A,B is not
+ * hoistable even though it has only two distinct values, and a distinct-value set would have called
+ * it constant. Consecutive-difference is the property the driver actually needs.
+ */
 static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 {
-    (void)uc;(void)a;(void)s;(void)u; g_mo_inner_this++;
+    (void)a;(void)s;(void)u;
+    g_mo_inner_this++;
+    uint32_t r6=0,r7=0,r8=0,sl=0; float gain=0.f, norm=0.f;
+    uc_reg_read(uc, UC_ARM_REG_R6,&r6);   uc_reg_read(uc, UC_ARM_REG_R7,&r7);
+    uc_reg_read(uc, UC_ARM_REG_R8,&r8);   uc_reg_read(uc, UC_ARM_REG_R10,&sl);
+    uc_reg_read(uc, UC_ARM_REG_S16,&gain);uc_reg_read(uc, UC_ARM_REG_S23,&norm);
+    if (g_mo_have_tuple &&
+        (r6!=g_mo_t_r6 || r7!=g_mo_t_r7 || r8!=g_mo_t_r8 || sl!=g_mo_t_sl ||
+         gain!=g_mo_t_gain || norm!=g_mo_t_norm))
+        g_mo_tuple_changes_this++;
+    g_mo_t_r6=r6; g_mo_t_r7=r7; g_mo_t_r8=r8; g_mo_t_sl=sl;
+    g_mo_t_gain=gain; g_mo_t_norm=norm; g_mo_have_tuple=1;
 }
 #endif
 
