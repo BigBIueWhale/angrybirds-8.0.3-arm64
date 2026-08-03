@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R371. COVERAGE GAP: every test this port has ever run is in `0_Tutorial`
+
+A question worth asking after a session of "verified" claims: which levels has any of this actually
+touched? Checking the level markers in every capture kept from this session:
+
+    cpucost_abshim.txt      levels/0_Tutorial/
+    gprof_mixer_absent.txt  levels/0_Tutorial/
+    fftprobe_predecessors.txt levels/0_Tutorial/
+
+**Only the tutorial. Every time.** The soaks, the playthrough, the profiles, the resume test, the CPU
+cost triples — all of it is `0_Tutorial`, and an earlier session recorded the same thing (a 20-minute
+soak "opened two distinct level files, both in `data/levels/0_Tutorial/`").
+
+**What that qualifies.** The four properties verified this session — plays, lasts 60 minutes, survives
+suspend/resume, rebuilds identically — are all true *of the tutorial*. Later levels load different
+assets, run different Lua, spawn more objects and more simultaneous sounds, and none of that has been
+exercised. This is not a suspicion of a defect; it is an honest statement of where the evidence stops.
+
+**Why it has not been closed, and what closing it needs.** The harnesses drive the game with blind
+timed taps and swipes. That is enough to enter the tutorial and win it, and `emu_playthrough_release.sh`
+does exactly that — but reaching level 2+ requires winning, dismissing the end card, navigating the
+level select and picking a different tile, which blind input cannot do reliably. Closing it means
+either input driven by what is on screen (the win check already scores pixels, so the machinery is
+half-built) or a save file placed to start progression further in.
+
+**Worth noting the asymmetry it creates with the audio findings.** R344 established the proxy mixes
+ONE voice for a whole session — which is itself a property of *this workload*, i.e. the tutorial with
+blind input. A later level with several simultaneous effects might mix quite differently, which is one
+more reason the mixer's real cost is a device-and-workload question rather than a settled one.
+
+**Recorded, not started.** It is a genuine gap and a substantial piece of automation, and naming it is
+more useful right now than half-building it.
+
+
 ### R369. Background/resume PASSES — and my two failed attempts were my error, not the environment
 
 The drain (R328) and honest `poll()` (R329) both changed I/O the engine depends on, and a
