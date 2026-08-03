@@ -8,6 +8,56 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R385. CORRECTION — R382–R384 LARGELY REDISCOVERED R237/R260/R261, and I overstated them
+
+**I did not check what the record already knew before announcing a correction to it.** R382 opened
+with "the recorded conclusion is too broad" and framed the per-block intercept's failure as a new
+finding. It is not. The summary table at line 3290 already reads:
+
+> `ABSHIM_NATIVEMIX` — **refuted** (R235/R237): per-block intercept measured slower; **only a
+> per-callback shape could pay**, and R270 showed that requires standing in for a vtable-dispatched
+> per-source producer.
+
+And R260 had already gone further than my R382c/R383 did:
+
+| I "found" | the record already had |
+|---|---|
+| per-block intercept fails because overhead ≈ the work it replaces | **R237**, in those words |
+| the enclosing loop, via the latch at `0x646970` | **R260**: the frame loop **head** at `0x646704` with a **single exit** at `0x646ad0` — strictly more useful |
+| "intercept once per mixer call" | **R260**: hook the first frame, redirect to `0x646ad0`, **~19/s instead of ~2048** |
+| the driver needs the loop's state | **R261**: the live-out set **computed**, not listed |
+
+My `0x646970` is simply the latch of R260's loop — it branches back to `0x646704`. Same structure,
+worse handle. **This is the exact failure this project names as its own** (and which I had just
+congratulated myself for avoiding one entry earlier, when the record pre-empted my IDIVFAST theory).
+Checking cost one `grep`.
+
+**WHAT IS ACTUALLY NEW, kept because it is small and real:**
+
+1. **The 5.9 µs figure** (`test_hookcost.c` arm 4). R237 established the per-block hook's overhead
+   *qualitatively* — "its overhead matched the two frames of work it replaced". Nothing priced the
+   `uc_emu_stop`+restart round trip. Now it is measured: **5,867 ns, ~1,400× the hook alone**.
+2. **Operand invariance across the walk** (R384): the tuple `(r6,r7,r8,r10,gain,norm)` changes **1–2
+   times per mixer call** against 8,192–12,288 inner entries. That is a property the driver depends on
+   and I can find no prior entry measuring it.
+3. **A number that does not match, and should be reconciled rather than smoothed over.** R260 says
+   ~2048 inner iterations per callback; `ABSHIM_MIXOUTER` measures **8,192–12,288 per mixer entry
+   (`0x646390`)** — 4–6× more. Both may be right about different things (a callback may contain
+   several `0x646390` entries), but **it is not established which**, and quoting either as "the"
+   amortisation factor without settling that is how a wrong number gets inherited.
+
+**THE REAL BLOCKER IS NONE OF THIS — it is R270, which I never touched.** The harness reaches the
+mixing body (`BODY=1`, validating R264's skip conditions by execution) and then faults
+`UC_ERR_READ_UNMAPPED` at `engine+0x646548`: `voice+0x00` is a pointer to a **polymorphic C++ object**
+and the mixer dispatches through its **vtable**. A voice cannot be built from a table of offsets.
+R270's own proposed contract is the way through: **compare the vtable pointer against the one observed
+live, and decline on any other.**
+
+**So the next additive step is not another loop measurement — it is to OBSERVE that vtable pointer in a
+live level.** It is read-only, the probe infrastructure already exists (`ABSHIM_MIXOUTER` reads guest
+registers and memory today), and it turns R270's contract from "implementable" into a concrete value.
+That is what R382–R384 should have been aimed at from the start, had I read R270 first.
+
 ### R384. THE MIXER'S OPERANDS ARE INVARIANT ACROSS THE WALK — the coarse driver can hoist everything
 
 R383 established the coarse intercept amortises ~10⁴:1. That settles *how often* it would fire, not
