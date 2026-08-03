@@ -215,7 +215,10 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
         } else {
             char tag[16] = {0}; uint32_t addr = 0;
             if (sscanf(p, "%15s 0x%x", tag, &addr) != 2) continue;
-            if (strcmp(tag,"STACK") && strcmp(tag,"REGMEM") && strcmp(tag,"SLOTMEM")) continue;
+            /* SRC/DST are the full spans (R400); without them the replay ran the real loop and
+             * mixed nothing because the source was a 128-byte stub (R399). */
+            if (strcmp(tag,"STACK") && strcmp(tag,"REGMEM") && strcmp(tag,"SLOTMEM")
+             && strcmp(tag,"SRC")   && strcmp(tag,"DST")) continue;
             char *hx = strchr(p, 'x'); if (!hx) continue; hx = strchr(hx + 1, ' '); if (!hx) continue; hx++;
             int n = 0; static unsigned char buf[4096];
             while (hx[0] && hx[1] && hx[0] != '\n' && n < (int)sizeof buf) { buf[n++] = (unsigned char)hexpair(hx); hx += 2; }
@@ -237,9 +240,22 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
     uc_mem_read(UC, core[10] + 0x5c, &db, 4);
     uc_mem_read(UC, core[10] + 0x60, &de, 4);
     *dst_ptr = db; *dst_len = (de > db) ? (de - db) : 0;
+    /* SNAPSHOT THE DESTINATION BEFORE RUNNING. "Non-zero after" does NOT mean the loop wrote it:
+     * the buffer was captured from a live run mid-playback and almost certainly already held prior
+     * mix data. Only a BEFORE/AFTER difference shows the replay actually accumulated. This is the
+     * "absent symptom read as a good one" defect this project names, and it was one printf away. */
+    static unsigned char pre[0x20000];
+    uint32_t cmpn = *dst_len > sizeof pre ? (uint32_t)sizeof pre : *dst_len;
+    if (cmpn) uc_mem_read(UC, db, pre, cmpn);
     g_iters = 0;
     uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
     *iters = g_iters;
+    if (cmpn) {
+        static unsigned char post[0x20000];
+        uc_mem_read(UC, db, post, cmpn);
+        uint32_t ndiff = 0; for (uint32_t i = 0; i < cmpn; i += 4) if (memcmp(pre+i, post+i, 4)) ndiff++;
+        printf("  destination floats CHANGED by the replay: %u of %u\n", ndiff, cmpn/4);
+    }
     printf("  replay: err=%s  head trips=%lu  dst=[0x%08x,+%u)\n",
            uc_strerror(e), g_iters, db, *dst_len);
     return (e == UC_ERR_OK) ? 0 : 1;

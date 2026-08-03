@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R400. THE REPLAY MIXES — a real guest-side reference now exists
+
+R399's replay ran the real loop for its real 2048 iterations and mixed nothing, because the source was
+captured as a 128-byte stub. The probe now dumps the **spans**, whose lengths are read at capture time
+from the fields `mixer_arm_test.c` already uses (`r10+0x50/+0x54` source, `r10+0x5c/+0x60`
+destination), in 1024-byte logcat-sized chunks:
+
+```
+SPANS src=[0x50e5dc60,0x50e5ec60)  dst=[0x541f3170,0x541f7170)     4096 / 16384 bytes
+snapshot: 26 region(s), sp=0x8dffef30 r10=0x52a9510c r6=2 r7=1 r8=2
+destination floats CHANGED by the replay: 1996 of 4096
+replay: err=OK  head trips=2048
+```
+
+**Step 2 of R396's plan is done: the guest half now produces real output from real state.**
+
+⚠️ **AND "NON-ZERO" WAS NEVER EVIDENCE — I ALMOST RECORDED IT AS SUCH.** The first run of this reported
+`destination non-zero after replay: YES` and I was one printf from writing that up. It proves nothing:
+the destination was captured from a **live run mid-playback** and already held prior mix data, so
+non-zero is the expected state whether or not the loop did anything. Only a **before/after difference**
+distinguishes writing from inheriting. That is this project's named defect — an absent symptom read as
+a good one — and the fix is four lines: snapshot the buffer before `uc_emu_start`, compare after.
+
+**THE RESIDUAL CORROBORATES INDEPENDENTLY.** 2048 frames of a **mono** source (`r7=1`) into a
+**stereo** destination (`r6=2`) should touch about 2048 of the 4096 floats; 1996 changed. The ~52
+untouched are consistent with **R218's zero-sample predication** — `dst += gain*s` is guarded by
+`s != 0.0f`, which R218 insisted is not a mere optimisation because it changes `-0.0f` destinations.
+A silent source sample therefore leaves its slot byte-identical. Consistent with, not proof of; but it
+is the shape R218 predicts, arrived at from a direction R218 never used.
+
+**Status against R396:** (1) capture — done (R398/here). (2) replay — **done, and mixing**. (3) driver
+— now meaningful for the first time, because there is a guest-side reference that actually produces
+output to compare against. A driver compared against a run that mixed nothing would have agreed
+perfectly and meant nothing (R399).
+
+⚠️ **Bounds unchanged and worth restating:** one snapshot, one voice configuration (mono→stereo, gain
+and rate as captured), one level, x86 emulator. It is a *sample*. A driver that matches here is proven
+**on this state**; the differential sweep `mixer_arm_test.c` runs over 1440 synthetic cases remains the
+standard for generality, and the two are complementary — synthetic breadth, captured realism.
+
 ### R399. THE REPLAY RUNS THE REAL LOOP — 2048 iterations, no faults, and still no mix
 
 Step 2 of R396's plan. `mixer_frame_test.c` now loads an `ABSHIM_MIXSNAP` capture and runs the guest

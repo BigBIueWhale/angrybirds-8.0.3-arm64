@@ -2938,15 +2938,34 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
  */
 static uc_hook g_mixsnap;
 static int g_snap_done;
-static void snap_hex(uc_engine *uc, const char *tag, uint32_t addr, int len)
+static void snap_hex_n(uc_engine *uc, const char *tag, uint32_t addr, int len)
 {
-    unsigned char buf[128]; if (len > 128) len = 128;
+    static unsigned char buf[1024]; if (len > 1024) len = 1024;
     if (uc_mem_read(uc, addr, buf, (size_t)len) != UC_ERR_OK) return;
-    char line[128*2 + 64]; int o = 0;
+    static char line[1024*2 + 64]; int o = 0;
     for (int i = 0; i < len && o < (int)sizeof line - 3; i++)
         o += snprintf(line + o, sizeof line - (size_t)o, "%02x", buf[i]);
     LOG("[mixsnap] %s 0x%08x %s", tag, (unsigned)addr, line);
 }
+static void snap_hex(uc_engine *uc, const char *tag, uint32_t addr, int len)
+{ snap_hex_n(uc, tag, addr, len); }
+/* Dump a whole SPAN in logcat-sized chunks. R399: capturing 128 bytes behind a pointer left the
+ * source buffer a 64-sample stub, and the inner loop's own bounds check (src_bytes <= byte) then
+ * declined to mix — silently, with err=OK. The spans are not guesses: r10+0x50/+0x54 bracket the
+ * source and r10+0x5c/+0x60 the destination, the same fields mixer_arm_test.c uses, so the real
+ * lengths are readable here. 1024 bytes per line keeps each under logcat's ~4000-char limit. */
+static void snap_span(uc_engine *uc, const char *tag, uint32_t base, uint32_t end)
+{
+    if (end <= base) return;
+    uint32_t len = end - base;
+    if (len > 0x20000u) len = 0x20000u;            /* 128 KB cap, so a wild field cannot flood */
+    for (uint32_t off = 0; off < len; off += 1024u) {
+        uint32_t n = (len - off > 1024u) ? 1024u : (len - off);
+        snap_hex_n(uc, tag, base + off, (int)n);
+    }
+    LOG("[mixsnap] %s-SPAN 0x%08x len=%u", tag, (unsigned)base, (unsigned)len);
+}
+
 static void mixsnap_cb(uc_engine *uc, uint64_t a, uint32_t sz, void *ud)
 {
     (void)a; (void)sz; (void)ud;
@@ -2983,6 +3002,15 @@ static void mixsnap_cb(uc_engine *uc, uint64_t a, uint32_t sz, void *ud)
             seen[nseen++] = v;
             snap_hex(uc, pass ? "SLOTMEM" : "REGMEM", v, 128);
         }
+    }
+    /* THE SPANS, in full. Without these the replay runs the real loop and mixes NOTHING (R399). */
+    {   uint32_t sb=0, se=0, db=0, de=0, sl = rv[10];
+        uc_mem_read(uc, sl + 0x50, &sb, 4); uc_mem_read(uc, sl + 0x54, &se, 4);
+        uc_mem_read(uc, sl + 0x5c, &db, 4); uc_mem_read(uc, sl + 0x60, &de, 4);
+        LOG("[mixsnap] SPANS src=[0x%08x,0x%08x) dst=[0x%08x,0x%08x)",
+            (unsigned)sb,(unsigned)se,(unsigned)db,(unsigned)de);
+        snap_span(uc, "SRC", sb, se);
+        snap_span(uc, "DST", db, de);
     }
     LOG("[mixsnap] END %d region(s)", nseen);
 }
