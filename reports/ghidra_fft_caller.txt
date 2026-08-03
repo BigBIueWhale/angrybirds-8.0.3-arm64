@@ -1,0 +1,221 @@
+openjdk version "21.0.11" 2026-04-21 LTS
+OpenJDK Runtime Environment Temurin-21.0.11+10 (build 21.0.11+10-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.11+10 (build 21.0.11+10-LTS, mixed mode)
+2026-08-03 06:14:22,939 main ERROR Could not determine local host name java.net.UnknownHostException: ad22e1ea7032: ad22e1ea7032: Temporary failure in name resolution
+	at java.base/java.net.InetAddress.getLocalHost(InetAddress.java:1936)
+	at org.apache.logging.log4j.core.util.NetUtils.getLocalHostname(NetUtils.java:54)
+	at org.apache.logging.log4j.core.LoggerContext.lambda$setConfiguration$0(LoggerContext.java:620)
+	at java.base/java.util.concurrent.ConcurrentHashMap.computeIfAbsent(ConcurrentHashMap.java:1708)
+	at org.apache.logging.log4j.core.LoggerContext.setConfiguration(LoggerContext.java:620)
+	at org.apache.logging.log4j.core.LoggerContext.reconfigure(LoggerContext.java:699)
+	at org.apache.logging.log4j.core.LoggerContext.reconfigure(LoggerContext.java:716)
+	at org.apache.logging.log4j.core.LoggerContext.start(LoggerContext.java:270)
+	at org.apache.logging.log4j.core.impl.Log4jContextFactory.getContext(Log4jContextFactory.java:245)
+	at org.apache.logging.log4j.core.impl.Log4jContextFactory.getContext(Log4jContextFactory.java:47)
+	at org.apache.logging.log4j.LogManager.getContext(LogManager.java:176)
+	at ghidra.framework.LoggingInitialization.installConfigFile(LoggingInitialization.java:67)
+	at ghidra.framework.LoggingInitialization.initializeLoggingSystem(LoggingInitialization.java:45)
+	at ghidra.framework.Application.initializeLogging(Application.java:174)
+	at ghidra.framework.Application.initializeLogging(Application.java:142)
+	at ghidra.framework.Application.initialize(Application.java:90)
+	at ghidra.framework.Application.initializeApplication(Application.java:110)
+	at ghidra.app.util.headless.HeadlessAnalyzer.getLoggableInstance(HeadlessAnalyzer.java:134)
+	at ghidra.app.util.headless.AnalyzeHeadless.launch(AnalyzeHeadless.java:116)
+	at ghidra.GhidraLauncher.launch(GhidraLauncher.java:81)
+	at ghidra.Ghidra.main(Ghidra.java:54)
+Caused by: java.net.UnknownHostException: ad22e1ea7032: Temporary failure in name resolution
+	at java.base/java.net.Inet4AddressImpl.lookupAllHostAddr(Native Method)
+	at java.base/java.net.Inet4AddressImpl.lookupAllHostAddr(Inet4AddressImpl.java:43)
+	at java.base/java.net.InetAddress$PlatformResolver.lookupByName(InetAddress.java:1211)
+	at java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1828)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:1139)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1818)
+	at java.base/java.net.InetAddress.getLocalHost(InetAddress.java:1931)
+	... 20 more
+
+INFO  Using log config file: jar:file:/opt/ghidra/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml (LoggingInitialization)  
+INFO  Using log file: /root/.config/ghidra/ghidra_11.1.2_PUBLIC/application.log (LoggingInitialization)  
+INFO  Loading user preferences: /root/.config/ghidra/ghidra_11.1.2_PUBLIC/preferences (Preferences)  
+INFO  Searching for classes... (ClassSearcher)  
+INFO  Ignoring class 'ghidra.GhidraClassLoader' from '/opt/ghidra/Ghidra/Framework/Utility/lib/Utility.jar'. Already found at '/opt/ghidra/Ghidra/Framework/Utility/lib/Utility.jar'. (ClassSearcher)  
+INFO  Ignoring class 'generic.jar.GClassLoader' from '/opt/ghidra/Ghidra/Framework/Utility/lib/Utility.jar'. Already found at '/opt/ghidra/Ghidra/Framework/Utility/lib/Utility.jar'. (ClassSearcher)  
+INFO  Class search complete (427 ms) (ClassSearcher)  
+INFO  Initializing SSL Context (SSLContextInitializer)  
+INFO  Initializing Random Number Generator... (SecureRandomFactory)  
+INFO  Random Number Generator initialization complete: NativePRNGNonBlocking (SecureRandomFactory)  
+INFO  Trust manager disabled, cacerts have not been set (ApplicationTrustManagerFactory)  
+INFO  Starting cache cleanup: /var/tmp/root-ghidra/fscache2 (FileCacheMaintenanceDaemon)  
+INFO  Finished cache cleanup, estimated storage used: 0 (FileCacheMaintenanceDaemon)  
+INFO  Headless startup complete (929 ms) (AnalyzeHeadless)  
+INFO  Class searcher loaded 57 extension points (17 false positives) (ClassSearcher)  
+INFO  HEADLESS Script Paths:
+    /opt/ghidra/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /opt/ghidra/Ghidra/Debug/Debugger-agent-frida/ghidra_scripts
+    /work/port/tools
+    /opt/ghidra/Ghidra/Processors/JVM/ghidra_scripts
+    /opt/ghidra/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/VersionTracking/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /opt/ghidra/Ghidra/Processors/Atmel/ghidra_scripts
+    /opt/ghidra/Ghidra/Debug/Debugger/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/Decompiler/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/FunctionID/ghidra_scripts
+    /opt/ghidra/Ghidra/Processors/PIC/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/BSim/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/BytePatterns/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /opt/ghidra/Ghidra/Processors/DATA/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/Python/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/Base/ghidra_scripts
+    /opt/ghidra/Ghidra/Debug/Debugger-agent-dbgmodel-traceloader/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/PDB/ghidra_scripts
+    /opt/ghidra/Ghidra/Processors/8051/ghidra_scripts
+    /opt/ghidra/Ghidra/Features/FileFormats/ghidra_scripts (HeadlessAnalyzer)  
+INFO  HEADLESS: execution starts (HeadlessAnalyzer)  
+INFO  Creating temporary project: /proj/AB5 (HeadlessAnalyzer)  
+INFO  Creating project: /proj/AB5 (DefaultProject)  
+INFO  REPORT: Processing input files:  (HeadlessAnalyzer)  
+INFO       project: /proj/AB5 (HeadlessAnalyzer)  
+INFO  IMPORTING: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  Using Loader: Executable and Linking Format (ELF) (AutoImporter)  
+INFO  Using Language/Compiler: ARM:LE:32:v8:default (AutoImporter)  
+INFO  Additional info:
+Loading file:///work/work803/libv7/libAngryBirdsClassic.so?MD5=1fb4dad32c5f5e3b9289c6aa1fd3d071...
+Setting block .data.rel.ro.local to read-only
+Setting block .fini_array to read-only
+Setting block .data.rel.ro to read-only
+Setting block .init_array to read-only
+Setting block .dynamic to read-only
+Failed to markup ELF Note at 00010168: data conflict
+------------------------------------------------
+
+Linking the External Programs of 'libAngryBirdsClassic.so' to imported libraries...
+  [libandroid.so] -> not found in project
+  [libGLESv2.so] -> not found in project
+  [liblog.so] -> not found in project
+  [libstdc++.so] -> not found in project
+  [libm.so] -> not found in project
+  [libc.so] -> not found in project
+  [libdl.so] -> not found in project
+------------------------------------------------
+
+Resolving External Symbols of [/libAngryBirdsClassic.so] - 346 unresolved symbols, no external libraries configured - skipping
+ (AutoImporter)  
+INFO  IMPORTING: Loaded 0 additional files (HeadlessAnalyzer)  
+INFO  ANALYZING all memory and code: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  DWARF external debug information found: ExternalDebugInfo [filename=null, crc=0, hash=5e7090f320931ec518ef34e26a9a2e35ab0ff2c9] (ExternalDebugFileSectionProvider)  
+INFO  Unable to find DWARF information, skipping DWARF analysis (DWARFAnalyzer)  
+ERROR Invalid PNG data at 00a4045c (PngDataType)  
+ERROR Invalid GIF data at 00a40468 (GifDataType)  
+ERROR Invalid GIF data at 00a40470 (GifDataType)  
+ERROR Invalid PNG data at 00a6d00c (PngDataType)  
+ERROR Invalid PNG data at 00a6de74 (PngDataType)  
+WARN  Decompiling 00099a6c, pcode error at 00099a70: Unable to resolve constructor at 00099a70 (DecompileCallback)  
+WARN  Decompiling 00149ff8, pcode error at 00149ffc: Unable to resolve constructor at 00149ffc (DecompileCallback)  
+INFO  Packed database cache: /var/tmp/root-ghidra/packed-db-cache (PackedDatabaseCache)  
+INFO  Applied data type archive: generic_clib (ApplyDataArchiveAnalyzer)  
+WARN  Decompiling 0086b8c8, pcode error at 00974bc8: Unable to resolve constructor at 00974bc8 (DecompileCallback)  
+INFO  -----------------------------------------------------
+    ARM Constant Reference Analyzer           43.752 secs
+    ARM Symbol                                 0.002 secs
+    ASCII Strings                              0.587 secs
+    Apply Data Archives                        0.290 secs
+    Call Convention ID                         2.777 secs
+    Call-Fixup Installer                       0.416 secs
+    Create Address Tables                      1.311 secs
+    Create Address Tables - One Time           0.774 secs
+    Create Function                            3.652 secs
+    DWARF                                      0.004 secs
+    Data Reference                             2.454 secs
+    Decompiler Switch Analysis               127.505 secs
+    Demangler GNU                              0.289 secs
+    Disassemble                               17.388 secs
+    Disassemble Entry Points                   6.649 secs
+    Embedded Media                             0.058 secs
+    External Entry References                  0.004 secs
+    Function Start Pre Search                  0.049 secs
+    Function Start Search                      0.470 secs
+    Function Start Search After Code           1.697 secs
+    Function Start Search After Data           1.220 secs
+    Function Start Search delayed - One Time   0.482 secs
+    Non-Returning Functions - Discovered      14.074 secs
+    Non-Returning Functions - Known            0.003 secs
+    Reference                                  3.790 secs
+    Shared Return Calls                        1.082 secs
+    Stack                                     45.287 secs
+    Subroutine References                      7.427 secs
+    Subroutine References - One Time           0.031 secs
+-----------------------------------------------------
+     Total Time   283 secs
+-----------------------------------------------------
+ (AutoAnalysisManager)  
+INFO  REPORT: Analysis succeeded for file: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  SCRIPT: /work/port/tools/DecompileCaller.java (HeadlessAnalyzer)  
+INFO  DecompileCaller.java> === 0x755f6c is inside FUN_00755eec @ 00755eec === (GhidraScript)  
+INFO  DecompileCaller.java> 
+undefined4 FUN_00755eec(undefined4 *param_1,undefined4 *param_2)
+
+{
+  int iVar1;
+  undefined4 uVar2;
+  int *piVar3;
+  undefined4 uVar4;
+  undefined4 *puVar5;
+  int iVar6;
+  undefined4 uVar7;
+  int iVar8;
+  undefined4 uVar9;
+  
+  puVar5 = param_1 + 1;
+  iVar6 = *(int *)(param_1[0x10] + 0x68);
+  iVar8 = *(int *)(*(int *)(param_1[0x10] + 4) + 0x1c);
+  FUN_00746358();
+  FUN_00803998(puVar5,*param_2,param_2[1]);
+  iVar1 = FUN_00803d18(puVar5,1);
+  if (iVar1 != 0) {
+    return 0xffffff79;
+  }
+  iVar1 = FUN_00803d18(puVar5,*(undefined4 *)(iVar6 + 0x2c));
+  if (iVar1 != -1) {
+    param_1[10] = iVar1;
+    piVar3 = *(int **)(iVar8 + (iVar1 + 8) * 4);
+    if (piVar3 != (int *)0x0) {
+      iVar1 = *piVar3;
+      param_1[7] = iVar1;
+      if (iVar1 == 0) {
+        param_1[6] = 0;
+        param_1[8] = 0;
+      }
+      else {
+        uVar2 = FUN_00803d18(puVar5,1);
+        param_1[6] = uVar2;
+        iVar1 = FUN_00803d18(puVar5,1);
+        param_1[8] = iVar1;
+        if (iVar1 == -1) {
+          return 0xffffff78;
+        }
+      }
+      uVar7 = param_2[5];
+      uVar2 = param_2[6];
+      uVar4 = param_2[7];
+      uVar9 = param_2[3];
+      param_1[0xc] = param_2[4];
+      param_1[0xd] = uVar7;
+      param_1[0xe] = uVar2;
+      param_1[0xf] = uVar4;
+      param_1[0xb] = uVar9;
+      param_1[9] = 0;
+      *param_1 = 0;
+      return 0;
+    }
+  }
+  return 0xffffff78;
+}
+
+ (GhidraScript)  
+INFO  ANALYZING changes made by post scripts: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  REPORT: Post-analysis succeeded for file: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  REPORT: Save succeeded for: /libAngryBirdsClassic.so (AB5:/libAngryBirdsClassic.so) (HeadlessAnalyzer)  
+INFO  REPORT: Import succeeded (HeadlessAnalyzer)  

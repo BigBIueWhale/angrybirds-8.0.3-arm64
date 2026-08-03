@@ -29,7 +29,19 @@ answers "how did I get here" for anything, including branch-reached blocks and c
 binary where the hot code is stripped, inlined and table-dispatched — which R353 showed this one is —
 the ring is the more general instrument and should be reached for first.
 
-**Not yet the answer.** `0x755f6c`/`0x756f54` is a region, not an identified function, and the ring
+**The region resolves to a function, and the chain is now concrete.** Decompiling `0x755f6c` (kept as
+`reports/ghidra_fft_caller.txt`):
+
+    FUN_00755eec(undefined4 *param_1, undefined4 *param_2)
+      locals: int / undefined4 / pointers — NO floats
+      calls:  FUN_00803d18 (x4), FUN_00803998, FUN_00746358
+
+So the entry path into the FFT runs through a two-pointer, integer-oriented routine — notably
+float-free, unlike the FFT it leads into, which is what one expects of a driver that sets up buffers
+and then hands them to a transform. Its callees (`0x803d18` used four times, `0x803998`, `0x746358`)
+are the next handles.
+
+**Still not the answer, and the remaining gap is worth being precise about.** The ring
 shows an execution path rather than a call graph: those blocks precede the FFT in time, which is
 strong evidence they lead into it but not proof they contain the call. The next step is the one that
 has worked reliably on this binary — decompile the function containing `0x755f6c` and read its
