@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R435 (cont. 613). LOAD TIME IS 32.0 → 29.8 s — established, and NOT a fix for the owner's complaint
+
+The owner's complaint had two halves: frame rate, and **"such huge latencies for actual menu and
+episode loading operations"**. R432 answered the first (+52.5%). This measures the second, on the
+**A56**, three launches per arm, force-stop + `logcat -c` between each, timed `frame[1] → frame[601]`
+(R107's convention):
+
+| build | samples | median |
+|---|---|---|
+| deliverable `a69c9164` | 31.9, 32.0, 32.1 | **32.0 s** |
+| `nativeframe` | 29.7, 29.8, 29.9 | **29.8 s** |
+
+Ranges `[31.9, 32.1]` vs `[29.7, 29.9]` — **DISJOINT**, so the 2.2 s is real by this repo's accept
+rule. Both arms are remarkably tight (0.2 s spread across three launches), which is why so small a
+gap can be established at n=3 at all.
+
+**But −6.9% is not an answer to the complaint.** The game still takes **~30 seconds to reach
+frame 601**, and that is the thing the owner actually described. The mixer intercept helps load
+slightly — plausibly because audio is being mixed during the load screen too — but load is dominated
+by something else entirely, and nothing here identifies what.
+
+**This is the honest state of the two complaints:**
+* frame rate — **fixed**, 18.47 → 28.17 fps, established, disjoint (R432)
+* load latency — **measured, essentially unfixed**, 32.0 → 29.8 s
+
+Load remains the largest unaddressed user-visible problem, and it is now the only one of the two with
+no diagnosis behind it. It has never been profiled: R107 measured it and R114 quoted an x86 proxy
+ratio, but no one has established WHERE the 30 seconds goes on the device.
+
+---
+
 ### R434 (cont. 612). ⭐ 39-MINUTE SOAK PASSES ON THE PHONE — 102M frames native, 0 declines, 0 underruns — AND IT SETTLES THE ARM64 HANG QUESTION
 
 `ABSHIM_NATIVEFRAME` on the **A56**, single uninterrupted run 23:56:24 → 00:35:43:
