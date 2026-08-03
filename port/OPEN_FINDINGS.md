@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R419. NATIVEMIX NOW COVERS EVERYTHING — declines 62.3% → 0%, and the game still wins
+
+R418 proved the two-base arithmetic. Wiring it in is the payoff of R412–R418, and it is three changes:
+the source window is derived from **`r5`** rather than `r4` (the other half of the one-base
+assumption), the call goes to `abshim_mix_block2_win` with `(sbase=r5, dbase=r4)`, and the
+`r4 != r5` term leaves the guard.
+
+**Measured on the x86 emulator `ab-emu-34`, real level, this run's log only:**
+
+| | declined | fired |
+|---|---|---|
+| one-base (R415) | 3,200,001 — **62.3%** | 1,936,924 |
+| **two-base (here)** | **0 — 0.0%** | **4,800,001** |
+
+**Zero declines, not "few".** The counter logs its *first* decline (`% 200000 == 1` fires at 1), so an
+absent line means none occurred. Firings rose 2.5×, which is what taking the other 63.5% looks like.
+
+**AND THE GAME STILL WINS.** `WIN CONFIRMED from pixels`, `h_fatal 0`, no wild-memory diagnostic — the
+native path now runs on every block including the mono traffic it used to skip, and the playthrough is
+unaffected. Correctness was already argued from the differential (R418: 702/702); this is the
+behavioural check on top of it.
+
+**THE PINNED GUARD BECAME A PINNED INVARIANT.** R417 asserted the literal `r4 != r5` decline, which
+was right *while the block took one base* — and would have blocked this correct fix. `test_declinecount.sh`
+now pins what actually matters: **either the guard is present, or the two-base function is being
+called.** Verified with a control where both are absent, which fires. Pinning the text alone would have
+obstructed a real improvement; pinning nothing would have allowed the silently-wrong-audio regression
+R417 measured at 450/1440.
+
+**Deliverable unaffected and re-verified byte-identical (`a69c9164…`)** — `ABSHIM_NATIVEMIX` is an
+`#ifdef`-gated measurement flag and is not in the shipping build. **This does not make the game faster
+for the user yet:** it makes the *measurement arm* honest, so the next A/B measures a native path that
+handles all the traffic instead of a third of it. The ~15% capture figure (R332/R333) is now
+superseded by construction and should be re-measured, not re-quoted.
+
 ### R418. THE TWO-BASE BLOCK IS BIT-IDENTICAL ON THE MONO RELATION — 702/702, 0 mismatches
 
 R417 proved the one-base model wrong for real mono traffic (450/1440) and scoped the fix. Implemented:

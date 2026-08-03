@@ -2652,6 +2652,7 @@ static uint32_t resolve_guest(const char*name){
 
 #ifdef ABSHIM_NATIVEMIX
 extern int abshim_mix_block_win(float*,uint32_t,uint32_t,uint32_t,const unsigned char*,uint32_t,uint32_t,uint32_t,int,int,int,int,int,float,float);
+extern int abshim_mix_block2_win(float*,uint32_t,uint32_t,uint32_t,const unsigned char*,uint32_t,uint32_t,uint32_t,int,int,int,int,int,int,float,float);
 #endif
 
 #ifdef ABSHIM_MIXPROBE
@@ -3324,7 +3325,11 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
      * iff sch != dch). It reported 19.4M enthusiastic firings while skipping 63.5% of the traffic.
      * A decline that is not counted is invisible, and every measurement of this flag was silently
      * bounded by it. */
-    if (fp != 0u || (int)r8 <= 0 || (int)r6 <= 0 || (int)r7 <= 0 || r4 != r5) {
+    if (fp != 0u || (int)r8 <= 0 || (int)r6 <= 0 || (int)r7 <= 0) {
+        /* R419: `r4 != r5` REMOVED from this guard. It was load-bearing while the block took ONE
+         * base (R417: 450/1440 mismatches when driven at the real relation); abshim_mix_block2_win
+         * takes sbase and dbase separately and is bit-identical there (R418: 702/702), so the state
+         * that had to be declined is now expressible. The remaining conditions still decline. */
         if (fp == 0u) {                        /* one count per block, not per inner iteration */
             g_nmix_declined++;
             if ((g_nmix_declined % 200000ul) == 1ul)
@@ -3352,7 +3357,9 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     if ((int)r8 > 64 || (uint32_t)r4 >= dst_floats) return;      /* window must stay small and in range */
     uint32_t dn_n = (uint32_t)r8;
     if (r4 + dn_n > dst_floats) dn_n = dst_floats - r4;
-    uint32_t soff = (uint32_t)r4 * 2u;
+    /* SOURCE window from r5, DESTINATION from r4 (R419). These coincide only when sch == dch; the
+     * old code derived both from r4, which is the other half of the one-base assumption R417 broke. */
+    uint32_t soff = (uint32_t)r5 * 2u;
     if (soff >= src_bytes) return;
     uint32_t sn = dn_n * 2u;
     if (soff + sn > src_bytes) sn = src_bytes - soff;
@@ -3362,9 +3369,10 @@ static void nativemix_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     if (uc_mem_read(uc, db + (uint32_t)r4 * 4u, dwin, dn_n * 4u) != UC_ERR_OK) return;
     if (uc_mem_read(uc, sb + soff, swin, sn) != UC_ERR_OK) return;
 
-    if (!abshim_mix_block_win(dwin, (uint32_t)r4, dn_n, dst_floats,
-                              swin, soff, sn, src_bytes,
-                              2, (int)r6, (int)r7, (int)r8, (int)r4, gain, norm))
+    if (!abshim_mix_block2_win(dwin, (uint32_t)r4, dn_n, dst_floats,
+                               swin, soff, sn, src_bytes,
+                               2, (int)r6, (int)r7, (int)r8,
+                               (int)r5, (int)r4, gain, norm))
         return;                                                  /* declined — let the guest do it */
 
     if (uc_mem_write(uc, db + (uint32_t)r4 * 4u, dwin, dn_n * 4u) != UC_ERR_OK) return;

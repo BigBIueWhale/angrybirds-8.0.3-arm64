@@ -75,12 +75,20 @@ N=$(wc -l < "$TMPFAIL" 2>/dev/null | tr -d ' '); rm -f "$TMPFAIL"
 # them sch != dch. The single-`base` model in mixblock.c cannot express two bases, so removing this
 # guard to "pick up the mono traffic" (63.5% of it, R413) would emit silently wrong audio.
 # Pinned by presence: an optimiser-minded reader will see a decline they can delete.
-if grep -q 'r4 != r5' port/shim/src/jni_entry.c; then
-    ok "nativemix_cb still declines on r4 != r5 — the guard mixblock's one-base model requires"
+# THE INVARIANT, NOT THE GUARD TEXT. R417 pinned the literal `r4 != r5` decline, which was right while
+# the block took ONE base. R419 removed it — legitimately — by switching the call to the two-base
+# abshim_mix_block2_win (R418: 702/702 on the real relation). So what must hold is the INVARIANT:
+# two-base guest state must never be fed to a one-base model. Either the guard is present, or the
+# two-base function is the one being called. Pinning the guard text alone would have blocked a correct
+# fix; pinning nothing would allow the silently-wrong-audio regression.
+if grep -q 'r4 != r5.*return\|r4 != r5)' port/shim/src/jni_entry.c; then
+    ok "nativemix_cb still declines on r4 != r5 (one-base model, guard required)"
+elif grep -q 'abshim_mix_block2_win' port/shim/src/jni_entry.c; then
+    ok "the r4 != r5 guard is gone AND nativemix_cb calls the two-base block — invariant holds"
 else
-    bad "the r4 != r5 guard is GONE from nativemix_cb. mixblock.c uses ONE base for source and
-         destination; real mono traffic has two (r4=2, r5=1). Driving the differential with the real
-         relation gives 450/1440 mismatches. Removing this guard emits silently wrong audio (R416/R417)."
+    bad "the r4 != r5 guard is GONE and nativemix_cb does NOT call abshim_mix_block2_win.
+         mixblock's one-base model cannot express r5 != r4; driving the differential at the real
+         relation gives 450/1440 mismatches (R417). This combination emits silently wrong audio."
 fi
 
 # ---- NEGATIVE CONTROL: a one-armed callback must be reported -------------------------------------
