@@ -137,6 +137,13 @@ fi
 # ABSHIM_MIXPROF=1 — MEASUREMENT ONLY (R397). Block profile over the mixer, split SETUP/FRAME/TAIL,
 # weighted by block size. Answers the record's own open question — where the mixer's time actually
 # goes — which is the go/no-go for a native frame-loop driver. Read-only; implies AUDIO.
+# ABSHIM_MIXSNAP=1 — MEASUREMENT ONLY (R398). Captures REAL frame-loop entry state (core regs, all 32
+# VFP singles, the stack window, and 128 bytes behind every plausible pointer) once, in a live level,
+# so the offline harness can REPLAY real state instead of synthesising it (R396). Read-only.
+if [ "${ABSHIM_MIXSNAP:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXSNAP"
+  echo "   MIXSNAP: capturing frame-loop entry state at engine+0x646704"
+fi
 if [ "${ABSHIM_MIXPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXPROF"
   echo "   MIXPROF: block profile over the mixer (setup/frame/tail)"
@@ -515,6 +522,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_MIXOUTER:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixouter.apk"
 [ "${ABSHIM_VOICEVT:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-voicevt.apk"
 [ "${ABSHIM_MIXPROF:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-mixprof.apk"
+[ "${ABSHIM_MIXSNAP:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-mixsnap.apk"
 [ "${ABSHIM_FFTPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-fftprobe.apk"
 # R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
 # inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR

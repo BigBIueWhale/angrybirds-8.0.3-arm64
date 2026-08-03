@@ -2913,6 +2913,81 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 }
 #endif
 
+#ifdef ABSHIM_MIXSNAP
+/* ---- MIXSNAP (R398): capture REAL frame-loop entry state, so nothing has to be synthesised -------
+ *
+ * R396 concluded that building the harness state by hand walks into R270's wall from the data side:
+ * every round decodes one more field of a structure whose size nobody knows. R397 then established
+ * the region is worth it (92.3% of the mixer's emulated bytes). So: lift the STATE, not just the code.
+ *
+ * On the FIRST arrival at the frame loop head in a live level, dump everything a replay could need:
+ * all core registers, all 32 VFP singles, the stack window the loop touches, and the memory behind
+ * every plausible pointer.
+ *
+ * THE DESIGN POINT: IT DOES NOT NEED TO KNOW WHICH SLOTS ARE POINTERS. R391 could say which stack
+ * slots come from outside but not their TYPE — [sp+0x08]/[sp+0x0c] turned out to be pointers only
+ * when a replay faulted on address 12 (R395). So this treats EVERY register and EVERY stack slot as a
+ * pointer CANDIDATE and dumps 128 bytes wherever a read succeeds. Guessing wrong costs a few hundred
+ * wasted bytes; guessing right is the difference between a replay that runs and another decoding
+ * round. Undecoded fields come along for free precisely because they are never interpreted.
+ *
+ * ONE SNAPSHOT, then silent: the first entry is enough, and logging thousands would swamp logcat and
+ * change the timing of the thing being measured.
+ *
+ * READ-ONLY: reads registers and memory, writes nothing to guest state.
+ */
+static uc_hook g_mixsnap;
+static int g_snap_done;
+static void snap_hex(uc_engine *uc, const char *tag, uint32_t addr, int len)
+{
+    unsigned char buf[128]; if (len > 128) len = 128;
+    if (uc_mem_read(uc, addr, buf, (size_t)len) != UC_ERR_OK) return;
+    char line[128*2 + 64]; int o = 0;
+    for (int i = 0; i < len && o < (int)sizeof line - 3; i++)
+        o += snprintf(line + o, sizeof line - (size_t)o, "%02x", buf[i]);
+    LOG("[mixsnap] %s 0x%08x %s", tag, (unsigned)addr, line);
+}
+static void mixsnap_cb(uc_engine *uc, uint64_t a, uint32_t sz, void *ud)
+{
+    (void)a; (void)sz; (void)ud;
+    if (g_snap_done) return;
+    g_snap_done = 1;
+    static const int core[16] = { UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,
+        UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_R6,UC_ARM_REG_R7,UC_ARM_REG_R8,UC_ARM_REG_R9,
+        UC_ARM_REG_R10,UC_ARM_REG_R11,UC_ARM_REG_R12,UC_ARM_REG_SP,UC_ARM_REG_LR,UC_ARM_REG_PC };
+    uint32_t rv[16]; char line[16*12 + 32]; int o = 0;
+    for (int i = 0; i < 16; i++){ rv[i] = 0; uc_reg_read(uc, core[i], &rv[i]);
+        o += snprintf(line+o, sizeof line - (size_t)o, "%08x ", (unsigned)rv[i]); }
+    LOG("[mixsnap] CORE %s", line);
+    o = 0; { char fl[32*10 + 32];
+      for (int i = 0; i < 32; i++){ float f = 0.f; uc_reg_read(uc, UC_ARM_REG_S0 + i, &f);
+          uint32_t b; memcpy(&b, &f, 4);
+          o += snprintf(fl+o, sizeof fl - (size_t)o, "%08x ", (unsigned)b); }
+      LOG("[mixsnap] VFP %s", fl); }
+    uint32_t sp = rv[13];
+    snap_hex(uc, "STACK", sp, 128);
+    /* Every register and every stack slot is a pointer CANDIDATE. Dedup so one buffer referenced
+     * from three places is dumped once. */
+    uint32_t seen[32]; int nseen = 0;
+    for (int pass = 0; pass < 2; pass++){
+        for (int i = 0; i < (pass ? 20 : 13); i++){
+            uint32_t v;
+            if (pass == 0) v = rv[i];
+            else if (uc_mem_read(uc, sp + (uint32_t)i*4u, &v, 4) != UC_ERR_OK) continue;
+            if (v < 0x1000u) continue;
+            v &= ~3u;
+            int dup = 0; for (int k = 0; k < nseen; k++) if (seen[k] == v) dup = 1;
+            if (dup || nseen >= 32) continue;
+            unsigned char probe[4];
+            if (uc_mem_read(uc, v, probe, 4) != UC_ERR_OK) continue;   /* not mapped: not a pointer */
+            seen[nseen++] = v;
+            snap_hex(uc, pass ? "SLOTMEM" : "REGMEM", v, 128);
+        }
+    }
+    LOG("[mixsnap] END %d region(s)", nseen);
+}
+#endif
+
 #ifdef ABSHIM_MIXPROF
 /* ---- MIXPROF (R397): WHERE does the mixer actually spend its time? ------------------------------
  *
@@ -4423,6 +4498,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_MIXSNAP
+    {   uint64_t h = (uint64_t)(RG_ENGINE + 0x646704u);
+        if(uc_hook_add(G.cpu.uc,&g_mixsnap,UC_HOOK_CODE,(void*)mixsnap_cb,0,h,h))
+            LOGE("[mixsnap] uc_hook_add FAILED — no state snapshot will be taken");
+        else
+            LOG("[mixsnap] armed at engine+0x646704 (frame loop head, one snapshot)");
     }
 #endif
 #ifdef ABSHIM_MIXPROF

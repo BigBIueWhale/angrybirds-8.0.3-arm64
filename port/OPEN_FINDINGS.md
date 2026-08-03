@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R398. REAL FRAME-LOOP STATE IS CAPTURED — and it decodes fields static analysis could not
+
+R396 argued for lifting the engine's **state**, not just its code; R397 established the target is worth
+it (92.3%). `ABSHIM_MIXSNAP` (**read-only**) now dumps, on the first arrival at `0x646704` in a live
+level: all 16 core registers, all 32 VFP singles, the 128-byte stack window, and 128 bytes behind every
+plausible pointer. Archived at `reports/snap/frame_entry.snap`.
+
+**THE DESIGN POINT IS THAT IT DOES NOT NEED TO KNOW WHICH SLOTS ARE POINTERS.** R391 could say which
+stack slots come from outside but not their *type* — `[sp+0x08]`/`[sp+0x0c]` were revealed as pointers
+only when a replay faulted on address 12 (R395). So the probe treats **every register and every stack
+slot as a pointer candidate** and dumps 128 bytes wherever the read succeeds. A wrong candidate costs
+a few hundred bytes; a right one saves a decoding round. Undecoded fields come along for free
+*precisely because they are never interpreted*.
+
+**What one live snapshot immediately settled, none of which static analysis could reach:**
+
+| fact | evidence |
+|---|---|
+| **`[sp+0x00]` is the SAMPLE RATE** | stack bytes `44 ac 00 00` → **44100** |
+| **mono source → stereo destination** | `r6 = 2` (dest ch), `r7 = 1` (src ch) |
+| `r10` is a live ctx pointer | `0x52a9510c`, dumped and non-empty |
+| 5 distinct memory regions are reachable from entry state | `[mixsnap] END 5 region(s)` |
+
+`[sp+0x00]` is the sharpest of these: R391 classified it "read+written" and R261 has it live-**out** —
+both true, and neither says *what it is*. One real value does. And `r7 = 1` with `r6 = 2` means the
+captured voice is the **channel-mapping case** the inner loop's nested modulo exists for (R226/R229),
+i.e. the snapshot is not a degenerate 1:1 configuration.
+
+**Status: the capture half of R396's three steps is done.** Remaining: (2) teach `mixer_frame_test.c`
+to load this instead of building state by hand, and (3) only then write a driver, judged against the
+guest run from the *same* snapshot to `mixer_arm_test.c`'s standard.
+
+⚠️ **Bounds.** One snapshot, one level, x86 emulator `ab-emu-34`, first entry only. It is a *sample* of
+real state, not a distribution — a replay proves a driver agrees **on that state**, which is strictly
+more than synthesis proved and strictly less than "for all inputs". The 128-byte region size is a
+guess that will need raising if a replay reads past it; that failure is loud (an unmapped read), not
+silent.
+
 ### R397. THE MIXER'S TIME IS 92.3% IN THE FRAME LOOP — the record's open question, answered
 
 R396 closed by saying the frame-loop driver's payoff was **not established**, and quoted the record's
