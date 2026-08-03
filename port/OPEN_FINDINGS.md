@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R395. THE FRAME LOOP'S FLOAT LIVE-INS, WITH PROVENANCE — and two stack slots are POINTERS
+
+Continuing the trace walk. Every float the loop compares against is written in the **setup block
+before it**, so each has an address that says where its value comes from — which is stronger than
+knowing the register name:
+
+| reg | written at | what it is |
+|---|---|---|
+| `s20` | `0x646540` `vldr s20,[r2,#28]` | a **rate scale** from a struct field |
+| `s21` | `0x6466b0` `vmov.f32 s21,#1.0` | the literal **1.0**, read off the code |
+| `s29` | `0x6465a0` `vcvt.f32.s32 s29,s15` | integer→float of a setup value |
+| `s31` | `0x646574` `vmul.f32 s31,s15,s20` | virtual call A's result × `s20` |
+
+**`s20` IS NOT THE SAMPLE NORMALISER, and I had it wrong.** I set it to 32767 by analogy with `s23`
+(which *is* the normaliser, per R226). But `s20` scales a frame index — `s13 = (float)(r4 − [sp+0x24])
+× s20`, compared against the frame counter `s18` — so 32767 made that comparison meaningless and the
+loop bailed every iteration. With `s20 = 1.0` (the 1:1-rate case) the `0x6467e4` branch finally takes
+the **good path** for the first time: the trace reaches `0x6467fc`, where the inner loop's gain
+`s16 = s25 × s26` is computed.
+
+**AND TWO STACK SLOTS ARE POINTERS — discovered by fault, not by reading.** At `0x646800`:
+`ldr r3,[sp,#0xc]` / `ldr r2,[sp,#0x8]` / `add r3,r3,r2` / `vldr s14,[r3,#12]`. With both zero that
+loads address 12 and raises `UC_ERR_READ_UNMAPPED`. R391 classified `[sp+0x08]` as a pure input and
+R261 has `[sp+0x0c]` live-out; **neither could say either was a pointer**, because a static
+read/write census sees a 32-bit slot, not its type. Pointing them at mapped scratch moves the trace on
+to `0x646abc → 0x646acc → 0x6468c0` — three more blocks never before entered — where it faults again
+on the next unmapped field.
+
+⚠️ **STILL NOT MIXING, and now failing EARLIER in a different way.** The four configurations now end
+in `UC_ERR_READ_UNMAPPED` with one head trip, where before they completed with the wrong path. **That
+is progress, not regression**: the loop is no longer bailing out of its own accord, it is running into
+state the harness has not built yet. The harness reports `FRAME HARNESS INCOMPLETE`, exits 1, and
+stays out of `@stage1`.
+
+**The pattern is now clear enough to state.** The frame loop is not a self-contained arithmetic kernel;
+it reads through pointers into a voice/stream structure that the setup builds. Each round converts one
+more slot from "a number R391 says comes from outside" into "a pointer to a field at a known offset".
+That is real decoding, and it is also the honest reason the native driver is not close: a driver must
+supply all of it, and every field discovered so far was invisible to static analysis until execution
+demanded it.
+
 ### R394. CORRECTION TO R393 — `s13` is NOT live-in, and my own guess cost a gate
 
 R393 listed `s13` among the frame loop's float live-ins. **Wrong.** `s13` is *computed inside the

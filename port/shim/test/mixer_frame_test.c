@@ -103,6 +103,13 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
      * destination BOUND, and zero made it unsatisfiable. [sp+0x24] is read immediately after, at
      * 0x64679c, so it is supplied too. Both are R391 PURE INPUTS — the list was right about WHICH
      * slots must come from outside; this is what they are FOR. */
+    /* [sp+0x0c] and [sp+0x08] are POINTERS, not scalars: 0x646800 does
+     *   ldr r3,[sp,#0xc] ; ldr r2,[sp,#0x8] ; add r3,r3,r2 ; vldr s14,[r3,#12]
+     * With both zero that reads address 12 and faults UC_ERR_READ_UNMAPPED — which is how their type
+     * became known. R391 classified [sp+0x08] as a pure input and R261 has [sp+0x0c] live-out; neither
+     * could say either was a pointer. Point them at mapped scratch so the load resolves. */
+    wr32(STACK + 0x0c, CTX + 0x200);
+    wr32(STACK + 0x08, 0);
     wr32(STACK + 0x20, dst_floats);
     /* ZERO, NOT dch. I guessed dch here and it cost a gate: 0x6467b4 computes r3 = r4 - [sp+0x24]
      * and 0x6467cc makes s13 = (float)r3 * s20, so dch=2 with r4=0 gave s13 = -65534, and the
@@ -130,7 +137,13 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
     { float big = 1.0e9f, zero = 0.0f, one = 1.0f;
       uc_reg_write(UC, UC_ARM_REG_S31, &big);    /* > s18 for any frame count here */
       uc_reg_write(UC, UC_ARM_REG_S29, &zero);   /* not > s18, so 0x646738's bgt is not taken */
-      uc_reg_write(UC, UC_ARM_REG_S20, &norm);
+      /* s20 is NOT the sample normaliser (that is s23). It is loaded at 0x646540 `vldr s20,[r2,#28]`
+       * in the SETUP and used as a RATE SCALE: s13 = (float)(r4-[sp+0x24]) * s20 is compared against
+       * the frame counter s18. 1.0 is the 1:1-rate case. Setting it to 32767 (my first attempt) made
+       * s13 enormous and the comparison meaningless.
+       * s21 = 1.0 is READ OFF THE CODE, not chosen: 0x6466b0 `vmov.f32 s21, #1.000000e+00`. */
+      uc_reg_write(UC, UC_ARM_REG_S20, &one);
+      uc_reg_write(UC, UC_ARM_REG_S21, &one);
       uc_reg_write(UC, UC_ARM_REG_S18, &zero);
       /* Gate 4 (0x6467d8): a FADE RAMP. `vcmpe s18,s13 / ble good` then, on the fall-through,
        * s15 = 1.0-(s18-s13) and `bls 0x646a08` -> the inner loop's EARLY EXIT once s18 >= 1. With
