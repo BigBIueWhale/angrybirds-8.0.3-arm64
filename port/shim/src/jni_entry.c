@@ -3327,8 +3327,8 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 /* Declared HERE, not beside g_nativemix: that spot is inside #ifdef ABSHIM_NATIVEMIX, so building
  * NATIVEFRAME on its own would have lost them. The two flags are independent by design -- the whole
  * point is that this replaces what NATIVEMIX could not. */
-static uc_hook g_nf_head, g_nf_entry, g_nf_i8, g_nf_i16;
-static unsigned long g_nf_fired, g_nf_declined, g_nf_frames, g_nf_entries;
+static uc_hook g_nf_head, g_nf_entry, g_nf_i8, g_nf_i16, g_nf_exit;
+static unsigned long g_nf_fired, g_nf_declined, g_nf_frames, g_nf_entries, g_nf_loops;
 static int      g_nf_stage;                 /* 0 idle, 1 armed at mixer entry, 2 latched at trip 0 */
 static int      g_nf_width;                 /* 0 unknown, 1 = 8-bit, 2 = 16-bit */
 static uint32_t g_nf_dbase, g_nf_sbase, g_nf_dch, g_nf_sch, g_nf_fpb;
@@ -3342,12 +3342,22 @@ static unsigned char g_nf_swin[131072];
 static void nf_decline(const char *why)
 {
     g_nf_declined++;
-    if ((g_nf_declined % 100000ul) == 1ul)
-        LOG("[nativeframe] DECLINED %lu (fired %lu, entries %lu) - last: %s",
-            g_nf_declined, g_nf_fired, g_nf_entries, why);
+    /* R323: logging is not free -- 65k lines in 33 min stalled GraphicsThread in write() to logd
+     * while it held the BEL. This is deliberately coarse enough to stay far under that, and still
+     * frequent enough that coverage is OBSERVABLE within a short run rather than after 100k events. */
+    if ((g_nf_declined % 200ul) == 1ul)
+        LOG("[nativeframe] DECLINED %lu (fired %lu of %lu loops, %lu entries) - last: %s",
+            g_nf_declined, g_nf_fired, g_nf_loops, g_nf_entries, why);
 }
 static void nf_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 { (void)uc;(void)a;(void)z;(void)u; g_nf_stage = 1; g_nf_width = 0; g_nf_entries++; }
+/* RE-ARM AT THE LOOP EXIT. Arming only at the mixer entry accelerates the FIRST frame loop of each
+ * mixer call and silently leaves every later one to the guest -- and a mixer call walks a voice
+ * LIST, so that is potentially most of the work. The loop has a single exit (R260), which is exactly
+ * the "this loop is done, the next one may start" signal. Counted separately so the coverage this
+ * buys is visible rather than assumed. */
+static void nf_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (g_nf_stage >= 0) { g_nf_stage = 1; g_nf_width = 0; g_nf_loops++; } }
 static void nf_w8_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 { (void)uc;(void)a;(void)z;(void)u; if (!g_nf_width) g_nf_width = 1; }
 static void nf_w16_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
@@ -3427,9 +3437,9 @@ static void nativeframe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
           w += (uint32_t)adv; uc_mem_write(uc, sp + OFF[i], &w, 4); } }
 
     g_nf_fired++; g_nf_frames += (unsigned long)iters;
-    if ((g_nf_fired % 20000ul) == 1ul)
-        LOG("[nativeframe] %lu loop(s), %lu frame(s) native, %lu declined of %lu entries",
-            g_nf_fired, g_nf_frames, g_nf_declined, g_nf_entries);
+    if ((g_nf_fired % 200ul) == 1ul)
+        LOG("[nativeframe] fired %lu of %lu loop(s), %lu frame(s) native, %lu declined, %lu entries",
+            g_nf_fired, g_nf_loops, g_nf_frames, g_nf_declined, g_nf_entries);
     /* NO REDIRECT. Unlike nativemix_cb this does not jump to the loop exit: it leaves the machine in
      * the state trip `target` would have had and lets the guest run the last trips itself. That is
      * what makes the final, deviating transition genuine rather than predicted, and it sidesteps
@@ -4766,10 +4776,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         uint64_t e = (uint64_t)(RG_ENGINE + 0x646390u);
         uint64_t w8 = (uint64_t)(RG_ENGINE + 0x646980u);
         uint64_t w16= (uint64_t)(RG_ENGINE + 0x646a10u);
+        uint64_t x  = (uint64_t)(RG_ENGINE + 0x646ad0u);   /* the loop's single exit (R260) */
         if(uc_hook_add(G.cpu.uc,&g_nf_head, UC_HOOK_CODE,(void*)nativeframe_cb,0,h,h)
         || uc_hook_add(G.cpu.uc,&g_nf_entry,UC_HOOK_CODE,(void*)nf_entry_cb,   0,e,e)
         || uc_hook_add(G.cpu.uc,&g_nf_i8,   UC_HOOK_CODE,(void*)nf_w8_cb,      0,w8,w8)
-        || uc_hook_add(G.cpu.uc,&g_nf_i16,  UC_HOOK_CODE,(void*)nf_w16_cb,     0,w16,w16)) {
+        || uc_hook_add(G.cpu.uc,&g_nf_i16,  UC_HOOK_CODE,(void*)nf_w16_cb,     0,w16,w16)
+        || uc_hook_add(G.cpu.uc,&g_nf_exit, UC_HOOK_CODE,(void*)nf_exit_cb,    0,x,x)) {
             LOGE("[nativeframe] uc_hook_add FAILED — DISARMED, the guest loop runs as usual");
             g_nf_stage = -1;                     /* never latches, so the head hook is inert */
         } else

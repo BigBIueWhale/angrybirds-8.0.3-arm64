@@ -8,6 +8,50 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R432 (cont. 611). ⭐ THE FRAME INTERCEPT IS WORTH +52.5% ON THE PHONE — 18.47 → 28.17 fps, ESTABLISHED
+
+Measured **on the user's A56 (SM-A566B)**, in a **real Poached Eggs level**, alternating arms, same
+session, 100 s of gameplay per round, deliverable restored and verified afterwards:
+
+```
+A  angrybirds-8.0.3-arm64  a69c9164   n=3   18.30  18.47  18.59
+B  …-arm64-nativeframe     f4c2f5cf   n=3   27.01  28.17  28.38
+medians   A 18.47   B 28.17   delta +9.70 (+52.5%)
+ranges    A [18.30, 18.59]   B [27.01, 28.38]   -> DISJOINT
+ESTABLISHED: B is faster.
+```
+
+Disjoint by **8.42 fps** — the worst B round beats the best A round by more than the whole claimed
+delta. This is the accept rule this repo has failed twice before (R142's "+1.5%" and R236's "+10.7%",
+both from overlapping ranges); it is not close here.
+
+**It lands where the audio accounting said it would.** R240 measured sound as costing 14.70 fps in
+gameplay (17.50 with, 32.20 silent) and R241 pinned 14.09 of that to the MIXER specifically. Recovering
+the mixer should land near 31.5 with sound; this lands at 28.17. Most of the gap closed, by the route
+the measurement predicted — the prediction and the result were produced years of findings apart and
+agree.
+
+**Coverage is ~100%, and that is measured, not hoped.** On device: `fired 1401 of 1400 loop(s),
+2,865,045 frame(s) native, 0 declined, 1456 entries`. Zero declines across ~2.9M frames. The first
+build accelerated only the FIRST frame loop of each mixer call — arming at the mixer entry alone
+leaves every later voice to the guest — so the loop's single exit (`0x646ad0`) now re-arms it. That
+one hook is most of the coverage.
+
+An independent consistency check falls out: 1000 loops in 47 s × 2045 frames = **43,560 frames/s**,
+against the 44,100 Hz the mixer actually runs at. The intercept is carrying essentially the entire
+audio load, and the arithmetic says so without being asked.
+
+⚠️ **NOT YET THE DELIVERABLE, and it must not become one on this evidence alone.** The deliverable is
+still `a69c9164` and was restored on-device by the harness. What is proven is SPEED and bit-identical
+arithmetic in the replay (R425-R430); what is NOT yet verified on hardware is:
+* **the audio actually sounding right** — AudioFlinger reported `underrun partial=0 empty=0` and there
+  were no fatals, but nobody has LISTENED to this build. Bit-identity in a two-fixture replay is
+  strong evidence, not a device verdict.
+* **a soak.** R319's hang appeared at 29 minutes; these rounds are 100 s. Untested.
+* the **8-bit voice path**, which is declined by design and therefore never exercised here.
+
+---
+
 ### R431 (cont. 610). THE INTERCEPT IS IN THE SHIM AND BUILDS — `ABSHIM_NATIVEFRAME`, opt-in, unmeasured
 
 R425-R430 proved every precondition in the harness. This puts it in `jni_entry.c` as a real uc hook.

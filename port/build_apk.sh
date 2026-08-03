@@ -297,6 +297,14 @@ if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEMIX"
     OUT_APK="angrybirds-8.0.3-arm64-nativemix.apk"
 fi
+# ABSHIM_NATIVEFRAME=1 — run the mixer's whole FRAME LOOP natively (R425-R431). Implies ABSHIM_AUDIO.
+# NATIVEMIX intercepts every 2 frames and R382/R410 measured that interception at 97.8% of the work
+# it replaces; this replaces the loop in one call and amortises over ~2047 frames. Like NATIVEMIX it
+# adds mixblock.c to MODS ONLY here, so the deliverable stays byte-identical without the flag.
+if [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEFRAME"
+    OUT_APK="angrybirds-8.0.3-arm64-nativeframe.apk"
+fi
 # ABSHIM_HALFRATE=1 — MEASUREMENT: halve the AudioTrack rate at the AudioOutput constructor, so the
 # mixer is asked for half the bytes per second (R243). Implies ABSHIM_AUDIO. Pitch correctness is NOT
 # established — see the comment in jni_entry.c.
@@ -386,6 +394,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # so the assignment here silently discarded it and the build would have failed to link
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # -Wl,--no-undefined -Wl,-z,max-page-size=16384: 16 KB-align the ELF LOAD segments so the shim dlopen()s on 16 KB-page
