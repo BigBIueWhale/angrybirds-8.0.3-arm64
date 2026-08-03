@@ -2941,21 +2941,49 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
  *
  * READ-ONLY: no guest writes, no redirect, no uc_emu_stop.
  */
-static uc_hook g_voicevt;
+static uc_hook g_voicevt, g_voicevt2;
+
+/* Shared reporter: log each DISTINCT vtable once, per site. `slot` is the virtual offset the mixer
+ * loads from it, so the line names the function that will actually be called. */
+static void vt_report(uc_engine *uc, const char *tag, uint32_t obj, uint32_t slot,
+                      uint32_t *seen, int *nseen, unsigned long hits)
+{
+    uint32_t vt = 0, fn = 0;
+    if (!obj || uc_mem_read(uc, obj, &vt, 4) != UC_ERR_OK) return;
+    for (int i = 0; i < *nseen; i++) if (seen[i] == vt) return;
+    if (*nseen < 32) seen[(*nseen)++] = vt;
+    uc_mem_read(uc, vt + slot, &fn, 4);
+    LOG("[voicevt] %s NEW vtable #%d after %lu hit(s): obj=0x%08x vtable=0x%08x (engine+0x%x) slot+0x%x=0x%08x (engine+0x%x)",
+        tag, *nseen, hits, (unsigned)obj, (unsigned)vt, (unsigned)(vt - RG_ENGINE),
+        (unsigned)slot, (unsigned)fn, (unsigned)(fn - RG_ENGINE));
+}
+
+/* SITE A — 0x646548: `ldr r2,[r0]` where r0 = *(voice+0x00); the mixer then calls vtable+0x20. */
 static void voicevt_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 {
     (void)a;(void)s;(void)u;
-    static uint32_t seen_vt[32]; static int nseen = 0; static unsigned long hits = 0;
-    hits++;
-    uint32_t obj = 0, vt = 0, fn = 0;
+    static uint32_t seen[32]; static int nseen = 0; static unsigned long hits = 0;
+    uint32_t obj = 0; hits++;
     uc_reg_read(uc, UC_ARM_REG_R0, &obj);
-    if (!obj || uc_mem_read(uc, obj, &vt, 4) != UC_ERR_OK) return;
-    for (int i = 0; i < nseen; i++) if (seen_vt[i] == vt) return;      /* already reported */
-    if (nseen < 32) seen_vt[nseen++] = vt;
-    uc_mem_read(uc, vt + 0x20u, &fn, 4);
-    LOG("[voicevt] NEW vtable #%d after %lu hit(s): obj=0x%08x vtable=0x%08x (engine+0x%x) slot+0x20=0x%08x (engine+0x%x)",
-        nseen, hits, (unsigned)obj, (unsigned)vt, (unsigned)(vt - RG_ENGINE),
-        (unsigned)fn, (unsigned)(fn - RG_ENGINE));
+    vt_report(uc, "A(voice+0x00,+0x20)", obj, 0x20u, seen, &nseen, hits);
+}
+
+/* SITE B — 0x646590: `ldr r2,[r0]` where r0 came from the ARRAY at [r10+0x68] indexed by r4; the
+ * mixer then calls vtable+0x10.
+ *
+ * R386 probed only site A, found a trivial double-indirect getter behind it, and that ALMOST became
+ * "R270's structural wall is down". It is not: reading the disassembly around the call showed a
+ * SECOND virtual dispatch four instructions later, on a DIFFERENT object, through a DIFFERENT slot —
+ * and that one is the better candidate for the real per-source producer. Probing one of two
+ * dispatches and generalising would have been the same error as R230's first-16-calls ctx probe,
+ * one level up. */
+static void voicevt2_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)a;(void)s;(void)u;
+    static uint32_t seen[32]; static int nseen = 0; static unsigned long hits = 0;
+    uint32_t obj = 0; hits++;
+    uc_reg_read(uc, UC_ARM_REG_R0, &obj);
+    vt_report(uc, "B(array[r10+0x68],+0x10)", obj, 0x10u, seen, &nseen, hits);
 }
 #endif
 
@@ -4353,11 +4381,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #endif
 #ifdef ABSHIM_VOICEVT
     /* R386. One read-only hook at the instruction R270 faulted on, to give its decline contract a value. */
-    {   uint64_t v = (uint64_t)(RG_ENGINE + 0x646548u);
-        if(uc_hook_add(G.cpu.uc,&g_voicevt,UC_HOOK_CODE,(void*)voicevt_cb,0,v,v))
+    {   uint64_t v = (uint64_t)(RG_ENGINE + 0x646548u);   /* site A: *(voice+0x00), slot +0x20 */
+        uint64_t w = (uint64_t)(RG_ENGINE + 0x646590u);   /* site B: array[r10+0x68], slot +0x10 */
+        if(uc_hook_add(G.cpu.uc,&g_voicevt,UC_HOOK_CODE,(void*)voicevt_cb,0,v,v)
+        || uc_hook_add(G.cpu.uc,&g_voicevt2,UC_HOOK_CODE,(void*)voicevt2_cb,0,w,w))
             LOGE("[voicevt] uc_hook_add FAILED — no vtable will be observed");
         else
-            LOG("[voicevt] armed at engine+0x646548 (the ldr r2,[r0] R270 faulted on)");
+            LOG("[voicevt] armed at engine+0x646548 (A, R270's fault) and +0x646590 (B, the second dispatch)");
     }
 #endif
 #ifdef ABSHIM_MIXOUTER

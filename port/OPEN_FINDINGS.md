@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R387. THE MIXER'S WHOLE VIRTUAL SURFACE IS THREE CALLS, AND IN A LIVE LEVEL NONE NEEDS STANDING IN
+
+R386 probed **one** dispatch, found a trivial getter behind it, and that very nearly became "R270's
+structural wall is down". **It would have been wrong.** Reading the disassembly around the call showed a
+**second** virtual dispatch four instructions later, on a different object through a different slot —
+so R386's evidence covered half the problem and the generalisation was one sentence away. Probing one
+of two dispatches and concluding about both is R230's first-16-calls error one level up.
+
+**The surface is now closed by counting, not by sampling.** Between the mixer entry `0x646390` and
+`0x646aff` there are **exactly three** indirect calls:
+
+| site | object / slot | status |
+|---|---|---|
+| `0x646568` | `*(voice+0x00)`, vtable **+0x20** | **observed live** → `return *(*(obj+0xc)+0x24)` |
+| `0x646598` | `array[r10+0x68][r4]`, vtable **+0x10** | **observed live** → `return *(*(obj+0xc)+0x14)` |
+| `0x646850` | the per-source producer (R231) | **R232: never executes in a live level** |
+
+**Both observed sites report the SAME object and the SAME vtable** (`obj=0x5676fb90`,
+`vtable=engine+0xaabf90`) — one object, two slots. And both slots land in a generated bank of accessor
+thunks: `63cf28/30/38/40/48` → `63f174/17c/184/18c/194`, each `ldr r0,[r0,#0xc]` then
+`ldr r0,[r0,#K]; bx lr` for K = 0x14…0x24. **Pure double-indirect field loads. No audio production, no
+per-sound-type logic.**
+
+**WHAT THIS DOES AND DOES NOT SAY ABOUT R270 — the distinction is the whole point.** R270's wall stands
+exactly where it was raised: *an offline harness cannot synthesise a voice from a table of offsets*,
+because `voice+0x00` must point at a real object with a real vtable. That is unchanged. What is now
+measured is a different question — **what those dispatches actually DO when the object is real** — and
+the answer is: two field loads, plus a third call that R232 already showed never fires. So a native
+intercept **in a live level** does not have to stand in for "Rovio's per-sound-type implementations";
+it has to perform two double-indirect loads and decline if anything is not as observed.
+
+⚠️ **SCOPE.** One run, one level, x86 emulator `ab-emu-34`, and R378 is blunt that 6 of 1082 levels have
+ever executed here. That both sites shared one object and one vtable is an **observation, not a
+guarantee** — the decline contract must test both sites independently. The three-call count is static
+over `0x646390–0x646aff`; if the function extends past `0x646aff`, that range is the bound, not the
+function.
+
 ### R386. THE VOICE VTABLE, OBSERVED — R270's decline contract now has a value, and there is only ONE
 
 R385 established that the real blocker on the native mixer is R270, not the loop measurements I had
