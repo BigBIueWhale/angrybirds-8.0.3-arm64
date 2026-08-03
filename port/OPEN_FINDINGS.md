@@ -35,6 +35,23 @@ oversight, and the honest thing is to tell the user it is there rather than let 
 soak and the pixel-scored win both happened with this dialog in the picture — the game runs fine
 behind and after it.
 
+**Where targetSdk 26 actually comes from, since that determines whether it is changeable:** nowhere in
+this project. `grep -rn targetSdk port/*.sh port/*.py` returns nothing — the value is Rovio's own,
+inherited unmodified from the input APK. The build never sets it.
+
+So changing it is *possible* but is a new binary-manifest edit, in the same family as the two this
+build already performs (`manifest_firebase_off.py`, and the permission mangling that turns INTERNET
+into XNTERNET). The experiment to run, if the dialog is ever judged worth removing:
+
+1. edit the manifest to `targetSdk 28` — still below 29, so W^X stays permitted;
+2. install and screencap at launch: does API 36 still warn at 28?
+3. **verify the shim still runs** — the whole point of 26 is that Unicorn's JIT needs
+   writable+executable memory, and any targetSdk change must be shown not to have broken that before
+   the build is trusted.
+
+If the warning threshold turns out to be 29 itself, there is no gap between "no dialog" and "no JIT",
+and the dialog is permanent. That is a one-build question and nobody has asked it.
+
 **What it costs the test harness:** more than it costs the user. Any blind-input script can have its
 taps swallowed by a dialog it does not know is there, and every timing-based probe in this repo is
 blind in exactly that way. That is a plausible contributor to R372's three "failures" as well.
