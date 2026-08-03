@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R353. The hot block sits in a 201 KB SYMBOL-FREE region — which is why every label here has lied
+
+Trying to identify `0x75b970` (R351/R352's 6.38% hot block) from the symbol table gives a decisive
+negative:
+
+    nearest preceding FUNC symbol to 0x75b970:
+      0x72a72c  _ZNSt6thread5_ImplISt12_Bind_simpleIFPFvSt8functionIFvvEEES4_EEED0Ev
+      distance: 201,284 bytes
+
+**There is no function symbol within 201 KB.** The `std::thread::_Impl...` name objdump prints beside
+these instructions is not merely approximate — it is 201 KB stale and carries no information at all.
+
+**This retroactively explains four separate confusions in this investigation**, and is worth stating
+as a property of the binary rather than as four separate mistakes:
+
+* R349 — the mixer at `0x646a10` labelled `_ZNSt6vectorIfSaIfEE14_M_fill_insert`, which turned out to
+  be a neighbour, and which also misled Ghidra's function boundary detection;
+* R348 — my treating Ghidra's agreement with that label as independent corroboration;
+* R351 — reading the top block as "Lua VM and physics" from its label;
+* R351b/R352 — needing instruction-level reading to get anywhere near what these functions do.
+
+The engine ships with its C++ *template instantiations* exported (they must be, for linkage) and its
+ordinary static functions stripped. Almost everything hot is in the stripped part. **So in this
+binary, a symbol name near an address is evidence of nothing unless the address is within that
+symbol's `size`** — which is checkable, and was not being checked.
+
+**Consequence for the method, not just this block.** `reports/eng.dis` is ~132 MB of listing whose
+labels are systematically wrong in the regions that matter most. Reading instructions works and has
+been reliable every time this investigation used it. Reading labels has failed every time. The
+`ab-ghidra` image is now the right instrument specifically because it derives function boundaries by
+ANALYSIS rather than from symbols — provided R349's lesson is applied and its answers are checked
+against the instructions rather than trusted.
+
+**Next for the PNG lead:** identify `0x75b970` by Ghidra function analysis plus cross-references (who
+calls it, what strings/constants it touches), not by symbol proximity. If it resolves to zlib inflate,
+R352's picture holds — PNG decode ~10% of emulated work with the shipped fast path covering only the
+filtering half.
+
+
 ### R352. PNGFAST covers PNG *filtering*; the hottest block is a DIFFERENT, uncovered stage
 
 R351b asked whether the shipped `ABSHIM_PNGFAST` already intercepts the engine's hottest block. It
