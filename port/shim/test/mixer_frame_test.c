@@ -1,0 +1,183 @@
+/* mixer_frame_test.c — can the ENGINE'S FRAME LOOP be driven in isolation, and what does it leave?
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * R392. Every static piece the native mix driver needs is now settled: the intercept shape (R260 —
+ * hook 0x646704, redirect to the single exit 0x646ad0), the amortisation (~10^4 interceptions per
+ * mixer call, R383), operand invariance across the walk (R384), the fact that the vtable dispatches
+ * run OUTSIDE the replaced region so no voice synthesis is needed (R390), the live-OUT set (R261 —
+ * 15 registers + [sp+0x00] and [sp+0x0c]), and the stack live-IN set (R391 — six pure-input slots).
+ * The only outbound call from the region is __aeabi_idivmod (R391).
+ *
+ * What does NOT exist is a way to run the loop and see. mixer_arm_test.c drives the INNER loop only;
+ * mixer_full_test.c drives the whole mixer and hits R270's voice-synthesis wall. This sits between
+ * them: enter at the frame loop's head with synthetic state, run to its exit, and report.
+ *
+ * THIS IS THE HARNESS, NOT THE PROOF, and it is deliberately shipped in that order. There is no
+ * native frame driver yet; writing one first and testing it afterwards is how a wrong index gets
+ * believed. The bar here is only: does the loop RUN in isolation, does it TERMINATE at 0x646ad0, and
+ * what is its live-out state — the three things a differential comparison would need before it can
+ * compare anything. R267 spent a whole round discovering that mapping bytes is not loading an ELF;
+ * that lesson is why this starts by proving the guest half alone.
+ *
+ * WHAT IT ASSERTS, and nothing more:
+ *   * the loop reaches its exit rather than faulting or spinning (a bounded instruction budget)
+ *   * it does so for several frame counts, and the iteration count TRACKS the requested count
+ *   * the destination buffer is WRITTEN
+ * Any of those failing is information; passing them does not mean a native driver would agree, which
+ * is the next file's job.
+ *
+ *   cc -O2 -I<unicorn>/include mixer_frame_test.c <unicorn>/lib/libunicorn.a -lpthread -lm
+ */
+#include <unicorn/unicorn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#define ENG_LO     0x00646000u
+#define ENG_HI     0x00647000u
+#define DIV_LO     0x0089be00u
+#define DIV_HI     0x0089c0a0u
+
+/* R260: the frame loop is a counted loop with ONE entry and ONE exit. */
+#define FRAME_ENTRY 0x00646704u
+#define FRAME_EXIT  0x00646ad0u
+
+#define MEM_BASE   0x10000000u
+#define CTX        (MEM_BASE + 0x1000u)
+#define SRC        (MEM_BASE + 0x4000u)
+#define DST        (MEM_BASE + 0x8000u)
+#define STACK      (MEM_BASE + 0x20000u)   /* sp; the loop touches [sp+0x00 .. sp+0x30] */
+
+static uc_engine *UC;
+static uc_hook g_stop, g_count;
+static unsigned long g_iters;
+
+static void stop_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{ (void)a;(void)s;(void)u; uc_emu_stop(uc); }
+/* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
+static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{ (void)uc;(void)a;(void)s;(void)u; g_iters++; }
+
+static uint32_t rd32(uint32_t addr){ uint32_t v=0; uc_mem_read(UC, addr, &v, 4); return v; }
+static void     wr32(uint32_t addr, uint32_t v){ uc_mem_write(UC, addr, &v, 4); }
+
+/* Drive the frame loop once. Returns the uc_err; fills iters/dst_out. */
+static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
+                        uint32_t dst_floats, uint32_t src_bytes,
+                        unsigned long *iters, float *dst_out)
+{
+    static int16_t src[4096];
+    static float   dst[4096];
+    for (unsigned i = 0; i < src_bytes/2 && i < 4096; i++) src[i] = (int16_t)(i * 37 - 1000);
+    for (unsigned i = 0; i < dst_floats && i < 4096; i++)  dst[i] = 0.0f;
+    uc_mem_write(UC, SRC, src, src_bytes);
+    uc_mem_write(UC, DST, dst, dst_floats * 4u);
+
+    uint32_t sl = CTX + 0xc;
+    wr32(sl + 0x50, SRC);                    wr32(sl + 0x54, SRC + src_bytes);
+    wr32(sl + 0x5c, DST);                    wr32(sl + 0x60, DST + dst_floats * 4u);
+    wr32(sl + 0x68, DST);                    wr32(sl + 0x6c, DST + dst_floats * 4u);
+
+    /* Stack: zero the whole window, then set what R391 proved must come from outside.
+     * [sp+0x30] vs [sp+0x28] is the loop's own bound test (R260: `cmp r3,r2` / `ble EXIT`), so the
+     * requested frame count goes there. The rest of the pure inputs are zeroed rather than guessed:
+     * a wrong non-zero guess would be indistinguishable from the loop working. */
+    for (uint32_t o = 0; o <= 0x40; o += 4) wr32(STACK + o, 0);
+    wr32(STACK + 0x30, (uint32_t)frames);    /* bound          (PURE INPUT, R391) */
+    wr32(STACK + 0x28, 0);                   /* running count  (recurrence) */
+    wr32(STACK + 0x14, 0);                   /* counter        (recurrence, R260) */
+    wr32(STACK + 0x10, 0);
+    wr32(STACK + 0x1c, (uint32_t)frames);
+
+    uint32_t r;
+    r = STACK;  uc_reg_write(UC, UC_ARM_REG_SP,  &r);
+    r = 0;      uc_reg_write(UC, UC_ARM_REG_R11, &r);
+    r = frames; uc_reg_write(UC, UC_ARM_REG_R8,  &r);
+    r = 0;      uc_reg_write(UC, UC_ARM_REG_R4,  &r);
+    r = 0;      uc_reg_write(UC, UC_ARM_REG_R5,  &r);
+    r = dch;    uc_reg_write(UC, UC_ARM_REG_R6,  &r);
+    r = sch;    uc_reg_write(UC, UC_ARM_REG_R7,  &r);
+    r = sl;     uc_reg_write(UC, UC_ARM_REG_R10, &r);
+    r = CTX;    uc_reg_write(UC, UC_ARM_REG_R9,  &r);
+    uc_reg_write(UC, UC_ARM_REG_S16, &gain);
+    uc_reg_write(UC, UC_ARM_REG_S22, &norm);
+    uc_reg_write(UC, UC_ARM_REG_S23, &norm);
+
+    g_iters = 0;
+    /* Bounded budget: a spin must FAIL, not hang the suite. 2,000,000 instructions is far more than
+     * any legitimate frame count here needs and still returns in well under a second. */
+    uc_err e = uc_emu_start(UC, FRAME_ENTRY, FRAME_EXIT, 0, 2000000);
+    *iters = g_iters;
+    uc_mem_read(UC, DST, dst_out, dst_floats * 4u);
+    return e;
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+    const char *so = getenv("ABSHIM_ENGINE_SO");
+    if (!so) { printf("SKIP: ABSHIM_ENGINE_SO not set\n"); return 0; }
+    FILE *f = fopen(so, "rb");
+    if (!f) { printf("SKIP: cannot open %s\n", so); return 0; }
+
+    static unsigned char eng[ENG_HI - ENG_LO], dv[DIV_HI - DIV_LO];
+    if (fseek(f, ENG_LO, SEEK_SET) || fread(eng, 1, sizeof eng, f) != sizeof eng ||
+        fseek(f, DIV_LO, SEEK_SET) || fread(dv, 1, sizeof dv, f) != sizeof dv) {
+        printf("SKIP: short read from %s\n", so); fclose(f); return 0;
+    }
+    fclose(f);
+
+    if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &UC) != UC_ERR_OK) { printf("uc_open failed\n"); return 1; }
+    uc_mem_map(UC, 0x00640000, 0x00010000, UC_PROT_ALL);
+    uc_mem_map(UC, 0x00890000, 0x00010000, UC_PROT_ALL);
+    uc_mem_map(UC, MEM_BASE,   0x00030000, UC_PROT_ALL);
+    uc_mem_write(UC, ENG_LO, eng, sizeof eng);
+    uc_mem_write(UC, DIV_LO, dv,  sizeof dv);
+    /* ENABLE VFP/NEON, exactly as cpu.c does for the real CPU and mixer_arm_test.c does for the inner
+     * loop. Without it every vldr/vmla/vcvt in the body is UC_ERR_INSN_INVALID — which is precisely
+     * what the first run of this file reported, on all four frame counts, after exactly one trip
+     * through the head. An "invalid instruction" one instruction into a float-heavy loop means the
+     * coprocessor is off, not that the lift is wrong. */
+    { uint32_t cpacr = 0; uc_reg_read(UC, UC_ARM_REG_C1_C0_2, &cpacr);
+      cpacr |= (0xfu << 20); uc_reg_write(UC, UC_ARM_REG_C1_C0_2, &cpacr);
+      uint32_t fpexc = 0x40000000u; uc_reg_write(UC, UC_ARM_REG_FPEXC, &fpexc); }
+    uc_hook_add(UC, &g_stop,  UC_HOOK_CODE, (void*)stop_cb, NULL, FRAME_EXIT,  FRAME_EXIT);
+    uc_hook_add(UC, &g_count, UC_HOOK_CODE, (void*)head_cb, NULL, FRAME_ENTRY, FRAME_ENTRY);
+
+    printf("=== can the frame loop [0x%06x -> 0x%06x) be driven in isolation? ===\n",
+           FRAME_ENTRY, FRAME_EXIT);
+    int fails = 0;
+    static float out[4096];
+    const int counts[] = { 2, 8, 64, 256 };
+    for (unsigned c = 0; c < sizeof counts / sizeof *counts; c++) {
+        int n = counts[c];
+        unsigned long iters = 0;
+        uc_err e = run_frame(n, 2, 2, 0.5f, 32767.0f, 512, 2048, &iters, out);
+        int wrote = 0;
+        for (int i = 0; i < 512; i++) if (out[i] != 0.0f) { wrote = 1; break; }
+        /* Trip count must TRACK the requested frames, or the loop fell through / spun. n+1 because
+         * the last trip is the one that takes the exit branch. */
+        int trips_ok = (iters == (unsigned long)n + 1u);
+        printf("  frames=%-4d  err=%-22s  head trips=%-6lu %-8s dst written=%s\n",
+               n, uc_strerror(e), iters, trips_ok ? "(tracks)" : "(WRONG)", wrote ? "yes" : "no");
+        /* ALL THREE are required. The first version of this file failed only on uc_err, so a run that
+         * terminated cleanly, iterated correctly and wrote NOTHING would have printed
+         * "FRAME HARNESS OK" — a harness that passes while driving nothing, which is the exact
+         * failure this repo treats as unacceptable. It is the reason the buffer check exists at all. */
+        if (e != UC_ERR_OK) fails++;
+        else if (!trips_ok)  fails++;
+        else if (!wrote)     fails++;
+    }
+
+    printf("\n  READ IT LIKE THIS. This file proves the GUEST half only: that the frame loop runs in\n");
+    printf("  isolation, terminates at its single exit, and writes the buffer. It does NOT compare a\n");
+    printf("  native driver — none exists yet, and building one before this worked is how a wrong\n");
+    printf("  index gets believed. Head trips tracking the frame count is the signal that the loop is\n");
+    printf("  really iterating rather than falling straight through.\n");
+    uc_close(UC);
+    if (fails) { printf("\nFRAME HARNESS INCOMPLETE: %d configuration(s) ran but did not mix\n", fails); return 1; }
+    printf("\nFRAME HARNESS OK\n");
+    return 0;
+}

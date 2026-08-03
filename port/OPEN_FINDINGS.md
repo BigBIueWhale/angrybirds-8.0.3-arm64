@@ -8,6 +8,54 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R392. THE FRAME LOOP IS DRIVABLE IN ISOLATION — control flow right, body not yet reached
+
+`port/shim/test/mixer_frame_test.c` (new) enters the mixer's frame loop at `0x646704` with synthetic
+state and runs to its single exit `0x646ad0`. **It is the harness, not the proof, and is shipped in
+that order deliberately** — there is no native frame driver yet, and writing one before the guest half
+runs is how a wrong index gets believed.
+
+**What works, on the host against the pinned engine:**
+
+```
+frames=2     err=OK  head trips=3    (tracks)  dst written=no
+frames=8     err=OK  head trips=9    (tracks)  dst written=no
+frames=64    err=OK  head trips=65   (tracks)  dst written=no
+frames=256   err=OK  head trips=257  (tracks)  dst written=no
+```
+
+The loop **runs, terminates at its single exit, and iterates exactly `frames+1` times** across four
+counts spanning 2→256 (the +1 being the trip that takes the exit branch). That is R260's "counted loop,
+one entry, one exit" confirmed by execution rather than by reading, and it means the region lifts
+cleanly: the only outbound call really is `__aeabi_idivmod` (R391), and no other engine code is needed.
+
+**What does NOT work: the mixing body is never reached — `dst written=no` in every configuration.**
+The loop iterates correctly and writes nothing. Something on the path from the head into the inner
+accumulate is gated by state that is still zero; the six pure-input slots (R391) were deliberately
+**zeroed rather than guessed**, since a wrong non-zero guess would be indistinguishable from the loop
+working. Finding which condition skips the body is the next step, and it is now a tractable question
+because the loop can be single-stepped.
+
+⚠️ **THE HARNESS ALMOST LIED, AND THE FIX IS THE POINT.** Its first version failed only on `uc_err`,
+so this exact result — clean termination, correct trip counts, **nothing mixed** — would have printed
+**`FRAME HARNESS OK`**. A harness that passes while driving nothing is precisely what this project
+treats as unacceptable, and it would have been believed because every visible number looked right. The
+pass criterion now requires all three: no error, trip count tracking the request, **and** the
+destination actually written. It reports `FRAME HARNESS INCOMPLETE` and exits 1.
+
+**Not wired into the suite**, on purpose: it currently fails, and adding a failing test to `@stage1`
+would either break the gate or invite loosening it. It runs standalone until the body is reached:
+
+```
+gcc -O2 -I port/shim/vendor/unicorn/include -o /tmp/ft port/shim/test/mixer_frame_test.c \
+    port/shim/vendor/unicorn/lib/libunicorn.a -lpthread -lm
+ABSHIM_ENGINE_SO=$PWD/work803/libv7/libAngryBirdsClassic.so /tmp/ft
+```
+
+*(First run reported `UC_ERR_INSN_INVALID` on all four counts after exactly one head trip — VFP was
+not enabled. An invalid instruction one step into a float-heavy loop means the coprocessor is off, not
+that the lift is wrong; `cpu.c` and `mixer_arm_test.c` both enable it the same way.)*
+
 ### R391. THE FRAME LOOP'S STACK LIVE-IN SET — six slots a harness must supply, computed
 
 R261 computed what the frame loop leaves BEHIND (live-out). Nothing computed what it needs GOING IN,
