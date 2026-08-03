@@ -75,9 +75,40 @@ plausible correction changes.
 
 **NOT CLAIMED: that a coarser intercept will pay.** Doing the whole mix natively means reimplementing
 multi-voice iteration and format handling faithfully, and this file's own warning applies — a wrong
-index there does not crash, it writes silently wrong audio. The candidates one level up are the mixer
-entry (`engine+0x646390`) and whatever loop drives the 2-frame blocks; both need the same differential
-proof `mixblock` already has before any of it is believed.
+index there does not crash, it writes silently wrong audio.
+
+**THE ENCLOSING LOOP IS LOCATED, so the coarse intercept is a concrete job rather than a wish.** From
+`reports/eng.dis`, the inner loop's exit falls to `646a08: ldr r4,[sp,#0x10]` / `646a0c: b 0x646970`,
+and the 16-bit variant's exit at `646a9c` branches to the same `0x646970` — **a backward branch to
+before the hooked head at `0x646a10`.** So `0x646970` is the outer latch:
+
+```
+646970:  ldr r3,[sp,#0x1c]     ; the outer bound
+646974:  cmp r3, r4            ; r4 reloaded from [sp,#0x10] each pass
+646978:  bge 0x646784          ; -> body
+64697c:  b   0x646704          ; -> body
+```
+
+`r4` is both the outer induction value and the destination base the inner loop uses — `nativemix_cb`
+already asserts `r4 == r5`. So the shape a coarse version needs is: **advance `r4` from its start to
+`[sp+0x1c]`, calling the ALREADY-PROVEN `abshim_mix_block_win` once per step**, entirely on the host.
+That is a loop around existing verified code, not a new mixer — a materially smaller and safer job
+than reimplementing the mixer at its entry (`engine+0x646390`).
+
+**The one thing to pin first:** `r4`'s per-iteration step is set inside the body at `0x646704` /
+`0x646784`, not at the latch, so it must be read at runtime (the MIXPROBE hook is the existing tool for
+exactly this) rather than inferred from the latch. Everything else the inner loop needs — `r6`, `r7`,
+`r8`, `r10`, gain, norm, and the four window bounds — is already read by `nativemix_cb` today. And it
+still needs a differential proof of the same standard as R233's 1440 lifted cases before it is believed.
+
+**A LEAD CHECKED AND KILLED, so nobody spends a session on it.** The inner loop calls
+`__aeabi_idivmod` **twice per sample** (`646988`, `646998`) for the nested-modulo channel mapping, and
+`ABSHIM_IDIVFAST` — which measured **no effect** (R227) — patches `__divsi3`/`__udivsi3` but says it
+leaves the `__aeabi_*divmod` wrappers alone. That looks exactly like "the mixer's divisions were never
+accelerated, so of course it measured nothing". **It is wrong.** `__aeabi_idivmod` at `0x89c060` calls
+`__divsi3+0x8`, and R207 patched *for* that: "+8 … is exactly the zero-check-free `sdiv; bx lr`",
+verified with all four entry points identical over 2916 calls. The mixer's divisions **were**
+accelerated and it still measured nothing — so the software divides are not the mixer's cost either.
 
 ### R381. ONLY THE ORANGE BUTTON WORKS — this is TUTORIAL RAILS, and it reframes the coverage gap
 
