@@ -28,13 +28,28 @@ So the R356 identification holds and is now confirmed causally: **`FUN_0075b894`
 transform stage of Ogg decoding. The FFT butterfly read from the decompiled body, and the response to
 removing audio decode, agree.
 
-**The finding that matters is the second one.** The `ABSHIM_MIRROR` arm **already includes host-side
-Ogg decode** (`REALAUDIO` + `WAVSUB`, `oggdec.c` handing the engine real PCM) — and the guest was
-still spending **6.38% of all emulated work** on MDCT. Host-side decoding is therefore **not
-preventing the guest from decoding**. Something is falling through: the most likely candidate is
-`WAVSUB_MAX`, the substitute ceiling that `run_tests.sh` already checks assets against (R219), with
-oversized assets falling back to guest decode — but that is a hypothesis and this entry does not
-assert it.
+**The second half of this entry was WRONG, and the check that killed it is in the same log.** I wrote
+that host-side decode "is not preventing the guest from decoding" and pointed at `WAVSUB_MAX`
+fallthrough as the likely cause. Comparing what was opened against what was substituted, in the very
+run being discussed:
+
+    .ogg assets opened   : 464
+    .ogg assets wavsub'd : 464
+    opened but never substituted : NONE
+
+**WAVSUB covers every single one. There is no fallthrough**, so the `WAVSUB_MAX` hypothesis is dead
+before it was tested, and with it the claim that host decoding is being bypassed.
+
+**Which undercuts calling this block "Vorbis MDCT" at all.** If the guest is handed PCM for all 464
+assets, it is not decoding Vorbis — yet the block's cost still collapses (6.38% → 2.08%) when audio
+content is removed. What survives is narrower and still useful: **the block is audio-CONTENT-driven**,
+established by intervention. What it does with that content is open again — post-decode DSP on the
+substituted PCM (resampling, mixing-adjacent transforms, effects) fits the evidence at least as well
+as decode, and better given 100% substitution coverage.
+
+**Recorded as a same-day correction rather than a quiet edit**, because R358's headline ("the hottest
+block is Vorbis decode") is the kind of satisfying conclusion that gets cited later. The intervention
+result stands; the label on it does not.
 
 **Why this is worth pursuing where the mixer was not.** It is the top of the profile; the mechanism is
 confirmed by intervention rather than shape; the shim ALREADY has the replacement machinery built and
