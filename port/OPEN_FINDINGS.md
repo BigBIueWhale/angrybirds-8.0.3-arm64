@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R437 (cont. 615). THE 30-SECOND LOAD IS PROFILED AT LAST — 10 GB of emulated ARM32, and the profile is FLAT
+
+R435 established load is the largest unfixed complaint and had **never been profiled on the device**.
+Now it has been, with `ABSHIM_GPROF` (per-block histogram) on the **A56**:
+
+```
+frame[301]:  70,801,240 blocks,  2,821,367,546 emulated bytes, 40,505 distinct blocks
+frame[601]: 393,273,501 blocks, 12,863,787,522 emulated bytes, 51,512 distinct blocks
+```
+
+**Between frame 301 and frame 601 the guest emulates 10.04 GB of ARM32 instruction bytes.** That is
+the load, and `lost=0 (0.000%)` throughout, so the histogram is not sampling — it is complete.
+
+**And there is no hotspot.** Top blocks at frame[601]:
+
+| rank | block | share |
+|---|---|---|
+| #1 | `engine+0x75097c` | **8.30%** |
+| #2 | `engine+0x75b970` | 6.57% |
+| #3–#4 | `0x75bb74`, `0x75b568` | 3.2% each |
+| #5–#12 | | 1.3–2.9% each |
+| #171–#200 | | **0.09–0.11% each** |
+
+Top 12 ≈ 38.8%, spread over **51,512 distinct blocks**. The one visible concentration is a cluster of
+addresses in `0x750000–0x76c000`, which several of the top entries share — worth identifying, but even
+the whole cluster is nowhere near the whole load.
+
+**What this rules out.** The mixer win (R432) worked because ONE loop carried ~100% of a
+well-defined cost and could be replaced wholesale after being proven bit-identical. **Load has no such
+target.** Removing the single largest block entirely — impossible, but as a ceiling — would cut ~8%
+of 30 s, about 2.5 s. There is no second NATIVEFRAME to find here. This is the same shape as the
+FPS conclusion already on record ("the frame is 56–73% raw ARM32 emulation; only a dynarec moves
+FPS"), now MEASURED for load rather than assumed by analogy.
+
+So the honest statement to the owner is: load is ~30 s because the game genuinely executes ~10 GB of
+ARM32 during it, and the port emulates every byte. Targeted intercepts cannot fix that; only a
+dynarec, or not emulating that code at all, would.
+
+⚠️ Absolute timings under `ABSHIM_GPROF` are NOT the shipping timings — a per-block callback defeats
+Unicorn's block chaining. What transfers is the DISTRIBUTION, which is what is quoted here. The
+deliverable `f4c2f5cf` was restored to the phone and verified running (`[gprof]` lines 0 after a log
+clear, `[nativeframe]` present).
+
+---
+
 ### R436 (cont. 614). ⭐ THE AUDIO IS PROVEN IDENTICAL ON THE DEVICE — 9.8M floats of real game audio, 0 differ
 
 Everything establishing the intercept correct was measured against a **replay of two captured
