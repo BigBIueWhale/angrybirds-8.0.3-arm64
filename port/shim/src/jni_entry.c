@@ -3042,6 +3042,7 @@ static void mixsnap_cb(uc_engine *uc, uint64_t a, uint32_t sz, void *ud)
  */
 static uc_hook g_mixprof;
 static unsigned long long g_mp_setup, g_mp_frame, g_mp_tail, g_mp_blocks;
+static unsigned long long g_mp_inner, g_mp_scaff;
 static void mixprof_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
     (void)uc; (void)ud;
@@ -3049,14 +3050,24 @@ static void mixprof_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     if (a < RG_ENGINE + 0x646390u || a > RG_ENGINE + 0x646c47u) return;
     uint32_t off = a - RG_ENGINE;
     if      (off <= 0x646703u) g_mp_setup += size;
-    else if (off <= 0x646acfu) g_mp_frame += size;
+    else if (off <= 0x646acfu) {
+        /* R408: split FRAME, because R397's 92.3% could not. The inner per-channel loops live INSIDE
+         * the frame region — 8-bit path 0x646980..0x646a04, 16-bit 0x646a10..0x646a9c — so the
+         * region total lumps the accumulate together with the per-frame scaffolding around it.
+         * Which of the two dominates decides whether a frame-loop driver targets work the inner-loop
+         * substitution already failed to capture (R332/R333), or merely re-attempts it coarser. */
+        if (off >= 0x646980u && off <= 0x646a9fu) g_mp_inner += size;
+        else                                      g_mp_scaff += size;
+        g_mp_frame += size;
+    }
     else                       g_mp_tail  += size;
     if ((++g_mp_blocks % 2000000ull) == 1ull) {
         unsigned long long t = g_mp_setup + g_mp_frame + g_mp_tail;
         if (!t) t = 1;
-        LOG("[mixprof] blocks=%llu bytes: setup=%llu (%.1f%%) frame=%llu (%.1f%%) tail=%llu (%.1f%%)",
+        LOG("[mixprof] blocks=%llu bytes: setup=%llu (%.1f%%) frame=%llu (%.1f%%) [inner=%.1f%% scaffold=%.1f%%] tail=%llu (%.1f%%)",
             g_mp_blocks, g_mp_setup, 100.0*(double)g_mp_setup/(double)t,
             g_mp_frame, 100.0*(double)g_mp_frame/(double)t,
+            100.0*(double)g_mp_inner/(double)t, 100.0*(double)g_mp_scaff/(double)t,
             g_mp_tail,  100.0*(double)g_mp_tail /(double)t);
     }
 }

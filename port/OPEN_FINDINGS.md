@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R408. THE FRAME REGION SPLITS 57/36 — the scaffolding is the majority, and it is NEW ground
+
+R407 corrected R397: the inner per-channel loop lies *inside* the profiled FRAME region, so 92.3%
+could not say how that divides between the accumulate and the per-frame scaffolding around it. That
+mattered for a real decision — if the accumulate dominates, a frame-loop driver is largely
+re-attempting what the inner-loop substitution already failed at (R332/R333); if the scaffolding
+dominates, it targets work nothing has touched.
+
+Fourth bucket added to `ABSHIM_MIXPROF` (still **read-only**), splitting FRAME by the inner loops'
+own address ranges — 8-bit `0x646980..0x646a04`, 16-bit `0x646a10..0x646a9c`. **x86 emulator
+`ab-emu-34`**, real level:
+
+```
+blocks=226,000,001  setup=0.0%  frame=93.1% [inner=35.9%  scaffold=57.2%]  tail=6.8%
+```
+
+Stable across the last three samples (224 M → 228 M blocks).
+
+| bucket | share of mixer bytes |
+|---|---|
+| per-frame **scaffolding** — ramp, rate scaling, index advance, bounds, pointer loads | **57.2%** |
+| inner **accumulate** — the loop `ABSHIM_NATIVEMIX` substituted | **35.9%** |
+| setup + tail | 6.8% |
+
+**THE DECISION THIS SETTLES.** The scaffolding is ~1.6× the accumulate, so **the majority of what a
+frame-loop driver would replace is work the inner-loop substitution never touched.** It is not a
+coarser re-run of R332/R333's failure. Combined with R383's ~10⁴:1 amortisation and R382's 5.9 µs
+per-interception cost, the case for the coarse intercept now rests on measurement at every step
+rather than on any single inference.
+
+**And it vindicates R397's conclusion while confirming R407 was right to strike it.** R397 asserted
+the scaffolding was the bulk from data that could not show it; R407 called that out. The claim happens
+to be true — but it is true *because of this measurement*, not because of R397's. **A correct
+conclusion drawn from data that cannot support it is still a defect**, and the fix was to measure,
+not to argue.
+
+⚠️ **Bounds unchanged:** bytes-of-blocks-executed is a proxy for time with no per-instruction cost
+weighting (a `vdiv` and a `mov` count the same), one level, one voice configuration, x86 emulator. It
+ranks the two halves; it does not price them.
+
 ### R407. THE PER-FRAME RECURRENCES, DECODED FROM REAL STATE — and a correction to R397
 
 The replay (R400) can be instrumented, so the frame loop's arithmetic can be read off **real inputs**
