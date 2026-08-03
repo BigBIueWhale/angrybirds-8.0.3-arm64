@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R351. The hottest block in the whole engine is a BYTE-WISE 3-BYTE COPY — and R334 mislabelled it
+
+After many iterations on audio that produced no frame-rate gain, the profile deserved re-reading. Its
+top entry has been sitting there since R334: `engine+0x0075b970`, **6.38% of all emulated bytes** —
+against everything in the mixer being under 0.04%. R334 waved at the top blocks as "Lua VM and
+physics". For #01 that is wrong. The instructions:
+
+    75b974:  ldrb r3, [r1, #0x1]
+    75b978:  sub  r2, r2, #3          ; THREE bytes per iteration
+    75b980:  cmp  r2, #2
+    75b984:  add  lr, r9, #3
+    75b988:  strb r3, [r9, #0x1]
+    75b98c:  ldrb r3, [r1, #0x2]
+    75b990:  strb r3, [r9, #0x2]
+    75b994:  ldrb r3, [r1, #0x3]!
+
+A byte-at-a-time copy advancing three bytes per iteration. The `std::thread::_Impl...` label on the
+branch targets is another nearest-preceding-symbol artefact of the same kind R349 identified — this
+is not thread code.
+
+**Why this is worth more attention than the mixer.** It is the single largest consumer of emulated
+work in the engine, it is *inlined* (so the bridge layer never sees it — a bridged `memcpy` would have
+been substituted long ago), and byte-wise copying is the worst possible shape under TCG: every byte is
+a separate load, store and bounds check instead of one host `memcpy`.
+
+**What is NOT claimed.** Not what it copies. Three-byte units are *suggestive* of 24-bit RGB — texture
+or image conversion — but "3 bytes therefore RGB" is precisely the shape of inference that has cost
+this investigation four withdrawn findings (R343, R344, R347, R348). It needs the callers traced, not
+a plausible story.
+
+**Nor is a win claimed.** This repo's own rule from R141/R142 is "synthesise arithmetic, never memory
+work": a synthesised `memcmp` removed 5.9M crossings and halved bridge traffic for +1.5% fps with
+overlapping ranges. That rule was derived from BRIDGE crossings though, and this is different — this
+is emulated guest instructions that never reach a bridge, so removing them removes real TCG work
+rather than call overhead. Whether that converts to frame rate is exactly the question, and it is
+answerable with the CPU-cost harness that already exists.
+
+**Next, in order:** identify what calls `0x75b970` and what it copies (read the callers, do not guess
+from the stride); then, if it is a bulk copy with a stable contract, measure a native substitution the
+same way NATIVEMIX was measured — three rounds, rotating order, disjoint ranges, coverage-gated.
+
+
 ### R350. The outer loop is NEITHER channels NOR voices — R347's hypothesis is withdrawn
 
 R347 hypothesised that the outer loop at `0x646970` iterates CHANNELS (from `[sp+0x1c]`=1,2 with
