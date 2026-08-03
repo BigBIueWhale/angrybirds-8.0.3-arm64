@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R367. The game is still WINNABLE with this session's fixes in — verified from pixels, not from a log line
+
+Every endurance run this session proved that frames advance. None proved the game still *plays*. That
+is a real gap: R328's drain fix and R329's `l_poll` fix both changed I/O the engine depends on, and a
+build can render 139,501 frames of a level it can no longer complete.
+
+`emu_playthrough_release.sh` against the shipped mirror configuration closes it:
+
+    win check:  WIN CONFIRMED from pixels
+      [ WIN ] reports/shots/playthroughR_end.png  gold=0.0572 dark=0.5252 lum=57.9
+      [ OK ] the end screen is a win, scored from pixels
+      [ OK ] the process was still alive at the end (pid 2660)
+      [ OK ] no wild memory access was papered over (so h_fatal=0 means something here)
+      [ OK ] resolver retry loop stays fixed (8 /etc/hosts opens, was ~5000)
+
+**Scored from the image, not from a log string**, which matters here: a log line saying
+`levelComplete` can be emitted by an engine whose rendering is broken, and this project has previously
+been misled by exactly that class of evidence. Gold/dark/luminance thresholds on the end screen cannot
+be satisfied by a build that is not actually showing a win screen.
+
+**So the functional claim is now current rather than inherited.** The deliverable's configuration —
+with the pipe drain and the honest `poll()` both in — boots, loads a level, accepts input, completes
+the level, and shows the win screen, while the resolver-retry regression this port fixed long ago
+stays fixed.
+
+**Three independent properties now hold on the shipped configuration, each measured this session:**
+correctness (this entry), endurance (R366: 60 minutes, 139,501 frames, `h_fatal`=0), and
+reproducibility (bare clone → byte-identical, offline). The remaining caveat is unchanged and
+architectural: all three were measured on x86, and only the phone can confirm them on the device —
+though the pipedrain property itself now executes on AArch64 (R365).
+
+
 ### R366. SIXTY minutes clean — no second wall exists within an hour of play
 
 The freeze was at ~29 minutes and R328 verified the fix to 38. That leaves an obvious question nobody
