@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R374. The coverage harness now WORKS — the win is confirmed, but the tap REPLAYS instead of advancing
+
+R372 stopped the playthrough-based probe because each attempt needed a ~40-minute emulator session.
+That diagnosis was half right: the *actions* are short (two taps, three swipes); it is
+`emu_playthrough_release.sh`'s polling and waits that cost the time. Doing the win inline instead, with
+our own logcat running throughout, completes end to end in **~9 minutes**:
+
+    level reached: levels/0_Tutorial/Tutorial_red_niko
+    --- tapping NEXT (400,255) ---
+    ALL LEVELS SEEN: levels/0_Tutorial/Tutorial_red_niko
+    levelComplete seen: 10     log lines: 3743     last frame: frame[7201]
+
+**So the harness problem is solved and the remaining problem is one coordinate.** `levelComplete`
+appearing **ten times** against a single level file is the tell: the level was won and re-won, which
+means the taps were hitting **replay**, not next. R371b read the next button off
+`playthroughR_end.png` at ~(400, 255) — but that is a position in the *screenshot's* pixel space, and
+nothing has verified the screenshot resolution matches the device's input coordinate space.
+
+**What this changes.** The level-coverage gap is no longer blocked by session length or by encrypted
+saves (R373b) — both of those are settled. It is blocked by not knowing the device-space position of
+one button, which is a much smaller problem than either. The next step is to capture the end card
+*during* a run (`adb shell screencap`), read the device's actual screen size (`adb shell wm size`), and
+scale the button position accordingly — or simply sweep a few x positions and watch which one produces
+a second level marker.
+
+**Worth noting against my own earlier judgement.** R372 concluded three failures meant "stop paying
+per-attempt and change the approach". Changing the approach was right; the reason given was wrong —
+it was never the emulator's reliability, it was the script's waits. The compact harness in this entry
+is what R372 should have produced.
+
+
 ### R373. The save-file route to level coverage: `fusion.registry` is ENCRYPTED — but there are `.lua` files
 
 R372 stopped the playthrough-based level-coverage probe after three failures and recorded a cheaper
