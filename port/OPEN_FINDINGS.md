@@ -8,6 +8,53 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R397. THE MIXER'S TIME IS 92.3% IN THE FRAME LOOP — the record's open question, answered
+
+R396 closed by saying the frame-loop driver's payoff was **not established**, and quoted the record's
+own open question: *"Finding where the mixer's time actually goes (voice setup, resampling, per-voice
+iteration) is the open question."* Answering it is cheaper than building for it, so it went first.
+
+`ABSHIM_MIXPROF` (**read-only**: block counters, no redirect, no guest writes) hooks every basic block
+and, while the PC is inside the mixer, accumulates the block's **size** — an approximate instruction
+profile rather than a visit tally, because a 40-instruction block executed once outweighs a
+2-instruction block executed twice and a raw count would rank them backwards. Split by the three
+regions the decision turns on. Measured **on the x86 emulator `ab-emu-34`**, real level:
+
+```
+blocks=200,000,001   setup=1,435,220 (0.0%)   frame=3,745,058,828 (92.3%)   tail=312,647,188 (7.7%)
+```
+
+| region | share |
+|---|---|
+| SETUP `0x646390–0x646703` — prologue, voice walk, both vtable dispatches | **0.0%** |
+| **FRAME `0x646704–0x646acf` — the loop a native driver would replace** | **92.3%** |
+| TAIL `0x646ad0–0x646c47` | 7.7% |
+
+Stable to a tenth of a percent across the last six samples (192 M → 202 M blocks), so it is a steady
+state, not a startup artefact.
+
+**THE GO/NO-GO IS ANSWERED, IN FAVOUR.** The region R260 identified and R390 showed needs no vtable
+work is where essentially all of the mixer's emulated instructions are. R396's capture plan is
+justified rather than speculative.
+
+**AND IT RECONCILES THE CONTRADICTION THAT HAS DOGGED THIS WHOLE THREAD.** "By CPU the substituted loop
+is approximately none of the mixer" (R332 era) and "the mixer costs ~14 fps on the A56" (R240/R241) are
+both true and are **not about the same code**: the *inner per-channel loop* at `0x646a10` is a small
+part of the mixer, while the *frame loop containing it* is 92.3%. So the per-frame work **outside** the
+inner loop — the fade ramp, the rate scaling, the pointer loads through `[sp+0x08]`/`[sp+0x0c]`, every
+gate walked in R393–R395 — is the bulk. Those gates were not incidental obstacles; **they were the
+hot code**.
+
+**SETUP AT 0.0% IS ITS OWN CONFIRMATION.** R387 counted the mixer's virtual dispatches and R390 showed
+they run once per voice, outside the loop. If that were wrong — if a dispatch ran per frame — SETUP
+could not be 1.4 M bytes against 3.7 **billion**. Two independent lines agreeing.
+
+⚠️ **Bounds.** One run, one level, x86 emulator; bytes-of-blocks-executed is a proxy for time with no
+per-instruction cost weighting; and this says where the mixer's *emulated instructions* are, **not**
+that a native driver recovers them — R382's 5.9 µs interception cost still has to be amortised, which
+is what R383's ~10⁴:1 measurement was about. It removes the objection that the target is the wrong
+code; it does not by itself predict the speedup.
+
 ### R396. THE SYNTHESIS APPROACH IS WALKING INTO R270'S WALL — capture the state instead
 
 **Assessment before another round, because the last four rounds have a shape.** R392→R395 each passed

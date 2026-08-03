@@ -2913,6 +2913,52 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 }
 #endif
 
+#ifdef ABSHIM_MIXPROF
+/* ---- MIXPROF (R397): WHERE does the mixer actually spend its time? ------------------------------
+ *
+ * This is the go/no-go the record says is open, in its own words: "R232 was wrong that the substituted
+ * loop is '100% of the mixer's hot path' -- by CPU it is approximately none of it... Finding where the
+ * mixer's time actually goes (voice setup, resampling, per-voice iteration) is the open question."
+ *
+ * R396 was about to spend a round building state-capture infrastructure for a native FRAME-LOOP
+ * driver whose payoff is unestablished. Answering this first can kill that work cheaply, or justify
+ * it -- and it needs no driver, no snapshot format and no synthesis: hook every basic block, and while
+ * the PC is inside the mixer, count executions per block WEIGHTED BY THE BLOCK'S SIZE.
+ *
+ * WEIGHTED, not merely counted. A block executed once but 40 instructions long costs more than a
+ * 2-instruction block executed twice, and a raw block tally would rank them the other way round.
+ * uc supplies the block size, so this approximates an INSTRUCTION profile rather than a visit count.
+ *
+ * REGIONS, so the answer maps onto the decision:
+ *   SETUP  0x646390..0x646703   prologue, voice walk, the two vtable dispatches (R387)
+ *   FRAME  0x646704..0x646acf   the loop a native driver would replace (R260)
+ *   TAIL   0x646ad0..0x646c47   post-loop
+ * If FRAME is small, the driver cannot pay whatever else is true, and R396's plan dies cheaply.
+ *
+ * READ-ONLY: counters only, no redirect, no guest writes.
+ */
+static uc_hook g_mixprof;
+static unsigned long long g_mp_setup, g_mp_frame, g_mp_tail, g_mp_blocks;
+static void mixprof_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)uc; (void)ud;
+    uint32_t a = (uint32_t)addr;
+    if (a < RG_ENGINE + 0x646390u || a > RG_ENGINE + 0x646c47u) return;
+    uint32_t off = a - RG_ENGINE;
+    if      (off <= 0x646703u) g_mp_setup += size;
+    else if (off <= 0x646acfu) g_mp_frame += size;
+    else                       g_mp_tail  += size;
+    if ((++g_mp_blocks % 2000000ull) == 1ull) {
+        unsigned long long t = g_mp_setup + g_mp_frame + g_mp_tail;
+        if (!t) t = 1;
+        LOG("[mixprof] blocks=%llu bytes: setup=%llu (%.1f%%) frame=%llu (%.1f%%) tail=%llu (%.1f%%)",
+            g_mp_blocks, g_mp_setup, 100.0*(double)g_mp_setup/(double)t,
+            g_mp_frame, 100.0*(double)g_mp_frame/(double)t,
+            g_mp_tail,  100.0*(double)g_mp_tail /(double)t);
+    }
+}
+#endif
+
 #ifdef ABSHIM_VOICEVT
 /* ---- VOICEVT (R386): read the voice's VTABLE POINTER live ---------------------------------------
  *
@@ -4377,6 +4423,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_MIXPROF
+    {   if(uc_hook_add(G.cpu.uc,&g_mixprof,UC_HOOK_BLOCK,(void*)mixprof_cb,0,1,0))
+            LOGE("[mixprof] uc_hook_add FAILED — no mixer profile will be produced");
+        else
+            LOG("[mixprof] armed: block profile over the mixer 0x646390-0x646c47 (read-only)");
     }
 #endif
 #ifdef ABSHIM_VOICEVT

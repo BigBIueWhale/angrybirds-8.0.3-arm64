@@ -134,6 +134,13 @@ fi
 # the instruction R270's offline harness faulted on. R270's decline contract ("compare against the
 # vtable observed live") needs a value and the record has none. Read-only; implies AUDIO, since with
 # the mixer silent no voice is ever dispatched.
+# ABSHIM_MIXPROF=1 — MEASUREMENT ONLY (R397). Block profile over the mixer, split SETUP/FRAME/TAIL,
+# weighted by block size. Answers the record's own open question — where the mixer's time actually
+# goes — which is the go/no-go for a native frame-loop driver. Read-only; implies AUDIO.
+if [ "${ABSHIM_MIXPROF:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXPROF"
+  echo "   MIXPROF: block profile over the mixer (setup/frame/tail)"
+fi
 if [ "${ABSHIM_VOICEVT:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_VOICEVT"
   echo "   VOICEVT: reading the voice vtable pointer at engine+0x646548"
@@ -507,6 +514,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"
 [ "${ABSHIM_MIXOUTER:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixouter.apk"
 [ "${ABSHIM_VOICEVT:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-voicevt.apk"
+[ "${ABSHIM_MIXPROF:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-mixprof.apk"
 [ "${ABSHIM_FFTPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-fftprobe.apk"
 # R358: EXPLICIT COMBINATION NAMES. The chain above is last-wins, so a multi-flag build silently
 # inherits one flag's name — which is how a GPROF + audio-skipped build came to overwrite the MIRROR
