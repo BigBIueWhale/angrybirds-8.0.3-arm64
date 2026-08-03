@@ -32,10 +32,29 @@ first. Not worth it for a test-coverage improvement.
     fusion.registry   160 B   (encrypted)
     cacert.pem     207949 B
 
-Three `.lua` files sit beside the encrypted registry. Lua source is normally plain text, and 16 bytes
-for `highscores.lua` suggests something trivially structured. **If progression or level unlock state
-lives in one of those rather than in the registry, the save-file route is back on and cheap.** That is
-one `adb shell cat` away and needs no reverse engineering.
+Three `.lua` files sit beside the encrypted registry, and Lua source is normally plain text — so they
+were read. **They are encrypted too.** `highscores.lua` and `settings.lua` are both binary noise
+despite the extension:
+
+    ===== highscores.lua =====   \xef\xbf\xbdWT1\t\xef\xbf\xbd1\xef\xbf\xbd\xef\xbf\xbdX
+    ===== settings.lua =====     \\\xc9\x95…!1z…e…?f…J…y;…G…7l…flg…
+
+**So every state file in the app's directory is encrypted, and the save-file route is CLOSED.** That
+is the answer the probe was built to get, and it is a clean negative rather than another inconclusive
+run.
+
+**Level coverage now has both cheap routes closed**, which is worth stating plainly so a third is not
+started casually:
+
+* **playthrough-driven** (R372) — three attempts, three distinct failures; each needs a ~40-minute
+  emulator session this box does not reliably deliver;
+* **save-file-driven** (this) — every persisted state file is encrypted; unlocking progression means
+  reversing that encryption first.
+
+What remains is screen-driven input: navigate the level-select by reading pixels rather than by timed
+blind taps. `lib_wincheck.sh` already scores an end screen from pixels, so the technique exists in the
+tree — but applying it to menu navigation is a real piece of automation, not a probe, and should be
+scoped as such rather than attempted opportunistically.
 
 **Also worth noting for the phone-home question:** `cacert.pem` — a 208 KB CA bundle — is written into
 the app's files directory at first launch. It is inert here (no socket ever succeeds, and the manifest
