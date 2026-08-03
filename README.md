@@ -13,7 +13,7 @@ source compiled for x86_64*, in x86_64 Android emulators, which is where changes
 regression‑tested. **The port has been played on the actual Galaxy A56** — three levels cleared at
 three stars, all fault counters zero, 1 h 26 m soak — and on 2026‑07‑31 the build `69cedda8…` ran
 there with **both of its fixes confirmed on the device**: cutout band reclaimed (`left=0`) and the
-resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `6910c281…`, which
+resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `a69c9164…`, which
 differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
 removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
 instead of crossing to the host 27.8 M times per playthrough (R110 — and those calls are **all made
@@ -75,7 +75,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `6910c2815b38deec5be9992420087b8086134c009f39b8a5f1da084018a3af0e`
+The build is deterministic: it reproduces `a69c91647f42eb1f32f4d08af9539a93514249b4e029ce838afe9555440d6e4c`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 Then sideload it:
 
@@ -187,7 +187,7 @@ but they are **untested here**, and that is stated rather than papered over.
 
 > ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
 > device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
-> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `6910c281…` there is no
+> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `a69c9164…` there is no
 > device capture naming it and no PHONE row in the proof ledger.** It is very likely what the owner
 > was playing when they called it *"almost playable"* — that came immediately after it shipped — but
 > nothing ties the hash to the device, so this document does not claim it. Verified thoroughly OFF the
@@ -250,7 +250,7 @@ Everything reachable without the physical phone has been verified against the **
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
 > **What has not been on hardware is this exact revision.** Those device runs were builds
-> `27548721…` and `46c607f5…`; the artifact here is `6910c281…`, which adds six emulator‑validated
+> `27548721…` and `46c607f5…`; the artifact here is `a69c9164…`, which adds many emulator‑validated
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
@@ -487,8 +487,10 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
   screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
-  1 h 26 m soak. This exact revision (`6910c281…`) is six emulator‑validated changes newer than the
-  build that did that, and ships with `46c607f5…` as a rollback.
+  1 h 26 m soak. ⚠️ **That soak was a different build.** The last artifact with a device row in the
+  proof ledger is `21a9f63b…` (`phone_verify` and `phone_play`, `device:SM-A566B/api36`); the shipped
+  `a69c9164…` is many revisions newer and **has never been run on the phone**. Everything claimed for
+  it is emulator‑validated and byte‑reproducible; the device claims above belong to its ancestors.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).
 - **De‑phone‑home** — four independent layers; no INTERNET permission, and the shim imports no
