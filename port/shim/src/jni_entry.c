@@ -2913,6 +2913,70 @@ static void fftprobe_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 }
 #endif
 
+#ifdef ABSHIM_MIXOUTER
+/* ---- MIXOUTER (R383): how much would a COARSER intercept actually amortise? ---------------------
+ *
+ * R382 measured why ABSHIM_NATIVEMIX cannot pay: it intercepts every 2 audio frames, and each
+ * interception costs a uc_emu_stop + restart (~5.9 us on the host bench) to replace two multiply-adds.
+ * The obvious fix is to intercept less often. THE OBVIOUS PLACE IS WRONG, and this probe exists
+ * because I nearly built it: 0x646970 is the outer LATCH, executed once per outer ITERATION, so a hook
+ * there fires exactly as often as the one at 0x646a10 and amortises NOTHING.
+ *
+ * Reduction can only come from intercepting once per mixer CALL. So the number that decides whether
+ * the coarse rewrite is worth its risk is one ratio:
+ *
+ *     inner-loop entries (0x646a10)  per  mixer entry (0x646390)
+ *
+ * If that is ~1000, one interception per call replaces ~1000 stop/restarts and the ~14 fps is
+ * genuinely reachable. If it is ~2, there is nothing to amortise and the whole direction dies here,
+ * cheaply, before anyone writes a native mixer that can silently corrupt audio.
+ *
+ * READ-ONLY. Counts and register reads only; no redirect, no uc_emu_stop, no writes to guest state.
+ * It cannot change what the game does — it only makes the run slower.
+ *
+ * Also samples r4's step at the latch, which R382c flagged as the one value that must be READ rather
+ * than inferred (it is set in the loop body at 0x646704/0x646784, not at the latch).
+ */
+static uc_hook g_mixo_entry, g_mixo_latch, g_mixo_inner;
+static unsigned long g_mo_calls, g_mo_inner_total, g_mo_inner_this, g_mo_latch_total, g_mo_latch_this;
+static uint32_t g_mo_prev_r4; static int g_mo_have_prev;
+static long g_mo_step_min = 0x7fffffffL, g_mo_step_max = -0x7fffffffL;
+
+static void mixouter_entry_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)uc;(void)a;(void)s;(void)u;
+    if (g_mo_calls){
+        g_mo_inner_total += g_mo_inner_this;
+        g_mo_latch_total += g_mo_latch_this;
+        /* Sparse, and NOT the first N: the first calls are startup, where no voice is playing and the
+         * ratio is degenerate. R230's ctx mistake was exactly a probe bounded to the first 16 calls. */
+        if ((g_mo_calls % 500ul) == 1ul)
+            LOG("[mixouter] call #%lu  inner/call=%lu latch/call=%lu | means inner=%.1f latch=%.1f | r4 step [%ld,%ld]",
+                g_mo_calls, g_mo_inner_this, g_mo_latch_this,
+                (double)g_mo_inner_total/(double)g_mo_calls,
+                (double)g_mo_latch_total/(double)g_mo_calls,
+                g_mo_step_min, g_mo_step_max);
+    }
+    g_mo_calls++; g_mo_inner_this = 0; g_mo_latch_this = 0; g_mo_have_prev = 0;
+}
+static void mixouter_latch_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)a;(void)s;(void)u;
+    uint32_t r4 = 0; uc_reg_read(uc, UC_ARM_REG_R4, &r4);
+    g_mo_latch_this++;
+    if (g_mo_have_prev){
+        long d = (long)(int32_t)r4 - (long)(int32_t)g_mo_prev_r4;
+        if (d < g_mo_step_min) g_mo_step_min = d;
+        if (d > g_mo_step_max) g_mo_step_max = d;
+    }
+    g_mo_prev_r4 = r4; g_mo_have_prev = 1;
+}
+static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
+{
+    (void)uc;(void)a;(void)s;(void)u; g_mo_inner_this++;
+}
+#endif
+
 #ifdef ABSHIM_NATIVEMIX
 /* ---- NATIVE MIX: run the mixer's per-channel loop on the host, then skip the guest's ----------
  *
@@ -4207,6 +4271,19 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_MIXOUTER
+    /* R383. Three read-only counters; the ratio inner/call is the whole point (see the header note). */
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x646390u);   /* mixer entry  */
+        uint64_t l = (uint64_t)(RG_ENGINE + 0x646970u);   /* outer latch  */
+        uint64_t i = (uint64_t)(RG_ENGINE + 0x646a10u);   /* inner head — what NATIVEMIX hooks today */
+        if(uc_hook_add(G.cpu.uc,&g_mixo_entry,UC_HOOK_CODE,(void*)mixouter_entry_cb,0,e,e)
+        || uc_hook_add(G.cpu.uc,&g_mixo_latch,UC_HOOK_CODE,(void*)mixouter_latch_cb,0,l,l)
+        || uc_hook_add(G.cpu.uc,&g_mixo_inner,UC_HOOK_CODE,(void*)mixouter_inner_cb,0,i,i))
+            LOGE("[mixouter] uc_hook_add FAILED — no amortisation ratio will be produced");
+        else
+            LOG("[mixouter] armed: entry+0x646390, latch+0x646970, inner+0x646a10 (read-only)");
     }
 #endif
 #ifdef ABSHIM_FFTPROBE

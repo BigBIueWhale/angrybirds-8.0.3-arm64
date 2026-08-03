@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R383. THE COARSE INTERCEPT AMORTISES ~10,000:1 — measured, and the obvious hook point was wrong
+
+R382 showed why `ABSHIM_NATIVEMIX` cannot pay (an interception every 2 audio frames, ~5.9 µs each) and
+R382c located the enclosing loop. The remaining question was worth exactly one number: **how many
+interceptions would a coarser hook actually replace?** If ~2, the direction dies cheaply. If ~1000, the
+~14 fps is reachable.
+
+**I nearly hooked the wrong address.** `0x646970` is the outer **latch**, executed once per outer
+*iteration* — a hook there fires as often as the one at `0x646a10` and amortises **nothing**. Reduction
+can only come from intercepting once per mixer **call**. The probe was built to measure that ratio, and
+it also measures the latch, so the mistake is disproved rather than merely avoided.
+
+`ABSHIM_MIXOUTER` (R383) — three **read-only** counting hooks, no redirect, no `uc_emu_stop`, no guest
+writes, so it cannot change what the game does. Measured **on the x86 emulator `ab-emu-34`**, in a real
+level under `emu_playthrough_release.sh`:
+
+```
+call #501   inner/call=12288  latch/call=12285  | means inner=4488.4 latch=4487.3 | r4 step [-2047,1]
+call #1001  inner/call= 8192  latch/call= 8190  | means inner=7349.1 latch=7347.3 | r4 step [-2047,1]
+```
+
+**Three things, each measured rather than reasoned:**
+
+1. **inner-loop entries per mixer call: 8,192 and 12,288.** A single interception at the mixer entry
+   therefore replaces **~10⁴** stop/restarts. At R382's ~5.9 µs that is on the order of **50–70 ms of
+   pure interception overhead per mixer call** removed. The coarse rewrite is worth its risk; the
+   fine-grained one never could have been.
+2. **latch/call ≈ inner/call** (12,285 vs 12,288). The latch hook amortises nothing — confirmed, not
+   assumed. This is the one number that would have made a plausible-looking rewrite worthless.
+3. **`r4` advances by exactly +1 per outer iteration and resets by −2047**, so it walks a 2048-wide
+   destination range. That is the step R382c said must be read rather than inferred. It is +1.
+
+⚠️ **WHAT I AM DELIBERATELY NOT CONCLUDING.** 8192 = 4 × 2048 and 12288 = 6 × 2048, which invites
+"4 and 6 active voices". **That is precisely the arithmetic-coincidence class this repo has been
+burned by five times** (the record's own list names "2048=buffer → per-voice passes" as one of them).
+What is established is the *ratio* and the *step*; what iterates the 2048-wide walk is **not
+established**, and the coarse implementation must read it at runtime like everything else here.
+
+**Status: the direction is now justified by measurement rather than hope, and it is still unbuilt.**
+The remaining work is a native driver around the already-proven `abshim_mix_block_win`, plus a
+differential proof of R233's standard (1440 lifted cases) before it is believed — because a wrong index
+there does not crash, it writes silently wrong audio.
+
+**The deliverable is untouched:** `jni_entry.c` grew only `#ifdef ABSHIM_MIXOUTER` code, and the arm64
+build was re-run after the edit and is **byte-identical, `a69c91647f42eb1f…`**.
+
 ### R382. "A NATIVE MIXER BUYS NOTHING" IS TOO BROAD — the intercept fires every 2 AUDIO FRAMES
 
 The record carries two results that cannot both be about the arithmetic, and nobody has put them side
