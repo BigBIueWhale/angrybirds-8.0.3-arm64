@@ -128,6 +128,52 @@ for fx in "$FIX" "$FIX2"; do
     fi
 done
 
+# ---- 7. THE FAST-FORWARD SET (R426) --------------------------------------------------------------
+# The intercept has to leave the machine in the state the loop would have. R261 named 15 live-out
+# registers; what decides the DESIGN is which of them the loop actually walks, and whether that walk
+# is a constant step. Measured over all 2047 transitions rather than from the endpoints:
+#
+#   r3 += 1, r5 += sch, sb += 2, s18 += 1.0   constant, zero off-step transitions
+#   r2, r4, s13, s14                          constant except ONE transition, and it is the LAST
+#   lr                                        off-step on 2046 of 2047 -- but DEAD after the loop
+#
+# That is why the driver fast-forwards to the SECOND-TO-LAST trip and lets the guest run the final
+# one: every register it writes is then inside its verified-constant region, and the single
+# anomalous transition is executed by the real code instead of predicted from one sample.
+#
+# THIS RUN CARRIES ITS OWN CONTROL. The classifier emits FINAL ONLY for r4 and SCATTERED for lr from
+# the same data, so it demonstrably distinguishes the two; a checker that could only ever print one
+# verdict would make case 7 decorative.
+OUT7=$(run_snap "$FIX")
+CENSUS=$(printf '%s' "$OUT7" | sed -n '/per-trip delta/,/^  [a-z]/p')
+if [ -z "$CENSUS" ]; then
+    bad "the loop-carried census did not run — the fast-forward design has no measurement behind it"
+else
+    # the four live-out walkers must each deviate exactly once, at the end
+    for r in r2 r4 s13 s14; do
+        L=$(printf '%s\n' "$CENSUS" | grep -A1 "^      $r " | grep 'off-step' | head -1)
+        case "$L" in
+            *"FINAL ONLY"*) ok "$r: constant step with the single deviation at the FINAL transition" ;;
+            *SCATTERED*)    bad "$r deviates from its step at SCATTERED trips, not just the last.
+         The fast-forward design assumes the walk is closed-form up to the second-to-last trip;
+         scattered deviations mean it is not, and the intercept would resume on wrong state." ;;
+            *)              bad "$r: no off-step line in the census (expected a single final deviation)" ;;
+        esac
+    done
+    # the three integer walkers must be perfectly constant
+    for r in r3 r5 sb; do
+        printf '%s\n' "$CENSUS" | grep -q "^      $r .*CONSTANT" \
+            && ok "$r: constant step across every transition" \
+            || bad "$r is no longer a constant step — its closed form is invalid"
+    done
+    # BUILT-IN CONTROL: the classifier must be able to say SCATTERED, and lr is where it does.
+    printf '%s\n' "$CENSUS" | grep -A1 '^      lr ' | grep -q SCATTERED \
+        && ok "control: the same classifier reports lr as SCATTERED — it discriminates" \
+        || bad "control: lr was not reported SCATTERED. lr goes off-step on 2046 of 2047 transitions,
+         so if the classifier cannot say so here it cannot say so anywhere, and every FINAL ONLY
+         verdict above is unfalsifiable."
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
 exit "$fails"

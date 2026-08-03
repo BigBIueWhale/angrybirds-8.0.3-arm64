@@ -8,6 +8,54 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R426 (cont. 605). THE INTERCEPT NEEDS NO PREDICTED REGISTERS — the loop-carried walk is constant except its FINAL transition
+
+R425 proved the coarse driver's **arithmetic** bit-identical on both fixtures. The remaining risk was
+never the floats: it was resuming the engine on state the loop would never have produced. R261 named
+15 live-out registers, and reproducing 15 values by derived formula is how wrong audio ships silently.
+
+Measured **on the x86 host** (`mixer_frame_test.c`, the Unicorn replay of real captured guest state —
+no device involved and none needed: this is a property of the guest code's own walk, identical on
+either machine because the same ARM32 instructions are being interpreted), on both real fixtures, over
+**every one of the 2047 transitions** rather than the endpoints:
+
+| set | registers | result |
+|---|---|---|
+| live-out AND changed by the loop | r2 r3 r4 r5 sb fp s13 s14 | **7 of 13** measurable; 6 are left untouched |
+| loop-carried at the head | r2 r3 r4 r5 sb lr s13 s14 s18 | **9 of 47** |
+| constant step, zero deviations | r3 (+1) r5 (+sch) sb (+2) s18 (+1.0f) | closed-form |
+| constant step, ONE deviation, at the LAST transition | r2 r4 s13 s14 | closed-form up to trip N-2 |
+| off-step on 2046 of 2047 | lr | **dead after the loop** (R261's never-read six) |
+
+So the design writes itself, and needs no single-sample inference: **fast-forward to the
+second-to-last trip and let the guest run the final one.** Every register the intercept sets is then
+inside its verified-constant region, and the one anomalous transition — r4's clamp, s13 stopping,
+s14's -2048, r2's pointer load — is executed by the real code rather than predicted from the single
+sample that produced it. The cost is one guest frame in 2048, 0.05% of the loop.
+
+**No fps claim is made here and none may be quoted from this entry.** Everything above is a
+correctness precondition measured on the x86 host; what the intercept is worth on the A56 is
+unmeasured, and the phone is away.
+
+**Two measurement artifacts, both caught, both of the shape this project keeps hitting.** The first
+census differenced IEEE-754 **bit patterns** and reported s13/s14/s18 as "varies, 11-12 distinct" —
+an artifact that reads exactly like a finding. s13 walks 1.0 -> 2047.0, i.e. +1.0 per trip, which
+cannot look constant in integer space. The second: `distinct=2` says two delta values OCCUR, not
+WHERE, so it cannot tell "one deviation at the exit" (fast-forwardable) from "deviations scattered
+through the loop" (not). Counting the off-step transitions AND recording which trip they land on is
+what makes the design safe; without it the whole thing rests on a word that does not carry the claim.
+
+`test_framereplay.sh` case 7 pins all of it, and **the run carries its own control**: the same
+classifier prints FINAL ONLY for r4 and SCATTERED for lr from one dataset, so it demonstrably
+discriminates rather than always printing the reassuring verdict.
+
+STILL OPEN: the intercept is designed and its preconditions measured, but **not written**. It is not
+in the shipped build and no fps number has moved. Also note `fpscr_nzcv` is in R261's live-out set and
+**cannot be read or written through this unicorn at all** (it warns reg id 7 is a no-op), so the FP
+flags need their own argument — the comparison harness cannot cover them.
+
+---
+
 ### R424. A NON-TUTORIAL EPISODE LEVEL HAS RUN — on the phone, in three taps, after five closed routes
 
 `data/levels/1_PoachedEggs/Level1.lua` loaded and ran on the **A56**, with `h_fatal 0`. That is the

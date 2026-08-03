@@ -7,6 +7,9 @@
  * mixer call, R383), operand invariance across the walk (R384), the fact that the vtable dispatches
  * run OUTSIDE the replaced region so no voice synthesis is needed (R390), the live-OUT set (R261 —
  * 15 registers + [sp+0x00] and [sp+0x0c]), and the stack live-IN set (R391 — six pure-input slots).
+ * NOTE (R426): of R261's 15, `pc` is the redirect target by construction and `fpscr_nzcv` cannot be
+ * read or written through this unicorn at all (it warns that reg id 7 is a no-op), so 13 are
+ * measurable here and the FP flags need their own argument rather than a comparison.
  * The only outbound call from the region is __aeabi_idivmod (R391).
  *
  * What does NOT exist is a way to run the loop and see. mixer_arm_test.c drives the INNER loop only;
@@ -77,6 +80,91 @@ static void blk_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 
 static void stop_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 { (void)a;(void)s;(void)u; uc_emu_stop(uc); }
+/* R426: R261's live-out set, as a table, so ENTRY and EXIT are read by the same code. Which of
+ * these the loop actually CHANGES is the question that decides how much an intercept must
+ * reproduce -- a register the loop leaves alone needs no reproduction at all, it needs to be left
+ * alone too. Measured rather than argued. */
+static const struct { const char *n; int r; } LOSET[] = {
+    {"r0",UC_ARM_REG_R0},{"r1",UC_ARM_REG_R1},{"r2",UC_ARM_REG_R2},{"r3",UC_ARM_REG_R3},
+    {"r4",UC_ARM_REG_R4},{"r5",UC_ARM_REG_R5},{"r6",UC_ARM_REG_R6},
+    {"sb",UC_ARM_REG_R9},{"sl",UC_ARM_REG_R10},{"fp",UC_ARM_REG_R11},
+    {"s13",UC_ARM_REG_S13},{"s14",UC_ARM_REG_S14},{"s15",UC_ARM_REG_S15},
+};
+#define NLO ((int)(sizeof LOSET / sizeof *LOSET))
+static uint32_t lo_in[NLO], lo_out[NLO]; static int lo_have_in = 0;
+/* R426: the FAST-FORWARD set. If the driver mixes every frame but the last and then lets the GUEST
+ * run that last iteration, the guest recomputes its own exit state and nothing has to be predicted.
+ * What the intercept must then set is exactly the state that DIFFERS between the first trip of the
+ * head and the last -- the loop-carried state. Snapshot the whole register file at both and diff,
+ * rather than reasoning about which registers "should" carry. */
+#define NFF 47
+static const int FFSET[NFF] = {
+    UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_R4,UC_ARM_REG_R5,
+    UC_ARM_REG_R6,UC_ARM_REG_R7,UC_ARM_REG_R8,UC_ARM_REG_R9,UC_ARM_REG_R10,UC_ARM_REG_R11,
+    UC_ARM_REG_R12,UC_ARM_REG_SP,UC_ARM_REG_LR,
+    UC_ARM_REG_S0,UC_ARM_REG_S1,UC_ARM_REG_S2,UC_ARM_REG_S3,UC_ARM_REG_S4,UC_ARM_REG_S5,
+    UC_ARM_REG_S6,UC_ARM_REG_S7,UC_ARM_REG_S8,UC_ARM_REG_S9,UC_ARM_REG_S10,UC_ARM_REG_S11,
+    UC_ARM_REG_S12,UC_ARM_REG_S13,UC_ARM_REG_S14,UC_ARM_REG_S15,UC_ARM_REG_S16,UC_ARM_REG_S17,
+    UC_ARM_REG_S18,UC_ARM_REG_S19,UC_ARM_REG_S20,UC_ARM_REG_S21,UC_ARM_REG_S22,UC_ARM_REG_S23,
+    UC_ARM_REG_S24,UC_ARM_REG_S25,UC_ARM_REG_S26,UC_ARM_REG_S27,UC_ARM_REG_S28,UC_ARM_REG_S29,
+    UC_ARM_REG_S30,UC_ARM_REG_S31,
+};
+static const char *FFNAME[NFF] = {
+    "r0","r1","r2","r3","r4","r5","r6","r7","r8","sb","sl","fp","ip","sp","lr",
+    "s0","s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12","s13","s14","s15",
+    "s16","s17","s18","s19","s20","s21","s22","s23","s24","s25","s26","s27","s28","s29","s30","s31",
+};
+static uint32_t ff_first[NFF], ff_last[NFF]; static int ff_have = 0;
+/* Per-trip DELTAS, over every trip rather than a prefix. A register whose delta takes exactly one
+ * value has a constant recurrence and can be fast-forwarded in closed form; one that takes several
+ * cannot, and saying so is the point. R409: "a prefix cannot show a value that moves later", so
+ * this summarises ALL 2048 trips -- the first delta, the last, how many distinct, and the extremes. */
+static uint32_t ff_prev[NFF]; static int ff_nprev = 0;
+static uint32_t ff_d1[NFF], ff_dlast[NFF]; static int ff_ndist[NFF];
+static uint32_t ff_dmin[NFF], ff_dmax[NFF];
+/* THE LOAD-BEARING COUNT. The whole fast-forward design rests on "the walk is constant EXCEPT the
+ * final transition" -- if odd transitions were scattered through the loop, no closed form could
+ * fast-forward it. `distinct=2` cannot tell those apart: it reports that two values occur, not
+ * WHERE. So count the off-step transitions and record which trip the last one happened on. The
+ * design is only safe when nodd==1 and oddat==the final transition. */
+static long ff_nodd[NFF], ff_oddat[NFF]; static long ff_ntrans = 0;
+static void ff_step(uc_engine *u)
+{
+    uint32_t now[NFF];
+    for (int i = 0; i < NFF; i++) { now[i] = 0; uc_reg_read(u, FFSET[i], &now[i]); }
+    if (ff_nprev) {
+        for (int i = 0; i < NFF; i++) {
+            /* FLOATS MUST BE DIFFERENCED AS FLOATS. Subtracting IEEE-754 bit patterns is not a
+             * delta, and the first run of this census reported s13/s14/s18 as "varies, 11-12
+             * distinct" purely because of it -- a measurement artifact that reads exactly like a
+             * finding. s13 walks 1.0 -> 2047.0, which is +1.0 per trip and could not look constant
+             * in integer space. Encode the float delta back into a uint32 so one census covers both. */
+            uint32_t d;
+            if (i >= 15) { float a, b; memcpy(&a, &now[i], 4); memcpy(&b, &ff_prev[i], 4);
+                           float fd = a - b; memcpy(&d, &fd, 4); }
+            else d = now[i] - ff_prev[i];                   /* wraps like the guest's own add */
+            if (ff_ndist[i] == 0) { ff_d1[i] = d; ff_dmin[i] = d; ff_dmax[i] = d; ff_ndist[i] = 1; }
+            else if (d != ff_dlast[i]) {
+                /* count a distinct value only when it differs from the previous one seen; the
+                 * min/max bracket reports the spread without storing every value */
+                int seen = (d == ff_d1[i]);
+                if (!seen) ff_ndist[i]++;
+                if (i < 15) { if (d < ff_dmin[i]) ff_dmin[i] = d;
+                              if (d > ff_dmax[i]) ff_dmax[i] = d; }
+            }
+            if (ff_ntrans > 0 && d != ff_d1[i]) { ff_nodd[i]++; ff_oddat[i] = ff_ntrans; }
+            ff_dlast[i] = d;
+        }
+        ff_ntrans++;
+    }
+    memcpy(ff_prev, now, sizeof now); ff_nprev = 1;
+}
+
+
+static void     wr32(uint32_t addr, uint32_t v){ uc_mem_write(UC, addr, &v, 4); }
+static void lo_snap(uc_engine *u, uint32_t *v)
+{ for (int i = 0; i < NLO; i++) { v[i] = 0; uc_reg_read(u, LOSET[i].r, &v[i]); } }
+
 /* Count loop trips by hooking the head. The head is also the entry, so trip 1 is the entry itself. */
 /* The INNER loop's entry parameters, per frame (R412). The driver must produce exactly this sequence
  * and hand it to abshim_mix_block_win — the frame head shows r4!=r5, but nativemix_cb asserts r4==r5
@@ -91,6 +179,7 @@ static void inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
         uc_reg_read(uc,UC_ARM_REG_R6,&o_r6); uc_reg_read(uc,UC_ARM_REG_R7,&o_r7);
         uc_reg_read(uc,UC_ARM_REG_R8,&o_r8);
         uc_reg_read(uc,UC_ARM_REG_S16,&o_gain); uc_reg_read(uc,UC_ARM_REG_S23,&o_norm);
+        lo_snap(uc, lo_in); lo_have_in = 1;
         g_have_op=1;
     }
     g_inner_n++;
@@ -117,6 +206,10 @@ static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
      * recurrences ARE, per frame, instead. */
     /* Sample the first 8 AND a sparse tail: R409 nearly concluded "the gain is constant" from the
      * first 12 iterations of 2048. A prefix cannot show a value that moves later. */
+    ff_step(uc);
+    { uint32_t *slot = (g_iters == 0) ? ff_first : ff_last;
+      for (int i = 0; i < NFF; i++) { slot[i] = 0; uc_reg_read(uc, FFSET[i], &slot[i]); }
+      if (g_iters) ff_have = 1; }
     if (g_rec && (g_iters < 8 || g_iters % 509 == 0)) {
         uint32_t r4=0,r5=0,r11=0; float s16=0.f,s18=0.f,s31=0.f;
         uc_reg_read(uc, UC_ARM_REG_R4,&r4);   uc_reg_read(uc, UC_ARM_REG_R5,&r5);
@@ -129,8 +222,6 @@ static void head_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
     g_iters++;
 }
 
-static uint32_t rd32(uint32_t addr){ uint32_t v=0; uc_mem_read(UC, addr, &v, 4); return v; }
-static void     wr32(uint32_t addr, uint32_t v){ uc_mem_write(UC, addr, &v, 4); }
 
 /* Drive the frame loop once. Returns the uc_err; fills iters/dst_out. */
 static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
@@ -320,6 +411,63 @@ static int replay_snapshot(const char *path, unsigned long *iters, uint32_t *dst
     if (!g_rec)
         printf("  guest frame loop: %.1f us for %lu iteration(s) = %.0f ns/frame\n",
                us, g_iters, g_iters ? us * 1000.0 / (double)g_iters : 0.0);
+    /* ---- LIVE-OUT CAPTURE (R426) ----------------------------------------------------------------
+     * The buffer is only half of correctness. An intercept that computes the right floats and leaves
+     * the wrong REGISTERS resumes the engine into a state the loop would never have produced, and
+     * that is silently-wrong-audio territory rather than a crash. R261 computed the live-out set by
+     * def/use over [0x646704,0x646ad0) against the code after it: 15 registers and 2 stack slots.
+     * Capture what the GUEST actually leaves, so the intercept has something to be judged against
+     * instead of an argument that it ought to be fine. */
+    {
+        lo_snap(UC, lo_out);
+        printf("  live-out: which of R261's registers does the loop actually CHANGE?\n");
+        int nchg = 0;
+        for (int i = 0; i < NLO; i++) {
+            int chg = lo_have_in && lo_in[i] != lo_out[i];
+            if (chg) nchg++;
+            if (LOSET[i].n[0] == 's') { float a,b; memcpy(&a,&lo_in[i],4); memcpy(&b,&lo_out[i],4);
+                printf("    %-4s %14.9g -> %-14.9g %s\n", LOSET[i].n, (double)a, (double)b,
+                       chg ? "CHANGED" : "same"); }
+            else printf("    %-4s 0x%08x     -> 0x%08x     %s\n", LOSET[i].n, lo_in[i], lo_out[i],
+                        chg ? "CHANGED" : "same");
+        }
+        uint32_t sp_now = 0; uc_reg_read(UC, UC_ARM_REG_SP, &sp_now);
+        uint32_t s0 = 0, sc = 0;
+        uc_mem_read(UC, sp_now + 0x00, &s0, 4);
+        uc_mem_read(UC, sp_now + 0x0c, &sc, 4);
+        printf("    [sp+0x00] 0x%08x   [sp+0x0c] 0x%08x   (sp=0x%08x)\n", s0, sc, sp_now);
+        if (ff_have) {
+            printf("  loop-carried: what DIFFERS at the head between the first trip and the last?\n    ");
+            int nff = 0;
+            for (int i = 0; i < NFF; i++) if (ff_first[i] != ff_last[i]) {
+                printf("%s ", FFNAME[i]); nff++;
+            }
+            printf("\n    FASTFWD-SET=%d of %d registers are loop-carried at the head\n", nff, NFF);
+            printf("    per-trip delta over ALL %lu trips (constant delta => closed-form walk):\n", g_iters);
+            for (int i = 0; i < NFF; i++) if (ff_first[i] != ff_last[i])
+            {
+                if (i >= 15) { float f1, fl; memcpy(&f1,&ff_d1[i],4); memcpy(&fl,&ff_dlast[i],4);
+                    printf("      %-4s first=%-11.6g last=%-11.6g distinct=%-3d %s\n", FFNAME[i],
+                           (double)f1, (double)fl, ff_ndist[i],
+                           ff_ndist[i] == 1 ? "CONSTANT (float)" : "varies");
+                } else {
+                    printf("      %-4s first=%-11d last=%-11d distinct=%-3d [%d..%d] %s\n", FFNAME[i],
+                           (int)ff_d1[i], (int)ff_dlast[i], ff_ndist[i], (int)ff_dmin[i], (int)ff_dmax[i],
+                           ff_ndist[i] == 1 ? "CONSTANT" : "varies");
+                }
+                /* Printed for BOTH kinds, once. The unbraced `else` that used to sit here ran this
+                 * unconditionally and printed the float rows twice — gcc's -Wmisleading-indentation
+                 * called it correctly. */
+                if (ff_nodd[i]) printf("           off-step transitions: %ld, last at trip %ld of %ld%s\n",
+                    ff_nodd[i], ff_oddat[i], ff_ntrans,
+                    (ff_nodd[i] == 1 && ff_oddat[i] == ff_ntrans - 1) ? "  == FINAL ONLY" : "  SCATTERED");
+            }
+            for (int i = 0; i < NFF; i++) if (ff_first[i] != ff_last[i])
+                printf("      %-4s 0x%08x -> 0x%08x\n", FFNAME[i], ff_first[i], ff_last[i]);
+        }
+        printf("    LIVEOUT-CHANGED=%d of %d   entry r4=%u r5=%u dch=%u sch=%u fpb=%u\n",
+               nchg, NLO, o_r4, o_r5, o_r6, o_r7, o_r8);
+    }
     if (cmpn) {
         static unsigned char post[0x20000];
         uc_mem_read(UC, db, post, cmpn);
