@@ -8,6 +8,52 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R440 (cont. 618). CONFIRMED: `engine+0x7506bc` IS zlib's adler32 — 88 of 88 cases agree with a native one
+
+R439 identified the load's largest block as Adler-32 from its instruction pattern. That was a reading
+of a disassembly; this runs the engine's own function under emulation and compares it against a native
+implementation, over lengths chosen for the code-path boundaries (0, 1, 15/16 short-vs-unrolled,
+5551/5552/5553 straddling zlib's NMAX, up to 131072) and four seeds including 0 and 0xffffffff.
+
+```
+88 case(s), 88 compared, 0 mismatch(es)
+negative control: 15 of 21 case(s) DISAGREE with a wrong-BASE variant
+ADLER32 AGREES: engine+0x7506bc IS zlib adler32, and a native one reproduces it exactly
+```
+
+**Two corrections came out of building it, and both are worth keeping.**
+
+**The entry is `0x7506bc`, not the `push` at `0x7506c4`.** Entering at the prologue's push skipped
+two instructions — `cmp r2, #1` (which sets flags a later `beq` consumes) and `lsr r12, r0, #16`
+(which seeds `sum2`) — so `len=0` fell into the `len==1` special case and read a byte it should not
+have. **The failure data said so before the disassembly did:** the LOW half (s1) matched on several
+lengths while the HIGH half (s2) never did, i.e. the byte summing was right and s2's seed was
+garbage. A function's first instruction is not always its prologue.
+
+**Then the last surviving mismatch was MY bug, not the engine's.** At `seed=0xffffffff, len=0` the
+guest returned `0x000e000e` and my reference said `0xffffffff`. The guest was right: real zlib enters
+the `len < 16` branch even at `len == 0`, and that branch still applies `if (adler >= BASE) adler -=
+BASE; sum2 %= BASE`, so an unreduced seed IS reduced — 65535 → 65535−65521 = 14. My reference had
+tidied that path away. **87 of 88 agreed and the one disagreement was in the checker.** Worth
+recording which direction that went, because the reflex is to assume the emulated side is the broken
+one.
+
+The negative control catches 15 of 21 rather than 21 of 21, and that is correct rather than weak: for
+short inputs `s1` and `s2` never reach 65520, so both moduli give the same answer and no
+implementation could tell them apart. Requiring all 21 would be requiring the control to be wrong.
+
+**Why this target is unlike the mixer.** Adler-32 is a total function of `(adler, buf[0..len))` with
+one return value in `r0`, no guest state and no loop to resume. The mixer intercept needed 7 live-out
+registers, 4 stack words, a closed form proven exact at every trip and a final iteration handed back
+to the guest (R426–R428). None of that applies here: if the numbers agree, there is nothing else to
+reproduce.
+
+STILL OPEN: this is confirmation, **not a speedup**. No intercept exists, nothing is in any build, and
+the 8.3% is a ceiling of about 2.5 s off a 30 s load — real, but not the whole complaint. The
+deliverable is unchanged at `f4c2f5cf`.
+
+---
+
 ### R439 (cont. 617). ⭐ THE 33% REGION IS **DECOMPRESSION** — Adler-32 alone is 8.3% of the load
 
 R438 found a 33.2% contiguous region (`0x750000-0x76ffff`) and could not identify it: the engine's
