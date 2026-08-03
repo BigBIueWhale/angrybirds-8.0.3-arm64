@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R364. R328c OVERSTATED the arm64 evidence: the cross suite does NOT run the pipedrain test
+
+R328c was written to correct an overclaim — that the hang fix was "verified" when the soak was x86 —
+and in doing so it made a smaller one. It listed, as grounds for the arm64 inference, that "the arm64
+cross suite passes the same tests (`validate_all` stage 3)". It does not. The cross suite runs
+exactly three:
+
+    test_boot   test_ctors   test_gl_sizes
+
+**`test_pipedrain` is not among them.** So the property the whole fix rests on — a write to a full,
+reader-less guest pipe must COMPLETE rather than block with the GEL held — has never been exercised on
+AArch64 at all. It is tested only on x86, by the host suite.
+
+**Attempted to fix it rather than just confess it**, by cross-compiling `test_pipedrain.c` for AArch64
+and running it under qemu-aarch64 alongside the other three. It does not link there — the same source
+and object list that builds cleanly on x86 fails in the cross environment, and the error was not
+captured cleanly enough to diagnose in this pass. **Reverted, so the gate stays green rather than
+carrying a known-failing stage.**
+
+**What this does to the hang fix's standing.** It is weaker than R328c implied, and the honest
+statement is now:
+
+* the fix is **proven on x86** — a 38-minute soak past a wall that stopped six prior runs, plus a
+  host-suite test with a negative control;
+* on arm64 it rests on **shared source** and on the deadlock being **architecture-independent by
+  construction** (a blocking host `write()` under the GEL, which no guest ISA affects);
+* it does **not** rest on any AArch64 execution of the property, because there is none.
+
+That is still a reasonable inference — but it is one leg shorter than advertised, and anyone weighing
+it should know which legs are real.
+
+**Two concrete follow-ups, both cheap:** get `test_pipedrain` linking under the arm64 cross harness
+(the link error is the only obstacle; the test itself is architecture-neutral), and — the one that
+actually settles it — a 30-minute soak on the phone.
+
+
 ### R363. STOPPING the FFT identification: five routes exhausted, and the payoff does not justify a sixth
 
 String references were the last cheap naming route. Ghidra finds none:
