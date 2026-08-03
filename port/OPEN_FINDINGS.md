@@ -8,6 +8,36 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R394. CORRECTION TO R393 — `s13` is NOT live-in, and my own guess cost a gate
+
+R393 listed `s13` among the frame loop's float live-ins. **Wrong.** `s13` is *computed inside the
+loop*: `0x6467b4 rsb r3,r2,r4` → `0x6467b8 vmov s13,r3` → `0x6467c4 vcvt` → `0x6467cc vmul s13,s13,s20`,
+i.e. `s13 = (float)(r4 - [sp+0x24]) * s20`. Writing it before entry does nothing, which is exactly
+what the trace showed: setting `s13 = 1e9` changed the path not at all.
+
+**`s31` survives the correction and is genuinely live-in** — setting it changed the control flow at
+`0x64673c`, and it is written at `0x646574` in the voice setup, outside the loop. So R393's headline
+(the loop has float inputs the record never enumerated) stands; its *list* was wrong by one, and the
+wrong one was the entry I inferred rather than tested.
+
+**AND THE GATE I "FIXED" WAS ONE I CAUSED.** I guessed `[sp+0x24] = dch = 2`. With `r4 = 0` that makes
+`s13 = -2 × 32767 = -65534`, so the `0x6467d8` compare against `s18 = 0` took the fall-through into the
+early exit. Setting the slot to **0** — which is what R392 said to do, *zero rather than guess*, one
+line before I guessed — makes the relation `0 <= 0` and the good path is taken. **I broke my own rule
+in the same file that states it, and it cost a full round to find.**
+
+**Current state, honestly: still not mixing.** With `[sp+0x24] = 0` the trace goes deeper again —
+`… 64679c → 646aa4 → 646ab8 → 6467e8 → 646a08 …` — reaching two blocks it had never entered
+(`0x646aa4`, `0x646ab8`), and still ending at the inner loop's early exit with `dst written=no` in all
+four configurations. Four gates are now characterised; at least one more stands between here and the
+accumulate.
+
+**What this run is worth, stated plainly.** It is not a result about the mixer. It is a working
+instrument plus four decoded gates, and a demonstrated method: zero every unknown, trace the blocks,
+read the branch that diverges, supply exactly that one input, repeat. Each round has produced a fact
+that no static pass had — and one wrong inference (`s13`) that only execution could refute. The
+harness still reports `FRAME HARNESS INCOMPLETE`, exits 1, and stays out of `@stage1`.
+
 ### R393. THE FRAME LOOP HAS A **FLOAT** LIVE-IN SET — three gates found by tracing, one still closed
 
 R392 left the loop iterating correctly and writing nothing. A `UC_HOOK_BLOCK` trace turned that from a

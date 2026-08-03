@@ -104,7 +104,12 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
      * 0x64679c, so it is supplied too. Both are R391 PURE INPUTS — the list was right about WHICH
      * slots must come from outside; this is what they are FOR. */
     wr32(STACK + 0x20, dst_floats);
-    wr32(STACK + 0x24, (uint32_t)dch);
+    /* ZERO, NOT dch. I guessed dch here and it cost a gate: 0x6467b4 computes r3 = r4 - [sp+0x24]
+     * and 0x6467cc makes s13 = (float)r3 * s20, so dch=2 with r4=0 gave s13 = -65534, and the
+     * 0x6467d8 compare against s18=0 then took the fall-through into the early exit. With 0 the
+     * relation is 0 <= 0 and the good path is taken. My own rule was zero-rather-than-guess for
+     * exactly this reason, and I broke it one line after writing it down. */
+    wr32(STACK + 0x24, 0);
 
     uint32_t r;
     r = STACK;  uc_reg_write(UC, UC_ARM_REG_SP,  &r);
@@ -122,11 +127,22 @@ static uc_err run_frame(int frames, int dch, int sch, float gain, float norm,
      * reached. s31 is produced by the VOICE SETUP before the loop (0x646574: vmul.f32 s31,s15,s20),
      * i.e. it is live-in, and neither R261 (live-out) nor R391 (stack live-in) covers float registers.
      * s29 gates the other direction at 0x646730 (`bgt`), so it is set BELOW s18 rather than above. */
-    { float big = 1.0e9f, zero = 0.0f;
+    { float big = 1.0e9f, zero = 0.0f, one = 1.0f;
       uc_reg_write(UC, UC_ARM_REG_S31, &big);    /* > s18 for any frame count here */
       uc_reg_write(UC, UC_ARM_REG_S29, &zero);   /* not > s18, so 0x646738's bgt is not taken */
       uc_reg_write(UC, UC_ARM_REG_S20, &norm);
-      uc_reg_write(UC, UC_ARM_REG_S18, &zero); }
+      uc_reg_write(UC, UC_ARM_REG_S18, &zero);
+      /* Gate 4 (0x6467d8): a FADE RAMP. `vcmpe s18,s13 / ble good` then, on the fall-through,
+       * s15 = 1.0-(s18-s13) and `bls 0x646a08` -> the inner loop's EARLY EXIT once s18 >= 1. With
+       * s13 zero only the very first frame escapes. Large s13 keeps the ramp in its pre-fade region.
+       * s24/s25/s26 matter for a subtler reason: 0x6467fc computes `vmul.f32 s16, s25, s26` and s16
+       * is the inner loop's GAIN. Left at zero the accumulate would still RUN and write dst += 0*s —
+       * executing correctly and changing nothing, which this harness would report as "not written".
+       * A silent zero-gain pass is indistinguishable from a skipped body unless the gain is real. */
+      /* s13 is NOT live-in: 0x6467b8/0x6467c4/0x6467cc COMPUTE it from r4-[sp+0x24] and s20. */
+      uc_reg_write(UC, UC_ARM_REG_S24, &one);
+      uc_reg_write(UC, UC_ARM_REG_S25, &one);
+      uc_reg_write(UC, UC_ARM_REG_S26, &one); }
     uc_reg_write(UC, UC_ARM_REG_S16, &gain);
     uc_reg_write(UC, UC_ARM_REG_S22, &norm);
     uc_reg_write(UC, UC_ARM_REG_S23, &norm);
