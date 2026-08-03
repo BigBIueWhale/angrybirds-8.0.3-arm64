@@ -1,0 +1,94 @@
+#!/bin/bash
+# test_framereplay.sh — the captured mixer reference must keep replaying, and keep MIXING. @stage1
+#
+# @negcontrol: a TRUNCATED snapshot (source span cut short) must still replay cleanly but mix
+#              NOTHING — which is precisely the R399 state. Without that case, "it mixed" and "the
+#              checker cannot tell" look identical, and the whole assertion is decorative.
+#
+# WHY THIS EXISTS
+# ---------------
+# R401. R396–R400 built a guest-side reference for the mixer's frame loop the hard way: synthesis
+# failed (R392–R395, four rounds, four gates, never mixed), capture replaced it (R398), the replay ran
+# the real 2048 iterations (R399), and only once the SPANS were captured did it actually accumulate —
+# 1996 of 4096 destination floats changed (R400). That reference is what any native driver will be
+# judged against, so it is now the thing most worth protecting.
+#
+# The failure it guards against is specific and silent: R399's replay ran perfectly, reported
+# `err=OK`, iterated exactly 2048 times, and mixed NOTHING, because a bounds-checked loop handed a
+# truncated buffer politely does nothing. Every visible signal said success. So this test asserts the
+# one thing that distinguishes a working reference from a decorative one — that the destination
+# CHANGED — and proves the assertion can fail by feeding it a deliberately truncated snapshot.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){ printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+skip(){ printf '  [SKIP] %s\n' "$1"; }
+
+SRC=port/shim/test/mixer_frame_test.c
+FIX=port/shim/test/fixtures/frame_entry.snap
+UNI=port/shim/vendor/unicorn
+ENG="$PWD/work803/libv7/libAngryBirdsClassic.so"
+
+for f in "$SRC" "$FIX"; do
+    [ -f "$f" ] || { bad "missing $f"; echo; echo "FRAMEREPLAY FAILURES: 1"; exit 1; }
+done
+[ -f "$UNI/lib/libunicorn.a" ] || { skip "no host unicorn at $UNI — cannot build the replay"; \
+    echo; echo "ALL FRAMEREPLAY CASES HOLD (skipped)"; exit 0; }
+[ -f "$ENG" ] || { skip "no engine at $ENG — run port/shim/test/run_tests.sh once to extract it"; \
+    echo; echo "ALL FRAMEREPLAY CASES HOLD (skipped)"; exit 0; }
+
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+cc -O2 -I "$UNI/include" -o "$T/ft" "$SRC" "$UNI/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"
+[ -x "$T/ft" ] || { bad "replay harness did not build:"; sed 's/^/         /' "$T/cc.log" | head -5; \
+    echo; echo "FRAMEREPLAY FAILURES: 1"; exit 1; }
+
+echo "=== does the captured mixer reference still replay, and still MIX? ==="
+
+run_snap(){ ABSHIM_FRAMESNAP="$1" ABSHIM_ENGINE_SO="$ENG" "$T/ft" 2>&1; }
+changed_of(){ printf '%s' "$1" | sed -n 's/.*floats CHANGED by the replay: \([0-9]*\) .*/\1/p' | head -1; }
+trips_of(){   printf '%s' "$1" | sed -n 's/.*head trips=\([0-9]*\).*/\1/p' | head -1; }
+
+# ---- 1. the real fixture replays cleanly ---------------------------------------------------------
+OUT=$(run_snap "$FIX")
+printf '%s' "$OUT" | grep -q 'err=OK' \
+    && ok "the captured snapshot replays with no fault" \
+    || { bad "replay did not complete cleanly:"; printf '%s\n' "$OUT" | sed 's/^/         /' | head -6; }
+
+# ---- 2. it runs the REAL iteration count ---------------------------------------------------------
+TR=$(trips_of "$OUT")
+[ "${TR:-0}" = 2048 ] \
+    && ok "head trips = 2048 — the real loop count (independently matches R383's r4 walk)" \
+    || bad "head trips = ${TR:-none}, expected 2048; the replay is not running the real loop"
+
+# ---- 3. IT MIXES. The assertion the whole reference exists for. -----------------------------------
+CH=$(changed_of "$OUT")
+if [ -n "$CH" ] && [ "$CH" -gt 0 ] 2>/dev/null; then
+    ok "the replay ACCUMULATED into the destination ($CH float(s) changed)"
+else
+    bad "the replay changed ${CH:-no} destination floats — it ran and mixed nothing, which is R399
+         exactly: err=OK, 2048 iterations, and a bounds-checked loop politely doing nothing"
+fi
+
+# ---- 4. NEGATIVE CONTROL: a truncated snapshot must replay but NOT mix ---------------------------
+# Drop the SRC span chunks. That reproduces R399's state deliberately: the loop still runs, still
+# reports err=OK, and the accumulate declines on its own bounds check. If this still "mixes", case 3
+# is measuring something other than the mix.
+grep -v '\[mixsnap\] SRC ' "$FIX" > "$T/trunc.snap"
+OUT2=$(run_snap "$T/trunc.snap")
+CH2=$(changed_of "$OUT2")
+if printf '%s' "$OUT2" | grep -q 'err=OK'; then
+    if [ "${CH2:-0}" -eq 0 ] 2>/dev/null; then
+        ok "negative control: with the source span removed it still replays but mixes NOTHING"
+    else
+        bad "negative control: a snapshot with NO source span still changed ${CH2} float(s) —
+             case 3 is not measuring the mix, and the reference proves nothing"
+    fi
+else
+    ok "negative control: removing the source span breaks the replay outright (also discriminating)"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL FRAMEREPLAY CASES HOLD" || echo "FRAMEREPLAY FAILURES: $fails"
+exit "$fails"

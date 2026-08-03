@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
 
 #define ENG_LO     0x00646000u
 #define ENG_HI     0x00647000u
@@ -298,6 +299,10 @@ int main(void)
            FRAME_ENTRY, FRAME_EXIT);
     /* SNAPSHOT MODE takes priority: replaying real state is the whole point of R396-R398, and the
      * synthetic path below is kept only because it is what decoded the gates in the first place. */
+    /* Default to the committed fixture so the regression test needs no environment beyond the
+     * engine. reports/ is gitignored by design (run output), so the snapshot lives with the tests. */
+    if (!getenv("ABSHIM_FRAMESNAP") && !access("port/shim/test/fixtures/frame_entry.snap", 4))
+        setenv("ABSHIM_FRAMESNAP", "port/shim/test/fixtures/frame_entry.snap", 0);
     if (getenv("ABSHIM_FRAMESNAP")) {
         unsigned long it = 0; uint32_t dp = 0, dl = 0;
         int rc = replay_snapshot(getenv("ABSHIM_FRAMESNAP"), &it, &dp, &dl);
