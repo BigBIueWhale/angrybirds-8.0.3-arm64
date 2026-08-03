@@ -320,6 +320,29 @@ if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-fbcontrol.apk"
 fi
 
+# ABSHIM_TARGETSDK=<n> — rewrite android:targetSdkVersion in the manifest (R376). UNSET = untouched,
+# so the deliverable stays byte-identical; this is an EXPERIMENT flag, not a shipping default.
+#
+# The A56 shows a system dialog at every launch because the APK targets 26 while the phone is API 36.
+# 26 is Rovio's own value, inherited unmodified (R375b). Whether raising it below the W^X cliff
+# silences the dialog is not knowable from here — the threshold is Android's, not ours — so this
+# exists to TEST it, and the test can only be run on the phone.
+#
+# THE NAME CARRIES THE VALUE. `-tsdk28` and `-tsdk27` are different experiments and must not share an
+# artifact; a variant named for its flag but not its value is how two runs get compared as one.
+if [ -n "${ABSHIM_TARGETSDK:-}" ]; then
+    case "$ABSHIM_TARGETSDK" in
+      ''|*[!0-9]*) echo "FATAL: ABSHIM_TARGETSDK='$ABSHIM_TARGETSDK' is not a number"; exit 1 ;;
+    esac
+    # Refused HERE as well as in the patcher, because failing after a full NDK build wastes the build
+    # and — worse — a build that dies at packaging can leave a stale APK of that name sitting in out/
+    # looking current. (That exact confusion cost R357.)
+    [ "$ABSHIM_TARGETSDK" -lt 29 ] || { \
+        echo "FATAL: ABSHIM_TARGETSDK=$ABSHIM_TARGETSDK >= 29 enforces W^X, which breaks Unicorn's JIT."; \
+        echo "       targetSdk<29 is load-bearing for this port (ONDEVICE.md:42), not an oversight."; exit 1; }
+    OUT_APK="${OUT_APK%.apk}-tsdk${ABSHIM_TARGETSDK}.apk"
+fi
+
 # DERIVED FROM THE FLAGS, NOT FROM $ABSHIM_AUDIO. Some variants (halfrate, mixprobe) force
 # -DABSHIM_AUDIO on regardless of the env var, so keying the name off the variable would label a
 # build with a live mixer "silent". Keying it off AUDIO_FLAG cannot: the name reports what was
@@ -413,6 +436,19 @@ if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
 else
   python3 /work/port/manifest_firebase_off.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml"
+fi
+
+# R376: optional targetSdkVersion rewrite. NOT `|| true` — depermission.py above is allowed to report
+# nothing-to-do, but this one was asked for explicitly, so a failure to apply it must stop the build
+# rather than silently emit an APK named -tsdk28 that still targets 26. A variant that quietly ISN'T
+# the variant is this project's most expensive recurring failure.
+if [ -n "${ABSHIM_TARGETSDK:-}" ]; then
+  echo "   R376: rewriting targetSdkVersion -> $ABSHIM_TARGETSDK"
+  python3 /work/port/axml_target_sdk.py --set "$ABSHIM_TARGETSDK" \
+      "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml.tsdk" \
+    || { echo "FATAL: targetSdk rewrite failed"; exit 1; }
+  mv "$WORK/AndroidManifest.xml.tsdk" "$WORK/AndroidManifest.xml"
+  python3 /work/port/axml_target_sdk.py --show "$WORK/AndroidManifest.xml"
 fi
 
 echo "== 3/5 swap ABIs (arm64 shim in; 32-bit engine kept as extractable payload; other ABIs stripped) =="

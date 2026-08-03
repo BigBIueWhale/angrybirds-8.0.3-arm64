@@ -179,6 +179,40 @@ else
          silently invalidates them. Give each an X86R_APK of its own."
 fi
 
+# ---- 4d. VALUE-CARRYING flags (the `-n` form), which 4c structurally cannot see -------------------
+# R376. Case 4c finds flags written `${ABSHIM_X:-0}` and calls a flag "byte-changing" only if it feeds
+# CUTFLAG or MODS. Both halves miss a whole class: a flag that carries a VALUE is written `${X:-}`,
+# and a flag that edits the MANIFEST changes the APK's bytes without touching a compile flag.
+# ABSHIM_TARGETSDK is both at once, so 4c passed while covering nothing about it.
+#
+# That is this repo's R364 failure exactly — a check that reads as comprehensive because it names a
+# count, over a set that silently excludes the new thing. The rule here is simpler and needs no
+# byte-change heuristic: if the build consults a variable for a VALUE, that value selects a variant,
+# and a variant must not share an artifact path with another variant's build.
+for S in port/build_apk_x86_release.sh port/build_apk.sh; do
+    [ -f "$S" ] || continue
+    case "$S" in *x86*) VAR=X86R_APK ;; *) VAR=OUT_APK ;; esac
+    VN=0; VBAD=""
+    for v in $(grep -oE '\$\{[A-Z_0-9]+:-\}' "$S" | grep -oE '[A-Z_0-9]+' | LC_ALL=C sort -u); do
+        # SANFLAG is a compile-flag accumulator, not a variant selector — it holds the flags, it
+        # does not choose them. Skipped by name, and the skip is PRINTED so it cannot hide a real one.
+        [ "$v" = SANFLAG ] && { echo "         (skipping $v in $(basename "$S"): an accumulator, not a selector)"; continue; }
+        VN=$((VN+1))
+        # The name must depend on the VALUE, not merely on the flag being set: two different values
+        # are two different experiments, and sharing one path is how they get compared as one run.
+        grep -qE "$VAR=.*\\\$\{?$v" "$S" || VBAD="$VBAD $v"
+    done
+    if [ "$VN" -eq 0 ]; then
+        ok "$(basename "$S"): no value-carrying variant flags to check"
+    elif [ -z "$VBAD" ]; then
+        ok "$(basename "$S"): all $VN value-carrying flag(s) put their VALUE in the artifact name"
+    else
+        bad "$(basename "$S"): value-carrying flag(s) whose artifact name does not include the value:$VBAD
+         Two different values would write the SAME file, so the second run silently overwrites the
+         first and the two experiments become one artifact with one set of numbers."
+    fi
+done
+
 # ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
 # Without this, case 4 passing would only mean "no collision was reported" — which is also what a
 # broken detector reports. R150's lesson: a check nobody has seen fail is a check nobody knows works.

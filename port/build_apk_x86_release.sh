@@ -565,6 +565,30 @@ else
   python3 /work/port/manifest_firebase_off.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml"
 fi
 
+# R376: optional targetSdkVersion rewrite, mirroring port/build_apk.sh. Present on the x86 side
+# because the ARM64 artifact cannot be EXECUTED on this box (R159/R159b), so "does the shim still run
+# at targetSdk 28" is only answerable on the proxy — and it is a real question, not a formality:
+# API 28 is where NON-SDK INTERFACE RESTRICTIONS begin, and this is a 2016-era app.
+#
+# APPENDS a suffix instead of assigning a name. Every rule above is last-wins, which is the mechanism
+# behind R336 and R357 (a GPROF build overwriting the MIRROR baseline). A suffix composes with
+# whatever the chain already chose, so `MIRROR + tsdk28` cannot collide with plain `mirror`.
+if [ -n "${ABSHIM_TARGETSDK:-}" ]; then
+    case "$ABSHIM_TARGETSDK" in
+      ''|*[!0-9]*) echo "FATAL: ABSHIM_TARGETSDK='$ABSHIM_TARGETSDK' is not a number"; exit 1 ;;
+    esac
+    [ "$ABSHIM_TARGETSDK" -lt 29 ] || { \
+        echo "FATAL: ABSHIM_TARGETSDK=$ABSHIM_TARGETSDK >= 29 enforces W^X, which breaks Unicorn's JIT."; \
+        echo "       targetSdk<29 is load-bearing for this port (ONDEVICE.md:42), not an oversight."; exit 1; }
+    echo "   R376: rewriting targetSdkVersion -> $ABSHIM_TARGETSDK"
+    python3 /work/port/axml_target_sdk.py --set "$ABSHIM_TARGETSDK" \
+        "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml.tsdk" \
+      || { echo "FATAL: targetSdk rewrite failed"; exit 1; }
+    mv "$WORK/AndroidManifest.xml.tsdk" "$WORK/AndroidManifest.xml"
+    python3 /work/port/axml_target_sdk.py --show "$WORK/AndroidManifest.xml"
+    X86R_APK="${X86R_APK%.apk}-tsdk${ABSHIM_TARGETSDK}.apk"
+fi
+
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"
 rm -rf lib/armeabi-v7a lib/x86 lib/armeabi lib/arm64-v8a lib/x86_64

@@ -8,6 +8,62 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R376. THE targetSdk PATCHER EXISTS AND targetSdk 28 RUNS — the dialog itself is still untested
+
+R375c ended with the dialog "unavoidable" because the tooling could not change `targetSdkVersion`:
+`depermission.py` works by same-length STRING replacement and this is a typed INTEGER attribute. That
+was a statement about the *tools*, not about the *manifest*, and I recorded it as though it were the
+latter. The tool now exists.
+
+**`port/axml_target_sdk.py`** resolves resource-map index → attribute name index → record offset and
+rewrites the 32-bit value in place. On the pinned input APK's manifest that is a **1-byte** change
+with the **file size unchanged** (11356 → 11356), and the attribute is found correctly even after
+`manifest_firebase_off.py` has grown the manifest to 11648 bytes — so the offset is computed, not
+memorised.
+
+**Three independent parsers agree it reads correctly** — this tool, Android's own `aapt dump badging`,
+and this repo's pre-existing `port/validation/axml_sdk.py`. That last one is why the duplication is
+defensible: `axml_sdk.py` is read-only and `verify_claims.sh` depends on it, so rather than replace it,
+`test_axmlsdk.sh` makes both parse the same file and requires the same answer.
+
+**What was actually measured** (x86 proxy, `ab-emu-34`, API 34 — NOT the A56):
+`out/angrybirds-8.0.3-x86shim-mirror-tsdk28.apk` under `emu_playthrough_release.sh`: `install=ok`,
+all 125 constructors ran, rendered to frame[3001], no `h_fatal`, no logic/alloc/length errors, process
+alive at the end, and **WIN CONFIRMED from pixels**. That satisfies R375b's mandatory step 3 — the
+shim still runs — and it was not a formality: **API 28 is where non-SDK interface restrictions begin**,
+and this is a 2016-era app, so a hidden-API break was the live risk. It did not happen.
+
+**WHAT THIS DOES NOT SHOW, and the distinction matters.** Nothing here shows the dialog goes away.
+The dialog is Android's, its threshold is Android's, and it appears on the **A56 at API 36**, which is
+neither the machine nor the API level tested above. The phone was not connected for this work
+(`adb devices` empty). Three outcomes remain possible and only the phone separates them:
+
+1. the warning threshold is <28 → **28 silences it**, ship `ABSHIM_TARGETSDK=28`;
+2. the threshold is 29+ → 28 changes nothing, and since **≥29 breaks Unicorn's JIT** (W^X,
+   ONDEVICE.md:42) there is *no gap* between "no dialog" and "no JIT" — the dialog is permanent;
+3. it is driven by something else entirely (install source, `minSdk 16`) → 28 is irrelevant.
+
+**DEVICE QUEUE:** install `-tsdk28` on the A56 alongside the deliverable, screencap both at launch,
+and compare. One command settles which of the three it is.
+
+**The flag is OFF by default and the deliverable is unchanged** — rebuilt after these edits and
+confirmed **byte-identical**, `a69c91647f42eb1f…`. `verify_claims.sh` still pins targetSdk **26** and
+was deliberately left alone: it guards the deliverable, so a `-tsdk28` build *should* trip it. If the
+phone ever justifies shipping 28, that pin is the thing to change, consciously.
+
+Guards, because a wrong value here is expensive rather than annoying: **≥29 is REFUSED** in the
+patcher *and* in both build scripts (the build refuses before compiling, so a failed run cannot leave
+a stale APK of that name looking current — R357), a non-numeric value is refused, and a manifest with
+no `targetSdkVersion` makes the patcher **fail** rather than report success having changed nothing —
+that last one is the real hazard, since a silent no-op yields an APK named `-tsdk28` that still targets
+26, and the conclusion drawn would be the wrong negative "raising targetSdk does not help".
+
+`test_buildnames.sh` gained case **4d**. Case 4c reads as comprehensive — it prints a count — but finds
+flags written `${X:-0}` and calls them byte-changing only if they feed `CUTFLAG`/`MODS`.
+`ABSHIM_TARGETSDK` is written `${X:-}` and changes the *manifest*, so 4c passed while covering nothing
+about it. Same shape as R364. 4d requires any value-carrying flag to put its **value** in the artifact
+name, and was verified to fire when the value is dropped from the name.
+
 ### R375. THE USER WILL SEE AN ANDROID WARNING DIALOG ON LAUNCH — unavoidable, and worth saying plainly
 
 Chasing the level-coverage coordinate produced something more useful than the coordinate. A
