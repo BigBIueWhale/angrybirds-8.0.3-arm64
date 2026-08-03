@@ -95,6 +95,15 @@ It surfaces when the game returns from the background, not necessarily at launch
 exactly when you are least expecting a dialog and most likely to read a still image as a crash.
 Declining costs nothing; this build has no working push path anyway. Full list in `port/ONDEVICE.md`.
 
+**The "older version of Android" one cannot be removed, and that is now measured rather than assumed**
+(R377). Raising `targetSdkVersion` is the only lever, and it was tested end‑to‑end: two APKs identical
+except for **one byte** (26 vs 28), run on an **API 36** emulator — the A56's own API level — with the
+dialog detected by its text through `uiautomator`. **Both showed it.** The next value up, 29, is
+exactly where Android enforces W^X and takes away the writable+executable memory Unicorn's JIT
+requires, so there is no gap between "no dialog" and "no game". It costs one tap at launch and nothing
+afterwards. The tooling to change the value exists (`port/axml_target_sdk.py`, `ABSHIM_TARGETSDK=`) and
+is deliberately **off** — it stays because it is what answered the question.
+
 ### What it actually feels like to play
 
 Stated up front, because the gap between this and a normal game is the first thing you will notice

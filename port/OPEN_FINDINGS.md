@@ -8,6 +8,53 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R377. THE LAUNCH DIALOG IS PERMANENT — settled offline on API 36, and R376's open question is closed
+
+R376 built the patcher, showed targetSdk 28 runs, and filed the actual question — *does the dialog go
+away* — as phone-gated. **That was wrong by one observation:** `ab-emu-36` runs **API 36, the A56's own
+API level**, and this dialog is a property of the OS version and the app's targetSdk, not of the
+silicon. The question was answerable here the whole time.
+
+`port/validation/emu_tsdk_dialog_ab.sh`, on `ab-emu-36` (**android 16, API 36** — read off the running
+image, not assumed), booted at the A56's 2340x1080 geometry:
+
+| arm | targetSdk (read from `dumpsys package`) | frames | dialog |
+|---|---|---|---|
+| baseline `-mirror` | 26 | frame[301] | **PRESENT** |
+| treatment `-mirror-tsdk28` | 28 | frame[301] | **PRESENT** |
+
+**The two APKs are byte-identical except ONE byte** — verified by unzipping both: `libAngryBirdsClassic.so`
+identical, `classes.dex` identical, `AndroidManifest.xml` differing in exactly 1 byte. So targetSdk is
+the only variable, which is as clean as an A/B in this repo gets.
+
+**THE CONTROL IS WHAT MAKES THIS MEAN ANYTHING.** "No dialog on the 28 arm" would have been equally
+consistent with a broken detector, an app that never launched, or uiautomator being unavailable — so
+the script *requires* the baseline to show the dialog and reports **VOID** otherwise. The baseline did
+show it. Detection is by **label** (`uiautomator dump`, matching "older version of Android"), not by
+pixels, so it cannot be confounded with rendering differences between the builds.
+
+**CONCLUSION: 28 buys nothing, and ≥29 breaks Unicorn's JIT (W^X, ONDEVICE.md:42). There is no gap
+between "no dialog" and "no JIT" — the dialog is PERMANENT.** R375 said exactly this; it was right, and
+it is now established by measurement rather than by inference from a threshold nobody had tested.
+
+**DO NOT SHIP `-tsdk28`.** It deviates from Rovio's own value for zero user-visible benefit. The
+deliverable stays at **26**, unchanged and byte-identical, `a69c91647f42eb1f…`, and `verify_claims.sh`
+keeps pinning 26 — correctly, and now for a measured reason rather than a assumed one.
+
+The patcher stays: it is tested, it is off by default, and it is the instrument that closed this
+question. Cost to the user is **one tap at launch**, and it is worth saying plainly in the docs rather
+than leaving them to discover it.
+
+**A CORRECTION TO R375, which overstated its own novelty.** R375 said "nothing in the record mentioned
+it until now". False: `port/validation/lib_dialogs.sh` has documented this dialog **by API level** all
+along — *"API 25/34: 'This app was built for an older version of Android' [OK]; API 36: the above PLUS
+Android 16's immersive-mode notice [Got it]"* — and exists **because** it swallowed taps and caused two
+wrong diagnoses. So the real lesson is the opposite of "no test ever saw it": the tests saw it so
+reliably that a **library was written to dismiss it**, and `dismiss_system_dialogs` then tapped it away
+on every run, so its cost to a *human* — who has no such library — was never once written down. **An
+instrument that silently compensates for a user-visible flaw hides it forever. The list of things a
+harness routinely works around is a list of things the user experiences and you do not.**
+
 ### R376. THE targetSdk PATCHER EXISTS AND targetSdk 28 RUNS — the dialog itself is still untested
 
 R375c ended with the dialog "unavoidable" because the tooling could not change `targetSdkVersion`:
