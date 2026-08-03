@@ -8,6 +8,65 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R396. THE SYNTHESIS APPROACH IS WALKING INTO R270'S WALL — capture the state instead
+
+**Assessment before another round, because the last four rounds have a shape.** R392→R395 each passed
+one gate and revealed the next, and R395's own conclusion names the problem: *"the frame loop is not a
+self-contained arithmetic kernel; it reads through pointers into a voice/stream structure that the
+setup builds."* Every round converts one more slot into a pointer-to-a-field. That is not a sequence
+that terminates on its own — **it is R270's wall, approached from the other side.**
+
+R270 said it about the voice: *"A voice cannot be constructed from a table of offsets: it points at an
+engine object whose vtable must contain real function pointers into engine code."* R267/R268 built
+`mixer_full_test.c`'s state *"entirely from the map R266 established"* — synthesis — and hit that wall.
+`mixer_frame_test.c` enters lower down, avoids the vtable (R390, correctly), and is now hitting the
+**same wall in its data**: `[sp+0x08]`/`[sp+0x0c]` are pointers, `s20` comes from `[r2,#28]`, and each
+fault exposes another field. Passing gates one at a time is discovering a structure layout by
+brute force, and the record already shows where that ends.
+
+**THE WAY THROUGH IS TO STOP SYNTHESISING AND START CAPTURING.** This repo's own rule for exactly this
+situation is *"execute the real bytes rather than reason about them"* — `memcmp_arm_test`,
+`floor_arm_test` and `idiv_arm_test` all lift and run the engine's code rather than model it. The same
+move applies one level up: **lift the engine's STATE, not just its code.**
+
+Concretely, and it needs no new decoding:
+
+1. **Dump** — a read-only shim probe (the `ABSHIM_MIXOUTER`/`ABSHIM_VOICEVT` pattern, already proven)
+   fires on the first frame-loop entry at `0x646704` in a live level and writes a snapshot: all core
+   registers, all VFP registers, `[sp+0x00 … sp+0x40]`, and the memory each pointer slot references,
+   to a file under `reports/`.
+2. **Replay** — `mixer_frame_test.c` loads that snapshot instead of building state by hand, and runs
+   the loop from real inputs. Every field is correct by construction, including ones nobody has
+   decoded, because they were never invented.
+3. **Compare** — only then does a native driver get written, and it is judged against the guest run
+   from the *same* snapshot, to `mixer_arm_test.c`'s standard.
+
+**Why this is strictly better than continuing the walk.** The gates found so far (R393–R395) stay
+useful — they are the decoded meaning of specific fields, and they are what makes a snapshot
+*readable*. But correctness no longer depends on having decoded all of them, which is the property
+synthesis can never reach. It also matches how the ~14 fps claim will eventually have to be defended:
+against real mixer state from a real level, not a plausible reconstruction of one.
+
+**Cost, honestly:** one shim probe, one file format, one loader. Larger than a gate, smaller than
+decoding a structure whose size nobody knows. **And it is bounded**, which four more rounds of "pass a
+gate, find a field" is not.
+
+⚠️ **AND A CAVEAT THE GATE MADE ME FIND.** `test_measmachine.sh` refused this entry for quoting a
+figure with no machine named — correctly, and chasing it surfaced something I should have carried
+forward from the start. The record already says: *"R241 was right that the MIXER costs a lot (on the
+phone, ~44% of the frame; here 7.09% of CPU). R232 was wrong that the substituted loop is '100% of the
+mixer's hot path' — **by CPU it is approximately none of it**… Finding where the mixer's time actually
+goes (voice setup, resampling, per-voice iteration) is the open question."*
+
+So the number is **~14 fps measured on the A56** (R240/R241, in gameplay, ranges disjoint), and
+**~44% of the frame there vs 7.09% of CPU on the x86 proxy** — two machines, and the proxy is already
+recorded as a poor model for how much mixing this game does. More importantly: **the payoff of a
+frame-loop driver is NOT established.** It sits a level above the inner loop that was measured as
+"approximately none" of the mixer's CPU, so it plausibly captures more — but *plausibly* is the honest
+word, and the entry above is the record's own statement that where the time goes is unknown. **Capture
+makes that measurable** (real state, real proportions) which is a second reason to prefer it; it does
+not pre-suppose the answer.
+
 ### R395. THE FRAME LOOP'S FLOAT LIVE-INS, WITH PROVENANCE — and two stack slots are POINTERS
 
 Continuing the trace walk. Every float the loop compares against is written in the **setup block
