@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R444 (cont. 622). WHY ADLER-32 RETURNED A THIRD OF ITS SHARE — it is probably the PROFILER, and that changes how the next target is picked
+
+R441 saw an 8.30% block return 2.7% of wall time and blamed cost-per-byte: adler32 is register
+arithmetic, cheap to emulate, so its byte share should over-predict. **That explanation does not
+survive being checked.** Measuring the instruction mix of the top blocks (memory ops as a fraction of
+the first 32 instructions, on the ARM32 engine):
+
+| block | byte share | memory ops | what |
+|---|---|---|---|
+| `0x75097c` | 8.30% | **37%** | adler32 |
+| `0x75b970` | 6.57% | 43% | inflate LZ77 copy |
+| `0x75bb74` | 3.21% | **53%** | (unidentified, most memory-heavy) |
+| `0x769818` | 2.53% | **12%** | range decoder (least) |
+| others | 1.3–3.2% | 21–40% | |
+
+**adler32 is mid-range at 37%, not an outlier.** If memory density drove the 3x shortfall, adler32
+should have been near the bottom of this table. It is not. So cost-per-byte is not the explanation, or
+not the whole one, and R441's stated reason is weaker than it sounded.
+
+**The likelier cause is the instrument.** `ABSHIM_GPROF` hooks EVERY basic block, which defeats
+Unicorn's block chaining. That penalty falls hardest on code that would otherwise chain best — tight,
+short, repeatedly-executed loops, which is exactly what adler32 is. So the profiler plausibly
+**inflates the measured share of tight loops** relative to their real cost. The file header already
+warns that absolute timings under GPROF are not shipping timings; what R441 missed is that the
+DISTRIBUTION may be biased too, not merely the absolute numbers.
+
+That is a caveat about the one tool this project has for choosing load targets, so it matters more
+than the 0.8 s it explains.
+
+**What this means for target selection, concretely:** the histogram's ranking is still evidence, but
+a tight-loop block's share is an UPPER bound skewed further upward than a sprawling block's. The
+inflate copy (`0x75b970`, 6.57%, 43% memory) and the unidentified `0x75bb74` (3.21%, 53% memory) are
+both less loop-tight than adler32 and may return a larger fraction of their shares — but that is a
+hypothesis, and the honest position is that **nobody has measured a distortion-free load profile.**
+
+NOT DONE, and deliberately not guessed at: a second calibration point. One intercept (adler32,
+share→time = 0.33) is a single sample, and R441 generalised from it too confidently. A second
+substitution of a structurally different block would settle whether 0.33 is a constant, a tight-loop
+artifact, or noise.
+
+---
+
 ### R443 (cont. 621). ADLERFAST COSTS NO GAMEPLAY FPS — and the flag-off build is BYTE-IDENTICAL to its predecessor
 
 R441 shipped `ABSHIM_ADLERFAST` on a LOAD measurement. Its hook fires on every `adler32` call, and
