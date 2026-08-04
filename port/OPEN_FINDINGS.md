@@ -8,6 +8,54 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R466 (cont. 644). ⭐ WHAT IS ADDRESSABLE INSIDE LUA'S 46%: three opcodes are 64.6% of all bails, and a quarter of native runs retire NOTHING
+
+R465 measured the Lua interpreter at 44-46% of wall time and asked the right follow-up: not
+"transcribe it" but **what inside those 59 seconds is addressable**. The instrument already existed —
+`[luavmbail]`, the opcode histogram `ABSHIM_LUAVM_FAST` keeps of what ENDS each native run. Read on
+the shipped `a07306a6`, on the **A56**:
+
+```
+[luavmfast] runs=6,213,817 retiring 30,537,754 opcodes = MEAN 4.91 per bail,
+            zero-length 1,594,215 (25.7%)
+
+TFORLOOP  op 33   1,413,775 runs   22.8% of bails
+CALL      op 28   1,355,421 runs   21.8%
+SETTABLE  op 9    1,245,448 runs   20.0%
+TESTSET   op 27     707,500 runs   11.4%
+NEWTABLE  op 10     467,798 runs    7.5%
+LT        op 24     314,941 runs    5.1%
+```
+
+**Two numbers matter more than the list.**
+
+**4.91 opcodes per run.** The native VM enters, retires fewer than five bytecodes, and hands back to
+the emulated interpreter. Every one of those 6.2 million handoffs pays entry and exit cost to do
+almost nothing — which is precisely the granularity failure `ABSHIM_NATIVEMIX` died of (R382: the
+interception cost 97.8% of the work it replaced), and the reason `ABSHIM_NATIVEFRAME` won by
+replacing a whole loop instead.
+
+**25.7% of runs retire ZERO opcodes.** A quarter of entries bail before doing anything at all. That
+is not slow work, it is pure overhead, and it is the cheapest thing on this list to attack.
+
+**`TFORLOOP` + `CALL` + `SETTABLE` = 64.6% of all bails.** Three opcodes. Making those three not bail
+would multiply the mean run length, and run length is the whole lever — the same lever, in the same
+shape, that turned the mixer from a null result into +52.5%.
+
+**This is the first target in this project with a measured cost (46% of wall), a measured mechanism
+(4.91 opcodes/run), and a named, ranked, three-item work list.** Neither decompressor had that: both
+were "replace this function" with the payoff known only after.
+
+NOT STARTED, and the correctness bar is the highest yet — a wrong opcode implementation corrupts game
+STATE rather than a decoded byte, and there is no differential-against-the-guest available for a path
+that changes what the guest would have done. The `ABSHIM_NFVERIFY`/`ABSHIM_ZFVERIFY` pattern (compute,
+discard, let the guest run, compare) applies to each opcode's effect and should be built before any
+of them ships.
+
+Deliverable `a07306a6`, unchanged, on the phone.
+
+---
+
 ### R465 (cont. 643). ⭐ THE LUA INTERPRETER IS 44-46% OF WALL TIME — the largest measured cost in the port, and R464's "0 ms" was a LOG THRESHOLD
 
 R464 recorded the Lua timing as inconclusive and listed two candidate explanations. **Both were
