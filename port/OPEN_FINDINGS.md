@@ -22446,3 +22446,57 @@ absent-key insert (798,976 per run) and the shipped shim carries the native Lua 
 in would have meant paying for a number already taken — and it drifted the source from the
 documented artifact, which `precommit.sh` refused. The finding is the durable part; the reads come
 back only when the insert lands and needs them to *decide*, not to count.
+
+## R503 — the native insert is worth ~5–7% of bails, not R501's 8–10%, and `__newindex` is why
+
+R502 answered the GC barrier and I treated that as the last gate. It was not. Writing out the
+decline set properly turned up two conditions never counted, one of which dominates everything else:
+
+  * **`metatable != 0`.** `luaH_set` inserts the key and returns the slot; *then* `luaV_settable`
+    checks `__newindex` and, if present, does NOT store — leaving the key present with a nil value.
+    A native path that stored anyway would diverge from Lua on a table that has a metatable.
+  * **`lsizenode == 0`.** The node array may be the shared `dummynode`, whose value reads nil but
+    which forces a rehash. Declining every 1-slot table over-declines slightly and is safe;
+    identifying dummynode by address is not.
+
+Measured as an exclusive funnel over absent-key inserts, blunt `metatable != 0` first:
+
+    black=125  meta=275910  dummy=59148  coll=248810  unknown=0  -> OK=214753   (of 798,746)
+
+**34.5% of inserts target a table with a metatable** — the single largest decline, far larger than
+the GC term R502 spent a run on. But Lua does not decline on "has a metatable" either: it calls
+`fasttm(L, h->metatable, TM_NEWINDEX)`, which reads the METATABLE's own `flags` cache, where a set
+bit means the metamethod is known absent. That cache starts 0 and is filled lazily by `luaT_gettm`,
+so a **set bit is trustworthy and a clear bit is merely unknown** — safe in exactly one direction.
+With that refinement:
+
+    black=125  meta=7827  dummy=71819  coll=517005  unknown=0  -> OK=303135  (fasttm-cleared=49167)
+                                                                              (of 899,911)
+
+`meta` collapses 34.5% -> 0.87%. **But the funnel is exclusive and ORDERED, so clearing a check
+re-attributes its traffic downstream instead of converting it to wins**: `coll` went 31.1% -> 57.5%
+and absorbed most of it, and only 49,167 (5.5% of inserts) became genuine OKs. Reading the drop in
+`meta` as the size of the win would have overstated it by roughly five times. Residual by share,
+which is the only comparable unit here since the runs differ in length and workload:
+
+    run A  OK 26.9%      run B  OK 33.7%
+
+**So the prize is 20.0% x 99.5% x (27-34%) = 5.4-6.7% of all Lua bails**, against R501's 8-10%.
+R501 reasoned from the main-position share alone and did not know about `__newindex`; its estimate
+was high because it was counting inserts this path can never take.
+
+**This does not change the queue order** — NEWTABLE is nominally larger at 7.5% but is allocator
+work, which the standing rule declines, so the insert remains the largest *implementable* item. It
+does change what the change is worth, and it should be built knowing that.
+
+**Measurement is now genuinely complete.** The decline set is fully specified and each element is
+measured: table BLACK (0.016%, subsumes both barriers — `luaV_settable` runs one on the key inside
+`luaH_newkey` and a second on the value, and the table term is shared), `__newindex` not
+fasttm-cleared (0.87%), `lsizenode == 0` (8.0%), main position occupied (57.5%). Everything else is
+a two-word key write at `n+8`/`n+12`, a two-word value write at `n+0`/`n+4`, and `t->flags = 0`
+(+6) — which `luaH_set` and `luaV_settable` BOTH perform and which a native path must not skip, or
+a stale metamethod cache bit will make Lua skip a lookup it should have made.
+
+R494's rule still governs what happens next: no-collision case only, mirror-verify past frame 300,
+then SOAK — a broken hash chain is invisible until something reads the moved key, and no one-frame
+differential can see it. Instrument reverted after reading, per R502.
