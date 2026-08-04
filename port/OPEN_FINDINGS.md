@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R465 (cont. 643). ⭐ THE LUA INTERPRETER IS 44-46% OF WALL TIME — the largest measured cost in the port, and R464's "0 ms" was a LOG THRESHOLD
+
+R464 recorded the Lua timing as inconclusive and listed two candidate explanations. **Both were
+wrong, and the real cause was more embarrassing:** the log threshold was `% 20000`, so it printed at
+call 1 and not again until call 20001. A function called a few thousand times reported *"1 call,
+0 ms"* and looked like it never ran. Verifying the function's extent first — it runs `0x7d1604` to
+the next prologue at `0x7d29b4`, ~5 KB, with **exactly one** `pop {r4-r11, pc}` at `0x7d1aa8` —
+confirmed the entry/exit pair was right all along.
+
+With the threshold at 500, on the **A56**:
+
+```
+[luprof] lua interp: 5001 call(s), 47,087 ms inside, 106,530 ms wall = 44% of wall
+[luprof] lua interp: 6001 call(s), 59,151 ms inside, 127,812 ms wall = 46% of wall
+```
+
+**44-46% of ALL wall time**, and this is what REMAINS after `ABSHIM_LUAVM_FAST` already accelerates
+the interpreter's loop head (`0x7d1680`, inside this function).
+
+**Everything now measured the same way, on the same phone:**
+
+| | wall time inside | note |
+|---|---|---|
+| **Lua interpreter** | **44-46%** | already partly accelerated |
+| `inflate_fast` | 17-24% of load | **shipped**, worth 6.5 s |
+| `LzmaDec` inner | ~1.7 s | ~12% of load, R463 |
+
+This reconciles with the oldest numbers in the record — "the frame is 56-73% raw ARM32 emulation" and
+"the phone's own 80.6-81.4% Lua share" — which were measured a completely different way, long before
+this technique existed, and agree.
+
+**So Lua is not merely the largest remaining item, it dwarfs everything else**, and the two
+decompressors together are a rounding error beside it. That is the opposite of where R460's byte
+shares pointed, for the third time in this session.
+
+⚠️ It is also the hardest: not one replaceable function but a bytecode interpreter whose loop head is
+already native. The honest next question is not "transcribe it" but **what inside those 59 seconds is
+addressable** — which needs the profile taken INSIDE the function, not around it.
+
+`ABSHIM_LUPROF` is a measurement build and must never ship. Deliverable `a07306a6` restored.
+
+---
+
 ### R464 (cont. 642). THE LUA TIMING ATTEMPT IS INCONCLUSIVE — recorded as such, not as a small number
 
 R463 revised the priority to timing the Lua runtime (27.4% of emulated bytes) before writing anything.

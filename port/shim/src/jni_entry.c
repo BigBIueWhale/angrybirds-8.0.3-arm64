@@ -3598,7 +3598,11 @@ static void lu_enter_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 static void lu_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 { (void)uc;(void)a;(void)z;(void)u; if (!g_lu_in) return;
   g_lu_in = 0; g_lu_ns += lu_now() - g_lu_t0; g_lu_calls++;
-  if ((g_lu_calls % 20000ull) == 1ull) {
+  /* R465: was 20000, which printed at call 1 and then not again until 20001 -- so a function called
+   * a few thousand times during load reported "1 call, 0 ms" and looked like it never ran. The
+   * threshold, not the interpreter, was the artifact. 500 keeps the volume far below R323's logd
+   * stall while making a few-thousand-call function visible. */
+  if ((g_lu_calls % 500ull) == 1ull) {
       unsigned long long w = lu_now() - g_lu_w0;
       LOG("[luprof] lua interp: %llu call(s), %llu ms inside, %llu ms wall = %llu%% of wall",
           g_lu_calls, g_lu_ns/1000000ull, w/1000000ull, w ? (g_lu_ns*100ull/w) : 0ull); } }
