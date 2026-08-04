@@ -29,8 +29,12 @@ set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 ROUNDS="${ROUNDS:-3}"
 PLAY="${PLAY:-420}"                       # seconds of gameplay per round
-A_APK="angrybirds-8.0.3-x86shim-noluains.apk"
-B_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+# Arms are overridable so this harness serves every variant A/B rather than being copied per
+# change — copying it would fork the three defects it was built to prevent (R512). Defaults are the
+# native Lua SETTABLE insert; set AB_A/AB_B for anything else.
+A_APK="${AB_A:-angrybirds-8.0.3-x86shim-noluains.apk}"
+B_APK="${AB_B:-angrybirds-8.0.3-x86shim-mirror.apk}"
+AB_WHAT="${AB_WHAT:-native Lua SETTABLE insert}"
 IMG="${ABEMU_IMG:-ab-emu-361}"
 say(){ printf '%s\n' "$1"; }
 
@@ -46,9 +50,9 @@ done
 if [ "$(sha256sum "out/$A_APK" | cut -d' ' -f1)" = "$(sha256sum "out/$B_APK" | cut -d' ' -f1)" ]; then
     say "  BOTH ARMS ARE THE SAME BINARY — the variant did not build. Refusing to measure."; exit 1
 fi
-say "== alternating A/B: native Lua SETTABLE insert =="
-say "   A $A_APK  $(sha256sum out/$A_APK | cut -c1-16)…  (insert compiled out)"
-say "   B $B_APK  $(sha256sum out/$B_APK | cut -c1-16)…  (insert active)"
+say "== alternating A/B: $AB_WHAT =="
+say "   A $A_APK  $(sha256sum out/$A_APK | cut -c1-16)…  (A: control)"
+say "   B $B_APK  $(sha256sum out/$B_APK | cut -c1-16)…  (B: variant)"
 say "   $ROUNDS round(s) per arm, ${PLAY}s of gameplay each, alternating"
 
 RUNNER=$(mktemp) || exit 1
