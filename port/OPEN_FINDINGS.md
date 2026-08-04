@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R477 (cont. 655). DEVICE WORK IS BLOCKED AGAIN — phone disconnected mid-A/B, and the corrected arm is proven by HASH
+
+The owner disconnected the phone and left. `phone_nativemix_ab.sh` was in round 2 of 3; it is stopped
+(by exact pid, never a blanket kill) and its result is **not usable** — one round is not a
+measurement, and this repo quotes nothing without disjoint ranges over matched rounds.
+
+**What the one completed round showed, recorded but NOT claimed:** `A 28.54 / B 28.24`, i.e. the arm
+WITHOUT `LOADNIL`/`TESTSET` was marginally faster. That is well inside the noise of every arm
+measured today (spreads of 0.3-2.6 fps) and says nothing in either direction. **It does not
+contradict the +25% mean run length, and it does not support it.**
+
+**The corrected A/B arm is nonetheless proven, structurally, without the phone:** building with
+`ABSHIM_NOLUAOPS=1` produces **`6524b62b52eb6be6`** — byte-identical to the deliverable from R468,
+i.e. the exact build that existed immediately BEFORE `LOADNIL` and `TESTSET` were added. So the two
+arms differ in precisely those two opcodes and nothing else, **demonstrated by hash rather than by
+reading the source**. R476's error could not recur here: that arm hashed to `e9faa377`, matching no
+prior deliverable, which would itself have been the tell.
+
+⚠️ **THE PHONE MAY NOT HOLD THE CURRENT DELIVERABLE.** The A/B was interrupted before its restore
+step, so the installed build is whichever arm ran last — either `38244d02` (current) or
+`6524b62b` (R468's). **Both are fully working, verified deliverables** and the owner's game is fine
+either way; the saves are untouched by `install -r`. Re-install `out/angrybirds-8.0.3-arm64.apk` when
+the phone next connects.
+
+**A stuck run holds the evidence lock, and SIGTERM does not clear it.** The interrupted A/B left
+three processes blocked on a device that no longer answers — the script, a child shell, and an
+`adb logcat -d` — and `/tmp/abshim-evidence-run.lock` stayed held. Every later validation run then
+refused with *"another evidence run holds the lock"*, which surfaced as `test_phoneprov` failing for
+a reason having nothing to do with what it tests. Cleared by killing the three EXACT pids (never a
+blanket kill on this box) and removing the lock only after `fuser` showed no live holder. **If a
+device vanishes mid-run, expect this: the lock is the first thing to check, and `fuser -v` on it
+names the holder.**
+
+OUTSTANDING, and now device-blocked: the gameplay fps value of `LOADNIL` + `TESTSET`. Everything
+needed is committed — both arms build reproducibly, and `ABSHIM_NOLUAOPS=1` regenerates the A arm
+byte-identically.
+
+---
+
 ### R476 (cont. 654). ⚠️ THE A/B ARM DISABLED THIRTEEN OPCODES, NOT TWO — the run is discarded, and source order is not opcode order
 
 R475 asked for an alternating A/B on gameplay fps with a flag so the arms differ in exactly one thing.
