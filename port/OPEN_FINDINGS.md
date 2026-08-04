@@ -24,19 +24,23 @@ install [Success]
             32:246192 64:58326 128:165 256:3
 ```
 
-⚠️ **`mismatch|h_fatal` matched 27 lines, and I DID NOT ESTABLISH WHAT THEY WERE.** I wrote "0" into
-this entry from expectation, then read the actual output and corrected it before committing. The
-container was already stopped, so the logcat is gone and the question cannot be answered from here.
-It is NOT a demonstrated failure — `h_fatal` appears in the shim's own descriptive log lines and
-`mismatch` in several unrelated probes, so a benign match is entirely plausible — but **it is also
-not a pass, and nothing here should be read as one.** Re-run and grep for
-`\[luavm\].*MISMATCH` specifically, which is the lockstep verdict, rather than a loose alternation
-that catches prose.
+✅ **RESOLVED (R484): the 27 were lines REPORTING ZERO.** Every one is
+`[pngverify] FINAL: 0 rows match, 0 MISMATCH, 0 skipped, 16172 native, 0 handed back` — a clean
+result whose text contains the word being searched for. Grepping the lockstep verdict specifically
+(`\[luavm.*MISMATCH`) returns **0**, and `[luavmfast] runs=10,671,922 retiring 51,310,472 opcodes`
+confirms the VM ran hard while doing it.
+
+**I nearly recorded this twice-wrong.** First by writing "0" from expectation without reading the
+output; then, having caught that, by leaving it as an unresolved doubt that a future session would
+have had to re-open. The actual cost of settling it was one re-run and one `uniq -c`. **A loose
+alternation cannot distinguish a failure from a report of no failures**, and `grep -c` on prose is
+not a verdict — the same shape as R468's histogram (maintained, never printed) and R480's checker
+firing on its own remedy.
 
 **So the mirror executes the shim and emits the lockstep instrumentation** — 13.6M runs, 66M opcodes,
 the histogram, all of it — which is what `NEWTABLE`, `LT`, `LEN`, `SETGLOBAL` and `TFORLOOP` need in
 order to be verified without the phone. The lockstep check runs here over the same ARM32 guest code
-as on hardware. **Whether it reported clean on this run is the open question above.** Only the final gameplay-fps A/B needs the
+as on hardware. **And it reported clean: 0 lockstep mismatches over 10.7M runs.** Only the final gameplay-fps A/B needs the
 A56.
 
 ⚠️ **The mirror's mean run length is NOT comparable to the phone's.** 4.86 here against 6.14 on the
