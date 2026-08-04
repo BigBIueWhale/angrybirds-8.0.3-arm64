@@ -55,6 +55,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # being looked for. Mirrored here so the proxy can express what the product can.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
+[ "${ABSHIM_PCMVERIFY:-0}" = 1 ] && MODS="$MODS pcmconv mixblock"
 # Keyed off the ENV VAR, not $CUTFLAG: this runs before the flag blocks set CUTFLAG, so the case
 # form matched nothing and the HALFRATE build failed to link. The product keys off the env var
 # for the same reason (build_apk.sh:366).
@@ -164,6 +165,14 @@ if [ "${ABSHIM_MIXSNAP:-0}" = 1 ]; then
     CUTFLAG="$CUTFLAG -DABSHIM_SNAPFADE"
     echo "   SNAPFADE: holding out for a frame with a moving gain"
   fi
+fi
+# ABSHIM_PCMVERIFY=1 — MEASUREMENT ONLY (R519). Predicts the mixer's float->PCM output, lets the
+# GUEST run it, and compares. R518 showed those two conversion loops are 98.9% of what the mixer
+# still executes once the frame loop is native. Predict-then-compare is the same order the Lua VM
+# and adler32 went through; nothing is written and no control flow is redirected.
+if [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEFRAME -DABSHIM_PCMVERIFY"
+  echo "   PCMVERIFY: float->PCM conversion predicted and compared against the guest"
 fi
 if [ "${ABSHIM_MIXPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_MIXPROF"
@@ -547,6 +556,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+[ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
 # AFTER mirror so it wins: the BEL probe is built as MIRROR+SLOWCALL and must not overwrite the
 # mirror artifact, which is one arm of the insert A/B (test_buildnames.sh guards exactly this).
 [ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"

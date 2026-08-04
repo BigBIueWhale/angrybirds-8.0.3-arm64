@@ -3418,6 +3418,92 @@ static void voicevt2_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 }
 #endif
 
+#ifdef ABSHIM_PCMVERIFY
+/* ---- PCMVERIFY (R519): PREDICT the float->PCM output, let the GUEST run, then COMPARE ----------
+ *
+ * R518 located the mixer's real remaining cost: two per-sample conversion loops in the region the
+ * record called "post-loop". This is the same discipline the Lua VM and adler32 went through —
+ * predict, let the real code execute, compare, and only wire the fast path once the differential is
+ * clean over millions of samples. Nothing here writes guest memory or redirects control flow.
+ *
+ * HOOK THE PRE-HEADER, NOT THE LOOP HEAD. 0x646afc and 0x646b60 are inside their loops and fire
+ * once PER SAMPLE, with r3 already advanced — reading operands there would capture a different
+ * (shrinking) buffer every iteration and produce nonsense. 0x646af8 and 0x646b50 each execute
+ * exactly once, after r0/r2/r3 are all loaded and before the loop is entered.
+ *
+ *   8-bit   0x646ae0 ldr r3,[r11,#0x5c] / r2,[r11,#0x60] / cmp / beq exit
+ *           0x646af4 ldr r0,[sp,#0x3c]          <- dst
+ *           0x646af8 vldr s13, =255.0           <- HOOK, all three live, runs once
+ *   16-bit  0x646b30 ldr r3 / r2 / cmp / beq exit ; 0x646b44 ldr r0 ; 0x646b50 b -> HOOK
+ *
+ * Both loops leave via 0x646518, where the guest's output buffer is complete and can be read back.
+ */
+extern int abshim_pcm8(const float*, unsigned char*, uint32_t);
+extern int abshim_pcm16(const float*, int16_t*, uint32_t);
+#define PCM_MAXN 8192u
+static float         pv_src[PCM_MAXN];
+static unsigned char pv_exp8[PCM_MAXN];
+static int16_t       pv_exp16[PCM_MAXN];
+static unsigned char pv_got8[PCM_MAXN];
+static int16_t       pv_got16[PCM_MAXN];
+static uint32_t pv_n, pv_dst, pv_w;
+static int pv_pending;
+static unsigned long long pv_calls, pv_ok, pv_bad, pv_decl, pv_skip, pv_samples;
+
+static void pcmverify_dump(void);
+static void pcm_head(uc_engine *uc, int width)
+{
+    uint32_t r0=0,r2=0,r3=0;
+    pv_pending = 0; pv_calls++;
+    uc_reg_read(uc, UC_ARM_REG_R0,&r0);
+    uc_reg_read(uc, UC_ARM_REG_R2,&r2);
+    uc_reg_read(uc, UC_ARM_REG_R3,&r3);
+    if (r2 <= r3 || ((r2-r3) & 3u)) { pv_skip++; return; }
+    uint32_t n = (r2-r3) >> 2;
+    if (n == 0u || n > PCM_MAXN)    { pv_skip++; return; }
+    if (uc_mem_read(uc, r3, pv_src, (size_t)n*4u) != UC_ERR_OK) { pv_skip++; return; }
+    int done = (width==1) ? abshim_pcm8(pv_src, pv_exp8, n)
+                          : abshim_pcm16(pv_src, pv_exp16, n);
+    if (!done) { pv_decl++; return; }          /* non-finite sample: hand back, count it */
+    pv_n = n; pv_dst = r0; pv_w = (uint32_t)width; pv_pending = 1;
+}
+static void pcm8_cb (uc_engine *uc, uint64_t a, uint32_t z, void *u){ (void)a;(void)z;(void)u; pcm_head(uc,1); }
+static void pcm16_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){ (void)a;(void)z;(void)u; pcm_head(uc,2); }
+static void pcmexit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)a;(void)z;(void)u;
+    if (!pv_pending) return;                    /* the empty-buffer guards also branch here */
+    pv_pending = 0;
+    size_t bytes = (size_t)pv_n * pv_w;
+    void *got = (pv_w==1) ? (void*)pv_got8 : (void*)pv_got16;
+    if (uc_mem_read(uc, pv_dst, got, bytes) != UC_ERR_OK) { pv_skip++; return; }
+    const void *exp = (pv_w==1) ? (const void*)pv_exp8 : (const void*)pv_exp16;
+    if (memcmp(exp, got, bytes) == 0) { pv_ok++; pv_samples += pv_n; }
+    else {
+        pv_bad++;
+        if (pv_bad <= 4ull) {                   /* first few only: a flood would perturb the run */
+            uint32_t k=0; for (; k<pv_n; k++){
+                if (pv_w==1){ if(pv_exp8[k]!=pv_got8[k]) break; }
+                else        { if(pv_exp16[k]!=pv_got16[k]) break; }
+            }
+            LOG("[pcmverify] MISMATCH #%llu w=%u n=%u first@%u src=%.9g exp=%d got=%d",
+                pv_bad, pv_w, pv_n, k, (k<pv_n)?(double)pv_src[k]:0.0,
+                (pv_w==1)?(int)pv_exp8[k]:(int)pv_exp16[k],
+                (pv_w==1)?(int)pv_got8[k]:(int)pv_got16[k]);
+        }
+    }
+    /* Every 500 blocks, not 20000: R498's lesson is that a threshold set too high makes a busy
+     * path look idle because the run ends before it ever prints. Audio blocks arrive fast. */
+    if (((pv_ok + pv_bad) % 500ull) == 0ull) pcmverify_dump();
+}
+static void pcmverify_dump(void)
+{
+    LOG("[pcmverify] blocks: match=%llu MISMATCH=%llu declined(non-finite)=%llu skipped=%llu of %llu calls; samples matched=%llu",
+        pv_ok, pv_bad, pv_decl, pv_skip, pv_calls, pv_samples);
+}
+#endif
+
+
 #ifdef ABSHIM_MIXOUTER
 /* ---- MIXOUTER (R383): how much would a COARSER intercept actually amortise? ---------------------
  *
@@ -5581,6 +5667,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         else
             LOG("[mixsnap] armed at engine+0x646704 (frame loop head, one snapshot)");
     }
+#endif
+#ifdef ABSHIM_PCMVERIFY
+    {   static uc_hook h8,h16,hx;
+        uc_hook_add(G.cpu.uc,&h8 ,UC_HOOK_CODE,(void*)pcm8_cb ,NULL,RG_ENGINE+0x646af8u,RG_ENGINE+0x646af8u);
+        uc_hook_add(G.cpu.uc,&h16,UC_HOOK_CODE,(void*)pcm16_cb,NULL,RG_ENGINE+0x646b50u,RG_ENGINE+0x646b50u);
+        uc_hook_add(G.cpu.uc,&hx ,UC_HOOK_CODE,(void*)pcmexit_cb,NULL,RG_ENGINE+0x646518u,RG_ENGINE+0x646518u);
+        LOG("[pcmverify] armed at 0x646af8 (8-bit) / 0x646b50 (16-bit), exit 0x646518"); }
 #endif
 #ifdef ABSHIM_MIXPROF
     {   if(uc_hook_add(G.cpu.uc,&g_mixprof,UC_HOOK_BLOCK,(void*)mixprof_cb,0,1,0))

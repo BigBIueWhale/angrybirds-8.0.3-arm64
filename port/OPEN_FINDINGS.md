@@ -23116,3 +23116,51 @@ the numbers a win would be measured against.
 sample before scaling, so negatives fold to positive — not what an 8-bit PCM converter would normally
 do, and precisely the kind of detail that must be replicated rather than corrected. The differential
 harness compares against the guest, so a "fixed" version fails, which is the correct outcome.
+
+## R519 — the native float->PCM conversion is bit-exact: 34,816,000 samples, 0 mismatches
+
+R518 located the mixer's real residue. This implements it and VERIFIES IT BEFORE WIRING IT, the same
+order the Lua VM, adler32 and inflate_fast went through: predict, let the guest execute, compare.
+`port/shim/src/pcmconv.c` + `ABSHIM_PCMVERIFY`. Nothing is written and no control flow is redirected.
+
+    [pcmverify] blocks: match=8500 MISMATCH=0 declined(non-finite)=0 skipped=1 of 8501 calls;
+                samples matched=34816000
+
+**34.8 million samples, bit-identical to what the emulated code produced.**
+
+The arithmetic replicates the guest exactly, including the part that looks like a bug: the 8-bit path
+takes `vabs` BEFORE the range compare, so negative samples fold positive. A conventional 8-bit PCM
+converter would use offset binary and would not do that. Writing the "correct" version would have
+failed this differential — which is the whole point of running it against the real code rather than
+against my idea of what the code should be.
+
+Details that mattered:
+  * **Truncation, not rounding.** ARM's `vcvt.u32.f32`/`vcvt.s32.f32` without a rounding suffix are
+    round-toward-zero, and so is C's float->int cast — but only for in-range values, so the clamps
+    must come first.
+  * **Non-finite inputs DECLINE** rather than guess. ARM returns 0 from `vcvt` for NaN and the
+    unordered-compare flag behaviour decides the guest's branch in a way that is easy to get subtly
+    wrong. 0 declines occurred here, so the path is not load-bearing yet — but it is counted, and an
+    uncounted arm is how a fast path silently stops running (R432/R433).
+  * **1 call skipped of 8501** (0.01%): a block outside the guard — zero-length, unaligned, or over
+    the 8192-sample cap. Recorded rather than rounded away.
+
+**Two build defects, both of which produced a CLEAN-LOOKING NOTHING rather than an error:**
+  1. `-DABSHIM_NATIVEFRAME` went into CUTFLAG while `mixblock` was not added to MODS — the module
+     list keys off the ENV VAR, the define comes from CUTFLAG, and setting one without the other
+     linked against `abshim_mix_frames` with nothing supplying it. That one at least failed loudly.
+  2. Worse: the hook registration was inserted immediately above the mixprof registration, which is
+     itself inside `#ifdef ABSHIM_MIXPROF`. So the whole block compiled out, the run completed
+     normally, reached a level, and printed **nothing at all** — no mismatch, no match, no "armed"
+     line. A verification that silently does not run reads exactly like a verification that found
+     nothing wrong. The tell was the missing `armed` line, which is why it is printed at all.
+
+**The deliverable is unaffected.** Rebuilding after all this returns `af05dc37da3fdd59` — BYTE-
+IDENTICAL to before — so the measurement code genuinely compiles out and the shipping artifact never
+carried it. Only `shim_sources.sha256` needed regenerating, which is the ledger doing its job: it
+tracks SOURCE, so it notices a change the binary does not.
+
+**NOT SHIPPED YET.** R453: a differential proves the COMPUTATION, never the COMMIT. Here the GUEST
+still writes the output buffer; nothing tests that a native write lands where the next stage reads.
+Wiring it means writing `n` bytes, advancing r0/r3, and redirecting to 0x646b2c / 0x646518 — then
+re-running the play/win test and a soak, exactly as R507 did for the SETTABLE insert.
