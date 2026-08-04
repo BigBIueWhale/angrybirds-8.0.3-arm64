@@ -23393,3 +23393,44 @@ more than was actually established.
 **The general point, which cost three findings to learn properly:** R523 lost a run to the wrong
 build, R524 added a guard, R525 discovered the guard was decorative. Adding a check is not the same
 as adding a check that works, and the only thing that separates them is deliberately making it fail.
+
+## R526 — the guard now lives in the library, is covered by seven cases, and fires in situ
+
+R525 fixed the inert identity check inline, which left it in the one place a check cannot be
+tested: an embedded heredoc inside a harness that needs a booted emulator to run at all. A negative
+control I have to remember to run by hand is not a control, it is an anecdote — and R525 exists
+precisely because the first version was never made to fail.
+
+`assert_device_running WANT_SHA [WANT_SIZE]` now lives in `lib_install.sh` with a **three-way**
+return, which is the whole point:
+
+    0 = verified match      1 = MISMATCH, abort      2 = COULD NOT VERIFY
+
+Two is not zero. The R525 bug was an unverifiable device silently producing the verified answer;
+making "cannot verify" a distinct outcome forces every caller to decide what to do with it instead
+of inheriting a default of "fine". `emu_luains_ab.sh` treats 1 as ABORT and 2 as a recorded NOTE.
+
+Seven cases in `lib_install_test.sh`, on the existing stubbed device — **all 40 install cases pass**:
+
+    identity: matching digest verifies                              -> 0
+    identity: wrong digest is a MISMATCH                            -> 1
+    identity: no device sha256sum falls back to SIZE                -> 0   (+ says "size-only match")
+    identity: no sha + wrong size is still a MISMATCH               -> 1
+    identity: nothing installed reports CANNOT VERIFY, not success  -> 2   (+ never reads as verified)
+
+And confirmed **in situ**, running the real harness against a booted emulator with a poisoned arm:
+
+    identity: MISMATCH — device APK is 98431852 bytes, wanted 12345
+    ABORT: WRONG ARM installed — this round measures NOTHING
+
+**A mock bug surfaced on the way, and it is worth separating from the library bug.** Three cases
+failed at first because the stub parsed `stat -c %s` with `${a##* }` and kept the surrounding quotes,
+while it already stripped them for `sha256sum`. `lib_install.sh` quotes device paths defensively and
+a real shell accepts both forms — so the mock was reporting "cannot verify" for a call that works on
+hardware. **A mock that is stricter than the device fails code that would have worked**, which is as
+misleading as one that is laxer, just in the safer direction. Fixed in the mock, not by unquoting
+the library.
+
+The sequence R523 → R526 is one defect examined four times: a run measured the wrong build; a guard
+was added; the guard could not fire; the guard is now in the library, tested against its own
+failures, and demonstrated firing in the harness that will use it.

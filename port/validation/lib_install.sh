@@ -158,6 +158,37 @@ bounded_run() {
     wait "$p"
 }
 
+# assert_device_running WANT_SHA [WANT_SIZE] — is the device running the artifact we asked for?
+#   0 = verified match     1 = MISMATCH, caller must abort     2 = COULD NOT VERIFY
+#
+# The three-way return is the point. R525: a caller wrote `[ -n "$sha" ] && [ "$sha" != "$want" ]`,
+# which on an image with no on-device sha256sum could never fire — a negative control with a
+# deliberately wrong hash sailed through, and the guard's silence was indistinguishable from a pass.
+# An unverifiable result must be DISTINCT from a verified one, so 2 is not 0 and callers must decide
+# what to do with it rather than inheriting a default of "fine".
+assert_device_running() {
+    local want="$1" wantsz="$2" path sha sz
+    path=$(adb shell pm path "${ABSHIM_PKG:-com.rovio.angrybirds}" 2>/dev/null \
+           | sed 's/package://' | tr -d '\r' | head -1)
+    [ -n "$path" ] || { echo "  identity: the package is not installed at all"; return 2; }
+    sha=$(device_digest "$path")
+    if [ -n "$sha" ]; then
+        [ "$sha" = "$want" ] && { echo "  identity: device verified running ${want%%${want#????????}}…"; return 0; }
+        echo "  identity: MISMATCH — device runs ${sha%%${sha#????????}}…, wanted ${want%%${want#????????}}…"
+        return 1
+    fi
+    # No digest on this device. SIZE is weaker but real, and it discriminates whenever the candidate
+    # builds differ in length — which variant builds of the same shim reliably do.
+    sz=$(adb shell "stat -c %s '$path'" 2>/dev/null | tr -d '\r' | awk 'NF{print $1; exit}')
+    if [ -n "$sz" ] && [ -n "$wantsz" ]; then
+        [ "$sz" = "$wantsz" ] && { echo "  identity: size-only match ($sz bytes, no on-device sha256sum) — WEAKER than a digest"; return 0; }
+        echo "  identity: MISMATCH — device APK is $sz bytes, wanted $wantsz"
+        return 1
+    fi
+    echo "  identity: CANNOT VERIFY which build is installed — treat this run as UNVERIFIED"
+    return 2
+}
+
 install_apk() {                       # $1 = host path to apk   $2 = tries (default 3)
     local apk="$1" tries="${2:-3}" t out want got path
     [ -f "$apk" ] || { echo "  install: $apk does not exist — nothing to install"; return 1; }

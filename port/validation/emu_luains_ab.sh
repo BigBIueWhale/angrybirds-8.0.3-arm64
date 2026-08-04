@@ -79,30 +79,20 @@ for att in 1 2 3; do
 done
 echo "install ok=$INSTOK [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 [ "$INSTOK" = 1 ] || { echo "ABORT: nothing installed — this round measures NOTHING" >>"$LOG"; exit 1; }
-# IDENTITY (R524): confirm the device is running the arm this round asked for. lib_install.sh's
-# install_apk has done this for ages; this harness used a raw `adb install` and therefore did not.
-# R523 lost a 35-minute soak to exactly this gap in a scratch script — "install: Success" says the
-# package manager accepted SOMETHING, not that it accepted YOURS. An A/B that silently measures the
-# same arm twice reports "no difference", which is indistinguishable from a real null result.
-DPATH=$(adb shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
-DSHA=$(adb shell "sha256sum '$DPATH' 2>/dev/null || toybox sha256sum '$DPATH' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r')
-if [ -n "$DSHA" ]; then
-    echo "device running sha=$DSHA path=$DPATH" >>"$LOG"
-    [ "$DSHA" = "$ABWANT" ] || { echo "ABORT: device runs $DSHA, round wanted $ABWANT — WRONG ARM" >>"$LOG"; exit 1; }
+# IDENTITY (R524/R525): use the LIBRARY function, which lib_install_test.sh covers with all three
+# outcomes — verified / mismatch / cannot-verify. The inline copy that used to live here was inert on
+# an image without on-device sha256sum, and an inline copy is untestable by construction: the tests
+# would have guarded code that is not the code that runs.
+. /work/port/validation/lib_install.sh 2>/dev/null
+if command -v assert_device_running >/dev/null 2>&1; then
+    assert_device_running "$ABWANT" "$ABSZ" >>"$LOG" 2>&1
+    case $? in
+      0) : ;;                                                     # verified
+      1) echo "ABORT: WRONG ARM installed — this round measures NOTHING" >>"$LOG"; exit 1 ;;
+      *) echo "NOTE: identity UNVERIFIED — recorded, not silently treated as a pass" >>"$LOG" ;;
+    esac
 else
-    # NOT a pass. The first version of this check short-circuited on an empty hash and therefore
-    # could never fire — a negative control with a deliberately wrong ABWANT sailed straight through
-    # (R525). This image has no on-device sha256sum. Fall back to SIZE, which discriminates here
-    # because the arms differ in size, and if even that is unavailable say so LOUDLY rather than
-    # letting an unverifiable round read as a verified one.
-    DSZ=$(adb shell "stat -c %s '$DPATH' 2>/dev/null || toybox stat -c %s '$DPATH' 2>/dev/null" 2>/dev/null | tr -d '\r' | awk 'NF{print $1; exit}')
-    echo "device sha UNAVAILABLE; size=${DSZ:-unknown} want=${ABSZ:-unknown} path=$DPATH" >>"$LOG"
-    if [ -n "$DSZ" ] && [ -n "$ABSZ" ]; then
-        [ "$DSZ" = "$ABSZ" ] || { echo "ABORT: device APK is $DSZ bytes, round wanted $ABSZ — WRONG ARM" >>"$LOG"; exit 1; }
-        echo "identity: size-only match (no on-device sha256sum) — weaker than a digest" >>"$LOG"
-    else
-        echo "WARNING: could not verify WHICH build is installed — this round is UNVERIFIED" >>"$LOG"
-    fi
+    echo "NOTE: lib_install.sh unavailable; identity UNVERIFIED" >>"$LOG"
 fi
 adb logcat -c >/dev/null 2>&1
 adb logcat -s abshim > "/work/reports/shots/luains_${ABTAG}_full.txt" &

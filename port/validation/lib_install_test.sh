@@ -118,7 +118,11 @@ adb() {
             [ "$pth" = /data/local/tmp/ab.apk ] && pth="$DEV/staged"
             [ -f "$pth" ] && sha256sum "$pth" ;;
         "shell stat -c %s "*)
-            pth="${a##* }"
+            # Strip surrounding quotes, as the sha256sum arm above already does. lib_install.sh
+            # quotes device paths defensively and a real shell handles both forms; a mock that only
+            # accepts the unquoted one reports "cannot verify" for a call that works on hardware,
+            # which is a mock bug masquerading as a library bug (it cost three test failures).
+            pth="${a##* }"; pth="${pth#\'}"; pth="${pth%\'}"
             [ "$pth" = /data/local/tmp/ab.apk ] && pth="$DEV/staged"
             [ -f "$pth" ] && stat -c %s "$pth" ;;
         *) return 0 ;;
@@ -169,6 +173,26 @@ touch "$DEV/no_sha"; rm -f "$DEV/staged" "$DEV/pushes"
 cki 0 "device without sha256sum still installs" install_apk "$A" 1
 ckf "and reports the artifact as UNVERIFIED, not ok" "grep -q 'UNVERIFIED\|identity unverified' \"$DEV/out\""
 rm -f "$DEV/no_sha"
+
+# 6. assert_device_running — the guard R525 found INERT. Its whole value is the three-way answer:
+#    verified (0), mismatch (1) and CANNOT-VERIFY (2) must be distinguishable. The bug was that an
+#    unverifiable device silently produced the verified answer, so a deliberately wrong hash passed.
+rm -f "$DEV/staged" "$DEV/pushes"; install_apk "$A" 1 >/dev/null 2>&1
+AS=$(sha256sum "$A" | cut -d' ' -f1); ASZ=$(stat -c %s "$A")
+cki 0 "identity: matching digest verifies"        assert_device_running "$AS" "$ASZ"
+cki 1 "identity: wrong digest is a MISMATCH"      assert_device_running "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef" "$ASZ"
+touch "$DEV/no_sha"
+cki 0 "identity: no device sha256sum falls back to SIZE"       assert_device_running "$AS" "$ASZ"
+ckf "and says so, rather than implying a digest matched" "grep -q 'size-only match' \"$DEV/out\""
+cki 1 "identity: no sha + wrong size is still a MISMATCH"      assert_device_running "$AS" 12345
+rm -f "$DEV/no_sha"
+# Neither digest nor size obtainable: the package is not installed at all. Must be 2 (cannot
+# verify), NOT 0 — this is precisely the branch that made R525's guard decorative.
+mv -f "$DEV/installed" "$DEV/installed.bak" 2>/dev/null
+cki 2 "identity: nothing installed reports CANNOT VERIFY, not success" assert_device_running "$AS" "$ASZ"
+ckf "and never reads as verified" "! grep -q 'device verified running' \"$DEV/out\""
+mv -f "$DEV/installed.bak" "$DEV/installed" 2>/dev/null
+
 unset -f adb
 
 echo
