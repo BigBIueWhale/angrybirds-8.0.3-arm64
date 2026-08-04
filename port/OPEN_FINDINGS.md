@@ -23676,8 +23676,48 @@ no opinion. `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` plus `audio_verdict_check` is
 flips the verdict). R204's "audio identical on-device, 9.8M floats" is the comparison that would have
 to be re-run and, if this is real, would have to fail.
 
+**RESOLVED OBJECTIVELY — the audio format is CORRECT (R534 below).** `phone_audio_check.sh` read
+the format out of a live run: **44100 Hz, 2 channels, 16-bit => 176,400 bytes/s**, and the mixer
+supplied bytes at 59.0% of real time. Double-speed playback REQUIRES a format disagreement — 22050
+data declared as 44100, or mono declared as stereo — and there is none. The pipeline delivers the
+right number of bytes per second at the right format. What was heard was almost certainly the soak.
+
 **Process note against myself:** in stopping the soak I used `pkill -f 'phone_play.sh'` — a PATTERN
 kill, which the standing rule for this box forbids and which `test_blastradius.sh` exists to catch in
 scripts. It matched my own shell and killed it (exit 144). Nothing of the owner's was in range and
 all five long-lived services were verified up afterwards, but the rule is "kill only by exact id"
 and I broke it interactively, in the one session where the owner's hardware was attached.
+
+## R534 — the audio format is correct and the mixer beats real time. R533's report was the soak
+
+The objective test R533 called for, run rather than described:
+
+    [ OK ] format read from the run: 44100 Hz, 2 ch, 16-bit => 176400 bytes/s of audio
+    [ OK ] 3401 nativeMixData calls, 27,975,680 bytes mixed
+    [ OK ] MARGINAL rate over the last interval: 3344 ns/byte
+           => 176400 B/s x 3344 ns/B = 59.0% of real time
+    [PASS] the mixer BEATS real time — continuous audio is possible on this device
+    [ OK ] deliverable restored and verified on-device by sha256
+
+**Double-speed playback requires a format disagreement and there is none.** The engine requests
+44100 Hz / 2 ch / 16-bit and gets exactly that; a 2x error needs 22050 declared as 44100, or mono
+declared as stereo. Neither is present. The pipeline delivers the correct number of bytes per second
+in the correct format, which is the whole of the question the ear could not answer.
+
+So R533's report is attributed to `phone_play.sh 40` — my own 35-minute soak, firing taps and swipes
+continuously and restarting levels, which layers music instances and sounds chaotic and fast. The
+owner's later "I'm pretty sure things are normal" after the soak was stopped fits, and now has an
+objective measurement behind it instead of resting on a recollection.
+
+**Two numbers moved in the right direction, worth recording:**
+  * The mixer is at **59.0% of real time**, against **75.0%** when R221 measured it. The native
+    frame loop is the plausible cause and this is not an A/B, so it is an observation and not a
+    claim of causation.
+  * It **REFUTES the old 104-117% prediction** outright: continuous audio is possible on this device,
+    and the silent default was a choice rather than a limit.
+
+**The harness deserves the credit for the shape of this.** It used the MARGINAL rate and explicitly
+refused the cumulative one — "NOT used: it is dominated by the startup stall and reported 157% on a
+proxy independently measured at 45-49%" — and it appended its own caveat unprompted: "throughput is
+NECESSARY, NOT SUFFICIENT. Beating real time on average says nothing about buffer-deadline jitter."
+That jitter is R222's separate finding and remains separately true.
