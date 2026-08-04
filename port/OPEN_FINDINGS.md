@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R462 (cont. 640). IT IS THE STOCK LZMA SDK — the next target has a public reference, same as zlib did
+
+R461 left one question deciding whether the range decoder at `engine+0x768dc0` is tractable: does it
+match a stock library, the way zlib 1.2.8 did (R447)? A stock library has a reference implementation
+to TRANSCRIBE; a bespoke decoder has to be reverse-engineered, which is a different order of work.
+
+The engine's own strings answer it:
+
+```
+LZMA
+LzmaDec_DecodeToBuf
+LzmaEnc_Create failed
+LzmaEnc_SetProps
+LzmaEnc_WriteProperties
+```
+
+Those are **Igor Pavlov's LZMA SDK** API names, verbatim. So `0x768dc0` — full register save, 92-byte
+frame, state through `r0`, containing every hot block in the 2.02 GB region — is almost certainly the
+SDK's `LZMA_DECODE_REAL` / `LzmaDec_DecodeReal2`, its hot inner decoder. `LzmaEnc_*` being present too
+means the SDK is linked whole, not a trimmed copy.
+
+**So the next target has the same shape as the one that just worked**, and R447's lesson transfers
+directly: confirm the struct offsets against the SDK's `CLzmaDec` before binding to them, and watch
+for build-variant details of the kind `OFF == 1` turned out to be in zlib (R448) — a detail that
+does not announce itself and corrupts silently.
+
+The sequence from R461 stands unchanged: capture real state, replay the guest alone, write the native
+side, differential on the REAL corpus (not hand-picked fixtures — two of those both passed a wrong
+decoder, R453), wire, soak.
+
+Both remaining large items are now characterised: **LZMA `0x768dc0`, 2.02 GB, stock SDK** and **Lua
+runtime 27.4%, interpreter already accelerated**. NOT STARTED. Deliverable `a07306a6`, verified on the
+phone.
+
+---
+
 ### R461 (cont. 639). THE RANGE DECODER'S ENTRY IS `engine+0x768dc0` — groundwork for the next target
 
 R460 named `0x760000..76ffff` (2.02 GB, unchanged by the inflate work) as the next target: an
