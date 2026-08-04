@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R463 (cont. 641). ⚠️ THE LZMA DECODER IS ONLY ~1.7 s — measured BEFORE writing it, and it changes the verdict
+
+R460-R462 built a strong case for `engine+0x768dc0`: 2.02 GB of emulated bytes, untouched by the
+zlib work, stock LZMA SDK with a public reference. Everything said "next target". **R441's rule said
+measure first**, so `ABSHIM_LZPROF` timed it with three hooks — entry and both exits — leaving block
+chaining intact everywhere else. On the **A56**, during load:
+
+```
+[lzprof] LzmaDec inner:  6001 call(s),   985 ms inside,  3773 ms wall
+[lzprof] LzmaDec inner:  8001 call(s),  1041 ms inside,  7411 ms wall
+[lzprof] LzmaDec inner: 10001 call(s),  1696 ms inside, 13518 ms wall
+```
+
+then it stops being called; the decoder is finished by `frame[8401]`. **Total ~1,696 ms.**
+
+**Against `inflate_fast`, which was measured the same way and then built:**
+
+| | emulated bytes | wall time inside | delivered |
+|---|---|---|---|
+| `inflate_fast` | ~2.2 GB | **6,240 ms** | **6.5 s** |
+| `LzmaDec` inner | 2.02 GB | **1,696 ms** | ~1.5 s at best |
+
+**Nearly identical byte counts, a 3.7x difference in wall time.** The byte share was again a poor
+predictor, and this time in the direction that matters: it made a ~1.5 s target look like a ~4 s one.
+
+The work is NOT proportionally smaller — transcribe a decoder, capture state, replay, differential on
+the real corpus, wire, soak, all the steps `inflate_fast` needed. Same effort for roughly a quarter of
+the payoff, on a load that is already down 26.9%.
+
+**This is the finding, not the number:** the check cost one build and one 2-minute run, and it was
+run BEFORE the transcription rather than after. R441 learned that a byte share bounds rather than
+estimates a win, and paid for the lesson with a shipped 2.7% that looked like 8.3%. Here the same
+rule was applied prospectively and saved the larger cost.
+
+REVISED PRIORITY: LZMA is real but modest and no longer the obvious next move. The Lua runtime
+(27.4% of bytes) has **never been timed this way** — and given how badly bytes predicted wall time
+twice now, it should be, before anything else is written. `ABSHIM_LZPROF` is a measurement build,
+must never ship; deliverable `a07306a6` restored to the phone.
+
+---
+
 ### R462 (cont. 640). IT IS THE STOCK LZMA SDK — the next target has a public reference, same as zlib did
 
 R461 left one question deciding whether the range decoder at `engine+0x768dc0` is tractable: does it

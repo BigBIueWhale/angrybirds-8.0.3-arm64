@@ -3573,6 +3573,32 @@ static void zfverify_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  * to the real share. It is a MEASUREMENT BUILD: it makes nothing faster and must never be the
  * deliverable. Its output is a percentage of wall clock, directly comparable to the 8.30%-of-bytes
  * figure that has been driving target selection. */
+/* ===== ABSHIM_LZPROF — wall-time share of the LZMA decoder, distortion-free ====================
+ * R463. GPROF puts `engine+0x768dc0` (LZMA SDK's inner decoder, R462) at 2.02 GB of emulated bytes
+ * during load. R441 established that a byte share BOUNDS a win rather than estimating it, and R446
+ * showed the honest way to get the real number: hook the function's entry and exits ONLY -- three
+ * addresses, not forty thousand -- so Unicorn's block chaining survives everywhere else.
+ * Measuring this BEFORE writing a decoder is the point: if 2.02 GB of bytes is worth a second, the
+ * whole transcription is not worth doing, and that is far cheaper to learn now. */
+#ifdef ABSHIM_LZPROF
+static unsigned long long g_lz_ns, g_lz_calls, g_lz_t0, g_lz_w0;
+static int g_lz_in;
+static uc_hook g_lz_e, g_lz_x1, g_lz_x2;
+static unsigned long long lz_now(void)
+{ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+  return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+static void lz_enter_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (g_lz_in) return;
+  g_lz_in = 1; g_lz_t0 = lz_now(); if (!g_lz_w0) g_lz_w0 = g_lz_t0; }
+static void lz_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (!g_lz_in) return;
+  g_lz_in = 0; g_lz_ns += lz_now() - g_lz_t0; g_lz_calls++;
+  if ((g_lz_calls % 2000ull) == 1ull) {
+      unsigned long long w = lz_now() - g_lz_w0;
+      LOG("[lzprof] LzmaDec inner: %llu call(s), %llu ms inside, %llu ms wall = %llu%% of wall",
+          g_lz_calls, g_lz_ns/1000000ull, w/1000000ull, w ? (g_lz_ns*100ull/w) : 0ull); } }
+#endif
+
 #ifdef ABSHIM_ZPROF
 static unsigned long long g_zp_ns, g_zp_calls, g_zp_t0, g_zp_wall0;
 static int g_zp_in;
@@ -5229,6 +5255,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[zsnap] uc_hook_add FAILED — no capture");
         else
             LOG("[zsnap] armed at engine+0x75b40c (one inflate_fast capture, MEASUREMENT ONLY)");
+    }
+#endif
+#ifdef ABSHIM_LZPROF
+    {   uint64_t e  = (uint64_t)(RG_ENGINE + 0x768dc0u);
+        uint64_t x1 = (uint64_t)(RG_ENGINE + 0x76916cu);
+        uint64_t x2 = (uint64_t)(RG_ENGINE + 0x7699e8u);
+        if(uc_hook_add(G.cpu.uc,&g_lz_e, UC_HOOK_CODE,(void*)lz_enter_cb,0,e,e)
+        || uc_hook_add(G.cpu.uc,&g_lz_x1,UC_HOOK_CODE,(void*)lz_exit_cb, 0,x1,x1)
+        || uc_hook_add(G.cpu.uc,&g_lz_x2,UC_HOOK_CODE,(void*)lz_exit_cb, 0,x2,x2))
+            LOGE("[lzprof] uc_hook_add FAILED — no LZMA timing");
+        else LOG("[lzprof] armed at engine+0x768dc0 (LzmaDec inner, MEASUREMENT ONLY)");
     }
 #endif
 #ifdef ABSHIM_ZPROF

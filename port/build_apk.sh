@@ -352,6 +352,12 @@ if [ "${ABSHIM_ZSNAP_WIN:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZSNAP -DABSHIM_ZSNAP_WIN"
     OUT_APK="angrybirds-8.0.3-arm64-zsnapwin.apk"
 fi
+# ABSHIM_LZPROF=1 — MEASUREMENT ONLY. Times the LZMA SDK's inner decoder with three hooks so block
+# chaining survives, answering "is 2.02 GB of emulated bytes worth seconds?" BEFORE any is written.
+if [ "${ABSHIM_LZPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LZPROF"
+    OUT_APK="angrybirds-8.0.3-arm64-lzprof.apk"
+fi
 # ABSHIM_ZPROF=1 — MEASUREMENT ONLY, makes nothing faster. Times inflate_fast with TWO hooks
 # instead of GPROF's one-per-block, so block chaining survives and the share it reports is close to
 # real wall time (R444: GPROF plausibly over-weights tight loops).
