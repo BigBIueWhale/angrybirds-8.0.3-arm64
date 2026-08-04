@@ -24,8 +24,13 @@ deleted entry — and `luaH_newkey` reuses exactly those *without* relinking. Th
 strictly stricter, so **50.1% is a lower bound on the cheap case, not the cheap case.**
 
 Corrected in the source: `i_val` is at `+0`, so its tag is at `+4`, and the counter now reads what
-Lua reads. **The re-measurement did not capture** — the mirror run produced no `main position:` line
-in the dump, so the true figure is still unknown.
+Lua reads. **The re-measurement has now failed to capture three times**, for a reason worth writing
+down: the `[luavmst]` block logs on the same trigger as the `[luavmfast]` summary, which fires on a
+run-count threshold. A mirror session that ends before that threshold produces **zero** stats lines —
+not a zero value, no line at all. Both earlier successful reads happened in longer sessions.
+
+**So the corrected figure is unknown, and the instrument needs a time-based or shutdown flush before
+it can be trusted to answer on demand.** The 50.1% lower bound from R496 stands as a lower bound.
 
 **What this invalidates:** R496's `~10% of all bails` arithmetic, which was
 `20.0% × 99.5% × 50.1%`. The first two factors stand; the third is a lower bound, so the real number
