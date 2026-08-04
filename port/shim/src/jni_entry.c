@@ -2094,6 +2094,16 @@ static void lvmf_dump(void){
             lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0); }
     LOG("[luavmst] SETTABLE declines: absent-key(insert)=%llu  nil-slot(__newindex?)=%llu  GC-barrier=%llu  other=%llu",
         lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other);
+    /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
+     * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish
+     * "every run is short" from "most are 1-2 with a long tail", which are different problems with
+     * different fixes. A maintained-but-unprinted counter is the shape test_declinecount.sh exists
+     * to catch; it was inside the very function that prints the summary. */
+    { char h[160]; int o = 0;
+      for (unsigned b = 0; b < 12u && o < (int)sizeof h - 24; b++)
+          if (lvmf_runh[b]) o += snprintf(h + o, sizeof h - (size_t)o, " %u:%llu",
+                                          b ? (1u << (b - 1)) : 0u, lvmf_runh[b]);
+      LOG("[luavmrun] run-length histogram (>=len:count):%s", o ? h : " (none)"); }
     LOG("[luavmfast] runs=%llu retiring %llu opcodes = MEAN %.2f per bail, zero-length %llu (%.1f%%)",
         lvmf_runs, lvmf_ops, lvmf_runs ? (double)lvmf_ops/(double)lvmf_runs : 0.0,
         lvmf_zero, lvmf_runs ? 100.0*(double)lvmf_zero/(double)lvmf_runs : 0.0);

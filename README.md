@@ -13,7 +13,7 @@ source compiled for x86_64*, in x86_64 Android emulators, which is where changes
 regression‑tested. **The port has been played on the actual Galaxy A56** — three levels cleared at
 three stars, all fault counters zero, 1 h 26 m soak — and on 2026‑07‑31 the build `69cedda8…` ran
 there with **both of its fixes confirmed on the device**: cutout band reclaimed (`left=0`) and the
-resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `a07306a6…`, which
+resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `6524b62b…`, which
 differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
 removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
 instead of crossing to the host 27.8 M times per playthrough (R110 — and those calls are **all made
@@ -26,7 +26,7 @@ work and semantically identical, not because it made anything faster). And the b
 build no longer decodes audio it will never play — every `.ogg` is served as a same-duration silent
 WAV, so Rovio's Ogg decoder never runs. **Load halves: 19.8 s against 39.8 s, three runs per arm,
 non-overlapping ranges** (R114). All are emulator‑validated only. **Nothing about *this* artifact has been
-confirmed on the phone**: `reports/shots/provenance.tsv` carries no device row naming `a07306a6…` — the
+confirmed on the phone**: `reports/shots/provenance.tsv` carries no device row naming `6524b62b…` — the
 install, hash‑verify and playthrough rows all name the older `21a9f63b…`. Both statements below are
 therefore about ancestors, not about the file you would build today. `69cedda8…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (`git worktree add /tmp/ab-rollback 598db93 && bash port/reproduce.sh`), see `port/ONDEVICE.md`.
 Full scope note under [What's verified](#whats-verified).
@@ -77,7 +77,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `a07306a67322188a4bee1a3882f9ab636106b2cfb2ba427301c1bccab792a55a`
+The build is deterministic: it reproduces `6524b62b52eb6be6ce5c27c044d61b9e024a2b05cb9042085b337ba779307523`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 Then sideload it:
 
@@ -189,7 +189,7 @@ but they are **untested here**, and that is stated rather than papered over.
 
 > ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
 > device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
-> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `a07306a6…` there is no
+> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `6524b62b…` there is no
 > device capture naming it and no PHONE row in the proof ledger.** It is very likely what the owner
 > was playing when they called it *"almost playable"* — that came immediately after it shipped — but
 > nothing ties the hash to the device, so this document does not claim it. Verified thoroughly OFF the
@@ -252,7 +252,7 @@ Everything reachable without the physical phone has been verified against the **
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
 > **What has not been on hardware is this exact revision.** Those device runs were builds
-> `27548721…` and `46c607f5…`; the artifact here is `a07306a6…`, which adds many emulator‑validated
+> `27548721…` and `46c607f5…`; the artifact here is `6524b62b…`, which adds many emulator‑validated
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
@@ -491,7 +491,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
   1 h 26 m soak. ⚠️ **That soak was a different build.** The last artifact with a device row in the
   proof ledger is `21a9f63b…` (`phone_verify` and `phone_play`, `device:SM-A566B/api36`); the shipped
-  `a07306a6…` is many revisions newer and **has never been run on the phone**. Everything claimed for
+  `6524b62b…` is many revisions newer and **has never been run on the phone**. Everything claimed for
   it is emulator‑validated and byte‑reproducible; the device claims above belong to its ancestors.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).

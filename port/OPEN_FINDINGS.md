@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R468 (cont. 646). THE RUN-LENGTH DISTRIBUTION, FINALLY PRINTED — 65.7% of runs retire ≤3 opcodes, and the 256 cap is irrelevant
+
+The mean of 4.91 opcodes/run (R466) could not distinguish "every run is short" from "most are 1-2
+with a long tail" — different problems with different fixes. The histogram to tell them apart has
+been **maintained at every bail since the native VM was written and never once logged**. It was
+inside the same function that prints the summary. That is precisely the maintained-but-unprinted
+shape `test_declinecount.sh` exists to catch, sitting in the one place nobody looked.
+
+Printed, on the **A56**:
+
+| opcodes retired | runs | share |
+|---|---|---|
+| 0 | 1,594,378 | 25.7% |
+| 1 | 1,084,933 | 17.5% |
+| 2-3 | 1,395,387 | 22.5% |
+| 4-7 | 720,892 | 11.6% |
+| 8-31 | 1,376,618 | 22.1% |
+| 32-63 | 40,023 | 0.6% |
+| 64+ | 2,529 | **0.04%** |
+
+**65.7% of runs retire three opcodes or fewer.** The distribution is concentrated at the short end,
+not a long tail — so the mean was not hiding a bimodal shape, it was understating how short the
+typical run is.
+
+**And `LVM_MAXRUN` is 256, which 8 runs in 6.2 million reach.** Raising it would do nothing. That
+was worth ruling out before any opcode work, because "increase the cap" is the cheapest-looking fix
+on the board and it is worth exactly zero here. Runs are **bail-limited**, not cap-limited, which
+means the only lever is making the bails not happen — the three opcodes of R466/R467.
+
+Deliverable is now `6524b62b52eb6be6`: the histogram line ships, one extra log per existing summary,
+which is far below R323's logd threshold and pays for itself the next time anyone asks whether the
+mean moved. Docs and provenance updated; installed and verified on the phone.
+
+---
+
 ### R467 (cont. 645). THE 25.7% AND THE THREE OPCODES ARE THE SAME PROBLEM — R466 nearly double-counted the win
 
 R466 listed two attackable things inside Lua's 46%: three opcodes causing 64.6% of bails, and
