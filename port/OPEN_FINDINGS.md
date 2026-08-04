@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R470 (cont. 648). ⭐ `SETTABLE` BAILS FOR ONE REASON — 99.5% are absent-key INSERTS, and the counter saying so was already printing
+
+R469 said the work is widening envelopes, not writing opcodes, and that the instruments probably
+already exist. Both hold, and the second more strongly than expected. `SETTABLE`'s decline reasons
+are not only counted but **already logged**:
+
+```
+[luavmbail] SETTABLE  op 9  ended 4,278,566 runs (13.7% of bails)
+[luavmst]   SETTABLE declines: absent-key(insert)=4,256,341  nil-slot(__newindex?)=21,380
+                               GC-barrier=139  other=706
+```
+
+**4,256,341 of 4,278,566 — 99.5% — are the absent-key case**: the key is not yet in the table, so
+`luaH_set` would have to INSERT, which means allocating and possibly rehashing, and the native VM
+declines rather than do that. Every other reason together is 0.5%.
+
+That is not "widen the envelope" as a programme of work. It is **one case**, and the highest-value
+item on the Lua path is now a single question with a yes/no answer: *can a new-key table insert be
+done natively and safely?* Nothing else about `SETTABLE` matters — `__newindex`, GC barriers and
+everything else total 22,225 out of 4.28 million.
+
+**A near-miss worth recording.** Checking whether these counters were printed, `grep 'LOG(.*lvm_st_'`
+returned nothing and I was one step from recording "a third unprinted instrument". The `LOG(` opens
+on the PREVIOUS line — the grep pattern was wrong, not the code. Reading the surrounding lines rather
+than trusting the pattern is what caught it. **A grep that finds nothing is evidence about the grep
+at least as often as about the code**, and this session has now been burnt by that twice: the
+`distcode` catalogue missed an `lr` destination for the same reason (R447).
+
+Deliverable `6524b62b`, unchanged, on the phone.
+
+---
+
 ### R469 (cont. 647). THE THREE OPCODES ARE ALREADY IMPLEMENTED — the work is widening envelopes, not writing them
 
 R466/R467 named `TFORLOOP`, `CALL` and `SETTABLE` (64.6% of bails) as the Lua work list, and I
