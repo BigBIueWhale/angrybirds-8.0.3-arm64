@@ -22859,3 +22859,35 @@ one.
 **The extraction bug, so it does not recur:** `fps_gameplay.py` already prints its own `median` line.
 Read THAT, never `grep ... | head -1` over the per-window list. A tool that computes the right
 statistic is no defence if the caller reads a different line out of its output.
+
+## R512 — the insert A/B is now a repo script, with all three of its defects designed out
+
+R510's A/B ran from throwaway scripts in `/tmp`. The result was recorded but **the measurement was
+not reproducible**, which for this project is the same as not having taken it: the standing
+requirement is an automated process that lives in the container recipe, not in a shell history.
+`port/validation/emu_luains_ab.sh` is that harness, and each of the three defects that produced a
+wrong number this session is now structurally impossible in it rather than merely remembered:
+
+  * **It reads the tool's own `median` line** (R511), never `head -1` over the per-window list.
+    Verified against a known log: `A1 -> 55.76`, `B3 -> 56.71`, matching the medians computed by
+    hand. The bug it replaces turned a real +0.9% into a reported +7.0%.
+  * **A round that fails to install ABORTS and contributes nothing** (R509). Proceeding would
+    measure the PREVIOUSLY INSTALLED APK and feed a sample from the WRONG ARM into the comparison.
+    Lost rounds are counted and printed, so an unbalanced A/B is stated rather than averaged away.
+  * **It refuses to run when both arms hash the same** — if a variant silently writes the default
+    artifact's name (which `test_buildnames.sh` has caught three times), both arms would be the same
+    binary and the harness would faithfully report "no difference", which is indistinguishable from
+    a real null result. That is the worst possible failure for an A/B: not an error, a plausible
+    answer.
+
+Plus the existing conventions it inherits: alternate rather than batch (R170/R174 lost a result to
+samples 25 minutes apart), and quote a speedup only when RANGES ARE DISJOINT (R142).
+
+`test_fpsmedian.sh` enforces the first point across every caller, with both controls, and also
+checks that `fps_gameplay.py` still PRINTS a median — because a checker that tells callers to read a
+line which has stopped existing turns every one of them into a silent empty read, and an empty fps
+value looks exactly like a failed run.
+
+The lesson worth keeping is narrower than "be careful with statistics": **a tool that computes the
+right number is no defence if the caller reads a different line out of its output.** The median was
+in that output the entire time. So the check belongs on the CALLER, not the tool.
