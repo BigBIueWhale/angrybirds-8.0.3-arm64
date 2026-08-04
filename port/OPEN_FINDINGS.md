@@ -22825,3 +22825,37 @@ A/B is worth stating rather than quietly averaging.
 NEXT: this needs the PHONE. The A56 harness (`phone_luavm_ab.sh`) has produced disjoint ranges for
 effects this size before; the mirror at ±6.6% cannot. Add it to the device queue behind the
 deliverable reinstall and the `ABSHIM_NOLUAOPS` A/B.
+
+## R511 — R510's numbers were the FIRST WINDOW, not the median. Verdict survives; the headline does not
+
+`fps_gameplay.py` exists because `fps_metric.py` used a fixed frame window that could land on menus.
+Its fix was to report EVERY window plus a median, "so a single outlier cannot carry the claim". R510
+extracted the fps values with `head -1` and therefore quoted **the first window of each run** —
+`frame[301]->[601]`, immediately after the `levels/` marker, which is level LOAD and the least
+representative window in the run. I took a single outlier and let it carry the claim, from the very
+tool written to stop that.
+
+Correct per-run medians (the tool prints them; they simply were not read):
+
+    A (insert compiled out)   55.76  54.66              range [54.66, 55.76]   median 55.21
+    B (insert active)         52.64  55.69  56.70       range [52.64, 56.70]   median 55.69
+
+**The verdict is unchanged — ranges OVERLAP, NOT ESTABLISHED.** Everything R510 concluded stands.
+But two of its supporting numbers were wrong and both flattered the change:
+
+  * "B's median is 7.0% higher" -> **the true gap is +0.9%**, which is nothing. Had a later session
+    quoted R510 while skipping the verdict line, it would have credited the insert with a ~7% win it
+    does not have. That is exactly how a number from the wrong window becomes a fact.
+  * "arm B alone spans ±6.6%" -> that was also first-window spread. On per-run medians, **arm A
+    spans 2.0%** and arm B 7.7%, the latter driven entirely by B1 (52.64) against B2/B3's 55.69 and
+    56.70. The instrument is meaningfully better than R510 said.
+
+**What this changes about the mirror's usefulness.** R510 wrote the mirror off at ±6.6% for anything
+smaller than ~7%. On the correct statistic, arm A's three-round spread is **2.0%**, so effects of a
+few percent may well be resolvable with more rounds and a tighter protocol — the mirror is not the
+dead end I declared. What is NOT resolvable is a +0.9% effect, and that is the honest size of this
+one.
+
+**The extraction bug, so it does not recur:** `fps_gameplay.py` already prints its own `median` line.
+Read THAT, never `grep ... | head -1` over the per-window list. A tool that computes the right
+statistic is no defence if the caller reads a different line out of its output.
