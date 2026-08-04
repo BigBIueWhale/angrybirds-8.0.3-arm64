@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R469 (cont. 647). THE THREE OPCODES ARE ALREADY IMPLEMENTED — the work is widening envelopes, not writing them
+
+R466/R467 named `TFORLOOP`, `CALL` and `SETTABLE` (64.6% of bails) as the Lua work list, and I
+described it as implementing three opcodes. **That framing is wrong.** Grepping the native VM's
+dispatch:
+
+```
+1774:  case 28: {   /* CALL  R(A)(R(A+1)..R(A+B-1))  -- 7.25%, and ...
+1910:  case  9: {   /* SETTABLE  R(A)[RK(B)] := RK(C)  -- 7.16%
+ 906:  if (op == 28u){   /* OP_CALL — classify the callee */
+ 963:  LOG("[luacall] OP_CALL callees: lua=%llu  C=%llu  unreadable=%llu");
+```
+
+**`CALL` and `SETTABLE` are already written.** They bail on some CONDITION inside their handler, not
+for want of an implementation. That is a different and much better problem: the envelope needs
+widening, not the opcode writing — and each decline has a specific cause that can be found rather
+than a body that must be authored.
+
+There is even **an existing probe for `CALL`'s reason**: `[luacall]` already classifies whether the
+callee is a Lua closure or a C function, which is exactly the question deciding whether `CALL` can
+stay native. It has been in the source the whole time, alongside the run histogram nobody printed
+(R468).
+
+**So the corrected work list is:** for each of the three, read WHY it declines (`[luacall]` for
+`CALL`; the guards at `case 9` for `SETTABLE`; find `TFORLOOP`'s handler, which the grep above did
+not locate and which may genuinely be absent). Widen what can be widened. The metric to move is mean
+run length, currently **4.91**.
+
+**Twice now in two findings the instrument already existed** — the run histogram (maintained, never
+printed) and this callee probe. Before building any new measurement here, grep for one; this VM was
+written by someone who instrumented it well and then never surfaced half of it.
+
+Deliverable `6524b62b`, unchanged, on the phone.
+
+---
+
 ### R468 (cont. 646). THE RUN-LENGTH DISTRIBUTION, FINALLY PRINTED — 65.7% of runs retire ≤3 opcodes, and the 256 cap is irrelevant
 
 The mean of 4.91 opcodes/run (R466) could not distinguish "every run is short" from "most are 1-2
