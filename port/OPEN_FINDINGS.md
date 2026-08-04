@@ -23582,3 +23582,60 @@ which R516/R517 could only extrapolate toward.
 **What this settles that no emulator could.** The 16 KB-page proof (R513) said the shim WOULD load;
 this is it loading. The arm64 cross-suite (R514 stage 3/4) said the logic was bit-identical across
 ABIs; this is the whole program running on the phone's ABI. Both inferences held.
+
+## R531 — R272 ANSWERED ON THE DEVICE: render is 5% waiting. Concurrency is not the lever, and the
+## mirror was a far better proxy than R516 feared
+
+`ABSHIM_SLOWCALL` on the A56 (`a0b0159ae1bc6bc3`), navigated into `levels/1_PoachedEggs`, 300 s of
+in-level play, deliverable restored afterwards and re-verified:
+
+    bucket    calls    belwait      body    WAIT%
+    mix        6536   132846ms    65420ms     67%
+    render     6900    17239ms   280160ms      5%
+    other       139       24ms       10ms     70%
+
+    mixer BODY = 18.9% of guest execution on the A56
+
+**Render is 5% WAITING / 95% BODY on real hardware at real audio load.** R272 made the concurrency
+branch conditional on render being MOSTLY waiting; it is not, by a wide margin. **A second `uc`
+instance over the `map_ptr`-backed pages — the most invasive change ever proposed for this shim — is
+definitively not indicated.** Combined with R521 (a native mixer measured slower, not faster), both
+levers the record proposed for the mixer are now closed by measurement rather than argument.
+
+**R517's extrapolation was right, and conservative.** It fitted `render_wait% = 0.268 *
+mixer_share% - 1.23` from mirror data and projected ~19% waiting at the phone's load, while flagging
+that it was a 3.5x extrapolation on a different machine and that contention is often superlinear.
+The device says 5%. The extrapolation ERRED TOWARD the concurrency case it was arguing against,
+which is the direction an honest extrapolation should err in.
+
+**And the premise of my own caution was wrong.** R516 refused to settle R272 because "the mirror's
+mixer load is 14.5% of guest execution vs the A56's 75% of real time (R221) — roughly a fifth". Those
+are different denominators, and I said so while still reasoning from the ratio. Measured on the same
+denominator: **mirror 14.5% vs device 18.9% of guest execution.** Not 5x apart — 1.3x. The mirror is
+a much better proxy for mixer load than I claimed, and R516's "this does not transfer" was
+over-cautious for a reason I could have caught by noticing the units.
+
+## R532 — device latency: the only outliers are audio waiting on the lock, 113-171 ms, never render
+
+Same run, `[slowcall]` (>120 ms, split BEL-wait vs body). **20 outliers in 300 s of gameplay, every
+one of them `nativeMixData`, every one dominated by the wait:**
+
+    nativeMixData total=179ms belwait=171ms body=9ms   (WAITED for the BEL)
+    nativeMixData total=159ms belwait=153ms body=6ms
+    nativeMixData total=129ms belwait=120ms body=9ms   ... and 17 more of the same shape
+
+**`nativeRender`/`nativeUpdate` never appear.** The render path never exceeded 120 ms in five minutes
+of play, which is the latency that matters for input feel, and it is the on-device confirmation of
+R522's mirror result ("not one call over 120 ms across 14,400 gameplay frames").
+
+The audio thread waits 113-171 ms for the lock while doing 6-9 ms of work — the same starvation shape
+as R522's launch spikes, three orders of magnitude smaller and inside the buffer R223 measured never
+dropping below 76% full. Audible only at launch, as the record already said; in gameplay it is
+absorbed.
+
+**`phone_latency.sh` correctly REFUSED to answer.** Its tap->change protocol reported
+`n=8 median=617ms` and then failed itself: *"PROTOCOL-LIMITED: the median is not 3x the sampling
+period (547 ms). This method cannot resolve this latency; the number above is the protocol, not the
+game."* That 617 ms is a measurement artifact and must never be quoted as the game's latency. The
+shim's own instrumentation answers it properly, and the answer is that render latency is under
+120 ms throughout.
