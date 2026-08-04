@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R446 (cont. 624). ⭐ INFLATE_FAST IS 17-24% OF LOAD WALL TIME — measured distortion-free, and it REFUTES R444
+
+R444 hypothesised that GPROF's per-block hook biases its shares toward tight loops, and that this
+explained adler32 returning a third of its 8.30%. R445 then warned the same bias might inflate
+inflate's 17.3%. **Both can now be checked, and the hypothesis does not survive.**
+
+`ABSHIM_ZPROF` measures with **two** hooks instead of forty thousand — entry `engine+0x75b40c` and
+its single exit `0x75b900` — so Unicorn's block chaining survives everywhere except two addresses.
+The function is zlib's `inflate_fast`, identified by its prologue (`ldr r10,[r0,#0x1c]` = strm->state,
+`[r0,#0x10]` = avail_out, `[r0,#0xc]` = next_out) and by containing all five LZ77 copy paths.
+
+On the **A56**, during load:
+
+```
+[zprof] inflate_fast: 20001 call(s),  3674 ms inside, 20952 ms wall = 17% of wall
+[zprof] inflate_fast: 35001 call(s),  6240 ms inside, 25100 ms wall = 24% of wall
+```
+
+**17% rising to 24% of wall clock**, against GPROF's 17.3%-of-bytes for the copy blocks it contains.
+Those agree. So for this function the byte-share was **roughly right**, and R444's proposed bias is
+not what happened — inflate_fast's copy loops are every bit as tight as adler32's, and their share
+held up.
+
+**Which relocates the blame for adler32 back to R441's SECOND reason: the intercept's own cost.**
+`adlerfast` copies the whole buffer out of guest memory with `uc_mem_read` — 67.9 MB — before the
+host can checksum it, and adler32 does only two adds per byte, so the copy is comparable to the work
+replaced. inflate_fast does far more per byte (Huffman decode, distance/length resolution), so the
+same overhead would be amortised much better.
+
+Corrected guidance, replacing R441's and R444's:
+* a GPROF share is **not** systematically inflated; it was roughly accurate here
+* what over-predicted was adler32 specifically, because **an intercept that must copy N bytes to do
+  O(1) work per byte spends most of its win on the copy**
+* so the question to ask of a candidate is *how much work does it do per byte of data moved* — high
+  (float mixing, Huffman decoding) pays; low (checksums, memcpy) does not
+
+**inflate_fast is therefore the strongest remaining target on record: ~6 s of a 29 s load, measured.**
+It is also hard, for the reasons R445 gave — the copies sit inside a state machine over a sliding
+window — and `ABSHIM_ZPROF` is a measurement build that makes nothing faster and must never ship.
+
+---
+
 ### R445 (cont. 623). THE NEXT TARGET IS INFLATE'S BYTE COPY — five blocks, one shape, 17.3% of load
 
 R444 asked for a second calibration point that is structurally different from adler32 — memory-heavy

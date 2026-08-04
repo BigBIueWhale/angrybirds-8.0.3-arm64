@@ -3297,6 +3297,47 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 }
 #endif
 
+/* ===== ABSHIM_ZPROF — how much WALL TIME does the load actually spend in inflate_fast? ==========
+ *
+ * R444/R445. ABSHIM_GPROF weights by emulated instruction BYTES and hooks EVERY basic block, which
+ * defeats Unicorn's block chaining. That penalty falls hardest on tight, short, repeatedly-executed
+ * loops — so its shares are not just imprecise as time predictors, they are plausibly BIASED toward
+ * exactly the kind of code worth intercepting. adler32 measured 8.30% of bytes and returned 2.7% of
+ * wall time; nothing yet says whether that 3x is a property of adler32 or of the profiler.
+ *
+ * This measures the other way: TWO hooks, not one per block, around the function that contains the
+ * five LZ77 copy blocks GPROF ranks at 17.3% combined. Entry engine+0x75b40c, single exit
+ * engine+0x75b900 — identified as zlib's inflate_fast by its prologue (`ldr r10,[r0,#0x1c]` is
+ * strm->state, `[r0,#0x10]` avail_out, `[r0,#0xc]` next_out) and by containing every copy path.
+ *
+ * Two hooks break chaining at two addresses instead of forty thousand, so what this reports is close
+ * to the real share. It is a MEASUREMENT BUILD: it makes nothing faster and must never be the
+ * deliverable. Its output is a percentage of wall clock, directly comparable to the 8.30%-of-bytes
+ * figure that has been driving target selection. */
+#ifdef ABSHIM_ZPROF
+static unsigned long long g_zp_ns, g_zp_calls, g_zp_t0, g_zp_wall0;
+static int g_zp_in;
+static uc_hook g_zp_enter, g_zp_exit;
+static unsigned long long zp_now(void)
+{ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+  return (unsigned long long)t.tv_sec * 1000000000ull + (unsigned long long)t.tv_nsec; }
+static void zp_enter_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u;
+  if (g_zp_in) return;                       /* not reentrant in practice; guard anyway */
+  g_zp_in = 1; g_zp_t0 = zp_now();
+  if (!g_zp_wall0) g_zp_wall0 = g_zp_t0; }
+static void zp_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u;
+  if (!g_zp_in) return;
+  g_zp_in = 0; g_zp_ns += zp_now() - g_zp_t0; g_zp_calls++;
+  if ((g_zp_calls % 5000ull) == 1ull) {
+      unsigned long long wall = zp_now() - g_zp_wall0;
+      LOG("[zprof] inflate_fast: %llu call(s), %llu ms inside, %llu ms wall = %llu%% of wall",
+          g_zp_calls, g_zp_ns / 1000000ull, wall / 1000000ull,
+          wall ? (g_zp_ns * 100ull / wall) : 0ull);
+  } }
+#endif /* ABSHIM_ZPROF */
+
 /* ===== ABSHIM_ADLERFAST — run zlib's adler32 natively ===========================================
  *
  * R437-R440. The device load profile put `engine+0x75097c` at 8.30% of the ENTIRE load, the largest
@@ -4906,6 +4947,16 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_ZPROF
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x75b40cu);   /* inflate_fast entry */
+        uint64_t x = (uint64_t)(RG_ENGINE + 0x75b900u);   /* its single exit */
+        if(uc_hook_add(G.cpu.uc,&g_zp_enter,UC_HOOK_CODE,(void*)zp_enter_cb,0,e,e)
+        || uc_hook_add(G.cpu.uc,&g_zp_exit, UC_HOOK_CODE,(void*)zp_exit_cb, 0,x,x))
+            LOGE("[zprof] uc_hook_add FAILED — no inflate_fast timing");
+        else
+            LOG("[zprof] armed at engine+0x75b40c/0x75b900 (inflate_fast, MEASUREMENT ONLY)");
     }
 #endif
 #ifdef ABSHIM_ADLERFAST
