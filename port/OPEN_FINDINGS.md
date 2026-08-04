@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R460 (cont. 638). THE LOAD RE-PROFILED AFTER THE WIN — 12.86 GB → 8.36 GB emulated, and the next two targets are named
+
+Re-profiled on the **A56** with `ABSHIM_GPROF` on the shipped `a07306a6`, so target selection comes
+from CURRENT data rather than pre-inflate data:
+
+```
+frame[601]: 283,340,077 blocks, 8,356,430,960 emulated bytes   (was 12,863,787,522)
+```
+
+**4.5 GB of ARM32 emulation removed — a 35% cut in instruction volume**, which is the mechanism behind
+the 29.9 → 23.4 s wall-clock result and an independent confirmation of it.
+
+Composition, by 64 KB region:
+
+| region | before | now | |
+|---|---|---|---|
+| `0x750000..75ffff` | 23.56% | **2.87%** | adler32 + inflate copy — now native |
+| `0x760000..76ffff` | 9.60% | **11.01%** | **2.02 GB, unchanged in absolute terms** |
+| `0x7c0000..7cffff` | 14.04% | **19.14%** | Lua runtime |
+| `0x7d0000..7dffff` | 5.77% | **8.22%** | Lua interpreter (already accelerated) |
+| decompression total | 33.2% | **13.9%** | |
+| Lua total | 19.8% | **27.4%** | |
+
+**Read the percentages carefully — Lua did not get worse.** Its absolute volume is essentially
+unchanged; it is a larger SHARE because the denominator shrank by 4.5 GB. The same is true of
+`0x760000`: 9.60% → 11.01% while holding steady at 2.02 GB. Treating that rise as a regression would
+be the mirror of the mistake R441 made in the other direction.
+
+**The next two targets, in order:**
+1. **`0x760000..76ffff`, 2.02 GB** — the **LZMA-family range decoder** (R439 identified it by its
+   `kBitModelTotal = 2048` / 11-bit shift). A *second, separate* decompressor that has never been
+   touched, and by far the most self-contained thing left. Its absolute cost did not move because
+   nothing was done to it.
+2. **Lua runtime, 27.4%** — largest by share, but `ABSHIM_LUAVM_FAST` already accelerates the
+   interpreter loop, so what remains is the rest of the runtime and is not one replaceable structure.
+
+The `0x760000` decoder is the better bet on the R446 rule — *how much work per byte of data moved* —
+since a range decoder does substantial arithmetic per output byte, which is why the mixer and inflate
+both paid and adler32 did not.
+
+---
+
 ### R459 (cont. 637). THE SHIPPED BUILD LOADS AND RENDERS A REAL LEVEL — last verification gap closed
 
 `a07306a6` had been soaked, differentially verified and load-measured, but no LEVEL had been loaded on
