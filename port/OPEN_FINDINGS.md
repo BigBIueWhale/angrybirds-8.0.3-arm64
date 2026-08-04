@@ -22500,3 +22500,96 @@ a stale metamethod cache bit will make Lua skip a lookup it should have made.
 R494's rule still governs what happens next: no-collision case only, mirror-verify past frame 300,
 then SOAK — a broken hash chain is invisible until something reads the moved key, and no one-frame
 differential can see it. Instrument reverted after reading, per R502.
+
+## R504 — the native SETTABLE insert is written and predicts correctly, but is NOT shipped
+
+Implemented under R494/R502/R503's rules. Kept as `port/patches/R504-native-settable-insert.patch`
+rather than committed live, for the reason in R505.
+
+Two hazards turned up in the code that the measurements had not surfaced, both structural:
+
+  * **`hg_main_free` is a static set inside `hg_str`, and `hg_native` returns early for a NIL key
+    without ever calling it** — so the insert would have read a main position left over from a
+    previous, unrelated lookup. A nil key is exactly the case `luaH_set` raises an error for. Fixed
+    by exporting the main-position NODE (`hg_main_node`, 0 = invalid), cleared on every `hg_native`
+    entry and set only by `hg_str`, which structurally excludes the nil-key and number paths.
+  * **`lsizenode == 0` may be the SHARED `dummynode`**, whose value reads nil, so the "main position
+    is free" test passes. Writing it would corrupt every empty table in the VM at once. Declined.
+
+The write set is key(8 at n+8) + value(8 at n+0) + flags(1 at h+6) + savedpc(4), and is complete BY
+CONSTRUCTION, which matters because **the verifier compares only writes the model PREDICTS** — a
+guest write we fail to predict is invisible to it (R453; that is how zfast's missing
+`state->mode = TYPE` survived verification). Lua's main-free path writes exactly that set: it
+touches neither `next` nor `lastfree` (nothing is relinked) and allocates nothing (so no GC step
+runs), and `luaC_barriert` writes nothing when not taken.
+
+**Evidence it is correct AND that it actually fires** (9-minute x86 mirror, lockstep VERIFY):
+
+    op 9 SETTABLE  seen=13,435,022  mismatch=0
+    decline rate   9.385% at HEAD  ->  8.116% with the insert
+
+The decline rate is the part that matters: `[luavmst]`'s `native insert: committed=` line needs
+`ABSHIM_LUACALL`, which forces `ABSHIM_LUAVM_FAST`, which is mutually exclusive with VERIFY — so the
+counter cannot be read in the run that verifies. Without the decline rate this run would have been
+consistent with the path never executing at all, and `mismatch=0` would have meant nothing.
+
+## R505 — the lockstep verifier DISAGREES at HEAD, in a 9-minute run, with no change of mine
+
+Building `ABSHIM_LUAVM_VERIFY=1` at HEAD and running the standard mirror gives:
+
+    loop-head hits=315,720,747  predicted=264,646,758  MATCH=264,134,534  MISMATCH=512,224
+    arithmetic: encounters=288,973,690 = predicted 264,646,758 + declined 27,120,080 -> DOES NOT CLOSE
+    <<< the native prediction DISAGREES — it must NOT be allowed to execute
+
+**0.1935%, and it is NOT mine** — the arm carrying R504's insert measures 0.1909% with the same
+non-closure, so the two are indistinguishable and the insert neither causes nor cures it. I ran the
+baseline specifically because a DISAGREES verdict on a build containing my change is not something
+to reason past.
+
+Three facts constrain what this can be:
+
+  1. **It is present in the FIRST heartbeat** (10,516 mismatches at 4.25M predictions) and grows
+     perfectly linearly at ~5,701 per interval. It is a steady structural rate, not a divergence
+     that begins at some frame — so a soak will not localise it.
+  2. **Every per-opcode line reads `mismatch=0`**, including SETTABLE across 13.4M encounters. So
+     the disagreement is NOT in any opcode's write set; it is in the loop-head / frame-register
+     prediction layer that run 11 added.
+  3. **The recorded clean runs are not a rebuttal.** They show MISMATCH=0 at 7M and 38M predictions
+     — but those are the FOUR-opcode VM and the run-11 era. Many opcodes have landed since, and
+     closure held then (`encounters = predicted + declined -> CLOSES`) and does not now. At today's
+     rate a 38M-prediction run would have shown ~73,000, so those runs did not merely miss it by
+     being short; they were a different program.
+
+**What this does and does not say about the deliverable.** The shipped build is FAST, which
+executes rather than predicts, and it is device-verified — it loads, plays, clears levels and wins,
+at 17.68-18.45 fps in a real level. A model executing a wrong next-PC on 1 in 500 dispatches could
+not do that. So the likely explanations are that the loop-head comparison has a benign class the
+harness counts as a mismatch, or that FAST re-syncs state the predict-only path has to guess. Both
+are guesses, and **the correct response to a verifier that says DISAGREES is to find out which,
+not to argue from the fact that the game looks fine** — this project's recurring defect is exactly
+an absent symptom read as a good one.
+
+**Therefore R504 is not shipped.** Not because the insert is suspect — its own opcode is clean over
+13.4M encounters — but because shipping a new state-mutating fast path on the strength of a
+verifier that is currently declaring disagreement would be taking the one signal that could have
+caught a mistake and ignoring it.
+
+**Provenance of the numbers above, checked rather than assumed.** `precommit.sh`'s `[RECAPTURE]`
+gate refused the first attempt at this commit: `x86shim.txt` trips it with an 81.1 s backward time
+jump. That is the SUMMARY file, which the runner assembles from several `logcat -d` grep passes
+that each restart at the top of the buffer — a structural property of the runner, not two runs
+appended. The file the analysis actually reads, `x86shim_full.txt`, is one `logcat -d` dump: **3024
+stamped lines, 0 backward jumps, a single PID (2639), and `predicted=` strictly monotonic across
+all 89 heartbeats**, which is what rules out a restarted process rather than the timestamps alone.
+Neither log is committed (`reports/shots/` is gitignored, so the gate audits the on-disk artifact,
+not a commit). The summary file is REMOVED rather than kept: it is genuinely assembled from several
+captures, so the detector is right about it and will fire on every verify-build mirror run — the
+verify build logs a full per-opcode table 89 times, the logcat buffer wraps, and the later grep
+passes pull older content. Do not "fix" the detector to get past this; the file it objects to is
+not the evidence. The counts are quoted here instead. Worth stating because the numbers in
+this entry would be worthless if they came from two blended runs, and this repo has published that
+mistake before.
+
+NEXT: attribute the 512,224. Log the first N mismatching predictions with opcode, predicted vs
+actual next-PC and frame registers. That says in one run whether it is a harness artifact or the
+shipped model, and nothing else should be built on the VM until it does.
