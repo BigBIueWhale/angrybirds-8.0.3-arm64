@@ -23069,3 +23069,50 @@ non-linearity closes a gap that wide.
 `[belshare]` — is now discharged as far as offline work can discharge it. The remaining risk is that
 the phone behaves qualitatively differently under real audio, which `phone_belshare` still settles in
 one run. But the native mixer is no longer blocked on it, and the concurrency route can be set aside.
+
+## R518 — the mixer's remaining cost is NOT the mixer. It is the float->PCM output loop, 98.9%
+
+R517 concluded a native mixer is the indicated lever. Before writing one, I profiled what the mixer
+still executes WITH the native frame loop already in place — `ABSHIM_MIXPROF=1 ABSHIM_NATIVEFRAME=1`,
+a weighted block profile, read-only:
+
+    blocks=108000001  setup=6388124 (0.3%)  frame=18991840 (0.8%)  tail=2279822032 (98.9%)
+
+**98.9% is in TAIL** — the region `0x646ad0..0x646c47`, 376 bytes, which the record describes as
+"post-loop" and which no plan has ever targeted. A 376-byte epilogue cannot cost that unless it
+loops, so I disassembled it instead of trusting the label. It is not an epilogue. It is **two tight
+float->PCM output conversion loops**:
+
+    8-bit   0x646afc..0x646b28
+        vldmia r3!, {s15} / vabs.f32 / vcmpe.f32 vs 1.0
+        vmulle.f32 s15, s15, s13   (s13 @0x646bf8 = 437f0000 = 255.0)
+        movgt r1, #255             (saturate)
+        vcvtle.u32.f32 / strb r1, [r0], #1 / bne back
+
+    16-bit  0x646b54..0x646b80+
+        vldmia r3!, {s15} / vcmpe.f32 vs +1.0 -> movwgt r1, #0x7fff
+        vcmpe.f32 vs -1.0 -> movmi r1, #32768
+        vmulpl.f32 s15, s15, s12   (s12 @0x646bfc = 46fffe00 = 32767.0)
+        strh r1, [r0], #2 / loop
+
+Per output SAMPLE: a load, a compare, a multiply, a convert, a store. Pure arithmetic streaming into
+a sequential buffer — the exact shape the standing rule says to synthesise ("synthesise arithmetic,
+never memory work"; `floor` won because it touched no memory), and the exact shape that is brutal
+under emulation, where every one of those becomes a TCG block dispatch.
+
+**This changes what "the native mixer" means.** Rovio's mixer does not need reimplementing. The
+frame loop is already native and now accounts for 0.8%. What remains is a clamp-and-scale conversion
+of the mixed float buffer to PCM — bounded, stateless, trivially differentiable against the guest,
+and the same shape as the three native paths already shipped bit-exact.
+
+**Size, stated as a bound and not an estimate** (R441): 98.9% is a share of the MIXER's weighted
+instruction bytes, not of frame time. What it bounds is that no other part of the mixer can be worth
+attacking — SETUP and FRAME together are 1.1%, so even eliminating both perfectly is noise. It does
+NOT say the conversion loop is 98.9% of anything the user experiences. The mixer's own share was
+14.5% of guest execution on the mirror (R516) and 75% of real time on the A56 (R221), and those are
+the numbers a win would be measured against.
+
+**Implement EXACTLY what the guest does, including the odd part.** The 8-bit path takes `vabs` of the
+sample before scaling, so negatives fold to positive — not what an 8-bit PCM converter would normally
+do, and precisely the kind of detail that must be replicated rather than corrected. The differential
+harness compares against the guest, so a "fixed" version fails, which is the correct outcome.
