@@ -56,6 +56,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ] && MODS="$MODS pcmconv mixblock"
+[ "${ABSHIM_NATIVEPCM:-0}" = 1 ] && MODS="$MODS pcmconv mixblock"
 # Keyed off the ENV VAR, not $CUTFLAG: this runs before the flag blocks set CUTFLAG, so the case
 # form matched nothing and the HALFRATE build failed to link. The product keys off the env var
 # for the same reason (build_apk.sh:366).
@@ -170,6 +171,13 @@ fi
 # GUEST run it, and compares. R518 showed those two conversion loops are 98.9% of what the mixer
 # still executes once the frame loop is native. Predict-then-compare is the same order the Lua VM
 # and adler32 went through; nothing is written and no control flow is redirected.
+# ABSHIM_NATIVEPCM=1 — R520. Executes what R519 verified. Converts n-1 samples natively and lets
+# the guest run the LAST iteration, so the guest produces the real exit state (flags, r1, the [sp]
+# spill slot, VFP scratch) instead of the shim having to model it — nf_*'s design, not a redirect.
+if [ "${ABSHIM_NATIVEPCM:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEFRAME -DABSHIM_NATIVEPCM"
+  echo "   NATIVEPCM: float->PCM conversion runs natively (guest keeps the last trip)"
+fi
 if [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_NATIVEFRAME -DABSHIM_PCMVERIFY"
   echo "   PCMVERIFY: float->PCM conversion predicted and compared against the guest"
@@ -557,6 +565,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
+[ "${ABSHIM_NATIVEPCM:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativepcm.apk"
 # AFTER mirror so it wins: the BEL probe is built as MIRROR+SLOWCALL and must not overwrite the
 # mirror artifact, which is one arm of the insert A/B (test_buildnames.sh guards exactly this).
 [ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"

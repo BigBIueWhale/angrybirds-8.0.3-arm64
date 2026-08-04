@@ -23164,3 +23164,47 @@ tracks SOURCE, so it notices a change the binary does not.
 still writes the output buffer; nothing tests that a native write lands where the next stage reads.
 Wiring it means writing `n` bytes, advancing r0/r3, and redirecting to 0x646b2c / 0x646518 — then
 re-running the play/win test and a soak, exactly as R507 did for the SETTABLE insert.
+
+## R520 — the native float->PCM conversion EXECUTES and the game still wins. Not shipped yet
+
+R519 verified the arithmetic; this commits it. `ABSHIM_NATIVEPCM`.
+
+**The design decision that matters: NO REDIRECT.** The obvious implementation converts the buffer
+and jumps to the loop exit. That is R234's redirect trap — it makes the shim responsible for
+reproducing every scrap of exit state the guest would have had: `r1`, the `[sp]` spill slot the
+`vcvt`->GPR move borrows, the VFP scratch, and the condition flags the exit branch tests. Each is
+invisible if wrong here and corrupts something far away. `nf_*` (the frame loop) already solved this
+and I followed it rather than the older `nativemix_cb`: **convert n-1 samples, write them, advance
+only the two loop-carried pointers, and let the guest run the FINAL iteration.** The guest then
+produces the real exit state because it really did execute the last trip. The shim never models it.
+
+    [nativepcm] fired=1001 samples=4099095 declined: small=0 nonfinite=0 guard=1 of 1002 calls
+    win check: WIN CONFIRMED from pixels — gold=0.0572 dark=0.5247 lum=57.8
+    DONE (FAIL=0), process alive
+
+**4,099,095 samples converted natively, and the game clears the level.** Screenshot opened and
+looked at, per the gate's own instruction: "LEVEL CLEARED!", three gold stars, 43,740, Red and the
+full UI composited correctly. (Baseline scored 42,940 — a different physics run, not a discrepancy;
+the pixel metrics are within noise of R515's gold=0.0572 dark=0.5259 lum=57.9.)
+
+Decline arms all counted (R432/R433): `small` fires when n<2, since there is nothing to hand over if
+the guest must run the only iteration; `nonfinite` when a sample is NaN/inf; `guard` for a
+zero-length, unaligned or over-cap block — 1 in 1002, the same single outlier R519 saw.
+
+**NOT SHIPPED.** Two things are still missing and both are load-bearing:
+  * **A soak.** R507 required one for the SETTABLE insert and this writes to an audio buffer every
+    block; a defect that only appears after tens of minutes would not show in a 7-minute playthrough.
+  * **An FPS measurement.** This is a PERFORMANCE change and its benefit is entirely unmeasured.
+    R510's lesson stands — shipping on correctness evidence and asserting a speedup later is exactly
+    how an unsupported number enters the record. `ABSHIM_NATIVEPCM=0/1` gives the A/B arm, and
+    `emu_luains_ab.sh` is the harness pattern to copy.
+
+The deliverable is untouched: `ABSHIM_NATIVEPCM` defaults to 0, so `af05dc37da3fdd59` still rebuilds
+byte-identically.
+
+**Housekeeping seen twice now, recorded so it is not re-diagnosed:** `emu_playthrough_release.sh`
+runs as root in its container and leaves `reports/shots/provenance.tsv` root-owned, so the FIRST
+`precommit.sh` after a playthrough fails `test_phoneprov.sh` with "not writable by user". It
+self-heals — the test backs the ledger up and restores it as the invoking user while failing — so
+the second run passes. Not a defect in the change under test, and not something to "fix" by
+loosening the check.

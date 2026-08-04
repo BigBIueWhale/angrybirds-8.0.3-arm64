@@ -3418,6 +3418,64 @@ static void voicevt2_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 }
 #endif
 
+#ifdef ABSHIM_NATIVEPCM
+/* ---- NATIVEPCM (R520): the float->PCM conversion, EXECUTED natively ---------------------------
+ *
+ * R519 verified the arithmetic bit-exact over 34.8M samples. This commits it.
+ *
+ * NO REDIRECT — deliberately, following nf_*'s design and NOT nativemix_cb's. The natural
+ * implementation jumps to the loop exit once the buffer is converted, and that is R234's redirect
+ * trap: it makes the shim responsible for reproducing every scrap of exit state the guest would
+ * have had — r1, the [sp] spill slot the vcvt->GPR move uses, the VFP scratch, and the condition
+ * flags the exit branch tests. Getting any of those wrong is invisible here and corrupts something
+ * far away.
+ *
+ * Instead: convert n-1 samples, write them, advance ONLY the two loop-carried pointers, and let the
+ * guest execute the FINAL iteration itself. The guest then produces the real exit state — flags,
+ * r1, spill slot and all — because it really did run the last trip. The shim never has to model it.
+ *
+ *   8-bit   hook 0x646af8 (pre-header, r0/r2/r3 live, runs once) -> guest resumes at 0x646afc
+ *   16-bit  hook 0x646b50 (pre-header, `b 0x646b60`)             -> guest resumes at 0x646b60
+ *
+ * n < 2 declines: there is nothing to hand over if the guest must run the only iteration. */
+extern int abshim_pcm8(const float*, unsigned char*, uint32_t);
+extern int abshim_pcm16(const float*, int16_t*, uint32_t);
+#define NPCM_MAXN 8192u
+static float         np_src[NPCM_MAXN];
+static unsigned char np_o8[NPCM_MAXN];
+static int16_t       np_o16[NPCM_MAXN];
+static unsigned long long np_fired, np_samples, np_decl_small, np_decl_nf, np_decl_guard, np_calls;
+
+static void npcm_head(uc_engine *uc, int width)
+{
+    uint32_t r0=0,r2=0,r3=0;
+    np_calls++;
+    uc_reg_read(uc, UC_ARM_REG_R0,&r0);
+    uc_reg_read(uc, UC_ARM_REG_R2,&r2);
+    uc_reg_read(uc, UC_ARM_REG_R3,&r3);
+    if (r2 <= r3 || ((r2-r3) & 3u)) { np_decl_guard++; return; }
+    uint32_t n = (r2-r3) >> 2;
+    if (n > NPCM_MAXN)              { np_decl_guard++; return; }
+    if (n < 2u)                     { np_decl_small++; return; }   /* leave the last one for the guest */
+    uint32_t m = n - 1u;                                           /* natively converted count */
+    if (uc_mem_read(uc, r3, np_src, (size_t)m*4u) != UC_ERR_OK) { np_decl_guard++; return; }
+    int done = (width==1) ? abshim_pcm8(np_src, np_o8, m)
+                          : abshim_pcm16(np_src, np_o16, m);
+    if (!done) { np_decl_nf++; return; }                           /* non-finite: guest runs it all */
+    const void *out = (width==1) ? (const void*)np_o8 : (const void*)np_o16;
+    if (uc_mem_write(uc, r0, out, (size_t)m*(uint32_t)width) != UC_ERR_OK) { np_decl_guard++; return; }
+    uint32_t nr3 = r3 + m*4u, nr0 = r0 + m*(uint32_t)width;
+    uc_reg_write(uc, UC_ARM_REG_R3,&nr3);
+    uc_reg_write(uc, UC_ARM_REG_R0,&nr0);
+    np_fired++; np_samples += m;
+    if ((np_fired % 500ull) == 1ull)
+        LOG("[nativepcm] fired=%llu samples=%llu declined: small=%llu nonfinite=%llu guard=%llu of %llu calls",
+            np_fired, np_samples, np_decl_small, np_decl_nf, np_decl_guard, np_calls);
+}
+static void npcm8_cb (uc_engine *uc, uint64_t a, uint32_t z, void *u){ (void)a;(void)z;(void)u; npcm_head(uc,1); }
+static void npcm16_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){ (void)a;(void)z;(void)u; npcm_head(uc,2); }
+#endif
+
 #ifdef ABSHIM_PCMVERIFY
 /* ---- PCMVERIFY (R519): PREDICT the float->PCM output, let the GUEST run, then COMPARE ----------
  *
@@ -5667,6 +5725,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         else
             LOG("[mixsnap] armed at engine+0x646704 (frame loop head, one snapshot)");
     }
+#endif
+#ifdef ABSHIM_NATIVEPCM
+    {   static uc_hook n8,n16;
+        uc_hook_add(G.cpu.uc,&n8 ,UC_HOOK_CODE,(void*)npcm8_cb ,NULL,RG_ENGINE+0x646af8u,RG_ENGINE+0x646af8u);
+        uc_hook_add(G.cpu.uc,&n16,UC_HOOK_CODE,(void*)npcm16_cb,NULL,RG_ENGINE+0x646b50u,RG_ENGINE+0x646b50u);
+        LOG("[nativepcm] armed at 0x646af8 (8-bit) / 0x646b50 (16-bit); no redirect, guest runs the last trip"); }
 #endif
 #ifdef ABSHIM_PCMVERIFY
     {   static uc_hook h8,h16,hx;
