@@ -1584,6 +1584,12 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu;
         lvm_wa[0] = base + A * 8u; lvm_wv[0][0] = B; lvm_wv[0][1] = 1u; /* LUA_TBOOLEAN */
         lvm_nw = 1; if (C) next = pc + 8u; break; }
+#ifndef ABSHIM_NOLUAOPS
+    /* GUARDED INDIVIDUALLY, NOT AS A SPAN (R476). The first attempt opened the #ifndef at case 3 and
+     * closed it before case 26 -- but the dispatch is not in numeric order, so that span swallowed
+     * THIRTEEN opcodes (3 4 6 5 11 12 22 31 23 28 30 9 27) and the A/B built from it was measuring
+     * most of the native VM. Source order is not opcode order; a span guard over a switch is only
+     * as correct as that assumption. */
     case 3: {                                   /* LOADNIL   R(A)..R(B) := nil   -- 3.3% of bails
         * R472: one of eight opcodes the native VM simply did not implement, and the simplest of
         * them: a run of nil type-tags into consecutive registers, no reads, no allocation, no C
@@ -1601,6 +1607,7 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
             lvm_wv[n][0] = 0u; lvm_wv[n][1] = 0u;           /* LUA_TNIL */
         }
         lvm_nw = B - A + 1u; break; }
+#endif
     case 4: {                                   /* GETUPVAL  R(A) = UpValue[B]
         * 7d1f40: lsr r6,r6,#23 / add r6,r5,r6,lsl#2 / ldr r3,[r6,#0x14] / ldr r3,[r3,#8] / ldm r3
         * so upvals[] is at closure+0x14 and UpVal->v at +8. r5 is the closure. */
@@ -1975,7 +1982,10 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         lvm_wa[1] = slot;                                                /* setobj2t, 8 bytes */
         lvm_wa[2] = h + 6u;   lvm_wv[2][0] = 0u;      lvm_ww[2] = 1u;    /* t->flags = 0 */
         lvm_nw = 3; break; }
+#ifndef ABSHIM_NOLUAOPS
     case 27: {                                  /* TESTSET   if (isfalse(R(B)) != C) { R(A)=R(B); pc += sBx(next) } pc++
+        * ABSHIM_NOLUAOPS compiles this and LOADNIL out, giving the A/B arm R475 asked for: the two
+        * builds then differ in exactly these two case labels and nothing else (R421).
         * R473's LOADNIL confirmed R472's thesis; TESTSET is the largest of the remaining
         * self-contained opcodes at 11.4% of bails. It is TEST (case 26) with one addition: on the
         * TAKEN branch it also copies R(B) into R(A). The truthiness rule and the double-advance are
@@ -1996,6 +2006,7 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
             lvm_nw = 1;
         }
         break; }
+#endif
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when

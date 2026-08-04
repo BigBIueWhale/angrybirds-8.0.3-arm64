@@ -120,6 +120,12 @@ fi
 if [ "${ABSHIM_PERF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PERF"; OUT_APK="angrybirds-8.0.3-arm64-perf.apk"
 fi
+# ABSHIM_NOLUAOPS=1 — the A/B arm for R473/R474's two new opcodes: compiles LOADNIL and TESTSET out
+# of the native VM dispatch so the arms differ in exactly those two case labels (R421/R475).
+if [ "${ABSHIM_NOLUAOPS:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOLUAOPS"
+    OUT_APK="angrybirds-8.0.3-arm64-noluaops.apk"
+fi
 # ABSHIM_LUAPROF=1 — the LUA-COST variant, on arm64: luatime (share of wall clock) + the per-opcode
 # histogram + the run-length/callee split, together in one build so a single device run prices the
 # native-VM question end to end.

@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R476 (cont. 654). ⚠️ THE A/B ARM DISABLED THIRTEEN OPCODES, NOT TWO — the run is discarded, and source order is not opcode order
+
+R475 asked for an alternating A/B on gameplay fps with a flag so the arms differ in exactly one thing.
+The flag was written as a span: `#ifndef ABSHIM_NOLUAOPS` opened at `case 3` (`LOADNIL`) and closed
+before `case 26`, on the assumption that `case 27` (`TESTSET`) sat just inside it.
+
+**The dispatch is not in numeric order.** That span swallowed **thirteen** opcodes:
+
+```
+3 4 6 5 11 12 22 31 23 28 30 9 27
+```
+
+— including `GETTABLE`, `CALL` and `SETTABLE`, three of the most-executed instructions in the VM. The
+"A" arm was not "the shipped build minus two opcodes", it was **most of the native VM switched off**.
+
+The run in flight, **on the A56**, reported `A 19.37 / B 28.73` and `A 19.68 / B 26.56` — **a ~47%
+gap that is real and measures the wrong thing.** It is DISCARDED. Quoting it as the value of `LOADNIL` + `TESTSET`
+would have been this session's largest single overstatement, and it would have looked entirely
+plausible: two clean opcode wins, a +25% mean run length, and a big disjoint fps gap to match.
+
+Fixed by guarding **each case individually** rather than as a span; verified by listing what falls
+inside the guard, which now prints exactly `3 27`. The shipped build rebuilds byte-identically to
+`38244d02021af63e`, confirming the default path is unchanged either way.
+
+**The general lesson, and it is not about C:** a span guard over a `switch` is only as correct as the
+assumption that the cases are in the order you think. **Checking WHICH cases the guard captured cost
+one `awk` line and would have cost nothing to run first.** The same class of error as R458's restore
+targeting arm A and R468's threshold hiding a whole distribution — a mechanism that does what it was
+written to do while not doing what it was meant to.
+
+STILL UNMEASURED, unchanged from R475: the gameplay fps value of the two opcodes. The corrected arm
+now exists and the A/B needs re-running.
+
+---
+
 ### R475 (cont. 653). THE TWO OPCODES DO NOT MOVE LOAD — measured, overlapping, and that is the expected answer
 
 R474 flagged mean run length as a proxy and said no user-visible number had been re-measured. Load,
