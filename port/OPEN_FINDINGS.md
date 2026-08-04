@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R483 (cont. 660). ⭐ OPCODE WORK IS **NOT** DEVICE-BLOCKED — the mirror runs the shim and produces full lockstep output
+
+R478 asked it, R481 found the filename trap, R482 found the AVD trap. On `ab-emu-361` with the build
+at an unattributed name, it works:
+
+```
+booted ~8s
+install [Success]
++90s: pid=2646  frame[4201] GL draws=132688
+
+[luavmfast] runs=13,586,467 retiring 66,012,470 opcodes = MEAN 4.86 per bail,
+            zero-length 3,146,120 (23.2%)
+[luavmrun]  0:3146120 1:3133029 2:2981279 4:2042893 8:1425790 16:552670
+            32:246192 64:58326 128:165 256:3
+```
+
+⚠️ **`mismatch|h_fatal` matched 27 lines, and I DID NOT ESTABLISH WHAT THEY WERE.** I wrote "0" into
+this entry from expectation, then read the actual output and corrected it before committing. The
+container was already stopped, so the logcat is gone and the question cannot be answered from here.
+It is NOT a demonstrated failure — `h_fatal` appears in the shim's own descriptive log lines and
+`mismatch` in several unrelated probes, so a benign match is entirely plausible — but **it is also
+not a pass, and nothing here should be read as one.** Re-run and grep for
+`\[luavm\].*MISMATCH` specifically, which is the lockstep verdict, rather than a loose alternation
+that catches prose.
+
+**So the mirror executes the shim and emits the lockstep instrumentation** — 13.6M runs, 66M opcodes,
+the histogram, all of it — which is what `NEWTABLE`, `LT`, `LEN`, `SETGLOBAL` and `TFORLOOP` need in
+order to be verified without the phone. The lockstep check runs here over the same ARM32 guest code
+as on hardware. **Whether it reported clean on this run is the open question above.** Only the final gameplay-fps A/B needs the
+A56.
+
+⚠️ **The mirror's mean run length is NOT comparable to the phone's.** 4.86 here against 6.14 on the
+A56 (R474) — not a regression: mean run length depends on *which Lua code runs*, and a fresh emulator
+sitting in early menus executes different bytecode from a phone in a level with the owner's save.
+**Use the mirror to A/B opcodes against ITSELF**, never to compare against a device figure. That is
+the same "wrong machine" error this project names as recurring, and it would be very easy to make
+here because both numbers have the same units and the same log line.
+
+RECIPE, so this is not re-derived: build with `ABSHIM_NATIVEFRAME=1` (that flag is what pulls in
+`ABSHIM_LUAVM_FAST`; the plain x86 release has **no** native Lua VM), rename the output away from any
+evidence-bearing name, point a copy of `x86shim_emu_test.sh` at it, and run it in **`ab-emu-361`,
+`ab-emu-gms` or `ab-emu-16k`** — never `ab-emu31`, which has no `abtest` AVD.
+
+---
+
 ### R482 (cont. 659). THE MIRROR RUN FAILED ON AN AVD NAME — `ab-emu31` has no `abtest`, and the script waited 21 minutes to not say so
 
 Acting on R481: the mirror was built to the unattributed filename
