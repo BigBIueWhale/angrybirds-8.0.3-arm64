@@ -32,10 +32,16 @@ a blended log looks like one long run and every total in it is a sum of unrelate
 was a diagnostic artifact of my own runs, not evidence for any claim, so it was removed rather than
 patched. **Truncate between mirror runs, or the numbers silently add up.**
 
-FIX, for whoever continues: either add `luacall` to the script's grep list, or — better, since the
-next probe will have the same problem — dump the whole `adb logcat -d -s abshim` to a file under
-`reports/shots/` before the script exits. One line, and every future probe's output survives the
-container.
+FIX, for whoever continues — **and the obvious version of it does not work (R489).** Appending
+`adb logcat -d -s abshim > …` to the END of the script dumps **0 bytes**: the script's own cleanup
+runs `adb emu kill` before reaching it, so there is no device left to read from. Verified by trying
+it, and then by finding that even `adb devices` hangs inside the still-running container afterwards.
+
+The dump must go **INSIDE the script, before its emulator teardown** — not appended after it. The
+same applies to any future probe: **the window in which an emulator run's logcat can be read closes
+before the script exits, not when the container does.** Every successful mirror read this session
+happened while the emulator was still alive mid-run (R483/R484/R486); every attempt after the script
+finished has failed, twice now, for two different-looking reasons that are the same reason.
 
 So R487's prediction stands **unmeasured**, with the instrument now built and one line away from
 answering it. Deliverable unchanged; `…-x86shim-release.apk` was renamed away and is not on disk, so
