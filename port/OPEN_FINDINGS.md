@@ -22891,3 +22891,35 @@ value looks exactly like a failed run.
 The lesson worth keeping is narrower than "be careful with statistics": **a tool that computes the
 right number is no defence if the caller reads a different line out of its output.** The median was
 in that output the entire time. So the check belongs on the CALLER, not the tool.
+
+## R513 — 16 KB-page loading re-proven on `af05dc37da3fdd59` after this session's two relinks
+
+R187 established that 16 KB-page loading must be re-checked after ANY relink, because alignment is
+exactly what a relink silently breaks — and it breaks at `dlopen`, not at install, so the APK would
+still install cleanly on the A56 and then fail to start. This session relinked the arm64 shim twice
+(R506's LOADNIL fix, R507's insert) and neither was followed by the check. Doing it now.
+
+**Static**, from the shipped APK:
+
+    libAngryBirdsClassic.so   AArch64   align=0x4000     <- 16 KB, the shim
+    libengine32.so            ARM       align=0x1000     <- 4 KB, and correctly EXEMPT
+    libjs32.so                ARM       align=0x1000        (bionic never loads these; the shim
+    libadcolony32.so          ARM       align=0x1000         emulates them itself)
+
+**Dynamic**, on a real 16 KB kernel at API 36 — which is the part that counts, since the static
+value is what the linker was ASKED for and the loader's answer is what ships:
+
+    API 36   guest PAGE_SIZE = 16384
+    A  16 KB-aligned tester, dlopen THE SHIM    : DLOPEN-OK
+    B  16 KB-aligned tester, dlopen system libc : DLOPEN-OK
+    C  4 KB-aligned tester  (negative control)  : Segmentation fault
+    DONE (FAIL=0)
+
+C is the measurement that makes A worth anything. Without a 4 KB binary being REFUSED on the same
+kernel, "the shim loaded" is consistent with an image that does not enforce alignment at all, and
+the check would pass forever regardless of what we shipped. B separates "the shim is loadable" from
+"the tester works".
+
+This closes a gate I had left open for two rebuilds. The pattern is worth noting because it is not
+a reasoning error: the check is recorded, the requirement is unambiguous, and I still skipped it
+twice while attending to the change itself. Post-relink obligations do not announce themselves.
