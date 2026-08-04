@@ -23721,3 +23721,35 @@ refused the cumulative one — "NOT used: it is dominated by the startup stall a
 proxy independently measured at 45-49%" — and it appended its own caveat unprompted: "throughput is
 NECESSARY, NOT SUFFICIENT. Beating real time on average says nothing about buffer-deadline jitter."
 That jitter is R222's separate finding and remains separately true.
+
+## R535 — the SETTABLE insert shows NO fps gain on the A56 either. Two platforms now agree
+
+R510 measured the insert on the mirror at +0.9% with overlapping ranges — not established. The phone
+returned, so the same question was put to real hardware, 3 alternating rounds per arm, 100 s of
+gameplay each, media muted so the owner was not disturbed (the mixer still runs when muted, so the
+measurement is unaffected) and volume restored afterwards:
+
+    A (ABSHIM_NOLUAINS, insert compiled out)   26.67  27.78  28.25   median 27.78
+    B (deliverable, insert active)             26.25  27.31  27.91   median 27.31
+    delta -0.47 (-1.7%)   ranges [26.67, 28.25] vs [26.25, 27.91]  -> OVERLAP
+
+**NOT ESTABLISHED, and this time the median leans the wrong way.** Two independent platforms now
+agree that the native SETTABLE insert produces no measurable frame-rate benefit: mirror +0.9%, phone
+-1.7%, both overlapping. Nothing is established in either direction, which is itself the finding.
+
+**It keeps its place on correctness, not speed, and the record must never say otherwise.** What is
+measured about it remains true and is a counter rather than a sample: the decline rate falls
+**9.475% -> 8.143%**, it is bit-exact over 6,755,368 lockstep encounters, and it survived a 33-minute
+soak committing 14,701,467 inserts with zero faults. It does provably less emulated work. That work
+simply does not surface as frames — the fourth time this project has established exactly that
+(R382, R141/R142, R521, and now this).
+
+**The number that DID move, and it is large.** Gameplay on the A56 is now **26.25-28.25 fps**, against
+the **17.68-18.45 fps** R239 recorded as the established gameplay figure for this build line. That is
+roughly **1.5x**, and it is not attributable from this run — this A/B varied only the insert, so the
+gain belongs to everything that landed between R239 and now (the native mixer frame loop being the
+obvious candidate, R507's +52.5% having been measured on the mirror). **Recorded as an observation
+with its attribution explicitly unestablished**, because a 1.5x improvement is exactly the kind of
+number that acquires a false cause if left unqualified.
+
+Deliverable restored and verified on-device by sha256 (`af05dc37da3fdd59`), volume restored to 7.
