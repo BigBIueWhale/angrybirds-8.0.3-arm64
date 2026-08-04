@@ -22948,3 +22948,33 @@ The stages that matter for the standing requirements, as opposed to internal cor
 Together with R513's 16 KB-page proof, everything about `af05dc37da3fdd59` that can be established
 without the A56 now has been. What remains genuinely unverified is what it does on the hardware:
 the LOADNIL fix and the insert have executed on the x86 mirror only.
+
+## R515 — the current shim PLAYS AND WINS: 3 stars, 42,940, and the screenshot was looked at
+
+`validate_all.sh` deliberately excludes this: *"the emulator play/win tests (need /dev/kvm, and
+their screenshots must be looked at, not scored)."* R514 passed every offline stage, but nothing had
+shown that the shim carrying R506's LOADNIL fix and R507's state-mutating SETTABLE insert can still
+finish a level. Ran `emu_playthrough_release.sh` against the mirror build of the current source:
+
+    levelComplete hits: 10      h_fatal: 0      logicerr-msg: 0
+    process still alive at the end (pid 2737)
+    win check: WIN CONFIRMED from pixels — gold=0.0572 dark=0.5259 lum=57.9
+    script identity: unchanged during the run (82e54625d7f67ee3…)
+    DONE (FAIL=0)
+
+**And the screenshot was opened and looked at, which is the part the gate asks for**: "LEVEL
+CLEARED!", three gold stars, score 42,940, Red drawn correctly, the level-select / retry / next
+buttons all present and correctly composited. The pixel scorer and my own eyes agree, which is the
+only configuration in which either is worth much — a scorer that says WIN on a black screen would
+pass silently, and that is precisely why the note tells you to look.
+
+This is the end-to-end evidence the two changes did not have. The insert mutates shared Lua table
+state 14.7M times in a 33-minute soak (R507); a broken hash chain would not announce itself as a
+crash, it would show up as the game failing to progress, score wrongly, or render the wrong assets.
+A correct three-star completion with a plausible score exercises exactly the machinery that would
+break.
+
+Still the x86 mirror, not the A56. What carries it across is stage 3/6 and 4/6 of the gate — the
+arm64 cross suite, guest allocation sequence, float semantics and native-VM integer decoding all
+bit-identical between x86 and AArch64 — and that remains an inference, not a device measurement,
+while arm64 execution on this box stays closed (R159/R159b).
