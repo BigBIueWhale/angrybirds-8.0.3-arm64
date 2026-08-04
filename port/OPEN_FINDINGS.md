@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R472 (cont. 650). ⭐ THE NATIVE VM IMPLEMENTS 15 OPCODES — 53.9% of bails are simply MISSING ones, and several are trivial
+
+R471 left `TFORLOOP` as the open question. Listing what the dispatch actually handles settles it and
+the whole work list at once. The native VM's `case` labels are exactly:
+
+```
+0 1 2 4 5 6 9 11 12 22 23 26 28 30 31        — fifteen opcodes
+```
+
+**`TFORLOOP` (33) is not among them.** Nor are most of the other bail causes. Cross-referencing the
+histogram (R466) against this list:
+
+| opcode | share of bails | status |
+|---|---|---|
+| `TFORLOOP` 33 | 22.8% | **ABSENT** |
+| `CALL` 28 | 21.8% | present — 92.5% C callees, irreducible (R471) |
+| `SETTABLE` 9 | 20.0% | present — 99.5% absent-key insert (R470) |
+| `TESTSET` 27 | 11.4% | **ABSENT** |
+| `NEWTABLE` 10 | 7.5% | **ABSENT** |
+| `LT` 24 | 5.1% | **ABSENT** |
+| `LOADNIL` 3 | 3.3% | **ABSENT** |
+| `LEN` 20 | 1.6% | **ABSENT** |
+| `SETGLOBAL` 7 | 1.1% | **ABSENT** |
+| `FORPREP` 32 | 1.1% | **ABSENT** |
+
+**53.9% of all bails are opcodes that simply are not implemented**, and the shape of the work is
+completely different from what R466 assumed. Not "widen three envelopes" — **write eight handlers**,
+several of which are among the simplest instructions in Lua: `LOADNIL` writes nils to a register
+range, `LEN` is one type check plus a length, `SETGLOBAL` is a table store, `LT` is a comparison.
+`TFORLOOP`, the biggest single item at 22.8%, is a generic-for iteration step and calls the iterator
+— so it may inherit `CALL`'s C-callee problem and needs checking before it is counted.
+
+This also explains the 4.91 mean directly: with 15 of ~38 opcodes covered, a run ends as soon as it
+meets any of the other 23. The fix for mean run length is coverage, not cleverness.
+
+**Corrected priority: `TESTSET` + `NEWTABLE` + `LT` + `LOADNIL` + `LEN` + `SETGLOBAL` = 30.0% of
+bails in six small, self-contained handlers**, none of which involve calls, allocation policy or the
+C boundary — the four hardest things in this VM. That is a better first move than `TFORLOOP` despite
+being smaller, because each one is independently testable and none can fail in a way that corrupts
+table structure.
+
+Deliverable `6524b62b`, unchanged.
+
+---
+
 ### R471 (cont. 649). ⚠️ `CALL` IS MOSTLY NOT FIXABLE — 92.5% of its callees are C functions, so the work list is really ONE opcode
 
 R470 reduced `SETTABLE` to a single cause. The same treatment applied to `CALL`, using the
