@@ -22978,3 +22978,50 @@ Still the x86 mirror, not the A56. What carries it across is stage 3/6 and 4/6 o
 arm64 cross suite, guest allocation sequence, float semantics and native-VM integer decoding all
 bit-identical between x86 and AArch64 — and that remains an inference, not a device measurement,
 while arm64 execution on this box stays closed (R159/R159b).
+
+## R516 — `[belshare]` now runs on the MIRROR. Render is 98% body, not lock-starved — but this does
+## NOT settle R272, because the mirror's audio load is ~5x lighter than the phone's
+
+R272 made one measurement the gate for the largest remaining perf item (the mixer, ~14 fps on the
+A56): the shim runs ONE guest CPU under a coarse Global Emulator Lock, `nativeMixData` arrives on
+ART's audio thread and render on the GL thread, so the two TAKE TURNS. If render is mostly WAITING
+the fix is CONCURRENCY (a second `uc` instance) and Rovio's mixer is never touched; if render is
+mostly BODY, a native mixer is what helps. The record queued `[belshare]` for the phone and said not
+to start a native mixer before reading it.
+
+`ABSHIM_SLOWCALL` was wired into `build_apk.sh` only. It is now wired into
+`build_apk_x86_release.sh` too, so the probe runs offline — the mirror is the same shim, the same
+single `uc`, the same lock and the same two threads. 49 intervals in a real level:
+
+    bucket    calls    belwait      body    wait%    per-interval range
+    render    14401     5859 ms   217627 ms    2%    [0%, 6%]
+    mix        5637    34162 ms    37187 ms   47%    [18%, 96%]
+
+    mix BODY is 14.5% of all guest execution time in these windows
+
+**Render is 98% BODY. It is not waiting on the mixer — the mixer is waiting on IT** (mix at 47%).
+Taken at face value that says: concurrency buys render almost nothing, because render is not blocked;
+what the mixer costs is the 14.5% of the single guest CPU that its own body consumes, and a native
+mixer removes exactly that.
+
+**⚠️ But it does not transfer to the phone, and I am not going to pretend it does.** R221 measured
+the mixer at **75% of real time in a real level on the A56**. Here its body is 14.5% of guest
+execution — roughly a fifth of that. The mirror runs `-no-audio` and evidently drives a far lighter
+voice load, and R183 already established the mixer's cost per byte is NOT constant but RISES WITH
+CONCURRENT VOICES. **Render's wait share is a FUNCTION of how long the mixer holds the lock.** At
+this load render waits 2%; at five times the mixer work there is no basis here for assuming it still
+would. Reading "render is 98% body" as settled would be measuring the wrong machine — the specific
+defect this project keeps recording.
+
+**What this DOES establish**, which is worth having:
+  * the probe works offline, so R272's question no longer strictly requires the device;
+  * the mechanism is real and instrumented — mix genuinely starves against render, 47% averaged and
+    up to 96% in an interval;
+  * at LIGHT audio load the mixer's cost is BODY, not contention. That is a real data point at one
+    end of the load curve, and it is the end where concurrency looks useless.
+
+**The honest next step is not a native mixer.** It is to raise the mirror's audio load toward the
+phone's and re-read `[belshare]` — if render's wait share climbs with voice count, concurrency comes
+back into play and R272's fork is still open; if it stays flat, a native mixer is indicated on both
+machines and the phone's confirmation becomes a formality rather than a gate. `ABSHIM_AUDIOFMT=1`
+and the voice-count instrumentation from R183/R221 are what that needs.

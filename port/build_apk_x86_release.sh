@@ -311,6 +311,16 @@ if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -D
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST"; fi
 # ABSHIM_NOLUAINS=1 — see build_apk.sh. The mirror arm for the native SETTABLE insert's FPS A/B.
 if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; fi
+# ABSHIM_SLOWCALL=1 — the BEL-CONTENTION diagnostic, now available on the MIRROR as well as arm64.
+# [belshare] buckets JNI calls into render (GL thread) / mix (nativeMixData, ART audio thread) and
+# splits each into time WAITING for the Global Emulator Lock versus time in the call BODY. R272 made
+# that split the decision point for the largest remaining perf item: mixer work can only cost render
+# frames because the two threads TAKE TURNS under one coarse lock, so if render is mostly WAITING the
+# fix is CONCURRENCY (a second uc instance) and Rovio's mixer is never touched, while if it is mostly
+# BODY a native mixer is what helps. The record queued this for the phone; the mirror runs the SAME
+# shim with the SAME lock and the same two threads, so it can answer the STRUCTURAL question offline.
+# Absolute timings will not transfer — a different host, different core count, ARM32 emulated on x86.
+if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
 # ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
@@ -537,6 +547,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+# AFTER mirror so it wins: the BEL probe is built as MIRROR+SLOWCALL and must not overwrite the
+# mirror artifact, which is one arm of the insert A/B (test_buildnames.sh guards exactly this).
+[ "${ABSHIM_SLOWCALL:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-slowcall.apk"
 # AFTER mirror, so it WINS: the FPS A/B builds MIRROR+NOLUAINS, and if mirror named it the control
 # arm would silently overwrite the variant and both arms would be the same file. That exact
 # collision is what test_buildnames.sh exists for; it has caught it three times already.
