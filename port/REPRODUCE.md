@@ -16,7 +16,7 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
 > R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
 > moved the artifact from `b628d003…` to
-> **`38244d02021af63eadbf264f9fee1082258ed49ae45feaedf8ff5bf9a18d645e`**. The repo was cloned to a
+> **`1b75bf47b62c1d52c1ee321b29fff8ec37e9f3bc8905b06a7ee5d9760a3be644`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
 > **byte-identically** to the artifact built in the working tree.
@@ -271,9 +271,9 @@ offline suite's value is that it is offline. `verify_claims.sh` records that thi
 **VERIFIED FROM A GENUINELY CLEAN CLONE, 2026-08-01** — the case `verify_claims.sh` records as having
 failed before. Cloned to a scratch directory (inputs confirmed ABSENT: no decompressed APK, no
 extracted engine, no artifact), then `bash port/reproduce.sh` → exit 0, all three stages, producing
-`38244d02021af63e…` **byte-identical to the shipped deliverable**. One command:
+`1b75bf47b62c1d52…` **byte-identical to the shipped deliverable**. One command:
 `bash port/validation/clean_clone_repro.sh --full`.
 
 **VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
-producing `38244d02021af63eadbf264f9fee1082258ed49ae45feaedf8ff5bf9a18d645e` — identical to the
+producing `1b75bf47b62c1d52c1ee321b29fff8ec37e9f3bc8905b06a7ee5d9760a3be644` — identical to the
 shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.

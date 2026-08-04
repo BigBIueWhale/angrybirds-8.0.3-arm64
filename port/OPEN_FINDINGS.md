@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R486 (cont. 662). `LT` IMPLEMENTED AND VERIFIED ON THE MIRROR — 0 lockstep mismatches, phone not required
+
+R485 specified it; this is the transcription, verified without the phone using R483's recipe.
+
+```
+[luavm*MISMATCH] count: 0
+[luavmfast] runs=9,239,793 retiring 45,666,245 opcodes = MEAN 4.94 per bail
+LT no longer appears in the bail histogram
+```
+
+**Zero mismatches over 9.2M runs** — the lockstep check predicts every write and compares against the
+guest, so this is a real correctness result, not "it didn't crash". **Third opcode landed
+(`LOADNIL`, `TESTSET`, `LT`), and the first verified entirely on the x86 mirror.**
+
+**What is NOT claimed: that the mean moved.** The mirror has reported 4.81, 4.86 and now 4.94 across
+three runs, and the first two were BEFORE `LT` existed. A 0.08-0.13 spread run-to-run makes 4.94
+unremarkable — it may be `LT`'s contribution, or the emulator reaching a slightly different point in
+the menus. **Mean run length on the mirror needs matched, repeated runs before any delta is quoted**,
+exactly as fps does on the phone. The phone's 6.14 (R474) is a different corpus again and remains
+non-comparable (R483).
+
+The correctness envelope is narrow on purpose: **both operands must be numbers**, and both must pass
+the denormal filter. Lua consults `__lt` for anything else, and string-string was declined rather
+than guessed — a locale-free comparison of guest string bytes is a second problem, not a footnote.
+`LT` was 5.1% of bails; how much of that this actually captures is unmeasured, and the decline
+counter is where to read it.
+
+Deliverable rebuilt with `LT`, docs bumped. **It is NOT on the phone** — device work is blocked
+(R477), so this build has never run on hardware. The A/B arm (`ABSHIM_NOLUAOPS=1`) now covers all
+three opcodes: `3 24 27`, verified by listing what falls inside the guard.
+
+---
+
 ### R485 (cont. 661). `LT` IS SPECIFIED, NOT GUESSED — `EQ` already solved every hard part of it
 
 With the mirror confirmed as a verification path (R483/R484), the next opcode is `LT` (op 24, **5.1%

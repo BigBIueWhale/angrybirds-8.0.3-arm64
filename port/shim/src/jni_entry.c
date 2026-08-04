@@ -1753,6 +1753,45 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
               lvm_nw = 2;
           }                                        /* else: exit, no writes, next = pc+4 */
         } break; }
+#ifndef ABSHIM_NOLUAOPS
+    case 24: {                                  /* LT  if ((RK(B) < RK(C)) == A) pc += sBx(next); pc++
+        * R485. A transcription of case 23 (EQ) with `<` for `==`, because EQ already solved every
+        * hard part: RK resolution, the savedpc write, the JMP-consuming double advance, and the
+        * denormal guard.
+        *
+        * THE METAMETHOD BOUNDARY IS DIFFERENT FROM EQ'S, and that is the whole correctness question.
+        * Lua's luaV_lessthan runs `__lt` whenever the operands are NOT both numbers or both strings.
+        * EQ can answer many mixed cases (differing tags are simply unequal); LT cannot answer ANY of
+        * them. So: both numbers -> compare; both strings -> DECLINE (needs the string bytes and a
+        * locale-free strcoll, neither of which is worth guessing here); anything else -> DECLINE.
+        * Declining is correct by construction: nothing is written, the guest runs the real opcode.
+        *
+        * THE DENORMAL GUARD IS NOT OPTIONAL. ARM compares under FPSCR.FZ treat a denormal as zero
+        * where a host compare does not (R136e). `lvm_fp_plain` is the same filter EQ applies, for
+        * the same reason, and omitting it would be wrong ONLY on denormals -- rare, silent, and
+        * corrupting. TValue is 8 bytes here, so numbers are 32-bit FLOATS, not doubles. */
+        uint32_t Bf = i >> 23, Cf = (i >> 14) & 0x1FFu, rb, rc, kk = 0, tb, tc, vb, vc;
+        uint32_t lt;
+        if ((Bf & 0x100u) || (Cf & 0x100u)){
+            kk = lvm_cur_k;   /* threaded: sp+8 is STALE mid-run in FAST */
+        }
+        rb = (Bf & 0x100u) ? kk + (Bf & 0xFFu) * 8u : base + Bf * 8u;
+        rc = (Cf & 0x100u) ? kk + (Cf & 0xFFu) * 8u : base + Cf * 8u;
+        if (!lvm_r32(uc, rb + 4u, &tb) || !lvm_r32(uc, rc + 4u, &tc)) goto lvm_declined;
+        if (tb != 3u || tc != 3u) goto lvm_declined;       /* not both numbers -> __lt may run */
+        if (!lvm_r32(uc, rb, &vb) || !lvm_r32(uc, rc, &vc)) goto lvm_declined;
+        if (!lvm_fp_plain(vb) || !lvm_fp_plain(vc)) goto lvm_declined;
+        { float fb, fc; memcpy(&fb, &vb, 4); memcpy(&fc, &vc, 4);
+          lt = (fb < fc) ? 1u : 0u; }
+        lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u; lvm_nw = 1;
+        next = pc + 8u;
+        if (lt == A){
+            uint32_t nx = 0;
+            if (!lvm_r32(uc, pc + 4u, &nx)) goto lvm_declined;
+            next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
+        }
+        break; }
+#endif
     case 23: {                                  /* EQ  if ((RK(B)==RK(C)) == A) pc += sBx(next); pc++
         * 7d1e34 resolves both RKs, ALWAYS writes savedpc (`str r4,[r9,#0x18]`), then: tags differ ->
         * equal=0; tags equal -> luaV_equalval (0x7d1118), which CAN RUN AN __eq METAMETHOD. Then
