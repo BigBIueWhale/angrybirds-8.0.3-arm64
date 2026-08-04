@@ -22785,3 +22785,43 @@ this project keeps finding: not a crash, but a number from the wrong build.
 Cause still unknown. Candidates not yet separated: emulator/adbd instability after repeated
 `-wipe-data` boots (this box has now done a dozen in a session), and host I/O contention. Not worth
 chasing further while the retry holds; worth remembering that it is unexplained.
+
+## R510 — the native insert's FPS win is NOT ESTABLISHED, and the mirror cannot settle it
+
+R507 shipped the native SETTABLE insert on CORRECTNESS evidence — lockstep verify, decline rate, a
+33-minute soak — and never measured frame rate, which is half of what this project is for. Wiring
+`ABSHIM_NOLUAINS` into both build scripts gave the A/B arm; here is the answer.
+
+Three alternating rounds per arm on the x86 mirror, `fps_gameplay.py` measured from the `levels/`
+marker (NOT `fps_metric.py`, whose fixed frame window has landed on menus before):
+
+    A (insert compiled out)  49.52  53.56              median 51.54   range [49.52, 53.56]
+    B (insert active)        48.61  55.13  55.52       median 55.13   range [48.61, 55.52]
+
+**NOT ESTABLISHED.** B's median is 7.0% higher, and A's range sits ENTIRELY INSIDE B's. This repo
+quotes a speedup only when ranges are disjoint, and R142's "+1.5% fps" from overlapping ranges is
+the reason. A median is not a result.
+
+**This is not a null result, it is an unmeasurable one.** Within arm B alone the spread is 48.61 to
+55.52 — **±6.6%** — while R503 predicts the insert can address at most 5.4-6.7% of Lua BAILS, which
+is a far smaller share of frame time. The effect being sought is well under this harness's noise
+floor, so no number of rounds at this variance settles it. That is a property of the instrument, not
+evidence of absence.
+
+**What IS measured, and it is a counter rather than a sample:** the decline rate falls **9.475% ->
+8.143%** (R507). That is 1.33 percentage points of Lua opcodes that no longer leave the native VM —
+counted exactly, not sampled, and not subject to the variance above. The insert demonstrably does
+less emulated work. Whether that is visible in frame rate is the part that is unresolved.
+
+**Kept, not reverted.** It is verified bit-exact, soaked 33 minutes over 14.7M committed inserts,
+and provably reduces emulated work. But **no FPS claim may be made for it**, and R507's entry should
+be read with that in mind — it justified shipping on correctness alone and was right to, provided
+nobody later quotes a speed benefit that was never demonstrated.
+
+**A2 was lost to the install stall** (R509), so arm A has n=2 against arm B's n=3. The abort guard
+did its job — the round produced no frames and therefore contributed no sample — but an unbalanced
+A/B is worth stating rather than quietly averaging.
+
+NEXT: this needs the PHONE. The A56 harness (`phone_luavm_ab.sh`) has produced disjoint ranges for
+effects this size before; the mirror at ±6.6% cannot. Add it to the device queue behind the
+deliverable reinstall and the `ABSHIM_NOLUAOPS` A/B.
