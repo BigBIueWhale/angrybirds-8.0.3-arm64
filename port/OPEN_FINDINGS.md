@@ -87,10 +87,24 @@ invocation error on my part, **not evidence that the mirror is unavailable**, an
 matters: recording "the mirror is blocked" would close off the one route that keeps this work moving
 while the phone is away.
 
-**UNRESOLVED, and cheap to settle:** re-run it the way it expects — inside the `ab-emu` container with
-the repo mounted at `/work` — and look for `[luavmfast] runs=… ` plus a zero mismatch count. If those
-appear, the remaining opcodes (`NEWTABLE`, `LT`, `LEN`, `SETGLOBAL`, `TFORLOOP`) can be implemented
-and verified **without the phone**, and only the final fps A/B needs hardware.
+**RESOLVED ENOUGH TO ACT ON (R481).** The mirror route is available but has a filename trap. Both
+x86 artifact names are load-bearing for historical evidence:
+* `angrybirds-8.0.3-x86shim-release.apk` — named by provenance rows (`progR`, `modprog`, …) at sha
+  `e2c218e3…`; rebuilding it is what broke seven PROOF attributions above.
+* `angrybirds-8.0.3-x86shim.apk` — `build_apk_x86.sh:18` calls `proofguard_warn` on it explicitly,
+  i.e. the repo already knows that name is protected.
+
+So the mirror CAN carry opcode verification, but the build must go to a **new, unattributed
+filename** — the emu test takes its APK from a variable, so pointing it at
+e.g. `…-x86shim-luaops.apk` costs one line and touches no evidence. Re-run it that way, inside the
+`ab-emu` container with the repo at `/work`, and look for `[luavmfast] runs=…` plus a zero mismatch
+count. If those appear, `NEWTABLE`, `LT`, `LEN`, `SETGLOBAL` and `TFORLOOP` can all be implemented
+and verified **without the phone**; only the final fps A/B needs hardware.
+
+**The general point, which R478 half-learned and this completes:** in this repo an output FILENAME is
+a claim about which bytes some recorded evidence describes. Overwriting one silently invalidates that
+evidence — so a diagnostic build should never reuse a name that appears in `provenance.tsv` or behind
+a `proofguard_warn`.
 
 Recorded rather than quietly retried because the useful artifact here is the QUESTION and its
 prerequisites, both of which survive a compaction; a silent retry would leave a future session
