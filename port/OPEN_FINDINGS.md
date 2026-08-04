@@ -23356,3 +23356,40 @@ hash and ABORTS if it is not the arm that round asked for. `install: Success` me
 manager accepted SOMETHING, not that it accepted yours. **An A/B that silently measures the same arm
 twice reports "no difference", which is indistinguishable from a real null result** — the worst
 failure available to a comparison, because it looks like an answer.
+
+## R525 — the identity guard I added in R524 was INERT, and only a negative control found it
+
+R524 closed a real hole in `emu_luains_ab.sh`: it installed with a raw `adb install` and never
+checked what the device ended up running. I added the check and moved on. Then I ran the check
+against a deliberately wrong expected hash, which is this repo's own standard — every @stage1 suite
+declares its negative control — and it **sailed straight through**:
+
+    device running sha=UNHASHABLE path=/data/app/com.rovio.angrybirds-1/base.apk
+    DONE                                              <- no ABORT, with ABWANT=deadbeef...
+
+The emulator image has **no on-device `sha256sum`**, so `DSHA` came back empty and my condition
+`[ -n "$DSHA" ] && [ "$DSHA" != "$ABWANT" ]` short-circuited. The guard could not fire under any
+circumstances, and its silence was indistinguishable from a pass. I had written it two findings
+after recording that this exact class of defect — a check that cannot fire — is what this project
+keeps producing, and then produced one.
+
+**`install_apk` had already got this right and I did not copy it.** Faced with an unhashable
+artifact it does not stay quiet; it prints "running artifact UNVERIFIED". The difference between
+that and my version is the whole lesson: an unverifiable result must ANNOUNCE itself, never default
+to the appearance of success.
+
+Fixed as a layered check, and both controls now run:
+
+    NEGATIVE (wrong size)   -> ABORT: device APK is 98431852 bytes, round wanted 12345 — WRONG ARM
+    POSITIVE (right size)   -> identity: size-only match (no on-device sha256sum) — weaker than a digest
+                               DONE
+
+Digest first; on an image without `sha256sum`, fall back to SIZE — which genuinely discriminates
+here, since the arms differ (mirror 98,431,852 / noluains 98,427,756 / nativepcm 98,423,660) — and
+if even size is unavailable, log `WARNING: could not verify WHICH build is installed — this round is
+UNVERIFIED`. The size path is explicitly labelled as weaker than a digest, so a reader is never told
+more than was actually established.
+
+**The general point, which cost three findings to learn properly:** R523 lost a run to the wrong
+build, R524 added a guard, R525 discovered the guard was decorative. Adding a check is not the same
+as adding a check that works, and the only thing that separates them is deliberately making it fail.

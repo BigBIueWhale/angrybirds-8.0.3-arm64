@@ -85,10 +85,24 @@ echo "install ok=$INSTOK [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 # package manager accepted SOMETHING, not that it accepted YOURS. An A/B that silently measures the
 # same arm twice reports "no difference", which is indistinguishable from a real null result.
 DPATH=$(adb shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
-DSHA=$(adb shell sha256sum "$DPATH" 2>/dev/null | awk '{print $1}' | tr -d '\r')
-echo "device running sha=${DSHA:-UNHASHABLE} path=$DPATH" >>"$LOG"
-if [ -n "$DSHA" ] && [ "$DSHA" != "$ABWANT" ]; then
-    echo "ABORT: device is running $DSHA but this round wanted $ABWANT — WRONG ARM" >>"$LOG"; exit 1
+DSHA=$(adb shell "sha256sum '$DPATH' 2>/dev/null || toybox sha256sum '$DPATH' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r')
+if [ -n "$DSHA" ]; then
+    echo "device running sha=$DSHA path=$DPATH" >>"$LOG"
+    [ "$DSHA" = "$ABWANT" ] || { echo "ABORT: device runs $DSHA, round wanted $ABWANT — WRONG ARM" >>"$LOG"; exit 1; }
+else
+    # NOT a pass. The first version of this check short-circuited on an empty hash and therefore
+    # could never fire — a negative control with a deliberately wrong ABWANT sailed straight through
+    # (R525). This image has no on-device sha256sum. Fall back to SIZE, which discriminates here
+    # because the arms differ in size, and if even that is unavailable say so LOUDLY rather than
+    # letting an unverifiable round read as a verified one.
+    DSZ=$(adb shell "stat -c %s '$DPATH' 2>/dev/null || toybox stat -c %s '$DPATH' 2>/dev/null" 2>/dev/null | tr -d '\r' | awk 'NF{print $1; exit}')
+    echo "device sha UNAVAILABLE; size=${DSZ:-unknown} want=${ABSZ:-unknown} path=$DPATH" >>"$LOG"
+    if [ -n "$DSZ" ] && [ -n "$ABSZ" ]; then
+        [ "$DSZ" = "$ABSZ" ] || { echo "ABORT: device APK is $DSZ bytes, round wanted $ABSZ — WRONG ARM" >>"$LOG"; exit 1; }
+        echo "identity: size-only match (no on-device sha256sum) — weaker than a digest" >>"$LOG"
+    else
+        echo "WARNING: could not verify WHICH build is installed — this round is UNVERIFIED" >>"$LOG"
+    fi
 fi
 adb logcat -c >/dev/null 2>&1
 adb logcat -s abshim > "/work/reports/shots/luains_${ABTAG}_full.txt" &
@@ -102,7 +116,7 @@ one_round(){                              # $1 = tag   $2 = apk   -> echoes the 
     docker rm -f "ab-luains-$1" >/dev/null 2>&1
     docker run -d --rm --name "ab-luains-$1" --network none --device /dev/kvm \
         -v "$PWD":/work -v "$RUNNER":/runner.sh -e ABAPK="$2" -e ABTAG="$1" -e ABPLAY="$PLAY" \
-        -e ABWANT="$(sha256sum "out/$2" | cut -d' ' -f1)" \
+        -e ABWANT="$(sha256sum "out/$2" | cut -d' ' -f1)" -e ABSZ="$(stat -c %s "out/$2")" \
         "$IMG" bash -c 'mkdir -p /work/reports/shots && bash /runner.sh' >/dev/null 2>&1
     local w=0
     while docker ps --filter "name=ab-luains-$1" -q | grep -q .; do
