@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R478 (cont. 656). CAN OPCODE WORK CONTINUE WITHOUT THE PHONE? UNRESOLVED — the mirror attempt was mis-invoked, not blocked
+
+With the device gone (R477), the question worth answering is whether the **x86 mirror** can carry
+opcode verification instead: the native Lua VM's lockstep check (predict, execute, compare) is
+host-independent by construction — it compares the shim's prediction against the SAME ARM32 guest
+code either way — so if the mirror runs, `LOADNIL`/`TESTSET`-style work is not device-blocked at all.
+
+**The prerequisites are present**: `/dev/kvm` exists, 11 `ab-emu*` images are built, and
+`build_apk_x86_release.sh` produced `angrybirds-8.0.3-x86shim-release.apk` from current source
+without error.
+
+**The run itself did not happen.** `x86shim_emu_test.sh` writes to `/work/reports/shots/…` — container
+paths — and it was invoked from the HOST, so every write failed and nothing was measured. That is an
+invocation error on my part, **not evidence that the mirror is unavailable**, and the distinction
+matters: recording "the mirror is blocked" would close off the one route that keeps this work moving
+while the phone is away.
+
+**UNRESOLVED, and cheap to settle:** re-run it the way it expects — inside the `ab-emu` container with
+the repo mounted at `/work` — and look for `[luavmfast] runs=… ` plus a zero mismatch count. If those
+appear, the remaining opcodes (`NEWTABLE`, `LT`, `LEN`, `SETGLOBAL`, `TFORLOOP`) can be implemented
+and verified **without the phone**, and only the final fps A/B needs hardware.
+
+Recorded rather than quietly retried because the useful artifact here is the QUESTION and its
+prerequisites, both of which survive a compaction; a silent retry would leave a future session
+re-deriving that KVM and the images are available.
+
+**And the rebuild had a cost worth knowing about.** Building the x86 mirror OVERWROTE
+`out/angrybirds-8.0.3-x86shim-release.apk` — the exact build seven committed PROOF images are
+attributed to (`PROOF_7`, `9`, `13`, `16`, `18`, `19`, `20`: level-2 progression, wins on modern
+Android, the heap-fix and GMS proofs). `verify_claims.sh` refused the commit: *"attribution no longer
+matches the bytes it describes"*. The proofs were taken on a build the current source can no longer
+produce, so the honest fix is to REMOVE the rebuilt artifact rather than re-attribute the images to
+bytes they never showed. `out/` is gitignored and it regenerates; the images keep describing a build
+that existed when they were captured.
+
+**Rebuilding an x86 variant is not free** — it can silently invalidate historical evidence attached to
+the same filename. Check what a filename is load-bearing for before overwriting it.
+
+---
+
 ### R477 (cont. 655). DEVICE WORK IS BLOCKED AGAIN — phone disconnected mid-A/B, and the corrected arm is proven by HASH
 
 The owner disconnected the phone and left. `phone_nativemix_ab.sh` was in round 2 of 3; it is stopped
