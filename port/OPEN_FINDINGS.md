@@ -22401,3 +22401,48 @@ It does not establish what the A56 actually advertises; the `gpucap` analysis ar
 advertises this GLES1-era name (its functionality is core in GLES2) and explicitly says that "bounds
 the risk rather than eliminating it". **The difference is that the risk no longer needs eliminating:
 whichever way the phone answers, the branch it takes has been executed here.**
+
+## R502 — the GC barrier fires on 66 of 798,976 inserts, so the native path can just DECLINE it
+
+The last unknown blocking the native `SETTABLE` insert was the garbage collector. Lua 5.1's
+`luaH_newkey` ends with `luaC_barriert(L, t, key)`, which preserves a GC invariant: if the table is
+already BLACK (scanned) and the key is WHITE (unscanned), the collector has walked past that table
+and will never see the new key, so the table must be pushed back to grey. Get that wrong and the key
+is freed while still reachable — a use-after-free that appears minutes later, in unrelated code,
+and would be all but impossible to attribute back to here. It is the worst failure mode this
+change could have.
+
+The design question was therefore: must a native insert *replicate* the barrier?
+
+Measured it rather than assumed it — counter only, nothing branches on the result, nothing is
+written. `marked` lives at GCObject+5; white is `marked & 0x03`, black is `marked & 0x04`
+(lgc.h). Non-collectable keys (tag < 4) cannot make the barrier fire and are counted quiet.
+
+    GC barrier on insert: would FIRE=66  quiet=798910  unknown=0
+    (66 + 798,910 = 798,976 = 328,652 mainfree + 470,324 maincoll — the census is consistent)
+
+**0.0083%.** The barrier is effectively never live at an insert. That is not a surprise once
+stated: the collector spends most of its cycle in states where tables are not yet black, and Angry
+Birds' hot inserts land in long-lived tables that were greyed early and stay greyed.
+
+So the native path does not need `luaC_barrierback`, does not need to touch the grey list, and does
+not need to model the collector at all. It reads two bytes, and if the barrier would fire it
+**declines** — the guest then performs the entire insert, barrier included, exactly as today. The
+cost of that decline is 1 insert in 12,000.
+
+This is the same shape as every other native path here: handle the case that is common and provably
+safe, decline everything else, count both arms. The difference is that this time the declined case
+is not merely slower to do natively — it is the one that could corrupt the heap, and it is the one
+being handed back.
+
+**What this does NOT license.** The barrier was the *collector* hazard. The *structural* hazard is
+untouched: a broken hash chain is invisible until something later reads the moved key, so R494's
+rule stands — no-collision case only (main position's value tag nil, 41% of inserts per R500),
+decline collisions and rehash, mirror-verify, then SOAK. A one-frame differential cannot see this
+class of bug, and neither could this counter.
+
+**The instrument was reverted after measuring.** It added two guest memory reads to every
+absent-key insert (798,976 per run) and the shipped shim carries the native Lua VM, so leaving it
+in would have meant paying for a number already taken — and it drifted the source from the
+documented artifact, which `precommit.sh` refused. The finding is the durable part; the reads come
+back only when the insert lands and needs them to *decide*, not to count.
