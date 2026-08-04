@@ -23545,3 +23545,40 @@ gap, 51.98M, happens to equal the retired-opcode count exactly, which suggests t
 different denominators rather than that either is wrong — but I have not proven that, so no
 conclusion here rests on the 195M figure. R528's CALL split (16,964,797 lua / 54,230,167 C) sums
 exactly to CALL's own 71,194,964 and is unaffected.
+
+## R530 — `af05dc37da3fdd59` RUNS ON THE A56. First hardware execution, and it verifies
+
+The phone returned. Everything in R506-R529 had been mirror-only; this build had never executed on
+arm64 at all.
+
+    device   SM-A566B (a56x)  API 36  abilist=arm64-v8a   (matches the record exactly)
+    before   6524b62b52eb6be6      <- the interrupted A/B's arm, as the record predicted
+    after    af05dc37da3fdd59      installed with `install -r`, NEVER uninstall (saves)
+    install: ok, device verified running af05dc37…      (assert_device_running -> 0)
+
+It launches, renders and plays: pid alive, frame[3301] in 90 s, 0 fatal signals, and the native
+paths arm on hardware exactly as on the mirror (`[zfast] armed at engine+0x75b40c`, `[adlerfast]
+armed at engine+0x7506bc`). **The main menu was captured and LOOKED AT** — title art, Episodes /
+Daily Challenge / Mighty League cards, settings and shop, correct colours, full 2340x1080. Not
+scored, seen.
+
+`phone_verify_all.sh`, which runs everything only the phone can settle — **PASS=8 FAIL=0 SKIP=1**:
+
+    [ OK ] adb is bound to loopback only (USB transport)          <- the standing security constraint
+    [ OK ] running out/angrybirds-8.0.3-arm64.apk (af05dc37da3f…) <- every check names its artifact
+    [ OK ] the cutout band is reclaimed (2340x1080, left=0)
+    [ OK ] the resolver retry loop is gone (8 opens; it was thousands)
+    [ OK ] h_fatal 0, wild-access/uaf 0, logic/alloc/length 0
+    [ OK ] all constructors ran (init_array 125/125)
+    [ OK ] the process is alive at the end (pid 15576)
+    [ OK ] audio is LIVE: the shim carries the mixer (5 symbols) and AudioFlinger holds a track
+    [SKIP] interaction latency — needs the game on a live level
+
+The SKIP is honest and is the harness's own design: "A SKIP is not a pass." It is the next thing to
+turn into an answer, along with the three A/Bs the record has been queuing — `ABSHIM_NOLUAOPS`,
+`ABSHIM_NOLUAINS`, and `phone_belshare_check` for R272's real answer at the A56's true audio load,
+which R516/R517 could only extrapolate toward.
+
+**What this settles that no emulator could.** The 16 KB-page proof (R513) said the shim WOULD load;
+this is it loading. The arm64 cross-suite (R514 stage 3/4) said the logic was bit-identical across
+ABIs; this is the whole program running on the phone's ABI. Both inferences held.
