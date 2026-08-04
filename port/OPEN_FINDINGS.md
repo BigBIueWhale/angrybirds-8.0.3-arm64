@@ -23639,3 +23639,45 @@ period (547 ms). This method cannot resolve this latency; the number above is th
 game."* That 617 ms is a measurement artifact and must never be quoted as the game's latency. The
 shim's own instrumentation answers it properly, and the answer is that render latency is under
 120 ms throughout.
+
+## R533 — USER-REPORTED: audio sounds double-speed and the music "funky". OPEN, not diagnosed
+
+The owner, listening to the A56 while `af05dc37da3fdd59` ran, reported audio at roughly double speed
+and music sounding wrong. Recording it as an open defect rather than a resolved one, because it is
+not resolved.
+
+**What is ruled out, by measurement:**
+  * `ABSHIM_HALFRATE` is NOT in the deliverable — 0 halfrate strings in the shipped shim, and the
+    flag defaults off with its own artifact name. (It would also be the wrong direction: its
+    documented failure is an octave LOW, and the report is high.)
+  * The shim does not choose the sample rate at all. `com.rovio.fusion.AudioOutput` is Rovio's own
+    Java, unmodified; the shim supplies `nativeMixData` only.
+  * The native mixer frame loop is arithmetically consistent: `13,090,045 frames / 6,401 loops =
+    exactly 2045.0`, with `0 declined`, which matches `NATIVEFRAME`'s deliberate stop-one-trip-short
+    handoff. A 2x frame-advance error would not produce an exact, stable per-loop count.
+  * AudioFlinger's output chain is 48000 Hz stereo PCM_16 and healthy; the mono 48 kHz track visible
+    in `dumpsys` belongs to another pid, not the game.
+
+**What is NOT established, and must not be assumed:**
+  * **Whether this is new.** I installed `af05dc37` over `6524b62b`, but the owner has been playing
+    for a long time and said "I sort of got used to it", which is consistent with long-standing
+    rather than newly introduced. A regression story built on the install order would be exactly the
+    kind of narrative this file exists to prevent.
+  * **Whether my own soak caused what was heard.** `phone_play.sh 40` was driving continuous taps and
+    swipes for 35 minutes, restarting levels repeatedly. Overlapping music instances sound chaotic
+    and can read as sped-up. The soak was stopped and the game restarted clean, but by then the
+    listener had acclimatised — so that test returned no verdict, which is a SKIP, not a pass.
+
+**The next step is an OBJECTIVE test, not another listen.** Acclimatisation is precisely why an ear
+is the wrong instrument now. Capture the app's actual output and measure the duration of a known
+asset against its declared length: a 2 s sound arriving in 1 s is the whole diagnosis, and it needs
+no opinion. `ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1` plus `audio_verdict_check` is the recorded recipe
+(never AUDIOTIME alone — the library refuses without the logged format, because channel count alone
+flips the verdict). R204's "audio identical on-device, 9.8M floats" is the comparison that would have
+to be re-run and, if this is real, would have to fail.
+
+**Process note against myself:** in stopping the soak I used `pkill -f 'phone_play.sh'` — a PATTERN
+kill, which the standing rule for this box forbids and which `test_blastradius.sh` exists to catch in
+scripts. It matched my own shell and killed it (exit 144). Nothing of the owner's was in range and
+all five long-lived services were verified up afterwards, but the rule is "kill only by exact id"
+and I broke it interactively, in the one session where the owner's hardware was attached.
