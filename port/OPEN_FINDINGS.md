@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R491 (cont. 666). ⭐ `TFORLOOP` IS **100%** C ITERATORS — the biggest remaining Lua target is worth ZERO
+
+Four rounds of instrument-fixing (R488 grep set, R489 capture window, R490 flag composition) to ask
+one question. The answer, on the mirror, with `ABSHIM_NATIVEFRAME=1` **and** `ABSHIM_LUACALL=1`
+composed:
+
+```
+[luacall] OP_TFORLOOP iterators: lua=0 (0.0%)  C=15,928,324 (100.0%)  unreadable=0
+[luacall] OP_CALL   callees:     lua=4,295,964 (23.7%)  C=13,799,416 (76.3%)
+```
+
+**Zero Lua closures out of 15.9 million iterations.** R487 predicted "probably inherits `CALL`'s
+ceiling"; the truth is stronger — `CALL` at least has a 23.7% Lua tail on this corpus, and
+`TFORLOOP` has **none at all**. Every generic `for` in this game iterates with `next` or ipairs' aux,
+both C.
+
+**So `TFORLOOP`'s 22.8% of bails is entirely irreducible**, and the Lua work list collapses to its
+final honest form:
+
+| opcode | share of bails | reachable? |
+|---|---|---|
+| `TFORLOOP` | 22.8% | **NO — 100% C iterators (measured)** |
+| `CALL` | 21.8% | no — 76-92% C callees (measured twice) |
+| `SETTABLE` | 20.0% | one cause: 99.5% absent-key insert |
+| `NEWTABLE` | 7.5% | needs allocation |
+| `LEN` / `SETGLOBAL` | 2.7% | small |
+| **done** | `LOADNIL` `TESTSET` `LT` | **shipped** |
+
+**Roughly 45% of all Lua bails are structurally unreachable by a native VM** — they are the boundary
+where Lua calls into C, and crossing it *is* what a bail does. That is not a limitation of this
+implementation; it is what the boundary means.
+
+**The four rounds were worth it.** A prediction this clean would have been believed on reasoning
+alone, and reasoning had it slightly wrong in the direction that matters least — but the same
+reasoning, applied to `CALL` before R471 measured it, would have had the analogous 23.7% Lua tail
+wrong too. **And had the prediction gone the other way, four rounds of instrument-fixing would have
+been the difference between a week spent on `TFORLOOP` and a week spent on something reachable.**
+
+`OP_CALL` on the mirror is 76.3% C against the phone's 92.5% (R471) — different corpus, as R483
+warned; neither number is wrong and they must not be averaged.
+
+---
+
 ### R490 (cont. 665). THE CAPTURE IS FIXED AND THE PROBE STILL DID NOT RUN — the x86 build had no native Lua VM
 
 R489 established the logcat window closes at the script's `adb emu kill`, not at container exit.
