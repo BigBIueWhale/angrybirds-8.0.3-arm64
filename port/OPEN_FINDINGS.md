@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R487 (cont. 663). `TFORLOOP` PROBABLY INHERITS `CALL`'s CEILING — a prediction to test, not a plan to execute
+
+`TFORLOOP` is the largest remaining bail cause at **22.8%**, and R471 warned it must be checked
+before being counted. The check is analytical and cheap:
+
+**`TFORLOOP` CALLS the iterator.** In Lua 5.1 it invokes `R(A)` with `R(A+1)`, `R(A+2)` on every
+iteration of a generic `for`. And the iterators a game's Lua actually uses are **`next` (for `pairs`)
+and `ipairs`' aux function — both C functions in the standard library.**
+
+R471 measured `CALL`'s callees at **92.5% C**, and concluded that share is irreducible because a
+native VM cannot execute a C function without re-entering the emulator. **`TFORLOOP` is a `CALL` with
+a fixed argument shape**, so the same ceiling should apply, and for the same reason.
+
+**If that holds, the tractable remainder is much smaller than the histogram suggests:**
+
+| | share of bails | tractable? |
+|---|---|---|
+| `TFORLOOP` | 22.8% | **probably not** — calls a C iterator |
+| `CALL` | 21.8% | no — 92.5% C callees (measured) |
+| `SETTABLE` | 20.0% | one cause, 99.5% absent-key insert (R470) |
+| `NEWTABLE` | 7.5% | needs allocation |
+| `LEN` | 1.6% | table length is a border search |
+| `SETGLOBAL` | 1.1% | inherits `SETTABLE`'s problem |
+
+⚠️ **THIS IS A PREDICTION, NOT A MEASUREMENT.** It is exactly the kind of plausible reasoning this
+session has repeatedly seen overturned by one probe — `CALL` looked tractable until `[luacall]` was
+read, and `LZMA` looked worth 4 s until it was timed at 1.7. **Settle it the same way: extend the
+`[luacall]` classification to op 33 and read what the iterators actually are.** That is a build and a
+mirror run, both of which now work without the phone (R483).
+
+Recorded so nobody spends a week transcribing `TFORLOOP` on the strength of its 22.8% — and equally,
+so nobody skips it on the strength of this paragraph.
+
+---
+
 ### R486 (cont. 662). `LT` IMPLEMENTED AND VERIFIED ON THE MIRROR — 0 lockstep mismatches, phone not required
 
 R485 specified it; this is the transcription, verified without the phone using R483's recipe.
