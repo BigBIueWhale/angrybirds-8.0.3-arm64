@@ -22923,3 +22923,28 @@ the check would pass forever regardless of what we shipped. B separates "the shi
 This closes a gate I had left open for two rebuilds. The pattern is worth noting because it is not
 a reasoning error: the check is recorded, the requirement is unambiguous, and I still skipped it
 twice while attending to the change itself. Post-relink obligations do not announce themselves.
+
+## R514 — the full 7-stage gate passes on `af05dc37da3fdd59`, the first run since the shim changed
+
+The deliverable was rebuilt twice this session (R506's LOADNIL fix, R507's SETTABLE insert) and had
+only been checked piecemeal. `port/validate_all.sh` end to end:
+
+    ALL OFFLINE VALIDATION PASSED (0 stages skipped)
+
+The stages that matter for the standing requirements, as opposed to internal correctness:
+
+  * **5b — a BARE CLONE reproduces the deliverable byte-for-byte, offline.** This is the
+    "reproducible automated process inside the container" requirement, checked rather than asserted.
+    A build that only reproduces from THIS working tree would satisfy nobody.
+  * **5e — the de-phone-home block audited from what actually HAPPENED at runtime**, not from the
+    source that was supposed to cause it. R188 is the reason: a row that looked correct was INERT
+    because it marked a static method as an instance one, and the source read fine.
+  * **5d — the shipped APK audited against the INPUT APK from the bytes alone.**
+  * **3/6 and 4/6 — the arm64 cross suite, plus guest allocation sequence, float semantics and
+    native-VM integer decoding bit-identical between x86 and AArch64.** This is what carries the
+    mirror's evidence onto the phone's ABI, and it is the only bridge available while arm64
+    execution on this box stays closed (R159/R159b).
+
+Together with R513's 16 KB-page proof, everything about `af05dc37da3fdd59` that can be established
+without the A56 now has been. What remains genuinely unverified is what it does on the hardware:
+the LOADNIL fix and the insert have executed on the x86 mirror only.
