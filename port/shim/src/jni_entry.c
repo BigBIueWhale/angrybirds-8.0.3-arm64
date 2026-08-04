@@ -1076,7 +1076,11 @@ static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
      * relinking, no allocation, no lastfree update). Set for EVERY lookup; SETTABLE's absent-key
      * path reads it right after. A counter only — nothing branches on it, and nothing is written. */
     hg_main_free = 0;
-    { uint32_t mktt; if (hg_r32(uc, n + 12u, &mktt) && mktt == 0u) hg_main_free = 1; }
+    /* R497: Lua's own test is `!ttisnil(gval(mp))` — the main position's VALUE, not its key.
+     * A node can hold a non-nil KEY with a nil VALUE (a deleted entry), and luaH_newkey reuses
+     * exactly those without relinking. The first version of this counter read the KEY tag (+12) and
+     * therefore measured a different, stricter predicate. i_val is at +0, so its tt is at +4. */
+    { uint32_t mvtt; if (hg_r32(uc, n + 4u, &mvtt) && mvtt == 0u) hg_main_free = 1; }
     for (unsigned guard = 0; guard < 4096u; guard++){
         uint32_t nktt, nkval;
         if (!hg_r32(uc, n + 12u, &nktt))  return 0;

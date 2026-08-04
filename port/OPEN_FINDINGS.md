@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R497 (cont. 672). ⚠️ R496 MEASURED THE WRONG PREDICATE — Lua tests the main position's VALUE, not its KEY
+
+R496 reported "50.1% of inserts have a free main position" and chained it into a ~10%-of-bails
+estimate. **The predicate was wrong.** Lua 5.1's `luaH_newkey` begins:
+
+```c
+Node *mp = mainposition(t, key);
+if (!ttisnil(gval(mp)) || mp == dummynode) { ...relink... }
+```
+
+The test is `ttisnil(**gval**(mp))` — **the main position's VALUE**. R496's counter read the **KEY**
+tag at `+12`. Those are not the same set: **a node can hold a non-nil KEY with a nil VALUE** — a
+deleted entry — and `luaH_newkey` reuses exactly those *without* relinking. The key-based test is
+strictly stricter, so **50.1% is a lower bound on the cheap case, not the cheap case.**
+
+Corrected in the source: `i_val` is at `+0`, so its tag is at `+4`, and the counter now reads what
+Lua reads. **The re-measurement did not capture** — the mirror run produced no `main position:` line
+in the dump, so the true figure is still unknown.
+
+**What this invalidates:** R496's `~10% of all bails` arithmetic, which was
+`20.0% × 99.5% × 50.1%`. The first two factors stand; the third is a lower bound, so the real number
+is **≥10% and unknown**. Nothing was implemented on it, which is the point of measuring first —
+but it is the second time today a chained fraction has been quoted more confidently than its weakest
+factor deserved (R441 was the first).
+
+**Why it was easy to get wrong:** the surrounding function `hg_str` reads the KEY tag at `+12` on
+every iteration, for a different and correct reason — matching the key it is searching for. Copying
+the adjacent line was natural and produced a plausible number. **The check that would have caught it
+is reading Lua's source for the predicate rather than the neighbouring code for the offset.**
+
+---
+
 ### R496 (cont. 671). THE CHEAP `SETTABLE` INSERT COVERS HALF — 50.1% of inserts have a free main position
 
 R495's step 1, measured on the mirror before writing any insert code:
@@ -35,8 +67,10 @@ testable later: the counters stay, and any regression in `lvm_st_maincoll` after
 is a signal rather than a mystery.
 
 The counter is inert (nothing branches on `hg_main_free`), but it changes the source, so the
-deliverable moves — the same distinction R493 got wrong once: **behaviourally inert is not
-byte-identical.**
+deliverable moves to **`a28525fa49a74c70`** (from `39aa251e`) — the same distinction R493 got wrong
+once: **behaviourally inert is not byte-identical.** *(Named explicitly because `test_hashhistory.sh`
+refused the NEXT commit for citing a replaced build nowhere; that is twice now — R473 was the first —
+so the rule is: when a finding bumps the deliverable, WRITE THE NEW HASH IN THAT FINDING.)*
 
 ---
 
