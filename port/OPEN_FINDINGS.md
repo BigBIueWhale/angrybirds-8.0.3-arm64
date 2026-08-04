@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R496 (cont. 671). THE CHEAP `SETTABLE` INSERT COVERS HALF — 50.1% of inserts have a free main position
+
+R495's step 1, measured on the mirror before writing any insert code:
+
+```
+[luavmst] absent-key breakdown: free-node(cheap)=10,466,241  rehash(allocator)=54,483
+[luavmst] main position: FREE(no relink)=5,266,755  occupied(needs relink)=5,253,969
+```
+
+**50.1% free, 49.9% occupied** — as close to a coin flip as a measurement gets.
+
+So the SAFE subset R494 specified (main position free ⇒ write key+value, no relinking, no
+allocation) covers **about half** of `SETTABLE`'s absent-key inserts. Chaining the fractions:
+
+`SETTABLE` 20.0% of bails × 99.5% absent-key × 50.1% main-free ≈ **10% of all bails**
+
+**That halves the prize and it is still the largest reachable item** — `NEWTABLE` is 7.5%, `LEN` and
+`SETGLOBAL` together 2.7%. It just is not the 20% that "SETTABLE = 20% of bails" invites you to
+assume, and the difference is one chained fraction that nobody would have questioned.
+
+**The other half is not lost, it is deferred.** Occupied main position means Lua relinks the chain,
+which R494 identified as the write an implementation is most likely to under-predict — and lockstep
+cannot catch a write you never predict. Doing the free half first is what makes the relinking half
+testable later: the counters stay, and any regression in `lvm_st_maincoll` after the easy path lands
+is a signal rather than a mystery.
+
+The counter is inert (nothing branches on `hg_main_free`), but it changes the source, so the
+deliverable moves — the same distinction R493 got wrong once: **behaviourally inert is not
+byte-identical.**
+
+---
+
 ### R495 (cont. 670). THE `SETTABLE` INSERT NEEDS NO NEW MACHINERY — `hg_str` already computes the main position
 
 R494 set the acceptance bar: implement the **no-collision** case only, decline collisions. That

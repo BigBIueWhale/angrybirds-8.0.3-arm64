@@ -1062,6 +1062,8 @@ static int hg_r8(uc_engine *uc, uint32_t a, uint8_t *v){
  * up G->tmname[TM_INDEX], which IS a TString and has no TValue anywhere in guest memory to point at.
  * Duplicating the chain walk to get around that would mean two copies of the one function this
  * project has verified 24.7M times. */
+/* R495: set by hg_str — was the key's MAIN POSITION free? The cheap-insert precondition. */
+static int hg_main_free;
 static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
     uint32_t hash, node, n; uint8_t lsz = 0;
     if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
@@ -1069,6 +1071,12 @@ static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
     if (lsz > 31u)                        return 0;
     if (!hg_r32(uc, t + 0x10u, &node))    return 0;
     n = node + (hash & ((1u << lsz) - 1u)) * HG_NODE_SZ;
+    /* R495: `n` here IS Lua's mainposition. Record whether it is FREE, because that is the exact
+     * precondition for the cheap SETTABLE insert (R494: main position free => write key+value, no
+     * relinking, no allocation, no lastfree update). Set for EVERY lookup; SETTABLE's absent-key
+     * path reads it right after. A counter only — nothing branches on it, and nothing is written. */
+    hg_main_free = 0;
+    { uint32_t mktt; if (hg_r32(uc, n + 12u, &mktt) && mktt == 0u) hg_main_free = 1; }
     for (unsigned guard = 0; guard < 4096u; guard++){
         uint32_t nktt, nkval;
         if (!hg_r32(uc, n + 12u, &nktt))  return 0;
@@ -1396,6 +1404,8 @@ static unsigned long long lvm_bailop[64];
 static unsigned long long lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other;
 /* R493: splits lvm_st_absent by whether Lua would find a free node or have to rehash. */
 static unsigned long long lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown;
+/* R495: main position free (cheap insert) vs occupied (would need chain relinking). */
+static unsigned long long lvm_st_mainfree, lvm_st_maincoll;
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
@@ -2041,6 +2051,8 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                 if (lvm_r32(uc, h + 0x10u, &tnode) && lvm_r32(uc, h + 0x14u, &tlast)) {
                     if (tlast > tnode) lvm_st_freepos++; else lvm_st_rehash++;
                 } else lvm_st_tunknown++;
+                /* R495 step 1: is the CHEAP case (main position free, no relinking) common? */
+                if (hg_main_free) lvm_st_mainfree++; else lvm_st_maincoll++;
             }
             else                                   lvm_st_nilslot++; /* slot exists; __newindex? */
             goto lvm_declined;
@@ -2221,6 +2233,8 @@ static void lvmf_dump(void){
         lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other);
     LOG("[luavmst] absent-key breakdown: free-node(cheap)=%llu  rehash(allocator)=%llu  unreadable=%llu",
         lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown);
+    LOG("[luavmst] main position: FREE(no relink)=%llu  occupied(needs relink)=%llu",
+        lvm_st_mainfree, lvm_st_maincoll);
     /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
      * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish
      * "every run is short" from "most are 1-2 with a long tail", which are different problems with
