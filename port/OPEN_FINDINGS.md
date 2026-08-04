@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R452 (cont. 630). ⭐ THE WINDOW PATH IS IMPLEMENTED AND MATCHES TOO — both configurations, 0 bytes differ
+
+R451 proved `zfast.c` on one fixture and named the gap precisely: `wsize == 0`, no-window path only.
+`ABSHIM_ZSNAP_WIN` holds out for a call with a **live** sliding window — `wsize != 0` **and**
+`whave != 0`, because an allocated-but-empty window would never be read and would look like coverage
+without being any. Captured on the **A56**:
+
+```
+CORE   start=4097 avail_in=8033 avail_out=4064
+STATE  wsize=32768 whave=4097 wnext=4097 window=0x528f9060 hold=0x3 bits=4
+```
+
+Both fixtures now, against the guest's own executed output:
+
+| fixture | window | produced | differ |
+|---|---|---|---|
+| `inflate_entry` | none (`wsize=0`) | 3872 vs 3872 | **0** |
+| `inflate_window` | `wsize=32768 whave=4097 wnext=4097` | 3870 vs 3870 | **0** |
+
+with `hold`/`bits` matching on both.
+
+**The window copy is per-byte, deliberately.** zlib splits a back-reference into up to three
+segmented bulk copies — window tail, window head after a wrap, then the output buffer — and that
+segmentation is exactly where an off-by-one hides; it is also the part `OFF == 1` (R448) makes worst.
+Per byte it is one rule: the source is `dist` back from the write position, and anything before this
+call's output start lives in the window. DEFLATE's overlapping RLE case (`dist < len`) then falls out
+for free, which `memcpy` and `memmove` would both get wrong. It is slower per byte than zlib's
+version and still vastly faster than emulating it — and this project has already paid once for
+optimising a path before proving it.
+
+**Why the second fixture was not optional:** the mixer's two configurations are what caught its
+one-base bug (R417/R418) — the mono fixture passed a driver that was wrong for stereo. A decoder
+passing only `inflate_entry` would have had its entire window path unexecuted and unproven, which is
+the same shape as the 8-bit voice path that has never run in 108M mixer frames.
+
+STILL NOT SHIPPED: there is **no intercept**. Nothing calls `zfast.c` from the shim, it is not in any
+build, and no load number has moved. What exists is a decoder proven bit-exact on both
+configurations, which is the precondition for wiring one — and the wiring is where R426-R428's
+live-state machinery will be needed, since unlike adler32 this must write back `z_stream` and
+`inflate_state` fields. Deliverable unchanged, `7afedc95`.
+
+---
+
 ### R451 (cont. 629). ⭐ A NATIVE `inflate_fast` MATCHES THE GUEST EXACTLY — 3,872 bytes, 0 differ, bit-state included
 
 `port/shim/src/zfast.c` transcribes zlib 1.2.8's `inflate_fast`. Judged against the guest's own

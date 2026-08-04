@@ -16,12 +16,13 @@
  *     silent off-by-one (R448 exists because of it), so this uses plain 0-based indices, which is
  *     the same arithmetic without the trap. The GUEST still does it zlib's way; only this does not.
  *
- *  2. IT DECLINES ANY WINDOW READ. When a back-reference reaches further than the output produced so
- *     far, zlib resolves it from the sliding window. The captured fixture has `wsize == 0,
- *     window == NULL` (R449) -- zlib allocates the window lazily -- so that path has NO reference to
- *     be checked against, and this repo's rule is that an unexercised path is not a proven one.
- *     Rather than write code nothing can validate, it returns 0 and the caller lets the guest run.
- *     R449 records the second capture needed to lift this.
+ *  2. THE WINDOW PATH IS PER-BYTE. zlib splits a back-reference across up to three segmented bulk
+ *     copies (window tail, window head after a wrap, then the output buffer). That segmentation is
+ *     where an off-by-one hides. Expressed per byte it is a single rule -- the source is `dist` back
+ *     from the write position, and anything before this call's output start lives in the window --
+ *     and DEFLATE's overlapping RLE case (dist < len) then falls out for free, which memcpy and
+ *     memmove would both get wrong. R452 added it once a `wsize != 0` capture existed to check it
+ *     against; before that it declined, because an unexercised path is not a proven one.
  *
  * Returns 1 if it decoded and the caller should adopt the results, 0 if it declined (in which case
  * NOTHING has been written: the output buffer is only mutated on the success path, so a decline
@@ -38,7 +39,7 @@ typedef struct { unsigned char op, bits; unsigned short val; } abshim_code;
 
 int abshim_inflate_fast(unsigned char *out, uint32_t out_len, uint32_t *out_pos, uint32_t beg,
                         const unsigned char *in, uint32_t in_len, uint32_t *in_pos,
-                        uint32_t wsize, uint32_t whave, uint32_t wnext,
+                        const unsigned char *window, uint32_t wsize, uint32_t whave, uint32_t wnext,
                         const abshim_code *lcode, const abshim_code *dcode,
                         uint32_t lmask, uint32_t dmask,
                         uint32_t *hold_io, uint32_t *bits_io,
@@ -105,20 +106,34 @@ int abshim_inflate_fast(unsigned char *out, uint32_t out_len, uint32_t *out_pos,
                         dist += hold & ((1u << dop) - 1);
                         hold >>= dop; bits -= dop;
                         {
-                            uint32_t avail = op_i - beg;    /* output produced so far this call */
-                            if (dist > avail) {
-                                /* DECLINE: this needs the sliding window, which the captured
-                                 * reference cannot validate (R449: wsize==0, window==NULL). */
-                                (void)wsize; (void)whave; (void)wnext;
-                                return 0;
-                            }
                             if (dist == 0) return 0;        /* malformed; let the guest error properly */
                             ZF_NEED_OUT(len);
-                            {   /* byte-at-a-time on purpose: overlapping copies (dist < len) are the
-                                 * RLE case DEFLATE relies on, and memcpy/memmove would both be wrong. */
-                                uint32_t from = op_i - dist;
-                                for (uint32_t k = 0; k < len; k++) out[op_i + k] = out[from + k];
-                                op_i += len;
+                            /* THE COPY, BYTE AT A TIME AND ON PURPOSE (R452).
+                             * zlib splits this into segmented bulk copies across up to three
+                             * sources -- window tail, window head after wrap, then output -- and
+                             * that segmentation is where an off-by-one hides. Expressed per byte it
+                             * is one rule: the source is `dist` back from the write position, and a
+                             * position before the start of this call's output lives in the sliding
+                             * window. Overlapping copies (dist < len) are DEFLATE's RLE case and
+                             * fall out correctly for free, which memcpy/memmove would both get
+                             * wrong. Slower per byte than zlib's version, still vastly faster than
+                             * emulating it. */
+                            for (uint32_t k = 0; k < len; k++) {
+                                int32_t src = (int32_t)op_i - (int32_t)dist;
+                                unsigned char bch;
+                                if (src >= (int32_t)beg) {
+                                    bch = out[src];
+                                } else {
+                                    uint32_t back = (uint32_t)((int32_t)beg - src);
+                                    uint32_t widx;
+                                    if (!window || !wsize || back > whave) return 0;
+                                    if (wnext == 0)          widx = wsize - back;
+                                    else if (back <= wnext)  widx = wnext - back;
+                                    else                     widx = wsize + wnext - back;
+                                    if (widx >= wsize) return 0;
+                                    bch = window[widx];
+                                }
+                                out[op_i++] = bch;
                             }
                         }
                     }

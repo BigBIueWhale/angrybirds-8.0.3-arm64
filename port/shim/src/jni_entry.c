@@ -3356,6 +3356,13 @@ static void zsnap_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     uc_mem_read(uc, st+0x54,&lenbits,4); uc_mem_read(uc, st+0x58,&distbits,4);
     /* only snapshot a call with real work in it; a degenerate one proves nothing */
     if (avail_in < 64 || avail_out < 64 || lenbits > 15 || distbits > 15) return;
+#ifdef ABSHIM_ZSNAP_WIN
+    /* R452: hold out for a call with a LIVE SLIDING WINDOW. zlib allocates the window lazily, so the
+     * first qualifying calls always have wsize==0 (R449) and exercise only the output-buffer
+     * back-reference path. `whave` must be non-zero too: an allocated but still-empty window would
+     * again never be read, and would look like coverage without being any. */
+    if (wsize == 0 || window == 0 || whave == 0) return;
+#endif
     g_zs_done = 1;
     LOG("[zsnap] CORE strm=0x%08x start=%u next_in=0x%08x avail_in=%u next_out=0x%08x avail_out=%u",
         strm, start, next_in, avail_in, next_out, avail_out);

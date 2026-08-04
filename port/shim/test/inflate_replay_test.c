@@ -30,7 +30,7 @@
 typedef struct { unsigned char op, bits; unsigned short val; } abshim_code;
 extern int abshim_inflate_fast(unsigned char*,uint32_t,uint32_t*,uint32_t,
                                const unsigned char*,uint32_t,uint32_t*,
-                               uint32_t,uint32_t,uint32_t,
+                               const unsigned char*,uint32_t,uint32_t,uint32_t,
                                const abshim_code*,const abshim_code*,
                                uint32_t,uint32_t,uint32_t*,uint32_t*,uint32_t,uint32_t);
 
@@ -210,8 +210,11 @@ int main(void)
             uint32_t beg  = 0;
             uint32_t endl = avail_out > 257u ? avail_out - 257u : 0u;
             uint32_t lastl= inn > 5u ? inn - 5u : 0u;
+            static unsigned char nwin[65536];
+            uint32_t wn = wsize > sizeof nwin ? (uint32_t)sizeof nwin : wsize;
+            if (wn && uc_mem_read(UC, window, nwin, wn) != UC_ERR_OK) wn = 0;
             int okn = abshim_inflate_fast(nout, outn, &op_i, beg, nin, inn, &ip,
-                                          wsize, whave, wnext,
+                                          wn ? nwin : NULL, wn, whave, wnext,
                                           (const abshim_code*)ncode, (const abshim_code*)ndcode,
                                           (1u << lenbits) - 1u, (1u << distbits) - 1u,
                                           &h, &b, endl, lastl);

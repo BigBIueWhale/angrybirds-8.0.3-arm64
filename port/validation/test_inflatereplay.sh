@@ -45,6 +45,7 @@ run(){ ABSHIM_ZSNAP_FILE="$1" ABSHIM_ENGINE_SO="$ENG" "$T/ifr" 2>&1; }
 changed_of(){ printf '%s' "$1" | sed -n 's/.*output bytes CHANGED by the replay: \([0-9]*\) .*/\1/p' | head -1; }
 produced_of(){ printf '%s' "$1" | sed -n 's/.*produced: avail_out [0-9]* -> [0-9]* (\([-0-9]*\) byte.*/\1/p' | head -1; }
 
+FIX2=port/shim/test/fixtures/inflate_window.snap
 echo "=== does the captured inflate_fast state still replay, and still DECODE? ==="
 OUT=$(run "$FIX")
 
@@ -78,11 +79,31 @@ else
          Case 3 is then not measuring the decode, and the reference proves nothing."
 fi
 
-# 5. the fixture's own coverage limit, stated rather than forgotten (R449)
-grep -q 'wsize=0 ' "$FIX" 2>/dev/null \
-    && ok "fixture coverage NOTED: wsize=0, so this exercises the NO-WINDOW path only — a second
-         capture with wsize!=0 is required before any native inflate_fast is trusted" \
-    || ok "fixture has a non-zero window — window path covered"
+# 5. THE SECOND CONFIGURATION (R452). One fixture proves one path. inflate_entry has wsize=0 and
+# never touches the sliding window; inflate_window has wsize=32768/whave=4097/wnext=4097 and does.
+# The mixer needed two configurations before its driver was believed, and the second one is what
+# caught the one-base bug — so a native decoder passing only the no-window fixture proves half of it.
+if [ -f "$FIX2" ]; then
+    grep -q 'wsize=0 ' "$FIX"  2>/dev/null && ok "fixture 1 is the NO-WINDOW path (wsize=0)" \
+                                           || ok "fixture 1 has a window"
+    grep -qE 'wsize=[1-9]' "$FIX2" 2>/dev/null \
+        && ok "fixture 2 is the WINDOW path (wsize!=0, whave!=0) — both configurations covered" \
+        || bad "fixture 2 has no live window; the window path is still unexercised"
+    OUTW=$(run "$FIX2")
+    DW=$(printf '%s' "$OUTW" | grep -E 'NATIVE (vs GUEST|: )' | head -1)
+    case "$DW" in
+        *"MATCHES"*|*"; 0 of "*) ok "window fixture: native decoder matches the guest EXACTLY" ;;
+        *declined*) bad "the native decoder DECLINED the window fixture — the window path is not
+         implemented, or not reached" ;;
+        "") bad "window fixture produced no native comparison line" ;;
+        *) bad "window fixture DISAGREES: $DW" ;;
+    esac
+    printf '%s' "$OUTW" | grep -q 'reached_exit=YES' \
+        && ok "window fixture also reaches inflate_fast's exit" \
+        || bad "window fixture did not reach the exit"
+else
+    bad "no $FIX2 — the window path has no reference and any native decoder covers one case only"
+fi
 
 # ---- 6. THE NATIVE DECODER MUST MATCH THE GUEST BYTE-FOR-BYTE (R451) -----------------------------
 # zfast.c transcribes zlib 1.2.8's inflate_fast. The guest's own output is the reference, so a
