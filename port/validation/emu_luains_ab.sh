@@ -79,6 +79,17 @@ for att in 1 2 3; do
 done
 echo "install ok=$INSTOK [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 [ "$INSTOK" = 1 ] || { echo "ABORT: nothing installed — this round measures NOTHING" >>"$LOG"; exit 1; }
+# IDENTITY (R524): confirm the device is running the arm this round asked for. lib_install.sh's
+# install_apk has done this for ages; this harness used a raw `adb install` and therefore did not.
+# R523 lost a 35-minute soak to exactly this gap in a scratch script — "install: Success" says the
+# package manager accepted SOMETHING, not that it accepted YOURS. An A/B that silently measures the
+# same arm twice reports "no difference", which is indistinguishable from a real null result.
+DPATH=$(adb shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+DSHA=$(adb shell sha256sum "$DPATH" 2>/dev/null | awk '{print $1}' | tr -d '\r')
+echo "device running sha=${DSHA:-UNHASHABLE} path=$DPATH" >>"$LOG"
+if [ -n "$DSHA" ] && [ "$DSHA" != "$ABWANT" ]; then
+    echo "ABORT: device is running $DSHA but this round wanted $ABWANT — WRONG ARM" >>"$LOG"; exit 1
+fi
 adb logcat -c >/dev/null 2>&1
 adb logcat -s abshim > "/work/reports/shots/luains_${ABTAG}_full.txt" &
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -91,6 +102,7 @@ one_round(){                              # $1 = tag   $2 = apk   -> echoes the 
     docker rm -f "ab-luains-$1" >/dev/null 2>&1
     docker run -d --rm --name "ab-luains-$1" --network none --device /dev/kvm \
         -v "$PWD":/work -v "$RUNNER":/runner.sh -e ABAPK="$2" -e ABTAG="$1" -e ABPLAY="$PLAY" \
+        -e ABWANT="$(sha256sum "out/$2" | cut -d' ' -f1)" \
         "$IMG" bash -c 'mkdir -p /work/reports/shots && bash /runner.sh' >/dev/null 2>&1
     local w=0
     while docker ps --filter "name=ab-luains-$1" -q | grep -q .; do

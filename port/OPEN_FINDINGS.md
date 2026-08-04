@@ -23327,3 +23327,32 @@ build** — and it is worth noting that no test could have caught this one: the 
 script in `/tmp`, outside everything `precommit.sh` governs. The durable lesson is narrower than "be
 careful": **when a runner takes its target from the environment, verify from the RUN'S OWN LOG which
 artifact it loaded, not from the command you typed.**
+
+## R524 — the safeguard already existed. R523's near-miss was me bypassing it
+
+I set out to harden the soak harness against R523's wrong-build failure and found there was nothing
+to harden: `port/validation/emu_soak.sh` already takes `ABSHIM_APK`, already calls `install_apk`, and
+`install_apk` already reads the sha256 of the APK **the package manager actually resolved** off the
+device and refuses when it differs from the one requested:
+
+    if [ "$got" != "$want" ]; then
+        "install: reported Success, but the device is running ...  and the requested APK is ... — NOT installed."
+
+That guard has been there the whole time. R523 lost a run to the wrong binary because I wrote a
+scratch runner in `/tmp` instead of using the repo's, and the scratch one had a hardcoded APK path.
+**The tooling was correct; the mistake was going around it.** Worth recording plainly, because the
+tempting conclusion from R523 — "add an identity check" — would have meant building a second, worse
+copy of a check that already existed.
+
+(I also nearly overwrote `emu_soak.sh` with a thinner version of itself. It samples VmRSS for
+unbounded growth, pans to the slingshot before each drag, and photographs the first and last frames
+— none of which my replacement had. The write was refused because the file had not been read. Read
+before replacing is not a formality when the thing being replaced is someone's measured work.)
+
+**One real gap did turn up, in a harness I wrote.** `emu_luains_ab.sh` installs with a raw
+`adb install` and never checks what the device ended up running — the same hole, in the file I
+created two findings after being bitten by it. Fixed: each round now reads back the installed APK's
+hash and ABORTS if it is not the arm that round asked for. `install: Success` means the package
+manager accepted SOMETHING, not that it accepted yours. **An A/B that silently measures the same arm
+twice reports "no difference", which is indistinguishable from a real null result** — the worst
+failure available to a comparison, because it looks like an answer.
