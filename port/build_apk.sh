@@ -316,6 +316,13 @@ fi
 # lets the GUEST run the whole loop anyway and compares the guest's own output against the prediction
 # at the loop exit. The replay fixtures cover two voice configurations; real gameplay covers whatever
 # it covers, and this is how that gets checked instead of assumed. Implies ABSHIM_NATIVEFRAME.
+# ABSHIM_ZSNAP=1 — MEASUREMENT ONLY. Captures ONE inflate_fast entry state (both structs plus the
+# input, output, window and both huffman tables) so a native implementation has a reference to be
+# judged against offline. The mixer proved capture beats synthesis for exactly this (R392-R398).
+if [ "${ABSHIM_ZSNAP:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZSNAP"
+    OUT_APK="angrybirds-8.0.3-arm64-zsnap.apk"
+fi
 # ABSHIM_ZPROF=1 — MEASUREMENT ONLY, makes nothing faster. Times inflate_fast with TWO hooks
 # instead of GPROF's one-per-block, so block chaining survives and the share it reports is close to
 # real wall time (R444: GPROF plausibly over-weights tight loops).

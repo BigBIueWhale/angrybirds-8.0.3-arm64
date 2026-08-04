@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R449 (cont. 627). REAL `inflate_fast` STATE IS CAPTURED — and it says the window is NULL on the calls that matter
+
+R446-R448 specified the target completely but left it with no REFERENCE to judge an implementation
+against. The mixer settled how to get one: synthesis failed four times over four rounds (R392-R395,
+never decoded anything) and CAPTURE worked (R398). So `ABSHIM_ZSNAP` captures a real entry, on the
+**A56**, everything `inflate_fast` reads:
+
+```
+CORE   strm=0x52775f24 start=4097 next_in=0x528f70d6 avail_in=8058
+       next_out=0x527762ff avail_out=4097
+STATE  st=0x52778380 wsize=0 whave=0 wnext=0 window=0x00000000 hold=0x0000000a bits=6
+TABLES lencode=0x527788b0 distcode=0x52779298 lenbits=9 distbits=6
+spans  IN 8064 B   OUT 4160 B   LCODE 8192 B   DCODE 1024 B   WIN empty
+```
+
+Committed as `port/shim/test/fixtures/inflate_entry.snap` (52 KB), alongside the mixer's fixtures.
+
+**The finding is `window == NULL, wsize == 0`.** zlib allocates the sliding window lazily, so on this
+call — and evidently on the early bulk of them — back-references resolve against the OUTPUT BUFFER
+via `beg`, not against a window. A synthesised fixture would almost certainly have supplied a window,
+because that is what the reference implementation's `dist > op` branch reads and what any careful
+reader would assume is always present. It is not, and the branch that actually runs here is the other
+one.
+
+That also means this fixture is **necessary but not sufficient**: it exercises the no-window path
+only. The mixer needed two fixtures for exactly this reason — `frame_entry` (mono, unity gain) proved
+nothing about `frame_fade` (stereo, faded), and both were required before the driver could be
+believed (R409/R425). A second capture with `wsize != 0` is required before any native
+`inflate_fast` is trusted, and the capture already refuses degenerate calls (`avail_in < 64`), so it
+just needs to be taken later in a run.
+
+STILL NOT WRITTEN: no native inflate_fast. What now exists is the reference to test one against, and
+a documented gap in what that reference covers. Deliverable unchanged, `7afedc95`.
+
+---
+
 ### R448 (cont. 626). THE ENGINE'S zlib IS BUILT WITH `OFF == 1` — the pointers are pre-biased, and an implementation that misses it corrupts silently
 
 Reading `inflate_fast`'s prologue at `0x75b4a0-0x75b520` against zlib's source, every line maps:

@@ -3297,6 +3297,83 @@ static void mixouter_inner_cb(uc_engine *uc, uint64_t a, uint32_t s, void *u)
 }
 #endif
 
+/* ===== ABSHIM_ZSNAP — capture ONE inflate_fast entry state, for offline differential testing =====
+ *
+ * R449. R446-R448 specified this target completely: inflate_fast at engine+0x75b40c, 17-24% of load
+ * wall time, stock zlib 1.2.8 struct layout, built with OFF == 1. What is missing is a REFERENCE to
+ * judge a native implementation against, and the mixer already showed which way round to build that:
+ * synthesis failed four times (R392-R395) and CAPTURE succeeded (R398). So capture first.
+ *
+ * Everything inflate_fast reads is dumped: both structs' live fields, and the four memory spans it
+ * touches -- the input, the output window it may back-reference, the sliding window, and BOTH
+ * huffman tables. A snapshot missing a span replays as "ran fine, decoded nothing", which is exactly
+ * R399's failure and the reason the mixer harness asserts its destination CHANGED.
+ *
+ * MEASUREMENT BUILD. Makes nothing faster; must never ship. */
+#ifdef ABSHIM_ZSNAP
+static int g_zs_done;
+static uc_hook g_zs_hook;
+static void zs_dump(uc_engine *uc, const char *tag, uint32_t addr, uint32_t n)
+{
+    static unsigned char b[4096];
+    if (!addr || !n) { LOG("[zsnap] %s EMPTY addr=0x%08x n=%u", tag, addr, n); return; }
+    uint32_t off = 0;
+    while (off < n) {
+        uint32_t c = (n - off) > sizeof b ? (uint32_t)sizeof b : (n - off);
+        if (uc_mem_read(uc, addr + off, b, c) != UC_ERR_OK) {
+            LOG("[zsnap] %s READFAIL at 0x%08x", tag, addr + off); return; }
+        /* hex, 64 bytes per line, so a line is replayable without a length header */
+        for (uint32_t i = 0; i < c; i += 64) {
+            char line[64*2 + 1]; uint32_t m = (c - i) > 64 ? 64 : (c - i);
+            for (uint32_t j = 0; j < m; j++) {
+                static const char H[] = "0123456789abcdef";
+                line[j*2] = H[b[i+j] >> 4]; line[j*2+1] = H[b[i+j] & 15];
+            }
+            line[m*2] = 0;
+            LOG("[zsnap] %s 0x%08x %s", tag, addr + off + i, line);
+        }
+        off += c;
+    }
+}
+static void zsnap_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)a;(void)z;(void)u;
+    if (g_zs_done) return;
+    uint32_t strm = 0, start = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &strm);
+    uc_reg_read(uc, UC_ARM_REG_R1, &start);
+    if (!strm) return;
+    uint32_t next_in=0, avail_in=0, next_out=0, avail_out=0, st=0;
+    uc_mem_read(uc, strm+0x00,&next_in,4);  uc_mem_read(uc, strm+0x04,&avail_in,4);
+    uc_mem_read(uc, strm+0x0c,&next_out,4); uc_mem_read(uc, strm+0x10,&avail_out,4);
+    uc_mem_read(uc, strm+0x1c,&st,4);
+    if (!st || !next_in || !next_out) return;
+    uint32_t wsize=0,whave=0,wnext=0,window=0,hold=0,bits=0,lencode=0,distcode=0,lenbits=0,distbits=0;
+    uc_mem_read(uc, st+0x28,&wsize,4);   uc_mem_read(uc, st+0x2c,&whave,4);
+    uc_mem_read(uc, st+0x30,&wnext,4);   uc_mem_read(uc, st+0x34,&window,4);
+    uc_mem_read(uc, st+0x38,&hold,4);    uc_mem_read(uc, st+0x3c,&bits,4);
+    uc_mem_read(uc, st+0x4c,&lencode,4); uc_mem_read(uc, st+0x50,&distcode,4);
+    uc_mem_read(uc, st+0x54,&lenbits,4); uc_mem_read(uc, st+0x58,&distbits,4);
+    /* only snapshot a call with real work in it; a degenerate one proves nothing */
+    if (avail_in < 64 || avail_out < 64 || lenbits > 15 || distbits > 15) return;
+    g_zs_done = 1;
+    LOG("[zsnap] CORE strm=0x%08x start=%u next_in=0x%08x avail_in=%u next_out=0x%08x avail_out=%u",
+        strm, start, next_in, avail_in, next_out, avail_out);
+    LOG("[zsnap] STATE st=0x%08x wsize=%u whave=%u wnext=%u window=0x%08x hold=0x%08x bits=%u",
+        st, wsize, whave, wnext, window, hold, bits);
+    LOG("[zsnap] TABLES lencode=0x%08x distcode=0x%08x lenbits=%u distbits=%u",
+        lencode, distcode, lenbits, distbits);
+    /* THE SPANS. `code` is 4 bytes (op,bits,val) and a root table has 1<<bits entries, but sub-tables
+     * follow it contiguously, so grab generously -- a truncated table decodes garbage silently. */
+    zs_dump(uc, "IN",   next_in,  avail_in  > 8192u ? 8192u : avail_in);
+    zs_dump(uc, "OUT",  next_out, avail_out > 8192u ? 8192u : avail_out);
+    zs_dump(uc, "WIN",  window,   wsize     > 32768u ? 32768u : wsize);
+    zs_dump(uc, "LCODE", lencode, 4u * (1u << (lenbits  > 10 ? 10 : lenbits))  * 4u);
+    zs_dump(uc, "DCODE", distcode,4u * (1u << (distbits > 10 ? 10 : distbits)) * 4u);
+    LOG("[zsnap] END");
+}
+#endif /* ABSHIM_ZSNAP */
+
 /* ===== ABSHIM_ZPROF — how much WALL TIME does the load actually spend in inflate_fast? ==========
  *
  * R444/R445. ABSHIM_GPROF weights by emulated instruction BYTES and hooks EVERY basic block, which
@@ -4947,6 +5024,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_ZSNAP
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x75b40cu);
+        if(uc_hook_add(G.cpu.uc,&g_zs_hook,UC_HOOK_CODE,(void*)zsnap_cb,0,e,e))
+            LOGE("[zsnap] uc_hook_add FAILED — no capture");
+        else
+            LOG("[zsnap] armed at engine+0x75b40c (one inflate_fast capture, MEASUREMENT ONLY)");
     }
 #endif
 #ifdef ABSHIM_ZPROF
