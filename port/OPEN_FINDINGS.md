@@ -23842,3 +23842,41 @@ handler and exits.
 **Operational rule, now that both halves are known:** never `kill -KILL` a phone harness — that
 guarantees no restore. `TERM` it and wait, which can take minutes. And regardless of either, read the
 installed hash back off the device afterwards, because only the device can say what it is running.
+
+## R538 — 202,201 frames on arm64 with zero faults — but IN A MENU, not gameplay. Partial answer
+
+R319's hang reproduced TWICE at the identical frame **65,401** — app foreground, watchdog frozen 33x,
+`PC` in the import-stub arena inside `nativeMixData`. The fix (cont. 563, the `f_write` self-deadlock
+on a guest-owned pipe) was verified only on the x86 mirror, and the record has carried "⚠️ arm64 is
+INFERRED, not measured" since. This was meant to settle it.
+
+`phone_play.sh 42` on the A56, `af05dc37da3fdd59` verified by hash first:
+
+    cycle 15: frame 61501 -> 65701   <- crosses 65,401 without a stumble
+    frame[202201] final   pid 5963 throughout   h_fatal=0   fatal signals=0
+    advancement re-checked mid-run three times (44701->45301, 64501->65701, every cycle boundary)
+
+**202,201 frames is 3.1x past the hang point**, over ~70 minutes, and the single pid rules out a
+crash-and-restart that would also produce a large final number.
+
+**⚠️ BUT THE HARNESS FAILED ITS OWN RUN, AND IT IS RIGHT TO:**
+
+    distinct level files: 0
+    [FAIL] no level file was loaded — this run did not play anything.
+
+**The whole soak rendered the MENU.** A modal — the Mighty League "Welcome!" panel is the known one —
+sat over it and every blind tap landed on nothing. My first draft of this entry said "real
+multi-level play". That was FALSE, and the only reason it is not now in the record as a fact is that
+`phone_play.sh` asserts what it actually loaded instead of trusting its own frame counter.
+
+**What this does and does not establish.** The hang's root cause is `f_write` filling a guest pipe
+while holding the GEL, driven by LOG VOLUME (65,556 lines in 33 min) rather than by gameplay, and
+`nativeMixData` runs continuously in menus too — so 70 minutes past the failure frame with zero
+faults is real evidence and not nothing. But the hang was observed in a session that WAS playing, a
+menu's mixer load is a fraction of a level's (R516: mixer body rises with concurrent voices), and
+**"it survived 3x the frames under a lighter load" is not "it survived the conditions that produced
+it."**
+
+**So arm64 remains PARTIALLY verified and the soak must be RE-RUN IN A LEVEL.** Dismiss the modal
+first, confirm `distinct level files > 0`, and only then does this question close. Recorded as a
+partial answer rather than a win, because the alternative was a false one.
