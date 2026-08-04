@@ -22654,3 +22654,52 @@ because op 3 was missing from the very table that would have named it. The clean
 findings above (7M and 38M predictions) predate all three opcodes. **119,733,516 predictions with
 MISMATCH=0 and closure holding is the first honest verification of this VM since they landed** — 3x
 larger than any previously recorded clean run.
+
+## R507 — the native SETTABLE insert SHIPS: verified, committed, and soaked
+
+R505 held R504's insert back because the verifier was reporting DISAGREES. R506 removed that reason
+(the disagreement was my own LOADNIL, not the insert). Re-applied the patch and put it through the
+three gates R494 asked for — and they are three genuinely different gates, which is the point:
+
+**1. Lockstep verify — proves the COMPUTATION.**
+
+    predicted=124,430,983  MISMATCH=0   encounters=135,461,032 = 124,430,983 + 11,030,049 -> CLOSES
+    op 9  SETTABLE  seen=6,755,368  mismatch=0
+
+**2. Decline rate — proves the path FIRES.** Verify alone cannot show this: `[luavmst]`'s
+`committed=` counter needs `ABSHIM_LUACALL`, which forces `ABSHIM_LUAVM_FAST`, which is mutually
+exclusive with VERIFY. Against R506's clean baseline the decline rate falls **9.475% -> 8.143%**.
+Without that ratio, `mismatch=0` would have been equally consistent with the insert never running.
+
+**3. FAST soak — proves the COMMIT.** R453: a differential proves the computation, never the commit.
+In VERIFY the GUEST performs the insert, so nothing there tests that the shim's own write is the one
+later lookups read. Only FAST executes it. 33 minutes:
+
+    final frame 111,001   committed=14,701,467  declined=23,363,707
+    h_fatal=0   native_crash=0   signals=0   single pid   reached levels/0_Tutorial/Tutorial_red_niko
+
+**Frame 111,001 is 1.7x past 65,401**, where the R319 hang used to live, so this also re-clears that
+ground on the current build. 14.7M committed inserts is the number that matters: a broken hash chain
+is invisible until something READS the moved key, and 14.7M writes followed by a still-playing game
+is the only evidence that ever addresses that.
+
+Committed share is 14,701,467 / 38,065,174 = **38.6%** of absent-key inserts, against R503's
+predicted 27-34% residual — a little higher, and in the direction expected, since R503's funnel
+measured menus and short runs while this soak spent most of its time in a level.
+
+**Deliverable: `af05dc37da3fdd59`** (was `20a085eabfb82bd2`). The patch file is removed; the code is
+in the shim now.
+
+### The infrastructure defect this turn also found
+
+Three consecutive soaks wedged before installing — `adb install` asleep at 0:00 CPU, no dex2oat,
+PackageManager idle since early boot, 5.7 GB free on /data, host load 2.3. The TRANSFER was stalled,
+not the install, and the APK was being read across the `/work` bind mount. Staging it to the
+container's own filesystem first (`cp -f "$APK" /tmp/stage.apk`) fixed it immediately.
+
+Worth recording because the first hypothesis was wrong and looked right: `sys.boot_completed` flips
+true within seconds of a `-wipe-data` boot, long before the package manager can service an install,
+so racing it is a real hazard — but adding a `pm path android` readiness wait proved pm answered in
+**2 seconds** and the install still hung for 16 minutes. A plausible cause that the evidence then
+refuted. The readiness wait is kept anyway (it is correct, just not the cause) and the staging copy
+is the actual fix.

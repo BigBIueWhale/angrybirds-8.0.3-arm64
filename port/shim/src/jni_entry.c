@@ -1064,6 +1064,10 @@ static int hg_r8(uc_engine *uc, uint32_t a, uint8_t *v){
  * project has verified 24.7M times. */
 /* R495: set by hg_str — was the key's MAIN POSITION free? The cheap-insert precondition. */
 static int hg_main_free;
+/* R504: mainposition NODE for the CURRENT lookup, 0 = not valid. Cleared on every hg_native
+ * entry and set only by hg_str, so the nil-key and number paths — which never call hg_str — can
+ * never leave a stale node behind for the insert to write through. */
+static uint32_t hg_main_node;
 static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
     uint32_t hash, node, n; uint8_t lsz = 0;
     if (!hg_r32(uc, ts + 8u, &hash))      return 0;                 /* PRECOMPUTED hash */
@@ -1076,6 +1080,7 @@ static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
      * relinking, no allocation, no lastfree update). Set for EVERY lookup; SETTABLE's absent-key
      * path reads it right after. A counter only — nothing branches on it, and nothing is written. */
     hg_main_free = 0;
+    hg_main_node = n;
     /* R497: Lua's own test is `!ttisnil(gval(mp))` — the main position's VALUE, not its key.
      * A node can hold a non-nil KEY with a nil VALUE (a deleted entry), and luaH_newkey reuses
      * exactly those without relinking. The first version of this counter read the KEY tag (+12) and
@@ -1094,6 +1099,7 @@ static int hg_str(uc_engine *uc, uint32_t t, uint32_t ts, uint32_t *out){
 /* 1 = we can answer this natively (*out set); 0 = hand it back to the emulated body. */
 static int hg_native(uc_engine *uc, uint32_t t, uint32_t key, uint32_t *out){
     uint32_t ktt;
+    hg_main_node = 0; hg_main_free = 0;   /* R504: only hg_str may validate these */
     if (!hg_r32(uc, key + 4u, &ktt)) return 0;
     if (ktt == 0u){ *out = RG_ENGINE + HG_NILOBJ_OFF; return 1; }        /* LUA_TNIL */
     if (ktt == 4u){                                                     /* LUA_TSTRING */
@@ -1410,6 +1416,7 @@ static unsigned long long lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_
 static unsigned long long lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown;
 /* R495: main position free (cheap insert) vs occupied (would need chain relinking). */
 static unsigned long long lvm_st_mainfree, lvm_st_maincoll;
+static unsigned long long lvm_ins_ok, lvm_ins_dec;   /* R504 */
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
@@ -2065,6 +2072,45 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                 } else lvm_st_tunknown++;
                 /* R495 step 1: is the CHEAP case (main position free, no relinking) common? */
                 if (hg_main_free) lvm_st_mainfree++; else lvm_st_maincoll++;
+#ifndef ABSHIM_NOLUAINS
+                /* R504: the native no-collision INSERT. Every decline below was measured in R503.
+                 * The write set is key(8) + flags(1) + value(8) + savedpc(4) and is COMPLETE by
+                 * construction, which matters more than it looks: the verifier compares only the
+                 * writes the model PREDICTS, so a guest write we fail to predict is invisible to it
+                 * (R453 — that is how zfast's missing `state->mode = TYPE` survived verification).
+                 * Lua's main-position-free path in luaH_newkey is exactly:
+                 *     gkey(mp)->value = key->value; gkey(mp)->tt = key->tt;   -- 8 bytes at n+8
+                 *     luaC_barriert(L, t, key);                               -- declined below
+                 * with luaH_set having already done t->flags = 0, and luaV_settable then doing
+                 * setobj2t(L, oldval, val) (8 bytes at n+0), h->flags = 0 again, and a SECOND
+                 * barrier on the value. It touches neither `next` nor `lastfree` — the node was
+                 * free, so no relinking happens — and it allocates nothing, so no GC step runs.
+                 * Both barriers share the table-is-black term, so declining BLACK covers both. */
+                { uint32_t nn = hg_main_node, tmeta = 0, kv = 0, ktt2 = 0, vv2 = 0, vtt2 = 0;
+                  uint8_t tmk = 0, tlsz = 0;
+                  if (!nn || !hg_main_free)        { lvm_ins_dec++; goto lvm_declined; }
+                  if (!hg_r8(uc, h + 5u, &tmk))    { lvm_st_other++; goto lvm_declined; }
+                  if (tmk & 0x04u)                 { lvm_ins_dec++; goto lvm_declined; } /* black */
+                  if (!hg_r8(uc, h + 7u, &tlsz))   { lvm_st_other++; goto lvm_declined; }
+                  /* lsizenode==0 may be the SHARED dummynode, whose value reads nil. Writing it
+                   * would corrupt every empty table in the VM. Declining real 1-slot tables too is
+                   * a cheap over-decline; identifying dummynode by address is not. */
+                  if (tlsz == 0u)                  { lvm_ins_dec++; goto lvm_declined; }
+                  if (!lvm_r32(uc, h + 8u, &tmeta)){ lvm_st_other++; goto lvm_declined; }
+                  if (tmeta){ uint8_t mf = 0;      /* fasttm(TM_NEWINDEX): set bit = known ABSENT */
+                      if (!hg_r8(uc, tmeta + 6u, &mf)) { lvm_st_other++; goto lvm_declined; }
+                      if (!(mf & 0x02u))           { lvm_ins_dec++; goto lvm_declined; } }
+                  if (!lvm_r32(uc, key, &kv) || !lvm_r32(uc, key + 4u, &ktt2))
+                                                   { lvm_st_other++; goto lvm_declined; }
+                  if (ktt2 != 4u)                  { lvm_ins_dec++; goto lvm_declined; }
+                  if (!lvm_r32(uc, val, &vv2) || !lvm_r32(uc, val + 4u, &vtt2))
+                                                   { lvm_st_other++; goto lvm_declined; }
+                  lvm_wa[0] = L + 0x18u; lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u;   /* savedpc */
+                  lvm_wa[1] = nn;        lvm_wv[1][0] = vv2; lvm_wv[1][1] = vtt2;  /* value  */
+                  lvm_wa[2] = h + 6u;    lvm_wv[2][0] = 0u;      lvm_ww[2] = 1u;   /* flags=0 */
+                  lvm_wa[3] = nn + 8u;   lvm_wv[3][0] = kv;  lvm_wv[3][1] = ktt2;  /* key    */
+                  lvm_nw = 4; lvm_ins_ok++; break; }
+#endif
             }
             else                                   lvm_st_nilslot++; /* slot exists; __newindex? */
             goto lvm_declined;
@@ -2247,6 +2293,7 @@ static void lvmf_dump(void){
         lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown);
     LOG("[luavmst] main position: FREE(no relink)=%llu  occupied(needs relink)=%llu",
         lvm_st_mainfree, lvm_st_maincoll);
+    LOG("[luavmst] native insert: committed=%llu declined=%llu", lvm_ins_ok, lvm_ins_dec);
     /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
      * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish
      * "every run is short" from "most are 1-2 with a long tail", which are different problems with
