@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R473 (cont. 651). ⭐ `LOADNIL` IMPLEMENTED — mean run length 4.91 → 5.25, zero lockstep mismatches
+
+R472's conclusion was that 53.9% of bails are simply missing opcodes and the fix is coverage. Tested
+by implementing the smallest one. `LOADNIL` (op 3, 3.3% of bails) writes nil to registers R(A)..R(B):
+no reads, no allocation, no C boundary — 14 lines against the existing pending-write pattern.
+
+On the **A56**, shipped build:
+
+| | before | after |
+|---|---|---|
+| mean opcodes per run | 4.91 | **5.25** (+7%) |
+| zero-length runs | 25.7% | **24.9%** |
+| `LOADNIL` in the bail histogram | 3.3% | **gone** |
+| lockstep mismatches | 0 | **0** |
+
+`h_fatal 0`, app alive. **The VM's own lockstep verification is what makes this safe**: it predicts
+each write, the guest executes, and any disagreement is counted — the same compute-and-compare shape
+as `NFVERIFY`/`ZFVERIFY`, except it was already built in and runs unconditionally. One opcode, zero
+mismatches, is a much stronger statement than "it did not crash".
+
+**A +7% mean from a 3.3% bail share** — better than proportional, because removing a frequent early
+terminator lets runs that would have died at the first `LOADNIL` continue into whatever follows.
+That is the coverage effect R472 predicted, and it means the remaining seven opcodes should compound
+rather than add.
+
+**It DECLINES on a range wider than `LVM_MAXW` (32) rather than truncating.** A partial `LOADNIL`
+would leave registers holding stale values — silently wrong state, not a visible failure — which is
+the single most dangerous shape in this VM.
+
+NEXT, in the order R472 argued: `TESTSET` (11.4%), `NEWTABLE` (7.5%), `LT` (5.1%), `LEN` (1.6%),
+`SETGLOBAL` (1.1%) — all self-contained, none touching calls, allocation policy or the C boundary.
+Then `TFORLOOP` (22.8%), which needs its iterator-call behaviour checked first (R471).
+
+Deliverable rebuilt with `LOADNIL` in it, hash bumped, installed and verified.
+
+---
+
 ### R472 (cont. 650). ⭐ THE NATIVE VM IMPLEMENTS 15 OPCODES — 53.9% of bails are simply MISSING ones, and several are trivial
 
 R471 left `TFORLOOP` as the open question. Listing what the dispatch actually handles settles it and

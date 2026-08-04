@@ -1584,6 +1584,23 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu;
         lvm_wa[0] = base + A * 8u; lvm_wv[0][0] = B; lvm_wv[0][1] = 1u; /* LUA_TBOOLEAN */
         lvm_nw = 1; if (C) next = pc + 8u; break; }
+    case 3: {                                   /* LOADNIL   R(A)..R(B) := nil   -- 3.3% of bails
+        * R472: one of eight opcodes the native VM simply did not implement, and the simplest of
+        * them: a run of nil type-tags into consecutive registers, no reads, no allocation, no C
+        * boundary. Lua's nil is type tag 0; the value word is written too so a stale payload cannot
+        * be resurrected by a later read that only checks the tag.
+        * DECLINES on a range wider than the pending-write buffer rather than truncating: a partial
+        * LOADNIL would leave registers holding whatever they had, which is silently wrong state
+        * rather than a visible failure. LVM_MAXW is 32 and B-A is small in practice. */
+        uint32_t B = i >> 23;
+        if (B < A) goto lvm_declined;                       /* malformed; let the guest decide */
+        if (B - A + 1u > (uint32_t)LVM_MAXW) goto lvm_declined;
+        for (uint32_t r = A; r <= B; r++) {
+            uint32_t n = r - A;
+            lvm_wa[n] = base + r * 8u;
+            lvm_wv[n][0] = 0u; lvm_wv[n][1] = 0u;           /* LUA_TNIL */
+        }
+        lvm_nw = B - A + 1u; break; }
     case 4: {                                   /* GETUPVAL  R(A) = UpValue[B]
         * 7d1f40: lsr r6,r6,#23 / add r6,r5,r6,lsl#2 / ldr r3,[r6,#0x14] / ldr r3,[r3,#8] / ldm r3
         * so upvals[] is at closure+0x14 and UpVal->v at +8. r5 is the closure. */

@@ -78,3 +78,4 @@ phone_install	f4c2f5cf7a086577ff9b234e64cb7017b0e0106bc7d43924328146ce5158e45f	a
 phone_install	7afedc95c05702e1f60b32f3229f970c788d61fdb89409fc5b004b676e9f4451	angrybirds-8.0.3-arm64.apk	phone_load_ab.sh	device:SM-A566B/api36	327f786857f91c9d
 phone_install	a07306a67322188a4bee1a3882f9ab636106b2cfb2ba427301c1bccab792a55a	angrybirds-8.0.3-arm64.apk	phone_load_ab.sh	device:SM-A566B/api36	ba3618c734d0ff06
 phone_install	6524b62b52eb6be6ce5c27c044d61b9e024a2b05cb9042085b337ba779307523	angrybirds-8.0.3-arm64.apk	luavmrun_probe	device:SM-A566B/api36	06af6828ed955e16
+phone_install	bc444ee98e9844e0dfd832df162165aadb2f57a4bb611a37da50743f3b89dbe6	angrybirds-8.0.3-arm64.apk	loadnil_verify	device:SM-A566B/api36	aadce01b07c131a8
