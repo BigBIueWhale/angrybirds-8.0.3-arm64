@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R448 (cont. 626). THE ENGINE'S zlib IS BUILT WITH `OFF == 1` — the pointers are pre-biased, and an implementation that misses it corrupts silently
+
+Reading `inflate_fast`'s prologue at `0x75b4a0-0x75b520` against zlib's source, every line maps:
+
+| guest | zlib |
+|---|---|
+| `ldr r11, [r7]` then `sub r11, r11, #1` | `in = strm->next_in - OFF` |
+| `ldr r1, [r7,#4]`, `sub r1, r1, #5` | `last = in + (strm->avail_in - 5)` |
+| `sub lr, lr, #1` (on next_out) | `out = strm->next_out - OFF` |
+| `add lr, r8, #5` / `add lr, r8, r5` | `end = out + (avail_out - 257)`, `beg = out - (start - avail_out)` |
+| `ldr r0,[r10,#0x38]` / `r12,[r10,#0x3c]` | `hold = state->hold`, `bits = state->bits` |
+| `ldr r6,[r10,#0x4c]` / `lr,[r10,#0x50]` | `lcode = state->lencode`, `dcode = state->distcode` |
+
+**The `sub …, #1` on both `next_in` and `next_out` is `OFF`, and it is 1, not 0.** zlib defines
+`OFF` as 0 when built with `POSTINC` and 1 otherwise; this build is the `OFF == 1` variant, which
+means the working pointers are biased one byte BELOW the real buffers and every access is
+pre-increment (`*++in`, `*++out`) rather than post-increment.
+
+That is precisely the kind of detail that does not announce itself. A native implementation written
+from the zlib source with `POSTINC` assumed would read and write **every byte off by one** — not
+crash, not fault, just produce wrong decompressed data, which then fails an adler32 check somewhere
+far away and looks like a corrupt asset. It is recorded here because the next attempt will copy the
+reference implementation, and the reference has both variants behind an `#ifdef`.
+
+Also pinned, since an implementation binds to them: `lmask = (1 << state->lenbits) - 1` and
+`dmask = (1 << state->distbits) - 1` are computed in-function from `0x54`/`0x58`, not stored.
+
+**The specification of this target is now complete**: the function, its extent, its single exit, its
+measured cost (17-24% of load, R446), its full struct layout (R447, all ten fields), and its build
+variant (this finding). What remains is writing and differentially proving the replacement — and the
+proving mechanism already exists in the pattern `ABSHIM_NFVERIFY` established (R436): compute the
+native result, do NOT use it, let the guest run, compare. That was what turned the mixer from
+"believed correct" into "9.8M floats, 0 differ, on real data".
+
+NOT STARTED: no native inflate_fast exists. Deliverable remains `7afedc95`, unchanged.
+
+---
+
 ### R447 (cont. 625). THE STRUCT LAYOUT IS STOCK zlib 1.2.8 — a native `inflate_fast` can be written against the documented header, not a guess
 
 R446 measured `inflate_fast` at 17-24% of load wall time and named it the strongest remaining target.
