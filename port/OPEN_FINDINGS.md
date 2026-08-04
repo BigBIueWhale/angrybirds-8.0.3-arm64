@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R461 (cont. 639). THE RANGE DECODER'S ENTRY IS `engine+0x768dc0` — groundwork for the next target
+
+R460 named `0x760000..76ffff` (2.02 GB, unchanged by the inflate work) as the next target: an
+LZMA-family range decoder, identified in R439 by its `kBitModelTotal = 2048` constant and 11-bit
+shift. Locating the enclosing function:
+
+```
+768dc0: push {r4,r5,r6,r7,r8,r9,r10,r11,lr}
+768dc4: sub  sp, sp, #92
+768dc8: ldr  r9,  [r0, #0x18]
+768dcc: ldr  r11, [r0, #0x24]
+```
+
+A 92-byte frame and a full register save, sitting immediately before **every** hot block in the
+region — `0x768ea0`, `0x768f70`, `0x769818`, `0x769c44`, `0x76a950` — and reading a state struct
+through `r0`. That is the decoder, and like `inflate_fast` it takes its state by pointer rather than
+being a total function.
+
+**What is known, and what is not.** Known: the entry, that the hot blocks are inside it, that it is
+2.02 GB of the load, and that its cost was untouched by the zlib work (so it is genuinely separate
+code, not a second view of the same thing). NOT known: its exit(s), its struct layout, whether the
+constants match a stock LZMA SDK the way zlib 1.2.8 matched (R447) — which is what made `inflate_fast`
+tractable, since a stock library has a reference implementation to transcribe rather than reverse-
+engineer.
+
+**The order that worked twice should be followed a third time:** identify → capture real state →
+replay the guest ALONE → write the native side → differential on the real corpus → wire → soak. Every
+shortcut past a step in that sequence cost a round this session. In particular the capture must cover
+more than one configuration: two hand-picked `inflate_fast` fixtures both passed a decoder that was
+wrong about `beg` (R453), and only the 96 MB corpus differential caught it.
+
+NOT STARTED. Deliverable unchanged, `a07306a6`, verified on the phone.
+
+---
+
 ### R460 (cont. 638). THE LOAD RE-PROFILED AFTER THE WIN — 12.86 GB → 8.36 GB emulated, and the next two targets are named
 
 Re-profiled on the **A56** with `ABSHIM_GPROF` on the shipped `a07306a6`, so target selection comes
