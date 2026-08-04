@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R459 (cont. 637). THE SHIPPED BUILD LOADS AND RENDERS A REAL LEVEL — last verification gap closed
+
+`a07306a6` had been soaked, differentially verified and load-measured, but no LEVEL had been loaded on
+this exact artifact — only on its predecessor. Closed by hand on the **A56**:
+
+* `levels/1_PoachedEggs/Level1.lua` **loaded**
+* the level renders correctly — slingshot, structures, terrain, HUD
+* **highscore 31730 intact**, so the owner's save survived three deliverable changes in one session
+* `h_fatal 0`, `[zfast]` active throughout
+
+This matters more for `ZFAST` than any of the earlier ships: **every texture, sound and level script
+in that scene was decompressed by the native `inflate_fast`.** Corrupt output would show as garbled
+graphics, not a crash, and the crash tests could never have found it.
+
+**Two modal dialogs blocked the first attempt** — the Mighty League "Welcome!" panel (R442) and now a
+"DAILY CHALLENGE — this challenge has ended" panel. Both swallow taps aimed at the menu beneath. That
+is now twice that an automated navigation attempt has been defeated by a dialog nobody predicted, and
+it is why `phone_play.sh` asserting on the level count (R442) rather than on "did it crash" was worth
+adding.
+
+FINAL STATE OF THIS SESSION'S WORK, all on the owner's phone, all by the disjoint-ranges rule:
+
+| | before | after |
+|---|---|---|
+| gameplay fps, sound on | 18.47 | **28.17** (+52.5%) |
+| load to `frame[601]` | 32.0 s | **23.4 s** (−26.9%) |
+
+Deliverable `a07306a67322188a`: bare clone rebuilds it byte-identically offline, artifact audit clean,
+372 tests, full offline gate 0 stages skipped.
+
+---
+
 ### R458 (cont. 636). THE A/B HARNESS LEFT THE PHONE ON THE WRONG BUILD — and said "restored and verified"
 
 `phone_nativemix_ab.sh` ends by restoring `$SHIP`, which is **arm A**. That is the deliverable only by
