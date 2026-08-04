@@ -1394,6 +1394,8 @@ static unsigned long long lvm_bailop[64];
  * write; a firing GC barrier means luaC_barrierback re-greys the table. Guessing which dominates has
  * been wrong three times in this work already. */
 static unsigned long long lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other;
+/* R493: splits lvm_st_absent by whether Lua would find a free node or have to rehash. */
+static unsigned long long lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown;
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
@@ -2024,7 +2026,22 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         if (!hg_native(uc, h, key, &slot)){ lvm_st_other++;      goto lvm_declined; }
         if (!lvm_r32(uc, slot + 4u, &stt)){ lvm_st_other++;      goto lvm_declined; }
         if (stt == 0u){                          /* nil value: insert, or __newindex, or both */
-            if (slot == RG_ENGINE + HG_NILOBJ_OFF) lvm_st_absent++;  /* luaH_set would INSERT */
+            if (slot == RG_ENGINE + HG_NILOBJ_OFF) {
+                lvm_st_absent++;                                     /* luaH_set would INSERT */
+                /* R492/R493: does that insert need to ALLOCATE, or is a free node already there?
+                 * Lua 5.1's luaH_newkey calls getfreepos, which walks DOWN from Table->lastfree
+                 * looking for a nil key and only rehashes when it reaches Table->node. So
+                 * `lastfree > node` means a free position is still plausible and the insert is a
+                 * pointer update; `lastfree == node` means the node array is exhausted and the
+                 * insert is a rehash — an allocator, which is not worth reimplementing.
+                 * Table layout (Lua 5.1, 32-bit): node at +0x10, lastfree at +0x14.
+                 * This is a COUNTER ONLY: it decides whether a native insert is worth writing, and
+                 * nothing branches on it. R492's rule was measure before implementing. */
+                uint32_t tnode = 0, tlast = 0;
+                if (lvm_r32(uc, h + 0x10u, &tnode) && lvm_r32(uc, h + 0x14u, &tlast)) {
+                    if (tlast > tnode) lvm_st_freepos++; else lvm_st_rehash++;
+                } else lvm_st_tunknown++;
+            }
             else                                   lvm_st_nilslot++; /* slot exists; __newindex? */
             goto lvm_declined;
         }
@@ -2202,6 +2219,8 @@ static void lvmf_dump(void){
             lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0); }
     LOG("[luavmst] SETTABLE declines: absent-key(insert)=%llu  nil-slot(__newindex?)=%llu  GC-barrier=%llu  other=%llu",
         lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other);
+    LOG("[luavmst] absent-key breakdown: free-node(cheap)=%llu  rehash(allocator)=%llu  unreadable=%llu",
+        lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown);
     /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
      * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish
      * "every run is short" from "most are 1-2 with a long tail", which are different problems with

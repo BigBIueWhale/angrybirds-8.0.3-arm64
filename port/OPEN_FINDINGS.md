@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R493 (cont. 668). ⭐ `SETTABLE`'s INSERT IS CHEAP — 99.5% find a free node, only 0.53% need a rehash
+
+R492 named the one question deciding whether `SETTABLE`'s 20% of bails is reachable: *when a key is
+absent, does the insert need to allocate?* Measured on the mirror by splitting the existing
+`lvm_st_absent` counter on Lua's own criterion — `Table->lastfree > Table->node` means `getfreepos`
+still has room, otherwise `luaH_newkey` rehashes:
+
+```
+[luavmst] SETTABLE declines: absent-key(insert)=9,814,802  nil-slot=109,298
+                             GC-barrier=427  other=108,727
+[luavmst] absent-key breakdown: free-node(cheap)=9,762,816  rehash(allocator)=51,986  unreadable=0
+```
+
+**9,762,816 of 9,814,802 — 99.5% — have a free node already.** Only **0.53%** would rehash.
+
+**So a native insert is a pointer update, not an allocator**, and the 0.53% can simply decline the way
+every other path here does. `SETTABLE` is genuinely reachable, and it is now the largest reachable
+item left by a wide margin: 20% of bails against `NEWTABLE`'s 7.5%.
+
+**This is the first measurement today that CONFIRMED a plan rather than killing one.** LZMA came back
+a quarter of its apparent size (R463), `CALL` came back irreducible (R471), `TFORLOOP` came back
+worth exactly zero (R491), and the byte-share profile mispredicted twice (R441, R446). One in five.
+That ratio is the argument for the rule, not against it — **four of those five would have been weeks
+of work aimed at nothing**, and this one is a week aimed at something.
+
+What a native insert must still get right, from the code already in front of it: `hg_native` supplies
+the hash walk and already declines unreadable pages; the write must respect the **GC barrier**
+(`lvm_st_barrier` counts 427 — rare, so declining it is free); and `__newindex` on a nil slot is a
+separate 109,298 that stays declined.
+
+Deliverable moves to **`39aa251e89d17af0`** (from `1b75bf47`). ⚠️ **I first wrote "deliverable
+unchanged" here** — reasoning that a counter nothing branches on cannot change behaviour. True, and
+irrelevant: it still changes the SOURCE, so the artifact's bytes move, and `test_docdigest.sh`
+refused the commit until the documented digest matched. **"Behaviourally inert" and "byte-identical"
+are different claims**, and only the second one the docs care about. The counter is genuinely inert —
+nothing reads `lvm_st_freepos` except the log line.
+
+---
+
 ### R492 (cont. 667). `SETTABLE` IS NOW THE WHOLE REACHABLE PRIZE — and its feasibility is ONE unmeasured question
 
 R491 removed `TFORLOOP` and `CALL` (≈45% of bails) as structurally unreachable. What remains is
