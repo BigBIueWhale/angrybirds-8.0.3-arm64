@@ -23025,3 +23025,47 @@ phone's and re-read `[belshare]` — if render's wait share climbs with voice co
 back into play and R272's fork is still open; if it stays flat, a native mixer is indicated on both
 machines and the phone's confirmation becomes a formality rather than a gate. `ABSHIM_AUDIOFMT=1`
 and the voice-count instrumentation from R183/R221 are what that needs.
+
+## R517 — the load curve was already in R516's data: render's wait RISES with mixer work, but never
+## reaches R272's concurrency fork
+
+R516 refused to call R272 settled because the mirror's mixer load (14.5% of guest execution) is
+about a fifth of the A56's (75% of real time, R221), and render's wait share is a function of how
+long the mixer holds the lock. That caveat was right, and it turned out to be answerable **without
+another run** — audio load varies naturally across a session (menus, few voices vs many), so the 49
+intervals already sample a range of mixer loads. Pairing render and mix rows by their `frame[]`
+label gives 48 paired points:
+
+    quartile        mix body    mixer share of guest work    render WAIT
+    lightest 25%      385 ms              8.3%                  0.99%
+    2nd               513 ms             11.0%                  1.80%
+    3rd               835 ms             15.8%                  2.88%
+    heaviest 25%     1365 ms             21.5%                  4.59%
+
+    Pearson r(mix body, render wait%) = +0.894
+
+**So the effect is real and R516's caution was necessary** — render is not indifferent to mixer load,
+it waits ~4.6x more in the heaviest quartile than the lightest. Fitting the four points:
+
+    render_wait% = 0.268 * mixer_share% - 1.23
+
+    mixer share 21.5%  ->  render wait  4.5%   (measured)
+    mixer share 75.0%  ->  render wait 18.9%   (EXTRAPOLATED 3.5x beyond the data)
+
+**R272's fork is not reached.** Its concurrency branch requires render to be MOSTLY waiting; on this
+fit that needs a mixer share of ~191%, which is not a thing. Even at the A56's measured 75% the
+projection is ~19% waiting, i.e. render still ~81% BODY. **A native mixer is the indicated lever;
+concurrency — a second `uc` instance over the `map_ptr`-backed pages, by far the more invasive
+change — is not.**
+
+**Held to what it is.** This is a 3.5x extrapolation from a linear fit, on a different machine, at a
+fifth of the target load. Lock contention is often SUPERLINEAR near saturation, so the true value at
+75% could exceed 18.9% — the fit is evidence, not a measurement, and R441's rule applies: a share
+BOUNDS a win, it does not estimate one. What earns confidence is not the extrapolated number but the
+margin: reaching "mostly waiting" needs ~9x more contention than the trend predicts, and no plausible
+non-linearity closes a gap that wide.
+
+**Consequence for the queue.** R272's instruction — do not start a native mixer before reading
+`[belshare]` — is now discharged as far as offline work can discharge it. The remaining risk is that
+the phone behaves qualitatively differently under real audio, which `phone_belshare` still settles in
+one run. But the native mixer is no longer blocked on it, and the concurrency route can be set aside.
