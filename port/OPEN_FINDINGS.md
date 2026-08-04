@@ -23255,3 +23255,49 @@ time.** That is the pattern, not the exception.
 
 This is the most useful thing measured today, and it is a negative. It closes a line of work that
 looked, on a 98.9% profile, like the obvious next win.
+
+## R522 — every latency spike is at LAUNCH; 14,400 frames of gameplay have none. And the launch
+## audio glitch is now explained mechanically
+
+`ABSHIM_SLOWCALL` prints any `shim_call` over 120 ms split into BEL-wait versus call body. R516
+wired it into the mirror build for `[belshare]`; the same run also answers the LATENCY half of the
+standing brief, and the answer is better than expected.
+
+**Seven slow calls in the entire run, and every one of them is at frame[1] or before:**
+
+    (pre-frame)  nativeInit     1734 ms body
+    (pre-frame)  nativeResume    199 ms body
+       frame[1]  nativeMixData  3114 ms total  belwait=3113  body=1
+       frame[1]  nativeMixData  2184 ms total  belwait=2184  body=1
+       frame[1]  nativeUpdate   5485 ms total  belwait=0     body=5485
+       frame[1]  nativeMixData  2484 ms total  belwait=2479  body=5
+       frame[1]  nativeUpdate   2538 ms total  belwait=0     body=2538
+
+**Across 14,400 subsequent frames, NOT ONE call exceeded 120 ms.** Steady-state latency is clean —
+which is the thing that actually matters for playing, and it had never been stated as a measurement
+before, only as an absence of complaints.
+
+**The launch audio glitch is no longer a mystery.** The record already noted "the audible glitch
+that does exist is at LAUNCH, not in play" (R221/R223 era) without a mechanism. Here it is: at
+frame[1] `nativeUpdate` runs 5485 ms and then 2538 ms of BODY — real first-frame work, asset loading
+and Lua init under emulation — while HOLDING the Global Emulator Lock. `nativeMixData` arrives on
+ART's audio thread, blocks **2.2-3.1 seconds** on that lock, and then does **1-5 ms of actual work**.
+The audio thread is not slow; it is starved by a single-CPU lock held by a long update.
+
+**Why this is not the R521 dead end again.** R521 killed replacing mixer CODE, because the mixer's
+body is cheap and interception costs more than it saves. This is the opposite shape: the mixer's
+body here is 1 ms and the cost is 3113 ms of WAITING. Nothing about the mixer's implementation is
+implicated, and no amount of making it faster would help — it is already effectively instant.
+
+**What could actually fix it, and what could not:**
+  * NOT a native mixer (R521), and NOT optimising `nativeUpdate` — 5.5 s of first-frame asset work
+    under ARM32 emulation is not going to become imperceptible.
+  * The only shapes that address a 3-second wait for a 1 ms job are letting the audio thread proceed
+    WITHOUT the BEL during init, or splitting the long update so the lock is released periodically.
+    Both touch the single-CPU invariant the whole shim rests on, so neither is a small change and
+    neither should be attempted on the strength of this entry alone.
+  * It is bounded and one-off: it happens once per launch, and R223 measured AudioFlinger reporting
+    **zero new underruns** in gameplay with the buffer never below 76% full.
+
+Recorded as a MEASUREMENT, not a plan. The useful half is the negative: whatever else is worth doing
+for latency, it is not in the 14,400 frames where the game is actually being played.
