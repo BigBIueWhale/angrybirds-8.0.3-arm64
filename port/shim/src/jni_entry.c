@@ -3580,6 +3580,30 @@ static void zfverify_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  * addresses, not forty thousand -- so Unicorn's block chaining survives everywhere else.
  * Measuring this BEFORE writing a decoder is the point: if 2.02 GB of bytes is worth a second, the
  * whole transcription is not worth doing, and that is far cheaper to learn now. */
+/* R464: the same three-hook timing, pointed at the LUA interpreter. R463 measured LZMA at 1.7 s
+ * against a 2.02 GB byte share and R441 measured adler32 at a third of its share, so the Lua
+ * region's 27.4% of emulated bytes says nothing about its seconds until timed. Entry 0x7d1604,
+ * exit 0x7d1aa8; the loop head ABSHIM_LUAVM_FAST already accelerates (0x7d1680) is inside it, so
+ * this measures what remains AFTER that acceleration -- which is the number that matters. */
+#ifdef ABSHIM_LUPROF
+static unsigned long long g_lu_ns, g_lu_calls, g_lu_t0, g_lu_w0;
+static int g_lu_in;
+static uc_hook g_lu_e, g_lu_x;
+static unsigned long long lu_now(void)
+{ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+  return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+static void lu_enter_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (g_lu_in) return;
+  g_lu_in = 1; g_lu_t0 = lu_now(); if (!g_lu_w0) g_lu_w0 = g_lu_t0; }
+static void lu_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; if (!g_lu_in) return;
+  g_lu_in = 0; g_lu_ns += lu_now() - g_lu_t0; g_lu_calls++;
+  if ((g_lu_calls % 20000ull) == 1ull) {
+      unsigned long long w = lu_now() - g_lu_w0;
+      LOG("[luprof] lua interp: %llu call(s), %llu ms inside, %llu ms wall = %llu%% of wall",
+          g_lu_calls, g_lu_ns/1000000ull, w/1000000ull, w ? (g_lu_ns*100ull/w) : 0ull); } }
+#endif
+
 #ifdef ABSHIM_LZPROF
 static unsigned long long g_lz_ns, g_lz_calls, g_lz_t0, g_lz_w0;
 static int g_lz_in;
@@ -5255,6 +5279,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[zsnap] uc_hook_add FAILED — no capture");
         else
             LOG("[zsnap] armed at engine+0x75b40c (one inflate_fast capture, MEASUREMENT ONLY)");
+    }
+#endif
+#ifdef ABSHIM_LUPROF
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x7d1604u);
+        uint64_t x = (uint64_t)(RG_ENGINE + 0x7d1aa8u);
+        if(uc_hook_add(G.cpu.uc,&g_lu_e,UC_HOOK_CODE,(void*)lu_enter_cb,0,e,e)
+        || uc_hook_add(G.cpu.uc,&g_lu_x,UC_HOOK_CODE,(void*)lu_exit_cb, 0,x,x))
+            LOGE("[luprof] uc_hook_add FAILED — no lua timing");
+        else LOG("[luprof] armed at engine+0x7d1604 (lua interpreter, MEASUREMENT ONLY)");
     }
 #endif
 #ifdef ABSHIM_LZPROF

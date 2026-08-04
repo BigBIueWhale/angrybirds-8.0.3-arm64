@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R464 (cont. 642). THE LUA TIMING ATTEMPT IS INCONCLUSIVE — recorded as such, not as a small number
+
+R463 revised the priority to timing the Lua runtime (27.4% of emulated bytes) before writing anything.
+`ABSHIM_LUPROF` applied the same three-hook technique — entry `0x7d1604`, exit `0x7d1aa8`, the loop
+head `ABSHIM_LUAVM_FAST` accelerates sitting inside. Result, on the **A56**:
+
+```
+[luprof] armed at engine+0x7d1604 (lua interpreter, MEASUREMENT ONLY)
+[luprof] lua interp: 1 call(s), 0 ms inside, 0 ms wall = 99% of wall
+```
+
+**One call, 0 ms, and nothing after it.** That is not a measurement of anything and must not be read
+as "Lua is cheap". Two explanations fit and this run cannot separate them:
+
+* **the entry/exit pair is wrong.** `0x7d1aa8` was chosen because its `pop {r4-r11, pc}` matches
+  `0x7d1604`'s push, but ~1.2 KB is small for a Lua interpreter; the real function very likely
+  extends further and returns elsewhere, so entry and exit are paired by coincidence of register
+  masks rather than by control flow.
+* **the interpreter is entered once and stays in.** A `luaV_execute` that is called once and runs for
+  the whole load would produce exactly one entry and one late exit — and the timer only accumulates
+  on exit, so it would report ~0 until the very end.
+
+Either way the number is an artifact. **Recording it as an inconclusive result rather than as
+"Lua = 0 ms" is the whole point** — the same log line would have been produced by a genuinely cheap
+interpreter, and this session has already had three checks whose green output meant less than it
+appeared (R442, R450, R458).
+
+NEXT, if this is picked up: verify the function's extent first — walk forward from `0x7d1604` to the
+next prologue rather than trusting the first matching `pop`, and count ENTRIES separately from exits
+so an unbalanced pair is visible immediately instead of silently reporting zero.
+
+Deliverable `a07306a6` restored to the phone. `ABSHIM_LUPROF` is a measurement build and must never
+ship.
+
+---
+
 ### R463 (cont. 641). ⚠️ THE LZMA DECODER IS ONLY ~1.7 s — measured BEFORE writing it, and it changes the verdict
 
 R460-R462 built a strong case for `engine+0x768dc0`: 2.02 GB of emulated bytes, untouched by the

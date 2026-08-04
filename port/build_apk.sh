@@ -352,6 +352,12 @@ if [ "${ABSHIM_ZSNAP_WIN:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZSNAP -DABSHIM_ZSNAP_WIN"
     OUT_APK="angrybirds-8.0.3-arm64-zsnapwin.apk"
 fi
+# ABSHIM_LUPROF=1 — MEASUREMENT ONLY. Times the Lua interpreter the same three-hook way, measuring
+# what remains AFTER ABSHIM_LUAVM_FAST's acceleration of its loop head.
+if [ "${ABSHIM_LUPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUPROF"
+    OUT_APK="angrybirds-8.0.3-arm64-luprof.apk"
+fi
 # ABSHIM_LZPROF=1 — MEASUREMENT ONLY. Times the LZMA SDK's inner decoder with three hooks so block
 # chaining survives, answering "is 2.02 GB of emulated bytes worth seconds?" BEFORE any is written.
 if [ "${ABSHIM_LZPROF:-0}" = 1 ]; then
