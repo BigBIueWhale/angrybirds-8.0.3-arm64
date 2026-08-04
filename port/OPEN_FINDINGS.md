@@ -23208,3 +23208,50 @@ runs as root in its container and leaves `reports/shots/provenance.tsv` root-own
 self-heals — the test backs the ledger up and restores it as the invoking user while failing — so
 the second run passes. Not a defect in the change under test, and not something to "fix" by
 loosening the check.
+
+## R521 — the native float->PCM conversion DOES NOT PAY. Not shipped, and R518's bound is why
+
+R518 found 98.9% of the mixer's remaining weighted instruction bytes in the conversion loops. R519
+verified the replacement bit-exact over 34.8M samples. R520 executed it and the game still won. The
+only thing left was to check it was actually faster. It is not:
+
+    A (control, no NATIVEPCM)   54.29  55.70  56.91    median 55.70   range [54.29, 56.91]
+    B (NATIVEPCM active)        53.36  53.51  54.32    median 53.51   range [53.36, 54.32]
+    delta -2.19 (-3.9%)  -> OVERLAP, NOT ESTABLISHED
+
+**And it definitely ran.** Every B round: `fired=8501 samples=34811595 declined: small=0 nonfinite=0
+guard=1 of 8502 calls`. 34.8 million samples per run converted natively, and the frame rate did not
+improve. By the accept rule nothing is established in EITHER direction — the ranges overlap by a
+sliver (A's 54.29 against B's 54.32) — but all three B samples sit below two of three A samples, so
+there is certainly no win here, and the direction is consistently negative.
+
+**R518 said this could happen, in as many words.** Its own entry recorded: *"98.9% is a share of the
+MIXER's weighted instruction bytes, not of frame time... It does NOT say the conversion loop is 98.9%
+of anything the user experiences."* That is R441's rule — a share BOUNDS a win, it never estimates
+one — and this is the rule being right. The bound was real and the win inside it was not there.
+
+**Why the bytes lie here.** Those conversion instructions are the cheapest kind for a TCG emulator:
+straight-line, no branches except the loop back-edge, no memory aliasing, executed from a translation
+block that stays hot for the whole run. Cost per emulated instruction is not constant, and a profile
+weighted by instruction BYTES implicitly assumes it is. Meanwhile the replacement is not free — two
+`UC_HOOK_CODE` breakpoints split hot translation blocks in the mixer's path on every call, and each
+firing does a `uc_mem_read` plus a `uc_mem_write` of up to 32 KB through the MMU. R382 found the same
+shape for `ABSHIM_NATIVEMIX` (interception cost ~5.9 us dominating what it replaced), and R141/R142
+found it for the synthesised `memcmp` (5.9M crossings removed, bridge traffic HALVED, +1.5% fps with
+overlapping ranges). **Three independent times now, removing emulated instructions has not bought
+time.** That is the pattern, not the exception.
+
+**Consequences, stated plainly:**
+  * **NATIVEPCM is NOT shipped.** It stays in the tree behind `ABSHIM_NATIVEPCM=0` as a verified,
+    working, non-paying variant — the honest status.
+  * **R517's conclusion needs qualifying.** It reasoned from `[belshare]` that a native mixer, not
+    concurrency, was the indicated lever. The lock analysis stands, but "a native mixer helps" is now
+    falsified for the one part of the mixer that could actually be replaced. What remains emulated is
+    SETUP (0.3%) and the vtable-dispatched per-source production R231 established cannot be replaced
+    at all, because those are Rovio's implementations reached by C++ virtual dispatch.
+  * **The mixer's ~14 fps on the A56 is therefore NOT addressable by replacing mixer code.** If it is
+    addressable at all it is through concurrency after all — which R517's own numbers argue against —
+    or by not doing the work, which is what `nomix` measures and is not shippable.
+
+This is the most useful thing measured today, and it is a negative. It closes a line of work that
+looked, on a 98.9% profile, like the obvious next win.
