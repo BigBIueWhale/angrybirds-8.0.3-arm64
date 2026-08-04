@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R490 (cont. 665). THE CAPTURE IS FIXED AND THE PROBE STILL DID NOT RUN — the x86 build had no native Lua VM
+
+R489 established the logcat window closes at the script's `adb emu kill`, not at container exit.
+Moving the dump **before** that line works: **1,722 lines captured**, where the appended version got
+0. That trap is closed.
+
+**And the answer is still not here.** The captured log contains `[wavsub]` ×234, `[pngverify]` ×87,
+`[fopen]`, `[pngfast]` — and **no `[luacall]`, no `[luavmfast]`, nothing from the Lua VM at all.**
+
+That identifies the real problem, and it is not the capture: **the x86 APK under test had no native
+Lua VM.** `ABSHIM_LUAPROF=1` on the arm64 script sets `-DABSHIM_LUATIME -DABSHIM_LUAOP
+-DABSHIM_LUACALL`, but the probe lives *inside* the native VM's dispatch — and R483 already recorded
+that only `ABSHIM_NATIVEFRAME=1` pulls `ABSHIM_LUAVM_FAST` into the x86 build. **I built with the
+probe flag and lost the VM the probe lives in.** Two flags are needed together, and neither script
+composes them today.
+
+**Three rounds, three different obstacles, each one real and each one closed:** the fixed grep set
+(R488), the capture window (R489), and now the flag composition. None was the question being asked;
+all three had to be answered anyway. The pattern is worth naming — **an instrument that has never
+produced a number has more than one thing wrong with it, and they surface one at a time.**
+
+R487's prediction — that `TFORLOOP` inherits `CALL`'s C-callee ceiling and its 22.8% is mostly
+unreachable — **remains unmeasured**. What now exists: the probe (R488), the capture (R490), and a
+precise statement of what is missing (a build carrying `ABSHIM_LUAVM_FAST` *and* `ABSHIM_LUACALL`).
+
+Diagnostic logs removed rather than committed; deliverable unchanged at `1b75bf47b62c1d52`.
+
+---
+
 ### R488 (cont. 664). THE `TFORLOOP` PROBE EXISTS BUT ITS ANSWER WAS NOT CAPTURED — the mirror log greps a fixed pattern set
 
 R487 predicted `TFORLOOP` inherits `CALL`'s C-callee ceiling and said to settle it by extending the
