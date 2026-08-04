@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R485 (cont. 661). `LT` IS SPECIFIED, NOT GUESSED — `EQ` already solved every hard part of it
+
+With the mirror confirmed as a verification path (R483/R484), the next opcode is `LT` (op 24, **5.1%
+of bails**, the largest of the self-contained ones left). It does not need designing: **`case 23`
+(`EQ`) already solves every hard part**, and reading it is what turns `LT` from a risky rewrite into
+a transcription.
+
+What `EQ` establishes, all of which `LT` needs:
+* **RK resolution** — `Bf = i >> 23`, `Cf = (i >> 14) & 0x1FF`, with bit `0x100` selecting a constant
+  over a register.
+* **The metamethod boundary** — `EQ` reimplements `luaV_equalval` *only where no metamethod can
+  exist*, and DECLINES exactly the cases where Lua would consult `__eq`. `LT`'s equivalent is `__lt`,
+  which Lua consults whenever the operands are not both numbers or both strings — so number-number
+  and string-string are in reach and everything else must decline.
+* **The denormal guard, which is the part that would have been missed.** `EQ` applies `lvm_fp_plain`
+  to numbers because **ARM compares under `FPSCR.FZ` treat a denormal as zero where a host compare
+  does not** — a real divergence this project already hit once (R136e) in a different guise. A
+  transcription of `LT` that compared two floats with `<` and skipped that guard would be wrong only
+  on denormals: rare, silent, and state-corrupting. It is written down in `case 23`'s comment, four
+  lines from where anyone implementing `LT` would be looking.
+
+**Also settled: `TValue` is 8 bytes here** — `lvm_tv` reads two words, value then tag — so Lua numbers
+in this build are 32-bit floats, not doubles. Anything comparing them must use `float`.
+
+NOT IMPLEMENTED. Recorded at this depth because the specification is the expensive part and it
+survives a compaction; the code is a transcription of an adjacent case that already exists. The
+verification loop for it is R483's recipe, and the correctness gate is the lockstep check that
+reported **0 mismatches over 10.7M runs** on the mirror.
+
+Remaining after `LT`: `NEWTABLE` (7.5%, needs allocation — hardest), `LEN` (1.6%, table length is a
+border search), `SETGLOBAL` (1.1%, inherits `SETTABLE`'s absent-key problem from R470), and
+`TFORLOOP` (22.8%, may inherit `CALL`'s C-callee irreducibility per R471 — **check that before
+counting it**).
+
+---
+
 ### R483 (cont. 660). ⭐ OPCODE WORK IS **NOT** DEVICE-BLOCKED — the mirror runs the shim and produces full lockstep output
 
 R478 asked it, R481 found the filename trap, R482 found the AVD trap. On `ab-emu-361` with the build
