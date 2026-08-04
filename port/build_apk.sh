@@ -326,6 +326,13 @@ fi
 # ABSHIM_ZFAST=1 — run zlib's inflate_fast natively (R446-R452).
 if [ "${ABSHIM_ZFAST:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
+    # The cap is a VALUE, so it must appear in the artifact name: a cap=200 build and a cap=20000
+    # build are different experiments and were otherwise indistinguishable on disk. R454's bisect
+    # produced four identically-named APKs before test_buildnames.sh refused them.
+    if [ -n "${ABSHIM_ZFCAP:-}" ]; then
+        AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFCAP=$ABSHIM_ZFCAP"
+        OUT_APK="angrybirds-8.0.3-arm64-zfast-cap$ABSHIM_ZFCAP.apk"
+    fi
     OUT_APK="angrybirds-8.0.3-arm64-zfast.apk"
 fi
 # ABSHIM_ZSNAP=1 — MEASUREMENT ONLY. Captures ONE inflate_fast entry state (both structs plus the

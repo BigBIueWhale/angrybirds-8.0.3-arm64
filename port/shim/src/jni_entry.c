@@ -3434,6 +3434,14 @@ static void zfast_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     uc_reg_read(uc, UC_ARM_REG_R1, &start);
     uc_reg_read(uc, UC_ARM_REG_LR, &lr);
     if (!strm || !lr) { zf_decline("no strm/lr"); return; }
+#ifdef ABSHIM_ZFCAP
+    /* R454: BISECT. The wired build reaches frame[601], decodes 82 MB across 30,001 calls, and then
+     * the process dies with no h_fatal and no shim error. Capping the intercept separates "an early
+     * call commits something subtly wrong that only bites later" from "one rare call shape is fatal":
+     * if a small cap survives and a large one does not, the fault is in a shape that only appears
+     * deeper in the run, not in the write-back every call performs. */
+    if (g_zf_fast >= (unsigned long)ABSHIM_ZFCAP) { zf_decline("past the bisect cap"); return; }
+#endif
 
     uint32_t next_in=0, avail_in=0, next_out=0, avail_out=0, st=0;
     uc_mem_read(uc, strm+0x00,&next_in,4);  uc_mem_read(uc, strm+0x04,&avail_in,4);

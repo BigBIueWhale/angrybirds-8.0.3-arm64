@@ -8,6 +8,50 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R454 (cont. 632). THE ZFAST CRASH IS NOT PER-CALL — it survives 15,001 native calls and dies past ~30,000
+
+R453 left `ABSHIM_ZFAST` killing the app with no `h_fatal` and no shim error, cause unknown. Capping
+the intercept at N calls separates "the write-back every call performs is subtly wrong" from "a call
+SHAPE that only appears deeper in the run is fatal". On the **A56**:
+
+| cap | native calls actually made | outcome |
+|---|---|---|
+| 200 | 200 | **survives**, `frame[3001]` |
+| 5000 | 5000 | **survives**, `frame[3001]` |
+| 20000 | 15,001 | **survives**, `frame[3301]` |
+| uncapped | 30,001 | **dies**, shortly after `frame[601]` |
+
+**Fifteen thousand successful commits.** So the write-back is not wrong on the common path — if it
+were, 200 calls would already be fatal. Something that only occurs later is. Two candidates, and the
+data does not yet separate them:
+
+* **a rare call shape.** The 95 MB differential (R453) proves the DECODE over 34,001 calls, but
+  verify mode declines nothing and commits nothing — a shape that decodes correctly and commits
+  wrongly is exactly what it cannot see.
+* **slow corruption.** Something written back is very slightly wrong in a way `inflate()` tolerates
+  for thousands of calls and eventually does not.
+
+Note the capped runs reach `frame[3001]`/`frame[3301]` while the uncapped run dies just past
+`frame[601]` — **capping lets the game get FURTHER**, which is consistent with more native calls
+meaning earlier death and rules out "it dies at a fixed point regardless".
+
+WHAT THIS DOES NOT LICENSE: shipping a capped build. A cap that hides a bug is not a fix, it is the
+bug plus a timer — and this project has an explicit rule against exactly that shape. `zfast.c` stays
+out of the deliverable, which is `7afedc95`, restored and verified running clean.
+
+NEXT, concretely: a verify mode that COMMITS and then compares (R453 named it), or per-call logging of
+the committed field values so the last commit before death can be read off. The bisect narrows where
+to look; it does not answer it.
+
+**A confound in the bisect itself, caught by the gate.** `ABSHIM_ZFCAP` carries a VALUE, and all four
+caps wrote the same filename — `…-arm64-zfast.apk`. Four different experiments, indistinguishable on
+disk, exactly the shape that produced this repo's earlier confounded arms. `test_buildnames.sh`
+refused the commit until the value appeared in the artifact name. The bisect RESULTS above are still
+sound (each build was installed immediately after being built, so no arm could be confused with
+another mid-run), but only by luck of sequencing, not by construction.
+
+---
+
 ### R453 (cont. 631). ⚠️ THE DECODE IS PROVEN ON 95 MB AND THE WIRING STILL CRASHES — a differential proves computation, not commitment
 
 `ABSHIM_ZFVERIFY` ran the native decoder against the guest's own output on the **real asset corpus**,
