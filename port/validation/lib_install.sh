@@ -144,6 +144,20 @@ device_digest() {                     # $1 = device path
 #   AFTER   — hash what `pm path` reports and require it to equal the host file. "install: ok" now
 #             means the device is running THIS artifact, which is what every caller assumed all along.
 # If the post-install digest cannot be computed, that is reported as unverified rather than passed.
+# bounded_run SECS CMD... — run CMD with a wall-clock bound, working for shell FUNCTIONS as well as
+# binaries. `timeout` cannot do the former, which matters because this repo's tests mock `adb`.
+# Returns the command's status, or 124 if it had to be killed.
+bounded_run() {
+    local secs="$1"; shift
+    "$@" & local p=$! i=0
+    while kill -0 "$p" 2>/dev/null; do
+        i=$((i+1))
+        if [ "$i" -ge "$secs" ]; then kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; return 124; fi
+        sleep 1
+    done
+    wait "$p"
+}
+
 install_apk() {                       # $1 = host path to apk   $2 = tries (default 3)
     local apk="$1" tries="${2:-3}" t out want got path
     [ -f "$apk" ] || { echo "  install: $apk does not exist — nothing to install"; return 1; }
@@ -156,7 +170,17 @@ install_apk() {                       # $1 = host path to apk   $2 = tries (defa
     for t in $(seq 1 "$tries"); do
         got=$(device_digest /data/local/tmp/ab.apk)
         if [ "$got" != "$want" ]; then
-            adb push "$apk" /data/local/tmp/ab.apk >/dev/null 2>&1
+            # R508: BOUND the push. Three soaks wedged 16-19 minutes with the transfer asleep at
+            # 0:00 CPU — reading the APK across the container's /work bind mount stalls, and a
+            # HANG is invisible to a retry loop: the loop only helps if the attempt ENDS.
+            # NOT `timeout`: that is an external binary and CANNOT invoke a shell function, and
+            # lib_install_test.sh mocks `adb` as one. Using it made the push silently not happen
+            # under test — 8 cases failed, including "it actually pushed instead of trusting the
+            # stale file", which is the harness correctly reporting that the bound had removed the
+            # very operation it was meant to protect. bounded_run backgrounds the call, so a mocked
+            # function works exactly like the real binary.
+            bounded_run 300 adb push "$apk" /data/local/tmp/ab.apk >/dev/null 2>&1 \
+                || echo "  install: attempt $t push did not finish within 300s (stalled transfer)"
             got=$(device_digest /data/local/tmp/ab.apk)
             if [ -z "$got" ]; then
                 # No device-side digest available. Fall back to size, and say so — an unverifiable

@@ -67,7 +67,7 @@ OS="Android $REL (API $SDK)"
 
 echo "== A. 'adb install' — the command a user actually types =="
 adb uninstall com.rovio.angrybirds >/dev/null 2>&1
-out=$(adb install "$APK" 2>&1); echo "$out" | tail -2 | sed 's/^/    /'
+out=$(timeout 600 adb install "$APK" 2>&1); echo "$out" | tail -2 | sed 's/^/    /'
 echo "$out" | grep -qi "Success" && ok "plain 'adb install' works on $OS" \
                                  || bad "plain 'adb install' does NOT work on $OS"
 
@@ -79,7 +79,7 @@ echo "$out" | grep -qi "Success" && ok "plain 'pm install' works on $OS" \
                                  || bad "plain 'pm install' does NOT work on $OS"
 
 echo "== C. reinstall over an existing install (what a rebuild does) =="
-out=$(adb install -r "$APK" 2>&1); echo "$out" | tail -1 | sed 's/^/    /'
+out=$(timeout 600 adb install -r "$APK" 2>&1); echo "$out" | tail -1 | sed 's/^/    /'
 echo "$out" | grep -qi "Success" && ok "'adb install -r' updates over the previous install on $OS" \
                                  || bad "reinstall failed on $OS"
 # Until now this printed [FAIL] lines and then exited 0: the script knew all three documented

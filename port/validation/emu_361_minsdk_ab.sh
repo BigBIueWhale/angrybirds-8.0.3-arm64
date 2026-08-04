@@ -133,7 +133,7 @@ esac
 say
 say "== PREMISE 2 + the actual experiment: install the targetSdk=30 variant =="
 adb uninstall "$PKG" >/dev/null 2>&1
-OUTI=$(adb install -r "$V" 2>&1)
+OUTI=$(timeout 600 adb install -r "$V" 2>&1)
 # Print the WHOLE install output on failure. The first version kept `tail -2`, which on a rejected
 # install is the bottom of a Java stack trace — so the actual reason ("Failure [-124: ... requires the
 # resources.arsc ...]") was discarded by the very line meant to report it, and the run had to be redone.

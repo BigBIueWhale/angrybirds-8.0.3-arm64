@@ -17,7 +17,16 @@ emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swifts
 adb wait-for-device
 for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ] && break; sleep 2; done
 echo "booted ~$((i*2))s" >>"$LOG"
-adb install -r "$APK" >/tmp/inst.log 2>&1; echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
+# R508: stage off the /work bind mount before installing. Three soaks wedged 16-19 minutes with
+# `adb install` ASLEEP at 0:00 CPU, no dex2oat, pm idle, disk 3% full, host load 2.3 — the TRANSFER
+# stalls when the APK is read across the mount. Copying it to container-local storage first fixes
+# it; `timeout` bounds what is left so a stall becomes a visible failure instead of a dead run.
+# NOTE the discarded hypothesis: this is NOT the package manager racing a -wipe-data boot. That
+# looked right (sys.boot_completed flips true in ~6s) and was refuted — `pm path android` answered
+# in 2s and the install still hung for 16 minutes.
+cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
+timeout 600 adb install -r "$APK" >/tmp/inst.log 2>&1 || echo "install: STALLED or failed (>600s)" >>"$LOG"
+echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "launched; staging+running 130s" >>"$LOG"; sleep 130
 # root (bounded, no wait-for-device hang)

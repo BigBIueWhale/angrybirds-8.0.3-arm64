@@ -22703,3 +22703,47 @@ so racing it is a real hazard — but adding a `pm path android` readiness wait 
 **2 seconds** and the install still hung for 16 minutes. A plausible cause that the evidence then
 refuted. The readiness wait is kept anyway (it is correct, just not the cause) and the staging copy
 is the actual fix.
+
+## R508 — a HANG defeats every safeguard the repo had; emulator installs are now bounded
+
+The three wedged soaks in R507 were not a one-off. `adb install` sat ASLEEP at 0:00 CPU with no
+dex2oat, PackageManager idle since early boot, 5.7 GB free on `/data` and host load 2.3 — the
+TRANSFER stalls when the APK is read across the container's `/work` bind mount. Each attempt cost
+16-19 minutes and produced nothing.
+
+**Why the existing protection did not help.** `install_apk` already waits for pm, pushes to
+`/data/local/tmp`, verifies sha256 on both sides, classifies the result and retries three times.
+None of that runs if the call never returns. **A retry loop only helps if the attempt ENDS** — an
+unbounded hang defeats retries, digests and classification alike, and they are exactly the
+safeguards you would point at when asked whether installs are robust.
+
+Fixed in two places:
+  * `install_apk`'s own push is now bounded at 300 s — 15x the normal time for a 94 MB APK, so it
+    cannot fire on a merely slow host, and a stall becomes a failed attempt the existing retry loop
+    already knows how to handle. **NOT with `timeout`**: that is an external binary and cannot
+    invoke a shell FUNCTION, and `lib_install_test.sh` mocks `adb` as one. The first attempt used it
+    and broke 8 cases — including "it actually pushed instead of trusting the stale file", which is
+    the harness correctly reporting that the bound had deleted the very operation it was protecting.
+    A safeguard that removes the work it guards is worse than none, and only the existing test
+    caught it. `bounded_run` backgrounds the call instead, so a mock behaves like the real binary.
+  * the emulator scripts that install directly (`stage_pull.sh`, `x86shim_emu_test.sh`,
+    `x86shim_gobj.sh`) now stage to container-local storage first and wrap the install in
+    `timeout 600`; `emu_361_minsdk_ab.sh` and `emu_install_commands.sh` are bounded in place.
+
+`test_installstall.sh` enforces it, with both controls: a synthetic bare `adb install -r` must be
+reported, and the two accepted forms must not. It also checks that `install_apk` — the function it
+tells you to use — is not itself unbounded.
+
+**The hypothesis that was wrong, recorded because it looked right.** `sys.boot_completed` flips true
+within ~6 s of a `-wipe-data` boot, long before the package manager can service an install, so
+racing it is a genuine hazard and was the obvious explanation. Evidence refuted it: a
+`pm path android` readiness wait answered in **2 seconds** and the install still hung for 16 minutes.
+The wait is correct and was kept — it simply was not the bug. A plausible cause nobody measures is
+how this project has repeatedly lost days.
+
+**Two bugs in the checker itself, both caught by its own controls.** First it flagged the very
+comments explaining the fix: the comment filter used `grep -rn`'s `file:line:` shape while the code
+runs `grep -n` on one file, which emits `line:` only. Then it flagged `emu_install_commands.sh` for
+DISCUSSING `adb install` inside `echo` and `ok`/`bad` message strings — prose about the command, not
+the command. It now matches command position only. Both are the same failure the repo keeps
+hitting: a check that cannot tell code from the note describing it gets switched off within a week.
