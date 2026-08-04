@@ -23,7 +23,7 @@ writes a `z_stream` and an `inflate_state`. Cataloguing every struct access in
 | `0x2c` | `whave` | `0x4c` | `lencode` |
 | `0x30` | `wnext` | `0x54` | `lenbits` |
 | `0x34` | `window` | `0x58` | `distbits` |
-| `0x38` | `hold` | | |
+| `0x38` | `hold` | `0x50` | `distcode` |
 
 **`z_stream` (via r7 = `strm`)**: `0x04` `avail_in`, `0x0c` `next_out`, `0x10` `avail_out`, `0x18`
 `msg` — and `0x1c` `state`, read in the prologue.
@@ -34,10 +34,14 @@ engine is not using a modified zlib; it is using the library whose source is pub
 engineer an unknown state machine* into *bind to a documented struct and differentially test it* —
 the same shape as adler32 (R440), only with more fields.
 
-`0x50` (`distcode`) did not appear in the catalogue, which is a gap in the GREP not in the layout:
-it must be read for any distance code to decode. Whatever addressing form it uses, it needs finding
-before an implementation binds to it — recorded so the next attempt checks rather than assumes the
-field is unused.
+`0x50` (`distcode`) **is read, at `0x75b4d0`: `ldr lr, [r10, #0x50]`** — so the field set is
+complete and every one of the ten `inflate_state` offsets matches stock zlib. It was missing from the
+first catalogue because the extraction pattern required the destination register to begin with `r`,
+and `lr` does not. A regex that silently drops `lr`, `sp` and `pc` destinations will under-report any
+struct catalogue built this way; the corrected pattern matches on the ADDRESS form only. Worth
+keeping because the failure was invisible: the catalogue looked complete, and the one field it
+dropped is the one whose absence would have been read as "inflate_fast never decodes distances",
+which is false of any real DEFLATE stream.
 
 **What is now known about this target, end to end:** it is 17-24% of load (**measured**, R446,
 distortion-free); it is `inflate_fast` at `engine+0x75b40c` with a single exit at `0x75b900`
