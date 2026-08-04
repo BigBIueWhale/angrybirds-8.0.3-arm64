@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R467 (cont. 645). THE 25.7% AND THE THREE OPCODES ARE THE SAME PROBLEM — R466 nearly double-counted the win
+
+R466 listed two attackable things inside Lua's 46%: three opcodes causing 64.6% of bails, and
+separately "25.7% of runs retire ZERO opcodes… the cheapest thing on this list to attack". Reading
+the accounting rather than the summary:
+
+```
+if (++n >= LVM_MAXRUN) break;
+...
+lvmf_runs++; lvmf_ops += n; if (!n) lvmf_zero++;
+```
+
+`n` is opcodes retired, so **a zero-length run is one whose FIRST opcode bailed** — and that opcode is
+counted in `lvm_bailop[]`, the same histogram. The two figures describe **one** phenomenon from two
+ends: a quarter of the time, the very first bytecode the native VM meets is one it cannot do.
+
+Treating them as separate items would have **double-counted the available win** and, worse, made the
+zero-length figure look like an independent cheap victory sitting beside the hard opcode work. There
+is no such victory. Implementing `TFORLOOP`, `CALL` and `SETTABLE` is what removes both.
+
+Worth keeping because of how it happened: both numbers came off the same log line, printed by the
+same counter update, and I still read them as independent. **A summary line is not a model of the
+thing it summarises** — the four lines of accounting above say something the log line does not, and
+they were three greps away the whole time.
+
+The corrected picture is unchanged in substance and simpler: **one work list, three opcodes, 64.6% of
+bails**, with mean run length (4.91) as the metric that would move.
+
+Deliverable `a07306a6`, unchanged.
+
+---
+
 ### R466 (cont. 644). ⭐ WHAT IS ADDRESSABLE INSIDE LUA'S 46%: three opcodes are 64.6% of all bails, and a quarter of native runs retire NOTHING
 
 R465 measured the Lua interpreter at 44-46% of wall time and asked the right follow-up: not
@@ -35,15 +67,24 @@ almost nothing — which is precisely the granularity failure `ABSHIM_NATIVEMIX`
 interception cost 97.8% of the work it replaced), and the reason `ABSHIM_NATIVEFRAME` won by
 replacing a whole loop instead.
 
-**25.7% of runs retire ZERO opcodes.** A quarter of entries bail before doing anything at all. That
-is not slow work, it is pure overhead, and it is the cheapest thing on this list to attack.
+**25.7% of runs retire ZERO opcodes.** A quarter of entries bail before doing anything at all — pure
+overhead, not slow work.
+
+⚠️ **CORRECTION (R467): that is NOT a second, separate item.** The accounting is
+`if (!n) lvmf_zero++`, so a zero-length run is one whose **FIRST** opcode bailed — and the opcode
+that bailed is counted in the same histogram. The 25.7% and the three-opcode list are **the same
+problem seen from two ends**: a quarter of the time the very first bytecode encountered is one of
+the unsupported ones. Listing them as separate work items, as this entry originally did, would have
+double-counted the available win and made the zero-length figure look like an independent cheap
+victory. It is not independent, and it is not separately cheap — it is the same fix.
 
 **`TFORLOOP` + `CALL` + `SETTABLE` = 64.6% of all bails.** Three opcodes. Making those three not bail
 would multiply the mean run length, and run length is the whole lever — the same lever, in the same
 shape, that turned the mixer from a null result into +52.5%.
 
 **This is the first target in this project with a measured cost (46% of wall), a measured mechanism
-(4.91 opcodes/run), and a named, ranked, three-item work list.** Neither decompressor had that: both
+(4.91 opcodes/run), and a named, ranked, three-item work list** — one work list, not two (see the
+correction above). Neither decompressor had that: both
 were "replace this function" with the payoff known only after.
 
 NOT STARTED, and the correctness bar is the highest yet — a wrong opcode implementation corrupts game
