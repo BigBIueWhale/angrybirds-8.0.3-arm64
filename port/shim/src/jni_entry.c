@@ -3381,6 +3381,165 @@ static void zsnap_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 }
 #endif /* ABSHIM_ZSNAP */
 
+/* ===== ABSHIM_ZFAST — run zlib's inflate_fast natively ==========================================
+ *
+ * R446-R452. 17-24% of the load's WALL TIME is inflate_fast, measured distortion-free. zfast.c
+ * reproduces it bit-exactly on both captured configurations -- no-window and live-window -- against
+ * the guest's own executed output (test_inflatereplay.sh, 0 of 3872 and 0 of 3870 bytes differ,
+ * final hold/bits matching).
+ *
+ * ABSHIM_ZFVERIFY builds the DIFFERENTIAL instead of the optimisation: it computes the native result
+ * and then does NOT use it, lets the guest run the whole function, and compares at the exit. That is
+ * the pattern that turned the mixer's audio from "believed correct" into "9,820,090 floats, 0
+ * differ, on real gameplay" (R436), and it is how this gets proven on the real corpus of assets
+ * rather than on two captures.
+ *
+ * IT DECLINES rather than guesses, and counts both arms (R414): oversized spans, unreadable memory,
+ * a decoder decline (window read it cannot satisfy, malformed code), or no scheduler to redirect
+ * through. On every decline path NOTHING has been written back, so the guest runs from untouched
+ * state. */
+#if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)
+typedef struct { unsigned char op, bits; unsigned short val; } abshim_code;
+extern int abshim_inflate_fast(unsigned char*,uint32_t,uint32_t*,uint32_t,
+                               const unsigned char*,uint32_t,uint32_t*,
+                               const unsigned char*,uint32_t,uint32_t,uint32_t,
+                               const abshim_code*,const abshim_code*,
+                               uint32_t,uint32_t,uint32_t*,uint32_t*,uint32_t,uint32_t);
+static unsigned long g_zf_fast, g_zf_declined, g_zf_bytes;
+static uc_hook g_zf_hook;
+#ifdef ABSHIM_ZFVERIFY
+static uc_hook g_zf_exit;
+static unsigned long g_zf_v_calls, g_zf_v_bad, g_zf_v_bytes;
+static int      g_zf_v_pending;
+static uint32_t g_zf_v_strm, g_zf_v_out, g_zf_v_prod, g_zf_v_ip, g_zf_v_hold, g_zf_v_bits;
+static unsigned char g_zf_v_ref[65536];
+#endif
+/* Static, under the GEL: one guest CPU, so no reentrancy. */
+static unsigned char g_zf_out[65536], g_zf_in[65536], g_zf_win[32768];
+static unsigned char g_zf_lc[16384], g_zf_dc[8192];
+
+static void zf_decline(const char *why)
+{
+    g_zf_declined++;
+    if ((g_zf_declined % 2000ul) == 1ul)
+        LOG("[zfast] DECLINED %lu (native %lu, %lu byte(s)) - last: %s",
+            g_zf_declined, g_zf_fast, g_zf_bytes, why);
+}
+
+static void zfast_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)a;(void)z;(void)u;
+    uint32_t strm = 0, start = 0, lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &strm);
+    uc_reg_read(uc, UC_ARM_REG_R1, &start);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    if (!strm || !lr) { zf_decline("no strm/lr"); return; }
+
+    uint32_t next_in=0, avail_in=0, next_out=0, avail_out=0, st=0;
+    uc_mem_read(uc, strm+0x00,&next_in,4);  uc_mem_read(uc, strm+0x04,&avail_in,4);
+    uc_mem_read(uc, strm+0x0c,&next_out,4); uc_mem_read(uc, strm+0x10,&avail_out,4);
+    uc_mem_read(uc, strm+0x1c,&st,4);
+    if (!st || !next_in || !next_out) { zf_decline("null stream fields"); return; }
+    if (avail_in < 6 || avail_out < 258)   { zf_decline("below zlib's own headroom"); return; }
+    /* PREOUT (R453). zlib's `beg = out - (start - avail_out)`: bytes already produced by THIS
+     * inflate() call, sitting BELOW next_out, which a back-reference may legitimately reach. Passing
+     * beg=0 sent those lookups to the sliding window instead, and the differential caught it on the
+     * real corpus -- 31,874 of 35,652 calls wrong, with hold/bits matching every time, which is the
+     * signature of correct decoding into the wrong addresses. BOTH captured fixtures missed it: one
+     * had start == avail_out, and the other had preout=33 but no reference reaching that far. */
+    uint32_t preout = start > avail_out ? start - avail_out : 0u;
+    if (avail_in > sizeof g_zf_in || (uint64_t)avail_out + preout > sizeof g_zf_out)
+        { zf_decline("span too large"); return; }
+
+    uint32_t wsize=0,whave=0,wnext=0,window=0,hold=0,bits=0,lencode=0,distcode=0,lenbits=0,distbits=0;
+    uc_mem_read(uc, st+0x28,&wsize,4);   uc_mem_read(uc, st+0x2c,&whave,4);
+    uc_mem_read(uc, st+0x30,&wnext,4);   uc_mem_read(uc, st+0x34,&window,4);
+    uc_mem_read(uc, st+0x38,&hold,4);    uc_mem_read(uc, st+0x3c,&bits,4);
+    uc_mem_read(uc, st+0x4c,&lencode,4); uc_mem_read(uc, st+0x50,&distcode,4);
+    uc_mem_read(uc, st+0x54,&lenbits,4); uc_mem_read(uc, st+0x58,&distbits,4);
+    if (lenbits > 10 || distbits > 10)   { zf_decline("table bits outside the captured envelope"); return; }
+    if (wsize > sizeof g_zf_win)         { zf_decline("window larger than the buffer"); return; }
+    if (!lencode || !distcode)           { zf_decline("null huffman table"); return; }
+
+    uint32_t lcn = 4u * (1u << lenbits)  * 4u, dcn = 4u * (1u << distbits) * 4u;
+    if (lcn > sizeof g_zf_lc || dcn > sizeof g_zf_dc) { zf_decline("table too large"); return; }
+    if (uc_mem_read(uc, next_in,  g_zf_in,  avail_in)  != UC_ERR_OK) { zf_decline("input read"); return; }
+    if (uc_mem_read(uc, next_out - preout, g_zf_out, avail_out + preout) != UC_ERR_OK)
+        { zf_decline("output read"); return; }
+    if (uc_mem_read(uc, lencode,  g_zf_lc,  lcn)       != UC_ERR_OK) { zf_decline("lencode read"); return; }
+    if (uc_mem_read(uc, distcode, g_zf_dc,  dcn)       != UC_ERR_OK) { zf_decline("distcode read"); return; }
+    uint32_t wn = wsize;
+    if (wn && window) { if (uc_mem_read(uc, window, g_zf_win, wn) != UC_ERR_OK) wn = 0; }
+    else wn = 0;
+
+    uint32_t ip = 0, op_i = preout, h = hold, b = bits;
+    uint32_t endl  = avail_out > 257u ? preout + avail_out - 257u : preout;
+    uint32_t lastl = avail_in  > 5u   ? avail_in  - 5u   : 0u;
+    if (!abshim_inflate_fast(g_zf_out, avail_out + preout, &op_i, 0u, g_zf_in, avail_in, &ip,
+                             wn ? g_zf_win : 0, wn, whave, wnext,
+                             (const abshim_code*)g_zf_lc, (const abshim_code*)g_zf_dc,
+                             (1u << lenbits) - 1u, (1u << distbits) - 1u,
+                             &h, &b, endl, lastl)) { zf_decline("decoder declined"); return; }
+
+#ifdef ABSHIM_ZFVERIFY
+    /* VERIFY: keep the native result, change NOTHING, and let the guest decode for itself. The
+     * guest's own output is the reference at the exit hook, so a bug here cannot hide by corrupting
+     * what checks it. Deliberately produces no speedup. */
+    g_zf_v_strm = strm; g_zf_v_out = next_out; g_zf_v_prod = op_i - preout;
+    g_zf_v_ip = ip; g_zf_v_hold = h; g_zf_v_bits = b;
+    { uint32_t prod = op_i - preout;
+      uint32_t n = prod > sizeof g_zf_v_ref ? (uint32_t)sizeof g_zf_v_ref : prod;
+      memcpy(g_zf_v_ref, g_zf_out + preout, n); }
+    g_zf_v_pending = 1;
+    g_zf_fast++; g_zf_bytes += op_i - preout;
+    return;
+#else
+    if (uc_mem_write(uc, next_out, g_zf_out + preout, op_i - preout) != UC_ERR_OK)
+        { zf_decline("output write"); return; }
+    { uint32_t v;
+      v = next_in  + ip;            uc_mem_write(uc, strm+0x00,&v,4);
+      v = avail_in - ip;            uc_mem_write(uc, strm+0x04,&v,4);
+      v = next_out + (op_i - preout);   uc_mem_write(uc, strm+0x0c,&v,4);
+      v = avail_out - (op_i - preout);  uc_mem_write(uc, strm+0x10,&v,4);
+      uc_mem_write(uc, st+0x38,&h,4); uc_mem_write(uc, st+0x3c,&b,4); }
+    g_zf_fast++; g_zf_bytes += op_i - preout;
+    if ((g_zf_fast % 5000ul) == 1ul)
+        LOG("[zfast] %lu call(s) native, %lu byte(s) decoded, %lu declined",
+            g_zf_fast, g_zf_bytes, g_zf_declined);
+    if (G.sch.cur) G.sch.cur->redirect_pc = lr;
+    else { g_zf_fast--; g_zf_bytes -= op_i - preout; zf_decline("no gthread to redirect"); return; }
+    uc_emu_stop(uc);
+#endif
+}
+
+#ifdef ABSHIM_ZFVERIFY
+static void zfverify_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)a;(void)z;(void)u;
+    if (!g_zf_v_pending) return;
+    g_zf_v_pending = 0;
+    uint32_t f_avail_out = 0, g_prod;
+    uc_mem_read(uc, g_zf_v_strm+0x10, &f_avail_out, 4);
+    /* the guest's produced count, recovered the same way the replay harness does */
+    static unsigned char gout[65536];
+    uint32_t n = g_zf_v_prod > sizeof gout ? (uint32_t)sizeof gout : g_zf_v_prod;
+    if (uc_mem_read(uc, g_zf_v_out, gout, n) != UC_ERR_OK) return;
+    uint32_t f_hold = 0, f_bits = 0, st = 0;
+    uc_mem_read(uc, g_zf_v_strm+0x1c, &st, 4);
+    if (st) { uc_mem_read(uc, st+0x38,&f_hold,4); uc_mem_read(uc, st+0x3c,&f_bits,4); }
+    uint32_t diff = 0;
+    for (uint32_t i = 0; i < n; i++) if (gout[i] != g_zf_v_ref[i]) diff++;
+    g_prod = g_zf_v_prod;
+    int bad = (diff != 0) || (f_hold != g_zf_v_hold) || (f_bits != g_zf_v_bits);
+    g_zf_v_calls++; g_zf_v_bytes += n; if (bad) g_zf_v_bad++;
+    if (bad || (g_zf_v_calls % 2000ul) == 1ul)
+        LOG("[zfverify] %lu call(s), %lu byte(s) compared, %lu BAD  (this: %u byte(s), %u differ, hold %s bits %s)",
+            g_zf_v_calls, g_zf_v_bytes, g_zf_v_bad, g_prod, diff,
+            f_hold == g_zf_v_hold ? "ok" : "MISMATCH", f_bits == g_zf_v_bits ? "ok" : "MISMATCH");
+}
+#endif
+#endif /* ABSHIM_ZFAST || ABSHIM_ZFVERIFY */
+
 /* ===== ABSHIM_ZPROF — how much WALL TIME does the load actually spend in inflate_fast? ==========
  *
  * R444/R445. ABSHIM_GPROF weights by emulated instruction BYTES and hooks EVERY basic block, which
@@ -5031,6 +5190,21 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x75b40cu);
+        if(uc_hook_add(G.cpu.uc,&g_zf_hook,UC_HOOK_CODE,(void*)zfast_cb,0,e,e))
+            LOGE("[zfast] uc_hook_add FAILED — inflate_fast stays emulated");
+        else
+            LOG("[zfast] armed at engine+0x75b40c (zlib inflate_fast)");
+#ifdef ABSHIM_ZFVERIFY
+        {   uint64_t x = (uint64_t)(RG_ENGINE + 0x75b900u);
+            if(uc_hook_add(G.cpu.uc,&g_zf_exit,UC_HOOK_CODE,(void*)zfverify_exit_cb,0,x,x))
+                LOGE("[zfverify] exit hook FAILED — no comparison will be made");
+            else LOG("[zfverify] DIFFERENTIAL MODE: native result computed and DISCARDED, guest runs");
+        }
+#endif
     }
 #endif
 #ifdef ABSHIM_ZSNAP

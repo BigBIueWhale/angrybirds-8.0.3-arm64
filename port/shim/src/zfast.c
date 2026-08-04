@@ -148,7 +148,22 @@ int abshim_inflate_fast(unsigned char *out, uint32_t out_len, uint32_t *out_pos,
                 here = lcode[here.val + (hold & ((1u << op) - 1))];
                 goto dolen;
             }
-            else if (op & 32) break;                        /* end of block */
+            else if (op & 32) {
+                /* END OF BLOCK — DECLINE (R453). zlib does not merely stop here, it sets
+                 * `state->mode = TYPE` so inflate() knows to read the next block header. This
+                 * decoder deliberately does not write `mode`: its value is an enum whose numbering
+                 * is zlib-version-specific (HEAD = 16180 in 1.2.8, TYPE eleven past it), and
+                 * hardcoding a constant derived from a header rather than from THIS binary is
+                 * exactly the kind of assumption that produces a working build on one engine and
+                 * corruption on another. Declining costs one call per deflate block and is correct
+                 * by construction, because nothing has been written back.
+                 *
+                 * This is what crashed the first wired build: h_fatal, abort from
+                 * engine+0x6e4938, at frame[1]. ABSHIM_ZFVERIFY could not have caught it -- verify
+                 * mode writes NOTHING, so a missing write-back is invisible to it by design. A
+                 * differential proves the computation; it says nothing about the commit. */
+                return 0;
+            }
             else return 0;                                  /* invalid literal/length code */
         }
         if (!(ip < last && op_i < end)) break;

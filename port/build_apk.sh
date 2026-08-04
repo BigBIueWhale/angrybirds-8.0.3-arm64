@@ -316,6 +316,18 @@ fi
 # lets the GUEST run the whole loop anyway and compares the guest's own output against the prediction
 # at the loop exit. The replay fixtures cover two voice configurations; real gameplay covers whatever
 # it covers, and this is how that gets checked instead of assumed. Implies ABSHIM_NATIVEFRAME.
+# ABSHIM_ZFVERIFY=1 — MEASUREMENT ONLY, deliberately NOT faster. Computes the native inflate_fast
+# result, discards it, lets the guest decode, and compares at the exit. This is how zfast.c gets
+# proven on the real asset corpus rather than on two captures (the pattern R436 used for audio).
+if [ "${ABSHIM_ZFVERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFVERIFY"; MODS_EXTRA="$MODS_EXTRA zfast"
+    OUT_APK="angrybirds-8.0.3-arm64-zfverify.apk"
+fi
+# ABSHIM_ZFAST=1 — run zlib's inflate_fast natively (R446-R452).
+if [ "${ABSHIM_ZFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
+    OUT_APK="angrybirds-8.0.3-arm64-zfast.apk"
+fi
 # ABSHIM_ZSNAP=1 — MEASUREMENT ONLY. Captures ONE inflate_fast entry state (both structs plus the
 # input, output, window and both huffman tables) so a native implementation has a reference to be
 # judged against offline. The mixer proved capture beats synthesis for exactly this (R392-R398).
@@ -440,6 +452,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-1}" = 1 ] && MODS="$MODS mixblock"
+MODS="$MODS $MODS_EXTRA"
 [ "${ABSHIM_NFVERIFY:-0}" = 1 ]    && MODS="$MODS mixblock"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done

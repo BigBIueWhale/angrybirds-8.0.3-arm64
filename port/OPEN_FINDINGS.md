@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R453 (cont. 631). ⚠️ THE DECODE IS PROVEN ON 95 MB AND THE WIRING STILL CRASHES — a differential proves computation, not commitment
+
+`ABSHIM_ZFVERIFY` ran the native decoder against the guest's own output on the **real asset corpus**,
+on the **A56**:
+
+```
+[zfverify] 34001 call(s), 95,158,774 byte(s) compared, 0 BAD, 0 declined
+```
+
+**95 MB, 34,001 calls, zero differences**, bytes and `hold`/`bits` alike. That is far stronger than
+the two captured fixtures — and it found a bug they both missed, described below.
+
+**Yet `ABSHIM_ZFAST` — the same decoder, wired to actually replace the call — kills the app.**
+
+**Bug 1, caught by the differential (`beg`).** zlib's `beg = out - (start - avail_out)`: bytes already
+produced by THIS `inflate()` call, sitting BELOW `next_out`, which a back-reference may legitimately
+reach. Passing `beg = 0` sent those lookups to the sliding window instead — **31,874 of 35,652 calls
+wrong**, with `hold`/`bits` matching every single time, which is the signature of correct decoding
+into wrong addresses. Both fixtures missed it: `inflate_entry` had `start == avail_out`, and
+`inflate_window` had `preout = 33` but no reference reaching that far. **Two hand-picked captures
+agreed with each other and were both unrepresentative.** Fixed; the 95 MB run above is after the fix.
+
+**Bug 2, which the differential CANNOT catch, by construction.** On end-of-block zlib does not merely
+stop — it sets `state->mode = TYPE` so `inflate()` reads the next block header. The decoder did not,
+so the guest resumed in the wrong mode: `h_fatal`, abort from `engine+0x6e4938`, dead at `frame[1]`.
+**Verify mode writes NOTHING back, so a missing write-back is invisible to it by design.** A
+differential proves the COMPUTATION; it says nothing about the COMMIT. That distinction is the
+finding here and generalises to every future intercept — the mixer got away with it only because
+`ABSHIM_NFVERIFY` and the shipped path wrote back the same small register set.
+
+Declining on end-of-block (rather than hardcoding `TYPE = 16191`, an enum value from a header rather
+than from THIS binary) got much further: `h_fatal 0`, reached `frame[601]`, **30,001 native calls,
+82 MB decoded, 596 declines** — and then the process still died, with no `h_fatal` and no shim error.
+**Cause unknown.** Something else in the write-back set — `next_in`/`avail_in`/`next_out`/
+`avail_out`/`hold`/`bits` — or in the redirect, is still wrong.
+
+STATE: `zfast.c` is proven bit-exact on 95 MB of real data and **must not be shipped**. Nothing is in
+the deliverable (`7afedc95`, verified 0 `zfast` strings, restored to the phone and running clean).
+The next attempt should instrument the write-back specifically — a verify mode that COMMITS and then
+compares the guest's subsequent state, rather than one that only compares and discards.
+
+---
+
 ### R452 (cont. 630). ⭐ THE WINDOW PATH IS IMPLEMENTED AND MATCHES TOO — both configurations, 0 bytes differ
 
 R451 proved `zfast.c` on one fixture and named the gap precisely: `wsize == 0`, no-window path only.
