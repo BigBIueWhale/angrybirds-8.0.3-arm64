@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R492 (cont. 667). `SETTABLE` IS NOW THE WHOLE REACHABLE PRIZE — and its feasibility is ONE unmeasured question
+
+R491 removed `TFORLOOP` and `CALL` (≈45% of bails) as structurally unreachable. What remains is
+dominated by one opcode: **`SETTABLE`, 20.0% of bails, of which 99.5% is the absent-key INSERT case**
+(R470). Everything else left is 7.5% (`NEWTABLE`) plus 2.7% (`LEN`, `SETGLOBAL`).
+
+**The infrastructure for it already exists and is proven.** `hg_native` is the shim's own native Lua
+table lookup — it walks the hash chain, handles `LUA_TNIL` and `LUA_TSTRING` keys, and **declines an
+unreadable page rather than answering from garbage**, a path the comments flag as load-bearing. The
+existing `SETTABLE` handler already calls it and already succeeds on every present-key store. Only
+the absent-key branch declines, and it declines because `luaH_set` would have to INSERT.
+
+**So the question is narrow and answerable:** *when a key is absent, does Lua's insert need to
+allocate, or is there a free node already?* Lua 5.1's `luaH_newkey` takes a free position from the
+table's own node array and only rehashes when that array is full. **If most inserts land in an
+existing free node, a native path is a pointer update; if most trigger a rehash, it is an allocator
+and it is not worth it.**
+
+Measuring it is the same move that has paid four times now (R463 LZMA, R470 SETTABLE, R471 CALL,
+R491 TFORLOOP): **one counter, split the existing `lvm_st_absent` into free-node vs rehash-needed,
+and read it on the mirror.** The recipe is R483's, with R490's two-flag composition and R489's
+capture placement.
+
+**Do NOT implement first.** Every one of those four measurements changed the plan, and three of them
+changed it away from something that looked obviously worth doing.
+
+State: deliverable `1b75bf47b62c1d52`, full offline gate re-run clean on it (0 stages skipped, bare
+clone byte-identical). Phone still holds `38244d02`; device work blocked.
+
+---
+
 ### R491 (cont. 666). ⭐ `TFORLOOP` IS **100%** C ITERATORS — the biggest remaining Lua target is worth ZERO
 
 Four rounds of instrument-fixing (R488 grep set, R489 capture window, R490 flag composition) to ask
