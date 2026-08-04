@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R445 (cont. 623). THE NEXT TARGET IS INFLATE'S BYTE COPY — five blocks, one shape, 17.3% of load
+
+R444 asked for a second calibration point that is structurally different from adler32 — memory-heavy
+rather than register-heavy, but still cleanly specified. Disassembling the `0x75b5xx–0x75bbxx` cluster
+answers it: **they are all the same thing.** `0x75bb74` is a `ldrb`/`strb` byte copy unrolled by 4
+with a 1–3 byte tail, identical in shape to `0x75b970`, and both fall through to the same
+continuation at `0x75b898`. These are inflate's LZ77 match-copy paths.
+
+| block | share | memory ops |
+|---|---|---|
+| `0x75b970` | 6.57% | 43% |
+| `0x75bb74` | 3.21% | 53% |
+| `0x75b568` | 3.19% | 28% |
+| `0x75b890` | 2.23% | 40% |
+| `0x75b588` | 2.10% | 25% |
+| **total** | **17.30%** | — |
+
+**17.3% of the load in one coherent structure**, second only to the whole-region figures, and more
+than twice adler32's share. It is also exactly the structural opposite of adler32: byte-at-a-time
+memory traffic rather than register arithmetic, which is what R444 said the calibration needs.
+
+**Why it is harder than adler32, stated plainly so the next attempt does not underestimate it.**
+adler32 was a total function — three registers in, one out, no state. This is not: the copy sits
+INSIDE inflate's state machine, reading from a sliding window and writing to an output buffer whose
+positions are inflate's own state. Replacing it means either
+* intercepting the copy at a coarse granularity, which needs the loop-carried state reproduced the
+  way the mixer's did (R426–R428) — the machinery exists and is proven, or
+* replacing `inflate()` wholesale with host zlib, which is bigger but has an exact reference
+  implementation and a fully specified `z_stream` contract.
+
+Neither is a small change, and **neither should be attempted before a distortion-free profile
+exists** (R444): if GPROF over-weights tight loops, a byte-copy unrolled by 4 is exactly the kind of
+block whose 17.3% may be inflated. The calibration and the target are the same experiment — measuring
+this one honestly would settle both.
+
+STATE AT THIS POINT, so a future session does not re-derive it: deliverable `7afedc95`, shipping
+`ABSHIM_NATIVEFRAME` (mixer, +52.5% fps) and `ABSHIM_ADLERFAST` (adler32, −0.8 s load). Load is 29.1 s
+of which decompression is ~33% and Lua ~20%. Nothing above is a measured speedup; it is where to
+look.
+
+---
+
 ### R444 (cont. 622). WHY ADLER-32 RETURNED A THIRD OF ITS SHARE — it is probably the PROFILER, and that changes how the next target is picked
 
 R441 saw an 8.30% block return 2.7% of wall time and blamed cost-per-byte: adler32 is register
