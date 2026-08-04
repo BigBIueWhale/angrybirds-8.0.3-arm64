@@ -12,9 +12,11 @@
 # a real entry state off the A56 so a native implementation would have something to be judged
 # against. This protects that reference, because everything downstream depends on it.
 #
-# It asserts the GUEST half only. No native inflate_fast exists yet, deliberately: this repo's own
-# lesson from the mixer is that "writing one first and testing it afterwards is how a wrong index
-# gets believed" (mixer_frame_test.c's header, after four failed synthesis rounds).
+# Cases 1-5 assert the GUEST half — that the captured state replays, terminates and decodes — and
+# case 6 compares zfast.c against it. That order is deliberate and is this repo's lesson from the
+# mixer: "writing one first and testing it afterwards is how a wrong index gets believed"
+# (mixer_frame_test.c's header, after four failed synthesis rounds). The guest half was proven
+# standing alone in R450 BEFORE any native decoder existed.
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 fails=0
@@ -35,7 +37,7 @@ done
 
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-cc -O2 -I "$UNI/include" -o "$T/ifr" "$SRC" "$UNI/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"
+cc -O2 -I "$UNI/include" -o "$T/ifr" "$SRC" port/shim/src/zfast.c "$UNI/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"
 [ -x "$T/ifr" ] || { bad "replay harness did not build:"; sed 's/^/         /' "$T/cc.log" | head -5; \
     echo; echo "INFLATEREPLAY FAILURES: 1"; exit 1; }
 
@@ -81,6 +83,44 @@ grep -q 'wsize=0 ' "$FIX" 2>/dev/null \
     && ok "fixture coverage NOTED: wsize=0, so this exercises the NO-WINDOW path only — a second
          capture with wsize!=0 is required before any native inflate_fast is trusted" \
     || ok "fixture has a non-zero window — window path covered"
+
+# ---- 6. THE NATIVE DECODER MUST MATCH THE GUEST BYTE-FOR-BYTE (R451) -----------------------------
+# zfast.c transcribes zlib 1.2.8's inflate_fast. The guest's own output is the reference, so a
+# disagreement is the native side being wrong. Both the produced COUNT and the final bit-state
+# (hold/bits) are compared, not just the bytes: a decoder that emitted the right bytes and left the
+# stream mis-positioned would corrupt the NEXT call instead of this one.
+D=$(printf '%s' "$OUT" | grep -E 'NATIVE (vs GUEST|: )' | head -1)
+case "$D" in
+    *"cannot read spans"*)
+        bad "the native comparison could not run: $D" ;;
+    *declined*)
+        bad "the native decoder DECLINED the reference fixture. It is allowed to decline the window
+         path (R449), but this fixture has wsize=0 and needs no window, so a decline here means it
+         cannot handle even the case it was written for." ;;
+    "")
+        bad "no native comparison line at all — zfast.c is not being exercised, and cases 1-3 only
+         prove the guest still works" ;;
+    *)
+        N=$(printf '%s' "$D" | sed -n 's/.*produced \([0-9]*\) vs \([0-9]*\) byte.*/\1 \2/p')
+        DIFF=$(printf '%s' "$D" | sed -n 's/.*; \([0-9]*\) of \([0-9]*\) compared.*/\1/p')
+        CMP=$(printf '%s' "$D" | sed -n 's/.*; [0-9]* of \([0-9]*\) compared.*/\1/p')
+        set -- $N
+        if [ "${1:-x}" != "${2:-y}" ]; then
+            bad "native produced $1 byte(s), guest produced $2 — a length disagreement is a decode
+         divergence, not a rounding difference"
+        elif [ "${CMP:-0}" -lt 100 ] 2>/dev/null; then
+            bad "only ${CMP:-0} byte(s) were compared — too few to mean anything"
+        elif [ "${DIFF:-1}" = 0 ]; then
+            ok "native decoder matches the guest EXACTLY ($CMP byte(s) compared, 0 differ)"
+        else
+            bad "native decoder differs from the guest in $DIFF of $CMP byte(s) — corrupt assets, not
+         slow ones"
+        fi ;;
+esac
+printf '%s' "$OUT" | grep -q 'NATIVE MATCHES THE GUEST EXACTLY' \
+    && ok "and the final bit-state (hold/bits) matches too — the stream is left correctly positioned" \
+    || bad "the final hold/bits do not match the guest; the next inflate_fast call would start from
+         a mis-positioned stream even if these bytes were right"
 
 echo
 [ "$fails" -eq 0 ] && echo "ALL INFLATEREPLAY CASES HOLD" || echo "INFLATEREPLAY FAILURES: $fails"

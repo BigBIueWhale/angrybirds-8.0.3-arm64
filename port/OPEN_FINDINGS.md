@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R451 (cont. 629). ⭐ A NATIVE `inflate_fast` MATCHES THE GUEST EXACTLY — 3,872 bytes, 0 differ, bit-state included
+
+`port/shim/src/zfast.c` transcribes zlib 1.2.8's `inflate_fast`. Judged against the guest's own
+executed output from the captured fixture:
+
+```
+NATIVE vs GUEST: produced 3872 vs 3872 byte(s); 0 of 3872 compared byte(s) differ
+NATIVE final hold=0x00000000 bits=0  (guest 0x00000000 0)
+  -> NATIVE MATCHES THE GUEST EXACTLY
+```
+
+**The bit-state is compared, not just the bytes.** A decoder that emits the right bytes but leaves
+`hold`/`bits` mis-positioned corrupts the NEXT call rather than this one — the failure would appear
+somewhere else entirely, in a different asset, long after the bug. Both match.
+
+**Two departures from zlib's source, both deliberate:**
+* **Indices, not pre-biased pointers.** The engine's build has `OFF == 1`, keeping `in`/`out` one byte
+  below the real buffers and reading `in[1]` with pre-increment (R448). Transcribing that faithfully
+  is a standing invitation to an off-by-one, so `zfast.c` uses 0-based indices — the same arithmetic
+  without the trap.
+* **It DECLINES any window read.** When a back-reference reaches further than the output produced so
+  far, zlib resolves it from the sliding window. The fixture has `wsize == 0, window == NULL` (R449),
+  so that path has NO reference to check against, and an unexercised path is not a proven one. It
+  returns 0 and the caller lets the guest run. Nothing is written on the decline path, so a decline
+  cannot leave a half-decoded buffer.
+
+**A silent skip, caught only because the number never appeared.** The first comparison run printed no
+NATIVE line at all: it asked for 16 KB of a huffman table the snapshot holds 8 KB of, `uc_mem_read`
+failed, and the whole block was skipped. The run looked exactly like one where the native decoder had
+not been wired up yet. The harness now reports which read failed rather than skipping quietly — a
+silent skip is worse than a failure, because a failure is at least visible.
+
+STILL NOT SHIPPED, and the gap is specific: this is proven on **one fixture, no-window path only**.
+The mixer needed two configurations before its driver was believed, and the second one (stereo,
+faded) is what caught the one-base bug. A `wsize != 0` capture is required before `zfast.c` goes near
+a build. There is also no intercept yet — nothing calls it from the shim, and no load number has
+moved. Deliverable unchanged, `7afedc95`.
+
+---
+
 ### R450 (cont. 628). THE GUEST HALF OF INFLATE_FAST REPLAYS AND DECODES — reference established, native side still unwritten
 
 R449's capture is only useful if it can be replayed. It can. From

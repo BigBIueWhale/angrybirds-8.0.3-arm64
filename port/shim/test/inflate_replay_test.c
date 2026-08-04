@@ -27,6 +27,13 @@
 #include <string.h>
 #include <stdint.h>
 
+typedef struct { unsigned char op, bits; unsigned short val; } abshim_code;
+extern int abshim_inflate_fast(unsigned char*,uint32_t,uint32_t*,uint32_t,
+                               const unsigned char*,uint32_t,uint32_t*,
+                               uint32_t,uint32_t,uint32_t,
+                               const abshim_code*,const abshim_code*,
+                               uint32_t,uint32_t,uint32_t*,uint32_t*,uint32_t,uint32_t);
+
 #define IF_ENTRY 0x0075b40cu
 #define IF_EXIT  0x0075b900u
 #define ENG_LO   0x0075b000u
@@ -171,6 +178,58 @@ int main(void)
            avail_out, f_avail_out, (int)avail_out - (int)f_avail_out);
     printf("  output bytes CHANGED by the replay: %u of %u\n", changed, outn);
     printf("  final hold=0x%08x bits=%u\n", f_hold, f_bits);
+
+    /* ---- R451: the SAME state through the native decoder, compared byte-for-byte --------------
+     * The guest just ran from `pre`; its output is the reference. Restore `pre`, run the native
+     * one over host copies of the same spans, and compare. A decoder that agreed on a buffer the
+     * guest never wrote would prove nothing, so both counts are reported. */
+    {
+        static unsigned char nout[8192], nin[16384], ncode[16384], ndcode[8192];
+        uint32_t inn = avail_in > sizeof nin ? (uint32_t)sizeof nin : avail_in;
+        memcpy(nout, pre, outn);
+        /* Read exactly what the capture HELD, not what the buffers can take. The first version
+         * asked for sizeof(ncode)=16 KB of a table the snapshot captured 8 KB of, uc_mem_read
+         * failed, and the whole comparison was skipped WITHOUT PRINTING ANYTHING — the run looked
+         * identical to one where the native decoder simply had not been wired up yet. A silent
+         * skip is worse than a failure; this reports which read failed. */
+        uint32_t lcn = 4u * (1u << (lenbits  > 10 ? 10 : lenbits)) * 4u;
+        uint32_t dcn = 4u * (1u << (distbits > 10 ? 10 : distbits)) * 4u;
+        if (lcn > sizeof ncode)  lcn = sizeof ncode;
+        if (dcn > sizeof ndcode) dcn = sizeof ndcode;
+        uc_err e1 = uc_mem_read(UC, next_in, nin, inn);
+        uc_err e2 = uc_mem_read(UC, lencode, ncode, lcn);
+        uc_err e3 = uc_mem_read(UC, distcode, ndcode, dcn);
+        if (e1 != UC_ERR_OK || e2 != UC_ERR_OK || e3 != UC_ERR_OK)
+            printf("  NATIVE: cannot read spans (in=%s lcode=%s dcode=%s) — comparison SKIPPED\n",
+                   uc_strerror(e1), uc_strerror(e2), uc_strerror(e3));
+        else {
+            uint32_t ip = 0, op_i = 0, h = hold, b = bits;
+            /* zlib: beg = out - (start - avail_out); with 0-based indices the already-produced
+             * count is (start - avail_out), so beg sits that far BELOW index 0 — meaning no
+             * back-reference within this call may reach it, and beg is 0 here. */
+            uint32_t beg  = 0;
+            uint32_t endl = avail_out > 257u ? avail_out - 257u : 0u;
+            uint32_t lastl= inn > 5u ? inn - 5u : 0u;
+            int okn = abshim_inflate_fast(nout, outn, &op_i, beg, nin, inn, &ip,
+                                          wsize, whave, wnext,
+                                          (const abshim_code*)ncode, (const abshim_code*)ndcode,
+                                          (1u << lenbits) - 1u, (1u << distbits) - 1u,
+                                          &h, &b, endl, lastl);
+            if (!okn) {
+                printf("  NATIVE: declined (safe — the guest would run)\n");
+            } else {
+                uint32_t gprod = avail_out - f_avail_out;
+                uint32_t diff = 0, n = op_i < gprod ? op_i : gprod;
+                for (uint32_t i = 0; i < n; i++) if (nout[i] != post[i]) diff++;
+                printf("  NATIVE vs GUEST: produced %u vs %u byte(s); %u of %u compared byte(s) differ\n",
+                       op_i, gprod, diff, n);
+                printf("  NATIVE final hold=0x%08x bits=%u  (guest 0x%08x %u)\n", h, b, f_hold, f_bits);
+                printf("  %s\n", (op_i == gprod && diff == 0 && h == f_hold && b == f_bits)
+                       ? "  -> NATIVE MATCHES THE GUEST EXACTLY"
+                       : "  -> NATIVE DOES NOT MATCH YET");
+            }
+        }
+    }
 
     int fails = 0;
     if (e != UC_ERR_OK) { printf("  [FAIL] replay faulted\n"); fails++; }
