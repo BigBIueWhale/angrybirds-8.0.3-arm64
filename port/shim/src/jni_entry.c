@@ -1639,8 +1639,16 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         if (B - A + 1u > (uint32_t)LVM_MAXW) goto lvm_declined;
         for (uint32_t r = A; r <= B; r++) {
             uint32_t n = r - A;
-            lvm_wa[n] = base + r * 8u;
-            lvm_wv[n][0] = 0u; lvm_wv[n][1] = 0u;           /* LUA_TNIL */
+            /* R506: setnilvalue is `((obj)->tt = LUA_TNIL)` — it writes ONLY THE TAG and leaves
+             * the value word as whatever garbage was already there. Predicting an 8-byte zero
+             * TValue was wrong on the value half of EVERY LOADNIL, and that is where 100% of the
+             * verifier's 0.19% mismatch came from. The value word of a nil is never read, so the
+             * FAST build's extra zero-write was semantically benign — but a benign divergence that
+             * the verifier reports 512,224 times is worse than no verifier at all: it buries any
+             * REAL mismatch in noise and turns the one gate that could catch a bad fast path into
+             * a rubber stamp. Write the tag word alone, exactly as Lua does. */
+            lvm_wa[n] = base + r * 8u + 4u;
+            lvm_wv[n][0] = 0u; lvm_ww[n] = 4u;              /* LUA_TNIL, TAG ONLY */
         }
         lvm_nw = B - A + 1u; break; }
 #endif
@@ -2258,9 +2266,20 @@ static void lvmf_dump(void){
 #ifdef ABSHIM_LUAVM_VERIFY
 static void lvm_dump(void){
     unsigned long long enc = 0;
-    for (unsigned o = 0; o < 64u; o++)
-        if (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
-            o==9u||o==15u||o==22u||o==23u||o==26u||o==28u||o==30u||o==31u) enc += lvm_opseen[o];
+    for (unsigned o = 0; o < 64u; o++){
+        /* R506: this list is the set of MODELLED opcodes, and it was never updated when LOADNIL(3),
+         * LT(24) and TESTSET(27) landed — so `encounters` omitted them while `predicted` counted
+         * them, and the reconciliation reported DOES NOT CLOSE for a bookkeeping reason. It must
+         * track the #ifndef below, because lvm_opseen[] counts every opcode DISPATCHED whether or
+         * not it is modelled: adding the three unconditionally would break closure the other way
+         * in an ABSHIM_NOLUAOPS build, where they are dispatched but not modelled. */
+        int modelled = (o==0u||o==1u||o==2u||o==4u||o==5u||o==6u||o==11u||o==12u||o==13u||o==14u||
+            o==9u||o==15u||o==22u||o==23u||o==26u||o==28u||o==30u||o==31u);
+#ifndef ABSHIM_NOLUAOPS
+        if (o==3u || o==24u || o==27u) modelled = 1;
+#endif
+        if (modelled) enc += lvm_opseen[o];
+    }
     LOG("[luavm] loop-head hits=%llu, predicted=%llu, MATCH=%llu, MISMATCH=%llu, hook-path skipped=%llu",
         (unsigned long long)lvm_seen, (unsigned long long)lvm_pred,
         (unsigned long long)lvm_ok, (unsigned long long)lvm_bad,
@@ -2273,7 +2292,14 @@ static void lvm_dump(void){
     for (unsigned o = 0; o < 64u; o++){
         const char *nm = (o==0u)?"MOVE":(o==1u)?"LOADK":(o==2u)?"LOADBOOL":(o==4u)?"GETUPVAL":
                          (o==5u)?"GETGLOBAL":(o==6u)?"GETTABLE":(o==9u)?"SETTABLE":(o==11u)?"SELF":(o==12u)?"ADD":(o==13u)?"SUB":
-                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==30u)?"RETURN":(o==26u)?"TEST":(o==31u)?"FORLOOP":0;
+                         (o==14u)?"MUL":(o==15u)?"DIV":(o==22u)?"JMP":(o==23u)?"EQ":(o==28u)?"CALL":(o==30u)?"RETURN":(o==26u)?"TEST":(o==31u)?"FORLOOP":
+#ifndef ABSHIM_NOLUAOPS
+                         /* R506: named only when actually modelled — a row reading `seen=N
+                          * mismatch=0` for an opcode the build never models would assert
+                          * verification that did not happen. */
+                         (o==3u)?"LOADNIL":(o==24u)?"LT":(o==27u)?"TESTSET":
+#endif
+                         0;
         if (nm && lvm_opseen[o])
             LOG("[luavm]   op %-2u %-8s seen=%llu mismatch=%llu", o, nm,
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);

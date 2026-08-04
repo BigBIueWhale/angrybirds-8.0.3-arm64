@@ -22593,3 +22593,64 @@ mistake before.
 NEXT: attribute the 512,224. Log the first N mismatching predictions with opcode, predicted vs
 actual next-PC and frame registers. That says in one run whether it is a harness artifact or the
 shipped model, and nothing else should be built on the VM until it does.
+
+## R506 — the verifier's 0.19% disagreement was MY LOADNIL, and it had disarmed the verifier
+
+R505 left the 512,224 mismatches unattributed and said nothing should be built on the Lua VM until
+they were. Attributing them took no new instrumentation: the code already dumps the first 8
+mismatches with opcode, operands, predicted/actual and both PCs. Those dumps were missing from the
+log because **the logcat ring buffer had wrapped** — the VERIFY build prints a 40-line per-opcode
+table on every heartbeat, and by the end of a 9-minute run the earliest lines were long evicted.
+(The same eviction is why R505's "first heartbeat" was already at 4.25M predictions rather than the
+true start. That reading was still sound — the rate is linear throughout — but it was luck, not
+method.) Streaming `adb logcat` to a file from launch rather than dumping at the end produced them
+immediately.
+
+All eight are `op=3`, **LOADNIL**, one of the three opcodes landed EARLIER THIS SESSION:
+
+    MISMATCH #2 op=3  predicted=00000000/00000000  actual=506d91e0/00000000  pc pred=506d1640 actual=506d1640
+
+`pc pred == pc actual` in every case, and the TAG half matches. Only the VALUE word differs. Lua's
+`setnilvalue` is `((obj)->tt = LUA_TNIL)` — **it writes only the tag** and leaves the value word as
+whatever garbage was already there. The model predicted an 8-byte zero TValue, so it was wrong on
+the value half of every LOADNIL it ever ran.
+
+Fixed by writing the tag word alone (`base + r*8 + 4`, width 4), exactly as Lua does.
+
+    BEFORE: predicted=264,646,758  MISMATCH=512,224   -> DISAGREES
+    AFTER:  predicted=119,733,516  MISMATCH=0         -> and CLOSES
+
+**Why this mattered more than the divergence itself.** The extra zero-write was semantically
+benign: the value word of a nil TValue is never read — `ttisnil`, `iscollectable` and
+`luaV_equalval` all test the tag — so the FAST build's behaviour was not wrong in any way the game
+could observe. That is exactly what made it dangerous. It made the lockstep verifier report
+DISAGREES on every run, permanently, for a harmless reason. **A gate that always fails is a gate
+nobody can use**: any real mismatch from any future fast path would have arrived as noise inside
+512,224 counts of known-benign noise, and the obvious way to keep working would have been to stop
+believing the verifier. R504's insert was held back by that verdict; had it not been, the next
+change would have shipped past a signal that no longer meant anything.
+
+Also fixed: **the reconciliation list never learned about the three new opcodes.** `encounters`
+summed a hardcoded set that omitted 3, 24 and 27, while `predicted` counted them — so
+`encounters = predicted + declined` failed by exactly their total and reported DOES NOT CLOSE for a
+bookkeeping reason, alongside the real defect. The list now tracks the `#ifndef ABSHIM_NOLUAOPS`
+guard, because `lvm_opseen[]` counts every opcode DISPATCHED whether modelled or not: adding the
+three unconditionally would have broken closure the other way in a NOLUAOPS build. The per-opcode
+name table had the same omission and is fixed the same way — a row reading `seen=N mismatch=0` for
+an opcode the build never models would assert verification that did not happen.
+
+    op 3  LOADNIL  seen=317,348  mismatch=0
+    op 24 LT       seen=721,688  mismatch=0
+    op 27 TESTSET  seen=244,291  mismatch=0
+
+**The deliverable is rebuilt: `20a085eabfb82bd2` (was `22739610025331bb`).** This changes shipped
+behaviour — FAST now leaves the value word of a nil untouched instead of zeroing it, which is what
+unmodified Lua does.
+
+**Correction to this session's earlier claim.** Landing those three opcodes was recorded as "0
+lockstep mismatches". That was false. It was measured on runs far shorter than this one and, more
+to the point, LOADNIL's mismatches were never attributable to an opcode in the summary output
+because op 3 was missing from the very table that would have named it. The clean runs quoted in the
+findings above (7M and 38M predictions) predate all three opcodes. **119,733,516 predictions with
+MISMATCH=0 and closure holding is the first honest verification of this VM since they landed** — 3x
+larger than any previously recorded clean run.

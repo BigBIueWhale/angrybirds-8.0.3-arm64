@@ -77,7 +77,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `22739610025331bb437a535e9222ada9f4bf2d1d267867fbdef5f20f3073d535`
+The build is deterministic: it reproduces `20a085eabfb82bd2ce274dd778f16c831bfbf3724c938f5e875fa458d355aa87`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 Then sideload it:
 
