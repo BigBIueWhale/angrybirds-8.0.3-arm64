@@ -1,4 +1,9 @@
 set +e
+# SAFETY (R480): this used `pkill -9 pulseaudio`, which on the OWNER'S BOX kills their audio
+# server, not just the one this script started. Same class as R479's qemu sweep, missed by it
+# because that sweep searched for "qemu" rather than for the DANGEROUS FORM. The pulseaudio
+# this script launches is the only one it may stop, so its pid is captured and used.
+
 # SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
 # container that is contained; run on the HOST -- which is easy to do by mistake, and was
 # done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
@@ -9,6 +14,7 @@ mkdir -p /tmp/pa && chown pulse:pulse /tmp/pa
 cat > /tmp/pa/start.sh <<'PA'
 export XDG_RUNTIME_DIR=/tmp/pa HOME=/tmp/pa
 pulseaudio --exit-idle-time=-1 --disallow-exit --high-priority=false --realtime=false -n \
+PAPID=$!; echo "$PAPID" > "${PAPIDF:-/tmp/abshim-pa.pid}"
   --load="module-null-sink sink_name=vsink rate=44100 channels=2" \
   --load="module-native-protocol-unix auth-anonymous=1 socket=/tmp/pa/native.sock" --daemonize=true
 PA
@@ -32,4 +38,4 @@ echo "=== sink-inputs (emulator audio stream present => routed) ==="
 pactl list short sink-inputs 2>&1 | head
 echo "=== sink state (RUNNING => audio flowing) ==="
 pactl list short sinks 2>&1
-adb emu kill >/dev/null 2>&1; pkill -9 pulseaudio 2>/dev/null
+adb emu kill >/dev/null 2>&1; { P=$(cat "${PAPIDF:-/tmp/abshim-pa.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }

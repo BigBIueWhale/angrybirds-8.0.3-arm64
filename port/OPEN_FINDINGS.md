@@ -8,6 +8,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R480 (cont. 658). THE RULE IS NOW A CHECK — and it immediately found three more blast radii R479 missed
+
+R479 fixed 27 `pkill -9 -f qemu` sites and concluded that *"a finding that does not become a change
+is a finding that will be made again"*. The follow-through is `test_blastradius.sh`: **no script in
+`port/` may kill by pattern.** It ran once and found three more, in the same tree R479 had just
+swept:
+
+* `pkill -9 pulseaudio` — **kills the owner's audio server**, in two scripts
+* `pkill -9 parecord` — hidden mid-line inside a watchdog subshell, invisible to a `grep pkill | head`
+
+**R479's sweep missed them because it searched for `qemu` rather than for the DANGEROUS FORM.** Fixing
+every instance of a specific incident is not the same as banning the shape of it; only the second
+generalises, and only a checker enforces the second. All three now capture the pid they start and
+kill that.
+
+**The checker's own first two runs were wrong, both instructively:**
+* it flagged `OPEN_FINDINGS.md` — the file *documenting* the ban quotes the banned command in prose.
+  Restricted to `*.sh`: **documentation naming a hazard is the opposite of the hazard.**
+* it flagged all 25 scripts R479 had just fixed, because the watchdog pattern `\$\{?EMUPID` also
+  matches `${EMUPIDF}` — the pid FILE the fix introduced. **The check was firing on its own remedy**,
+  which is precisely how a good rule gets deleted by the next person who trips over it.
+
+Four cases now hold, including both controls (a synthetic `pkill -9 -f qemu` IS caught; a scoped
+`kill "$EMUPID"` and `adb emu kill` are NOT), and the watchdog-scope trap from R479 is pinned so it
+cannot regress.
+
+---
+
 ### R479 (cont. 657). ⚠️ 27 SCRIPTS COULD KILL THE OWNER'S OWN VMs — `pkill -9 -f qemu`, already flagged and never fixed
 
 R478's mis-invocation surfaced something worse than a failed run. Every emulator script opens with:

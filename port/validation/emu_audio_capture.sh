@@ -8,6 +8,11 @@
 # PulseAudio runs as a non-root user with an anonymous unix socket; the root emulator connects via
 # PULSE_SERVER. Everything is a Unix socket -> safe under --network none (no network port bound).
 set +e
+# SAFETY (R480): this used `pkill -9 pulseaudio`, which on the OWNER'S BOX kills their audio
+# server, not just the one this script started. Same class as R479's qemu sweep, missed by it
+# because that sweep searched for "qemu" rather than for the DANGEROUS FORM. The pulseaudio
+# this script launches is the only one it may stop, so its pid is captured and used.
+
 # SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
 # container that is contained; run on the HOST -- which is easy to do by mistake, and was
 # done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
@@ -31,6 +36,7 @@ mkdir -p /tmp/pa && chown pulse:pulse /tmp/pa
 cat > /tmp/pa/start.sh <<EOF
 export XDG_RUNTIME_DIR=/tmp/pa HOME=/tmp/pa
 pulseaudio --exit-idle-time=-1 --disallow-exit --high-priority=false --realtime=false -n \
+PAPID=$!; echo "$PAPID" > "${PAPIDF:-/tmp/abshim-pa.pid}"
   --load="module-null-sink sink_name=vsink rate=44100 channels=2 sink_properties=device.description=vsink" \
   --load="module-native-protocol-unix auth-anonymous=1 socket=$SOCK" \
   --daemonize=true
@@ -45,7 +51,7 @@ say "  sources: $(pactl list short sources 2>&1 | tr '\n' '|')"
 [ -S "$SOCK" ] || { say "  PA socket MISSING — pa.log:"; tail -5 /tmp/pa/pa.log | tee -a "$LOG"; }
 
 say "== boot emulator WITH audio routed to PulseAudio (PULSE_SERVER set) =="
-( sleep 1500; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }; pkill -9 parecord 2>/dev/null ) &
+( sleep 1500; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }; { P=$(cat "${RECPIDF:-/tmp/abshim-rec.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 emulator -avd abtest -no-window -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device
@@ -70,6 +76,7 @@ for s in $(seq 1 130); do sleep 5; fn=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG"|tai
 MB=$(marker_report "$ABLOG" 'nativeMixData ENABLED')
 say "  card at frame[$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG"|tail -1)]  mixData-before-capture=$MB"
 parecord --device=vsink.monitor --format=s16le --rate=44100 --channels=2 "$WAV" 2>/tmp/pa/rec.log &
+RECPID=$!; echo "$RECPID" > "${RECPIDF:-/tmp/abshim-rec.pid}"   # R480: scoped to this pid; pattern kills are banned (test_blastradius.sh)
 RECPID=$!
 say "  capturing ~45s while driving input..."
 adb shell input tap 390 266; sleep 6; adb shell input tap 390 266; sleep 8
@@ -87,4 +94,4 @@ say "  --- sox stat (Maximum/Minimum amplitude & RMS non-zero => ACTUAL SOUND, n
 sox "$WAV" -n stat 2>&1 | grep -iE 'Samples read|Length|RMS.*amplitude|Maximum amplitude|Minimum amplitude|Mean.*norm' | tee -a "$LOG"
 say DONE
 adb emu kill >/dev/null 2>&1
-pkill -9 pulseaudio 2>/dev/null
+{ P=$(cat "${PAPIDF:-/tmp/abshim-pa.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }
