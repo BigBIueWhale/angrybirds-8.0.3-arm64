@@ -882,6 +882,9 @@ static unsigned long long g_lop[64], g_loptot;
 #endif
 #ifdef ABSHIM_LUACALL
 static unsigned long long g_call_lua, g_call_c, g_call_bad;
+/* R487: TFORLOOP iterator classification, declared beside OP_CALL's because the question is whether
+ * TFORLOOP inherits CALL's C-callee ceiling. Reported together for the same reason. */
+static unsigned long long g_tfor_c, g_tfor_lua, g_tfor_bad;
 static unsigned long long g_runh[12], g_runs, g_runopc;
 static unsigned g_run;
 static void run_end(void){
@@ -903,6 +906,19 @@ static void lop_hit(uc_engine *uc, uint64_t a, uint32_t sz, void *ud){
     g_lop[op]++; g_loptot++;
 #ifdef ABSHIM_LUACALL
     { int nat = (op < 38u) && ((LOP_NATIVE_MASK >> op) & 1ull);
+      if (op == 33u){                                    /* R487: OP_TFORLOOP — classify the ITERATOR
+          * TFORLOOP calls R(A) every iteration of a generic `for`. R487 predicted the iterators are
+          * `next`/ipairs-aux, i.e. C functions, which would give it CALL's irreducible ceiling and
+          * make its 22.8% of bails mostly unreachable. Predicted is not measured -- this reads it.
+          * Same shape as the OP_CALL probe below, and deliberately so: r8 holds the base register
+          * for both, and a Closure's isC flag is at +6 for both. */
+          uint32_t ra = 0, tv[2] = {0,0}; uint8_t isC = 0;
+          uc_reg_read(uc, UC_ARM_REG_R8, &ra);
+          if (uc_mem_read(uc, ra, tv, 8) == UC_ERR_OK && tv[1] == 6u /* LUA_TFUNCTION */
+              && uc_mem_read(uc, (uint64_t)tv[0] + 6u, &isC, 1) == UC_ERR_OK){
+              if (isC) g_tfor_c++; else g_tfor_lua++;
+          } else g_tfor_bad++;
+      }
       if (op == 28u){                                    /* OP_CALL — classify the callee */
           uint32_t ra = 0, tv[2] = {0,0}; uint8_t isC = 0;
           uc_reg_read(uc, UC_ARM_REG_R8, &ra);
@@ -964,6 +980,10 @@ static void lop_dump(void){
           (unsigned long long)g_call_lua, ct?100.0*(double)g_call_lua/(double)ct:0.0,
           (unsigned long long)g_call_c,   ct?100.0*(double)g_call_c  /(double)ct:0.0,
           (unsigned long long)g_call_bad);
+    LOG("[luacall] OP_TFORLOOP iterators: lua=%llu (%.1f%%)  C=%llu (%.1f%%)  unreadable=%llu",
+        g_tfor_lua, (g_tfor_lua+g_tfor_c) ? 100.0*(double)g_tfor_lua/(double)(g_tfor_lua+g_tfor_c) : 0.0,
+        g_tfor_c,   (g_tfor_lua+g_tfor_c) ? 100.0*(double)g_tfor_c  /(double)(g_tfor_lua+g_tfor_c) : 0.0,
+        g_tfor_bad);
       /* The decision number. A bail costs one guest transition (~770ns); emulating the opcode
        * outright costs ~200-500ns. So a native loop only pays for itself if it retires enough
        * opcodes per bail to cover the transition — mean run length is exactly that quantity. */

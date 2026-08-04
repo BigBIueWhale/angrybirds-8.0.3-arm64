@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R488 (cont. 664). THE `TFORLOOP` PROBE EXISTS BUT ITS ANSWER WAS NOT CAPTURED — the mirror log greps a fixed pattern set
+
+R487 predicted `TFORLOOP` inherits `CALL`'s C-callee ceiling and said to settle it by extending the
+`[luacall]` classifier to op 33. **The probe is written and builds** — it reads `R(A)`'s TValue,
+checks `LUA_TFUNCTION`, and reads the Closure's `isC` byte at +6, exactly as the `OP_CALL` probe does,
+with counters declared beside `g_call_*` and reported on the same line.
+
+**The answer was not obtained.** The mirror ran cleanly to `frame[27001]` with `native_crash: 0` and
+`DONE` — and `x86shim_emu_test.sh` writes only a fixed set of greps to `reports/shots/x86shim.txt`.
+`[luacall]` is not among them, and the container's logcat died with the container. **The run
+succeeded and produced no evidence about the question it was run for.**
+
+That is a harness limitation worth naming precisely: **an emulator run's value is bounded by what its
+log-scraper was written to look for.** Every earlier mirror answer in this session came from
+`docker exec … adb logcat` while the container was still alive (R483/R484/R486); this one exited
+first because it finished, which is the good outcome making the evidence unavailable.
+
+**A second harness trap, caught by the gate on the way out.** Running the mirror three times appended
+into one `reports/shots/x86shim.txt`, and `[RECAPTURE]` refused the commit: *"1 backward time jump
+(worst 150.8s) — this file is 2 appended captures, so EVERY count in it is inflated"*. Exactly right —
+a blended log looks like one long run and every total in it is a sum of unrelated sessions. The file
+was a diagnostic artifact of my own runs, not evidence for any claim, so it was removed rather than
+patched. **Truncate between mirror runs, or the numbers silently add up.**
+
+FIX, for whoever continues: either add `luacall` to the script's grep list, or — better, since the
+next probe will have the same problem — dump the whole `adb logcat -d -s abshim` to a file under
+`reports/shots/` before the script exits. One line, and every future probe's output survives the
+container.
+
+So R487's prediction stands **unmeasured**, with the instrument now built and one line away from
+answering it. Deliverable unchanged; `…-x86shim-release.apk` was renamed away and is not on disk, so
+the PROOF attributions are intact.
+
+---
+
 ### R487 (cont. 663). `TFORLOOP` PROBABLY INHERITS `CALL`'s CEILING — a prediction to test, not a plan to execute
 
 `TFORLOOP` is the largest remaining bail cause at **22.8%**, and R471 warned it must be checked
