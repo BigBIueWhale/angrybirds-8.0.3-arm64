@@ -8,6 +8,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R501 (cont. 674). STOP MEASURING `SETTABLE` — 41% and 50% lead to the same decision
+
+R500 left the cheap-insert share as 41-50%, workload-dependent, and the obvious next move is matched
+repeated runs to pin it. **That would be waste.** The estimate is
+`20.0% × 99.5% × (41-50%)` = **8-10% of all bails**, and both ends of that range lead to the same
+conclusion:
+
+* it is larger than `NEWTABLE` (7.5%) at either end, so it stays first in the queue;
+* the implementation is identical either way — R494's no-collision subset, R495's already-proven
+  main-position computation;
+* nothing about the design changes at 41% versus 50%.
+
+**A measurement is worth taking when it can change a decision.** This one cannot any more. Four
+measurements today changed the plan — LZMA's 1.7 s killed a transcription, `CALL`'s C-callee share
+killed an opcode, `TFORLOOP`'s 100% killed the largest apparent target, and `SETTABLE`'s free-node
+rate confirmed a plan. **This fifth one has no decision left to change**, and the pull to refine it
+anyway is the same instinct that produced R441's over-confident share and R496's wrong predicate:
+the numbers are interesting, and interesting is not the bar.
+
+**So `SETTABLE` is settled as a target and the next work is the implementation**, under R494's rules:
+no-collision case only, mirror-verify, then soak. The counters stay in the build so the share can be
+read from any future long run for free, if it ever matters.
+
+**Recorded because knowing when to stop measuring is the harder half of measuring**, and this file has
+501 entries of the other half.
+
+---
+
 ### R500 (cont. 673). THE CORRECTED PREDICATE READS 41.1% — and it is NOT comparable to R496's 50.1%
 
 With Lua's own test (main position's VALUE nil, R497), on the mirror after the 300-frame heartbeat:
