@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R500 (cont. 673). THE CORRECTED PREDICATE READS 41.1% — and it is NOT comparable to R496's 50.1%
+
+With Lua's own test (main position's VALUE nil, R497), on the mirror after the 300-frame heartbeat:
+
+```
+[luavmst] absent-key breakdown: free-node(cheap)=779,445  rehash(allocator)=19,256
+[luavmst] main position: FREE(no relink)=328,502  occupied(needs relink)=470,199
+```
+
+**41.1% free** (328,502 of 798,701).
+
+⚠️ **That is LOWER than R496's key-based 50.1%, and it should be impossible for it to be.** The sets
+nest: a nil KEY implies a nil VALUE, but not conversely — a deleted entry keeps its key and nils its
+value. So `{value nil} ⊇ {key nil}`, and on the SAME sample the value-based share must be **≥** the
+key-based one.
+
+**The resolution is that they are not the same sample.** R496's counts total 10.5 million; this run's
+total 798 thousand — an order of magnitude apart, taken at different points of a different mirror
+session. Lua table occupancy changes completely between menu construction and level teardown, so the
+two numbers describe different workloads and **neither refutes the other.**
+
+**What this actually establishes:** nothing about which figure is right, and one thing that matters
+more — **any main-position share quoted from a single mirror sample is a property of when you looked.**
+The cheap-insert fraction needs matched, repeated runs at a fixed point, exactly as fps does on the
+phone (R432) and mean run length does on the mirror (R486). I have been treating these counters as if
+one read settled them; two reads nine points apart show it does not.
+
+**So the honest state of the `SETTABLE` estimate is:** `20.0% × 99.5% × (41–50%)` ≈ **8–10% of all
+bails**, with the third factor still the loose one and now known to be workload-dependent rather than
+merely unmeasured.
+
+Deliverable unchanged at `22739610025331bb`; the counter is inert and was already in it.
+
+---
+
 ### R497 (cont. 672). ⚠️ R496 MEASURED THE WRONG PREDICATE — Lua tests the main position's VALUE, not its KEY
 
 R496 reported "50.1% of inserts have a free main position" and chained it into a ~10%-of-bails
