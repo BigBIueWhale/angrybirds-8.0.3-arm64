@@ -8,6 +8,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R475 (cont. 653). THE TWO OPCODES DO NOT MOVE LOAD — measured, overlapping, and that is the expected answer
+
+R474 flagged mean run length as a proxy and said no user-visible number had been re-measured. Load,
+three launches on the **A56**, against the same measurement before the opcodes:
+
+| build | samples | median |
+|---|---|---|
+| before (`a07306a6`, zfast only) | 23.3, 23.4, 23.5 | 23.4 s |
+| after (`38244d02`, +`LOADNIL` +`TESTSET`) | 23.2, 23.3, 23.7 | **23.3 s** |
+
+Ranges `[23.3, 23.5]` vs `[23.2, 23.7]` — **OVERLAP. Not established, in either direction.**
+
+**That is the answer the mechanism predicts, not a disappointment.** Load is decompression- and
+asset-bound, and R455/R460 already took 4.5 GB of emulation out of it; the Lua interpreter's
+44-46% (R465) was measured over a window dominated by GAMEPLAY, not the load screen. A +25% mean run
+length should show up in frame rate, and load was never the place to look for it.
+
+**Recording the null result matters more than it looks.** The temptation after two clean opcode wins
+is to quote the 25% mean as though it were a user-visible improvement. It is not one yet: the only
+number measured since is load, and load did not move. **A proxy that moves while every measured
+outcome stays flat is exactly the shape of a metric that is not on the critical path** — this repo
+has that exact failure on record (R141/R142: 5.9M crossings removed, bridge traffic HALVED, +1.5% fps
+with overlapping ranges).
+
+STILL UNMEASURED: **gameplay fps**, which is where the Lua share was measured and the only place
+these opcodes can pay. That needs an alternating A/B against a build with the two `case` labels
+removed — the arms must differ in exactly one thing (R421), so a flag, not a hand-edit.
+
+Deliverable `38244d02021af63e`, unchanged and on the phone.
+
+---
+
 ### R474 (cont. 652). ⭐ `TESTSET` TOO — mean run length 4.91 → 6.14 across two opcodes, still zero mismatches
 
 `TESTSET` (op 27, 11.4% of bails) is `TEST` with one addition: on the taken branch it also copies
