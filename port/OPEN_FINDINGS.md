@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R495 (cont. 670). THE `SETTABLE` INSERT NEEDS NO NEW MACHINERY — `hg_str` already computes the main position
+
+R494 set the acceptance bar: implement the **no-collision** case only, decline collisions. That
+requires computing Lua's `mainposition` for the key — which sounded like new work and is not.
+`hg_str`, in the shipped build, already does exactly it:
+
+```c
+if (!hg_r32(uc, ts + 8u, &hash))   return 0;   /* PRECOMPUTED hash, TString +8 */
+if (!hg_r32(uc, t + 0x10u, &node)) return 0;   /* Table->node */
+n = node + (hash & ((1u << lsz) - 1u)) * HG_NODE_SZ;
+```
+
+**That `n` IS the main position.** And `HG_NODE_SZ` is `20`, with the comment *"proven by the inlined
+`luaH_getstr`'s `idx*5<<2`"* — derived from the guest's own code, not from a header. The layout
+question that would have been the riskiest part of R494 is already answered and already shipping.
+
+So the no-collision test is: **at `n`, is the key tag nil?** `hg_str` reads exactly that field
+(`nktt`) on its first iteration to decide whether to follow the chain. A counter distinguishing
+"first node's key was nil" from "occupied, chain followed" measures the collision rate **without
+writing anything**, and it is a few lines inside a function that already runs on every `SETTABLE`.
+
+**Revised plan for the insert, now that nothing is unknown:**
+1. counter first — main-position-free vs occupied, on the mirror (R483 recipe). If free is rare, stop.
+2. if common: write key + value at `n`, decline everything else. **No relinking, no allocation, no
+   `lastfree` update needed** when the main position is the free one.
+3. mirror-verify, then soak (R494: a broken chain is invisible until something reads the moved key).
+
+Every fact the implementation needs is now in the record: `TString->hash` at `+8`, `Table->node` at
+`+0x10`, `Table->lastfree` at `+0x14`, `lsizenode` giving the mask, `HG_NODE_SZ == 20`, and 99.5% of
+inserts having a free node at all (R493).
+
+---
+
 ### R494 (cont. 669). ⚠️ BEFORE IMPLEMENTING THE `SETTABLE` INSERT — lockstep proves the writes you MAKE, not the ones you MISS
 
 R493 showed the insert is cheap and worth doing. This is the hazard specific to it, and it is the
