@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R455 (cont. 633). ⭐ THE BUG WAS AN UNDERSIZED TABLE READ — native inflate_fast now runs, and load is 29.9 → 23.4 s
+
+R454's bisect said the fault was a rare shape, not the common write-back. It was: **zlib's
+second-level Huffman tables live CONTIGUOUSLY after the root table**, and `inflate_table` can emit up
+to `ENOUGH_LENS = 852` and `ENOUGH_DISTS = 592` entries in total. The code read
+`4 * (1 << bits) * 4` bytes — 2048 entries for the length table (ample) but only **256 for the
+DISTANCE table, under half of ENOUGH_DISTS**.
+
+A second-level distance lookup past entry 256 therefore read whatever the previous call had left in
+the buffer. **Not garbage — a plausible code**, decoding to a plausible-but-wrong distance. Rare,
+because second-level distance codes are uncommon, which is exactly the profile of a fault that
+survives 15,001 calls and then kills the process.
+
+Fixed to zlib's own constants. Uncapped, on the **A56**: `h_fatal 0`, alive, **`frame[3901]`**,
+30,001 native calls, 82 MB decoded, 596 declines — where before it died just past `frame[601]`.
+
+**Load, three launches, `frame[1] → frame[601]`:**
+
+| build | samples | median |
+|---|---|---|
+| deliverable `7afedc95` | 29.6, 29.9, 30.1 | **29.9 s** |
+| `zfast` | 23.3, 23.4, 23.5 | **23.4 s** |
+
+Ranges `[29.6, 30.1]` vs `[23.3, 23.5]` — **DISJOINT by 6.1 s**. A **6.5 s / 21.7%** cut, landing
+exactly where R446's distortion-free 17-24% measurement said it would. Prediction and result were
+produced by different methods days apart in the record and agree.
+
+⚠️ **NOT SHIPPED, and three things must happen first:**
+* **re-run `ABSHIM_ZFVERIFY` with the corrected table sizes.** The 95 MB differential (R453) ran with
+  the UNDERSIZED read and reported 0 BAD — so either the rare lookup never occurred in that run, or
+  the stale bytes happened to agree. Either way that run no longer certifies this code.
+* **a soak.** The crash took ~30,000 calls to appear; three 25 s launches is not a test of that.
+* **gameplay and audio.** Corrupt assets would show as broken graphics or sound, not a crash.
+
+The deliverable is unchanged at `7afedc95` and restored to the phone. **A 21.7% load cut is the
+largest single latency win in this project's record — and it was found by a bisect that said "not the
+common path", which is why the bisect was worth spending device time on.**
+
+---
+
 ### R454 (cont. 632). THE ZFAST CRASH IS NOT PER-CALL — it survives 15,001 native calls and dies past ~30,000
 
 R453 left `ABSHIM_ZFAST` killing the app with no `h_fatal` and no shim error, cause unknown. Capping

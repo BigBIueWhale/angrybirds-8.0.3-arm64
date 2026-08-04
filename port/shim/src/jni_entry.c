@@ -3469,7 +3469,15 @@ static void zfast_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     if (wsize > sizeof g_zf_win)         { zf_decline("window larger than the buffer"); return; }
     if (!lencode || !distcode)           { zf_decline("null huffman table"); return; }
 
-    uint32_t lcn = 4u * (1u << lenbits)  * 4u, dcn = 4u * (1u << distbits) * 4u;
+    /* TABLE SIZES ARE zlib's ENOUGH CONSTANTS, not a multiple of the root table (R455).
+     * Second-level tables live CONTIGUOUSLY after the root one, and inflate_table can emit up to
+     * ENOUGH_LENS = 852 and ENOUGH_DISTS = 592 entries in total. The first version read
+     * 4*(1<<bits)*4 bytes, which is 2048 entries for the length table (ample) but only 256 for the
+     * DISTANCE table -- less than half of ENOUGH_DISTS. A second-level distance lookup past entry
+     * 256 would read whatever the previous call left in the buffer: not garbage, a plausible code,
+     * decoding to a plausible-but-wrong distance. Rare, because second-level distance codes are
+     * uncommon, which is exactly the profile of a fault that survives 15,001 calls (R454). */
+    uint32_t lcn = 852u * 4u, dcn = 592u * 4u;
     if (lcn > sizeof g_zf_lc || dcn > sizeof g_zf_dc) { zf_decline("table too large"); return; }
     if (uc_mem_read(uc, next_in,  g_zf_in,  avail_in)  != UC_ERR_OK) { zf_decline("input read"); return; }
     if (uc_mem_read(uc, next_out - preout, g_zf_out, avail_out + preout) != UC_ERR_OK)

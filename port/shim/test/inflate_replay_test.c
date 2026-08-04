@@ -192,8 +192,9 @@ int main(void)
          * failed, and the whole comparison was skipped WITHOUT PRINTING ANYTHING — the run looked
          * identical to one where the native decoder simply had not been wired up yet. A silent
          * skip is worse than a failure; this reports which read failed. */
-        uint32_t lcn = 4u * (1u << (lenbits  > 10 ? 10 : lenbits)) * 4u;
-        uint32_t dcn = 4u * (1u << (distbits > 10 ? 10 : distbits)) * 4u;
+        /* zlib's ENOUGH_LENS / ENOUGH_DISTS — see the note in jni_entry.c's zfast_cb (R455). */
+        uint32_t lcn = 852u * 4u;
+        uint32_t dcn = 592u * 4u;
         if (lcn > sizeof ncode)  lcn = sizeof ncode;
         if (dcn > sizeof ndcode) dcn = sizeof ndcode;
         uc_err e1 = uc_mem_read(UC, next_in, nin, inn);
