@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R443 (cont. 621). ADLERFAST COSTS NO GAMEPLAY FPS — and the flag-off build is BYTE-IDENTICAL to its predecessor
+
+R441 shipped `ABSHIM_ADLERFAST` on a LOAD measurement. Its hook fires on every `adler32` call, and
+nothing had checked what that does to gameplay, where the win is zero and the overhead is not. The
+`+52.5%` figure (R432) was measured on `f4c2f5cf`, which predates it.
+
+Alternating A/B on the **A56**, both arms built from current source, 3 rounds x 100 s, real level:
+
+```
+A  ...-noadlerfast  f4c2f5cf   28.32  28.58  28.99   median 28.58
+B  shipped          7afedc95   28.14  28.30  28.82   median 28.30
+delta -0.28 (-1.0%)   ranges [28.32,28.99] vs [28.14,28.82]  ->  OVERLAP
+NOT ESTABLISHED
+```
+
+**No measurable gameplay cost.** The -0.28 fps is inside the noise by this repo's own rule, which is
+the rule that killed R142's "+1.5%". So adlerfast buys 0.8 s of load for nothing measurable in play.
+
+**And a stronger result fell out.** The control arm — built from CURRENT source with
+`ABSHIM_ADLERFAST=0` — hashes to **`f4c2f5cf7a086577`**, byte-identical to the build made before
+`adlerfast`, `NFVERIFY` and the `sched.h` guard widening existed. Every one of those changes compiles
+out completely when its flag is off. That is what "opt-in" is supposed to mean and it is now measured
+rather than assumed.
+
+**The harness refused the first attempt, correctly.** It rejected the OLD nativeframe APK as STALE
+against the shim source, since it predated those edits — *"refusing to spend device time, the
+measurement would be unattributable"*. The content turned out to be identical, so the refusal was
+strictly speaking a false positive on build TIME rather than content. It was still right to refuse:
+it cannot know that without rebuilding, and the alternative — trusting an APK it cannot attribute —
+is how R285's confounded arms happened.
+
+Third independent measurement of the shipped mixer at ~28 fps (28.17, 28.30, 28.58 across three
+separate A/B runs on different days and different arms), which is worth more than any single one.
+
+---
+
 ### R442 (cont. 620). THE SHIPPED BUILD PLAYS — verified by hand end to end — and `phone_play.sh` passed a run that played NOTHING
 
 Two intercepts shipped today and only launch and load had been verified on the combined artifact.
