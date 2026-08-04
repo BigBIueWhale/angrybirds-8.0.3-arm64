@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R494 (cont. 669). ⚠️ BEFORE IMPLEMENTING THE `SETTABLE` INSERT — lockstep proves the writes you MAKE, not the ones you MISS
+
+R493 showed the insert is cheap and worth doing. This is the hazard specific to it, and it is the
+same one that crashed `zfast`.
+
+**The Lua VM's lockstep check compares the writes the shim PREDICTS against what the guest does.**
+That is why `LOADNIL`, `TESTSET` and `LT` could ship with confidence — each writes one or a few
+registers, and a wrong value is caught immediately. **`SETTABLE`'s insert is different in kind: it is
+the first opcode here that MUTATES SHARED STRUCTURE**, and a correct-looking set of writes can still
+be incomplete.
+
+Lua's `luaH_newkey` does more than store a key and value. It takes the free position, and when the
+main position is occupied by a colliding node it **relinks the chain** — moving the colliding entry,
+fixing `next` offsets on both sides. **An implementation that writes the key, the value and nothing
+else would pass every value comparison and leave the hash chain broken**, and the damage would appear
+later, in an unrelated lookup, as a key that has simply vanished.
+
+**That is exactly R453's shape**: the `zfast` differential compared 96.9 MB with 0 differences and
+could not see a missing `state->mode` write-back, because a differential proves the COMPUTATION and
+says nothing about the COMMIT. Lockstep here has the same blind spot for writes that are never
+predicted at all.
+
+**So the acceptance bar for this one is higher than for the three already shipped:**
+1. handle only the **no-collision** case first — main position free — and decline any collision.
+   That is a strict subset with no relinking, and `Table->lastfree`/`node` already tell you which.
+2. verify on the mirror as usual, then **soak**: a broken chain is invisible until something reads
+   the moved key, which may be thousands of frames later.
+3. the 0.53% rehash case and the 427 GC-barrier cases stay declined.
+
+Recorded before writing any of it, because the temptation is to implement `luaH_newkey` faithfully —
+and the faithful version is precisely the one whose extra writes are easy to under-predict.
+
+---
+
 ### R493 (cont. 668). ⭐ `SETTABLE`'s INSERT IS CHEAP — 99.5% find a free node, only 0.53% need a rehash
 
 R492 named the one question deciding whether `SETTABLE`'s 20% of bails is reachable: *when a key is
