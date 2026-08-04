@@ -23463,3 +23463,45 @@ also adds none, and eventually into a place where it is wrong.
 **Result of the sweep, stated as the negative it is:** no comparative measurement in this repo can
 currently attribute a number to the wrong build through an unverified install. That was not true
 this morning.
+
+## R528 — the largest reachable Lua item is not an opcode: EVERY CALL ends the native run, including
+## the 23.8% that call Lua functions
+
+With the insert shipped, I re-read the bail census rather than assuming R503's ordering still held.
+It does not. The queue I had been working (LEN 1.6%, SETGLOBAL 1.2%) is the tail:
+
+    CALL      op 28   71,194,964   36.5% of bails
+    TFORLOOP  op 33   62,899,610   32.2%
+    SETTABLE  op 9    24,254,979   12.4%
+    NEWTABLE  op 10   17,280,679    8.9%   (allocator — declined by standing rule)
+    TAILCALL  3.2%    LEN 1.5%   SETGLOBAL 1.2%   FORPREP 1.1%
+
+**CALL and TFORLOOP are 68.7% of all bails.** The instinct is that both are the Lua->C boundary and
+therefore unreachable. The classifiers say that is true of one and NOT the other:
+
+    OP_TFORLOOP iterators: lua=0 (0.0%)   C=62,899,610 (100.0%)  unreadable=0
+    OP_CALL     callees:   lua=16,964,797 (23.8%)  C=54,230,167 (76.2%)  unreadable=0
+
+**TFORLOOP is settled — every iterator, all 62.9M, is a C function.** Nothing to reach.
+
+**CALL is not.** `16,964,797 + 54,230,167 = 71,194,964`, which is EXACTLY the "CALL ended 71194964
+runs" figure — so every CALL terminates the native run, *including the 23.8% whose callee is an
+ordinary Lua function the VM already knows how to execute*. That is **~8.7% of all bails**, larger
+than the SETTABLE insert's 5.4-6.7%, and it is the biggest reachable item on the board.
+
+**Why this may matter more than its share suggests.** Every other item is an opcode that hands back
+once. This is a *truncation*: a call boundary ends the run no matter how much modellable code
+follows. Run length is the metric the native VM's value actually rests on — three landed opcodes
+moved the mean from 4.91 to 6.14 — and if calls cap it, extending through Lua callees lifts the cap
+rather than nudging the mean.
+
+**Held against R521's lesson.** A bail share BOUNDS a win and does not estimate one; the SETTABLE
+insert cut declines by 1.33 points for an unestablished +0.9%, and the native PCM conversion removed
+34.8M samples of emulated work for nothing at all. So this is a LEAD, not a promise. What makes it
+worth pursuing anyway is that it is structurally different from the three that failed: those replaced
+work with equivalent work done elsewhere, whereas this removes a boundary rather than a computation.
+
+**Not started.** Continuing into a Lua callee means the model must build the callee's frame — base,
+closure, constants, savedpc, the varargs and nil-fill — and get every one right, with a wrong frame
+corrupting silently rather than crashing. That is a larger change than any single opcode, and the
+lockstep verifier (MISMATCH=0 over 119.7M predictions, R506) is exactly the instrument for it.
