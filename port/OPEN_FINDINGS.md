@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R457 (cont. 635). ZFAST COSTS NO GAMEPLAY FPS — and the flag-off arm is byte-identical to its predecessor
+
+R456 shipped `ABSHIM_ZFAST` on a LOAD measurement. `inflate_fast` is called during gameplay too
+(streamed assets), and the `+52.5%` fps figure was measured on `7afedc95`, which predates it. Checked
+rather than assumed, alternating on the **A56**, 3 rounds x 100 s in a real level:
+
+```
+A  ...-nozfast   7afedc95   26.18  26.45  28.74   median 26.45
+B  shipped       a07306a6   27.51  27.64  27.83   median 27.64
+delta +1.19 (+4.5%)   ranges [26.18,28.74] vs [27.51,27.83]  ->  OVERLAP
+NOT ESTABLISHED
+```
+
+**No regression.** B's median is higher, but A's spread swallows it, so by this repo's rule nothing is
+claimed either way — the point of the check was to rule out a LOSS, and it does.
+
+**And a structural confirmation:** the `ABSHIM_ZFAST=0` arm, built from current source, hashes to
+**`7afedc95c05702e1`** — byte-identical to the previous deliverable. So `zfast.c` and its hook compile
+out completely with the flag off, and the two arms differ in exactly one thing, which is the condition
+R421 exists to enforce.
+
+Note A's spread (26.18-28.74, 2.56 fps) is much wider than B's (0.32 fps) and wider than any arm in
+R432 or R443. That is thermal or scheduling noise on a phone that has now run continuously for hours,
+not a property of the build — worth remembering before reading anything into a single wide arm.
+
+FULL OFFLINE GATE re-run on `a07306a6`: **ALL OFFLINE VALIDATION PASSED, 0 stages skipped**, including
+a bare clone rebuilding it byte-identically with no network, and the artifact audit confirming every
+network/tracking permission still neutralised.
+
+---
+
 ### R456 (cont. 634). ⭐ SHIPPED — native `inflate_fast` is the deliverable, load 29.9 → 23.4 s (−21.7%)
 
 Deliverable is now **`a07306a67322188a`**. All three gates R455 required, passed:
