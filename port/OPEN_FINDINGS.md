@@ -23744,12 +23744,17 @@ soak committing 14,701,467 inserts with zero faults. It does provably less emula
 simply does not surface as frames — the fourth time this project has established exactly that
 (R382, R141/R142, R521, and now this).
 
-**The number that DID move, and it is large.** Gameplay on the A56 is now **26.25-28.25 fps**, against
-the **17.68-18.45 fps** R239 recorded as the established gameplay figure for this build line. That is
-roughly **1.5x**, and it is not attributable from this run — this A/B varied only the insert, so the
-gain belongs to everything that landed between R239 and now (the native mixer frame loop being the
-obvious candidate, R507's +52.5% having been measured on the mirror). **Recorded as an observation
-with its attribution explicitly unestablished**, because a 1.5x improvement is exactly the kind of
-number that acquires a false cause if left unqualified.
+**A number I initially misread, corrected here rather than left standing.** Gameplay on the A56
+measures **26.25-28.25 fps**. I first wrote that up as "roughly 1.5x, attribution unestablished"
+against R239's 17.68-18.45 — **and that was comparing to a SUPERSEDED baseline.** R432 already
+established **18.47 -> 28.17 fps on this phone, disjoint**, for the build line carrying the native
+mixer frame loop. Against the CURRENT established figure, 26.25-28.25 is not a gain at all: it is
+`af05dc37` **holding** the gain R432 measured, which is the useful thing to know and a much smaller
+claim than the one I nearly made.
+
+Presenting it as a fresh 1.5x would have been this project's most-recorded defect in its purest
+form — a number quoted against the wrong baseline, discovering something the record already knew.
+The check that caught it was reading the record before writing the claim, which is the same check
+that has failed every previous time.
 
 Deliverable restored and verified on-device by sha256 (`af05dc37da3fdd59`), volume restored to 7.
