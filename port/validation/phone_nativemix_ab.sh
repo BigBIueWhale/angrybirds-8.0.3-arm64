@@ -79,7 +79,15 @@ restore(){
     if [ "$G" = "$W" ]; then say "  [ OK ] deliverable restored and verified on-device"
     else say "  [FAIL] restore MISMATCH: device=$G want=$W"; fi
 }
-trap restore EXIT INT TERM
+# R537: INT/TERM must restore AND EXIT. `trap restore EXIT INT TERM` restored and then let the
+# script CARRY ON — so an interrupted run put the deliverable back and immediately installed the
+# next arm over it, leaving the phone on a diagnostic build while the log said "restored and
+# verified". That is how the phone ended up on 6524b62b once before, and on 04551be6f889a0fd today.
+# Proven, not assumed: a synthetic script showed TERM runs the trap (only after the in-flight
+# command finishes, which can be minutes) and then continues, while KILL never runs it at all.
+# So: never KILL this harness — that bypasses the restore entirely. TERM it and wait.
+trap 'restore; exit 130' INT TERM
+trap restore EXIT
 
 # One measured round. $1 = apk, $2 = label. Echoes the median fps, or nothing if the round is void.
 round(){

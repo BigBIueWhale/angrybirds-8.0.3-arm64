@@ -23804,3 +23804,41 @@ confirming its owner was dead.
 **Standing rule from this, for any future session:** the phone belongs to the owner. Do not change
 its settings, and announce anything that will make noise or occupy it BEFORE starting, not after
 they notice.
+
+## R537 — `trap restore EXIT INT TERM` does NOT make a run interrupt-safe. It restores, then resumes
+
+R536 blamed my `kill -KILL` for leaving the phone on a diagnostic build. That was half right and the
+other half was a real harness defect I would have missed by stopping at "my fault".
+
+Four harnesses used `trap restore EXIT INT TERM`. That form looks interrupt-safe and is not: bash
+runs the handler and then **RESUMES the script at the next statement**. On a phone A/B that means it
+restores the deliverable and immediately installs the next arm over it — the log says "deliverable
+restored and verified" and the device is left on the diagnostic. **That is how the A56 ended up on
+`6524b62b` once before, and on `04551be6f889a0fd` today.** The prior occurrence is recorded in this
+file as "an interrupted A/B skipped its restore", which named the symptom and not the cause, so it
+happened again.
+
+**Both behaviours measured with synthetic scripts before changing anything:**
+
+    TERM  -> handler RUNS, but only after the in-flight foreground command finishes (an `adb install`
+             or a 100 s round = minutes), and then the script CONTINUES. Proven: "RESTORE RAN" plus
+             "script still alive".
+    KILL  -> handler NEVER runs. Proven: no output at all.
+
+So my `-KILL` did bypass the restore, and `-TERM` alone would have restored and then carried on
+installing arms anyway. Neither path leaves the device where it should be.
+
+Fixed in all four (`phone_nativemix_ab.sh`, `phone_luavm_ab.sh`, `phone_audio_check.sh`,
+`clean_clone_repro.sh`):
+
+    trap 'restore; exit 130' INT TERM
+    trap restore EXIT
+
+`test_trapexit.sh` enforces it, and its controls **execute the behaviour** rather than matching text:
+one synthetic script proves the bare form really does resume after the handler (so the defect
+reproduces here and the clean result means something), and another proves the fixed form runs the
+handler and exits.
+
+**Operational rule, now that both halves are known:** never `kill -KILL` a phone harness — that
+guarantees no restore. `TERM` it and wait, which can take minutes. And regardless of either, read the
+installed hash back off the device afterwards, because only the device can say what it is running.

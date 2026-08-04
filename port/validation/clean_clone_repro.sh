@@ -44,7 +44,11 @@ cleanup(){
   docker run --rm -v "$WORK":/w ab-port rm -rf /w/repo >/dev/null 2>&1
   rm -rf "$WORK"
 }
-trap cleanup EXIT INT TERM
+# R537: INT/TERM must run the handler AND EXIT. The single-line form ran it and then let the
+# script CONTINUE, so an interrupted run undid its own cleanup/restore by carrying on. On the
+# phone harnesses that left the device on a diagnostic build while the log said 'restored'.
+trap 'cleanup; exit 130' INT TERM
+trap cleanup EXIT
 
 echo "== cloning tracked content only =="
 git clone --quiet --no-hardlinks "$REPO" "$WORK/repo" || { echo "  [FAIL] clone failed"; exit 1; }

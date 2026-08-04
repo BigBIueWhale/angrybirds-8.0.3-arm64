@@ -103,7 +103,11 @@ restore(){
     say "         Reinstall by hand: adb install -r $SHIP   (never 'adb uninstall' — it wipes saves)"
   fi
 }
-trap restore EXIT INT TERM
+# R537: INT/TERM must run the handler AND EXIT. The single-line form ran it and then let the
+# script CONTINUE, so an interrupted run undid its own cleanup/restore by carrying on. On the
+# phone harnesses that left the device on a diagnostic build while the log said 'restored'.
+trap 'restore; exit 130' INT TERM
+trap restore EXIT
 
 say "== continuous-audio check on the device =="
 say "   probe  $(sha256sum "$PROBE" | cut -c1-16)…  (ABSHIM_AUDIOFMT + ABSHIM_AUDIOTIME)"
