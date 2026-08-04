@@ -23434,3 +23434,32 @@ the library.
 The sequence R523 → R526 is one defect examined four times: a run measured the wrong build; a guard
 was added; the guard could not fire; the guard is now in the library, tested against its own
 failures, and demonstrated firing in the harness that will use it.
+
+## R527 — swept every installing harness for the R523 hazard; only one more needed the guard
+
+Having built and tested `assert_device_running` (R526), the obvious question is where else the same
+hole exists. Five emulator scripts install with a raw `adb install` rather than `install_apk`, so
+none of them inherits its identity check:
+
+    x86shim_emu_test.sh   emu_install_commands.sh   stage_pull.sh   emu_361_minsdk_ab.sh   x86shim_gobj.sh
+
+**Only one of them actually has the hazard, and it is not the one that looks most like it.**
+`emu_361_minsdk_ab.sh` has "ab" in its name and installs several variants, but what it measures IS
+the install outcome — whether a given minSdk/targetSdk combination is accepted at all. There is no
+running app whose behaviour could be misattributed; the install result is the result. Adding an
+identity check there would be ceremony.
+
+`stage_pull.sh` is the real one: it RUNS the app so Android's Java staging executes, then pulls the
+app's private data, which is later read as evidence about a particular build. If a different APK
+were installed, the pulled `script_paths.json` would be attributed to the wrong binary — the same
+defect as R523, arriving as data rather than as a crash. Guarded now, via the library function:
+mismatch ABORTS, unverifiable is recorded as unestablished provenance.
+
+The other three (`x86shim_emu_test.sh`, `x86shim_gobj.sh`, `emu_install_commands.sh`) are one-shot
+diagnostics that install exactly one artifact and report what happened to it. Left alone
+deliberately: a guard that adds no discrimination is a guard that gets copied into places where it
+also adds none, and eventually into a place where it is wrong.
+
+**Result of the sweep, stated as the negative it is:** no comparative measurement in this repo can
+currently attribute a number to the wrong build through an unverified install. That was not true
+this morning.

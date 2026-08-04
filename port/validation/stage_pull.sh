@@ -28,6 +28,18 @@ echo "booted ~$((i*2))s" >>"$LOG"
 cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
 timeout 600 adb install -r "$APK" >/tmp/inst.log 2>&1 || echo "install: STALLED or failed (>600s)" >>"$LOG"
 echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
+# IDENTITY (R526): this script RUNS the app and pulls its private data, which later gets read as
+# evidence about a particular build. "install: Success" says the package manager accepted something,
+# not that it accepted ours. Uses the library function, which lib_install_test.sh covers with all
+# three outcomes — an inline copy here would be untestable and R525 is what that produces.
+. /work/port/validation/lib_install.sh 2>/dev/null
+if command -v assert_device_running >/dev/null 2>&1; then
+    assert_device_running "$(sha256sum "$APK" | cut -d' ' -f1)" "$(stat -c %s "$APK")" >>"$LOG" 2>&1
+    case $? in
+      1) echo "ABORT: a DIFFERENT build is installed — anything pulled would be attributed wrongly" >>"$LOG"; exit 1 ;;
+      2) echo "NOTE: identity UNVERIFIED — the pulled data's provenance is not established" >>"$LOG" ;;
+    esac
+fi
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "launched; staging+running 130s" >>"$LOG"; sleep 130
 # root (bounded, no wait-for-device hang)
