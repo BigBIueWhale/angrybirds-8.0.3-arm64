@@ -62,12 +62,20 @@ done
 
 restore(){
     say ""
+    # RESTORE THE REAL DELIVERABLE, NOT ARM A (R458). This restored "$SHIP" -- arm A -- and said
+    # "deliverable restored and verified on-device", which was true of what it restored and false
+    # about what that was. When the arms are passed explicitly, A is whatever the caller chose to
+    # compare against; it is only the deliverable by coincidence of the default. R457 passed
+    # A=nozfast and B=the shipped build, and this left the owner's phone on the OLD build while
+    # reporting success. Caught only by checking the installed hash afterwards.
+    DELIV=out/angrybirds-8.0.3-arm64.apk
+    [ -f "$DELIV" ] || DELIV="$SHIP"
     say "== restoring the deliverable =="
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-    "$ADB" install -r "$SHIP" >/dev/null 2>&1
+    "$ADB" install -r "$DELIV" >/dev/null 2>&1
     P=$("$ADB" shell pm path "$PKG" 2>/dev/null | tr -d '\r' | sed 's/package://')
     G=$("$ADB" shell sha256sum "$P" 2>/dev/null | awk '{print $1}')
-    W=$(sha256sum "$SHIP" | cut -d' ' -f1)
+    W=$(sha256sum "$DELIV" | cut -d' ' -f1)
     if [ "$G" = "$W" ]; then say "  [ OK ] deliverable restored and verified on-device"
     else say "  [FAIL] restore MISMATCH: device=$G want=$W"; fi
 }

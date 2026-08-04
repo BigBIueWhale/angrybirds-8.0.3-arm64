@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R458 (cont. 636). THE A/B HARNESS LEFT THE PHONE ON THE WRONG BUILD — and said "restored and verified"
+
+`phone_nativemix_ab.sh` ends by restoring `$SHIP`, which is **arm A**. That is the deliverable only by
+coincidence of its default; when the arms are passed explicitly it is whatever the caller chose to
+compare against. R457 passed `A=nozfast`, `B=the shipped build` — so the harness reinstalled the OLD
+build, verified the install matched what it had installed, and printed:
+
+```
+[ OK ] deliverable restored and verified on-device
+```
+
+**Every word of that is true and the conclusion is wrong.** It verified it restored arm A. The owner's
+phone was left on `7afedc95` while the shipped deliverable was `a07306a6`.
+
+Caught by checking the INSTALLED HASH afterwards rather than trusting the message — the same habit
+that caught the stale-variant resolution in the adler32 ship. **A self-check that verifies it did what
+it did, rather than what it should have done, is indistinguishable from a working one right up until
+the moment it matters.**
+
+Fixed: the restore now targets `out/angrybirds-8.0.3-arm64.apk` explicitly, falling back to `$SHIP`
+only if that is absent, and verifies against THAT. Phone re-installed and confirmed on `a07306a6`,
+`h_fatal 0`, `[zfast]` active.
+
+This is the third harness in this session whose green result meant less than it appeared —
+`phone_play.sh` passing with zero levels loaded (R442), the exit hook that could not fire (R450), and
+now this. All three were caught by checking the underlying number rather than the verdict.
+
+---
+
 ### R457 (cont. 635). ZFAST COSTS NO GAMEPLAY FPS — and the flag-off arm is byte-identical to its predecessor
 
 R456 shipped `ABSHIM_ZFAST` on a LOAD measurement. `inflate_fast` is called during gameplay too
