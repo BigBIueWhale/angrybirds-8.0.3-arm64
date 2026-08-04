@@ -8,6 +8,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R450 (cont. 628). THE GUEST HALF OF INFLATE_FAST REPLAYS AND DECODES — reference established, native side still unwritten
+
+R449's capture is only useful if it can be replayed. It can. From
+`fixtures/inflate_entry.snap`, on the host:
+
+```
+snapshot: 335 span line(s), 21371 byte(s); avail_in=8058 avail_out=4097 lenbits=9 distbits=6 wsize=0
+replay:   err=OK   reached_exit=YES
+consumed: avail_in 8058 -> 8035 (23 bytes)   produced: avail_out 4097 -> 225 (3872 bytes)
+output bytes CHANGED by the replay: 1864 of 4096
+```
+
+**3,872 bytes decoded from 23 bytes of input** — a 168:1 expansion, which is what an LZ77 run over
+repetitive data looks like and is itself a sign the back-reference path ran, not just literals.
+
+`test_inflatereplay.sh` pins it with the control that matters: **strip the input span and it must
+still replay cleanly and decode NOTHING.** That is R399's shape — err=OK, clean termination, no work
+— and without the control "it decoded" and "the checker cannot tell" are indistinguishable.
+
+**A harness bug worth recording, because it inverted a result.** The first run reported *"did not
+reach inflate_fast's exit"* on a run that had plainly reached it: `uc_emu_start`'s `until` parameter
+stops emulation **before executing** that address, so a `UC_HOOK_CODE` placed there never fires. The
+assertion was reading a hook that could not fire by construction. Asserting on the final PC instead
+is what actually answers the question. A check that cannot fire reports the same thing as a genuine
+failure, and here it reported failure on a success — the opposite of the usual danger, and equally
+misleading.
+
+**Deliberately still not written: the native inflate_fast.** This is the same order the mixer was
+built in and for the same stated reason — synthesis failed four rounds there, capture-then-compare
+worked. The reference now exists, its coverage limit is stated in the test itself (wsize=0, no-window
+path only), and the proving mechanism is the `ABSHIM_NFVERIFY` pattern that turned the mixer's audio
+into "9.8M floats, 0 differ, on real data".
+
+Deliverable unchanged, `7afedc95`, restored to the phone.
+
+---
+
 ### R449 (cont. 627). REAL `inflate_fast` STATE IS CAPTURED — and it says the window is NULL on the calls that matter
 
 R446-R448 specified the target completely but left it with no REFERENCE to judge an implementation
