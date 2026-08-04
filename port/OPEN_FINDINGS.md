@@ -8,6 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R471 (cont. 649). ⚠️ `CALL` IS MOSTLY NOT FIXABLE — 92.5% of its callees are C functions, so the work list is really ONE opcode
+
+R470 reduced `SETTABLE` to a single cause. The same treatment applied to `CALL`, using the
+`[luacall]` probe that already existed (behind `ABSHIM_LUAPROF`, not shipped), on the **A56**:
+
+```
+[luacall] OP_CALL callees: lua=148,020 (7.5%)  C=1,828,671 (92.5%)  unreadable=0
+```
+
+**92.5% of `OP_CALL` callees are C functions.** A native Lua VM cannot execute one: a C function in
+this engine is ARM32 code, so calling it means re-entering the emulator — which is what a bail IS.
+The bail is not a missing feature, it is the correct and only thing to do.
+
+**So `CALL`'s 21.8% of bails is largely irreducible**, and the three-opcode work list of R466/R467
+collapses:
+
+| opcode | share of bails | verdict |
+|---|---|---|
+| `SETTABLE` | 20.0% | **one cause, 99.5% absent-key insert** (R470) — addressable |
+| `CALL` | 21.8% | **92.5% C callees — irreducible**; at most 7.5% of it is in reach |
+| `TFORLOOP` | 22.8% | handler not located by grep; **unknown**, and now the biggest open question |
+
+That is a materially smaller and more honest prize than "three opcodes, 64.6% of bails". Roughly
+`SETTABLE`'s 20% plus whatever `TFORLOOP` turns out to be, plus a sliver of `CALL`.
+
+**Both reductions came from probes that already existed**, one shipped and one a build flag away
+(R469's guidance, now three-for-three). Neither needed new instrumentation, and the second one
+overturned the plan rather than confirming it — which is the more valuable direction for a
+measurement to point.
+
+NEXT: locate `TFORLOOP`'s handler. It is the largest single bail cause (22.8%) and the only one whose
+tractability is still unknown; `case 33` in the opcode dispatch was not found by grep, so it may be
+genuinely absent — in which case it is the one opcode on this list that really does need writing.
+
+Deliverable `6524b62b`, restored to the phone.
+
+---
+
 ### R470 (cont. 648). ⭐ `SETTABLE` BAILS FOR ONE REASON — 99.5% are absent-key INSERTS, and the counter saying so was already printing
 
 R469 said the work is widening envelopes, not writing opcodes, and that the instruments probably
