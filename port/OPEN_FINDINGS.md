@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R474 (cont. 652). ⭐ `TESTSET` TOO — mean run length 4.91 → 6.14 across two opcodes, still zero mismatches
+
+`TESTSET` (op 27, 11.4% of bails) is `TEST` with one addition: on the taken branch it also copies
+R(B) into R(A). Written deliberately as a near-copy of the existing `case 26` so the two can be
+compared by eye — same truthiness rule (`tt == NIL || (tt == BOOLEAN && value == 0)`), same
+double-advance. **The write happens ONLY on the taken branch**; on fall-through `TESTSET` writes
+nothing, which is the entire difference from a plain `MOVE` and the easy thing to get wrong.
+
+On the **A56**:
+
+| | baseline | +`LOADNIL` | +`TESTSET` |
+|---|---|---|---|
+| mean opcodes per run | 4.91 | 5.25 | **6.14** |
+| zero-length runs | 25.7% | 24.9% | **22.8%** |
+| lockstep mismatches | 0 | 0 | **0** |
+
+**+25% mean run length from two opcodes**, and `TESTSET` alone was worth +17% against an 11.4% bail
+share — again better than proportional, and by more than `LOADNIL` was. R472's compounding prediction
+is holding: each removed terminator lets runs reach further into code that was previously
+unreachable, so later opcodes pay off more, not less.
+
+**Zero lockstep mismatches on both.** The VM predicts every write, the guest executes, and
+disagreements are counted unconditionally — this is a differential that ships, unlike `NFVERIFY`/
+`ZFVERIFY` which had to be built and then removed. It is why two opcodes could be added in one
+session without a soak between them.
+
+⚠️ Mean run length is a PROXY. It is the mechanism behind Lua's 44-46% (R465), but **no fps or load
+number has been re-measured** since these two landed, and neither should be quoted until an
+alternating A/B is run. The mean moving is evidence the lever works, not evidence the user-visible
+number did.
+
+NEXT: `NEWTABLE` (7.5%), `LT` (5.1%), `LEN` (1.6%), `SETGLOBAL` (1.1%). Then `TFORLOOP` (22.8%),
+which needs its iterator-call behaviour checked first (R471).
+
+---
+
 ### R473 (cont. 651). ⭐ `LOADNIL` IMPLEMENTED — mean run length 4.91 → 5.25, zero lockstep mismatches
 
 R472's conclusion was that 53.9% of bails are simply missing opcodes and the fix is coverage. Tested
@@ -41,7 +77,10 @@ NEXT, in the order R472 argued: `TESTSET` (11.4%), `NEWTABLE` (7.5%), `LT` (5.1%
 `SETGLOBAL` (1.1%) — all self-contained, none touching calls, allocation policy or the C boundary.
 Then `TFORLOOP` (22.8%), which needs its iterator-call behaviour checked first (R471).
 
-Deliverable rebuilt with `LOADNIL` in it, hash bumped, installed and verified.
+Deliverable rebuilt with `LOADNIL` in it: **`bc444ee98e9844e0`** (from `6524b62b`), installed and
+verified on the phone. *(Named here because `test_hashhistory.sh` refused the NEXT commit for citing
+a replaced build nowhere — a hash that ships and is never written down leaves a hole in the lineage,
+and the hole is invisible until someone tries to trace it.)*
 
 ---
 

@@ -1975,6 +1975,27 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
         lvm_wa[1] = slot;                                                /* setobj2t, 8 bytes */
         lvm_wa[2] = h + 6u;   lvm_wv[2][0] = 0u;      lvm_ww[2] = 1u;    /* t->flags = 0 */
         lvm_nw = 3; break; }
+    case 27: {                                  /* TESTSET   if (isfalse(R(B)) != C) { R(A)=R(B); pc += sBx(next) } pc++
+        * R473's LOADNIL confirmed R472's thesis; TESTSET is the largest of the remaining
+        * self-contained opcodes at 11.4% of bails. It is TEST (case 26) with one addition: on the
+        * TAKEN branch it also copies R(B) into R(A). The truthiness rule and the double-advance are
+        * identical and deliberately written the same way, so the two can be compared by eye --
+        * Lua's isfalse is `tt == LUA_TNIL || (tt == LUA_TBOOLEAN && value == 0)`.
+        * The write happens ONLY on the taken branch; on the fall-through TESTSET writes nothing,
+        * which is the whole difference from a plain MOVE and the easy thing to get wrong. */
+        uint32_t B = i >> 23, C = (i >> 14) & 0x1FFu, tv[2];
+        if (!lvm_tv(uc, base + B * 8u, tv)) goto lvm_declined;
+        uint32_t isfalse = (tv[1] == 0u) ? 1u : (tv[1] == 1u ? (tv[0] == 0u ? 1u : 0u) : 0u);
+        next = pc + 8u;
+        if (C != isfalse){
+            uint32_t nx = 0;
+            if (!lvm_r32(uc, pc + 4u, &nx)) goto lvm_declined;
+            next += (uint32_t)((int32_t)((nx >> 14) - 131071u) * 4);
+            lvm_wa[0] = base + A * 8u;
+            lvm_wv[0][0] = tv[0]; lvm_wv[0][1] = tv[1];
+            lvm_nw = 1;
+        }
+        break; }
     case 26: {                                  /* TEST      if (isfalse(R(A)) != C) pc += sBx(next); pc++
         * 7d1ce4 computes isfalse into r12 exactly as below (tt==0 -> 1; tt==1 -> value==0 via
         * clz>>5; anything else -> 0), then `cmp r6,r12 / beq 0x7d1c30` — so the jump is taken when
