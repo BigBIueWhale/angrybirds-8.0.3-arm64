@@ -23505,3 +23505,43 @@ work with equivalent work done elsewhere, whereas this removes a boundary rather
 closure, constants, savedpc, the varargs and nil-fill — and get every one right, with a wrong frame
 corrupting silently rather than crashing. That is a larger change than any single opcode, and the
 lockstep verifier (MISMATCH=0 over 119.7M predictions, R506) is exactly the instrument for it.
+
+## R529 — 74.3% of native-VM entries retire ZERO opcodes. The mean is 0.36, not ~6
+
+Chasing R528's lead I read the run-length histogram in full rather than its tail, and the headline
+line had been sitting one line above everything I had been quoting:
+
+    [luacall] native runs: 143,147,917 runs retiring 51,977,985 opcodes = MEAN 0.36 opcodes per bail
+    [luacall] run len 0 (bail->bail, no work): 106,307,743  (74.3% of runs)
+    [luacall]   run len 1-1: 24,829,065 (17.3%)   2-3: 11,608,271 (8.1%)   4-7: 268,781 (0.2%)
+    [luacall]   8-15: 124,530 (0.1%)   16-31: 4,355   32-63: 2,137   64-127: 3,033   128+: 2
+
+**Three quarters of the time the native VM is entered, it executes nothing at all and hands straight
+back.** Runs of 4 or more are 0.3% of entries. The working number I had been carrying — "mean run
+length 4.91 -> 6.14 from three opcodes" — is not this metric, and reasoning about opcode work from it
+was reasoning about the wrong thing.
+
+**This explains today's null results better than anything I proposed at the time.** LOADNIL, LT and
+TESTSET landed; the SETTABLE insert landed and cut declines by 1.33 points; both produced fps changes
+too small to establish. Of course they did: adding an opcode lengthens runs at the margin, while the
+dominant cost is **106 million entries that do no work**. Nudging the mean from 0.36 to 0.40 cannot
+show up against that.
+
+**It also raises R528's value rather than replacing it.** CALL (36.5%) and TFORLOOP (32.2%) are
+68.7% of bails, so in call-dense Lua the pattern is: enter, hit a call, leave, execute one opcode
+emulated, re-enter, hit the next call, leave — precisely the bail->bail with no work in between that
+dominates the histogram. Continuing through the 23.8% of calls whose callee is a Lua function
+attacks the zero-length case directly, not just the opcode count.
+
+**A second and cheaper shape is now visible:** if the VM can tell BEFORE entering that the opcode at
+the resume PC is one it cannot model, it need not enter at all. 106M no-op entries at some fixed
+cost each is a straightforward target, and unlike a native fast path it removes overhead rather than
+relocating computation — which is exactly the distinction R382/R141/R521 kept punishing me for
+missing.
+
+**One number I cannot yet reconcile, stated rather than smoothed over.** The per-opcode bail table
+implies ~195M bails (CALL's 71,194,964 at 36.5%), while the histogram totals 143,147,917 runs. The
+gap, 51.98M, happens to equal the retired-opcode count exactly, which suggests the two counters have
+different denominators rather than that either is wrong — but I have not proven that, so no
+conclusion here rests on the 195M figure. R528's CALL split (16,964,797 lua / 54,230,167 C) sums
+exactly to CALL's own 71,194,964 and is unaffected.
