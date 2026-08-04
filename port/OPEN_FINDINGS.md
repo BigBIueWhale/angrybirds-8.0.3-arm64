@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R456 (cont. 634). ⭐ SHIPPED — native `inflate_fast` is the deliverable, load 29.9 → 23.4 s (−21.7%)
+
+Deliverable is now **`a07306a67322188a`**. All three gates R455 required, passed:
+
+| gate | result |
+|---|---|
+| decode, corrected table sizes | **34,001 calls, 96,877,073 bytes vs the guest's own output, 0 BAD** |
+| soak | **25 min**, `h_fatal 0`, `stuck=0` every minute, `frame[80101]` |
+| assets / audio | menu renders correctly after the soak; AudioFlinger `underrun partial=0 empty=0` |
+
+The graphics check is the one that matters most here and is easy to undervalue: corrupt decompression
+shows up as **broken textures, not a crash**. A clean-rendering menu after 25 minutes and 80,000
+frames is direct evidence the assets decompressed correctly.
+
+**Load, both arms measured on the A56:**
+
+```
+deliverable 7afedc95   29.6, 29.9, 30.1   median 29.9 s
+zfast                  23.3, 23.4, 23.5   median 23.4 s
+ranges DISJOINT by 6.1 s   ->  6.5 s, -21.7%
+```
+
+**Cumulative, against the build the owner first complained about:**
+
+| | before | now |
+|---|---|---|
+| gameplay fps, sound on | 18.47 | **28.17** (+52.5%) |
+| load to `frame[601]` | 32.0 s | **23.4 s** (−26.9%) |
+
+Both established by this repo's disjoint-ranges rule, both on the owner's own phone, in a real level.
+
+**What the record should carry forward about how this one was found**, because the sequence was not
+obvious: the profiler said 17-24% (R446); two hand-picked fixtures both passed a decoder that was
+wrong (R453, `beg`); a 95 MB differential caught that but was **structurally incapable** of catching
+a missing write-back (R453, `state->mode`); a bisect proved the fault was not per-call (R454); and the
+actual bug was an **undersized table read** — 256 entries where zlib emits up to 592 — which produced
+a plausible wrong distance rather than a fault (R455). Every layer caught something the previous one
+could not.
+
+---
+
 ### R455 (cont. 633). ⭐ THE BUG WAS AN UNDERSIZED TABLE READ — native inflate_fast now runs, and load is 29.9 → 23.4 s
 
 R454's bisect said the fault was a rare shape, not the common write-back. It was: **zlib's

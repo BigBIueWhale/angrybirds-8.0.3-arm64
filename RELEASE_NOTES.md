@@ -71,7 +71,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-7afedc95c05702e1f60b32f3229f970c788d61fdb89409fc5b004b676e9f4451  angrybirds-8.0.3-arm64.apk
+a07306a67322188a4bee1a3882f9ab636106b2cfb2ba427301c1bccab792a55a  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified
@@ -132,7 +132,7 @@ The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, t
 ## Known limitations
 
 - **This revision has not been on the phone yet** — the port has (three levels cleared on the A56,
-  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `7afedc95…`.
+  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `a07306a6…`.
   The delta is many emulator‑validated changes, not two — the last build with a device row in
   `reports/shots/provenance.tsv` is `21a9f63b…`; `46c607f5…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (see *If the new build misbehaves, roll back* in `port/ONDEVICE.md`). What covers
   the arm64 side without a device is the full test suite under qemu-user — 20/20, including the

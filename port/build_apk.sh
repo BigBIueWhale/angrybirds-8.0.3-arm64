@@ -324,7 +324,10 @@ if [ "${ABSHIM_ZFVERIFY:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-zfverify.apk"
 fi
 # ABSHIM_ZFAST=1 — run zlib's inflate_fast natively (R446-R452).
-if [ "${ABSHIM_ZFAST:-0}" = 1 ]; then
+# R456: ON BY DEFAULT. Load 29.9 -> 23.4 s with disjoint ranges, decode verified against the guest's
+# own output over 96.9 MB of real assets with 0 differences, 25-min soak clean, graphics correct.
+# ABSHIM_ZFAST=0 builds the emulated-inflate arm for comparison.
+if [ "${ABSHIM_ZFAST:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
     # The cap is a VALUE, so it must appear in the artifact name: a cap=200 build and a cap=20000
     # build are different experiments and were otherwise indistinguishable on disk. R454's bisect
@@ -333,7 +336,8 @@ if [ "${ABSHIM_ZFAST:-0}" = 1 ]; then
         AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFCAP=$ABSHIM_ZFCAP"
         OUT_APK="angrybirds-8.0.3-arm64-zfast-cap$ABSHIM_ZFCAP.apk"
     fi
-    OUT_APK="angrybirds-8.0.3-arm64-zfast.apk"
+else
+    OUT_APK="angrybirds-8.0.3-arm64-nozfast.apk"
 fi
 # ABSHIM_ZSNAP=1 — MEASUREMENT ONLY. Captures ONE inflate_fast entry state (both structs plus the
 # input, output, window and both huffman tables) so a native implementation has a reference to be
