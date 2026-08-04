@@ -24,10 +24,17 @@ deleted entry — and `luaH_newkey` reuses exactly those *without* relinking. Th
 strictly stricter, so **50.1% is a lower bound on the cheap case, not the cheap case.**
 
 Corrected in the source: `i_val` is at `+0`, so its tag is at `+4`, and the counter now reads what
-Lua reads. **The re-measurement has now failed to capture three times**, for a reason worth writing
-down: the `[luavmst]` block logs on the same trigger as the `[luavmfast]` summary, which fires on a
-run-count threshold. A mirror session that ends before that threshold produces **zero** stats lines —
-not a zero value, no line at all. Both earlier successful reads happened in longer sessions.
+Lua reads. **The re-measurement failed to capture three times, and my first explanation for it was WRONG.**
+R498 recorded that `[luavmst]` fires on a *run-count threshold*. It does not: `lvmf_dump()` is called
+from the **300-frame heartbeat** (`if ((++rf % 300u) == 1u)`), the same cadence that prints
+`frame[N] GL draws=…`. So the real reason those three runs showed nothing is simpler and less
+interesting — **they were queried before the emulated game had rendered 300 frames**, which on the
+mirror takes minutes of boot before the first one appears.
+
+That distinction matters for anyone repeating this: the probe is **not** broken and needs **no**
+flush. It needs the run to reach frame 300, and every successful read this session
+(R493, R496) came from a session that had. **A wrong mechanism recorded confidently is worse than an
+unexplained failure**, because it sends the next person to fix an instrument that works.
 
 **So the corrected figure is unknown, and the instrument needs a time-based or shutdown flush before
 it can be trusted to answer on demand.** The 50.1% lower bound from R496 stands as a lower bound.
