@@ -5,6 +5,12 @@
 #   in level 2. Proves multi-level progression, not just surviving one level-end.
 # Screencap space == input space == 640x320 (verified). Orange NEXT button ~ (378,256).
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 source "$(dirname "$0")/lib_settle.sh"
 # Refuse to run while another evidence run is in flight: 50 scripts share reports/shots and
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
@@ -13,7 +19,7 @@ acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_provenance.sh"
 source "$(dirname "$0")/lib_metrics.sh"   # frame-based settle (replaces flaky fixed sleeps)
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
-( sleep 1650; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep 1650; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/progressR.txt"; : >"$LOG"
 ABLOG="$OUT/progressR_abshim.txt"; : >"$ABLOG"

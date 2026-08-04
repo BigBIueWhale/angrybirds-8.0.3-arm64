@@ -1,4 +1,10 @@
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 mkdir -p /tmp/pa && chown pulse:pulse /tmp/pa
 cat > /tmp/pa/start.sh <<'PA'
 export XDG_RUNTIME_DIR=/tmp/pa HOME=/tmp/pa
@@ -12,7 +18,7 @@ sleep 4
 export PULSE_SERVER="unix:/tmp/pa/native.sock" QEMU_PA_SERVER="unix:/tmp/pa/native.sock" QEMU_AUDIO_DRV=pa
 export XDG_RUNTIME_DIR=/tmp/pa
 pactl info >/dev/null 2>&1   # ensure root cookie/connection exists before emulator
-( sleep 180; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep 180; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 echo "booting emulator with -audio pa ..."
 emulator -avd abtest -no-window -no-boot-anim -no-snapshot -accel on -audio pa \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &

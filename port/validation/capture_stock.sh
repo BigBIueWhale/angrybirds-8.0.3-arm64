@@ -3,7 +3,13 @@
 # offline, then EXTRACT the whole app data dir to find the runtime-generated data/script_paths.json.
 # --network none => loopback only (assume the host is internet-reachable; never -p / never 0.0.0.0).
 set +e
-( sleep 700; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
+( sleep 700; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/apks/com.rovio.angrybirds@8.0.3.apk
 OUT=/work/reports/stock; mkdir -p "$OUT"; LOG="$OUT/capture.txt"; : >"$LOG"
 echo "== boot ==" | tee -a "$LOG"

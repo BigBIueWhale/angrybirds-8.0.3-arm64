@@ -3,6 +3,12 @@
 # dir on a win, and RELOAD it after force-stop + relaunch (so the user doesn't replay from scratch)?
 # The shim's FILE bridge (bridge_file.c) is host-suite-validated; this confirms it end-to-end on-device.
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 source "$(dirname "$0")/lib_metrics.sh"
 # Refuse to run while another evidence run is in flight: 50 scripts share reports/shots and
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
@@ -11,7 +17,7 @@ acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_settle.sh"   # frame-based settle (replaces flaky fixed sleeps)
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_saveassert.sh"   # the verdict, kept separately so it can be tested offline
-( sleep 1550; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep 1550; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
 # AVD/prefix overridable so the SAME save test can run on the API 36 tier (the A56's actual OS,
 # where storage rules are strictest) without overwriting the API 34 evidence.

@@ -8,6 +8,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R479 (cont. 657). ⚠️ 27 SCRIPTS COULD KILL THE OWNER'S OWN VMs — `pkill -9 -f qemu`, already flagged and never fixed
+
+R478's mis-invocation surfaced something worse than a failed run. Every emulator script opens with:
+
+```
+( sleep 900; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &   # watchdog
+```
+
+**`pkill -9 -f qemu` is a blanket pattern kill.** Inside the `ab-emu` container it is contained. Run
+on the HOST — which is easy to do by mistake and *was* done by mistake in R478 — it kills **every
+qemu process on this box**, including the owner's own VMs. The standing rule for this machine is
+explicit: it runs the owner's services, kill only by exact id.
+
+**27 scripts** carried it. Worse: **this file already documents the hazard** (a prior entry names
+`pkill -9 -f qemu` as a blanket pattern kill) — it was identified, written down, and left in the
+code. A finding that does not become a change is a finding that will be made again.
+
+Fixed by capturing the emulator's own PID at launch and killing only that.
+
+**And the first version of the fix was broken in a way worth recording.** The watchdog subshell is
+created on line 12; the emulator starts on line 17. Substituting `kill -9 "$EMUPID"` into the
+watchdog captured the variable **before it was ever set** — so the watchdog became a no-op and a
+runaway emulator would simply be left running. Safer than a blanket kill, and still wrong: a
+watchdog that never fires is not a watchdog. Corrected to write the PID to a file at launch and have
+the watchdog read it **at fire time**. Verified: 0 executable `pkill.*qemu` lines remain (the two
+matches left are prose in this file), every script still parses, and no script captures `EMUPID`
+only in a pre-launch subshell.
+
+**The general shape, for a box that runs someone else's work:** a pattern kill is a blast radius, not
+a command — and replacing one with a scoped kill is only correct if the scope is *in scope at the
+moment it fires*.
+
+---
+
 ### R478 (cont. 656). CAN OPCODE WORK CONTINUE WITHOUT THE PHONE? UNRESOLVED — the mirror attempt was mis-invoked, not blocked
 
 With the device gone (R477), the question worth answering is whether the **x86 mirror** can carry

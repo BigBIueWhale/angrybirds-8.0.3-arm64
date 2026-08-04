@@ -8,6 +8,12 @@
 # PulseAudio runs as a non-root user with an anonymous unix socket; the root emulator connects via
 # PULSE_SERVER. Everything is a Unix socket -> safe under --network none (no network port bound).
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 source "$(dirname "$0")/lib_metrics.sh"
 # Refuse to run while another evidence run is in flight: 50 scripts share reports/shots and
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
@@ -39,7 +45,7 @@ say "  sources: $(pactl list short sources 2>&1 | tr '\n' '|')"
 [ -S "$SOCK" ] || { say "  PA socket MISSING — pa.log:"; tail -5 /tmp/pa/pa.log | tee -a "$LOG"; }
 
 say "== boot emulator WITH audio routed to PulseAudio (PULSE_SERVER set) =="
-( sleep 1500; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null; pkill -9 parecord 2>/dev/null ) &
+( sleep 1500; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; }; pkill -9 parecord 2>/dev/null ) &
 emulator -avd abtest -no-window -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device

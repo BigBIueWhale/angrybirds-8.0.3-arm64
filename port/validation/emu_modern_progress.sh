@@ -3,6 +3,12 @@
 # game not only wins a level but ADVANCES into the next one (the level-2 load path) on the A56's
 # OS regime. Extends emu_modern_playthrough.sh with the orange NEXT tap + a level-2 confirmation.
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 # AVD and output prefix overridable so this also runs on the API 36 tier (the A56's actual OS).
 # Defaults reproduce the original behaviour exactly.
 AVD="${ABSHIM_AVD:-abtest34}"
@@ -18,7 +24,7 @@ source "$(dirname "$0")/lib_dialogs.sh"   # frame-based settle (replaces flaky f
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
-( sleep 1550; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep 1550; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 # Overridable so a CANDIDATE build can be put through this scenario too. The native Lua VM
 # (R136m+) writes guest memory through direct host pointers, and this scenario is one of the
 # few that exercises paths a scripted playthrough does not — which is exactly where a

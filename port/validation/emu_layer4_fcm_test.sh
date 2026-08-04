@@ -31,12 +31,18 @@
 # That is fine and is not what is being measured — the question is whether the app's Firebase
 # messaging component AUTO-INITIALISES and tries. An attempt is visible in logcat either way.
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 source "$(dirname "$0")/lib_install.sh"
 # Refuse to run while another evidence run is in flight: 50 scripts share reports/shots and
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
 source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
-( sleep 3000; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep 3000; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 OUT=/work/reports/shots; mkdir -p "$OUT"
 LOG="$OUT/layer4_fcm${ABSHIM_OUTPFX:+_$ABSHIM_OUTPFX}.txt"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }

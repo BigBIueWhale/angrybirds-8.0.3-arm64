@@ -3,6 +3,12 @@
 # PLAYS+WINS (not just boots) on modern Android. Dismisses the DeprecatedTargetSdkVersionDialog
 # first (tap OK), then runs the same proven tutorial play sequence (coords transfer: 640x320).
 set +e
+# SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
+# container that is contained; run on the HOST -- which is easy to do by mistake, and was
+# done by mistake -- it kills every qemu on the box, including the owner's own VMs. This
+# box runs the owner's services and the standing rule is: kill only by exact id. The
+# emulator this script starts is the only one it may stop, so its PID is captured and used.
+
 source "$(dirname "$0")/lib_settle.sh"
 # Refuse to run while another evidence run is in flight: 50 scripts share reports/shots and
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
@@ -22,7 +28,7 @@ source "$(dirname "$0")/lib_selfhash.sh"
 # callback on every basic block, which defeats Unicorn's block chaining and makes the run several
 # times slower by construction. Killing it at 2100 s would look exactly like a hang in a build whose
 # whole purpose is to be slow. Unset, this is byte-for-byte the previous behaviour.
-( sleep "${ABSHIM_WATCHDOG:-2100}"; adb emu kill 2>/dev/null; pkill -9 -f qemu 2>/dev/null ) &
+( sleep "${ABSHIM_WATCHDOG:-2100}"; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 # APK is overridable so a diagnostic variant can be driven through the SAME playthrough rather than
 # through a second, drifting copy of it. It stays a full path and is asserted to exist below, because
 # a typo'd override would otherwise install nothing and read as a launch failure.
