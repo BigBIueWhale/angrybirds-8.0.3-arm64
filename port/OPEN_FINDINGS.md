@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R447 (cont. 625). THE STRUCT LAYOUT IS STOCK zlib 1.2.8 — a native `inflate_fast` can be written against the documented header, not a guess
+
+R446 measured `inflate_fast` at 17-24% of load wall time and named it the strongest remaining target.
+The obstacle R445 flagged was its state: unlike adler32 it is not a total function, it reads and
+writes a `z_stream` and an `inflate_state`. Cataloguing every struct access in
+`[0x75b40c, 0x75bfc8)` settles what that state IS:
+
+**`inflate_state` (via r10 = `strm->state`)**
+
+| offset | field | offset | field |
+|---|---|---|---|
+| `0x28` | `wsize` | `0x3c` | `bits` |
+| `0x2c` | `whave` | `0x4c` | `lencode` |
+| `0x30` | `wnext` | `0x54` | `lenbits` |
+| `0x34` | `window` | `0x58` | `distbits` |
+| `0x38` | `hold` | | |
+
+**`z_stream` (via r7 = `strm`)**: `0x04` `avail_in`, `0x0c` `next_out`, `0x10` `avail_out`, `0x18`
+`msg` — and `0x1c` `state`, read in the prologue.
+
+**Every one of these matches stock zlib 1.2.8's 32-bit layout exactly**, in order and in offset. The
+engine is not using a modified zlib; it is using the library whose source is public and whose
+`inflate_fast` has a reference implementation. That converts the hard part of R445 from *reverse-
+engineer an unknown state machine* into *bind to a documented struct and differentially test it* —
+the same shape as adler32 (R440), only with more fields.
+
+`0x50` (`distcode`) did not appear in the catalogue, which is a gap in the GREP not in the layout:
+it must be read for any distance code to decode. Whatever addressing form it uses, it needs finding
+before an implementation binds to it — recorded so the next attempt checks rather than assumes the
+field is unused.
+
+**What is now known about this target, end to end:** it is 17-24% of load (**measured**, R446,
+distortion-free); it is `inflate_fast` at `engine+0x75b40c` with a single exit at `0x75b900`
+(**identified**, R446); it contains all five LZ77 copy blocks (R445); its state is stock zlib 1.2.8
+(**this finding**); and the correctness machinery to replace a stateful loop already exists and is
+proven (R426-R428, the mixer). Nothing about it is speculative any more except the work itself.
+
+NOT STARTED: the implementation. No native inflate_fast exists, nothing is in any build, and no load
+number has moved from this. Deliverable remains `7afedc95`.
+
+---
+
 ### R446 (cont. 624). ⭐ INFLATE_FAST IS 17-24% OF LOAD WALL TIME — measured distortion-free, and it REFUTES R444
 
 R444 hypothesised that GPROF's per-block hook biases its shares toward tight loops, and that this
