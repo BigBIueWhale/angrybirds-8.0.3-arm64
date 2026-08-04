@@ -23301,3 +23301,29 @@ implicated, and no amount of making it faster would help — it is already effec
 
 Recorded as a MEASUREMENT, not a plan. The useful half is the negative: whatever else is worth doing
 for latency, it is not in the 14,400 frames where the game is actually being played.
+
+## R523 — the SHIPPING configuration soaks clean for 35 minutes: frame 107,401, zero faults
+
+R507's soak proved the SETTABLE insert over 33 minutes, but it ran the `luaops` build —
+`NATIVEFRAME + LUACALL`, carrying instrumentation the deliverable does not have. The shim has since
+changed twice (R506's LOADNIL fix, R507's insert), and the exact configuration that ships had never
+been soaked. It has now, using the `mirror` build, which IS the product's configuration:
+
+    APK=angrybirds-8.0.3-x86shim-mirror.apk  84a317cb6408b099
+    final frame 107,401   h_fatal=0   native_crash=0   signals=0   single pid (2706)   in a real level
+
+**1.64x past frame 65,401**, where the R319 hang lived, on the configuration that actually ships
+rather than a near neighbour of it.
+
+**The run before this one was measuring the wrong binary, and the tell was two lines of log.**
+`/tmp/emu_soak.sh` descends from a runner with `APK=/work/out/angrybirds-8.0.3-x86shim-luaops.apk`
+HARDCODED, so `-e ABAPK=...mirror.apk` was silently ignored. Nothing failed: the container started,
+installed successfully, and would have run 35 minutes and reported a clean soak — of the build R507
+had already soaked, attributed to the shipping config. I checked `head -2` of the log against the
+APK I intended and caught it four minutes in. The script now honours `${ABAPK:-...}`.
+
+That is the same defect this file keeps recording in different costumes — **a number from the wrong
+build** — and it is worth noting that no test could have caught this one: the harness was a scratch
+script in `/tmp`, outside everything `precommit.sh` governs. The durable lesson is narrower than "be
+careful": **when a runner takes its target from the environment, verify from the RUN'S OWN LOG which
+artifact it loaded, not from the command you typed.**
