@@ -17,10 +17,11 @@ emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swifts
 adb wait-for-device
 for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ] && break; sleep 2; done
 echo "booted ~$((i*2))s" >>"$LOG"
-# R508: stage off the /work bind mount before installing. Three soaks wedged 16-19 minutes with
+# R508/R509: bound the install. Three soaks wedged 16-19 minutes with
 # `adb install` ASLEEP at 0:00 CPU, no dex2oat, pm idle, disk 3% full, host load 2.3 — the TRANSFER
-# stalls when the APK is read across the mount. Copying it to container-local storage first fixes
-# it; `timeout` bounds what is left so a stall becomes a visible failure instead of a dead run.
+# stalls intermittently. ⚠️ R509: staging off the bind mount is NOT the fix — the stall recurred
+# with the APK already staged. The CAUSE IS UNKNOWN. `timeout` is what matters: it makes a stall a
+# visible failure instead of a dead run, whatever the cause turns out to be.
 # NOTE the discarded hypothesis: this is NOT the package manager racing a -wipe-data boot. That
 # looked right (sys.boot_completed flips true in ~6s) and was refuted — `pm path android` answered
 # in 2s and the install still hung for 16 minutes.

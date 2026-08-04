@@ -126,6 +126,14 @@ if [ "${ABSHIM_NOLUAOPS:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOLUAOPS"
     OUT_APK="angrybirds-8.0.3-arm64-noluaops.apk"
 fi
+# ABSHIM_NOLUAINS=1 — the A/B arm for R507's native SETTABLE INSERT: compiles the insert out so the
+# arms differ in exactly that one block. R507 shipped the insert on CORRECTNESS evidence (verify,
+# decline rate, 33-min soak) and never measured FPS, which is what this arm exists to settle. Note
+# it does NOT disable SETTABLE's native UPDATE path — only the absent-key insert.
+if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOLUAINS"
+    OUT_APK="angrybirds-8.0.3-arm64-noluains.apk"
+fi
 # ABSHIM_LUAPROF=1 — the LUA-COST variant, on arm64: luatime (share of wall clock) + the per-opcode
 # histogram + the run-length/callee split, together in one build so a single device run prices the
 # native-VM question end to end.

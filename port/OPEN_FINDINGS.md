@@ -22707,9 +22707,14 @@ is the actual fix.
 ## R508 — a HANG defeats every safeguard the repo had; emulator installs are now bounded
 
 The three wedged soaks in R507 were not a one-off. `adb install` sat ASLEEP at 0:00 CPU with no
-dex2oat, PackageManager idle since early boot, 5.7 GB free on `/data` and host load 2.3 — the
-TRANSFER stalls when the APK is read across the container's `/work` bind mount. Each attempt cost
-16-19 minutes and produced nothing.
+dex2oat, PackageManager idle since early boot, 5.7 GB free on `/data` and host load 2.3. Each
+attempt cost 16-19 minutes and produced nothing.
+
+⚠️ **THE CAUSAL CLAIM IN THIS ENTRY IS REFUTED — see R509.** This entry originally blamed reading
+the APK across the container's `/work` bind mount, because staging it to container-local storage
+made the very next run install cleanly. That was ONE post-hoc observation, and the stall later
+recurred WITH the APK already staged. The BOUNDING below is correct and is what let me see it
+happen; the attribution was not.
 
 **Why the existing protection did not help.** `install_apk` already waits for pm, pushes to
 `/data/local/tmp`, verifies sha256 on both sides, classifies the result and retries three times.
@@ -22747,3 +22752,36 @@ runs `grep -n` on one file, which emits `line:` only. Then it flagged `emu_insta
 DISCUSSING `adb install` inside `echo` and `ok`/`bad` message strings — prose about the command, not
 the command. It now matches command position only. Both are the same failure the repo keeps
 hitting: a check that cannot tell code from the note describing it gets switched off within a week.
+
+
+## R509 — the install stall is INTERMITTENT, not the bind mount; R508's cause was one lucky run
+
+R508 concluded the stalled `adb install` was caused by reading the APK across the `/work` bind
+mount. The evidence was that staging to container-local storage fixed it. It did — once. Setting up
+the insert's FPS A/B, a round stalled again **with the APK already copied to `/tmp` inside the
+container**, and this time with a 600 s bound on the install:
+
+    APK=angrybirds-8.0.3-x86shim-noluains.apk sha=caa80b3242e09ac8
+    install STALLED
+    install []
+
+So the bind mount is not the cause. What actually happened in R508 is that the run after the change
+succeeded, and I read a single success as confirmation — the same post-hoc reasoning this file keeps
+catching elsewhere. One observation cannot separate "the fix worked" from "the intermittent fault
+did not fire that time", and I had no control run.
+
+**What R508 got right, and it is the part that matters.** The bound turned an unbounded wedge into a
+LOGGED FAILURE that took 600 s instead of a dead 19-minute run — this recurrence is visible at all
+only because of it. A bound is valuable independently of why the thing it bounds hangs, which is
+lucky, because the why is still unknown.
+
+**The remedy is retry, not staging.** For an intermittent stall the fix is to bound each attempt and
+retry, cycling the adb server in between. The A/B runner now does 3 bounded attempts and, if all
+three fail, **ABORTS the round rather than proceeding** — a round that installs nothing would
+otherwise "measure" the previously-installed APK and quietly contribute a sample from the WRONG ARM
+to an A/B. That is a far worse outcome than a missing round, and it is exactly the class of defect
+this project keeps finding: not a crash, but a number from the wrong build.
+
+Cause still unknown. Candidates not yet separated: emulator/adbd instability after repeated
+`-wipe-data` boots (this box has now done a dozen in a session), and host I/O contention. Not worth
+chasing further while the retry holds; worth remembering that it is unexplained.

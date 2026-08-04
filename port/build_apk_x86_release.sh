@@ -309,6 +309,8 @@ if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -D
 # verifier proved (38M checks, 0 mismatches) but WRITES its results and restores r7/r10/r5/[sp+8]/
 # [sp+0xc] before handing back. Never shipped until an on-device A/B earns it.
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST"; fi
+# ABSHIM_NOLUAINS=1 — see build_apk.sh. The mirror arm for the native SETTABLE insert's FPS A/B.
+if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
 # ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
@@ -535,6 +537,10 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+# AFTER mirror, so it WINS: the FPS A/B builds MIRROR+NOLUAINS, and if mirror named it the control
+# arm would silently overwrite the variant and both arms would be the same file. That exact
+# collision is what test_buildnames.sh exists for; it has caught it three times already.
+[ "${ABSHIM_NOLUAINS:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-noluains.apk"
 # R307: REALAUDIO changes CUTFLAG, so it changes the BYTES, so it needs its own filename —
 # without this it wrote angrybirds-8.0.3-x86shim-release.apk, the name seven shipped proofs are
 # tied to. I added the flag in R303 and named the hazard in R306 without noticing I had just
