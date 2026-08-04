@@ -8,6 +8,45 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R482 (cont. 659). THE MIRROR RUN FAILED ON AN AVD NAME — `ab-emu31` has no `abtest`, and the script waited 21 minutes to not say so
+
+Acting on R481: the mirror was built to the unattributed filename
+`angrybirds-8.0.3-x86shim-luaops.apk` (with `ABSHIM_NATIVEFRAME=1`, which is what pulls in
+`ABSHIM_LUAVM_FAST` — the plain x86 release does **not** contain the native Lua VM, verified by
+`strings`), the test was pointed at it, and it was run inside a container as R478 required.
+
+**It never booted.** 21 minutes, one line of log, `adb daemon started` and nothing else. Cause:
+
+```
+x86shim_emu_test.sh:  emulator -avd abtest
+ab-emu31 provides:    arm64        <- the only AVD in that image
+```
+
+The image had no `abtest`, `emulator` exited immediately, and `adb wait-for-device` blocked forever.
+**The script's failure mode for a missing AVD is to hang silently** — no error, no timeout message,
+just a watchdog 900 s away. Which image to use is not a detail: of the four,
+
+| image | AVDs |
+|---|---|
+| `ab-emu-361` | `ab361 abtest abtest34` |
+| `ab-emu-gms` | `abgms abtest abtest34` |
+| `ab-emu-16k` | `ab16k abtest abtest34` |
+| **`ab-emu31`** | **`arm64` only** |
+
+I picked the one image of four that cannot run this script. **Use `ab-emu-361`, `ab-emu-gms` or
+`ab-emu-16k`.**
+
+**Worth keeping beyond the fix:** a 21-minute silent hang and a 2-second `emulator -list-avds` answer
+the same question. Listing what a container actually provides, BEFORE waiting on it, is the same
+discipline as listing which `case` labels a guard captured (R476) and which build a restore step
+targets (R458) — check what the thing IS, not what it was assumed to be. Three for three this
+session.
+
+The container was stopped by exact name. `…-x86shim-release.apk` was never left on disk, so the PROOF
+attributions of R478 remain intact.
+
+---
+
 ### R480 (cont. 658). THE RULE IS NOW A CHECK — and it immediately found three more blast radii R479 missed
 
 R479 fixed 27 `pkill -9 -f qemu` sites and concluded that *"a finding that does not become a change
