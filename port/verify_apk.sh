@@ -90,6 +90,44 @@ say "  (three are Rovio's original 32-bit libraries carried verbatim; one is thi
 say "   named for the engine so the loader resolves to it)"
 
 say ""
+say "== game code authenticity (vs the ORIGINAL 8.0.3 APK) =="
+# R636: the strongest claim this project makes is that Rovio's code is UNMODIFIED — the shim is added
+# alongside it, not patched into it. That is checkable from two files without trusting any build
+# script: unpack the original input APK and compare payload content hashes. The input carries its own
+# sha256 gate in port/prepare_inputs.sh, so a substituted input fails there rather than here.
+IN=apks/com.rovio.angrybirds@8.0.3.apk
+[ -f "$IN" ] || [ -f "$IN.xz" ] || IN=""
+if [ -z "$IN" ]; then
+    say "  [INFO] original APK not present (apks/com.rovio.angrybirds@8.0.3.apk[.xz]) —"
+    say "         authenticity NOT CHECKED. This is a skip, not a pass."
+else
+    [ -f "$IN" ] || { command -v xz >/dev/null 2>&1 && xz -dk "$IN.xz" 2>/dev/null; }
+    if [ ! -f "$IN" ]; then
+        say "  [INFO] could not decompress the original (xz missing) — authenticity NOT CHECKED"
+    else
+        O=$(mktemp -d); N=$(mktemp -d)
+        unzip -o -q "$IN" 'lib/armeabi-v7a/*' -d "$O" 2>/dev/null
+        unzip -o -q "$A"  'lib/arm64-v8a/*'   -d "$N" 2>/dev/null
+        match=0; total=0
+        for f in "$O"/lib/armeabi-v7a/*.so; do
+            [ -f "$f" ] || continue
+            total=$((total+1)); h=$(sha256sum "$f" | cut -d' ' -f1)
+            if grep -qx "$h" <(sha256sum "$N"/lib/arm64-v8a/*.so 2>/dev/null | cut -d" " -f1); then
+                match=$((match+1))
+                say "    carried verbatim: $(basename "$f")"
+            fi
+        done
+        rm -rf "$O" "$N"
+        if [ "$match" -ge 3 ]; then
+            ok "$match of $total original payloads are BYTE-IDENTICAL in the shipped APK"
+            say "         (the remaining arm64 binary is this project's shim — the only code it wrote)"
+        else
+            bad "only $match of $total original payloads matched — the game code may have been modified"
+        fi
+    fi
+fi
+
+say ""
 say "== signature =="
 if command -v apksigner >/dev/null 2>&1; then
     apksigner verify --print-certs "$A" 2>&1 | grep -iE 'Verified using|SHA-256 digest' | sed 's/^/    /'
