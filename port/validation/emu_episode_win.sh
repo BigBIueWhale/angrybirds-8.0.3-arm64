@@ -20,6 +20,19 @@
 # then (383,272) again dismisses THAT level's instruction card, and the slingshot drags are the
 # API-25 sequence emu_modern_playthrough.sh has used since R60.
 #
+# WHERE THIS GOT TO (R648), so nobody repeats the search from scratch. With the drag re-aimed at
+# Learning5's own slingshot (tap 219,143 — screenshot ~232,143), the level PLAYS: birds launch,
+# wooden structures break, and SCORE goes 0 -> 5530. Two pull lengths were tried across two runs:
+#   3x (219,143) -> (150,185)   SCORE 40180 of 50000, near tower destroyed, ONE pig left  <-- best
+#      (219,143) -> (143,182) then (137,179)   SCORE 14910   longer pulls did WORSE
+# NOT WON. But note WHY the earlier numbers were misleading: before the camera reset below existed,
+# only the FIRST shot of a run landed (5530) and the rest fired into a drifted view, which also made
+# "a longer pull scores less" (1400) an artifact of the bug rather than a fact about trajectories.
+# Fixing the reset took the same pull from 5530 to 40180 -- a 7.3x change from a HARNESS fix, not an
+# aiming one. Anyone continuing should vary the pull ANGLE at fixed length, read the per-shot
+# captures (${PFX}_shot1..3.png) rather than only the end frame, and treat any comparison made
+# across a harness change as void.
+#
 # HONESTY CONTRACT. The aim was tuned for the tutorial, and Learning5 is a different level: a pig
 # under a stone slab rather than a pig on open grass. A miss is a likely outcome and is NOT a
 # failure of the port. So this script:
@@ -39,6 +52,7 @@ source "$HERE/lib_settle.sh"     2>/dev/null
 source "$HERE/lib_wincheck.sh"   2>/dev/null
 source "$HERE/lib_metrics.sh"    2>/dev/null
 source "$HERE/lib_evidence.sh"   2>/dev/null
+source "$HERE/lib_camera.sh"     2>/dev/null
 acquire_run_lock "$(basename "$0")" || exit 1
 
 PKG=com.rovio.angrybirds
@@ -119,9 +133,29 @@ IFS='|'; for xy in $CARD_TAPS; do unset IFS
   say "  card tap ($1,$2) -> ${PFX}_2${i}_card_${1}_${2}.png"
 done; unset IFS
 adb exec-out screencap -p > "$OUT/${PFX}_2_inlevel.png" 2>/dev/null
-adb shell input swipe 207 118 110 150 700 >/dev/null 2>&1; sleep 9
-adb shell input swipe 207 118 122 140 700 >/dev/null 2>&1; sleep 9
-adb shell input swipe 207 118 118 136 700 >/dev/null 2>&1; sleep 9
+# R648: the tutorial's drag (from tap 207,118) PANS THE CAMERA here — R647's end capture shows the
+# view scrolled right with SCORE 0. Learning5's slingshot is elsewhere: epwin2_22 puts the pouch at
+# screenshot ~(232,143), i.e. tap x = 0.945*232 ~ 219, y ~ 143. The pigs are far right and RAISED
+# (~x 555-570, y 150-210 in screenshot space) on wooden structures with TNT, so this needs a long
+# shot, not the tutorial's short lob. Each drag pulls back-and-down from the pouch; the variants
+# differ in pull length and angle. Photographed after each, because the image is the authority.
+SHOTS="${ABSHIM_SHOTS:-219 143 150 185|219 143 140 175|219 143 145 195}"
+n=0
+IFS='|'; for sw in $SHOTS; do unset IFS
+  n=$((n+1)); set -- $sw
+  # R648b: RESET THE CAMERA BEFORE EVERY SHOT. verify_claims.sh carries a rule for exactly this and
+  # it FLAGGED this script -- "a drag repeated across rounds without resetting the camera walks the
+  # view off the level and the run silently measures nothing". That is not a hypothetical: it is
+  # precisely what happened here. Shot 1 scored 5530 and shots 2-3 scored ZERO, and the end capture
+  # showed the view panned right onto other scenery. A missed drag PANS, so each shot moved the
+  # frame the next one aimed in. The repo had already paid for this once (emu_progression.sh won a
+  # level and reported "no progression" against a screenful of empty sky) and written the rule down;
+  # I reproduced the same bug and read the symptom as bad aim until the gate said otherwise.
+  pan_to_slingshot 4 3
+  adb shell input swipe "$1" "$2" "$3" "$4" 700 >/dev/null 2>&1; sleep 11
+  adb exec-out screencap -p > "$OUT/${PFX}_shot${n}.png" 2>/dev/null
+  say "  shot $n: ($1,$2) -> ($3,$4)   [${PFX}_shot${n}.png]"
+done; unset IFS
 settle_frames "$ABLOG" 120 300
 adb exec-out screencap -p > "$OUT/${PFX}_3_end.png" 2>/dev/null
 
