@@ -48,6 +48,7 @@ rotate|emu_rotate.sh|ab36|ab-emu-36
 reboot_persist|emu_reboot_persist.sh|ab36|ab-emu-36
 regr36|emu_modern_playthrough.sh|ab36|ab-emu-36
 modplay|emu_modern_playthrough.sh|abtest34|ab-emu-34
+menumap|emu_menu_map.sh|abtest34|ab-emu-34
 '
 
 WANT="$*"
