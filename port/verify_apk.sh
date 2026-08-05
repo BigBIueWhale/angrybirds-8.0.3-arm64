@@ -117,6 +117,21 @@ else
                 say "    carried verbatim: $(basename "$f")"
             fi
         done
+        # R636b: code alone is not the whole claim — the LEVELS, sounds and textures are the game as
+        # much as the engine is. Compared by CRC from the two zip listings, which needs no unpacking:
+        # a changed asset changes its CRC. Anything under assets/ or res/ counts.
+        CRC_IN=$(unzip -v "$IN" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
+        CRC_OUT=$(unzip -v "$A" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
+        NIN=$(printf '%s\n' "$CRC_IN" | grep -c .)
+        DIFF=$(comm -23 <(printf '%s\n' "$CRC_IN") <(printf '%s\n' "$CRC_OUT") | grep -c .)
+        say "    game content: $NIN asset entries in the original, $DIFF with a changed or missing CRC"
+        if [ "$NIN" -gt 0 ] && [ "$DIFF" = 0 ]; then
+            ok "every one of the $NIN original assets is present with an IDENTICAL CRC"
+        elif [ "$NIN" = 0 ]; then
+            say "  [INFO] no asset entries found to compare — content NOT CHECKED"
+        else
+            bad "$DIFF asset(s) differ from the original — the game content was modified"
+        fi
         rm -rf "$O" "$N"
         if [ "$match" -ge 3 ]; then
             ok "$match of $total original payloads are BYTE-IDENTICAL in the shipped APK"
