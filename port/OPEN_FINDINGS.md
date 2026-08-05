@@ -23918,3 +23918,39 @@ original failure — 18 levels of real play with the mixer under genuine load, n
 70 minutes and produced nothing because nobody asked "did a level actually load" until the end. The
 harness asked it either way — that assertion is the entire reason this sequence cost one wasted soak
 instead of a false entry in the record.
+
+## R540 — the three native Lua opcodes show no established gain either. The DEVICE QUEUE IS CLOSED
+
+The last item the record had been holding for the phone, run to completion this time and restored
+cleanly (the R537 trap fix in place, no interruption, no touching the owner's settings):
+
+    A (ABSHIM_NOLUAOPS — LOADNIL/LT/TESTSET compiled out)  26.45  27.18  28.01   median 27.18
+    B (deliverable)                                        26.62  27.73  27.82   median 27.73
+    delta +0.55 (+2.0%)   ranges [26.45, 28.01] vs [26.62, 27.82]  -> OVERLAP
+    [ OK ] deliverable restored and verified on-device
+
+**NOT ESTABLISHED.** With R535 that makes both Lua A/Bs on hardware inconclusive:
+
+    native SETTABLE insert   -1.7%   overlapping
+    three native opcodes     +2.0%   overlapping
+
+**The coherent reading, which is not "the Lua VM does nothing".** The VM's EXISTENCE is established
+at 1.27x on this phone (R239, disjoint). What is not established is that any INCREMENTAL opcode
+added on top of it moves frame rate. R529 explains why better than any of the individual entries did:
+**74.3% of native-VM entries retire ZERO opcodes and the mean is 0.36** — the dominant cost is 106
+million entries that do no work, so widening the opcode set nudges a mean that is not where the time
+goes. Four separate changes have now confirmed that from four directions.
+
+**The device queue is closed.** Everything the record had been holding for the A56 has been spent:
+
+    R530  install + phone_verify_all           PASS=8 FAIL=0 SKIP=1
+    R531  belshare -> R272 answered            render 5% waiting, concurrency NOT indicated
+    R532  latency                              no render call >120 ms in 5 min
+    R534  audio format + throughput            44100/2/16, mixer at 59% of real time
+    R535  NOLUAINS A/B                         no gain established
+    R539  30-min soak IN GAMEPLAY              143,401 frames, 18 levels, FAIL=0
+    R540  NOLUAOPS A/B                         no gain established
+
+Nothing further requires the owner's hardware. The largest remaining opportunity is R528's CALL
+truncation (~8.7% of bails, and the only item that removes a boundary rather than relocating a
+computation), which is entirely offline work.
