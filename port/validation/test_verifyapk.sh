@@ -103,6 +103,39 @@ else
     echo "  [SKIP] original APK absent — cannot test per-library labelling"
 fi
 
+# 5. R665: the verifier now checks phone-home layers 2-4, not just the OS permission layer. Each
+# branch is broken on purpose here, because R665b caught the layer-2 parser returning 0 for EVERY
+# binary -- right answer for the shim, by accident.
+if command -v readelf >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    d="$T/l2"; rm -rf "$d"; mkdir -p "$d/lib/arm64-v8a"
+    printf 'PLACEHOLDER android.permission.XNTERNET\n' > "$d/AndroidManifest.xml"
+    # a REAL binary that really does import sockets, standing in for a shim that could phone home
+    cp "$(command -v python3)" "$d/lib/arm64-v8a/libAngryBirdsClassic.so"
+    ( cd "$d" && zip -q -r "$T/l2.apk" . )
+    if bash "$V" "$T/l2.apk" 2>&1 | grep -q 'libc network symbol'; then
+        ok "a shim that IMPORTS libc networking is caught (layer 2 can fail)"
+    else
+        bad "a binary importing socket/connect passed layer 2 — the parser is inert again (R665b)"
+    fi
+fi
+
+d="$T/l34"; rm -rf "$d"; mkdir -p "$d/lib/arm64-v8a"
+printf 'android.permission.XNTERNET com.google.android.c2dm.permission.RECEIVE\n' > "$d/AndroidManifest.xml"
+printf 'x\n' > "$d/lib/arm64-v8a/libAngryBirdsClassic.so"
+( cd "$d" && zip -q -r "$T/l34.apk" . )
+OUT=$(bash "$V" "$T/l34.apk" 2>&1)
+if printf '%s' "$OUT" | grep -q 'push/install-referrer declarations are not neutralised'; then
+    ok "a LIVE c2dm push declaration is caught (layer 3 can fail)"
+else
+    bad "a live push declaration passed layer 3"
+fi
+if printf '%s' "$OUT" | grep -q 'injected SDK opt-out meta-data missing'; then
+    ok "missing Firebase/Facebook opt-out flags are caught (layer 4 can fail)"
+else
+    bad "layer 4 passed with no injected opt-out meta-data — the one phone-home a missing INTERNET
+         permission cannot stop would be unverified"
+fi
+
 # 4. the verifier must not invent an authenticity pass when the original is absent
 if bash "$V" "$C" 2>&1 | grep -qE 'authenticity NOT CHECKED|original payloads'; then
     ok "authenticity is either checked against the original or explicitly reported as NOT CHECKED"

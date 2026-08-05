@@ -181,6 +181,52 @@ else
 fi
 
 say ""
+say "== phone-home layers 2-4 (R665) =="
+# R665: README advertises FOUR independent layers, and this verifier checked ONE -- the OS permission
+# layer above. A reader told "run this first, it trusts nothing in the repo" was getting a quarter of
+# the advertised protection verified. All three others are decidable from the APK alone, so there was
+# no reason for the gap beyond nobody comparing the claim to the check.
+SHIMSO="$T/lib/arm64-v8a/libAngryBirdsClassic.so"
+unzip -o -q "$A" 'lib/arm64-v8a/libAngryBirdsClassic.so' -d "$T" 2>/dev/null
+if [ -f "$SHIMSO" ] && command -v readelf >/dev/null 2>&1; then
+    # R665b: the FIRST version of this parser was INERT and returned 0 for every binary, including
+    # ones that plainly import sockets -- it assumed the symbol name is field 8 and has no version
+    # suffix, but readelf prints `socket@GLIBC_2.2.5` and the column index shifts between lines. It
+    # gave the RIGHT answer for the shim BY ACCIDENT, which is the worst way to be right. Find the
+    # UND token, take the next field, strip the @VERSION. Discrimination proven: python3 -> 7, shim -> 0.
+    NETUND=$(readelf --dyn-syms -W "$SHIMSO" 2>/dev/null \
+             | awk '{for(i=1;i<=NF;i++) if($i=="UND"){print $(i+1); break}}' \
+             | sed 's/@.*//' \
+             | grep -cE '^(socket|connect|send|sendto|recv|recvfrom|getaddrinfo|gethostbyname)$')
+    NETNAME=$(strings "$SHIMSO" 2>/dev/null | grep -cxE 'socket|connect|getaddrinfo|sendto|recvfrom')
+    say "  layer 2 (libc): shim imports $NETUND network symbol(s) from libc; carries $NETNAME hard-fail name(s)"
+    [ "$NETUND" = 0 ] && ok "the shim CANNOT call libc networking — zero such symbols are imported" \
+                      || bad "the shim imports $NETUND libc network symbol(s); layer 2 is not what it claims"
+    # Both halves matter: zero imports with zero names would mean the feature was removed, not that it
+    # hard-fails. The names prove the bridge exists to refuse them.
+    [ "$NETNAME" -ge 4 ] 2>/dev/null && ok "and it still NAMES them, so the hard-fail bridge is present" \
+                      || bad "the hard-fail names are absent — cannot distinguish 'refuses sockets' from 'never had them'"
+else
+    say "  [INFO] shim or readelf unavailable — layer 2 NOT CHECKED. This is a skip, not a pass."
+fi
+
+MANGLED=$(strings "$T/AndroidManifest.xml" 2>/dev/null \
+          | grep -cE 'c2dm\.permission\.X|finsky\.permission\.X|permission\.X2D_MESSAGE')
+LIVEPUSH=$(strings "$T/AndroidManifest.xml" 2>/dev/null \
+          | grep -cE 'c2dm\.permission\.(RECEIVE|REGISTRATION|SEND)$|finsky\.permission\.BIND_GET_INSTALL_REFERRER_SERVICE$')
+say "  layer 3 (components): $MANGLED mangled push/referrer declaration(s), $LIVEPUSH live"
+[ "$LIVEPUSH" = 0 ] && [ "$MANGLED" -ge 3 ] 2>/dev/null \
+  && ok "push / install-referrer declarations are neutralised and demonstrably WERE processed" \
+  || bad "push/install-referrer declarations are not neutralised as claimed (live=$LIVEPUSH mangled=$MANGLED)"
+
+FB=$(strings "$T/AndroidManifest.xml" 2>/dev/null | grep -c 'AutoLogAppEventsEnabled')
+FCM=$(strings "$T/AndroidManifest.xml" 2>/dev/null | grep -c 'firebase_messaging_auto_init_enabled')
+say "  layer 4 (SDK opt-outs): firebase auto-init key x$FCM, facebook auto-log key x$FB"
+[ "$FCM" -ge 1 ] && [ "$FB" -ge 1 ] 2>/dev/null \
+  && ok "the injected SDK opt-out flags are present (the phone-home a missing INTERNET cannot stop)" \
+  || bad "injected SDK opt-out meta-data missing — Play Services can still register FCM for the app"
+
+say ""
 say "== signature =="
 if command -v apksigner >/dev/null 2>&1; then
     apksigner verify --print-certs "$A" 2>&1 | grep -iE 'Verified using|SHA-256 digest' | sed 's/^/    /'
