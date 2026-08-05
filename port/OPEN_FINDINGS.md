@@ -24829,3 +24829,39 @@ mistakes.
 **The standing lesson, stated plainly:** in a project this long-lived the danger is never ignorance,
 it is a confident number with stale provenance. Check the baseline is current, the premise held, the
 guard can fire, and the value was read after the thing you are claiming about it.
+
+## R563 — the deliverable's signature verifies v1+v2+v3, and the signing key is committed (which protects the owner's saves)
+
+I had only ever installed over an existing install (`install -r`). A clean install on a fresh device
+is the path anyone else would take, and it depends on the signature verifying — a failure mode I
+could not have hit. Checked directly:
+
+    Verifies
+    Verified using v1 scheme (JAR signing):             true
+    Verified using v2 scheme (APK Signature Scheme v2): true
+    Verified using v3 scheme (APK Signature Scheme v3): true
+    Signer #1 certificate DN: CN=AngryBirdsShim
+    Signer #1 key algorithm: RSA, 2048 bits
+    Signer #1 certificate SHA-256: d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4
+
+v4 reports `false`, correctly: it is for incremental/streamed installs and needs a separate `.idsig`
+sidecar, irrelevant to sideloading. The DN is `CN=AngryBirdsShim` — **not Rovio's** — which is what
+"unsigned" means in practice, since Android rejects an APK with no signature at all (ONDEVICE.md
+answers this in the owner's own words).
+
+**The more important half is the KEY, and it is already handled.** If the signing key ever changed,
+`install -r` would fail with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` and the only remedy would be
+`adb uninstall` — **which wipes the owner's saves**, the one operation this project forbids
+everywhere. So a per-build key would be a latent trap that destroys progress the first time someone
+updates.
+
+It was found and fixed before I arrived: `port/debug.ks` (2,558 bytes) is **committed and tracked**,
+both build scripts use it, and `build_apk.sh` only mints a key `[ -f "$KS" ] ||` — never when one
+exists. The x86 script records the original bug in its own comment: `/tmp/debug.ks` was wiped by
+`--rm` every run, so `keytool` minted a FRESH RANDOM KEY per build, and two builds of identical
+source produced different hashes — reproducibility broken and update-install broken together.
+
+**Recording the certificate digest as a reference point.** A future rebuild that produces a different
+signer digest means the keystore was lost or replaced, and the correct response is to restore it from
+git rather than ship an APK that cannot update over the installed one. `d56d5b2e…` is what the
+owner's phone currently trusts.
