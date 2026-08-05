@@ -24030,3 +24030,33 @@ Consistent with everything else measured: R141/R142 (memcmp), R382 (nativemix), 
 R535 and R540 (both hardware A/Bs). **Six independent results now say the same thing — removing
 emulated work from this shim does not produce frames.** The one thing that ever did was replacing an
 entire interpreter, and that is already done.
+
+## R543 — the frame budget on record is STALE, and only one slice of it has been re-measured
+
+The standing performance conclusion in this file — *"the frame is 56-73% raw ARM32 emulation; bridges
+are 16-34%; only a dynarec moves FPS"* — dates from R141/R142/R143. Since then the following have all
+landed and changed the composition it describes:
+
+    NATIVEFRAME   the mixer's whole frame loop, native
+    ADLERFAST     zlib adler32, native
+    ZFAST         zlib inflate_fast, native
+    LUAVM_FAST    the native Lua interpreter (1.27x on the A56, R239)
+    + LOADNIL / LT / TESTSET, and the native SETTABLE insert
+
+**Exactly one slice has been re-measured on the current build: R542's native-VM hook path at 2.76% of
+wall time** (zero-opcode entries 0.10%, working entries 2.66%, sampled 1/256 against that run's own
+420 s). Everything else in the budget is inherited from before four native paths existed.
+
+**This is not a claim that the old numbers are wrong — it is a claim that nobody knows.** The
+conclusion they support ("only a dynarec moves FPS") has since been independently corroborated six
+times over by things that failed to move FPS (R141/R142, R382, R521, R535, R540, R542), so the
+DIRECTION is well established. What is not established is the current split, and the next person who
+asks "where does the time actually go now" should measure it rather than quote R143.
+
+**The technique is proven and cheap.** `ABSHIM_LVMCOST` (R542) samples 1 in 256 and costs ~0.4% of
+the path it times; the same shape applied at the bridge boundary and around the emulator's own
+dispatch would re-derive the whole budget in one run. That is the honest next measurement, and it is
+offline.
+
+Recorded because a stale budget quoted with confidence is how a project spends a month on the wrong
+subsystem — and this file's own history is mostly the story of that failure mode caught early.
