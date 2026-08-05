@@ -245,7 +245,7 @@ What only the physical device now settles: on-device install + real-time perform
 the emulation lock — the play *capability* is proven above; the phone just confirms it runs
 at a good frame-rate on the A56's own silicon.
 
-**Audio.** The default APK is **silent** (mixer no-op) — the fully-validated shipped build. The
+**Audio.** ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default APK is **silent** (mixer no-op) — the fully-validated shipped build. The
 audio crash was since root-caused (a same-pthread JNI re-entrancy that aliased the guest stack)
 and **fixed**; an optional `ABSHIM_AUDIO=1` variant now **plays and wins a level with audio active**
 (validated on API 25 + 34, `reports/shots/PROOF_10_audio_levelwin.png`). What can't be settled

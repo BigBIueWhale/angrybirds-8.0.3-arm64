@@ -455,10 +455,13 @@ everything regenerates from `reproduce.sh`, byte‑for‑byte. (There is current
 release**; `RELEASE_NOTES.md` is prepared and carries the publish commands plus the current
 SHA‑256s.)
 
-## Optional: audio‑enabled variant
+## Audio
 
-The default APK is **silent** (the audio mixer is a no‑op) — that's the fully‑validated shipped build.
-An experimental audio build is validated **crash‑free and plays+wins a level with audio active** on API 25 and 34:
+✅ **Sound is ON in the default build, and it is verified — not merely present.** On the A56 (2026-08-04→05) **9,820,090 floats** of real gameplay mixer output were compared against the guest's own mixer with **0 differing**, and AudioFlinger counted **zero** new underruns over the run. The mixer's frame loop also runs natively now (`ABSHIM_NATIVEFRAME`), which is what took gameplay from 18.47 to 28.17 fps *with sound on*.
+
+*This section was headed "Optional: audio-enabled variant" and said "the default APK is silent" until 2026-08-05. That was true of a much older build; the command below already said "sound is ON by default", so the prose and the command contradicted each other.*
+
+To build it (sound needs no flag — it is the default):
 
 ```bash
 docker run --rm --network none -v "$PWD":/work ab-port \

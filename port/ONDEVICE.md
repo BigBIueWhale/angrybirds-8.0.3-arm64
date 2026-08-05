@@ -641,7 +641,7 @@ is the failure point.
 ## Optional: experimental audio build
 
 > ⚠️ **Enabling audio costs you the load-time improvement, and that trade is not obvious — so it is
-> stated here rather than discovered.** The default build is silent, and *because* it is silent it no
+> stated here rather than discovered.** ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default build is silent, and *because* it is silent it no
 > longer decodes the 465 Ogg assets it would never play: each is served as a same-duration silent WAV
 > and Rovio's Ogg decoder never runs, which is where the **2.01×** load improvement comes from (R114).
 > The audio variant needs the real audio, so it gets the real Ogg data and decodes it in emulated
@@ -748,7 +748,7 @@ is the failure point.
 > throughput problem the frame rate has.
 
 
-The default APK above is **silent** (the audio mixer is a no-op) — that's the fully-validated,
+✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default APK above is **silent** (the audio mixer is a no-op) — that's the fully-validated,
 shipped build. There is also an **experimental audio-enabled variant** you can try on the phone:
 
 ```bash
@@ -1176,7 +1176,7 @@ report a latency it cannot resolve:
 bash port/validation/phone_latency.sh 8      # app must already be in a level
 ```
 
-**4. Audio, if you want sound.** The default build is **silent by design** (R83) — `nativeMixData` is
+**4. Audio, if you want sound.** ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default build is **silent by design** (R83) — `nativeMixData` is
 no-op'd because it blocks on a JNI callout while holding the engine locks, which freezes rendering. The
 audio variant `out/angrybirds-8.0.3-arm64-audio.apk` re-enables it and wins a level with the mixer
 demonstrably running (R84), but whether playback is *continuous* on real hardware has never been
