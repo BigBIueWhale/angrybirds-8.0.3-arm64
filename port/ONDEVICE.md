@@ -140,10 +140,13 @@ itself (R73/R69).
 ⚠️ **One caveat that belongs with it:** that run predates the discovery that most device measurements
 of its era were taken on the MENU (R221/R224/R238), and its phase was never established. Read 48.5 ms
 as "the shim adds about one frame", not as a gameplay-verified figure. At the established gameplay
-frame time — 17.5 fps, so ~57 ms — 48.5 ms would be **under one frame**; at the menu's ~27 fps it is
-about 1.3. Either way it is not the multi-second lag this project once believed it had.
-
-**So: ~18 fps is the expected state today.** If you see markedly worse than that, or a
+as "the shim adds about one frame", not as a gameplay-verified figure. ⚠️ **R658: the arithmetic
+below INVERTED when `ABSHIM_NATIVEFRAME` shipped. It read: at 17.5 fps (~57 ms/frame) 48.5 ms is
+UNDER one frame, and only at "the menu's ~27 fps" is it ~1.3. Gameplay now RUNS at 26–28 fps, so the
+~1.3-frame case is the ordinary one and the sub-frame case no longer exists.** Either way it is not
+the multi-second lag this project once believed it had.
+**So: 26–28 fps with sound is the expected state today** (`af05dc37`, 2026-08-04→05). *This line said
+"~18 fps" until R658 — correct before `ABSHIM_NATIVEFRAME` shipped.* If you see markedly worse than that, or a
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
 
@@ -164,10 +167,14 @@ while a level runs at 15-18.
 
 Two things follow, and they are the honest summary of this port's performance today:
 
-* **The native Lua VM is worth 1.27x** (17.81 vs 14.01, ranges disjoint). It is shipping.
-* **Sound costs 14.09 fps**, and essentially all of it is the emulated MIXER — the asset
-  substitution and host Ogg decode account for 0.68 of it. Sound was a requirement, and this is its
-  price on this hardware: **17.5 fps with it, 32.2 without.**
+* **The native Lua VM is worth 1.27x** (17.81 vs 14.01, ranges disjoint) — both arms PRE-`NATIVEFRAME`,
+  so the RATIO transfers, not the absolute fps. It is shipping.
+* **Sound COST 14.09 fps — and that cost has since been reclaimed and shipped.** The measurement was
+  real (2026-08-02): **17.5 fps with sound, 32.2 without**, essentially all of it the emulated MIXER
+  (asset substitution + host Ogg decode account for only 0.68). **`ABSHIM_NATIVEFRAME` then ran that
+  mixer's FRAME LOOP natively — 18.47 → 28.17 median WITH sound — and is ON by default.** ⚠️ Not to be
+  confused with the native MIXER attempt (R518→R521): bit-identical over 34.8M samples, measured
+  SLOWER, did not ship. *This bullet presented the 17.5/32.2 trade as current until R658.*
 
 That last line is a real trade, not a defect to be explained away. The mixer is Rovio's ARM32 code
 running under emulation ~45,000 times a second, and the attempts to replace it are documented in

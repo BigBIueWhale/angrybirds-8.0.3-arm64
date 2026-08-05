@@ -237,10 +237,10 @@ but they are **untested here**, and that is stated rather than papered over.
 of the phone described it as *"almost playable"* — and then asked for it to be about an order of
 magnitude more responsive, which is the honest bar.
 
-| | measured |
+| | measured **on the `69cedda8…`-era build the owner was playing — NOT on `af05dc37`** |
 |---|---|
-| first launch to a playable level | **~114 s** (113/114/116, three launches; was 191 s) |
-| gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) |
+| first launch to a playable level | **~114 s** (113/114/116, three launches; was 191 s) — *today: ~30 s* |
+| gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) — *today: 26.25–28.25 with sound* |
 | tap → response | **one frame** — mean 22 ms, 83 of 91 samples inside a single frame-time (R136y) |
 
 ⚠️ **This section previously said "three minutes to load, seconds to respond to a tap" and called the
