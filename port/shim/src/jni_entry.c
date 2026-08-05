@@ -2294,6 +2294,18 @@ static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
                 " | 106.3M zero entries => %.2f s",
                 lc_nz, lc_ns_z/lc_nz, lc_nw, lc_ns_w/lc_nw,
                 (double)(lc_ns_z/lc_nz) * 106307743.0 / 1e9);
+#ifdef ABSHIM_BRCOST
+        /* DECLARED, not implicit. R418/R425: an undeclared call becomes implicit-int under C89
+         * rules and returns through the WRONG ABI — plausible-looking wrong numbers rather than a
+         * crash, which is how two earlier measurements were manufactured. This build errors on it;
+         * the declaration is what makes that true. */
+        { extern unsigned long long abshim_brcost_n(void);
+          extern unsigned long long abshim_brcost_ns(void);
+          unsigned long long bn = abshim_brcost_n(), bns = abshim_brcost_ns();
+          if (bn) LOG("[brcost] sampled bridge calls n=%llu mean=%llu ns "
+                      "(1/256 => ~%llu real calls, ~%.2f s of bridge time)",
+                      bn, bns/bn, bn*256ull, (double)(bns*256ull)/1e9); }
+#endif
     }
 #endif
     lvmf_runs++; lvmf_ops += n; if (!n) lvmf_zero++;

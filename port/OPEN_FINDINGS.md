@@ -24060,3 +24060,40 @@ offline.
 
 Recorded because a stale budget quoted with confidence is how a project spends a month on the wrong
 subsystem — and this file's own history is mostly the story of that failure mode caught early.
+
+## R544 — the frame budget, re-measured on the CURRENT build: shim overhead is 15.4%, the rest is emulation
+
+R543 said the budget on record was stale and that the honest move was to measure rather than quote
+R143. Done, with the same 1/256 sampling R542 proved (~0.4% overhead), at the only door every bridge
+call passes through — `stub_cb`, which `dispatch.c:1213` hooks across the whole `RG_STUB` arena, so
+it captures every crossing and nothing else. Both slices taken in ONE run so they are comparable:
+
+    bridge door    ~99,774,976 calls x 438 ns = 43.73 s = 10.4% of the 420 s play window
+    native-VM hook                             20.79 s =  4.9%   (zero-runs 0.17%, working 4.8%)
+    ---------------------------------------------------------------------------
+    shim overhead TOTAL                        64.52 s = 15.4%
+    everything else                                    ~84.6%
+
+**Bridges are 2.1x the VM hook's cost** and are the larger of the two shim slices by a wide margin.
+
+**Against the stale figure:** the record said bridges were **16-34%** (R108/R143). They now measure
+**10.4%** — lower, which is what four native paths removing crossings should do, and the direction is
+consistent rather than surprising. But the old range and the new number were taken by different
+methods on different builds, so this **supersedes** rather than **contradicts** it; no delta should
+be quoted between them.
+
+**⚠️ DENOMINATOR, stated because it is the thing most likely to be misused later.** 420 s is the
+gameplay window this harness drives; total process lifetime including boot and load is longer, so
+these percentages are *of gameplay*, which is the right denominator for an fps question and the wrong
+one for a load-time question. And BRCOST implies LVMCOST, so both instruments were live and each
+inflates the other slightly — the VM hook reads 4.9% here against 2.76% when measured alone (R542),
+and **the 2.76% is the better number for the VM in isolation.**
+
+**What this settles.** ~85% of gameplay wall time is outside both shim mechanisms — raw ARM32
+emulation, GL, and the engine itself. That is the same conclusion R143 reached ("only a dynarec moves
+FPS"), now resting on a current measurement instead of an inherited one. Every remaining
+shim-side optimisation competes for a 15.4% budget of which the largest single item, the bridge door,
+is 10.4% — and R141/R142 already demonstrated that halving bridge traffic bought +1.5% with
+overlapping ranges.
+
+**So the record's direction was right and its numbers were out of date; both are now current.**

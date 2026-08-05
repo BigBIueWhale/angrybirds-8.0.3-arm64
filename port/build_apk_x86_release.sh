@@ -332,6 +332,10 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; f
 # by whether the run retired anything. R541's gate: eliminating 106M zero-opcode entries is only
 # worth building if an entry is expensive. Read-only; implies the FAST loop it measures.
 if [ "${ABSHIM_LVMCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LVMCOST"; fi
+# ABSHIM_BRCOST=1 — MEASUREMENT ONLY (R544). Times the bridge door (stub_cb), sampled 1/256, so the
+# bridge slice of the frame budget can be re-measured on the CURRENT build. R543: the 16-34% on
+# record predates four native paths. Read-only.
+if [ "${ABSHIM_BRCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_BRCOST -DABSHIM_LVMCOST"; fi
 # ABSHIM_SLOWCALL=1 — the BEL-CONTENTION diagnostic, now available on the MIRROR as well as arm64.
 # [belshare] buckets JNI calls into render (GL thread) / mix (nativeMixData, ART audio thread) and
 # splits each into time WAITING for the Global Emulator Lock versus time in the call BODY. R272 made
@@ -569,6 +573,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
+[ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
 [ "${ABSHIM_NATIVEPCM:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativepcm.apk"
 # AFTER mirror so it wins: the BEL probe is built as MIRROR+SLOWCALL and must not overwrite the

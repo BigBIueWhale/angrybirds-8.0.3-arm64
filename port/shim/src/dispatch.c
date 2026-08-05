@@ -1050,10 +1050,38 @@ static void stub_cb_inner(uc_engine *uc, uint64_t address, uint32_t size, void *
 /* Release has no timing wrapper, so add a minimal one purely for the slice guard: decide the slice
  * before any bridge side effect, and bracket the body so g_in_stub is cleared on every exit path. */
 static void stub_cb_body(uc_engine *uc, uint64_t address, uint32_t size, void *user);
+#ifdef ABSHIM_BRCOST
+/* ---- BRCOST (R544): what share of wall time do BRIDGE CALLS actually cost, on THIS build? -------
+ *
+ * R543: the frame budget on record ("bridges 16-34%", R108/R143) predates NATIVEFRAME, ADLERFAST,
+ * ZFAST and the native Lua VM. Exactly one slice has been re-measured since — R542's VM hook at
+ * 2.76%. This is the second slice, taken the same way so the two are comparable.
+ *
+ * `stub_cb` is the ONLY door from guest code into host bridges (dispatch.c:1213 hooks the whole
+ * RG_STUB arena), so timing around stub_cb_body captures every crossing and nothing else.
+ *
+ * SAMPLED 1 in 256, for the reason R542 gives: at millions of calls per interval, timing every one
+ * would add ~20 ns of clock to a body of the same order and inflate the number being reported.
+ * Read-only — two counters and a timestamp, no guest state, no control flow. */
+#include <time.h>
+static uint64_t brc_now_ns(void){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+static unsigned long long brc_seq, brc_n, brc_ns;
+unsigned long long abshim_brcost_n(void){ return brc_n; }
+unsigned long long abshim_brcost_ns(void){ return brc_ns; }
+#endif
 static void stub_cb(uc_engine *uc, uint64_t address, uint32_t size, void *user){
     if (slice_check(uc)) return;
     abshim_in_nonidem_cb++;
+#ifdef ABSHIM_BRCOST
+    { int smp = ((brc_seq++ & 255ull) == 0ull); uint64_t t0 = smp ? brc_now_ns() : 0ull;
+      stub_cb_body(uc, address, size, user);
+      if (smp){ brc_n++; brc_ns += brc_now_ns() - t0; } }
+#else
     stub_cb_body(uc, address, size, user);
+#endif
     abshim_in_nonidem_cb--;
 }
 static void stub_cb_body(uc_engine *uc, uint64_t address, uint32_t size, void *user){
