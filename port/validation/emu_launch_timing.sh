@@ -52,7 +52,11 @@ acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_metrics.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 ( sleep 2100; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
-APK=/work/out/angrybirds-8.0.3-x86shim.apk
+# R554: overridable, because this script produces a NUMBER. R523 lost a 35-minute soak to a
+# runner that ignored the APK it was handed — silently, because nothing tied the result to a
+# build. Diagnostics that test one named build keep their hardcoded name (it IS their
+# identity); measurement scripts must let the caller say what is being measured.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"
 LOG="$OUT/launch_timing.txt"; : >"$LOG"
 ABLOG="$OUT/launch_timing_abshim.txt"; : >"$ABLOG"

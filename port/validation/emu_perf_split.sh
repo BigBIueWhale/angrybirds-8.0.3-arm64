@@ -48,7 +48,11 @@ source "$(dirname "$0")/lib_metrics.sh"
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-perf.apk
+# R554: overridable, because this script produces a NUMBER. R523 lost a 35-minute soak to a
+# runner that ignored the APK it was handed — silently, because nothing tied the result to a
+# build. Diagnostics that test one named build keep their hardcoded name (it IS their
+# identity); measurement scripts must let the caller say what is being measured.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-perf.apk}"
 AVD="${ABSHIM_AVD:-abtest34}"
 PFX="${ABSHIM_OUTPFX:-perfsplit}"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"

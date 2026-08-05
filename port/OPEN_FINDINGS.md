@@ -24494,3 +24494,29 @@ Unicorn's TCG, which is ALREADY a dynamic recompiler — so "write a dynarec" me
 specialising QEMU's, not adding one where none exists. The knobs TCG exposes are measured (nothing),
 the hooks that degrade it are measured (nothing left), and its output is what the 84.6% consists of.
 That is a separate project with its own feasibility question, not the next item on this list.
+
+## R554 — measurement scripts now take an APK override; diagnostics deliberately do not
+
+R523 lost a 35-minute soak to a runner that ignored the APK it was handed — silently, because nothing
+tied the result to a build. I fixed my own scratch copy and never checked the repo. Sweeping it, 24
+emulator scripts hardcode their APK with no override.
+
+**The right response is not to "fix" all 24, and that distinction is the finding.** Most are
+purpose-specific diagnostics whose identity IS the build they exercise — `emu_audio_test.sh` tests
+the audio build, `emu_gpu_capture.sh` the shaders build. Hardcoding there is correct: an override
+would invite running them against a build they were never written for, and produce output whose name
+no longer describes it. Adding a parameter to every script because one script needed it is churn that
+makes the codebase worse while looking like diligence.
+
+**The narrow class that matters is scripts producing a NUMBER**, where a wrong build silently
+corrupts a result rather than obviously failing. Two qualify, and both now honour `ABSHIM_APK`:
+
+    emu_launch_timing.sh   (time to the game card)
+    emu_perf_split.sh      (frame-time split)
+
+Everything else keeps its hardcoded name, on purpose.
+
+**What actually prevents the R523 failure is not the override.** It is reading back which artifact
+ran — `assert_device_running` for the device path (R526), and `head -2` of the run's own log for the
+emulator. An override makes the intent expressible; only the read-back makes it verifiable. Both are
+needed, and the read-back is the load-bearing half.
