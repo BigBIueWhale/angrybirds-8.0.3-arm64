@@ -24097,3 +24097,46 @@ is 10.4% — and R141/R142 already demonstrated that halving bridge traffic boug
 overlapping ranges.
 
 **So the record's direction was right and its numbers were out of date; both are now current.**
+
+## R545 — the graphics engine is 6.9% of bridge calls. The bridge slice is string and allocator work
+
+The standing brief names the graphics engine every time, and the only figure on record for it
+("graphics is 3.1% of crossings, never a bottleneck") comes from the same pre-native-paths era R543
+flagged. Re-measured with `ABSHIM_BRPROF` on the current build, same run as R544's timing:
+
+    #1  strlen                    17,888,292   30.2%
+    #2  free                      13,629,780   23.0%
+    #3  memcpy                     4,355,461    7.4%
+    #4  realloc                    4,306,164    7.3%
+    #5  cosf                       3,413,914    5.8%
+    #6  sinf                       3,413,914    5.8%
+    #7  malloc                     3,120,191    5.3%
+    #8  glEnableVertexAttribArray    914,062    1.5%
+    #9  glVertexAttribPointer        914,062    1.5%
+    #10 glDisableVertexAttribArray   914,062    1.5%
+
+    GL total across 11 symbols in the top 60:  6.9% of listed bridge calls
+
+**Graphics is not where the bridge time goes.** `strlen` and `free` alone are **53.2%** of all bridge
+crossings; add `memcpy`, `realloc`, `malloc` and it is **73.2%** string and allocator work. All
+eleven GL symbols together are 6.9%. The record's old conclusion — graphics has never been a
+bottleneck — is **confirmed on the current build**, and by a wider margin than the 3.1% figure
+implied only because the denominator changed.
+
+**⚠️ What this does NOT license.** Bridges are 10.4% of gameplay wall time (R544), so multiplying
+6.9% x 10.4% to claim "GL is 0.7% of the frame" would assume every bridge call costs the same. It
+does not — a `glDrawArrays` crosses into the real GPU driver while `strlen` returns almost
+immediately — and R441's rule applies exactly here: **a share of CALLS bounds nothing about TIME
+without a per-symbol timing measurement, which this is not.** What is established is the call
+distribution, and that GL is a small minority of it.
+
+**And the GPU work itself is outside the shim entirely.** These counts are crossings into the host's
+real GL driver; the driver's own cost lands in R544's ~84.6% "everything else" alongside raw ARM32
+emulation, and no shim-side change can touch it.
+
+**The actionable read, consistent with everything else measured:** the bridge slice is dominated by
+`strlen`/`free`/`malloc` — allocator and string work — which is precisely the class R141/R142
+established does NOT pay to substitute (synthesised `memcmp` removed 5.9M crossings, halved bridge
+traffic, and bought +1.5% with overlapping ranges). The standing rule was "synthesise arithmetic,
+never memory work", and the current distribution says the remaining bridge volume is almost entirely
+memory work.
