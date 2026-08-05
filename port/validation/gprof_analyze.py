@@ -88,10 +88,32 @@ def main():
     ap.add_argument('--range', action='append', default=[],
                     help='LO-HI[:name] (hex). Repeatable.')
     ap.add_argument('--dis', help='disassembly (reports/eng.dis) to count functions in each --range')
+    ap.add_argument('--after', metavar='TEXT',
+                    help='restrict analysis to intervals AFTER the first log line containing TEXT '
+                         '(e.g. a level filename). Without this the run total mixes phases.')
     ap.add_argument('--regions', type=int, default=8, help='how many 64 KB regions to list')
     a = ap.parse_args()
 
     dumps, ivals = parse(a.capture)
+    # R631: PHASE RESTRICTION. Added because its absence is what made me compute outside this tool and
+    # walk straight into the denominator mismatch it exists to prevent: comparing a phase's share of
+    # top-200 against another phase's share of ALL emulated bytes read as a 1.5x regression that was
+    # not there. A tool that cannot answer the question you have is a tool you will bypass.
+    if a.after:
+        with open(a.capture, errors='ignore') as fh:
+            lines = fh.readlines()
+        mark = next((i for i, ln in enumerate(lines) if a.after in ln), None)
+        if mark is None:
+            print(f"  MARKER {a.after!r} NOT FOUND — refusing to guess a phase boundary.")
+            return 2
+        dpos = [i for i, ln in enumerate(lines) if IVAL.search(ln)]
+        start = next((k for k, pos in enumerate(dpos) if pos > mark), None)
+        if start is None or start >= len(dumps):
+            print(f"  marker found, but no complete interval follows it — nothing to analyse.")
+            return 2
+        print(f"   --after {a.after!r}: analysing dumps {start+1}..{len(dumps)} "
+              f"({len(dumps)-start} of {len(dumps)})")
+        dumps, ivals = dumps[start:], ivals[start:]
     if not dumps:
         print(f"  NOTHING PARSED from {a.capture} — no [gprofd] rows. Is this a GPROF capture?")
         return 2
@@ -132,7 +154,13 @@ def main():
         tot = sum(per)
         label = f"0x{lo:x}-0x{hi:x}" + (f" ({name})" if name else "")
         print(f"\n   {label}")
+        cov = (sum(sum(x[2] for x in d) for d in dumps) / len(dumps)) if dumps else 0.0
         print(f"     whole run : {tot/1e6:8.1f} M   {100.0*tot/run:6.2f}% of run")
+        # The cross-run comparable figure. A share of top-200 is NOT comparable to a share of all
+        # emulated bytes, and mixing them is how a 4.07% looked like 6.59%.
+        top200 = sum(x[3] for d in dumps for x in d) or 1
+        print(f"     of ALL emulated bytes (top-200 share x {cov:.1f}% coverage): "
+              f"{100.0*tot/top200*cov/100.0:5.2f}%   <- use THIS to compare across runs/phases")
         peak = max(range(len(per)), key=lambda i: (per[i]/ivals[i]) if i < len(ivals) and ivals[i] else 0)
         if peak < len(ivals) and ivals[peak]:
             print(f"     peak intvl: dump {peak+1} — {100.0*per[peak]/ivals[peak]:6.2f}% OF THAT INTERVAL "

@@ -86,6 +86,37 @@ else
     bad "a mid-function fragment was not flagged — its share would look like a whole function's"
 fi
 
+# ---- --after phase restriction (R631) --------------------------------------------------------
+# Added because the ABSENCE of this option is what made me compute outside the tool and hit the very
+# denominator mismatch it exists to prevent. A tool that cannot answer your question gets bypassed.
+cat > "$T/phase.txt" <<'EOF'
+I abshim  : [gprofd] #01 engine+0x00001000   100.00%  bytes=1000
+I abshim  : [gprofd] frame[1]: interval = 1000 emulated bytes since the last dump
+I abshim  : opening data/levels/Marker/Level.lua
+I abshim  : [gprofd] #01 engine+0x00002000   100.00%  bytes=9000
+I abshim  : [gprofd] frame[2]: interval = 9000 emulated bytes since the last dump
+EOF
+OUT=$(python3 "$TOOL" "$T/phase.txt" --after Marker --range 0x2000-0x2004:after 2>&1)
+if printf '%s' "$OUT" | grep -q 'analysing dumps 2..2' && printf '%s' "$OUT" | grep -q '100.00% of run'; then
+    ok "--after restricts to intervals following the marker (phase, not whole run)"
+else
+    bad "--after did not restrict the phase:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+OUT=$(python3 "$TOOL" "$T/phase.txt" --after NoSuchMarker 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$OUT" | grep -q 'NOT FOUND'; then
+    ok "--after REFUSES when the marker is absent (does not silently analyse everything)"
+else
+    bad "--after invented a phase boundary for a marker that is not present — rc=$rc"
+fi
+if printf '%s' "$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1004:p 2>&1)" \
+     | grep -q 'of ALL emulated bytes'; then
+    ok "the cross-run comparable figure (share of ALL emulated bytes) is printed"
+else
+    bad "no share-of-all-emulated-bytes line — the figure that is comparable across runs is missing,
+         which is exactly the mismatch that made 4.07% look like 6.59%"
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL GPROFANALYZE CASES HOLD" || echo "GPROFANALYZE FAILURES: $fails"
 exit "$fails"
