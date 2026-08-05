@@ -153,6 +153,23 @@ else  say "  no non-tutorial episode reached by these taps. That is EXPECTED for
       say "  candidates were guesses. The screenshots are the result — read menumap_01_menu.png and"
       say "  the tap captures, find the real Play/episode controls, and pin the coordinates."
 fi
-say "  h_fatal: $(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)"
+HF=$(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)
+say "  h_fatal: $HF"
 kill "$LCPID" >/dev/null 2>&1        # see the note above: explicit, so the runlock's EXIT trap survives
-say "DONE (FAIL=0)"
+# R630: this script used to ALWAYS exit FAIL=0 — it was an explorer, and while the route was unknown
+# that was right: "we did not find it yet" is not a defect. The route is now KNOWN and captured
+# (R627/R629), so the same run is a REGRESSION TEST: if a shim change stops non-tutorial content
+# loading, that must fail loudly rather than print a cheerful DONE. An explorer that has found its
+# target and still cannot fail is just a slow way of asserting nothing.
+# ABSHIM_MENUMAP_EXPLORE=1 restores explore-only behaviour for pinning NEW coordinates, where a miss
+# genuinely is not a defect.
+FAIL=0
+if [ -z "$NONTUT" ] && [ "${ABSHIM_MENUMAP_EXPLORE:-0}" != 1 ]; then
+    say "  [FAIL] no non-tutorial episode loaded. The route confirmed on 2026-08-05 was:"
+    say "         (383,272) card -> (19,20) pause -> (60,140) list -> Feather League -> (320,200)."
+    say "         Either a coordinate moved or non-tutorial content stopped loading — the second"
+    say "         would be a real defect in the port, so this does not pass quietly."
+    FAIL=1
+fi
+[ "$HF" != 0 ] && { say "  [FAIL] h_fatal fired ($HF) — a defect in episode-specific content"; FAIL=1; }
+say "DONE (FAIL=$FAIL)"
