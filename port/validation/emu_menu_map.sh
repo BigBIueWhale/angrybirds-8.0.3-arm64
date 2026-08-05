@@ -47,7 +47,12 @@ OUT=/work/reports/shots; mkdir -p "$OUT"
 # that. The prefix now follows ABSHIM_OUTPFX, as in every other capture script.
 PFX="${ABSHIM_OUTPFX:-menumap}"
 LOG="$OUT/menu_map.txt"; : > "$LOG"
-ABLOG="$OUT/menu_map_abshim.txt"; : > "$ABLOG"
+# R634: the ENGINE LOG was the one output R632 missed. Screenshots got the run prefix; this did
+# not, so every run still overwrote the previous run's engine capture — the same defect, one file
+# deeper. It was found by auditing my OWN recorded claim: cont. 627 cites "5331 engine log lines"
+# and the file on disk now shows 5494, because a later run replaced it. A number in the record whose
+# evidence has been overwritten cannot be checked by anyone, including me.
+ABLOG="$OUT/${PFX}_abshim.txt"; : > "$ABLOG"
 say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
 
 if ! command -v adb >/dev/null 2>&1 || ! command -v emulator >/dev/null 2>&1; then
