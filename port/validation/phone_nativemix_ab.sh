@@ -1,6 +1,16 @@
 #!/bin/bash
 # phone_nativemix_ab.sh — does the native mix block actually raise the frame rate, ALTERNATING.
 #
+# ⚠️ R673: THIS HARNESS DOES NOT CHOOSE THE LEVEL. It launches the app, which RESUMES wherever the
+# save left off, so its ABSOLUTE fps is a level lottery: the same build read 21.87/22.08 in one
+# session and 27.71 in the next, purely because the resumed scene was a 40-block fortress one time
+# and an empty field the next -- both photographed (reports/shots/nmix_*_phase.png). fps on this
+# port spans 15-27 by scene (R670-R672).
+#   * The RATIO is protected, because arms ALTERNATE inside one session and therefore meet the SAME
+#     level. Verified visually 2026-08-06: the A and B phase captures show an identical scene.
+#   * The ABSOLUTES are NOT comparable across sessions unless the scene matches. Read the phase PNGs
+#     before quoting an fps from this harness as "the frame rate".
+#
 # WHY THIS EXISTS
 # ---------------
 # R236 measured the windowed native mixer at median 18.80 fps against the deliverable's 16.99 — about
@@ -107,6 +117,13 @@ round(){
         printf '%s\n' "     [void] $label: never reached a level" >&2
         return 1
     fi
+    # R673: PHOTOGRAPH THE PHASE. The premise check above proves a level LOADED; it cannot tell that
+    # from a level sitting behind its instruction card, or from a modal that blocked navigation and
+    # left the app on the MENU. Both happened on 2026-08-06 and both produced plausible fps numbers:
+    # the same level read 18.3/19.1 card-up vs 15.4/16.8 in play, and a run intended for the tutorial
+    # measured the menu at 30.66. Neither was visible in any log. A screenshot per round costs one adb
+    # call and makes the phase CHECKABLE AFTERWARDS instead of assumed at the time.
+    "$ADB" exec-out screencap -p > "$OUT/${LOGPFX:-nmix}_${label}_phase.png" 2>/dev/null
     sleep "$SECS"
     "$ADB" logcat -d -s abshim > "$cap" 2>/dev/null
     local m
