@@ -538,6 +538,21 @@ mut_docref() {
     printf '%s\n\nSee `port/validation/this_script_does_not_exist.sh` for details.\n' "$body" > "$f"
 }
 
+# A script that is documented only by BARE NAME, so it sits outside the tracked-in-git net.
+# R651. R650 ratcheted this check from a [note] to a failure and I proved the branch fires by hand —
+# but a hand-run proof is not a stamped one, and the mutation stamp is what precommit reports. This
+# makes it permanent. The mutation is exactly the real-world regression: someone references a script
+# by name in prose and never adds it to the index, so verify_claims can no longer tell whether that
+# file still exists.
+mut_scriptindex() {
+    local f="$1/port/validation/README.md"
+    [ -f "$f" ] || return 1
+    grep -q 'port/validation/visual_ledger_check.sh' "$f" || return 1
+    local body; body=$(sed 's|port/validation/visual_ledger_check\.sh|visual_ledger_check.sh|g' "$f")
+    rm -f "$f"
+    printf '%s\n' "$body" > "$f"
+}
+
 # A provenance row pointing at a build that is no longer current.
 # AN ABORTED CAPTURE COUNTED AS FRESH EVIDENCE. record_build() runs EARLY in every capture script
 # (line 67 of 146 in emu_background_resume.sh), right after the install and long before the capture,
@@ -753,6 +768,7 @@ case_run capture_abort "capture never finished"                        mut_captu
 case_run killswitch    "kill-switch MISSING"                           mut_manifest
 case_run alloc         "shim allocations used without a NULL check"     mut_alloc
 case_run docref        "docs reference files that are NOT in the repo"  mut_docref
+case_run scriptindex   "outside the tracked-in-git check"           mut_scriptindex
 # WAS: "capture(s) are from builds that are no longer current" — which this script's own vacuity audit
 # flagged, correctly. 16 captures legitimately predate the current build, so the CLEAN gate already
 # prints that sentence: the case reported "detected" whether or not the mutation ran, and would have
