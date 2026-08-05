@@ -34,7 +34,8 @@ if ! command -v adb >/dev/null 2>&1; then
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-levelsub.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/level_sweep.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/level_sweep.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 [ -f "$APK" ] || { say "FATAL: $APK missing — build it with ABSHIM_LEVELSUB=1"; exit 1; }
 

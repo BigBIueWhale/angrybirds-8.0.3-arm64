@@ -61,7 +61,8 @@ cat > "$RUNNER" <<'RUNEOF'
 #!/bin/bash
 set +e
 ( sleep 1800; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
-APK="/work/out/$ABAPK"; LOG="/work/reports/shots/luains_${ABTAG}.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+APK="/work/out/$ABAPK"; LOG="/work/reports/shots/luains_${ABTAG}.txt"; preserve_evidence "$LOG"; : >"$LOG"
 mkdir -p /work/reports/shots
 echo "APK=$ABAPK sha=$(sha256sum "$APK" | cut -c1-16)" >>"$LOG"
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -wipe-data >/tmp/emu.log 2>&1 & EMUPID=$!

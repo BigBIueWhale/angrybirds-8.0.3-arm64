@@ -29,7 +29,8 @@ fi
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/savefile_probe.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/savefile_probe.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \

@@ -24,8 +24,9 @@ source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so i
 source "$(dirname "$0")/lib_selfhash.sh"
 ( sleep 1600; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim-audio.apk
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audiomod.txt"; : >"$LOG"
-ABLOG="$OUT/audiomod_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audiomod.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/audiomod_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin   # see lib_selfhash.sh: detects a mid-run edit of THIS file
 fnow(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null|tail -1|grep -oE '[0-9]+'; }

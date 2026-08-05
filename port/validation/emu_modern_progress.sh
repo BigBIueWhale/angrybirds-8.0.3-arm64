@@ -30,8 +30,9 @@ source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so i
 # few that exercises paths a scripted playthrough does not — which is exactly where a
 # memory-mapping change would show up. Default is unchanged: the shipping x86 proxy.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"
-ABLOG="$OUT/${PFX}_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/${PFX}_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin   # see lib_selfhash.sh: detects a mid-run edit of THIS file
 fnow(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null|tail -1|grep -oE '[0-9]+'; }

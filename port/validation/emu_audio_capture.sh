@@ -25,8 +25,9 @@ source "$(dirname "$0")/lib_metrics.sh"
 source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_install.sh"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audiocap.txt"; : >"$LOG"
-ABLOG="$OUT/audiocap_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audiocap.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/audiocap_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 WAV="$OUT/audio_capture.wav"; rm -f "$WAV"
 say(){ echo "$@" | tee -a "$LOG"; }
 

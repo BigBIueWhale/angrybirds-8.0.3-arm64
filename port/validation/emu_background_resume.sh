@@ -46,8 +46,9 @@ source "$(dirname "$0")/lib_provenance.sh"
 # memory-mapping change would show up. Default is unchanged: the shipping x86 proxy.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/bg_resume.txt"; : >"$LOG"
-ABLOG="$OUT/bg_resume_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/bg_resume.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/bg_resume_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 frames(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[0-9]+'; }
 selfhash_begin

@@ -41,8 +41,9 @@ source "$(dirname "$0")/lib_provenance.sh"
 
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/rotate.txt"; : >"$LOG"
-ABLOG="$OUT/rotate_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/rotate.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/rotate_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 frames(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[0-9]+'; }
 dispsize(){ adb shell wm size 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1; }

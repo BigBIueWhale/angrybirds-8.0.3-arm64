@@ -33,8 +33,9 @@ source "$(dirname "$0")/lib_metrics.sh"
 ( sleep 2100; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim.apk          # diagnostic build, as the originals used
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/interactive_capture.txt"; : >"$LOG"
-ABLOG="$OUT/emu_interactive_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/interactive_capture.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/emu_interactive_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 FAIL=0
 # Delete the PREVIOUS run's captures before doing anything. Without this, a run that dies before the

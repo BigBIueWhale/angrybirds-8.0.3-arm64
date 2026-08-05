@@ -41,8 +41,9 @@ source "$(dirname "$0")/lib_provenance.sh"
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk    # the SHIPPING configuration
 PKG=com.rovio.angrybirds
 DIR=/data/data/$PKG
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/reboot_persist.txt"; : >"$LOG"
-ABLOG="$OUT/reboot_persist_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/reboot_persist.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/reboot_persist_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0
@@ -123,7 +124,7 @@ fi
 
 say
 say "== 4. does it still start and render on the rebooted device =="
-: >"$ABLOG"
+preserve_evidence "$ABLOG"; : >"$ABLOG"
 adb logcat -c >/dev/null 2>&1; adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 for i in $(seq 1 12); do P=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r'); [ -n "$P" ] && break; sleep 5; done

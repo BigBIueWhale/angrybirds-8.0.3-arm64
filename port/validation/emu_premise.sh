@@ -39,8 +39,9 @@ source "$(dirname "$0")/lib_selfhash.sh"
 
 ORIG=/work/apks/com.rovio.angrybirds@8.0.3.apk
 OURS=/work/out/angrybirds-8.0.3-x86shim-release.apk
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/premise.txt"; : >"$LOG"
-ABLOG="$OUT/premise_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/premise.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/premise_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

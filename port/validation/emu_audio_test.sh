@@ -22,8 +22,9 @@ source "$(dirname "$0")/lib_metrics.sh"   # frame-based settle (replaces flaky f
 source "$(dirname "$0")/lib_install.sh"
 ( sleep 1400; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim-audio.apk
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audio.txt"; : >"$LOG"
-ABLOG="$OUT/audio_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/audio.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/audio_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 fnow(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null|tail -1|grep -oE '[0-9]+'; }
 say "== boot emulator WITH audio (no -no-audio; QEMU_AUDIO_DRV=none) =="

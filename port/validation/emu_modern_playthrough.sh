@@ -39,8 +39,14 @@ APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 # reproduce the original behaviour exactly.
 AVD="${ABSHIM_AVD:-abtest34}"
 PFX="${ABSHIM_OUTPFX:-modplay}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"
-ABLOG="$OUT/${PFX}_abshim.txt"; : >"$ABLOG"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"
+ABLOG="$OUT/${PFX}_abshim.txt"
+# R644: rotate a previous run's capture aside before truncating. ABSHIM_OUTPFX makes collisions
+# avoidable but not impossible, and R628's episode-content capture was destroyed by exactly this
+# truncation — silently, with every gate still green.
+. "$(dirname "$0")/lib_evidence.sh"
+preserve_evidence "$LOG" "$ABLOG"
+: >"$LOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin   # see lib_selfhash.sh: detects a mid-run edit of THIS file
 # NOT "API 34": $AVD is parameterised (ABSHIM_AVD=ab36 runs Android 16, the A56's OS), so a

@@ -55,8 +55,9 @@ source "$(dirname "$0")/lib_selfhash.sh"
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-perf.apk}"
 AVD="${ABSHIM_AVD:-abtest34}"
 PFX="${ABSHIM_OUTPFX:-perfsplit}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"
-ABLOG="$OUT/${PFX}_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/${PFX}_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin   # see lib_selfhash.sh: detects a mid-run edit of THIS file
 FAIL=0

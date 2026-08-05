@@ -45,8 +45,9 @@ source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/intents.txt"; : >"$LOG"
-ABLOG="$OUT/intents_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/intents.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/intents_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 FULL="$OUT/intents_full.txt"; : >"$FULL"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin

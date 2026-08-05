@@ -32,7 +32,8 @@ source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || 
 command -v adb >/dev/null 2>&1 || { echo "  [FAIL] adb not on PATH — run INSIDE the ab-emu-361 container"; exit 1; }
 X86="${ABSHIM_X86:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/enumerate361.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/enumerate361.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 [ -f "$X86" ] || { say "FATAL: $X86 missing"; exit 1; }
 

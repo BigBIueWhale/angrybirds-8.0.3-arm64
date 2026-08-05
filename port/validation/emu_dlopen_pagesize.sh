@@ -27,7 +27,8 @@ set +e
 # two concurrent runs BLEND their logs into numbers that look normal and mean nothing.
 source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/dlopen_pagesize.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/dlopen_pagesize.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 FAIL=0
 for f in dltest16k dltest4k shim_x86_64.so; do

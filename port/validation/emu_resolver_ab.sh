@@ -40,7 +40,8 @@ CAP=/work/out/angrybirds-8.0.3-x86shim-caponly.apk    # R77 follow-up: the log-c
 RTR=/work/out/angrybirds-8.0.3-x86shim-restrace.apk   # R79: which guest code drives the retry
 ONI=/work/out/angrybirds-8.0.3-x86shim-onionskip.apk  # R80: c-ares RFC-7686 short-circuit
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/resolver_ab.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/resolver_ab.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 WINDOW="${ABSHIM_WINDOW:-120}"        # seconds of steady-state measurement per arm
 

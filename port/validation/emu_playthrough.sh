@@ -22,9 +22,10 @@ source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so i
 source "$(dirname "$0")/lib_selfhash.sh"
 ( sleep 1300; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim.apk
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthrough.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthrough.txt"; preserve_evidence "$LOG"; : >"$LOG"
 selfhash_begin   # lib_selfhash.sh: detect a mid-run edit of THIS file
-ABLOG="$OUT/playthrough_abshim.txt"; : >"$ABLOG"
+ABLOG="$OUT/playthrough_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 echo "== boot ==" | tee -a "$LOG"
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &

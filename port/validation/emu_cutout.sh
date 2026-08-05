@@ -35,7 +35,8 @@ source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null
 FIX=/work/out/angrybirds-8.0.3-x86shim-release.apk
 CTL=/work/out/angrybirds-8.0.3-x86shim-nocutout.apk
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/cutout.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/cutout.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 PASS=0; FAIL=0
 ok(){  say "  [ OK ] $1"; PASS=$((PASS+1)); }

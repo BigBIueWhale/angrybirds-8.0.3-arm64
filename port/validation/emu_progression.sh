@@ -75,8 +75,9 @@ if [ ! -f "$APK" ]; then
 fi
 PKG=com.rovio.angrybirds
 WANT="${LEVELS:-5}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/progression.txt"; : >"$LOG"
-ABLOG="$OUT/progression_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/progression.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/progression_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

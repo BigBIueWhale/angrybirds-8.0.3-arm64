@@ -58,8 +58,9 @@ source "$(dirname "$0")/lib_selfhash.sh"
 # identity); measurement scripts must let the caller say what is being measured.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/launch_timing.txt"; : >"$LOG"
-ABLOG="$OUT/launch_timing_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/launch_timing.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/launch_timing_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

@@ -82,8 +82,9 @@ source "$(dirname "$0")/lib_camera.sh"
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 MINUTES="${SOAK_MINUTES:-10}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/soak.txt"; : >"$LOG"
-ABLOG="$OUT/soak_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/soak.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/soak_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

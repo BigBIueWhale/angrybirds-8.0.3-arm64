@@ -23,7 +23,8 @@ APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
 # where storage rules are strictest) without overwriting the API 34 evidence.
 AVD="${ABSHIM_AVD:-abtest34}"
 PFX="${ABSHIM_OUTPFX:-save}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; preserve_evidence "$LOG"; : >"$LOG"
 AB1="$OUT/save_ab1.txt"; AB2="$OUT/save_ab2.txt"
 say(){ echo "$@" | tee -a "$LOG"; }
 # NOT "API 34": ABSHIM_AVD is parameterised, so running this against ab36 (Android 16) printed a

@@ -55,8 +55,9 @@ source "$(dirname "$0")/lib_selfhash.sh"
 # configuration the user's phone does not have, and saying otherwise inflates what a pass here means.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/pagesize16k.txt"; : >"$LOG"
-ABLOG="$OUT/pagesize16k_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/pagesize16k.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/pagesize16k_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

@@ -43,8 +43,9 @@ A="${ABSHIM_UPD_A:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"   # "build A
 B="${ABSHIM_UPD_B:-/work/out/angrybirds-8.0.3-x86shim-audio.apk}"     # "build B" — a genuinely different APK, same signer
 PKG=com.rovio.angrybirds
 DIR=/data/data/$PKG
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/updinstall.txt"; : >"$LOG"
-ABLOG="$OUT/updinstall_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/updinstall.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/updinstall_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

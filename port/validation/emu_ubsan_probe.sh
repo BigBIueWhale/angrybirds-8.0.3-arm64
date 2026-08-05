@@ -35,7 +35,8 @@ command -v adb >/dev/null 2>&1 || { echo "  [FAIL] adb not on PATH — run INSID
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-ubsan.apk}"
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/ubsan_probe.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/ubsan_probe.txt"; preserve_evidence "$LOG"; : >"$LOG"
 CAP="$OUT/ubsan_probe_abshim.txt"
 say(){ echo "$@" | tee -a "$LOG"; }
 [ -f "$APK" ] || { say "FATAL: $APK missing — build with ABSHIM_UBSAN=1 ABSHIM_LUAVM_FAST=1"; exit 1; }

@@ -25,7 +25,8 @@ acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_selfhash.sh"
 
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk   # deliverable manifest/signer, runnable ABI here
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/docverify.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/docverify.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

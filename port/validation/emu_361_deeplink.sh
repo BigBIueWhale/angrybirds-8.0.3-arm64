@@ -35,7 +35,8 @@ command -v adb >/dev/null 2>&1 || { echo "  [FAIL] adb not on PATH — run INSID
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-arm64.apk}"
 X86="${ABSHIM_X86:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/deeplink361.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/deeplink361.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 # The emulator is x86_64, so install the x86 shim build; the QUESTION is about Android's activity
 # registration, which is architecture-independent and driven by the manifest both builds share.

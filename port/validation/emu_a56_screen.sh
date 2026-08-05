@@ -37,8 +37,9 @@ source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_wincheck.sh"
 
 APK=/work/out/angrybirds-8.0.3-x86shim-shaders.apk     # the dumps build: needed for [tex-dim]
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/a56screen.txt"; : >"$LOG"
-ABLOG="$OUT/a56screen_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/a56screen.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/a56screen_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0

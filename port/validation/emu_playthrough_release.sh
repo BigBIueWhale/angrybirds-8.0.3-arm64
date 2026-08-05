@@ -42,9 +42,10 @@ trap 'kill "$EMU_WATCHDOG" 2>/dev/null' EXIT
 # was to overwrite the release artifact, which makes "the thing tested" and "the thing shipped"
 # indistinguishable afterwards. The default is unchanged, and the script prints what it installed.
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthroughR.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthroughR.txt"; preserve_evidence "$LOG"; : >"$LOG"
 selfhash_begin   # lib_selfhash.sh: detect a mid-run edit of THIS file
-ABLOG="$OUT/playthroughR_abshim.txt"; : >"$ABLOG"
+ABLOG="$OUT/playthroughR_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 echo "== boot ==" | tee -a "$LOG"
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &

@@ -35,7 +35,8 @@ acquire_run_lock "$(basename "$0")" || exit 1
 PKG=com.rovio.angrybirds
 APK=${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/why361.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/why361.txt"; preserve_evidence "$LOG"; : >"$LOG"
 PARSE="$OUT/why361_parse.txt"; : >"$PARSE"
 DUMP="$OUT/why361_dumpsys.txt"; : >"$DUMP"
 say(){ echo "$@" | tee -a "$LOG"; }

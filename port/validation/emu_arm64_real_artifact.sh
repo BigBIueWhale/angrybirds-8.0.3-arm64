@@ -60,8 +60,9 @@ BUDGET="${ABSHIM_ARM64_BUDGET:-5400}"          # overall wall-clock budget, defa
 # can only ever show that class of bug by accident — and can never show its ARM-side counterpart.
 APK="${ABSHIM_ARM64_APK:-/work/out/angrybirds-8.0.3-arm64.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/arm64_real.txt"; : >"$LOG"
-ABLOG="$OUT/arm64_real_abshim.txt"; : >"$ABLOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/arm64_real.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/arm64_real_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 [ -f "$APK" ] || { say "FATAL: $APK missing — run port/build_apk.sh first"; exit 1; }
 say "artifact: $(sha256sum "$APK" | cut -d' ' -f1)"

@@ -52,7 +52,8 @@ source "$(dirname "$0")/lib_metrics.sh"
 ( sleep 2400; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/minsdk_ab_361.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/minsdk_ab_361.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 FAIL=0
 BASE=${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}

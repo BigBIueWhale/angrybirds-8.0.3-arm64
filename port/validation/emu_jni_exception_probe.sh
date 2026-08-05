@@ -50,9 +50,10 @@ source "$(dirname "$0")/lib_metrics.sh"
 ( sleep 2400; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
 APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
 OUT=/work/reports/shots; mkdir -p "$OUT"
-LOG="$OUT/${PFX}_probe.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/${PFX}_probe.txt"; preserve_evidence "$LOG"; : >"$LOG"
 FULL="$OUT/${PFX}_full_logcat.txt"; : >"$FULL"
-ABLOG="$OUT/${PFX}_abshim.txt"; : >"$ABLOG"
+ABLOG="$OUT/${PFX}_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 
 # NOT "API 34": ABSHIM_AVD is parameterised, so running this against ab36 (Android 16) printed a

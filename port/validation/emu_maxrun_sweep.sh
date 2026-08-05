@@ -34,7 +34,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 source "$HERE/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || exit 1
 N="${1:-1}"
 OUT=reports/shots; mkdir -p "$OUT"
-LOG="$OUT/maxrun_sweep.txt"; : >"$LOG"
+source "$(dirname "$0")/lib_evidence.sh"
+LOG="$OUT/maxrun_sweep.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 CAPS="${ABSHIM_CAPS:-1 2 4 8 256}"
 KVM=$(stat -c '%g' /dev/kvm 2>/dev/null || echo 0)
