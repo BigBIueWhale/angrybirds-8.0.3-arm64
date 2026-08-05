@@ -198,13 +198,15 @@ listed above and each is marked **ON THE PHONE**.
 
 What these still do **not** establish:
 
-- **This exact artifact on hardware.** The device runs were builds `27548721…` and `46c607f5…`; the
-  shipping artifact is `c1cdfb89…`, which adds the display-cutout reclaim, the resolver short-circuit,
-  the `floor()` synthesis (R110), the chunked `memcmp`/`em_str` guest reads (R112) and the silent-build
-  WAV substitution that halves load by skipping Ogg decode entirely (R114) on top of the latter. All
-  were validated only in the emulator.
-- **Audio continuity on real audio hardware.** The shipped build is the silent one; the audio
-  variant's wins (`PROOF_10`, `PROOF_17`) are emulator captures.
+- ✅ **This exact artifact on hardware — NO LONGER AN OPEN GAP (2026-08-05).** The shipping artifact is
+  `af05dc37…`, and it has been installed on the A56, hash-verified by reading the hash back off the
+  phone, and soaked for **143,401 frames across 18 distinct levels** with `h_fatal=0`, `FAIL=0`.
+  *(This bullet named `c1cdfb89…` until 2026-08-05 — a build several revisions old. It reopens on any
+  rebuild that changes the hash.)*
+- ✅ **Audio on real hardware — NO LONGER AN OPEN GAP.** The shipped build is **not** silent: audio is
+  ON by default and was verified on the A56 by comparing **9,820,090 floats** of real gameplay output
+  against the guest's own mixer with **0 differing**, while AudioFlinger counted **zero** new
+  underruns. *(This bullet said "the shipped build is the silent one" until 2026-08-05.)*
 - **The display-cutout fix and the resolver fix on the device** — see `port/ONDEVICE.md`, automated
   in `port/validation/phone_verify_all.sh`.
 

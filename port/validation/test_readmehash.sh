@@ -63,6 +63,48 @@ else
     esac
 fi
 
+# ---- EVERY document, not just README ------------------------------------------------------------
+# R621d. The first version of this test swept README.md alone, and a fifth document —
+# reports/shots/README.md — was found saying "the shipping artifact is `c1cdfb89…`" and "the shipped
+# build is the silent one" (it ships WITH audio). That file itself already records the lesson:
+#
+#     "the check written to catch them sweeps exactly those two files, so this copy was invisible to
+#      it. Enumerating documents fails the same way enumerating phrasings does."
+#
+# So this sweeps every tracked .md and DERIVES staleness from the built artifact instead of from a
+# list of known-bad hashes — enumerating bad values fails for the same reason enumerating files does.
+#
+# EXCLUDED, with the reason, because exclusions are how a sweep quietly stops working:
+#   port/OPEN_FINDINGS.md  — an APPEND-ONLY LOG. An entry saying "the shipped X" records what was
+#                            shipped ON THAT DATE and is correct as history; rewriting it would
+#                            falsify the log. Same argument as the .claude record.
+# The sweep as a FUNCTION so the controls below exercise the same code the real run does.
+# $1 = root to walk, $2 = the artifact's real sha256. Echoes "file -> hash" per stale claim.
+stale_docs(){
+    local root="$1" real="$2" f h HITS
+    while IFS= read -r f; do
+        case "$f" in */port/OPEN_FINDINGS.md|./port/OPEN_FINDINGS.md) continue ;; esac
+        HITS=$(grep -oiE '(shipping artifact is|shipped artifact is|this release is|(^|[^-])the shipped)[^`]{0,40}`([0-9a-f]{8,64})' "$f" 2>/dev/null \
+               | grep -oE '`[0-9a-f]{8,64}' | tr -d '`')
+        for h in $HITS; do
+            case "$real" in "$h"*) ;; *) printf '    %s -> %s…\n' "$f" "${h:0:12}" ;; esac
+        done
+    done <<< "$(find "$root" -name '*.md' -not -path '*/.git/*' -not -path '*/out/*' 2>/dev/null)"
+}
+
+if [ -f "$APK" ]; then
+    REAL=$(sha256sum "$APK" | cut -d' ' -f1)
+    STALE=$(stale_docs . "$REAL")
+    if [ -z "$STALE" ]; then
+        ok "no document names a superseded artifact as the shipped/current one"
+    else
+        bad "document(s) still naming a SUPERSEDED artifact as shipped:
+$STALE
+         Derived from the built APK (${REAL:0:12}…), not from a list of known-bad hashes — because
+         enumerating bad values fails the same way enumerating files does."
+    fi
+fi
+
 # ---- negative controls: the checker must be able to fail AND to pass --------------------------
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
@@ -100,6 +142,41 @@ case "$GOOD" in
   "$sb"*) bad "control: a WRONG 8-digit hash was accepted — the check is inert for abbreviated hashes" ;;
   *)      ok "control: a wrong 8-digit hash is rejected" ;;
 esac
+
+# ---- controls for the REPO-WIDE sweep ----------------------------------------------------------
+# The sweep passed on the real tree above. A sweep that has never failed is indistinguishable from a
+# sweep that cannot fail, so it is run against a fixture tree where the answers are known.
+mkdir -p "$T/tree/port" "$T/tree/reports/shots"
+printf 'the shipping artifact is `deadbeefcafe…` and it is old.\n'  > "$T/tree/reports/shots/README.md"
+printf 'This release is `%s…`, current.\n' "${GOOD:0:16}"           > "$T/tree/README.md"
+# historical framing must NOT trip it — this phrasing is used deliberately in ONDEVICE.md
+printf 'It existed because the then-shipped `deadbeefcafe…` differed.\n' > "$T/tree/port/ONDEVICE.md"
+# an append-only log legitimately records what WAS shipped and must be excluded
+printf 'STATUS: the shipped `deadbeefcafe…` at that time.\n'        > "$T/tree/port/OPEN_FINDINGS.md"
+
+SW=$(stale_docs "$T/tree" "$GOOD")
+if printf '%s' "$SW" | grep -q 'reports/shots/README.md'; then
+    ok "sweep control: a non-README document naming a superseded artifact IS caught"
+else
+    bad "sweep control: MISSED a stale claim in reports/shots/README.md — this is precisely the file
+         the README-only version of this test could not see"
+fi
+if printf '%s' "$SW" | grep -q 'ONDEVICE'; then
+    bad "sweep control: flagged 'then-shipped' historical framing — it would force rewriting correct
+         history, and a check that cries wolf gets switched off"
+else
+    ok "sweep control: 'then-shipped' historical framing is NOT flagged"
+fi
+if printf '%s' "$SW" | grep -q 'OPEN_FINDINGS'; then
+    bad "sweep control: flagged the append-only log, whose historical entries are correct as written"
+else
+    ok "sweep control: the append-only log is excluded"
+fi
+if printf '%s' "$SW" | grep -q '/README.md -> '"${GOOD:0:12}"; then
+    bad "sweep control: flagged the CURRENT hash as stale — it would fail forever"
+else
+    ok "sweep control: a document naming the current artifact is not flagged"
+fi
 
 echo
 [ "$fails" -eq 0 ] && echo "ALL READMEHASH CASES HOLD" || echo "READMEHASH FAILURES: $fails"
