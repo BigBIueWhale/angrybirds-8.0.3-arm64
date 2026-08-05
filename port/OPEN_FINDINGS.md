@@ -24594,3 +24594,34 @@ a substitute for the real thing, which is writing the translator's instruction t
 the remaining ~12% is predicated data-processing that ARM64's `csel`/`cset` handles in two
 instructions. That is a mechanical translation problem with a bounded awkward case — a far more
 tractable thing than "write a dynarec" suggests, and still a separate project.
+
+## R556 — if the ARM32→ARM64 recompiler is ever attempted, the first step is small and the harness exists
+
+R555/R555b scoped it: ~88% of hot ARM32 maps one-to-one onto ARM64, ~12% is predicated
+data-processing that `csel`/`cset` handles in two instructions. That is a shape, not evidence. This
+entry records the smallest step that converts it into evidence, and names the infrastructure that
+already exists to do it — so the decision is a decision rather than a leap.
+
+**The harness is already here and already proven.** `port/shim/test/{memcmp,floor,idiv,mixer}_arm_test.c`
+each: `uc_open(UC_ARCH_ARM, UC_MODE_ARM)`, write the REAL engine bytes at the symbol's address,
+`uc_emu_start`, read the registers back, and compare against a replacement across a swept input
+range. That is exactly the shape an instruction-mapping differential needs — execute the ARM32 form,
+execute the candidate ARM64 form, compare architectural state — and it is the same pattern that
+produced every bit-exact native path this project has shipped.
+
+**The first step, concretely:** take the twenty most-executed opcodes from R555b's weighted mix
+(`ldr`, `mov`, `cmp`, `add`, `str`, `bl`, `b<cond>`, `sub`, `blx`, …), write the ARM64 sequence for
+each, and prove equivalence over a swept operand range in that harness. Twenty entries with proven
+sequences turns "88% looks mechanical" into "88% IS mechanical, here are the mappings" — and if any
+of the twenty resists, that is worth knowing before committing to the other 80%.
+
+**What makes this a good first step rather than a foot in the door:** it is falsifiable, it produces
+a reusable artifact whether or not the project proceeds, and it costs nothing already built. It also
+inherits the standard the rest of this work is held to — the lockstep verifier already runs
+119,733,516 predictions with MISMATCH=0, so there is a precedent for what "proven" means here and no
+temptation to accept less.
+
+**Not started, and that is deliberate.** A recompiler carries its own design, verification and soak
+burden, and the deliverable is finished and verified without it. This entry exists so that whoever
+picks it up starts from a measured shape, a named harness and a bounded first task — instead of
+re-deriving all three.
