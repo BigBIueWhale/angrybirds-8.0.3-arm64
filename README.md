@@ -137,21 +137,27 @@ is deliberately **off** — it stays because it is what answered the question.
 Stated up front, because the gap between this and a normal game is the first thing you will notice
 and none of it means the build is broken:
 
-- **~18.4 fps, measured on the A56.** The engine is ARM32 code being emulated
-  instruction‑by‑instruction on an arm64‑only CPU. **Measured 2026‑07‑31 from the shim's own frame
-  heartbeats: 7200 frames between `frame[9001]` and `frame[16201]`, 391.1 s apart** (R132). *This
-  section previously said "roughly 6–8 fps", from R51/R54; that figure predated the loading, audio,
-  PNG and host‑memory work and was stale by roughly 3×. It is corrected here rather than left to
-  flatter the older measurements.*
-- **And ~14 of those frames-per-second are being spent on SOUND** (R240/R241, 2026‑08‑02). Measured
-  in a real level, alternating builds in one session, ranges disjoint: **silent 32.20 fps · audio
-  path intact but mixing skipped 31.52 · shipping (with sound) 17.50**. So essentially the whole cost
-  is the engine's own mixer running under emulation — the host‑side Ogg decode and WAV substitution
-  account for 0.68 of it. Sound was a requirement, and **this is its price on this hardware: 17.5 fps
-  with it, 32.2 without.** The attempts to reclaim it — including one that was proven bit‑identical
-  to the engine's own mixing loop and *still* made the game slower — are in `port/OPEN_FINDINGS.md`.
-- **The native Lua VM is worth 1.27x of what remains** (R239): 17.81 fps against 14.01 for the
-  emulated‑Lua build, same method, ranges disjoint.
+- **26.25–28.25 fps in real gameplay, with sound on** (2026‑08‑04→05, on `af05dc37`). The engine is
+  ARM32 code being emulated instruction‑by‑instruction on an arm64‑only CPU, so this is far below a
+  native game and that is expected — but it is roughly **1.5× what this section used to claim.**
+  *Superseded: this read “~18.4 fps” (R132, 2026‑07‑31, 7200 frames between `frame[9001]` and
+  `frame[16201]`). That measurement was correct for its build and predates `ABSHIM_NATIVEFRAME`.*
+- **Sound used to cost ~14 fps. It no longer does — that cost was reclaimed and shipped.** The
+  measurement was real (R240/R241, 2026‑08‑02, alternating builds in one session, ranges disjoint):
+  **silent 32.20 · audio path intact but mixing skipped 31.52 · with sound 17.50** — essentially the
+  whole cost was the engine’s own mixer running under emulation. **`ABSHIM_NATIVEFRAME` then ran that
+  mixer’s FRAME LOOP natively and took the shipped build from 18.47 → 28.17 median WITH sound**, and
+  it is on by default. ⚠️ **Do not confuse that with the native MIXER attempt** (R518→R521), which
+  replaced the per‑block mixing maths, was proven bit‑identical over 34.8M samples, and *still* made
+  the game slower — it is in `port/OPEN_FINDINGS.md` and is NOT what shipped. Same subsystem, two
+  different granularities, opposite outcomes. *This bullet said “this is its price on this hardware:
+  17.5 fps with it, 32.2 without” until R657 — true on 2026‑08‑02, and superseded two days later by
+  the fix described above.*
+- **The native Lua VM is worth 1.27× of what remains** (R239): 17.81 fps against 14.01 for the
+  emulated‑Lua build, same method, ranges disjoint. ⚠️ **Both arms predate `ABSHIM_NATIVEFRAME`**
+  (2026‑08‑02, the ~18 fps era), so the RATIO is what transfers, not the absolute fps — it has not
+  been re‑measured against the 26–28 fps build, and this README’s own rule is that a claim belongs
+  to the artifact it was measured on.
 - **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
   `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
   vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls
