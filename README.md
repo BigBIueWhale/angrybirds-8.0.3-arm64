@@ -23,8 +23,13 @@ and then measured:
   18.47 → 28.17 median with disjoint ranges, alternating arms, measured in a level rather than a menu.
 * **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
   the guest's own mixer, **0 differ**.
-* **input latency is sub-frame** — tap → completion of the next `nativeUpdate`, mean 48.5 ms, n=58,
-  90% under 64 ms, timed on one clock inside the shim.
+* **input latency: mean 48.5 ms** — tap → completion of the next `nativeUpdate`, n=58, 90% under
+  64 ms, max 120.6 ms, timed on one clock inside the shim. ⚠️ **Measured 2026-08-01 on an ANCESTOR
+  build (the ~18.5 fps era), NOT on `af05dc37`** — there is no latency row for this artifact in
+  `provenance.tsv`, so by this README’s own rule it does not belong to it. *It also read “is
+  sub-frame” until R656: true at 18.5 fps (54 ms/frame), FALSE at the 26–28 fps this build now runs
+  (~37 ms/frame), where 48.5 ms is about 1.3 frames. The latency number never changed — the frame
+  rate improved underneath the adjective. Re-measure before quoting it as this build’s latency.*
 * **~30 s to a playable level**, timed in-log from the first `abshim` line to `frame[601]`.
 * **no network of any kind** — every network and push permission is neutralised in the manifest
   (`INTERNET`, `ACCESS_NETWORK_STATE`, all three C2DM push permissions, Play's install-referrer
