@@ -24556,3 +24556,41 @@ minority case, rather than the open-ended engineering "write a dynarec" implies.
 **It remains a separate project and I am not starting it.** But the record now says why it is worth
 considering rather than only that it is what is left: the generality TCG pays for is largely wasted
 on this host/guest pair, and that is a specific, measured reason — not an intuition.
+
+## R555b — the same scope, EXECUTION-WEIGHTED: 88.2% near 1:1, slightly harder than the static count
+
+R555 measured the ARM32→ARM64 translation shape statically and flagged its own limit: *"the hot loops
+are what a recompiler must actually be good at, and R544 already showed the mix that runs is not the
+mix that exists."* Completing it rather than leaving the caveat.
+
+Re-ran `ABSHIM_GPROF` on the CURRENT build — deliberately, rather than using the existing capture,
+because using a stale profile is the exact defect this session recorded three times (R541/R542, R551,
+R552). Took the 60 hottest blocks, disassembled a window at each, and weighted the instruction mix by
+each block's measured share of execution:
+
+                            STATIC (whole image)    EXECUTION-WEIGHTED (hot blocks)
+    unpredicated                   80.8%                      80.3%
+    predicated branches             9.7%                       7.9%
+    predicated NON-branch           9.4%                      11.8%   <- the hard part
+    near 1:1                       90.5%                      88.2%
+
+**The dynamic figure is WORSE than the static one, and that is the point of taking it.** Predication
+is more common in code that actually runs (11.8% vs 9.4%) than in the image as a whole. Had I quoted
+R555's 90.5% as the answer, the estimate would have been optimistic in the direction that flatters
+the proposal — which is how this project has historically got numbers wrong.
+
+**It also cuts the other way on R555's own caveat.** R555 argued its 9.4% was an over-estimate because
+`andeq` encodes the zero word and literal pools disassemble into that bucket. That is still true
+statically — but hot blocks contain far less padding, so the execution-weighted 11.8% is not inflated
+the same way. **The honest figure for a recompiler to plan against is ~12% needing more than a
+one-instruction mapping, not ~9%.**
+
+**Method limits, stated.** 60 blocks at a 96-byte window is a sample, not the whole hot set, and
+block-entry counts weight every instruction in a block equally — true for straight-line blocks, which
+TCG blocks largely are, but not exact. This bounds the shape to within a couple of points; it is not
+a substitute for the real thing, which is writing the translator's instruction table and finding out.
+
+**Conclusion unchanged and now better founded:** ~88% of hot ARM32 maps one-to-one onto ARM64, and
+the remaining ~12% is predicated data-processing that ARM64's `csel`/`cset` handles in two
+instructions. That is a mechanical translation problem with a bounded awkward case — a far more
+tractable thing than "write a dynarec" suggests, and still a separate project.
