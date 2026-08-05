@@ -24355,3 +24355,41 @@ corrected loop would be strictly stronger evidence and is the obvious follow-up,
 testing a heavier version of a question already answered in the safe direction.
 
 **This was the last unmeasured correctness property of the shipped build on real hardware.**
+
+## R550 — the memory re-run: bounded again (+4%), and its FAIL=1 is MY error, not the game's
+
+R549 flagged that its numbers came from the pre-fix input loop, so the workload was lighter than
+real play. Re-ran with the corrected loop (`pan_to_slingshot` from `lib_camera.sh`, one
+implementation rather than a copy):
+
+    run 1 (drifting camera)   first 728,564  last 725,396  max 753,924  delta  -3,168 kB (0%)
+    run 2 (camera corrected)  first 725,424  last 755,528  max 767,540  delta +30,104 kB (4%)
+
+**Both bounded, both reclaiming repeatedly.** Run 2 climbs higher before each reclaim (767 MB vs
+754 MB), which is what a heavier workload should do — the camera stays on the level, so more physics
+and rendering per minute. A sawtooth that reclaims at a higher amplitude is still a sawtooth; +4%
+over 40 minutes with visible reclaim cycles is not accumulation.
+
+**But the script reported `FAIL=1`, and it was right to.**
+
+    distinct level files during the run: 0
+    [FAIL] no level loaded — this measured a MENU, not gameplay (R539)
+
+**That failure is mine.** I ran `adb logcat -c` immediately before starting, which erased the
+`levels/` marker `phone_enter_level.sh` had just produced. The premise was genuinely satisfied — a
+level WAS loaded and being played — but the check can only assert what it can see, and I destroyed
+the evidence. It even warned me at the top (`[INFO] no level loaded yet — run phone_enter_level.sh
+first`) and I proceeded because I *knew* better.
+
+**The premise was established independently instead**: a screenshot taken mid-run shows a live level
+at 2340x1080 — pig in a wooden structure, bird queue, power-up bar, HIGHSCORE 31730 — with the camera
+framed ON the structure rather than drifted off, which is also direct evidence the
+`pan_to_slingshot` fix works. Saved as `reports/shots/a56_memsoak_inlevel.png`.
+
+**The usage lesson, which is the durable part:** do not clear logcat before a run whose premise lives
+in the log. The check is not being pedantic — R539's soak rendered a menu for 70 minutes and only
+this same assertion caught it. A check that fires when its evidence is missing is behaving correctly;
+the failure mode to fear is the one that stays quiet.
+
+**Net: two independent 40-minute runs on the A56, both bounded, both with repeated reclaim, one
+ending below its start.** Resident memory on the phone does not run away.
