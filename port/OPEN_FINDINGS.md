@@ -24659,3 +24659,42 @@ record's 23.3 s in a table, which is exactly what I was one sentence from doing.
 direction.** Every previous instance tonight flattered a change (a superseded baseline read as a
 1.5x win, a menu soak read as gameplay). This one accused one — and a plausible self-blame is just
 as wrong as a plausible self-congratulation, and harder to doubt because it feels like rigour.
+
+## R558 — load on the A56 is ~30 s, measured directly; the 23.3 s figure is not comparable and I stopped short of calibrating it
+
+R557 established that `af05dc37`'s 32 s wall-clock load is NOT a regression from R506/R507 (a
+same-method A/B against `noluaops` gave 31.7/31.6). This closes out what the number actually is.
+
+**Removing host-side overhead barely moves it.** Measuring from the shim's OWN log timestamps —
+first `abshim` line to `frame[601]`, excluding force-stop, monkey dispatch, adb round-trips and my
+1 s poll granularity:
+
+    in-log   30.1 s, 30.0 s          wall-clock   32.0 s, 31.8 s
+
+So ~2 s was my harness and **~30 s is real**.
+
+**And the device is healthy, so it is not throttling.** `Thermal Status: 0`, AP 41.1 °C, battery
+full at 27.3 °C, big core at 2.11 GHz of a 2.91 GHz maximum under the `energy_aware` governor —
+normal scaling, not thermal limiting, after a night of soaks.
+
+**What I did not do, deliberately.** Three ROLLBACK artifacts survive on disk (`46c607f5`,
+`69cedda8`, `f5854f23`, Jul 30-31), and the record has `f5854f23` loading in **119/128/132 s**.
+Installing one and timing it with my exact method would calibrate my harness against the historical
+figures in a single run. **I declined**: it would put a week-old shim over the owner's live saves to
+settle a bookkeeping question, and the fact that matters to them is already measured directly. The
+save format is Rovio's and the shim does not touch it, so the risk is probably small — but "probably"
+is not a standard to apply to someone else's game progress for a number that changes no decision.
+
+**So, stated exactly:**
+  * **Load on the A56, current build, measured directly: ~30 s** (in-log), ~32 s wall-clock.
+  * **No regression from R506/R507** — established by same-method A/B (R557).
+  * **Whether that differs from the recorded 23.3 s is UNRESOLVED and probably unresolvable**: that
+    figure came from a different harness in a different session, and the build behind it (`38244d02`)
+    is gone — variant APKs are gitignored and the source has moved on by ~50 findings.
+  * Load has improved enormously over the project's life (`f5854f23` at ~128 s), and that direction
+    is not in doubt even though the endpoints differ.
+
+**The honest summary is that "load time" in this record is measured to at least three different
+endpoints across sessions, and the numbers are not interchangeable.** Any future load claim should
+state its endpoint and its harness, or it will be compared against something it does not match — which
+is exactly what happened here and cost two rounds of investigation to unwind.
