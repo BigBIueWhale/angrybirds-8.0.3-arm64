@@ -86,6 +86,20 @@ bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 
 The build is deterministic: it reproduces `af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
+
+**Before trusting any of that, check the APK itself:**
+
+```bash
+bash port/verify_apk.sh        # reads ONE file — the APK. No provenance, no build scripts, no docs.
+```
+
+Everything else under `port/validation/` is this project checking itself, which cannot tell you whether
+to trust the artifact — every input to it is also produced here. `verify_apk.sh` reads only the bytes
+you are about to install: ABIs, every permission string in full, the payload list, the signature.
+**If it ever disagrees with this README, believe it and not the prose.** That is not hypothetical — on
+2026-08-05 this file claimed the artifact had never run on a phone when it had, and three other
+documents said the game was silent when it ships with sound. Every one was true when written.
+
 Then sideload it:
 
 ```bash
