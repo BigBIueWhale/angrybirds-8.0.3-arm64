@@ -1,18 +1,19 @@
 # visual_confirmations.tsv — screenshots an agent ACTUALLY LOOKED AT, and what was visible.
 # R645. validate_all excludes the play/win tests because "their screenshots must be looked at,
-# not scored". That is right — win_detect.py scores gold/dark/luminance ratios, and R136-era
-# notes record it scoring [ WIN ] on an image that had NOT won. But nothing recorded that anyone
-# ever looked, so "plays and wins" rested on the scorer the exclusion exists to distrust.
-# Each row pins WHAT WAS SEEN to the EXACT BYTES seen. If the file changes, the claim expires.
+# not scored". win_detect.py scores gold/dark/luminance ratios and has scored [ WIN ] on an
+# image that had NOT won. Nothing recorded that anyone ever looked, so "plays and wins" rested
+# on the scorer the exclusion exists to distrust. Each row pins WHAT WAS SEEN to the EXACT
+# BYTES seen; if the file changes, the claim expires.
 #
-# R646: SCOPE, stated because R637/R639 cost this project twice. The WIN below is on
-# 0_Tutorial/Tutorial_red_niko — the ONLY level ever won offline. Winning EPISODE levels is
-# DEVICE evidence (provenance phone_play on this hash; R539 soaked 18 levels / 143,401 frames),
-# NOT something confirmed here. What the episode rows below establish is that episode content
-# RENDERS, which is a weaker and different claim than winning it.
+# R646/R647 SCOPE. The only level ever WON OFFLINE is 0_Tutorial/Tutorial_red_niko. Winning
+# EPISODE levels is DEVICE evidence (provenance phone_play on this hash; R539 soaked 18 levels
+# / 143,401 frames). Offline, episode content is confirmed to LOAD, RENDER and RESPOND TO INPUT
+# — a real but WEAKER claim than winning, and deliberately not written as if it were the same.
 #
 # sha256	file	observed	commit
-8cfa877194b3cdc2752b0e95bb3928df21b37da3b14642192aaad28c254eb3e2	reports/shots/playwin_3_end.png	WIN, TUTORIAL ONLY (0_Tutorial/Tutorial_red_niko): LEVEL CLEARED! banner, three gold stars, score 43110, level-end buttons	3a6d152
-6afc948b93df12b4a485f2c84ec8ee32c4a892f314908d404d97db469d454045	reports/shots/playwin_2_afterdialog.png	tutorial instruction card: slingshot panel, checkmark button, SCORE 0, background renders	3a6d152
-06e1e7331d24af0f644a4896d51bf7fa145dae2423d0a6bafe2015d21d47c60d	reports/shots/rateepisode_05_tap_320_160.png	EPISODE UI RENDERS: FEATHER LEAGUE level select, 0/27 stars, six level tiles, WARM-UP COMPETITION panel, shop+trophy buttons, parallax world with pigs behind	3a6d152
-1f6b099eb4c7146269d6f85ea2a41fb9ecb7daa4d7df1037081fad5afa860493	reports/shots/rateepisode_10_tap_400_160.png	EPISODE LEVEL RENDERS (MightyLeagueLevels/Learning5): themed dark rocky background, SCORE TO BEAT 50000, slingshot+bird+pig under stone slab	3a6d152
+8cfa877194b3cdc2752b0e95bb3928df21b37da3b14642192aaad28c254eb3e2	reports/shots/playwin_3_end.png	WIN, TUTORIAL ONLY (0_Tutorial/Tutorial_red_niko): LEVEL CLEARED! banner, three gold stars, score 43110, level-end buttons	a275e9a
+6afc948b93df12b4a485f2c84ec8ee32c4a892f314908d404d97db469d454045	reports/shots/playwin_2_afterdialog.png	tutorial instruction card: slingshot panel, checkmark button, SCORE 0, background renders	a275e9a
+06e1e7331d24af0f644a4896d51bf7fa145dae2423d0a6bafe2015d21d47c60d	reports/shots/rateepisode_05_tap_320_160.png	EPISODE UI RENDERS: FEATHER LEAGUE level select, 0/27 stars, six level tiles, WARM-UP COMPETITION panel, shop+trophy buttons, parallax world with pigs behind	a275e9a
+1f6b099eb4c7146269d6f85ea2a41fb9ecb7daa4d7df1037081fad5afa860493	reports/shots/rateepisode_10_tap_400_160.png	EPISODE LEVEL CARD (MightyLeagueLevels/Learning5): themed dark rocky background, SCORE TO BEAT 50000, slingshot+bird+pig under stone slab	a275e9a
+69b49d62c2df5351f134a08a1547db634b09093c7f3b9e4d03635c0c38d98e15	reports/shots/epwin2_22_card_383_272.png	EPISODE LEVEL LIVE (Learning5), card dismissed by the SECOND tap: pause + power-up HUD, slingshot, three birds queued, pigs on wooden structure with TNT, MightyLeague theming	a275e9a
+6aac3602ed80f7ad4491cd5ebcf7b87dac9a45720109eeabcef05c337bf8b301	reports/shots/epwin2_3_end.png	NOT A WIN in MightyLeagueLevels/Learning5, stated: camera panned right (the swipes moved the VIEW, not the slingshot), SCORE still 0, more pig structures visible — proves input reaches the level, not that it was cleared	a275e9a
