@@ -24179,3 +24179,22 @@ legitimately uses would risk breaking it for no privacy gain.
 This is the same conclusion `validate_all.sh` stage 5e reaches from RUNTIME behaviour rather than
 from the manifest, and R530's on-device `phone_verify_all` reaches from the resolver's own log
 volume (8 `/etc/hosts` opens; it was thousands). **Three independent methods, one answer.**
+
+**⚠️ AND THIS CHECK ALREADY EXISTED, MORE THOROUGHLY THAN I JUST DID IT.** `verify_claims.sh` gates
+the permission strip on every commit via `check_depermission.py`, and it is better than my manual
+pass in two ways worth copying rather than re-deriving:
+
+  * **It takes the permission list from `depermission.py`'s OWN STRIP MAP**, not from a hand-written
+    subset. The file records why: the list used to be six names chosen by hand against a manifest
+    carrying ELEVEN stripped strings, so five were ungated — and one of the six
+    (`ACCESS_WIFI_STATE`) is not in Rovio's manifest at all, meaning that check *could never fail*.
+    It "added a passing line and no evidence", which is this project's defining failure mode stated
+    in one sentence.
+  * **It asserts the MANGLED form is present**, so "no INTERNET string" cannot silently mean the
+    manifest was never processed or the wrong file was read — the same positive-control instinct I
+    had to reach for manually, already built in.
+
+So R546's manual verification is a genuine independent confirmation by a different method, and it is
+NOT the guarantee. The guarantee is `check_depermission.py`, it covers all eleven strings rather than
+the three I looked at, and it runs on every commit. Recorded so nobody later mistakes the ad-hoc
+check for the gate.
