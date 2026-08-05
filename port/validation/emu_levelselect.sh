@@ -35,6 +35,11 @@ source "$HERE/lib_install.sh"  2>/dev/null
 source "$HERE/lib_dialogs.sh"  2>/dev/null
 source "$HERE/lib_runlock.sh"  2>/dev/null
 source "$HERE/lib_camera.sh"   2>/dev/null
+# R627: this script produced screenshots and logs for many runs with NO provenance row, so its
+# evidence could not be tied to any build — in a project whose defining defect is a number
+# attributed to the wrong binary. It also lacked the mid-run-edit guard every other capture has.
+source "$HERE/lib_provenance.sh" 2>/dev/null
+source "$HERE/lib_selfhash.sh"   2>/dev/null
 acquire_run_lock "$(basename "$0")" || exit 1
 # NO bare `trap … EXIT` anywhere in this file: trap REPLACES rather than appends, and acquire_run_lock
 # has already installed one that chowns reports/ back to the host user (R370). Clobbering it leaves
@@ -68,6 +73,8 @@ for i in $(seq 1 150); do
 done
 say "  android $(adb shell getprop ro.build.version.release 2>/dev/null|tr -d '\r') (API $(adb shell getprop ro.build.version.sdk 2>/dev/null|tr -d '\r'))"
 install_apk "$APK" 4 2>&1 | sed 's/^/  /' | tee -a "$LOG"
+# Attribute the capture BEFORE measuring, exactly as emu_modern_playthrough/progress do.
+command -v record_build >/dev/null 2>&1 && record_build "$APK" "${ABSHIM_OUTPFX:-lvlsel}" 2>&1 | sed 's/^/  /' | tee -a "$LOG"
 adb logcat -c >/dev/null 2>&1
 adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
 LCPID=$!
