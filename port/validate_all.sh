@@ -354,6 +354,25 @@ else
   fail "the memory index misstates its own links, coverage, or the deliverable hash"
 fi
 
+stage "5h/6 the DO-NOT list's numbers still match their captures (R643)"
+# 5g guards MEMORY.md's mechanics. Nothing guarded the DO-NOT list — which is the text that decides
+# whether future performance work HAPPENS, and which was wrong twice in four days, both times in the
+# direction of closing work that was not closed for the stated reason ("CALL is 76-92% C callees",
+# measured 39.9%; and an implication that CALL coverage did not exist, when lvm_model case 28 has
+# modelled it all along and 47.1% of calls succeed natively).
+#
+# Prose review caught neither: a wrong number reads exactly like a right one. This checks the figures
+# against the committed captures they came from, that rates carry their operands so they can be
+# re-derived, and that the 2.76% ceiling which binds every Lua-VM idea is still stated. Like 5f/5g it
+# is informational about a file outside the repo, and it FAILS if it cannot find the list at all.
+OUT=$(bash port/validation/donot_claims_check.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'DONOT CLAIMS FAIL=0'; then
+  pass "the DO-NOT list's load-bearing numbers match their evidence (or are honestly skipped)"
+else
+  fail "the DO-NOT list states a figure its own capture does not support"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared
