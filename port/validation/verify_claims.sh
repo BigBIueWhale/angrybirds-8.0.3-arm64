@@ -705,9 +705,19 @@ if [ -n "$DOCREF" ]; then
   if [ "$NP" -eq 0 ] && [ "$NU" -eq 0 ]; then
     ok "every script in port/ is referenced by full path in a doc ($NALL scanned)"
   else
-    printf "  [note] of %s scripts: %s documented by NAME only (outside the tracked-in-git check),\n" "$NALL" "$NP"
-    printf "         %s mentioned in no doc at all.\n" "$NU"
+    # R650: this was a [note] for as long as the clean state was unreachable -- 35 scripts were in no
+    # doc at all and 56 more only by bare name, so failing would have meant a permanently red gate,
+    # which teaches people to ignore it. All 91 are now indexed by path in port/validation/README.md,
+    # so zero is the achievable state and a regression is a real regression. Ratcheted to a failure.
+    #
+    # It matters because of what the index is FOR: this check only catches a doc pointing at a
+    # deleted or renamed script when the reference is a `port/...` PATH. A bare name is invisible to
+    # it, so an unindexed script can vanish while every doc mentioning it still reads as correct.
+    printf "  [FAIL] of %s scripts: %s documented by NAME only (outside the tracked-in-git check),\n" "$NALL" "$NP"
+    printf "         %s mentioned in no doc at all. Add them by FULL PATH to the index in\n" "$NU"
+    printf "         port/validation/README.md — a bare name leaves the script outside the net.\n"
     [ "$NU" -gt 0 ] && printf "         undocumented:%s\n" "$UNDOC"
+    FAIL=1
   fi
 fi
 

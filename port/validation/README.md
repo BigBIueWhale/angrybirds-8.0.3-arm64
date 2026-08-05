@@ -647,6 +647,127 @@ drift a reader can see.
 | `port/validation/x86shim_emu_test.sh` | Install the x86_64 SHIM apk in the x86 Android emulator (REAL ART + lifecycle) and watch it |
 | `port/validation/x86shim_gobj.sh` | Run the x86 diagnostic shim (with the [g+0x80] watchpoint) in the emulator and capture whether |
 
+### Previously undocumented (35) — added R650
+
+These were in NO doc at all. That matters beyond tidiness, for the reason this index states above:
+`verify_claims.sh`'s tracked-in-git check only sees scripts written as `port/...` **paths**, so an
+undocumented script sits outside the net that catches a doc pointing at a file no longer in the repo.
+Thirty-five scripts sat outside it, thirteen of them created during the 2026-08-05 session by the
+same agent that later diagnosed the drift — writing tools faster than it documented them is exactly
+how a catalogue stops being a catalogue.
+
+The counts in the headings above are hand-maintained and were already wrong when this was written
+(they claim 58 scripts against 221 on disk). They are left as-is rather than silently corrected: the
+generated check below is what should be trusted, and a heading nobody can trust is a better argument
+for the check than a heading quietly fixed.
+
+| script | purpose |
+|---|---|
+| `port/shim/test/run_decisions.sh` | the one-shot DECISION EXPERIMENTS, kept building. |
+| `port/validation/audio_decode_ref.sh` | is the PCM the shim feeds the engine actually the RIGHT audio?. |
+| `port/validation/donot_claims_check.sh` | the DO-NOT list's numbers must still match the captures they came from. |
+| `port/validation/emu_episode_win.sh` | try to WIN a NON-TUTORIAL level offline, and photograph whatever happens. |
+| `port/validation/gl_callsites.py` | locate the guest's GRAPHICS code by its GL imports, so the profile can be read. |
+| `port/validation/gprof_analyze.py` | read an ABSHIM_GPROF capture and REFUSE to state a share without its denominator. |
+| `port/validation/lib_evidence.sh` | never let a run destroy the evidence of an earlier one. |
+| `port/validation/lib_freshguard.sh` | refuse device time for a build that cannot be shown to match the shim source. |
+| `port/validation/lib_proofguard.sh` | warn BEFORE a rebuild silently invalidates shipped proof images. |
+| `port/validation/loopvar_clobber.py` | find `for VAR in ...` loops that clobber a long-lived shell variable. |
+| `port/validation/luavm_bails.py` | which opcodes end a native-Lua-VM run, and IN WHICH CONTENT. |
+| `port/validation/memory_index_check.sh` | is MEMORY.md, the index a compacted session reads FIRST, actually true?. |
+| `port/validation/test_abclaim.sh` | an A/B claim must be ARITHMETICALLY consistent with the samples quoted beside it. |
+| `port/validation/test_adler32.sh` | engine+0x7506bc must keep being zlib's adler32, and a native one must match. @stage1. |
+| `port/validation/test_arm64cov.sh` | the arm64 cross suite must keep running the tests the docs claim it runs. @stage1. |
+| `port/validation/test_deadmods.sh` | a module compiled into the shipped shim must be CALLED by it. @stage1. |
+| `port/validation/test_docfeature.sh` | no document may deny a feature the product ships by DEFAULT. @stage1. |
+| `port/validation/test_dochash.sh` | the docs must name the hash the build ACTUALLY produces. @stage1. |
+| `port/validation/test_donotclaims.sh` | can the DO-NOT claims check actually catch a decayed verdict? @stage1. |
+| `port/validation/test_evidence.sh` | a second run must not be able to destroy the first run's evidence. @stage1. |
+| `port/validation/test_freshguard.sh` | the device-time freshness guard must refuse a stale build. @stage1. |
+| `port/validation/test_glcallsites.sh` | the graphics locator must refuse when its address arithmetic cannot hold. @stage1. |
+| `port/validation/test_gprofanalyze.sh` | the profile reader must not let a share escape without its denominator. @stage1. |
+| `port/validation/test_incpath.sh` | every local #include in a compiled test source must RESOLVE under the include. |
+| `port/validation/test_loopvar.sh` | prove loopvar_clobber.py finds the bug it was written for, and does not invent others. |
+| `port/validation/test_luavmbails.sh` | the bail reader must not straddle a restart or blend phases. @stage1. |
+| `port/validation/test_memindex.sh` | does memory_index_check.sh actually catch a decayed index? @stage1. |
+| `port/validation/test_mirrorparity.sh` | does ABSHIM_MIRROR still build the PRODUCT's configuration? @stage1. |
+| `port/validation/test_orphans.sh` | every test that ASSERTS something must be run by something. @stage1. |
+| `port/validation/test_proofguard.sh` | the pre-rebuild proof warning must fire when it matters, and stay quiet otherwise. @stage1. |
+| `port/validation/test_readmehash.sh` | the README must name the artifact it actually ships. @stage1. |
+| `port/validation/test_runlock.sh` | prove lib_runlock.sh actually refuses a concurrent evidence run. |
+| `port/validation/test_verifyapk.sh` | the user-facing APK check must be able to FAIL. @stage1. |
+| `port/validation/test_visualledger.sh` | the visual ledger must expire when the image it describes changes. @stage1. |
+| `port/validation/visual_ledger_check.sh` | a "somebody looked at it" claim must still point at the bytes they saw. |
+
+### Referenced by bare name only (56) — added R650
+
+These WERE documented, but only as bare filenames. The distinction is not cosmetic and this index
+already explains it: `verify_claims.sh` catches a doc pointing at a file no longer in the repo only
+when the reference is a `port/...` **path**. A bare name is invisible to that check, so a script
+could be renamed or deleted and every doc mentioning it would keep reading as correct.
+
+Listing them by path moves all 56 inside the net. With the 35 above, the claim
+"every script in port/ is referenced by full path in a doc" now holds for all 221.
+
+| script | purpose |
+|---|---|
+| `port/validation/ab_verdict.py` | decide an A/B the same way every time, before seeing the numbers. |
+| `port/validation/artifact_audit.sh` | audit the SHIPPED APK against the INPUT APK, using nothing but the two files. |
+| `port/validation/build_dltest.sh` | cross-compile the loader probe (and its 4 KB-aligned control) + extract the shim. |
+| `port/validation/emu_background_resume.sh` | does it survive being backgrounded and brought back?. |
+| `port/validation/emu_cpucost.sh` | CPU-seconds per 1000 frames, for ONE build. The right metric for a CAPPED proxy. |
+| `port/validation/emu_cpucost_ab.sh` | repeat R332's three-arm CPU-cost triple until it is ESTABLISHED, not suggestive. |
+| `port/validation/emu_hgetfast_ab.sh` | does native luaH_get actually make the game faster? Measured, both arms, N runs. |
+| `port/validation/emu_maxrun_sweep.sh` | does the native Lua VM's frame rate still respond to RUN LENGTH?. |
+| `port/validation/emu_nativemix_ab.sh` | does the NATIVE MIXER actually raise the gameplay frame rate? Alternating A/B. |
+| `port/validation/emu_progression.sh` | how many DISTINCT levels can it actually get through?. |
+| `port/validation/emu_reboot_persist.sh` | do saves survive a DEVICE reboot, and does the app still start afterwards?. |
+| `port/validation/emu_rotate.sh` | does it survive the screen being rotated mid-game?. |
+| `port/validation/emu_savefile_probe.sh` | what does the game actually persist, and is it seedable?. |
+| `port/validation/flag_matrix_link.sh` | every diagnostic flag COMBINATION still builds, and the invalid one still fails. |
+| `port/validation/float_semantics_compare.sh` | the native Lua VM's float arithmetic, x86 vs AArch64, bit for bit. |
+| `port/validation/fps_gameplay.py` | frame rate measured ONLY after a level is actually loaded. |
+| `port/validation/fps_metric.py` | gameplay frame rate from a shim log, computed the same way every time. |
+| `port/validation/gprof_symbolize.py` | turn [gprof] guest offsets into function names, and REFUSE to guess. |
+| `port/validation/int_semantics_compare.sh` | the native Lua VM's float arithmetic, x86 vs AArch64, bit for bit. |
+| `port/validation/lib_luavmassert.sh` | the verdict that decides whether the native Lua VM may be measured on the phone. |
+| `port/validation/lib_runlock.sh` | refuse to run while another evidence-producing run is in flight. |
+| `port/validation/net_attempt_audit.sh` | the de-phone-home claim, audited from what actually HAPPENED at runtime. |
+| `port/validation/phone_audio_underrun.sh` | do the mixer's deadline misses actually become DROPOUTS?. |
+| `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
+| `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
+| `port/validation/phone_halfrate_check.sh` | settle ABSHIM_HALFRATE in one command, WITHOUT letting fps stand in for pitch. |
+| `port/validation/phone_mem_soak.sh` | does resident memory grow without bound on the PHYSICAL A56? @needs-device. |
+| `port/validation/phone_nativemix_ab.sh` | does the native mix block actually raise the frame rate, ALTERNATING. |
+| `port/validation/proof_sources.sh` | record where each shipped PROOF_*.png came from. |
+| `port/validation/reproof.sh` | re-capture every proof image whose attribution the gate has invalidated. |
+| `port/validation/test_armbase.sh` | every A/B arm must share its baseline's base configuration. @stage1. |
+| `port/validation/test_audioassert.sh` | prove the audio verdict can FAIL, fails for the right reason, and above all. |
+| `port/validation/test_axmlsdk.sh` | the targetSdk patcher must edit the RIGHT attribute, and fail when it edits none. @stage1. |
+| `port/validation/test_blastradius.sh` | no script may kill by PATTERN. This box runs the owner's own services. @stage1. |
+| `port/validation/test_buildnames.sh` | every build variant must write a DISTINCT, correctly-labelled APK. @stage1. |
+| `port/validation/test_capped.sh` | regression tests for capped_counts.py and lib_metrics.sh's saturated_report. |
+| `port/validation/test_declinecount.sh` | a substitution that can DECLINE must count both arms. @stage1. |
+| `port/validation/test_devclaim.sh` | a DEVICE claim about the current build needs a device row to back it. @stage1. |
+| `port/validation/test_docdigest.sh` | TRUNCATED digests quoted in the docs must match the artifact too. |
+| `port/validation/test_fpsmedian.sh` | an fps number must come from the MEDIAN line, never the first window. @stage1. |
+| `port/validation/test_framereplay.sh` | the captured mixer reference must keep replaying, and keep MIXING. @stage1. |
+| `port/validation/test_hashhistory.sh` | when the deliverable's hash moves, the one it REPLACED must not vanish. @stage1. |
+| `port/validation/test_inflatereplay.sh` | the captured inflate_fast reference must keep replaying, and keep DECODING. @stage1. |
+| `port/validation/test_installstall.sh` | an emulator-side `adb install` must be BOUNDED, or a stall is a dead run. @stage1. |
+| `port/validation/test_luavmassert.sh` | prove the native-VM verdict can FAIL, and fails for the right reason. |
+| `port/validation/test_measmachine.sh` | a quoted measurement must name the MACHINE it came from. Ratcheted. @stage1. |
+| `port/validation/test_memheader.sh` | the record's header pointer is checked, visibly, and never blocks a commit. @stage1. |
+| `port/validation/test_mirrorfidelity.sh` | the x86 "mirror" build must carry the deliverable's features. @stage1. |
+| `port/validation/test_netisolation.sh` | no container may run with network access on this box. @stage1. |
+| `port/validation/test_neutmeth.sh` | every de-phone-home row must be WIRED, and its static/instance flag must match. |
+| `port/validation/test_nouninstall.sh` | nothing that touches the USER'S PHONE may run `adb uninstall`. |
+| `port/validation/test_phoneprov.sh` | do the PHONE scripts actually put their attribution in the tracked ledger?. |
+| `port/validation/test_phonesession.sh` | phone_session.sh must run exactly what ONDEVICE.md documents, in that order. |
+| `port/validation/test_proxyflags.sh` | an ABSHIM_* switch the PRODUCT compiles must not be silently dropped by the PROXY. @stage1. |
+| `port/validation/test_recapture.sh` | prove log_recapture_audit.py detects appended `adb logcat` captures. |
+| `port/validation/test_trapexit.sh` | an INT/TERM handler must EXIT, not fall back into the run. @stage1. |
+
 ### Shim test suite (2)
 
 | script | purpose |
