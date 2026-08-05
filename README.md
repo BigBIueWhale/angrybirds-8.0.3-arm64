@@ -294,7 +294,10 @@ Everything reachable without the physical phone has been verified against the **
 > at three stars** — including the harder `Tutorial_bomb_niko` — with `init_array 125/125`, all three
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
-> **What has not been on hardware is this exact revision.** Those device runs were builds
+> **This exact revision HAS been on hardware** (`af05dc37…`: installed, hash read back off the phone,
+> 143,401 frames across 18 levels). *This line was bold-titled "What has not been on hardware is this
+> exact revision" until R659, with the correction unbolded underneath — so a skimming reader took away
+> precisely the wrong half.* The device runs described just above were the EARLIER builds
 > `27548721…` and `46c607f5…`; the artifact here is `af05dc37…`, which HAS since been run on the A56 (see the top of this file) and adds
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
