@@ -12,7 +12,9 @@
 #
 # Under a frame cap both arms render the SAME frames. What changes is how much CPU is burned doing
 # it. That is measurable, ceiling-immune, and it is the quantity that converts to frame rate on the
-# phone, where gameplay runs at ~17.5 fps and is nowhere near capped:
+# phone, where gameplay runs at 26.25-28.25 fps with sound (af05dc37) and is nowhere near the 60 fps
+# cap — so CPU-seconds still convert to frame rate. *This read "~17.5 fps" until R663: correct for
+# the pre-NATIVEFRAME build, and the ARGUMENT is unaffected because both rates are uncapped.*
 #
 #     CPU-seconds per 1000 frames = ((utime+stime)@F1 - (utime+stime)@F0) / USER_HZ / (F1-F0) * 1000
 #

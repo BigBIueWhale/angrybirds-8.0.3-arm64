@@ -1,7 +1,19 @@
 #!/bin/bash
 # phone_belshare_check.sh — is the render thread WAITING for the lock, or is it SLOW? One command.
 #
-# WHY THIS EXISTS
+# ⛔ SUPERSEDED TWICE — DO NOT QUEUE THIS FOR THE PHONE (R663)
+# ---------------------------------------------------------
+# 1. THE PRIZE WAS ALREADY COLLECTED, BY OTHER MEANS. This script exists to decide whether a second
+#    `uc` instance could reclaim the ~14 fps that sound cost. `ABSHIM_NATIVEFRAME` reclaimed it
+#    instead — 18.47 -> 28.17 median WITH sound — and ships by default. There is no 14.09 fps left
+#    sitting there to win.
+# 2. THE QUESTION WAS ANSWERED ON THE DEVICE AND CLOSED. R272 measured the render thread at 95%
+#    BODY / 5% WAITING, so it is not blocked on the lock and a second instance buys nothing. The
+#    project record's DO-NOT list says so explicitly.
+# Kept because the REASONING below is the clearest statement of how this shim's threading actually
+# works, and that is still true. Read it as architecture notes, not as a queued experiment.
+#
+# WHY THIS EXISTS (as written, then)
 # ---------------
 # R272. R241 measured sound at 14.09 fps in gameplay and pinned it to the mixer, which everyone read
 # as "the emulated mixer is slow". But this shim runs ONE guest CPU under a coarse lock (sched.h:136,
