@@ -328,6 +328,10 @@ if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -D
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST"; fi
 # ABSHIM_NOLUAINS=1 — see build_apk.sh. The mirror arm for the native SETTABLE insert's FPS A/B.
 if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; fi
+# ABSHIM_LVMCOST=1 — MEASUREMENT ONLY (R542). Times the native-VM entry path, sampled 1/256, split
+# by whether the run retired anything. R541's gate: eliminating 106M zero-opcode entries is only
+# worth building if an entry is expensive. Read-only; implies the FAST loop it measures.
+if [ "${ABSHIM_LVMCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LVMCOST"; fi
 # ABSHIM_SLOWCALL=1 — the BEL-CONTENTION diagnostic, now available on the MIRROR as well as arm64.
 # [belshare] buckets JNI calls into render (GL thread) / mix (nativeMixData, ART audio thread) and
 # splits each into time WAITING for the Global Emulator Lock versus time in the call BODY. R272 made
@@ -564,6 +568,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+[ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
 [ "${ABSHIM_NATIVEPCM:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativepcm.apk"
 # AFTER mirror so it wins: the BEL probe is built as MIRROR+SLOWCALL and must not overwrite the

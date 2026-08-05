@@ -2236,10 +2236,32 @@ static void lvm_w8(uc_engine *uc, uint32_t a, uint8_t v){
     { unsigned char *h = cpu_hostmem(a, 1); if (h){ *h = v; return; } }
     uc_mem_write(uc, a, &v, 1);
 }
+#ifdef ABSHIM_LVMCOST
+/* ---- LVMCOST (R542): what does a ZERO-OPCODE native-VM entry actually COST? --------------------
+ *
+ * R529 found that 74.3% of entries retire nothing (106,307,743 of 143,147,917, mean 0.36 opcodes).
+ * R541 made the obvious next move a GATE rather than an implementation: eliminating those entries
+ * is only worth building if an entry is expensive. If it is cheap, removing 106M of them buys
+ * nothing and it is R521 again — a change that removes emulated work and moves no frames.
+ *
+ * SAMPLED 1 in 256, deliberately. Timing every entry costs ~20 ns of clock_gettime against a body
+ * being measured at the same order, so full instrumentation would inflate the very number it
+ * reports. At 1/256 the clock adds ~0.4% to the path and the mean is unaffected.
+ *
+ * Read-only: two counters and a timestamp. No guest state, no control flow. */
+static uint64_t lc_now_ns(void){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+static unsigned long long lc_seq, lc_nz, lc_ns_z, lc_nw, lc_ns_w;
+#endif
 static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
     (void)addr;(void)sz;(void)ud;
     uint32_t pc = 0, L = 0, base = 0, sp = 0;
     unsigned n = 0;
+#ifdef ABSHIM_LVMCOST
+    int lc_s = ((lc_seq++ & 255ull) == 0ull); uint64_t lc_t0 = lc_s ? lc_now_ns() : 0ull;
+#endif
     uc_reg_read(uc, UC_ARM_REG_R7,  &pc);
     uc_reg_read(uc, UC_ARM_REG_R9,  &L);
     uc_reg_read(uc, UC_ARM_REG_R10, &base);
@@ -2264,6 +2286,16 @@ static void lvm_fast(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
         lvm_cur_cl = lvm_pcl; lvm_cur_k = lvm_pk; lvm_cur_nex = lvm_pnex;
         if (++n >= LVM_MAXRUN) break;
     }
+#ifdef ABSHIM_LVMCOST
+    if (lc_s){ uint64_t d = lc_now_ns() - lc_t0;
+        if (n == 0){ lc_nz++; lc_ns_z += d; } else { lc_nw++; lc_ns_w += d; }
+        if (((lc_nz + lc_nw) % 2000ull) == 1ull && lc_nz && lc_nw)
+            LOG("[lvmcost] sampled zero-run n=%llu mean=%llu ns | working-run n=%llu mean=%llu ns"
+                " | 106.3M zero entries => %.2f s",
+                lc_nz, lc_ns_z/lc_nz, lc_nw, lc_ns_w/lc_nw,
+                (double)(lc_ns_z/lc_nz) * 106307743.0 / 1e9);
+    }
+#endif
     lvmf_runs++; lvmf_ops += n; if (!n) lvmf_zero++;
     { unsigned b; if (n == 0) b = 0; else { unsigned v = n; b = 1; while (v >>= 1) b++; }
       if (b > 11) b = 11; lvmf_runh[b]++; }

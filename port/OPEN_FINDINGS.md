@@ -23993,3 +23993,40 @@ R521 again with different scenery. If it is expensive, it is the largest item on
 number — cost per no-op entry — is the gate, and it is a measurement, not an implementation.
 
 Recorded so the next session starts from the right question instead of the plausible one.
+
+## R542 — a zero-opcode VM entry costs 106 ns. Removing ALL of them recovers 0.10%. THE LINE IS CLOSED
+
+R541 set the gate: eliminating R529's 106M no-work entries is only worth building if an entry is
+expensive. Measured rather than argued — `ABSHIM_LVMCOST`, sampled 1 in 256 so the clock does not
+inflate the body it times, read-only:
+
+    sampled zero-run    n=15,524  mean=106 ns
+    sampled working-run n=78,477  mean=556 ns
+
+Scaled by the sample rate against **this run's own 420 s of gameplay** — no borrowing a count from
+another session, which is the mistake this file keeps recording:
+
+    zero entries    3,974,144  x 106 ns =  0.42 s  =  0.10% of wall time
+    working        20,090,112  x 556 ns = 11.17 s  =  2.66%
+    whole VM hook                         11.59 s  =  2.76%
+
+**Removing every single zero-opcode entry recovers at most 0.10%.** R528's continue-into-Lua and
+R541's TFORLOOP pc-cache both target that 0.10%. **Neither is worth building, and the gate is what
+established it — before either was written, not after.**
+
+**The deeper number is the useful one: the ENTIRE native-VM hook path is 2.76% of wall time.** That
+bounds every possible improvement to the VM's dispatch structure at under 3%, which is why four
+consecutive opcode-level changes measured nothing (R510/R511, R521, R535, R540) and why R529's
+striking "74.3% of entries do no work" was a real observation about the wrong quantity — the entries
+are numerous and individually trivial.
+
+**What this closes.** The Lua VM is not where remaining frame time is. Its EXISTENCE is worth 1.27x
+(R239, disjoint, established) because it replaces emulated interpretation wholesale; its dispatch
+overhead is 2.76% and its no-op portion is 0.10%. Further work on opcode coverage, entry elimination
+or call continuation is bounded by numbers too small for this project's own accept rule to resolve.
+**The record should stop proposing them.**
+
+Consistent with everything else measured: R141/R142 (memcmp), R382 (nativemix), R521 (native PCM),
+R535 and R540 (both hardware A/Bs). **Six independent results now say the same thing — removing
+emulated work from this shim does not produce frames.** The one thing that ever did was replacing an
+entire interpreter, and that is already done.
