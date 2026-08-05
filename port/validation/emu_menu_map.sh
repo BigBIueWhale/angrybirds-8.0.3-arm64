@@ -138,7 +138,11 @@ for xy in "383 272" "19 20" "60 140" "320 160" "320 200" "160 160" "480 160" "32
   N=$(levels_now | wc -l)
   printf -v tag '%02d' "$step"
   adb exec-out screencap -p > "$OUT/${PFX}_${tag}_tap_${1}_${2}.png" 2>/dev/null
-  say "  tap ($1,$2) -> distinct level files: $N   [menumap_${tag}_tap_${1}_${2}.png]"
+  # R632b: this MESSAGE kept the hardcoded prefix after the capture PATH was fixed, so the log
+  # named a file the run had not written — pointing a reader at ANOTHER run's screenshot. A wrong
+  # filename in a log is the same misattribution as a wrong hash in a doc, and my own half-finished
+  # fix introduced it. Caught by verifying the fix instead of assuming it was complete.
+  say "  tap ($1,$2) -> distinct level files: $N   [${PFX}_${tag}_tap_${1}_${2}.png]"
   step=$((step+1))
 done
 
