@@ -24625,3 +24625,37 @@ temptation to accept less.
 burden, and the deliverable is finished and verified without it. This entry exists so that whoever
 picks it up starts from a measured shape, a named harness and a bounded first task — instead of
 re-deriving all three.
+
+## R557 — I nearly reported a 37% load REGRESSION from a cross-method comparison. A same-method A/B refuted it
+
+Load time on the phone had never been measured for `af05dc37da3fdd59` — the record's figure, 23.3 s,
+belongs to `38244d02` from an earlier session. Measured it (force-stop → monkey launch → wall clock
+to `frame[601]`):
+
+    af05dc37   32.0 s, 31.8 s
+
+Against a recorded 23.3 s that reads as a **37% regression**, and `af05dc37` carries two changes of
+mine (R506's LOADNIL fix, R507's SETTABLE insert) on top of that build line. The obvious story wrote
+itself: I broke load.
+
+**It is not true, and the thing that settled it was measuring a DIFFERENT BUILD with the SAME
+method, now, on the same device, in the same thermal state:**
+
+    af05dc37   (both changes present)      32.0, 31.8
+    noluaops   (opcodes 3/24/27 removed)   31.7, 31.6
+
+**Identical.** Whatever accounts for 32 s versus 23.3 s is present in both arms, so it is not the
+changes — it is the method, the device's state after a night of soaks, or both. My poll granularity
+alone (1 s sleep) over-counts; the recorded figure came from a different harness in a different
+session on a phone that had not just run two 40-minute soaks and a 75-minute play session.
+
+**What this run establishes and what it does not.** Established: **no load regression from R506/R507**
+— a same-method, same-session, same-device A/B with tight repeats and no overlap in interpretation.
+NOT established: the absolute load time of this build in a comparable form. 32 s is my method's
+number and belongs only alongside other numbers from my method; it must not be set beside the
+record's 23.3 s in a table, which is exactly what I was one sentence from doing.
+
+**This is the session's recurring defect arriving one last time, and from the most tempting
+direction.** Every previous instance tonight flattered a change (a superseded baseline read as a
+1.5x win, a menu soak read as gameplay). This one accused one — and a plausible self-blame is just
+as wrong as a plausible self-congratulation, and harder to doubt because it feels like rigour.
