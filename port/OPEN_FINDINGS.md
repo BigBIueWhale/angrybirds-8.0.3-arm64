@@ -23781,7 +23781,7 @@ the one place where the consequence lands on a person rather than on a number.
 **The A/B was stopped mid-run at the owner's objection**, by exact PID (R533's other lesson,
 applied this time). Partial data — A `27.82 26.65`, B `27.73` — is **NOT a verdict** and must not be
 read as one: two samples against one, no verdict line, and it is recorded here only so a later
-session does not mistake the log for a result. The `ABSHIM_NOLUAOPS` question remains OPEN.
+session does not mistake the log for a result. The `ABSHIM_NOLUAOPS` question was OPEN at the time of writing and is now **ANSWERED by R540**: A `26.45 27.18 28.01` vs B `26.62 27.73 27.82`, +2.0%, ranges OVERLAP -> NOT ESTABLISHED.
 
 **AND THE STOP DID NOT STOP IT — I said it had, twice.** `kill -TERM` on the A/B's pid printed
 "stopped" and the script kept running: `ps` showed pid 2741694 alive at 17:19 elapsed with a live
@@ -24430,3 +24430,35 @@ exists. **The measurement cost one build and two runs.**
 
 This is the same shape as R541→R542 (gate the work before doing it) and it produced the same answer
 for the same reason: the profile that justified the plan was taken before four native paths landed.
+
+## R552 — sweeping the record's remaining live work items against current measurements
+
+R551 retired an item because the profile justifying it predated four native paths. That has now
+happened three times tonight (R541→R542, R543→R544, R551), so I swept the rest of the record for
+work still presented as queued rather than discovering them one at a time.
+
+**`ABSHIM_NOLUAOPS` — was OPEN, now closed.** A line I wrote earlier tonight said the question
+"remains OPEN" after I aborted the first A/B at the owner's objection. R540 then answered it
+(+2.0%, overlapping, NOT ESTABLISHED) and I never went back to the earlier line. Corrected in place;
+it was contradicting a finding eleven entries later.
+
+**`ABSHIM_HALFRATE` — de-queued, and this is a judgement worth showing.** It is "queued for the
+device, built and arithmetic-tested, never run": it halves the AudioTrack rate to cut audio memory
+(206.4 MB → 103.2 MB on the emulator, R305). The phone is attached, so it COULD be run. It should
+not be:
+
+  * **The problem it solves is measured as not a problem.** R549/R550 sampled `/proc/<pid>/status`
+    on the A56 across two 40-minute runs: bounded in a ~725-768 MB band, repeated reclaim, one run
+    ending BELOW its start. There is no memory pressure to relieve on this device.
+  * **The cost is audio quality the owner would hear.** Its documented failure mode is "everything an
+    octave low", and `phone_halfrate_check.sh` requires a LISTEN because fps cannot detect it. The
+    owner has already been disturbed twice by audio this session (R533/R536); spending their
+    attention to validate a change that buys nothing they need is the wrong trade.
+  * **It was queued when memory on the device was unmeasured.** That is the same pattern as R551:
+    the justification was sound when written and is not sound now, because the measurement that
+    would settle it did not exist until tonight.
+
+**What this leaves.** The remaining "open" lines in the record are genuine unknowns rather than
+proposed work — what `0x8dfc68` computes, what the 1.72 s consists of, the `[idlenap]` re-probe —
+and none is a performance lead. **There is no longer a queued optimisation anywhere in this project
+whose payoff has not been measured or whose premise has not been checked against a current profile.**
