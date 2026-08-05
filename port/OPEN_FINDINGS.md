@@ -24198,3 +24198,43 @@ So R546's manual verification is a genuine independent confirmation by a differe
 NOT the guarantee. The guarantee is `check_depermission.py`, it covers all eleven strings rather than
 the three I looked at, and it runs on every commit. Recorded so nobody later mistakes the ad-hoc
 check for the gate.
+
+## R547 — the de-phone-home block is confirmed FIRING on the A56, on the CURRENT build
+
+`net_attempt_audit.sh` is the only one of the three network checks that shows the block actually
+working: it REQUIRES attempts to exist and then requires every one to have failed, precisely because
+the manifest check and the build check would both still pass on a build that simply never tried —
+"an absent symptom read as a good one, which is this project's signature defect", in the script's own
+words. It passes:
+
+    captures with network attempts : 109
+    total [net] lines              : 348
+    [ OK ] the engine DOES attempt network access (348 times) — the block has something to do
+    [ OK ] every one of the 348 attempts was refused (0 exceptions)
+    [ OK ] on the PHYSICAL A56: 21 attempts, all refused
+    NET ATTEMPT AUDIT FAIL=0
+
+**⚠️ But the A56 line quotes `PROOF_PHONE_abshim.txt`, dated Jul 30 — a DIFFERENT BUILD.** I was
+about to report "21 attempts refused on the phone" as evidence for `af05dc37da3fdd59`. It is evidence
+for whatever shipped six days ago. Tonight's own device captures (`phone_bel.txt`, the soak log)
+contain **zero** `[net]` lines, so they add nothing either. That is the wrong-build/wrong-session
+defect one more time, caught by looking at the file's date instead of its content.
+
+**So I took the measurement first-hand, from the phone, on the build actually installed:**
+
+    [net] l_socket      -> hard-fail (de-phone-home)
+    [net] l_gethostname -> hard-fail (de-phone-home)
+    [net] l_poll        -> hard-fail (de-phone-home)
+
+    3 [net] lines, 3 hard-fails, 0 anything else
+    captured from a device running af05dc37da3fdd59 (hash read back, not assumed)
+
+**Three distinct call sites, three refusals, no exceptions.** The engine's networking code is alive
+and reaching for `socket()`, `gethostname()` and `poll()`; the shim refuses each one. Saved as
+`reports/shots/a56_net_af05dc37.txt` so the corpus now contains A56 evidence for the SHIPPING build
+rather than only for its predecessor.
+
+**Why three and not twenty-one.** The Jul 30 capture was a full launch-to-play session; this is the
+current logcat buffer, which has wrapped. The count is not the finding — **the zero exceptions is**,
+and R144 already warns that `[net]` lines are log lines rather than attempts, so a larger number
+would not mean more blocking. What matters is that attempts exist on this build and none succeeded.
