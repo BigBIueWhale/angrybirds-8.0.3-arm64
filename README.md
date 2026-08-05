@@ -19,7 +19,11 @@ and then measured:
 
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
   `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
-* **26.25–28.25 fps in real gameplay, with sound on.** The native mixer frame loop moved this from
+* **fps depends on the level, and the headline number was a TUTORIAL number (R670).** Measured on
+  the A56 on 2026-08-06, same method and session: **`0_Tutorial` 27.47 fps** · **`1_PoachedEggs`
+  Level 43 23.03 fps** (five samples across two harnesses there: 21.87 / 22.08 / 22.22 / 22.71 /
+  23.03). So real episode content runs **~16% slower than the tutorial**, and the previously quoted
+  **26.25–28.25** is the tutorial figure. Both are WITH SOUND. The native mixer frame loop moved this from
   18.47 → 28.17 median with disjoint ranges, alternating arms, measured in a level rather than a menu.
 * **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
   the guest's own mixer, **0 differ**.
