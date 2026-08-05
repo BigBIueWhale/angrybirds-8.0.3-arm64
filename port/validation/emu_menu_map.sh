@@ -32,11 +32,20 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd /work 2>/dev/null || cd "$HERE/../.." 
 source "$HERE/lib_install.sh"  2>/dev/null
 source "$HERE/lib_dialogs.sh"  2>/dev/null
 source "$HERE/lib_runlock.sh"  2>/dev/null
+# R632: this script carries the ONLY non-tutorial coverage assertion and recorded NO provenance —
+# its evidence could not be tied to any build. Same defect fixed in emu_levelselect.sh (R627).
+source "$HERE/lib_provenance.sh" 2>/dev/null
+source "$HERE/lib_selfhash.sh"   2>/dev/null
 acquire_run_lock "$(basename "$0")" || exit 1
 
 PKG=com.rovio.angrybirds
 APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-mirror.apk}"
 OUT=/work/reports/shots; mkdir -p "$OUT"
+# R632: outputs were HARDCODED to menumap_* and ignored ABSHIM_OUTPFX, so every run overwrote the
+# previous run's screenshots — two different builds' evidence under one filename, which R336 records
+# as "the exact shape of this project's recurring defect". Successive 2026-08-05 runs did exactly
+# that. The prefix now follows ABSHIM_OUTPFX, as in every other capture script.
+PFX="${ABSHIM_OUTPFX:-menumap}"
 LOG="$OUT/menu_map.txt"; : > "$LOG"
 ABLOG="$OUT/menu_map_abshim.txt"; : > "$ABLOG"
 say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
@@ -61,6 +70,8 @@ say "  display $(adb shell wm size 2>/dev/null|tr -d '\r'|grep -oE '[0-9]+x[0-9]
 
 # NEVER `adb uninstall` — it wipes saves. install_apk uses -r.
 install_apk "$APK" 4 2>&1 | sed 's/^/  /' | tee -a "$LOG"
+# Attribute the capture BEFORE measuring, as every other capture script does.
+command -v record_build >/dev/null 2>&1 && record_build "$APK" "$PFX" 2>&1 | sed 's/^/  /' | tee -a "$LOG"
 adb logcat -c >/dev/null 2>&1
 adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
 LCPID=$!
@@ -79,14 +90,14 @@ for s in $(seq 1 60); do
   [ -n "$F" ] && [ "$F" -ge 601 ] && break
 done
 say "  reached frame[${F:-none}]"
-dismiss_system_dialogs "$OUT/menumap_00_afterdialogs.png" >/dev/null 2>&1
+dismiss_system_dialogs "$OUT/${PFX}_00_afterdialogs.png" >/dev/null 2>&1
 sleep 5
 
 levels_now(){ grep -aoE "data/levels/[A-Za-z0-9_/]+\.lua" "$ABLOG" 2>/dev/null | sort -u; }
 BEFORE=$(levels_now | wc -l)
 say "  distinct level files opened at the menu: $BEFORE"
-adb exec-out screencap -p > "$OUT/menumap_01_menu.png" 2>/dev/null
-say "  captured menumap_01_menu.png  <-- READ THIS ONE FIRST"
+adb exec-out screencap -p > "$OUT/${PFX}_01_menu.png" 2>/dev/null
+say "  captured ${PFX}_01_menu.png  <-- READ THIS ONE FIRST"
 
 # A short walk of PLAUSIBLE targets, each photographed. These are candidates, NOT known buttons: the
 # whole point is that nobody here knows the menu's layout yet. Centre-ish first (Play is usually
@@ -126,7 +137,7 @@ for xy in "383 272" "19 20" "60 140" "320 160" "320 200" "160 160" "480 160" "32
   dismiss_system_dialogs >/dev/null 2>&1
   N=$(levels_now | wc -l)
   printf -v tag '%02d' "$step"
-  adb exec-out screencap -p > "$OUT/menumap_${tag}_tap_${1}_${2}.png" 2>/dev/null
+  adb exec-out screencap -p > "$OUT/${PFX}_${tag}_tap_${1}_${2}.png" 2>/dev/null
   say "  tap ($1,$2) -> distinct level files: $N   [menumap_${tag}_tap_${1}_${2}.png]"
   step=$((step+1))
 done
@@ -150,7 +161,7 @@ if [ -n "$NONTUT" ]; then
       say "  ⭐ A NON-TUTORIAL EPISODE LOADED WITHOUT WINNING ANYTHING — the coverage route is menus:"
       say "     $NONTUT"
 else  say "  no non-tutorial episode reached by these taps. That is EXPECTED for a first pass: the"
-      say "  candidates were guesses. The screenshots are the result — read menumap_01_menu.png and"
+      say "  candidates were guesses. The screenshots are the result — read ${PFX}_01_menu.png and"
       say "  the tap captures, find the real Play/episode controls, and pin the coordinates."
 fi
 HF=$(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)
