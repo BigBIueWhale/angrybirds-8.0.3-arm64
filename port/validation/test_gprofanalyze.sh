@@ -109,6 +109,37 @@ if [ "$rc" -ne 0 ] && printf '%s' "$OUT" | grep -q 'NOT FOUND'; then
 else
     bad "--after invented a phase boundary for a marker that is not present — rc=$rc"
 fi
+# ---- --skip: level load must be excludable, and the exclusion must be VISIBLE (R640) -------------
+# The interval containing level load is 4x-18x the steady-state ones in every real capture, so a share
+# computed over "gameplay" that still contains it is diluted by 24-61%. cap.txt is built for exactly
+# this shape: block 0x1000 lives ONLY in the small first interval, 0x2000 only in the large second.
+OUT=$(python3 "$TOOL" "$T/cap.txt" --skip 1 --range 0x1000-0x1004:loadonly 2>&1)
+if printf '%s' "$OUT" | grep -q 'dropped 1 interval' && printf '%s' "$OUT" | grep -q '0.00% of run'; then
+    ok "--skip drops the leading interval (a load-only block falls to 0.00%)"
+else
+    bad "--skip did not exclude the first interval — a 'gameplay' share would still contain level load:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+if printf '%s' "$OUT" | grep -qE 'dropped 1 interval\(s\) totalling .* of the phase'; then
+    ok "--skip REPORTS what it dropped (a silently narrowed denominator is the bug this tool prevents)"
+else
+    bad "--skip narrowed the denominator without saying by how much"
+fi
+OUT=$(python3 "$TOOL" "$T/cap.txt" --skip 2 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$OUT" | grep -q 'refusing'; then
+    ok "--skip that would drop every interval REFUSES rather than dividing by nothing"
+else
+    bad "--skip consumed all intervals without refusing — rc=$rc"
+fi
+# and the no-op case: --skip 0 must equal no --skip at all, or every prior figure is suspect
+A0=$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1004:p 2>&1 | grep 'of run')
+A1=$(python3 "$TOOL" "$T/cap.txt" --skip 0 --range 0x1000-0x1004:p 2>&1 | grep 'of run')
+if [ "$A0" = "$A1" ]; then
+    ok "--skip 0 is a true no-op (does not silently shift the window)"
+else
+    bad "--skip 0 changed the result — the option perturbs runs that did not ask for it"
+fi
+
 if printf '%s' "$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1004:p 2>&1)" \
      | grep -q 'of ALL emulated bytes'; then
     ok "the cross-run comparable figure (share of ALL emulated bytes) is printed"

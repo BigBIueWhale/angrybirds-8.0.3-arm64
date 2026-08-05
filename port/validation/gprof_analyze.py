@@ -91,6 +91,12 @@ def main():
     ap.add_argument('--after', metavar='TEXT',
                     help='restrict analysis to intervals AFTER the first log line containing TEXT '
                          '(e.g. a level filename). Without this the run total mixes phases.')
+    ap.add_argument('--skip', type=int, default=0, metavar='N',
+                    help='drop the first N intervals of the selected phase. The interval that CONTAINS '
+                         'level loading is often 10-20x the others and swamps every steady-state share; '
+                         'use --skip 1 after --after to profile play rather than load. Reports what it '
+                         'dropped, because a silently narrowed denominator is the bug this tool exists '
+                         'to prevent.')
     ap.add_argument('--regions', type=int, default=8, help='how many 64 KB regions to list')
     a = ap.parse_args()
 
@@ -114,6 +120,15 @@ def main():
         print(f"   --after {a.after!r}: analysing dumps {start+1}..{len(dumps)} "
               f"({len(dumps)-start} of {len(dumps)})")
         dumps, ivals = dumps[start:], ivals[start:]
+    if a.skip:
+        if a.skip >= len(dumps):
+            print(f"  --skip {a.skip} would drop all {len(dumps)} interval(s) — refusing.")
+            return 2
+        drop = ivals[:a.skip] if len(ivals) >= a.skip else []
+        print(f"   --skip {a.skip}: dropped {a.skip} interval(s) totalling "
+              f"{sum(drop)/1e9:.2f} G emulated bytes "
+              f"({100.0*sum(drop)/(sum(ivals) or 1):.1f}% of the phase) — every share below EXCLUDES them")
+        dumps, ivals = dumps[a.skip:], ivals[a.skip:]
     if not dumps:
         print(f"  NOTHING PARSED from {a.capture} — no [gprofd] rows. Is this a GPROF capture?")
         return 2
