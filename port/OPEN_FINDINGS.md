@@ -24140,3 +24140,42 @@ established does NOT pay to substitute (synthesised `memcmp` removed 5.9M crossi
 traffic, and bought +1.5% with overlapping ranges). The standing rule was "synthesise arithmetic,
 never memory work", and the current distribution says the remaining bridge volume is almost entirely
 memory work.
+
+## R546 — the INTERNET permission is verified GONE from the shipped APK, with a positive control
+
+R545's bridge profile showed the guest still calling `inet_pton` (25,808), `gethostname` (12,921)
+and asking Java for an `android.net.Network`. That is worth explaining rather than waving away,
+because "remove all phone-homes and internet access of any type" is the standing brief.
+
+**Checked with a POSITIVE CONTROL first**, because my initial two attempts (`aapt dump permissions`,
+`strings` on the binary manifest) both returned EMPTY for the shipped APK — and an empty result from
+a tool that may simply not work is exactly the "absent symptom read as a good one" defect this file
+records. Running the same parser on the ORIGINAL 8.0.3 proves it can see what it is looking for:
+
+    ORIGINAL                          SHIPPED
+    android.permission.INTERNET       android.permission.XNTERNET
+    ...ACCESS_NETWORK_STATE           ...XCCESS_NETWORK_STATE
+    ...GET_ACCOUNTS                   ...XET_ACCOUNTS
+    ...INSTALL_PACKAGES               ...INSTALL_PACKAGES      (intact)
+    ...WAKE_LOCK                      ...WAKE_LOCK             (intact)
+    ...WRITE_EXTERNAL_STORAGE         ...WRITE_EXTERNAL_STORAGE (intact)
+
+**Exactly the three network/privacy permissions are neutralised, and nothing else is.** The build's
+`11 permission reference(s) neutralised (11 distinct)` line is this, seen from the other side: the
+first letter of each name is corrupted, so Android cannot match the string to a real permission and
+never grants it. `INTERNET` in particular is enforced by the platform at the socket layer — a process
+without it is not in the `inet` group and `socket()` fails — so this is not a cosmetic rename.
+
+**That explains the resolver calls without contradicting anything.** Rovio's networking code is still
+compiled into the engine and still runs: `inet_pton` parses nameserver strings, `gethostname` reads a
+local name, the JNI call asks for a `Network` object. None of it can reach anywhere, because the
+permission that would let it is not grantable. R545's counts are wasted guest work, not egress.
+
+**The three intact permissions are deliberate and harmless.** `WAKE_LOCK` and
+`WRITE_EXTERNAL_STORAGE` are local. `INSTALL_PACKAGES` is a privileged/signature permission a
+normal app cannot be granted at all, so leaving it costs nothing — and altering permissions the game
+legitimately uses would risk breaking it for no privacy gain.
+
+This is the same conclusion `validate_all.sh` stage 5e reaches from RUNTIME behaviour rather than
+from the manifest, and R530's on-device `phone_verify_all` reaches from the resolver's own log
+volume (8 `/etc/hosts` opens; it was thousands). **Three independent methods, one answer.**
