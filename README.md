@@ -154,16 +154,16 @@ and none of it means the build is broken:
   different granularities, opposite outcomes. *This bullet said “this is its price on this hardware:
   17.5 fps with it, 32.2 without” until R657 — true on 2026‑08‑02, and superseded two days later by
   the fix described above.*
-- **The native Lua VM is worth 1.40×–1.45× — RE-MEASURED ON THE PHONE against THIS build**
-  (2026-08-06, R669). Alternating arms in `1_PoachedEggs/Level43` on the A56: shipping build
-  **22.22–22.71 fps**, the same build with `ABSHIM_LUAVM_FAST=0` **15.62–15.92 fps** — ranges
-  **disjoint**, so the speedup is 1.396×–1.454×. *Supersedes 1.27× (R239: 17.81 vs 14.01), which
-  was measured on the PRE-`ABSHIM_NATIVEFRAME` build. The VM did not get better; the frame got
-  cheaper elsewhere, so what Lua costs is now a larger share of it — which is also what the
-  on-device profile says (Lua region 41.91% of emulated bytes, R668).* ⚠️ **The absolute fps here
-  (22.2–22.7) is below the 26.25–28.25 recorded elsewhere for this build: different level,
-  different session, and `logcat` streaming during the window. The RATIO is the quantity both
-  arms share; the absolutes are not comparable across harnesses, which is this project's own rule.**
+- **The native Lua VM is worth ~1.27× — re-measured on the phone against THIS build** and it
+  reproduces the older figure. `phone_nativemix_ab.sh` on the A56, 2 rounds per arm, alternating,
+  level asserted each round: shipping **21.87 / 22.08 fps**, `ABSHIM_LUAVM_FAST=0` **17.18 / 17.47**
+  — ranges **disjoint**, medians 21.98 vs 17.32, i.e. **1.25×–1.29×** (R670).
+  ⚠️ *A first attempt (R669) reported 1.40×–1.45× using a DIFFERENT harness of my own. Both arms
+  were measured the same way within it, so its ratio was internally valid — but I compared it to a
+  figure produced by this harness, and the two do not measure the same window: the noluavm arm reads
+  15.6–15.9 there and 17.2–17.5 here. **Comparing across harnesses is exactly the error this repo
+  keeps paying for, and R669 committed it one commit after restating the rule.** The number above is
+  the one taken with the same instrument as everything it is compared against.*
 - **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
   `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
   vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls
