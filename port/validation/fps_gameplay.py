@@ -19,7 +19,10 @@ It was false in the run that motivated this file. Measured on the shipping deliv
     frame[12301]->[12601]   15.97 fps  |
 
 fps_metric.py's window covered only the top block and reported 25.00 fps. The game renders the menu
-at 25-28 fps and a level at 15-18. Those are different numbers about different things, and the menu
+at 25-28 fps and a level at 15-18 ON THE PRE-`NATIVEFRAME` BUILD — ⚠️ R662: `af05dc37` renders GAMEPLAY
+at 26.25-28.25 fps with sound, so the two are NO LONGER separable by rate and only the `levels/` marker
+distinguishes them; do not read a fast number as proof of a menu. Those are different numbers about
+different things, and the menu
 one had been standing in for gameplay.
 
 This is the same defect the audio verdict had (R221), in a different tool: a measurement whose PHASE

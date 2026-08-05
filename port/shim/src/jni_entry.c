@@ -2466,7 +2466,9 @@ static uint64_t slowcall_now_ns(void){
  * diagnose FREEZES. At the measured ~17.5 fps a frame is ~57 ms, so the steady state that actually
  * costs the 14 fps never prints. These are the same two quantities accumulated over every call.
  *
- * PER-INTERVAL, not run-total: this game renders the MENU at 25-28 fps and a LEVEL at 15-18, and
+ * PER-INTERVAL, not run-total: on the pre-ABSHIM_NATIVEFRAME build this game rendered the MENU at 25-28
+ * fps and a LEVEL at 15-18 (R662: af05dc37 now renders GAMEPLAY at 26.25-28.25, so rate alone no longer
+ * tells them apart — only the levels/ marker does), and
  * four headline claims in this project turned out to be menu measurements. A run-total would average
  * the two into a number describing neither.
  *

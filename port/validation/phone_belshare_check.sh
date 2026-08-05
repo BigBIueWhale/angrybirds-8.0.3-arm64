@@ -47,7 +47,9 @@
 # call-body totals. This script runs it with the mixer LIVE and with the mixer NO-OP, so the WAITING
 # share can be attributed to mixing rather than to whatever else holds the lock.
 #
-# IT MEASURES A LEVEL, NOT THE MENU. This game renders the menu at 25-28 fps and a level at 15-18, and
+# IT MEASURES A LEVEL, NOT THE MENU. ⚠️ R662: on the pre-`NATIVEFRAME` build the menu ran 25-28 fps and
+# a level 15-18; `af05dc37` renders GAMEPLAY at 26.25-28.25, so the two are no longer separable by rate
+# and only the `levels/` marker distinguishes them. The original reasoning follows, and
 # four headline claims in this project turned out to be menu measurements (R221 audio verdict, R224
 # fps window, R238 Lua A/B, R240 sound cost). logcat is cleared AFTER a level is confirmed, so every
 # [belshare] line read here is from gameplay. With no level reached the arm is VOID — never averaged

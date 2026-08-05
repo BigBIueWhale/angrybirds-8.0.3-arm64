@@ -3,8 +3,12 @@
 # ⚠️  SUPERSEDED — THIS SCRIPT MEASURES THE MENU, NOT GAMEPLAY (R238/R239, 2026-08-02)
 #
 # It launches the app and taps 1170 540 every 30 s "to keep it out of an idle menu". It never
-# navigates into a level and never asserts a `levels/` marker. This game renders the MENU at 25-28
-# fps and a LEVEL at 15-18, so the numbers this produces are menu numbers.
+# navigates into a level and never asserts a `levels/` marker, so the numbers it produces are MENU
+# numbers. ⚠️ R662: the RATIO that made that obvious has since INVERTED. On the pre-`NATIVEFRAME`
+# build the menu ran 25-28 fps and a level 15-18, so a high number meant 'you measured the menu'.
+# `af05dc37` renders GAMEPLAY at 26.25-28.25 fps with sound, so a high number no longer implies a
+# menu — do NOT discard a fast run on that reasoning. The requirement is unchanged and is now the
+# ONLY thing that separates the two: assert the `levels/` marker.
 #
 # That is not hypothetical: the figures it produced — "25.60-28.43 fps vs 18.38 for the emulated-Lua
 # build" — sat in the project's headline claims for weeks and are exactly the menu band.
