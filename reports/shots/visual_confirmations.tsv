@@ -1,0 +1,10 @@
+# visual_confirmations.tsv — screenshots an agent ACTUALLY LOOKED AT, and what was visible.
+# R645. validate_all excludes the play/win tests because "their screenshots must be looked at,
+# not scored". That is right — win_detect.py scores gold/dark/luminance ratios, and R136-era
+# notes record it scoring [ WIN ] on an image that had NOT won. But nothing recorded that anyone
+# ever looked, so "plays and wins" rested on the scorer the exclusion exists to distrust.
+# Each row pins WHAT WAS SEEN to the EXACT BYTES seen. If the file changes, the claim expires.
+#
+# sha256	file	observed	commit
+8cfa877194b3cdc2752b0e95bb3928df21b37da3b14642192aaad28c254eb3e2	reports/shots/playwin_3_end.png	LEVEL CLEARED! banner, three gold stars, score 43110, level-end buttons (list/replay/next)	e6b447f
+6afc948b93df12b4a485f2c84ec8ee32c4a892f314908d404d97db469d454045	reports/shots/playwin_2_afterdialog.png	tutorial instruction card: slingshot panel, checkmark button, SCORE 0, full background renders	e6b447f

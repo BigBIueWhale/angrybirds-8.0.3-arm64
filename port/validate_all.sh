@@ -395,6 +395,24 @@ else
   fail "the DO-NOT list states a figure its own capture does not support"
 fi
 
+stage "5i/6 screenshots someone ACTUALLY LOOKED AT still show what was recorded (R645)"
+# This suite's closing note says the play/win tests are excluded because "their screenshots must be
+# looked at, not scored" -- correct, since win_detect.py decides from gold/dark/luminance ratios and
+# has scored [ WIN ] on an image that had not won. The consequence went unnoticed: "the deliverable
+# plays and wins" then rested on the very scorer that exclusion distrusts, because nothing recorded
+# that anyone had ever looked.
+#
+# reports/shots/visual_confirmations.tsv pins WHAT WAS SEEN to the sha256 of the image seen. A pass
+# here means only "unchanged since examined" -- never "this shows a win". That judgement needed eyes
+# once; the hash is what makes that one look durable against a same-named re-run overwriting it.
+OUT=$(bash port/validation/visual_ledger_check.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'VISUAL LEDGER FAIL=0'; then
+  pass "recorded visual confirmations still point at the exact images they describe"
+else
+  fail "a recorded visual confirmation no longer matches its screenshot"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared
@@ -433,6 +451,14 @@ if [ "$FAIL" = 0 ]; then
   fi
   echo "  Not covered here: the emulator play/win tests (need /dev/kvm, and their screenshots must be"
   echo "  looked at, not scored) and anything needing the physical A56 — see port/OPEN_FINDINGS.md."
+  # R645: that exclusion is right, but it used to be the END of the sentence — leaving "plays and
+  # wins" resting on win_detect.py, the scorer the exclusion exists to distrust. Stage 5i now checks
+  # that whatever HAS been looked at is still the same bytes. Point at it, so the gap is bounded
+  # rather than open-ended.
+  if [ -f reports/shots/visual_confirmations.tsv ]; then
+    echo "  Screenshots that WERE looked at are listed in reports/shots/visual_confirmations.tsv and"
+    echo "  re-pinned to their bytes by stage 5i — a description there survives only while its image does."
+  fi
 else
   echo "VALIDATION FAILED — see [ FAIL ] above"
 fi

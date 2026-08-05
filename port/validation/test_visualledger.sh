@@ -1,0 +1,78 @@
+#!/bin/bash
+# test_visualledger.sh — the visual ledger must expire when the image it describes changes. @stage1
+#
+# @negcontrol: four fixture ledgers are run through the REAL checker — a matching one that must pass,
+#              a changed image, a deleted image, and an empty ledger. Each must be caught. The whole
+#              point of the ledger is that a sentence about a picture stops being evidence when the
+#              picture changes, so that transition is what is tested.
+#
+# WHY THIS EXISTS
+# ---------------
+# R645. This project has already lost a capture to a same-named re-run (R628's episode profile, found
+# missing in R637) and screenshots live in the same directory under the same prefixes. A ledger row
+# that silently kept vouching for whatever bytes now sit at that path would be worse than no ledger:
+# it would launder a stale observation into a current one.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){  printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+CHK=port/validation/visual_ledger_check.sh
+[ -f "$CHK" ] || { echo "  [FAIL] $CHK missing"; exit 1; }
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+
+printf 'pretend-png-bytes\n' > "$T/shot.png"
+H=$(sha256sum "$T/shot.png" | cut -d' ' -f1)
+mkled(){ printf '# sha256\tfile\tobserved\tcommit\n%s\t%s\t%s\tdeadbee\n' "$1" "$2" "$3" > "$T/$4"; }
+run(){ ABSHIM_VISUAL_LEDGER="$T/$1" bash "$CHK" 2>&1; }
+
+mkled "$H" "$T/shot.png" "LEVEL CLEARED with three stars" ok.tsv
+OUT=$(run ok.tsv)
+if printf '%s' "$OUT" | grep -q 'VISUAL LEDGER FAIL=0'; then
+    ok "a ledger whose image is unchanged passes (so the failures below mean something)"
+else
+    bad "a MATCHING ledger failed — the checker over-fires:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+printf 'DIFFERENT bytes now\n' > "$T/shot.png"
+if run ok.tsv | grep -q 'FAIL=[1-9]'; then
+    ok "an image CHANGED since it was examined invalidates the observation"
+else
+    bad "a changed screenshot still vouched for the old description — the ledger would launder a
+         stale observation into a current one, which is worse than having no ledger"
+fi
+
+rm -f "$T/shot.png"
+if run ok.tsv | grep -q 'FAIL=[1-9]'; then
+    ok "a DELETED image is caught (the claim has no evidence behind it)"
+else
+    bad "a missing screenshot passed"
+fi
+
+printf '# sha256\tfile\tobserved\tcommit\n' > "$T/empty.tsv"
+if run empty.tsv | grep -q 'FAIL=[1-9]'; then
+    ok "an empty ledger FAILS rather than passing while verifying nothing"
+else
+    bad "a header-only ledger passed — the inert-guard defect this repo has shipped four times"
+fi
+
+if ABSHIM_VISUAL_LEDGER="$T/nope.tsv" bash "$CHK" 2>&1 | grep -q 'NOT CHECKED'; then
+    ok "an absent ledger is reported NOT CHECKED, and says what that costs"
+else
+    bad "an absent ledger did not declare itself unchecked"
+fi
+
+# the real ledger must actually describe the real screenshots
+if [ -f reports/shots/visual_confirmations.tsv ]; then
+    if bash "$CHK" 2>&1 | grep -q 'VISUAL LEDGER FAIL=0'; then
+        ok "the repo's own visual ledger matches its screenshots"
+    else
+        bad "the committed visual ledger no longer matches the images it describes"
+    fi
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL VISUALLEDGER CASES HOLD" || echo "VISUALLEDGER FAILURES: $fails"
+exit "$fails"
