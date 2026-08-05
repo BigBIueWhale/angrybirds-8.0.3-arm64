@@ -236,8 +236,12 @@ they replace. That is a statement about one function, not about Lua.
 
 **So load time is no longer "where the remaining headroom is".** Load has taken its two big wins
 already (2.01× from stopping the Ogg decode a silent build never plays, then ~1.11× from the PNG
-un‑filter bridge). The remaining lever is the native Lua VM — see `port/ONDEVICE.md` for how to try
-it, reversibly, in one command.
+un‑filter bridge). ✅ **The native Lua VM has since SHIPPED and was measured on the phone at 1.27× in a real level**
+(disjoint ranges). Since then the mixer's frame loop went native too (fps 18.47 → 28.17), and
+`inflate_fast` + `adler32` went native for load. **As of 2026-08-05 there is no remaining lever with a
+positive risk/reward:** gameplay emulation is diffuse across Lua's runtime — no single function above
+~4.4% of emulated bytes — and load's one concentration is an LZMA range decoder already priced at
+1.7 s and declined.
 
 > The APK is **self‑signed with a throwaway debug key** — "unsigned" in the sense that matters (not
 > Play‑signed, not developer‑signed). Android requires *some* signature to install; a truly unsigned
@@ -537,7 +541,7 @@ approximated.
 
 **On the x86 proxy it measures 1.293× frame rate** (42.99–47.78 → 56.54–57.14 fps, non‑overlapping
 ranges) — *that pair was taken on an earlier artifact (R136p); the build actually offered in
-`port/ONDEVICE.md` re-measures at **1.125×–1.495×**, and the flat figure must not be quoted for it*. **That number is NOT claimed for the phone** and is not shipped: this project has a
+`port/ONDEVICE.md` re-measures at **1.125×–1.495×**, and the flat figure must not be quoted for it*. **That proxy number was never claimed for the phone** — and it no longer needs to be: ✅ **the native Lua VM SHIPPED and measured 1.27× ON THE A56 in a real level, with disjoint ranges** (13.54–14.10 without it vs 17.68–18.45 with, on the build of that day). The original caution is kept because it was right at the time: this project has a
 precedent for a proxy ratio failing to transfer, and the A56 weights Lua far more heavily than x86
 does, which could push it either way. `bash port/validation/phone_luavm_ab.sh` settles it in one
 command when the device is attached — it verifies on‑device first, refuses to measure if the model
