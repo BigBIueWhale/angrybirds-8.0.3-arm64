@@ -92,6 +92,13 @@ if [ -n "$UNSUPP" ]; then
     echo "  [INFO] product switches the PROXY CANNOT EXPRESS (setting these does nothing there):"
     for f in $UNSUPP; do echo "         $f"; done
     echo "         A proxy A/B for any of these would compare baseline against baseline."
+    # R614: this list is INFO because an unbuildable DIAGNOSTIC switch only limits which A/Bs can be
+    # run here. A product DEFAULT-ON feature in this list is a different thing entirely — it means
+    # ABSHIM_MIRROR is not the product and every proxy number is off the wrong program. ABSHIM_ZFAST
+    # sat in this list for exactly that reason and was read as acceptable, because nothing here
+    # distinguished the two. test_mirrorparity.sh now FAILS on the default-ON case; this list is
+    # correctly informational only once that severity split exists somewhere.
+    echo "         (default-ON product features are a HARD failure — see test_mirrorparity.sh)"
 else
     ok "every product switch is at least referenced by the proxy"
 fi

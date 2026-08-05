@@ -655,6 +655,12 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
                                             && X86R_APK="angrybirds-8.0.3-x86shim-gprof-mirror.apk"
 [ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] \
                                             && X86R_APK="angrybirds-8.0.3-x86shim-gprof-mirror-noaudiodec.apk"
+# R614: the off-arm names above are overridden by this GPROF+MIRROR combination, so a profiling A/B
+# that disables a promoted default needs its own combination name too. Without this line, profiling
+# MIRROR and MIRROR+ZFAST=0 both write -gprof-mirror.apk and the A/B compares a build against itself —
+# the collision test_buildnames.sh exists for, reachable again through a path it does not enumerate.
+[ "${ABSHIM_GPROF:-0}" = 1 ] && [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ZFAST:-1}" = 0 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-gprof-mirror-nozfast.apk"
 [ "${ABSHIM_INPUTLAT:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-inputlat.apk"
 [ "${ABSHIM_GLEXT_VBO:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-glextvbo.apk"
 [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-audiotime.apk"
