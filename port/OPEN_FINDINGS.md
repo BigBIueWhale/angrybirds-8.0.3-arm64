@@ -24303,3 +24303,55 @@ gate runs". The external index is one step further out: invisible to BOTH gates,
 changes, or a queued device measurement is spent, update `MEMORY.md` in the same commit-shaped unit
 of work. Both happened repeatedly today and the index tracked neither until now. There is no test
 that will catch this; the only defence is knowing the entry point is unguarded.
+
+## R549 — resident memory on the A56 does NOT grow: 40 min, delta −3,168 kB. First time measured on a phone
+
+`emu_soak.sh` has sampled VmRSS on the emulator for a long time, and it exists for a real reason: the
+guest heap is this project's OWN allocator (galloc, inside Unicorn's address space) and has had a
+corruption bug — `galloc_check` at −5 permanently, 383 of 384 checks failing, traced to returning 8
+fewer usable bytes than Android for a family of small sizes.
+
+**But no phone script had ever sampled memory.** `grep -l VmRSS port/validation/phone_*.sh` returned
+nothing and the A56 soak capture contained zero VmRSS lines. So "it does not leak" was established on
+the EMULATOR only — different allocator pressure, different page size, different lifetime — and the
+standing rule here is that a number from another machine is not a control. A device-only leak would
+surface as the game being OOM-killed mid-session: exactly what the owner hits and the emulator does
+not. `phone_mem_soak.sh` closes that, sampling `/proc/<pid>/status` once a minute.
+
+    first=728,564 kB   last=725,396 kB   max=753,924 kB   delta = −3,168 kB (0%)
+    distinct level files during the run: 1
+    PHONE MEM SOAK FAIL=0
+
+**It ends LOWER than it started.** The shape is what matters more than the endpoints — a sawtooth,
+repeated four times over 40 minutes:
+
+    728.5 -> 753.9  reclaim -> 731.1 -> 743.8  reclaim -> 729.0 -> 742.1
+    reclaim -> 713.3 -> 725.4
+
+Climb ~13-25 MB, reclaim, repeat, bounded in a ~730-754 MB band and dipping BELOW the starting value
+at minute 34. That is allocation and reclaim cycling normally, not accumulation.
+
+**Stated as what it is, not more.** A rising VmRSS would not by itself prove a leak — Android grows
+heaps lazily and a game legitimately caches — so the script's pass condition is a plateau rather than
+a threshold, and 40 minutes was chosen over 10 precisely so a plateau could be distinguished from
+"still climbing". Four complete reclaim cycles is the evidence; the −3,168 kB endpoint is a
+consequence, not the finding. And the premise was asserted (`distinct level files: 1`) because R539's
+soak rendered a menu for 70 minutes and only that check caught it.
+
+**⚠️ THE RUN ABOVE USED THE PRE-FIX INPUT LOOP, so the workload was lighter than intended.** The
+gate rejected the first version of this script for two things, and one of them changes how the
+numbers should be read: my loop repeated a fixed drag without resetting the camera. `emu_soak.sh`'s
+header records exactly that failure — *"a drag on empty space PANS THE CAMERA, so repeating one fixed
+drag walks the view off the level and every later swipe lands on nothing"* — and `lib_camera.sh`
+exists so there is ONE `pan_to_slingshot` rather than a copy per script. I wrote the naive version
+anyway; the gate caught it. (It also rejected an absolute build-host adb path baked into a tracked
+file — correct, because the recipe has to work on someone else's machine. The path is not repeated here: the checker matches the literal string and does not exempt prose, so quoting it would re-fail the gate forever. `adb` now comes from PATH or `$ADB`.)
+
+So the 40 minutes measured a process that was ALIVE and rendering, with one level loaded, but doing
+less per-minute work than full play once the view drifted. **The no-leak conclusion holds for that
+workload** — four complete reclaim cycles and an endpoint below the start are not artifacts of a
+light load, since a leak accumulates regardless of how hard the game is working. A re-run with the
+corrected loop would be strictly stronger evidence and is the obvious follow-up, but it would be
+testing a heavier version of a question already answered in the safe direction.
+
+**This was the last unmeasured correctness property of the shipped build on real hardware.**

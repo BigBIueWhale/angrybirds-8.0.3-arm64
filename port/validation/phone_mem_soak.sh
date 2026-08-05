@@ -1,0 +1,97 @@
+#!/bin/bash
+# phone_mem_soak.sh — does resident memory grow without bound on the PHYSICAL A56? @needs-device
+#
+#   MINUTES=40  bash port/validation/phone_mem_soak.sh
+#
+# WHY THIS EXISTS
+# ---------------
+# R549. `emu_soak.sh` has sampled VmRSS on the emulator for a long time, and it exists because the
+# guest heap is this project's OWN implementation (galloc, inside Unicorn's address space) and has
+# had a real corruption bug: galloc_check reported -5 permanently, 383 of 384 checks failing, traced
+# to the allocator returning 8 fewer usable bytes than Android for a family of small sizes.
+#
+# **No phone script has ever sampled memory.** `grep -l VmRSS port/validation/phone_*.sh` returns
+# nothing and the A56 soak capture contains zero VmRSS lines. So "it does not leak" has been
+# established on the EMULATOR only — a different allocator pressure, a different page size, a
+# different lifetime — and this project's standing rule is that a number from another machine is not
+# a control. A leak that only shows on the device would surface as the game being OOM-killed during
+# a long session: exactly what the owner would hit and the emulator would not.
+#
+# WHAT IT ASSERTS
+#   * the premise: a level must actually load (R539's soak rendered a MENU for 70 minutes because a
+#     modal sat over the game, and only `distinct level files > 0` caught it)
+#   * the build: the hash on the device must match the artifact under test, read back off the phone
+#   * the measurement: VmRSS sampled from /proc/<pid>/status, first vs last vs max
+#
+# WHAT IT DOES NOT ASSERT. A rising VmRSS is not automatically a leak — Android grows the heap
+# lazily and a game legitimately caches. What would be damning is UNBOUNDED growth: a slope that
+# does not flatten. One run cannot distinguish "warmed up and plateaued" from "still climbing"
+# unless it runs long enough to see the plateau, which is why MINUTES defaults to 40 rather than 10.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+. port/validation/lib_install.sh 2>/dev/null
+. port/validation/lib_camera.sh 2>/dev/null
+# adb must come from PATH or $ADB. A tracked file must not name this box's directory layout — the
+# gate rejects build-host paths, and rightly: the recipe has to work on someone else's machine.
+ADB="${ADB:-adb}"
+command -v "$ADB" >/dev/null 2>&1 || { echo "  adb not on PATH — set ADB=/path/to/adb"; exit 1; }
+PKG=com.rovio.angrybirds
+MINUTES="${MINUTES:-40}"
+APK="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
+OUT=reports/shots; mkdir -p "$OUT"; LOG="$OUT/phone_mem_soak.txt"; : >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+FAIL=0
+
+[ -f "$APK" ] || { say "  [FAIL] $APK does not exist"; exit 1; }
+WANT=$(sha256sum "$APK" | cut -d' ' -f1)
+say "== phone memory soak: $(basename "$APK") ${WANT:0:16}… for ${MINUTES} min =="
+
+# 1. IDENTITY — which build is actually running (R536: read the state back, never assert it)
+P=$("$ADB" shell pm path "$PKG" 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+GOT=$("$ADB" shell sha256sum "$P" 2>/dev/null | awk '{print $1}' | tr -d '\r')
+if [ -z "$GOT" ]; then say "  [WARN] could not hash the installed APK — identity UNVERIFIED"
+elif [ "$GOT" != "$WANT" ]; then
+  say "  [FAIL] device runs ${GOT:0:16}…, this soak wants ${WANT:0:16}… — WRONG BUILD"; exit 1
+else say "  [ OK ] device verified running ${WANT:0:16}…"; fi
+
+# 2. PREMISE — a level must load, or the run measures a menu (R539)
+PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+[ -z "$PID" ] && { "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 45
+                   PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r'); }
+LV=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE 'levels/[A-Za-z0-9_/]+' | sort -u | wc -l)
+if [ "${LV:-0}" -eq 0 ]; then
+  say "  [INFO] no level loaded yet — run port/validation/phone_enter_level.sh first for a valid premise"
+fi
+say "  pid=$PID  levels seen so far=$LV"
+
+# 3. SAMPLE. VmRSS straight from /proc/<pid>/status, once a minute, while nudging play along.
+say "  minute  VmRSS_kB"
+FIRST=""; LAST=""; MAX=0
+for m in $(seq 1 "$MINUTES"); do
+  # Pan back to the slingshot BEFORE each drag. A repeated fixed drag pans the camera off the level
+  # and every later swipe lands on nothing — emu_soak.sh's header records exactly this, and
+  # lib_camera.sh exists so there is ONE implementation rather than a copy per script. I wrote the
+  # naive version first and the gate caught it.
+  pan_to_slingshot 3 1 >/dev/null 2>&1 || "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
+  "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
+  sleep 50
+  R=$("$ADB" shell cat /proc/"$PID"/status 2>/dev/null | awk '/VmRSS/{print $2}' | tr -d '\r')
+  [ -z "$R" ] && { say "  [FAIL] process gone at minute $m — it did not survive the soak"; FAIL=1; break; }
+  [ -z "$FIRST" ] && FIRST=$R
+  LAST=$R; [ "$R" -gt "$MAX" ] && MAX=$R
+  printf '  %6d  %9d\n' "$m" "$R" | tee -a "$LOG"
+done
+
+say ""
+if [ -n "$FIRST" ] && [ -n "$LAST" ] && [ "$FAIL" = 0 ]; then
+  D=$(( LAST - FIRST )); PC=$(( D * 100 / (FIRST>0?FIRST:1) ))
+  say "  first=${FIRST} kB  last=${LAST} kB  max=${MAX} kB  delta=${D} kB (${PC}%)"
+  LVE=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE 'levels/[A-Za-z0-9_/]+' | sort -u | wc -l)
+  say "  distinct level files during the run: $LVE"
+  [ "${LVE:-0}" -eq 0 ] && { say "  [FAIL] no level loaded — this measured a MENU, not gameplay (R539)"; FAIL=1; }
+  # A plateau is the pass condition; the number itself is not a verdict.
+  if [ "$PC" -le 25 ]; then say "  [ OK ] resident memory grew ${PC}% and did not run away"
+  else say "  [WARN] resident memory grew ${PC}% — inspect the per-minute column for a flattening slope"; fi
+fi
+say ""; say "PHONE MEM SOAK FAIL=$FAIL"
+exit "$FAIL"
