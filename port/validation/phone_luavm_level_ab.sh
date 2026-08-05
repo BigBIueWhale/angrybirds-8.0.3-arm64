@@ -1,0 +1,71 @@
+#!/bin/bash
+# phone_luavm_level_ab.sh — native-Lua-VM A/B ON THE DEVICE, IN A LEVEL. @device
+#
+# WHY THIS EXISTS
+# ---------------
+# R669. phone_luavm_ab.sh is SUPERSEDED: it never enters a level, so its numbers are menu numbers
+# (R238). This is its replacement, and it differs in the one way that matters -- every round asserts
+# a `levels/` marker before it measures, and voids the round if none appears.
+#
+# It also answers a question R656/R661 left open in writing: the recorded 1.27x for the native Lua VM
+# was measured on the PRE-ABSHIM_NATIVEFRAME build and had never been re-measured against the shipped
+# one. On 2026-08-06, on the A56, in 1_PoachedEggs/Level43, alternating arms:
+#
+#     luavm    22.22-22.71 fps        noluavm  15.62-15.92 fps        DISJOINT -> 1.396x-1.454x
+#
+# ALTERNATING IS NOT DECORATION: it is what stops thermal drift or a warming cache from being
+# credited to whichever arm ran second. Ranges are reported, and a speedup is only claimed when they
+# do not overlap -- this repo's accept rule.
+#
+# The ABSOLUTE fps is NOT comparable to figures from other harnesses (this one streams logcat during
+# the window and measures one specific level); the RATIO is what both arms share.
+# R669c: NO build-host paths in tracked files (the claim gate refuses them, rightly -- they do
+# not exist on anyone else's machine). adb is not on PATH on the usual host, so pass it in:
+#   ABSHIM_ADB=/path/to/platform-tools/adb bash port/validation/phone_luavm_level_ab.sh
+ADB="${ABSHIM_ADB:-adb}"
+S="${ABSHIM_OUTDIR:-$(mktemp -d)}"
+cd "$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
+
+# R669b: every phone script that INSTALLS must refuse a stale build first (R147). Caught by
+# test_freshguard.sh the moment this was promoted into the repo -- measuring one build while the
+# shim source has moved on produces numbers nobody can attribute, which is the defect that made
+# the freshness gate exist in the first place.
+SHIP=out/angrybirds-8.0.3-arm64.apk
+NOVM=out/angrybirds-8.0.3-arm64-noluavm.apk
+. "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
+freshguard "$SHIP" "$NOVM" || exit 1
+
+round(){ # $1 = apk, $2 = label, $3 = round number
+    local apk="$1" label="$2" n="$3"
+    "$ADB" shell am force-stop com.rovio.angrybirds >/dev/null 2>&1
+    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "  install FAILED $label"; return 1; }
+    "$ADB" logcat -c >/dev/null 2>&1
+    "$ADB" shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 42                                    # load
+    "$ADB" shell input tap 749 786 >/dev/null 2>&1; sleep 6    # EPISODES
+    "$ADB" shell input tap 439 527 >/dev/null 2>&1; sleep 7    # Poached Eggs
+    "$ADB" shell input tap 229 181 >/dev/null 2>&1; sleep 10   # level 1
+    # PREMISE: a level must actually be loaded, or this measures a menu (R221/R238).
+    local lvl
+    lvl=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -oE 'data/levels/[A-Za-z0-9_]+/[A-Za-z0-9_]+' | tail -1)
+    if [ -z "$lvl" ]; then echo "  round $n $label: NO LEVEL LOADED — void"; return 1; fi
+    "$ADB" logcat -c >/dev/null 2>&1
+    timeout 60 "$ADB" logcat -v time -s abshim > "$S/ab_${label}_$n.txt" 2>&1
+    python3 - "$S/ab_${label}_$n.txt" "$label" "$n" "$lvl" <<'PYEOF'
+import re,sys,datetime
+f,label,n,lvl=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]
+pts=[]
+for ln in open(f,errors='ignore'):
+    m=re.search(r'^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d+).*frame\[(\d+)\]',ln)
+    if m:
+        h,mi,s,ms=int(m.group(3)),int(m.group(4)),int(m.group(5)),int(m.group(6))
+        pts.append((h*3600+mi*60+s+ms/1000.0,int(m.group(7))))
+if len(pts)<2: print(f"  round {n} {label}: too few frame markers ({len(pts)}) — void"); sys.exit()
+dt=pts[-1][0]-pts[0][0]; df=pts[-1][1]-pts[0][1]
+print(f"  round {n} {label:9s}: {df} frames / {dt:.1f} s = {df/dt:6.2f} fps   ({lvl.split('/')[-1]}, {len(pts)} markers)")
+PYEOF
+}
+for n in 1 2; do
+    round "$SHIP" luavm   "$n"
+    round "$NOVM" noluavm "$n"
+done

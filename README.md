@@ -154,11 +154,16 @@ and none of it means the build is broken:
   different granularities, opposite outcomes. *This bullet said “this is its price on this hardware:
   17.5 fps with it, 32.2 without” until R657 — true on 2026‑08‑02, and superseded two days later by
   the fix described above.*
-- **The native Lua VM is worth 1.27× of what remains** (R239): 17.81 fps against 14.01 for the
-  emulated‑Lua build, same method, ranges disjoint. ⚠️ **Both arms predate `ABSHIM_NATIVEFRAME`**
-  (2026‑08‑02, the ~18 fps era), so the RATIO is what transfers, not the absolute fps — it has not
-  been re‑measured against the 26–28 fps build, and this README’s own rule is that a claim belongs
-  to the artifact it was measured on.
+- **The native Lua VM is worth 1.40×–1.45× — RE-MEASURED ON THE PHONE against THIS build**
+  (2026-08-06, R669). Alternating arms in `1_PoachedEggs/Level43` on the A56: shipping build
+  **22.22–22.71 fps**, the same build with `ABSHIM_LUAVM_FAST=0` **15.62–15.92 fps** — ranges
+  **disjoint**, so the speedup is 1.396×–1.454×. *Supersedes 1.27× (R239: 17.81 vs 14.01), which
+  was measured on the PRE-`ABSHIM_NATIVEFRAME` build. The VM did not get better; the frame got
+  cheaper elsewhere, so what Lua costs is now a larger share of it — which is also what the
+  on-device profile says (Lua region 41.91% of emulated bytes, R668).* ⚠️ **The absolute fps here
+  (22.2–22.7) is below the 26.25–28.25 recorded elsewhere for this build: different level,
+  different session, and `logcat` streaming during the window. The RATIO is the quantity both
+  arms share; the absolutes are not comparable across harnesses, which is this project's own rule.**
 - **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
   `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
   vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls

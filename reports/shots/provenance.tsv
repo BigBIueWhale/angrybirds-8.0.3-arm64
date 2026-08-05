@@ -96,3 +96,4 @@ epwin5	7c4678bcf6274eac61c5acb651302098e7df46ab887134b91b5267778f746ea0	angrybir
 epwin6	7c4678bcf6274eac61c5acb651302098e7df46ab887134b91b5267778f746ea0	angrybirds-8.0.3-x86shim-mirror.apk	emu_episode_win.sh	abtest34	0ebb3829ca8d70e4
 phone_inputlat	b81878074707ec818bcdf0d862460c5c6f123c2e5e6bc2bcae54d0c11dae07ae	angrybirds-8.0.3-arm64-inputlat.apk	SM-A566B	API36	2026-08-06	mean 47457us n=45 max 100234us in 1_PoachedEggs/Level43
 phone_gprof	0b5cb4a8759c0d33abb0f51da24021435a3fc4cdf7a6e8496c7697c7f828881f	angrybirds-8.0.3-arm64-gprof.apk	SM-A566B	API36	2026-08-06	in 1_PoachedEggs L43: GL 1.27% Lua 41.91% of emulated bytes
+phone_luavm_ab	d71ea99cf28a613ed5de23303422ffd3cd53accba481f7261b60c7015e087b00	angrybirds-8.0.3-arm64-noluavm.apk	SM-A566B	API36	2026-08-06	Level43 alternating: luavm 22.22-22.71 fps vs noluavm 15.62-15.92, disjoint, 1.396-1.454x

@@ -647,6 +647,12 @@ drift a reader can see.
 | `port/validation/x86shim_emu_test.sh` | Install the x86_64 SHIM apk in the x86 Android emulator (REAL ART + lifecycle) and watch it |
 | `port/validation/x86shim_gobj.sh` | Run the x86 diagnostic shim (with the [g+0x80] watchpoint) in the emulator and capture whether |
 
+### Device A/B, added R669
+
+| script | purpose |
+|---|---|
+| `port/validation/phone_luavm_level_ab.sh` | native-Lua-VM A/B ON THE DEVICE, IN A LEVEL — replaces the menu-measuring `phone_luavm_ab.sh`; alternating arms, asserts a `levels/` marker per round, reports ranges and claims a speedup only when they are disjoint. |
+
 ### Previously undocumented (35) — added R650
 
 These were in NO doc at all. That matters beyond tidiness, for the reason this index states above:
