@@ -136,6 +136,40 @@ else
          permission cannot stop would be unverified"
 fi
 
+# 6. R666: 16 KB alignment decides whether the APK loads AT ALL on the A56 (API 36, 16 KB kernel),
+# and a relink is what silently breaks it. The fixture is the REAL shim with its LOAD p_align patched
+# 0x4000 -> 0x1000 in place -- the exact regression, not an approximation of one. The exemption is
+# tested too: the three ARM32 payloads are 4 KB aligned in the shipped APK and must NOT be flagged.
+if command -v readelf >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 \
+   && [ -f out/angrybirds-8.0.3-arm64.apk ]; then
+    d="$T/align"; rm -rf "$d"; mkdir -p "$d/lib/arm64-v8a"
+    printf 'PLACEHOLDER android.permission.XNTERNET\n' > "$d/AndroidManifest.xml"
+    python3 - "$d/lib/arm64-v8a/libAngryBirdsClassic.so" <<'PYEOF'
+import struct, zipfile, sys
+dst=sys.argv[1]
+with zipfile.ZipFile('out/angrybirds-8.0.3-arm64.apk') as z:
+    b=bytearray(z.read('lib/arm64-v8a/libAngryBirdsClassic.so'))
+off=struct.unpack_from('<Q',b,0x20)[0]; sz=struct.unpack_from('<H',b,0x36)[0]
+for i in range(struct.unpack_from('<H',b,0x38)[0]):
+    o=off+i*sz
+    if struct.unpack_from('<I',b,o)[0]==1 and struct.unpack_from('<Q',b,o+0x30)[0]==0x4000:
+        struct.pack_into('<Q',b,o+0x30,0x1000)
+open(dst,'wb').write(bytes(b))
+PYEOF
+    ( cd "$d" && zip -q -r "$T/align.apk" . )
+    if bash "$V" "$T/align.apk" 2>&1 | grep -q 'under 16 KB alignment'; then
+        ok "a 4 KB-aligned AArch64 shim is caught (it would not load on a 16 KB-page device)"
+    else
+        bad "a shim with LOAD align 0x1000 passed — the APK would fail to load on the A56 and this
+             verifier would have said nothing"
+    fi
+    if bash "$V" out/angrybirds-8.0.3-arm64.apk 2>&1 | grep -q '3 emulated payload(s) exempt'; then
+        ok "the three ARM32 payloads are exempt, not flagged (no false positive on the real APK)"
+    else
+        bad "the emulated ARM32 payloads were not exempted — the check would cry wolf on every build"
+    fi
+fi
+
 # 4. the verifier must not invent an authenticity pass when the original is absent
 if bash "$V" "$C" 2>&1 | grep -qE 'authenticity NOT CHECKED|original payloads'; then
     ok "authenticity is either checked against the original or explicitly reported as NOT CHECKED"

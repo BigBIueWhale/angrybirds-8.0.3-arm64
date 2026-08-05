@@ -227,6 +227,53 @@ say "  layer 4 (SDK opt-outs): firebase auto-init key x$FCM, facebook auto-log k
   || bad "injected SDK opt-out meta-data missing — Play Services can still register FCM for the app"
 
 say ""
+say "== 16 KB page alignment (R666) =="
+# R666: README advertises "installs on modern Android including 16 KB-page devices", and this
+# verifier did not check it -- the same claim-vs-check gap R665 closed for the phone-home layers.
+# It is the property that decides whether the APK loads AT ALL on the A56 (API 36, 16 KB kernel),
+# and it is exactly what a relink silently breaks.
+#
+# THE EXEMPTION IS THE SUBTLE PART. Only the AArch64 shim is loaded by bionic; the three ARM 32-bit
+# payloads sit in lib/arm64-v8a/ to be read and emulated, never dlopen'd, and they are 4 KB aligned.
+# Flagging those would be a false alarm on the shipped artifact, so machine type decides.
+unzip -o -q "$A" 'lib/arm64-v8a/*.so' -d "$T" 2>/dev/null
+ALIGNED=0; MISALIGNED=0; EXEMPT=0
+if command -v readelf >/dev/null 2>&1; then
+    for f in "$T"/lib/arm64-v8a/*.so; do
+        [ -f "$f" ] || continue
+        MACH=$(readelf -h -W "$f" 2>/dev/null | awk -F: '/Machine/{print $2}' | xargs)
+        AL=$(readelf -l -W "$f" 2>/dev/null | awk '$1=="LOAD"{print $NF}' | sort -u | head -1)
+        case "$MACH" in
+          AArch64)
+            ALDEC=$(printf '%d' "$AL" 2>/dev/null || echo 0)
+            if [ "${ALDEC:-0}" -ge 16384 ] 2>/dev/null; then
+                say "    $(basename "$f"): AArch64, LOAD align $AL — OK"; ALIGNED=$((ALIGNED+1))
+            else
+                say "    $(basename "$f"): AArch64, LOAD align $AL — TOO SMALL"; MISALIGNED=$((MISALIGNED+1))
+            fi ;;
+          *) say "    $(basename "$f"): $MACH (emulated payload, never dlopen'd) — exempt"; EXEMPT=$((EXEMPT+1)) ;;
+        esac
+    done
+    # R666b: this branch keyed "none found" on ALIGNED=0, but ALIGNED counts only the CORRECTLY
+    # aligned ones -- so a single misaligned shim (ALIGNED=0, MISALIGNED=1) was reported as "no
+    # AArch64 library found to check". The check FIRED, and told the reader the wrong cause: they
+    # would have gone looking for a missing library instead of a broken relink. Caught by a negative
+    # control that greps for the message, not merely for a non-zero exit -- a failing check with the
+    # wrong diagnosis is its own defect.
+    LOADABLE=$((ALIGNED + MISALIGNED))
+    if [ "$LOADABLE" -ge 1 ] && [ "$MISALIGNED" = 0 ]; then
+        ok "every library ANDROID loads is >=16 KB aligned ($ALIGNED checked, $EXEMPT emulated payload(s) exempt)"
+    elif [ "$LOADABLE" = 0 ]; then
+        bad "no AArch64 library found to check — this APK has nothing bionic could load"
+    else
+        bad "$MISALIGNED AArch64 library/libraries are under 16 KB alignment — this will NOT load on a
+         16 KB-page device such as the A56 (API 36)"
+    fi
+else
+    say "  [INFO] readelf unavailable — alignment NOT CHECKED. This is a skip, not a pass."
+fi
+
+say ""
 say "== signature =="
 if command -v apksigner >/dev/null 2>&1; then
     apksigner verify --print-certs "$A" 2>&1 | grep -iE 'Verified using|SHA-256 digest' | sed 's/^/    /'
