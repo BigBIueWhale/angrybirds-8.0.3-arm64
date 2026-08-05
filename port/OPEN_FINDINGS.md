@@ -24785,3 +24785,47 @@ variable I forgot to refresh.
 **That is the same defect as R550's `logcat -c`** — the measurement was fine, my handling of its
 evidence was not — and it is the fourth time tonight that reading a value back at the right moment,
 rather than reasoning about what it should be, is what separated a true finding from a false one.
+
+## R562 — every wrong claim I made this session, what it looked like, and what caught it
+
+Thirteen of my own claims were wrong tonight and every one was caught before it became a fact. The
+causes are scattered across fifteen entries. Consolidated here because the pattern is more useful
+than any single instance, and because a future session will make these same mistakes in a different
+costume.
+
+| what I claimed | what was true | what caught it |
+|---|---|---|
+| insert gives "+7.0% median" | +0.9% | `head -1` took the FIRST WINDOW (level load), not the median the tool prints (R511) |
+| phone is "1.5x faster" | it HOLDS an established figure | compared against R239's superseded baseline, not R432's current one (R535) |
+| audio is double-speed on the build | it was MY soak layering music | objective format check: 44100/2/16, no disagreement possible (R534) |
+| "muted for the run" | volume never changed | read `volume_music` back: 7 before, during, after (R536) |
+| "stopped the A/B" | alive 17 min later, still installing arms | `ps` showed the pid running (R536) |
+| "deliverable restored and verified" | true, then false a minute later | fresh device hash found the diagnostic build (R536) |
+| identity guard added | it could never fire | negative control with a deliberately wrong hash sailed through (R525) |
+| `trap restore EXIT INT TERM` is interrupt-safe | it restores then RESUMES | synthetic scripts run for both TERM and KILL (R537) |
+| "74.3% of VM entries do no work" ⇒ the cost | true, but 0.10% of wall time | timed an entry instead of counting them (R542) |
+| 70-minute soak proved the hang fixed | it rendered a MENU | the harness asserted `distinct level files > 0` and failed itself (R539) |
+| memory soak premise valid | I had erased the evidence | the harness reported FAIL; a screenshot proved the premise separately (R550) |
+| 37% load REGRESSION from my changes | method + device state | same-method A/B: `noluaops` measured identically (R557) |
+| background test: renders while backgrounded | +0 frames, CPU 2% | the "during" value was a stale variable I never re-read (R561) |
+
+**Two of these deserve separating out, because they are the ones that would have survived review.**
+
+*The regression.* Every other error flattered a change; that one **accused** one. A plausible
+self-blame is exactly as wrong as a plausible self-congratulation and much harder to doubt, because
+it feels like rigour. It took a same-method A/B to refute, not scepticism.
+
+*The zero-opcode entries.* R529 was a **correct measurement of the wrong quantity** — 74.3% is real,
+and it justified two proposals (R528, R541) before R542 measured what an entry actually costs. A
+true number pointing at a false conclusion is the hardest kind to catch, because checking it confirms
+it.
+
+**What actually caught them, tallied:** reading a value back rather than reasoning about it (5×),
+a harness failing its own premise (3×), a negative control (2×), a same-method A/B (2×), an
+objective instrument replacing a judgement (1×). **Not once was it noticing on reflection.** Every
+catch came from a mechanism, and most of those mechanisms were built by earlier sessions for earlier
+mistakes.
+
+**The standing lesson, stated plainly:** in a project this long-lived the danger is never ignorance,
+it is a confident number with stale provenance. Check the baseline is current, the premise held, the
+guard can fire, and the value was read after the thing you are claiming about it.
