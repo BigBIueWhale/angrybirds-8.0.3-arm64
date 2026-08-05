@@ -1,0 +1,121 @@
+#!/bin/bash
+# memory_index_check.sh — is MEMORY.md, the index a compacted session reads FIRST, actually true?
+#
+#   bash port/validation/memory_index_check.sh
+#   ABSHIM_MEMDIR=/path/to/fixture bash port/validation/memory_index_check.sh   # used by the test
+#
+# WHY THIS EXISTS
+# ---------------
+# R613. `memory_header_check.sh` guards the RECORD's header. Nothing guarded the INDEX — and the index
+# is read earlier and trusted harder, because it is the file that gets loaded into context at the start
+# of every session while the record is only opened on demand.
+#
+# It had decayed in eight places at once, every one of them pointing at work already finished: it
+# advertised `1.4 MB / 432 entries` for a record holding 612; it said device work was "NO LONGER
+# BLOCKED" the morning after the phone was disconnected; it carried the ~29-min hang as an OPEN defect
+# **with a root cause that measurement had already refuted**; it quoted `fps 19.1-19.8 WITH audio` and
+# called the mixer "the next target" for a build that does 26.25-28.25 because the native mixer frame
+# loop shipped; and it still described the native Lua VM as "Offered NOT shipped".
+#
+# The reason that could happen is structural, and it is the thing this script fixes: **the index lives
+# outside the repository, so every gate in this project stopped at the repo boundary.** That boundary
+# was never real — `memory_header_check.sh` has always reached a file in the very same directory. The
+# index was simply never given a checker.
+#
+# WHAT IT CHECKS — only what can be settled mechanically, which is the point:
+#
+#   1. LINKS RESOLVE. The index's entire job is to point at memory files. A pointer to a file that is
+#      not there is a silent dead end: the session never learns the memory existed.
+#   2. NOTHING IS UNINDEXED. The reverse direction, and the one that catches a NEW memory. Memory files
+#      are not loaded automatically — an unindexed file is invisible no matter how good it is.
+#   3. THE DELIVERABLE HASH IS REAL. The index names a path and a hash in the same sentence; this
+#      hashes THAT path — the one the index itself names, not a hardcoded one — and compares. This is
+#      the single most consequential fact in the file: it is what the next session builds on.
+#   4. NO ROTTING FIGURES. A `1.76 MB / 612 entries` style claim about a file that grows every session
+#      is guaranteed to go stale and nothing can keep it fresh, so it must not be there at all. The
+#      durable form is the command that derives it. This one is banned rather than checked, because a
+#      figure that has to be re-verified by hand is the defect, not the value being wrong.
+#
+# WHAT IT CANNOT CHECK, stated so a clean run is not over-read: whether a prose claim is still TRUE.
+# "Device work is BLOCKED" depends on a USB cable, and "the mixer is the next target" depends on what
+# was measured last week. Those decay exactly as badly and only an audit against the record catches
+# them. **A pass here means the index's mechanical facts hold, not that the index is accurate.**
+#
+# Reports, never blocks — same coupling as the header check. A note file outside the repository must
+# not fail a code commit; it runs in validate_all as information.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+MEMDIR="${ABSHIM_MEMDIR:-$HOME/.claude/projects/-home-user-original-angry-birds/memory}"
+IDX="$MEMDIR/MEMORY.md"
+
+if [ ! -f "$IDX" ]; then
+  # A fresh clone or any other machine legitimately has no index. INFO: nothing checked, nothing wrong.
+  echo "  [INFO] no index at $IDX — nothing to check (expected off the original machine)"
+  echo "MEMORY INDEX FAIL=0"; exit 0
+fi
+
+python3 - "$IDX" "$MEMDIR" <<'PY'
+import sys, os, re, hashlib
+idx, memdir = sys.argv[1], sys.argv[2]
+s = open(idx, encoding='utf-8').read()
+bad = 0
+def fail(msg):
+    global bad; bad += 1
+    for i, line in enumerate(msg.split('\n')):
+        print(("  [FAIL] " if i == 0 else "         ") + line)
+def ok(msg): print("  [ OK ] " + msg)
+
+# 1. every link resolves --------------------------------------------------------------------------
+links = re.findall(r'\]\(([^)]+\.md)\)', s)
+dangling = [l for l in links if not os.path.isfile(os.path.join(memdir, l))]
+if not links:
+    fail("the index contains NO links at all — it cannot do its one job (pointing at memories)")
+elif dangling:
+    fail("index links point at files that do not exist: " + ", ".join(dangling) +
+         "\na session following one of these learns nothing and is told nothing is wrong")
+else:
+    ok(f"all {len(links)} indexed link(s) resolve to real files")
+
+# 2. every memory file is indexed -----------------------------------------------------------------
+present = sorted(f for f in os.listdir(memdir)
+                 if f.endswith('.md') and f != 'MEMORY.md')
+missing = [f for f in present if f not in s]
+if missing:
+    fail("memory file(s) exist but are NOT in the index: " + ", ".join(missing) +
+         "\nmemory files are not auto-loaded — an unindexed memory is invisible, however good it is")
+elif present:
+    ok(f"all {len(present)} memory file(s) are indexed")
+else:
+    print("  [INFO] no memory files besides the index — nothing to cross-check")
+
+# 3. the deliverable hash is real -----------------------------------------------------------------
+m = re.search(r'DELIVERABLE\s+`([^`]+)`\s*=\s*`([0-9a-f]{16,64})`', s)
+if not m:
+    print("  [INFO] the index names no DELIVERABLE path+hash pair — hash not checked")
+else:
+    path, claimed = m.group(1), m.group(2)
+    if not os.path.isfile(path):
+        # The APK is gitignored and absent on a clean clone. Not a pass: nothing was verified.
+        print(f"  [INFO] index claims {path} = {claimed[:16]}… but that file is not built here —")
+        print( "         NOT VERIFIED (this is a skip, not a pass)")
+    else:
+        h = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+        if h.startswith(claimed):
+            ok(f"deliverable hash matches: {path} = {claimed[:16]}…")
+        else:
+            fail(f"the index advertises the WRONG deliverable: it claims {claimed[:16]}… for\n"
+                 f"{path}, which actually hashes {h[:16]}…\n"
+                 "the next session would build on, quote, and ship a hash that is not the artifact")
+
+# 4. no rotting size/count figure -----------------------------------------------------------------
+rot = re.findall(r'[0-9][0-9.]*\s*(?:MB|KB)\s*/\s*[0-9]+\s*entries', s)
+if rot:
+    fail("the index carries a self-rotting figure: " + "; ".join(rot) +
+         "\nthat number goes stale every session and NOTHING can keep it fresh — it was 180 entries\n"
+         "behind when this check was written. State the command that derives it instead.")
+else:
+    ok("no self-rotting size/count figure in the index")
+
+print(f"MEMORY INDEX FAIL={1 if bad else 0}")
+sys.exit(1 if bad else 0)
+PY

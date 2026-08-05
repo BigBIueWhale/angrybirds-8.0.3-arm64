@@ -334,6 +334,26 @@ else
   fail "the project record's header sends a fresh session to the wrong entry — run it with --fix"
 fi
 
+stage "5g/6 the memory INDEX is mechanically true (R613)"
+# 5f guards the record's header. Nothing guarded MEMORY.md — which is read EARLIER and trusted harder,
+# because it is loaded into context at the start of every session while the record is only opened on
+# demand. It had decayed in eight places at once, every one pointing at finished work: a size/count 180
+# entries stale, "device work is NO LONGER BLOCKED" the morning after the phone was disconnected, the
+# ~29-min hang carried as an OPEN defect with a root cause measurement had already refuted, and
+# "fps 19.1-19.8 WITH audio" for a build that does 26.25-28.25.
+#
+# This checks only what is decidable: links resolve, no memory file is unindexed, the deliverable hash
+# matches the file the index ITSELF names, and no self-rotting figure has crept back. It cannot check
+# whether a prose claim is still TRUE — a pass here is not "the index is accurate". Informational and
+# outside the repo, like 5f.
+OUT=$(bash port/validation/memory_index_check.sh 2>&1)
+echo "$OUT" | sed 's/^/  /'
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0'; then
+  pass "memory index is mechanically consistent (or absent, which is reported not assumed)"
+else
+  fail "the memory index misstates its own links, coverage, or the deliverable hash"
+fi
+
 stage "6/6 every build script still LINKS (R121)"
 # WHY THIS STAGE EXISTS. R110 added syncode.c and it was added to the module list of two build
 # scripts and none of the other four. The builds did not fail: the shim links -shared, and a shared

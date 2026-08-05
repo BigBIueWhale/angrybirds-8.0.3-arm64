@@ -1,0 +1,104 @@
+#!/bin/bash
+# test_memindex.sh — does memory_index_check.sh actually catch a decayed index? @stage1
+#
+# @negcontrol: five fixture indexes are built and run through the REAL checker — a clean one that must
+#              pass, and four separately broken ones (dangling link, unindexed memory, wrong deliverable
+#              hash, rotting size figure) that must each FAIL. Without these the checker could be inert
+#              and its clean run would look identical to a working one.
+#
+# WHY THIS EXISTS
+# ---------------
+# R613, and the reason is a defect this repo has hit before: `test_neutmeth.sh` was written because a
+# phone-home neutralisation row was INERT — it had marked a static method as an instance one, so it
+# matched nothing, and the clean report it produced was indistinguishable from a real pass. An
+# identity guard in `lib_install.sh` was inert the same way and was found ONLY by a negative control.
+#
+# So a checker whose failure path has never executed is not evidence. Each case here breaks exactly
+# ONE thing, so a pass proves that specific detection works rather than that something somewhere fired.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){  printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+
+CHK=port/validation/memory_index_check.sh
+[ -f "$CHK" ] || { echo "  [FAIL] $CHK missing"; exit 1; }
+
+# A real artifact to hash, so the hash case tests arithmetic and not a missing file.
+printf 'deliverable bytes\n' > "$T/artifact.bin"
+GOOD=$(sha256sum "$T/artifact.bin" | cut -c1-16)
+
+mk(){ # $1 = dir name; builds a VALID index, then the caller breaks one thing
+    d="$T/$1"; mkdir -p "$d"
+    printf 'note\n' > "$d/alpha.md"
+    { printf -- '- [Alpha](alpha.md) — a memory\n'
+      printf -- '- [Rec](alpha.md) — **DELIVERABLE `%s/artifact.bin` = `%s` (today)**\n' "$T" "$GOOD"
+    } > "$d/MEMORY.md"
+}
+run(){ ABSHIM_MEMDIR="$T/$1" bash "$CHK" 2>&1; }
+
+echo "=== fixture cases ==="
+
+# ---- clean: must pass, otherwise every FAIL below is meaningless ---------------------------------
+mk clean
+OUT=$(run clean)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0'; then
+    ok "a correct index passes"
+else
+    bad "a correct index FAILED — the checker is over-firing, so its failures prove nothing:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+# ---- dangling link -------------------------------------------------------------------------------
+mk dangle; rm -f "$T/dangle/alpha.md"
+OUT=$(run dangle)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'do not exist'; then
+    ok "a link to a missing memory file is caught"
+else
+    bad "a DANGLING LINK was not caught — the index could point into the void silently"
+fi
+
+# ---- an unindexed memory file --------------------------------------------------------------------
+mk unindexed; printf 'orphan\n' > "$T/unindexed/beta.md"
+OUT=$(run unindexed)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'NOT in the index'; then
+    ok "a memory file missing from the index is caught"
+else
+    bad "an UNINDEXED memory was not caught — a new memory would be invisible to every session"
+fi
+
+# ---- wrong deliverable hash ----------------------------------------------------------------------
+mk wronghash
+sed -i "s/$GOOD/0123456789abcdef/" "$T/wronghash/MEMORY.md"
+OUT=$(run wronghash)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'WRONG deliverable'; then
+    ok "an index advertising a hash that is not the artifact is caught"
+else
+    bad "a WRONG DELIVERABLE HASH was not caught — this is the index's single most consequential fact"
+fi
+
+# ---- a self-rotting size/count figure -------------------------------------------------------------
+mk rot
+printf -- '- the record is 1.4 MB / 432 entries, never read it whole\n' >> "$T/rot/MEMORY.md"
+OUT=$(run rot)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'self-rotting'; then
+    ok "a re-introduced size/count figure is caught"
+else
+    bad "a ROTTING FIGURE was not caught — the exact claim that went 180 entries stale"
+fi
+
+# ---- absent index is INFO, not a failure ----------------------------------------------------------
+mkdir -p "$T/empty"
+OUT=$(run empty)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0' && printf '%s' "$OUT" | grep -q 'INFO'; then
+    ok "no index on this machine is reported as INFO, not failed"
+else
+    bad "an absent index should be INFO (a clean clone has none), got:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL MEMINDEX CASES HOLD" || echo "MEMINDEX FAILURES: $fails"
+exit "$fails"
