@@ -41,7 +41,7 @@ WORK="${ABSHIM_CLONE_DIR:-$(mktemp -d)}"
 # from inside a container (same uid that created them), then remove the now-empty tree on the host.
 cleanup(){
   [ -n "${ABSHIM_KEEP_CLONE:-}" ] && { echo "   (clone kept at $WORK)"; return; }
-  docker run --rm -v "$WORK":/w ab-port rm -rf /w/repo >/dev/null 2>&1
+  docker run --rm --network none -v "$WORK":/w ab-port rm -rf /w/repo >/dev/null 2>&1
   rm -rf "$WORK"
 }
 # R537: INT/TERM must run the handler AND EXIT. The single-line form ran it and then let the

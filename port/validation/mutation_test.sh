@@ -666,7 +666,7 @@ mut_signer() {
     # Clear the directory's CONTENTS rather than a list of expected names: apksigner also writes a
     # .idsig alongside the APK, which an enumerated list missed and left 776 KB behind. Deleting what
     # is actually there cannot fall behind what the tools decide to produce.
-    docker run --rm -v "$tmp":/t alpine sh -c 'rm -rf /t/..?* /t/.[!.]* /t/*' >/dev/null 2>&1
+    docker run --rm --network none -v "$tmp":/t alpine sh -c 'rm -rf /t/..?* /t/.[!.]* /t/*' >/dev/null 2>&1
     rmdir "$tmp" 2>/dev/null
     return "$ok"
 }

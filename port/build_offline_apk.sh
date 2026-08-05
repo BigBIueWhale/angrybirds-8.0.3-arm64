@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reproducible: produce a FULLY-OFFLINE, no-phone-home Angry Birds 8.0.3 APK
 # (32-bit original; runs on any 32-bit-capable Android device / emulator).
-#   docker run --rm -v "$PWD":/work ab-port bash /work/port/build_offline_apk.sh
+#   docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_offline_apk.sh
 # Output: /work/out/angrybirds-8.0.3-offline.apk
 set -e
 IN=/work/apks/com.rovio.angrybirds@8.0.3.apk

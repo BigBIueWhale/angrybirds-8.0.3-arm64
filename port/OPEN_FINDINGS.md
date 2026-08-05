@@ -24900,3 +24900,33 @@ project had recorded the danger in prose (the x86 build script's own comment des
 minting a fresh key per build and breaking reproducibility), and prose does not hold — this file's
 header says so in as many words, noting the rule "has been written down in at least four places and
 enforced in NONE". Now the cause is enforced, not just the symptom.
+
+## R565 — the owner's "never expose this box" rule was followed but unenforced; three containers had network access
+
+R564 closed a hazard by enforcing a rule that had only ever been written down. The same question
+applies to the owner's own standing security constraint — **this machine has a PUBLIC IPv4, and the
+rule is `--network none` or loopback only.**
+
+It was being followed: **92 of 95 `docker run` invocations already carried `--network none`.** Nothing
+checked it, and the three that did not were found only because I went looking:
+
+    mutation_test.sh:669      docker run --rm -v "$tmp":/t alpine sh -c 'rm -rf ...'
+    clean_clone_repro.sh:44   docker run --rm -v "$WORK":/w ab-port rm -rf /w/repo
+    build_offline_apk.sh:4    (a usage example in a header comment)
+
+**The first two are `rm -rf` cleanup helpers that never needed a network** — the exposure was small
+and pointless, which is exactly how it survived: nobody looks at a cleanup line. **The third is worse
+than a live call**, because a documented command is a command someone will run, and that example
+taught the unsafe form to whoever copied it next. All three now carry `--network none`.
+
+`test_netisolation.sh` enforces it, comments included, with both controls (an unisolated invocation
+must be reported; the isolated form must not). `prepare_inputs.sh` is the one named exemption — it
+fetches the original APK, and the owner explicitly permitted downloads — **listed visibly so an
+exception is a decision on the record rather than a silent gap.**
+
+**Why this belongs in a project record at all.** It is not a defect in the port; it is a constraint
+belonging to the person whose machine this runs on, and it had exactly the status this project has
+learned to distrust: true today, by habit, with nothing to notice when it stops being true. The
+same sentence appears in `test_nouninstall.sh`'s header about a different rule — "written down in at
+least four places and enforced in NONE" — and R564 fixed that one an hour ago. This is the same
+lesson arriving from the security side rather than the correctness side.
