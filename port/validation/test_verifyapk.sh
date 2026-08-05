@@ -78,6 +78,31 @@ else
     bad "a 32-bit ABI passed — the verifier would approve an APK this phone cannot run"
 fi
 
+# 3b. R639: the per-library "which one did you write?" label must not flatter the project.
+# If the hash comparison yields nothing, EVERY library falls through to the shim label and the listing
+# reads as though this project wrote the whole game. A fixture with two unmatched libraries must FAIL.
+# Requires the real original to be present, since that is what supplies the match table.
+if [ -f apks/com.rovio.angrybirds@8.0.3.apk ] || [ -f apks/com.rovio.angrybirds@8.0.3.apk.xz ]; then
+    d="$T/twoshim"; rm -rf "$d"; mkdir -p "$d/lib/arm64-v8a"
+    printf 'PLACEHOLDER android.permission.XNTERNET\n' > "$d/AndroidManifest.xml"
+    printf 'not-rovio-a\n' > "$d/lib/arm64-v8a/libA.so"
+    printf 'not-rovio-b\n' > "$d/lib/arm64-v8a/libB.so"
+    ( cd "$d" && zip -q -r "$T/twoshim.apk" . )
+    if bash "$V" "$T/twoshim.apk" 2>&1 | grep -q 'expected exactly 1'; then
+        ok "two unmatched libraries FAIL — the label cannot silently claim all the code is ours"
+    else
+        bad "a fixture whose every library was unmatched did not fail — if the comparison ever broke,
+             the payload listing would credit this project with Rovio's engine and look correct"
+    fi
+    if bash "$V" out/angrybirds-8.0.3-arm64.apk 2>&1 | grep -q 'exactly one library is unaccounted'; then
+        ok "the real deliverable has exactly ONE unmatched library (no false positive)"
+    else
+        bad "the real deliverable did not report exactly one shim — the check cries wolf on the artifact"
+    fi
+else
+    echo "  [SKIP] original APK absent — cannot test per-library labelling"
+fi
+
 # 4. the verifier must not invent an authenticity pass when the original is absent
 if bash "$V" "$C" 2>&1 | grep -qE 'authenticity NOT CHECKED|original payloads'; then
     ok "authenticity is either checked against the original or explicitly reported as NOT CHECKED"

@@ -83,62 +83,100 @@ NETLIVE=$(strings "$T/AndroidManifest.xml" 2>/dev/null \
 [ "$NETLIVE" = 0 ] && ok "no unmangled network permission of any kind remains" \
                    || bad "$NETLIVE network permission(s) survive unmangled"
 
-say ""
-say "== payloads =="
-unzip -l "$A" 2>/dev/null | grep -E 'lib/arm64-v8a/' | awk '{printf "    %10s  %s\n",$1,$4}'
-say "  (three are Rovio's original 32-bit libraries carried verbatim; one is this project's shim,"
-say "   named for the engine so the loader resolves to it)"
-
-say ""
-say "== game code authenticity (vs the ORIGINAL 8.0.3 APK) =="
 # R636: the strongest claim this project makes is that Rovio's code is UNMODIFIED — the shim is added
 # alongside it, not patched into it. That is checkable from two files without trusting any build
 # script: unpack the original input APK and compare payload content hashes. The input carries its own
 # sha256 gate in port/prepare_inputs.sh, so a substituted input fails there rather than here.
+#
+# R639: this comparison now runs BEFORE the payload listing so each library can be labelled INDIVIDUALLY.
+# It previously printed four filenames and the sentence "one is this project's shim" without saying
+# WHICH — the reader had to cross-reference the authenticity block below to answer the first question
+# anyone asks of a repacked APK: which binary did you write? The tool already knew; it just did not say.
 IN=apks/com.rovio.angrybirds@8.0.3.apk
-[ -f "$IN" ] || [ -f "$IN.xz" ] || IN=""
+SKIPWHY=""
+if [ ! -f "$IN" ] && [ ! -f "$IN.xz" ]; then
+    SKIPWHY="original APK not present ($IN[.xz])"; IN=""
+elif [ ! -f "$IN" ]; then
+    command -v xz >/dev/null 2>&1 && xz -dk "$IN.xz" 2>/dev/null
+    # Reason kept distinct: "absent" and "present but undecompressable" are different situations for
+    # whoever is trying to reproduce this, and reporting one as the other sends them to the wrong fix.
+    [ -f "$IN" ] || { SKIPWHY="the original is present as $IN.xz but could not be decompressed (xz missing)"; IN=""; }
+fi
+O=""; N=""
+if [ -n "$IN" ]; then
+    O=$(mktemp -d); N=$(mktemp -d)
+    unzip -o -q "$IN" 'lib/armeabi-v7a/*' -d "$O" 2>/dev/null
+    unzip -o -q "$A"  'lib/arm64-v8a/*'   -d "$N" 2>/dev/null
+    sha256sum "$O"/lib/armeabi-v7a/*.so 2>/dev/null > "$T/orig.sums"
+fi
+
+say ""
+say "== payloads =="
+# Each line is labelled from the hash comparison, not from its name — a name proves nothing here,
+# and the shim is deliberately named for the engine so the loader resolves to it.
+SHIMS=0
+for f in $(unzip -l "$A" 2>/dev/null | grep -oE 'lib/arm64-v8a/[^ ]+\.so' | sort); do
+    b=$(basename "$f"); sz=$(unzip -l "$A" "$f" 2>/dev/null | awk -v n="$f" '$4==n{print $1}')
+    tag="  ?"
+    if [ -n "$N" ] && [ -f "$N/$f" ]; then
+        h=$(sha256sum "$N/$f" | cut -d' ' -f1)
+        if orig=$(awk -v h="$h" '$1==h{print $2}' "$T/orig.sums" 2>/dev/null | head -1) && [ -n "$orig" ]; then
+            tag="Rovio's, BYTE-IDENTICAL to $(basename "$orig") in the original APK"
+        else
+            tag="*** THIS PROJECT'S SHIM — the only binary this project wrote ***"
+            SHIMS=$((SHIMS+1))
+        fi
+    fi
+    printf '    %10s  %-28s %s\n' "${sz:-?}" "$b" "$tag"
+done
+if [ -z "$N" ]; then
+    say "  (original APK absent — cannot label these; see the NOT CHECKED note below)"
+elif [ "$SHIMS" = 1 ]; then
+    ok "exactly one library is unaccounted for by the original — that one is the shim"
+else
+    # If the hash table were empty (bad extract, wrong ABI dir, unreadable input) EVERY library would
+    # fall through to the shim label and the listing would read as though this project wrote the whole
+    # game. A labelling bug that flatters the project must fail, not print.
+    bad "$SHIMS libraries could not be matched to the original — expected exactly 1 (the shim).
+         Either the comparison broke, or code that is not Rovio's and not the shim is present."
+fi
+
+say ""
+say "== game code authenticity (vs the ORIGINAL 8.0.3 APK) =="
 if [ -z "$IN" ]; then
-    say "  [INFO] original APK not present (apks/com.rovio.angrybirds@8.0.3.apk[.xz]) —"
+    say "  [INFO] $SKIPWHY —"
     say "         authenticity NOT CHECKED. This is a skip, not a pass."
 else
-    [ -f "$IN" ] || { command -v xz >/dev/null 2>&1 && xz -dk "$IN.xz" 2>/dev/null; }
-    if [ ! -f "$IN" ]; then
-        say "  [INFO] could not decompress the original (xz missing) — authenticity NOT CHECKED"
+    match=0; total=0
+    for f in "$O"/lib/armeabi-v7a/*.so; do
+        [ -f "$f" ] || continue
+        total=$((total+1)); h=$(sha256sum "$f" | cut -d' ' -f1)
+        if grep -qx "$h" <(sha256sum "$N"/lib/arm64-v8a/*.so 2>/dev/null | cut -d" " -f1); then
+            match=$((match+1))
+            say "    carried verbatim: $(basename "$f")"
+        fi
+    done
+    # R636b: code alone is not the whole claim — the LEVELS, sounds and textures are the game as
+    # much as the engine is. Compared by CRC from the two zip listings, which needs no unpacking:
+    # a changed asset changes its CRC. Anything under assets/ or res/ counts.
+    CRC_IN=$(unzip -v "$IN" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
+    CRC_OUT=$(unzip -v "$A" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
+    NIN=$(printf '%s\n' "$CRC_IN" | grep -c .)
+    DIFF=$(comm -23 <(printf '%s\n' "$CRC_IN") <(printf '%s\n' "$CRC_OUT") | grep -c .)
+    say "    game content: $NIN asset entries in the original, $DIFF with a changed or missing CRC"
+    if [ "$NIN" -gt 0 ] && [ "$DIFF" = 0 ]; then
+        ok "every one of the $NIN original assets is present with an IDENTICAL CRC"
+    elif [ "$NIN" = 0 ]; then
+        say "  [INFO] no asset entries found to compare — content NOT CHECKED"
     else
-        O=$(mktemp -d); N=$(mktemp -d)
-        unzip -o -q "$IN" 'lib/armeabi-v7a/*' -d "$O" 2>/dev/null
-        unzip -o -q "$A"  'lib/arm64-v8a/*'   -d "$N" 2>/dev/null
-        match=0; total=0
-        for f in "$O"/lib/armeabi-v7a/*.so; do
-            [ -f "$f" ] || continue
-            total=$((total+1)); h=$(sha256sum "$f" | cut -d' ' -f1)
-            if grep -qx "$h" <(sha256sum "$N"/lib/arm64-v8a/*.so 2>/dev/null | cut -d" " -f1); then
-                match=$((match+1))
-                say "    carried verbatim: $(basename "$f")"
-            fi
-        done
-        # R636b: code alone is not the whole claim — the LEVELS, sounds and textures are the game as
-        # much as the engine is. Compared by CRC from the two zip listings, which needs no unpacking:
-        # a changed asset changes its CRC. Anything under assets/ or res/ counts.
-        CRC_IN=$(unzip -v "$IN" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
-        CRC_OUT=$(unzip -v "$A" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
-        NIN=$(printf '%s\n' "$CRC_IN" | grep -c .)
-        DIFF=$(comm -23 <(printf '%s\n' "$CRC_IN") <(printf '%s\n' "$CRC_OUT") | grep -c .)
-        say "    game content: $NIN asset entries in the original, $DIFF with a changed or missing CRC"
-        if [ "$NIN" -gt 0 ] && [ "$DIFF" = 0 ]; then
-            ok "every one of the $NIN original assets is present with an IDENTICAL CRC"
-        elif [ "$NIN" = 0 ]; then
-            say "  [INFO] no asset entries found to compare — content NOT CHECKED"
-        else
-            bad "$DIFF asset(s) differ from the original — the game content was modified"
-        fi
-        rm -rf "$O" "$N"
-        if [ "$match" -ge 3 ]; then
-            ok "$match of $total original payloads are BYTE-IDENTICAL in the shipped APK"
-            say "         (the remaining arm64 binary is this project's shim — the only code it wrote)"
-        else
-            bad "only $match of $total original payloads matched — the game code may have been modified"
-        fi
+        bad "$DIFF asset(s) differ from the original — the game content was modified"
+    fi
+    rm -rf "$O" "$N"
+    if [ "$match" -ge 3 ]; then
+        ok "$match of $total original payloads are BYTE-IDENTICAL in the shipped APK"
+        say "         (the remaining arm64 binary is this project's shim — the only code it wrote)"
+    else
+        bad "only $match of $total original payloads matched — the game code may have been modified"
     fi
 fi
 
