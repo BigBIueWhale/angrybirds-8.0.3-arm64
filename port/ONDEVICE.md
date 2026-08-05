@@ -150,13 +150,18 @@ the multi-second lag this project once believed it had.
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
 
-#### Where those 18 fps go — measured IN A LEVEL, alternating, ranges disjoint (R239/R240/R241)
+#### Where the PRE-`NATIVEFRAME` 18 fps went — measured IN A LEVEL, alternating, ranges disjoint (R239/R240/R241)
+
+> *Heading corrected R661: it read “Where those 18 fps go”, present tense, for a breakdown of a build
+> superseded on 2026-08-04. The build now runs 26–28 fps with sound. The breakdown below is kept because
+> it is WHY `ABSHIM_NATIVEFRAME` was written — it is the diagnosis, not the current state.*
 
 Every number below was taken with `phone_nativemix_ab.sh`: the two builds alternate in one session,
 each round asserts a level was actually loaded before measuring, and a difference is only reported
 when the sample ranges do not overlap. Earlier figures in this file's history did not do that, and
 several of them turned out to be measurements of the MAIN MENU, which this game renders at 25-28 fps
-while a level runs at 15-18.
+while a level ran at 15-18 **on that pre-`NATIVEFRAME` build**. ⚠️ That relationship has since INVERTED:
+gameplay on `af05dc37` measures 26.25–28.25 fps with sound, i.e. the level is no longer the slow case.
 
 | build | gameplay fps | what it tells you |
 |---|---|---|

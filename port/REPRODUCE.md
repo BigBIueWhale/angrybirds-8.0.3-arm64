@@ -9,7 +9,12 @@ is run *unmodified* inside an embedded ARM32→ARM64 emulation shim (Unicorn).
 Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 
 
-## Reproducibility: verified from scratch (2026-07-27)
+## Reproducibility: verified from scratch — most recently 2026-08-05, through the user-facing command
+
+> *Date corrected R661. This heading said “(2026-07-27)”. Reproduction has been re-verified since, and
+> the strongest run is the one that uses the command this repo actually gives a reader:
+> `clean_clone_repro.sh --full` runs `port/reproduce.sh` in a bare clone and produced
+> `af05dc37da3fdd59…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
 
 > **2026-07-31 — the deliverable changed repeatedly, and this is what was re-earned for the last of
 > them.** R110 (synthesised `floor()`), R112 (chunked `memcmp`/`em_str`), R114 (the silent build no
