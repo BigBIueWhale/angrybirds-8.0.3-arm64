@@ -23954,3 +23954,42 @@ goes. Four separate changes have now confirmed that from four directions.
 Nothing further requires the owner's hardware. The largest remaining opportunity is R528's CALL
 truncation (~8.7% of bails, and the only item that removes a boundary rather than relocating a
 computation), which is entirely offline work.
+
+## R541 — what the 106M no-op entries are actually hitting, and why R528 may be the wrong target
+
+R529 found the shape of the problem: **74.3% of native-VM entries retire ZERO opcodes**, mean 0.36.
+R528 proposed continuing through Lua CALLs as the fix. Before building either, this is what the
+existing counters already say, with no new run:
+
+    zero-length entries      106,307,743   (74.3% of all VM entries)
+    CALL + TFORLOOP bails    134,094,574   (68.7% of all bails)
+
+    TFORLOOP  62,899,610   iterators 100% C   -> the SAME pc declines EVERY time, forever
+    CALL      71,194,964   callee C 76.2% / Lua 23.8%
+
+**The two halves need different fixes, and only one of them is cheap.**
+
+`TFORLOOP` is the clean case. Every one of its 62.9M iterators is a C function (R528), so a given
+`TFORLOOP` pc declines on every execution for the life of the run. That is a **per-pc property**, and
+a one-bit "this pc has never been modellable" cache would let the VM skip re-entering at all —
+removing entries rather than relocating work, which is the one shape that has not yet failed here
+(R382, R141/R142, R521 and the two hardware A/Bs all relocated computation and all measured nothing).
+
+`CALL` is not. Its modellability depends on **the callee at runtime**, not the pc: the same call site
+is 76.2% C and 23.8% Lua across executions. A per-pc cache would be WRONG for it, and R528's
+continue-into-Lua work is the only thing that helps — which is also the larger and riskier change,
+requiring the model to build a callee frame (base, closure, constants, savedpc, varargs, nil-fill)
+where an error corrupts silently rather than crashing.
+
+**So the ordering R528 assumed is probably backwards.** It named CALL as "the largest reachable item"
+at ~8.7% of bails. But TFORLOOP is 32.2% of bails, is 100% unmodellable-by-construction, and is
+addressable by a cache rather than by frame reconstruction. **The cheaper change targets four times
+the volume.**
+
+**What must be measured before either is built** — and this is the lesson of the last four attempts,
+not caution for its own sake: **an entry that retires zero opcodes still costs something, and nobody
+has measured what.** If VM entry/exit is cheap, eliminating 106M of them buys nothing and this is
+R521 again with different scenery. If it is expensive, it is the largest item on the board. That
+number — cost per no-op entry — is the gate, and it is a measurement, not an implementation.
+
+Recorded so the next session starts from the right question instead of the plausible one.
