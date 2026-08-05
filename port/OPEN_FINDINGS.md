@@ -24234,6 +24234,24 @@ and reaching for `socket()`, `gethostname()` and `poll()`; the shim refuses each
 `reports/shots/a56_net_af05dc37.txt` so the corpus now contains A56 evidence for the SHIPPING build
 rather than only for its predecessor.
 
+**And the audit now NAMES the build its device evidence came from (R547b).** The device section used
+to read a single hardcoded capture and print "on the PHYSICAL A56: N attempts, all refused" with
+nothing tying it to a deliverable — a passing `[ OK ]` describing a six-day-old binary. It now
+prefers `a56_net_<current-hash>.txt` and, when only older evidence exists, says so in the line
+itself and prints the exact command to re-capture:
+
+    BEFORE the re-capture:
+      [ OK ] on the PHYSICAL A56: 21 attempts, all refused
+             ⚠️  but this capture (PROOF_PHONE_abshim.txt, 2026-07-30) is NOT tied to the
+                 current deliverable (af05dc37da3fdd59). It is evidence for whatever shipped then.
+
+    AFTER:
+      [ OK ] on the PHYSICAL A56: 3 attempts, all refused — capture is for the CURRENT build (af05dc37da3fdd59)
+
+Both branches were exercised, which is the only reason the "current" one can be trusted: the warning
+fired on the stale file, and the same code reported CURRENT once the capture was named correctly.
+**A staleness check that has never been seen to fire is indistinguishable from one that cannot.**
+
 **Why three and not twenty-one.** The Jul 30 capture was a full launch-to-play session; this is the
 current logcat buffer, which has wrapped. The count is not the finding — **the zero exceptions is**,
 and R144 already warns that `[net]` lines are log lines rather than attempts, so a larger number

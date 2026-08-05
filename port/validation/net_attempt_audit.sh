@@ -78,12 +78,31 @@ fi
 
 # 3. Report the DEVICE separately. Emulator evidence is not phone evidence, and this project's rule
 #    is that a number from another machine is not a control.
-PH="$SHOTS/PROOF_PHONE_abshim.txt"
+# R547: NAME THE BUILD THE DEVICE EVIDENCE CAME FROM. This block used to report "on the PHYSICAL
+# A56: N attempts, all refused" from a single hardcoded capture, with nothing tying it to a build.
+# That capture was six days and several deliverables old, and the line reads as if it describes
+# whatever is shipping now — I nearly quoted it as evidence for af05dc37. Device evidence for the
+# WRONG BUILD is this project's signature defect wearing a passing [ OK ].
+#
+# So: prefer a capture named for the CURRENT deliverable's hash, and when only older evidence exists,
+# say so in the line itself rather than leaving the reader to check a file date.
+DELIV="$(cd "$(dirname "$0")/../.." && pwd)/out/angrybirds-8.0.3-arm64.apk"
+CURH=""; [ -f "$DELIV" ] && CURH=$(sha256sum "$DELIV" | cut -c1-16)
+PH=""
+[ -n "$CURH" ] && [ -f "$SHOTS/a56_net_$CURH.txt" ] && { PH="$SHOTS/a56_net_$CURH.txt"; PHCUR=1; }
+if [ -z "$PH" ]; then PH="$SHOTS/PROOF_PHONE_abshim.txt"; PHCUR=0; fi
 if [ -f "$PH" ]; then
   PN=$(grep -ac '\[net\]' "$PH")
   PB=$(grep -ao '\[net\].*' "$PH" | grep -avc 'hard-fail')
   if [ "${PN:-0}" -gt 0 ] && [ "${PB:-0}" -eq 0 ]; then
-    echo "  [ OK ] on the PHYSICAL A56: $PN attempts, all refused"
+    if [ "${PHCUR:-0}" = 1 ]; then
+      echo "  [ OK ] on the PHYSICAL A56: $PN attempts, all refused — capture is for the CURRENT build ($CURH)"
+    else
+      echo "  [ OK ] on the PHYSICAL A56: $PN attempts, all refused"
+      echo "         ⚠️  but this capture ($(basename "$PH"), $(date -r "$PH" +%Y-%m-%d)) is NOT tied to the"
+      echo "             current deliverable${CURH:+ ($CURH)}. It is evidence for whatever shipped then."
+      echo "             Re-capture with:  adb logcat -d -s abshim | grep '\[net\]' > $SHOTS/a56_net_${CURH}.txt"
+    fi
   elif [ "${PN:-0}" -eq 0 ]; then
     echo "  [INFO] the device capture records no network attempt (shorter run than the emulator ones)"
   else
