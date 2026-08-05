@@ -138,13 +138,21 @@ say "  distinct level files opened, whole run: $AFTER"
 levels_now | sed 's/^/    /' | tee -a "$LOG"
 EPI=$(grep -aoE "data/levels/[A-Za-z0-9_]+/" "$ABLOG" 2>/dev/null | sort -u | tr '\n' ' ')
 say "  episodes touched: ${EPI:-none}"
-case "$EPI" in
-  *1_PoachedEggs*|*2_MightyHoax*|*3_DangerAbove*)
-      say "  ⭐ A NON-TUTORIAL EPISODE LOADED WITHOUT WINNING ANYTHING — the coverage route is menus," ;;
-  *) say "  no non-tutorial episode reached by these taps. That is EXPECTED for a first pass: the" ;
-     say "  candidates were guesses. The screenshots are the result — read menumap_01_menu.png and" ;
-     say "  the tap captures, find the real Play/episode controls, and pin the coordinates." ;;
-esac
+# R629: this used to match three HARDCODED episode names (1_PoachedEggs / 2_MightyHoax /
+# 3_DangerAbove). On 2026-08-05 the route finally worked and loaded
+# `data/levels/MightyLeagueLevels/Learning5.lua` — a real non-tutorial episode that was NOT on the
+# list — so the script printed "no non-tutorial episode reached" while its own RESULT block listed
+# the episode it had reached. A checker that cannot recognise its own success is as useless as one
+# that cannot detect failure, and enumerating the GOOD values fails the same way enumerating the bad
+# ones does: the list is always one item short. DERIVED now — anything that is not 0_Tutorial counts.
+NONTUT=$(printf '%s' "$EPI" | tr ' ' '\n' | grep -v '^$' | grep -v '0_Tutorial' | tr '\n' ' ')
+if [ -n "$NONTUT" ]; then
+      say "  ⭐ A NON-TUTORIAL EPISODE LOADED WITHOUT WINNING ANYTHING — the coverage route is menus:"
+      say "     $NONTUT"
+else  say "  no non-tutorial episode reached by these taps. That is EXPECTED for a first pass: the"
+      say "  candidates were guesses. The screenshots are the result — read menumap_01_menu.png and"
+      say "  the tap captures, find the real Play/episode controls, and pin the coordinates."
+fi
 say "  h_fatal: $(grep -ac 'h_fatal' "$ABLOG" 2>/dev/null)"
 kill "$LCPID" >/dev/null 2>&1        # see the note above: explicit, so the runlock's EXIT trap survives
 say "DONE (FAIL=0)"
