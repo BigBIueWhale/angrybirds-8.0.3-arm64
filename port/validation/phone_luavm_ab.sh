@@ -6,8 +6,11 @@
 # navigates into a level and never asserts a `levels/` marker, so the numbers it produces are MENU
 # numbers. ⚠️ R662: the RATIO that made that obvious has since INVERTED. On the pre-`NATIVEFRAME`
 # build the menu ran 25-28 fps and a level 15-18, so a high number meant 'you measured the menu'.
-# `af05dc37` renders GAMEPLAY at 26.25-28.25 fps with sound, so a high number no longer implies a
-# menu — do NOT discard a fast run on that reasoning. The requirement is unchanged and is now the
+# ⚠️ R672 CORRECTS R662: measured on ONE build in ONE session, screenshot-verified free play, the
+# MENU IS STILL THE FASTEST THING THE GAME RENDERS -- menu 30.66 fps vs tutorial level 26.73,
+# PoachedEggs43 21.9-23.0, MightyLeague 15.4-16.8. R662 claimed the ordering had INVERTED; it had
+# not. That claim came from comparing a NEW gameplay figure against the OLD menu figure -- a
+# cross-build comparison, the very error this file warns about. The gap NARROWED; it did not flip. The requirement is unchanged and is now the
 # ONLY thing that separates the two: assert the `levels/` marker.
 #
 # That is not hypothetical: the figures it produced — "25.60-28.43 fps vs 18.38 for the emulated-Lua

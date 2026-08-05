@@ -60,7 +60,8 @@
 # share can be attributed to mixing rather than to whatever else holds the lock.
 #
 # IT MEASURES A LEVEL, NOT THE MENU. ⚠️ R662: on the pre-`NATIVEFRAME` build the menu ran 25-28 fps and
-# a level 15-18; `af05dc37` renders GAMEPLAY at 26.25-28.25, so the two are no longer separable by rate
+# a level 15-18. ⚠️ R672: measured today, menu 30.66 > tutorial 26.73 > PoachedEggs 21.9-23.0 >
+# MightyLeague 15.4-16.8 -- the menu is STILL fastest (R662's 'inverted' was a cross-build comparison)
 # and only the `levels/` marker distinguishes them. The original reasoning follows, and
 # four headline claims in this project turned out to be menu measurements (R221 audio verdict, R224
 # fps window, R238 Lua A/B, R240 sound cost). logcat is cleared AFTER a level is confirmed, so every

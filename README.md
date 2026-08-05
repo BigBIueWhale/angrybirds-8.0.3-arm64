@@ -19,21 +19,25 @@ and then measured:
 
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
   `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
-* **fps depends heavily on the LEVEL, and the old headline was the tutorial — the easiest scene in
-  the game.** All measured on the A56 on 2026-08-06, one method, one session, free play, phase
-  confirmed by screenshot (R670/R671):
+* **fps depends heavily on the SCENE — 30.7 down to 15.4 on the same build.** Every number below
+  measured on the A56 on 2026-08-06, one session, and **each phase confirmed by screenshot**
+  (R670–R672):
 
-  | level | scene | fps | n |
-  |---|---|---|---|
-  | `0_Tutorial/Tutorial_red_niko` | one pig, no structure | **27.47** | 1 |
-  | `1_PoachedEggs/Level43` | moderate structure | **21.87–23.03** | 5 |
-  | `MightyLeagueLevels/Learning2` | ~40-block fortress, 4 pigs | **15.36** | 1 |
+  | where | scene | fps |
+  |---|---|---|
+  | main menu | UI only | **30.66** |
+  | `0_Tutorial/Tutorial_red_niko` | one pig, no structure | **26.73** |
+  | `1_PoachedEggs/Level43` | moderate structure | **21.87–23.03** (n=5) |
+  | `MightyLeagueLevels/Learning2` | ~40-block fortress, 4 pigs | **15.36, 16.77** |
 
-  So real content runs **~15–23 fps** and the tutorial ~27, a **1.8× spread driven by scene
-  complexity** — which is what you expect when the frame is CPU-bound emulation. The previously
-  quoted **26.25–28.25** is the tutorial figure. *(The same Mighty League level reads 18.27/19.08
-  with its instruction card still up, because the scene is not fully simulating behind it — a
-  reminder that "in a level" is not the same as "in play".)*
+  So **real play is ~15–27 fps depending on how much is on screen**, and the previously quoted
+  26.25–28.25 was the tutorial — the emptiest scene the game has. This is what a CPU-bound
+  emulated frame does: cost tracks object count.
+  ⚠️ *Two traps found while measuring this, both caught by LOOKING at the screen rather than the
+  log: a level's instruction card leaves the scene only partly simulating (the same Mighty League
+  level reads 18.3/19.1 with it up vs 15.4/16.8 without), and a "New Rewards!" modal once blocked
+  navigation so a run intended for the tutorial measured the MENU at 30.66. **A `levels/` marker
+  proves a level LOADED, not that it is being PLAYED.***
 * **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
   the guest's own mixer, **0 differ**.
 * **input latency: mean 47.5 ms on THIS build, measured in a real level** — tap → completion of the

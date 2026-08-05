@@ -19,9 +19,11 @@ It was false in the run that motivated this file. Measured on the shipping deliv
     frame[12301]->[12601]   15.97 fps  |
 
 fps_metric.py's window covered only the top block and reported 25.00 fps. The game renders the menu
-at 25-28 fps and a level at 15-18 ON THE PRE-`NATIVEFRAME` BUILD — ⚠️ R662: `af05dc37` renders GAMEPLAY
-at 26.25-28.25 fps with sound, so the two are NO LONGER separable by rate and only the `levels/` marker
-distinguishes them; do not read a fast number as proof of a menu. Those are different numbers about
+at 25-28 fps and a level at 15-18 on the pre-`NATIVEFRAME` build. ⚠️ R672 (measured, one build, one
+session, screenshot-verified): menu 30.66 · tutorial level 26.73 · PoachedEggs43 21.9-23.0 ·
+MightyLeague 15.4-16.8 — the MENU IS STILL THE FASTEST, so a high number still suggests a menu, but the
+ranges now OVERLAP and only the `levels/` marker settles it. R662 said the ordering had inverted; that
+was a cross-build comparison and is withdrawn. Those are different numbers about
 different things, and the menu
 one had been standing in for gameplay.
 
