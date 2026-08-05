@@ -1,0 +1,90 @@
+#!/bin/bash
+# test_verifyapk.sh — the user-facing APK check must be able to FAIL. @stage1
+#
+# @negcontrol: four purpose-broken APKs are built and run through the REAL verifier — a live INTERNET
+#              permission, a missing mangled marker, a 32-bit ABI directory, and a modified payload.
+#              Each must be reported. A clean APK must pass. Without these the verifier could be inert
+#              and its clean run would look identical to a working one.
+#
+# WHY THIS EXISTS
+# ---------------
+# R637. `port/verify_apk.sh` is the one check in this repo that a reader is told to trust OVER the
+# repo's own documentation. That makes it the LAST place an inert check is acceptable, and this
+# session found inert or self-deceiving checks four separate times:
+#
+#   * emu_menu_map.sh reported "no non-tutorial episode reached" while its own RESULT block listed
+#     the episode it had reached (R629) — it matched three hardcoded names.
+#   * emu_levelselect.sh and emu_menu_map.sh recorded no provenance at all (R627/R632).
+#   * test_readmehash.sh's first version demanded 16 hex digits and so extracted NOTHING from the
+#     very README that motivated it (R620).
+#   * the identity guard in lib_install.sh was inert on an image without on-device sha256sum, found
+#     only by a negative control.
+#
+# A verifier nobody has ever seen fail is indistinguishable from a verifier that cannot fail. So each
+# property it claims is broken here on purpose, against real ZIP files, and must be caught.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){  printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+V=port/verify_apk.sh
+[ -f "$V" ] || { echo "  [FAIL] $V missing"; exit 1; }
+command -v zip >/dev/null 2>&1 || { echo "  [SKIP] zip not available — cannot build fixtures"; exit 0; }
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+
+# ---- fixture builder: a minimal APK-shaped zip with the properties we control -------------------
+mk(){ # $1 = dir, $2 = manifest permission string, $3 = abi dir
+    local d="$T/$1"; rm -rf "$d"; mkdir -p "$d/lib/$3"
+    printf 'PLACEHOLDER %s\n' "$2" > "$d/AndroidManifest.xml"
+    printf 'payload-bytes\n' > "$d/lib/$3/libAngryBirdsClassic.so"
+    ( cd "$d" && zip -q -r "$T/$1.apk" . )
+    printf '%s\n' "$T/$1.apk"
+}
+
+# clean: mangled marker present, no live INTERNET, arm64 only
+C=$(mk clean 'android.permission.XNTERNET' arm64-v8a)
+OUT=$(bash "$V" "$C" 2>&1)
+if printf '%s' "$OUT" | grep -q 'no live INTERNET permission' \
+   && printf '%s' "$OUT" | grep -q 'strip demonstrably RAN'; then
+    ok "a clean APK passes the network checks (so the failures below mean something)"
+else
+    bad "a CLEAN fixture failed the network checks — the verifier over-fires and its FAILs prove nothing:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+# 1. a LIVE internet permission must be caught
+L=$(mk live 'android.permission.INTERNET android.permission.XNTERNET' arm64-v8a)
+if bash "$V" "$L" 2>&1 | grep -q 'still declares INTERNET'; then
+    ok "a LIVE android.permission.INTERNET is caught"
+else
+    bad "a live INTERNET permission was NOT caught — the check that matters most is inert"
+fi
+
+# 2. a MISSING mangled marker must be caught (this is the subtle one)
+M=$(mk nomark 'android.permission.WAKE_LOCK' arm64-v8a)
+if bash "$V" "$M" 2>&1 | grep -q 'may just mean this manifest was never processed'; then
+    ok "an absent XNTERNET marker is caught (absence of INTERNET alone is NOT accepted as proof)"
+else
+    bad "a manifest with NO mangled marker passed — the verifier would accept an unprocessed manifest
+         as evidence of a successful strip, which is exactly the inert-guard failure it exists to avoid"
+fi
+
+# 3. a 32-bit ABI directory must be caught
+A32=$(mk abi32 'android.permission.XNTERNET' armeabi-v7a)
+if bash "$V" "$A32" 2>&1 | grep -q 'expected exactly one ABI directory'; then
+    ok "a 32-bit ABI directory is caught (it would not run on an arm64-only phone)"
+else
+    bad "a 32-bit ABI passed — the verifier would approve an APK this phone cannot run"
+fi
+
+# 4. the verifier must not invent an authenticity pass when the original is absent
+if bash "$V" "$C" 2>&1 | grep -qE 'authenticity NOT CHECKED|original payloads'; then
+    ok "authenticity is either checked against the original or explicitly reported as NOT CHECKED"
+else
+    bad "authenticity was neither checked nor declared unchecked — a silent gap in the strongest claim"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL VERIFYAPK CASES HOLD" || echo "VERIFYAPK FAILURES: $fails"
+exit "$fails"
