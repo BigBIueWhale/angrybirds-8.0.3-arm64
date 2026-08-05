@@ -27,7 +27,9 @@ H=$(sha256sum "$T/shot.png" | cut -d' ' -f1)
 mkled(){ printf '# sha256\tfile\tobserved\tcommit\n%s\t%s\t%s\tdeadbee\n' "$1" "$2" "$3" > "$T/$4"; }
 run(){ ABSHIM_VISUAL_LEDGER="$T/$1" bash "$CHK" 2>&1; }
 
-mkled "$H" "$T/shot.png" "LEVEL CLEARED with three stars" ok.tsv
+# the description names its level, because R646 requires that of any WIN row — a fixture that did not
+# would be testing the hash pin against a ledger the checker rightly rejects for another reason.
+mkled "$H" "$T/shot.png" "WIN in 0_Tutorial/Tutorial_red_niko: LEVEL CLEARED with three stars" ok.tsv
 OUT=$(run ok.tsv)
 if printf '%s' "$OUT" | grep -q 'VISUAL LEDGER FAIL=0'; then
     ok "a ledger whose image is unchanged passes (so the failures below mean something)"
@@ -62,6 +64,26 @@ if ABSHIM_VISUAL_LEDGER="$T/nope.tsv" bash "$CHK" 2>&1 | grep -q 'NOT CHECKED'; 
     ok "an absent ledger is reported NOT CHECKED, and says what that costs"
 else
     bad "an absent ledger did not declare itself unchecked"
+fi
+
+# ---- a WIN row must name the level it was won in (R646) -----------------------------------------
+# "The deliverable plays and wins" was written from a single tutorial level. This project has paid
+# twice for a tutorial-only result stated without its scope, and both times the scope was missing from
+# a sentence written after the fact rather than from the measurement itself.
+printf 'pretend\n' > "$T/w.png"; WH=$(sha256sum "$T/w.png" | cut -d' ' -f1)
+mkled "$WH" "$T/w.png" "LEVEL CLEARED with three gold stars" noscope.tsv
+if run noscope.tsv | grep -q 'FAIL=[1-9]'; then
+    ok "a WIN claimed WITHOUT naming its level is caught"
+else
+    bad "an unscoped WIN passed — 'plays and wins' would again read as general when it describes
+         one tutorial level, the exact defect R637/R639 cost this project twice"
+fi
+mkled "$WH" "$T/w.png" "WIN, TUTORIAL ONLY (0_Tutorial/Tutorial_red_niko): three gold stars" scoped.tsv
+if run scoped.tsv | grep -q 'VISUAL LEDGER FAIL=0'; then
+    ok "a WIN that names its level passes (no false positive)"
+else
+    bad "a properly scoped WIN was rejected — the check would cry wolf:
+$(run scoped.tsv | sed 's/^/           /')"
 fi
 
 # the real ledger must actually describe the real screenshots

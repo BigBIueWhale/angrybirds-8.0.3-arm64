@@ -45,6 +45,20 @@ while IFS=$'\t' read -r sha file desc commit; do
         bad "$file is GONE — the observation '$(printf '%.48s' "$desc")…' has no evidence behind it"
         continue
     fi
+    # R646: a WIN row must name the level it won. "The deliverable plays and wins" was written from a
+    # single tutorial level, and this project has now paid twice for a tutorial-only result stated
+    # without its scope: R637 (graphics, understated 2x) and R639. A win on 0_Tutorial and a win on
+    # episode content are different claims about different code paths, and the difference is exactly
+    # what goes missing when a description is written from memory.
+    case "$desc" in
+      *WIN*|*win*|*CLEARED*)
+        case "$desc" in
+          *Tutorial*|*levels/*|*Level*|*EPISODE*|*episode*) ;;
+          *) bad "a WIN is claimed for $(basename "$file") without naming the level:
+         '$(printf '%.70s' "$desc")…'
+         A win is only evidence for the content it was won in. Name it." ;;
+        esac ;;
+    esac
     now=$(sha256sum "$file" | cut -d' ' -f1)
     if [ "$now" = "$sha" ]; then
         ok "$(basename "$file") unchanged since it was examined — '$(printf '%.56s' "$desc")…'"

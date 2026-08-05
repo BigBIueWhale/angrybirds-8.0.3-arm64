@@ -5,6 +5,14 @@
 # ever looked, so "plays and wins" rested on the scorer the exclusion exists to distrust.
 # Each row pins WHAT WAS SEEN to the EXACT BYTES seen. If the file changes, the claim expires.
 #
+# R646: SCOPE, stated because R637/R639 cost this project twice. The WIN below is on
+# 0_Tutorial/Tutorial_red_niko — the ONLY level ever won offline. Winning EPISODE levels is
+# DEVICE evidence (provenance phone_play on this hash; R539 soaked 18 levels / 143,401 frames),
+# NOT something confirmed here. What the episode rows below establish is that episode content
+# RENDERS, which is a weaker and different claim than winning it.
+#
 # sha256	file	observed	commit
-8cfa877194b3cdc2752b0e95bb3928df21b37da3b14642192aaad28c254eb3e2	reports/shots/playwin_3_end.png	LEVEL CLEARED! banner, three gold stars, score 43110, level-end buttons (list/replay/next)	e6b447f
-6afc948b93df12b4a485f2c84ec8ee32c4a892f314908d404d97db469d454045	reports/shots/playwin_2_afterdialog.png	tutorial instruction card: slingshot panel, checkmark button, SCORE 0, full background renders	e6b447f
+8cfa877194b3cdc2752b0e95bb3928df21b37da3b14642192aaad28c254eb3e2	reports/shots/playwin_3_end.png	WIN, TUTORIAL ONLY (0_Tutorial/Tutorial_red_niko): LEVEL CLEARED! banner, three gold stars, score 43110, level-end buttons	3a6d152
+6afc948b93df12b4a485f2c84ec8ee32c4a892f314908d404d97db469d454045	reports/shots/playwin_2_afterdialog.png	tutorial instruction card: slingshot panel, checkmark button, SCORE 0, background renders	3a6d152
+06e1e7331d24af0f644a4896d51bf7fa145dae2423d0a6bafe2015d21d47c60d	reports/shots/rateepisode_05_tap_320_160.png	EPISODE UI RENDERS: FEATHER LEAGUE level select, 0/27 stars, six level tiles, WARM-UP COMPETITION panel, shop+trophy buttons, parallax world with pigs behind	3a6d152
+1f6b099eb4c7146269d6f85ea2a41fb9ecb7daa4d7df1037081fad5afa860493	reports/shots/rateepisode_10_tap_400_160.png	EPISODE LEVEL RENDERS (MightyLeagueLevels/Learning5): themed dark rocky background, SCORE TO BEAT 50000, slingshot+bird+pig under stone slab	3a6d152
