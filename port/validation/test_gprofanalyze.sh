@@ -1,0 +1,91 @@
+#!/bin/bash
+# test_gprofanalyze.sh — the profile reader must not let a share escape without its denominator. @stage1
+#
+# @negcontrol: a capture with NO interval totals must make the tool REFUSE to print any "of run"
+#              share, and a range spanning two functions must be REPORTED as spanning two. Both the
+#              refusing case and the accepting case run, because a checker that always warns and a
+#              checker that never warns are equally useless.
+#
+# WHY THIS EXISTS
+# ---------------
+# R619. The two mistakes this guards were both made IN THE PROJECT RECORD within one session:
+#
+#   * a share of ONE INTERVAL quoted as a share of the run — "51%" for a decoder that is 6.75% of the
+#     run, and "10.2%" for a PNG path that is 2.23%. The second nearly justified writing a native
+#     filter for a ~0.1 s win.
+#   * a BYTE RANGE given a single function's name — "0x7c8000-0x7c8500 = 10.05%, luaD_poscall", where
+#     the disassembly shows two functions (4.43% and 3.80%).
+#
+# Neither is an arithmetic error, so re-checking the sums would never find them. What makes them
+# impossible is printing the denominator beside the number and counting prologues inside the range.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){  printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+TOOL=port/validation/gprof_analyze.py
+[ -f "$TOOL" ] || { echo "  [FAIL] $TOOL missing"; exit 1; }
+
+# ---- a synthetic capture with ARITHMETIC WE CONTROL -------------------------------------------
+# Two intervals, 1000 and 9000 bytes. A block worth 500 in the small one and 0 in the big one:
+#   50% OF THAT INTERVAL, but 5% of the run. Any tool that reports one number reports a wrong one.
+cat > "$T/cap.txt" <<'EOF'
+I abshim  : [gprofd] #01 engine+0x00001000    50.00%  bytes=500
+I abshim  : [gprofd] #02 engine+0x00002000    50.00%  bytes=500
+I abshim  : [gprofd] frame[1]: interval = 1000 emulated bytes since the last dump
+I abshim  : [gprofd] #01 engine+0x00002000   100.00%  bytes=9000
+I abshim  : [gprofd] frame[2]: interval = 9000 emulated bytes since the last dump
+EOF
+OUT=$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1004:probe 2>&1)
+if printf '%s' "$OUT" | grep -q '5\.00% of run' && printf '%s' "$OUT" | grep -q '50\.00% OF THAT INTERVAL'; then
+    ok "reports BOTH denominators (5.00% of run vs 50.00% of that interval)"
+else
+    bad "did not report both denominators — this is the exact slip it exists to prevent:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+if printf '%s' "$OUT" | grep -q 'NOT interchangeable'; then
+    ok "states in words that the two shares are not interchangeable"
+else
+    bad "no warning that interval and run shares differ"
+fi
+
+# ---- REFUSAL: no interval totals means no run share can be computed ----------------------------
+grep -v 'interval =' "$T/cap.txt" > "$T/noiv.txt"
+OUT=$(python3 "$TOOL" "$T/noiv.txt" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$OUT" | grep -qi 'refus'; then
+    ok "REFUSES to print a run share when no interval totals exist"
+else
+    bad "invented a run share (or exited 0) with no denominator available — rc=$rc"
+fi
+
+# ---- function-boundary counting ---------------------------------------------------------------
+cat > "$T/dis.txt" <<'EOF'
+    1000:      	push	{r4, lr}
+    1010:      	pop	{r4, pc}
+    1020:      	push	{r4, r5, lr}
+    1030:      	pop	{r4, r5, pc}
+EOF
+OUT=$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1040:two --dis "$T/dis.txt" 2>&1)
+if printf '%s' "$OUT" | grep -q 'SPANS 2 FUNCTIONS'; then
+    ok "a range covering two functions is reported as spanning two"
+else
+    bad "did NOT report a two-function span — a summed range would get one function's name"
+fi
+OUT=$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1014:one --dis "$T/dis.txt" 2>&1)
+if printf '%s' "$OUT" | grep -q 'one function'; then
+    ok "a range covering exactly one function is accepted (no false positive)"
+else
+    bad "flagged a single function as a span — the check would cry wolf and be ignored"
+fi
+OUT=$(python3 "$TOOL" "$T/cap.txt" --range 0x1008-0x100c:frag --dis "$T/dis.txt" 2>&1)
+if printf '%s' "$OUT" | grep -q 'FRAGMENT'; then
+    ok "a range with no prologue is reported as a fragment, not a function"
+else
+    bad "a mid-function fragment was not flagged — its share would look like a whole function's"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL GPROFANALYZE CASES HOLD" || echo "GPROFANALYZE FAILURES: $fails"
+exit "$fails"
