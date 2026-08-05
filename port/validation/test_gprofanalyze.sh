@@ -140,6 +140,42 @@ else
     bad "--skip 0 changed the result — the option perturbs runs that did not ask for it"
 fi
 
+# ---- the all-bytes share must be tot/run, NOT scaled by MEAN per-interval coverage (R642) --------
+# This is the defect that shipped: the tool printed "(top-200 share x MEAN coverage)" and labelled it
+# the cross-run figure. Scaling by the TRUE byte-weighted coverage is algebraically tot/run, so the
+# line was a biased duplicate — biased because big intervals carry more bytes AND higher coverage.
+# The fixture makes the two disagree by construction: coverage is 50% in a 1000-byte interval and
+# 100% in a 9000-byte one, so mean=75% but byte-weighted=95%.
+cat > "$T/cov.txt" <<'EOF'
+I abshim  : [gprofd] #01 engine+0x00001000    50.00%  bytes=500
+I abshim  : [gprofd] frame[1]: interval = 1000 emulated bytes since the last dump
+I abshim  : [gprofd] #01 engine+0x00002000   100.00%  bytes=9000
+I abshim  : [gprofd] frame[2]: interval = 9000 emulated bytes since the last dump
+EOF
+OUT=$(python3 "$TOOL" "$T/cov.txt" --range 0x2000-0x2004:big 2>&1)
+if printf '%s' "$OUT" | grep -q '90\.00%'; then
+    ok "the all-bytes share is tot/run (90.00%), not mean-coverage-scaled (71.05%)"
+else
+    bad "the all-bytes share is not tot/run — the mean-vs-byte-weighted coverage bias is back:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+if printf '%s' "$OUT" | grep -q '71\.0'; then
+    bad "the biased mean-coverage figure is still being printed"
+else
+    ok "the biased mean-coverage figure is gone"
+fi
+if printf '%s' "$OUT" | grep -q '95\.0% of all emulated bytes'; then
+    ok "coverage is reported byte-weighted (95.0%), the only form that composes correctly"
+else
+    bad "coverage is not reported byte-weighted — mean-of-percentages does not compose:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+if printf '%s' "$OUT" | grep -qi 'LOWER BOUND'; then
+    ok "the all-bytes share is labelled a lower bound (range bytes outside top-200 are uncounted)"
+else
+    bad "an observed-only share was presented without saying it is a lower bound"
+fi
+
 if printf '%s' "$(python3 "$TOOL" "$T/cap.txt" --range 0x1000-0x1004:p 2>&1)" \
      | grep -q 'of ALL emulated bytes'; then
     ok "the cross-run comparable figure (share of ALL emulated bytes) is printed"

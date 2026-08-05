@@ -169,13 +169,21 @@ def main():
         tot = sum(per)
         label = f"0x{lo:x}-0x{hi:x}" + (f" ({name})" if name else "")
         print(f"\n   {label}")
-        cov = (sum(sum(x[2] for x in d) for d in dumps) / len(dumps)) if dumps else 0.0
-        print(f"     whole run : {tot/1e6:8.1f} M   {100.0*tot/run:6.2f}% of run")
-        # The cross-run comparable figure. A share of top-200 is NOT comparable to a share of all
-        # emulated bytes, and mixing them is how a 4.07% looked like 6.59%.
+        # R642. This used to print a SECOND figure, "(top-200 share x MEAN per-interval coverage)",
+        # labelled as the one to compare across runs. It was a biased duplicate of the line below:
+        #   (tot/top200) x (top200/run) == tot/run  exactly,
+        # so scaling by the TRUE byte-weighted coverage just reproduces this line — while scaling by
+        # the MEAN of per-interval percentages does not, because large intervals carry more bytes AND
+        # (in every real capture) higher coverage. On gprof_abshim the mean is 37.6% against a true
+        # 44.2%, understating every range by ~15%. Ratios within one capture were unaffected (the
+        # factor cancels), which is exactly why it survived: the conclusions it was used for were right
+        # and the absolute numbers quoted beside them were not.
         top200 = sum(x[3] for d in dumps for x in d) or 1
-        print(f"     of ALL emulated bytes (top-200 share x {cov:.1f}% coverage): "
-              f"{100.0*tot/top200*cov/100.0:5.2f}%   <- use THIS to compare across runs/phases")
+        print(f"     of ALL emulated bytes : {tot/1e6:8.1f} M   {100.0*tot/run:6.2f}%"
+              f"   <- compare THIS across runs/phases")
+        print(f"       (observed; a LOWER BOUND — bytes of this range that missed the top-200 are")
+        print(f"        not counted. Top-200 covers {100.0*top200/run:.1f}% of all emulated bytes here,")
+        print(f"        byte-weighted, which is the only coverage figure that composes correctly.)")
         peak = max(range(len(per)), key=lambda i: (per[i]/ivals[i]) if i < len(ivals) and ivals[i] else 0)
         if peak < len(ivals) and ivals[peak]:
             print(f"     peak intvl: dump {peak+1} — {100.0*per[peak]/ivals[peak]:6.2f}% OF THAT INTERVAL "
