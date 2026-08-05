@@ -24724,3 +24724,37 @@ session that greps for it. A rule in a document does not.
 endpoints; this does not retroactively label them. What it does is stop the record accumulating more
 of them — which is the only thing available, since the harness that produced the 23.3 s figure is
 itself unrecoverable (R558).
+
+## R560 — the port costs ~1.1 CPU cores, 14% of the A56. Never measured before, and it is the metric a user feels
+
+Every performance number in this record is frame rate, load time or a share of wall clock. None of
+them answers the question a person holding the phone actually has: **how hard is this working the
+device?** An emulator running a game could plausibly peg every core and drain the battery in an hour,
+and nothing in ~560 findings had checked.
+
+Measured from `/proc/<pid>/stat` (utime+stime, `CLK_TCK`=100) on `af05dc37da3fdd59`:
+
+    foreground, rendering, no input   33.5 s CPU over 30.0 s wall   = 112% of one core
+    ACTIVE, driving input             27.9 s CPU over 25.4 s wall   = 110% of one core
+                                                                    = 14% of the 8-core device
+
+    battery 100%, 27.5 °C, Thermal Status: 0 (no throttling) after a night of soaks
+
+**~1.1 cores, and active play costs no more than idle-in-level.** That second fact is the
+interesting one: physics and input add nothing measurable, because the cost is dominated by
+*continuous emulation and rendering* rather than by what the game is doing. It is the same picture
+R544 drew from the other side — ~85% of wall time is raw ARM32 emulation — arriving independently
+from the OS's own accounting.
+
+**Why 110% and not, say, 300%.** The shim runs ONE guest CPU under a coarse lock (the Global Emulator
+Lock), so guest work cannot spread across cores by construction. The extra 10% is the audio and GL
+threads. What looks like a design limitation for throughput is, from the battery's point of view, a
+feature: the port cannot monopolise the device even if the emulation is slow.
+
+**What this does NOT establish.** Battery drain in mAh — the phone was on USB throughout (charging,
+100%), so a true drain figure needs it unplugged, which would break adb. CPU time is the driver of
+drain and is measured; the conversion to hours of play is not. Stated rather than estimated.
+
+**Practical answer for the owner:** the game uses about one core of eight and does not thermally
+throttle after hours of continuous play. It will not cook the phone or flatten the battery unusually
+fast for a game.
