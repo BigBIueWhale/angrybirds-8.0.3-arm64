@@ -19,12 +19,21 @@ and then measured:
 
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
   `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
-* **fps depends on the level, and the headline number was a TUTORIAL number (R670).** Measured on
-  the A56 on 2026-08-06, same method and session: **`0_Tutorial` 27.47 fps** · **`1_PoachedEggs`
-  Level 43 23.03 fps** (five samples across two harnesses there: 21.87 / 22.08 / 22.22 / 22.71 /
-  23.03). So real episode content runs **~16% slower than the tutorial**, and the previously quoted
-  **26.25–28.25** is the tutorial figure. Both are WITH SOUND. The native mixer frame loop moved this from
-  18.47 → 28.17 median with disjoint ranges, alternating arms, measured in a level rather than a menu.
+* **fps depends heavily on the LEVEL, and the old headline was the tutorial — the easiest scene in
+  the game.** All measured on the A56 on 2026-08-06, one method, one session, free play, phase
+  confirmed by screenshot (R670/R671):
+
+  | level | scene | fps | n |
+  |---|---|---|---|
+  | `0_Tutorial/Tutorial_red_niko` | one pig, no structure | **27.47** | 1 |
+  | `1_PoachedEggs/Level43` | moderate structure | **21.87–23.03** | 5 |
+  | `MightyLeagueLevels/Learning2` | ~40-block fortress, 4 pigs | **15.36** | 1 |
+
+  So real content runs **~15–23 fps** and the tutorial ~27, a **1.8× spread driven by scene
+  complexity** — which is what you expect when the frame is CPU-bound emulation. The previously
+  quoted **26.25–28.25** is the tutorial figure. *(The same Mighty League level reads 18.27/19.08
+  with its instruction card still up, because the scene is not fully simulating behind it — a
+  reminder that "in a level" is not the same as "in play".)*
 * **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
   the guest's own mixer, **0 differ**.
 * **input latency: mean 47.5 ms on THIS build, measured in a real level** — tap → completion of the
