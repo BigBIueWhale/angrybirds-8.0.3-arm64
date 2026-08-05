@@ -24930,3 +24930,33 @@ learned to distrust: true today, by habit, with nothing to notice when it stops 
 same sentence appears in `test_nouninstall.sh`'s header about a different rule — "written down in at
 least four places and enforced in NONE" — and R564 fixed that one an hour ago. This is the same
 lesson arriving from the security side rather than the correctness side.
+
+## R566 — the owner's four standing rules, and whether each survives a context reset
+
+R564 and R565 both came from the same question: is this rule enforced, or merely followed? Applying
+it to all four of the owner's standing constraints, so the answer is on the record rather than
+rediscovered.
+
+| the owner's rule | enforced by | survives a context reset? |
+|---|---|---|
+| never bind `0.0.0.0`; `--network none` or loopback only | `test_netisolation.sh` (R565) + `phone_verify_all.sh` refuses to continue unless `adb` is bound to `127.0.0.1:5037` | **yes** — static check on every commit, runtime check on every device run |
+| never blanket-kill; kill only by exact id | `test_blastradius.sh` | **partly** — it checks SCRIPTS; it cannot see an interactive `pkill -f`, which is exactly what I did tonight (R533) |
+| never `adb uninstall` (it wipes saves) | `test_nouninstall.sh`, now guarding both the act AND its cause — a lost signing key (R564) | **yes** |
+| no legitimacy editorialising | nothing | **no** — behavioural, not mechanisable |
+
+All three run green right now.
+
+**The honest entry is the second row.** `test_blastradius.sh` exists precisely because pattern-kills
+were found in 27 scripts, and it guards the repository perfectly — then I typed `pkill -f
+'phone_play.sh'` at a prompt and killed my own shell, on the one night the owner's hardware was
+attached. A check on tracked files cannot reach the operator, and pretending the rule is fully
+enforced because a test passes would be the same defect this file keeps recording: a green result
+answering a narrower question than the one asked.
+
+**What that leaves.** Two rules are genuinely enforced and will hold after this conversation is
+gone. One is enforced where it can be and depends on the operator otherwise — the mitigation is that
+it is now written down as a KNOWN GAP rather than assumed covered. One cannot be mechanised at all.
+
+**Why bother recording this.** These constraints belong to the person whose machine and phone this
+runs on, not to the project. A future session inherits the tests automatically; it inherits my
+memory of the rules only if they are written where it will look. This is that place.
