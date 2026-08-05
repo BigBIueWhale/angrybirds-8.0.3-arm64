@@ -24252,6 +24252,21 @@ Both branches were exercised, which is the only reason the "current" one can be 
 fired on the stale file, and the same code reported CURRENT once the capture was named correctly.
 **A staleness check that has never been seen to fire is indistinguishable from one that cannot.**
 
+**The general case was ALREADY protected; this was the one exception.** Before adding more, I swept
+for other checks that read a pre-existing device capture and print a verdict without naming a build.
+`test_devclaim.sh` already enforces exactly the rule — *"a DEVICE claim about the current build needs
+a device row to back it"* — with both controls, and `test_proofprov.sh` enforces that
+`proof_provenance.sh` never invents an attribution. Both pass, and the ledger carries two device rows
+for `af05dc37` from tonight (`phone_verify`, `phone_play`). `net_attempt_audit.sh` slipped through
+because it printed a device line directly rather than going through the provenance system.
+
+⚠️ **My first sweep was itself a bad check** — it flagged 43 scripts by matching any file that reads
+a capture and prints an `[ OK ]`, which catches every PRODUCER (they install a build and capture in
+the same run, so the attribution is implicit and correct). Over-firing that badly is the same defect
+as a check that cannot fire: both make the output worthless. Narrowing to true consumers — scripts
+that read captures without installing or launching anything — reduced it to a handful, of which only
+`net_attempt_audit.sh` printed an unqualified device verdict.
+
 **Why three and not twenty-one.** The Jul 30 capture was a full launch-to-play session; this is the
 current logcat buffer, which has wrapped. The count is not the finding — **the zero exceptions is**,
 and R144 already warns that `[net]` lines are log lines rather than attempts, so a larger number
