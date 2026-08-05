@@ -24758,3 +24758,30 @@ drain and is measured; the conversion to hours of play is not. Stated rather tha
 **Practical answer for the owner:** the game uses about one core of eight and does not thermally
 throttle after hours of continuous play. It will not cook the phone or flatten the battery unusually
 fast for a game.
+
+## R561 — backgrounding works correctly on the device: rendering stops, CPU falls to 2%, resume is the same process
+
+R560 measured what the port costs while running. The obvious companion, never checked on hardware,
+is what it costs while NOT running — a game that keeps rendering behind the home screen is a battery
+complaint waiting to happen, and `emu_background_resume.sh` only ever tested this on the emulator.
+
+    BACKGROUNDED 20 s   frames 29101 -> 29101  (+0)      CPU +0.4 s  =   2% of a core
+    RESUMED      15 s   frames 29101 -> 29701  (+600)    CPU +16.8 s = 112% of a core
+    same pid throughout (32341), 0 fatal signals
+    APK on device: 93.9 MB
+
+**Rendering stops completely and CPU collapses from 112% to 2%.** The 2% is the process existing, not
+working. Resume is the SAME process — Android did not kill and relaunch it — so returning to the game
+is instant and no state is rebuilt. That is correct lifecycle behaviour, and it is what makes R560's
+"~1.1 cores" acceptable rather than alarming: the cost is paid only while actually playing.
+
+**My first attempt at this measurement was wrong and I caught it.** The initial script printed the
+PRE-background frame count in the "after HOME" line, so it appeared to show 600 frames elapsing
+across the background window — which would have meant the game rendered behind the home screen and
+wasted battery. The number was simply stale: I never re-read the counter while backgrounded. Had I
+reported it, this entry would say the opposite of the truth, and the "evidence" would have been a
+variable I forgot to refresh.
+
+**That is the same defect as R550's `logcat -c`** — the measurement was fine, my handling of its
+evidence was not — and it is the fourth time tonight that reading a value back at the right moment,
+rather than reasoning about what it should be, is what separated a true finding from a false one.
