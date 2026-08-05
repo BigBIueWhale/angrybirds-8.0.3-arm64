@@ -24520,3 +24520,39 @@ Everything else keeps its hardcoded name, on purpose.
 ran — `assert_device_running` for the device path (R526), and `head -2` of the run's own log for the
 emulator. An override makes the intent expressible; only the read-back makes it verifiable. Both are
 needed, and the read-back is the load-bearing half.
+
+## R555 — scoping the one remaining lever: ARM32→ARM64 is a 90.5% one-to-one problem
+
+R553 concluded that ~84.6% of the frame is inside Unicorn's TCG and that "write a dynarec" means
+displacing QEMU's, not adding one — a separate project. Before leaving it at that, it is worth
+scoping, because **this particular host/guest pair is unusually favourable and nothing in the record
+says so.**
+
+TCG translates ARM32 → generic TCG IR → host. On an **x86** host that generality is earning its
+keep. On the A56 the host is **ARM64**, and ARM32→ARM64 is close to a transliteration. Measured over
+the whole engine (`llvm-objdump`, 2,339,524 decoded instructions):
+
+    unpredicated                 1,891,242   80.8%   ldr/str/mov/add/sub/cmp/b/bl — direct ARM64 equivalents
+    predicated BRANCHES            227,728    9.7%   ARM64 has b.cond — direct
+    predicated NON-branch          220,554    9.4%   the genuinely hard part
+                                             -----
+    near 1:1                                 90.5%
+
+The top of the mix is `ldr` 408k, `mov` 269k, `cmp` 230k, `add` 185k, `str` 136k — all one-instruction
+mappings. Even the awkward-looking entries are direct: `dmb` 27.7k maps to ARM64 `dmb`, and
+`ldrex`/`strex` (13.7k each) become `ldxr`/`stxr`.
+
+**And the 9.4% is an OVER-estimate.** `andeq` appears 4,762 times, and `andeq r0,r0,r0` is the
+canonical encoding of the word `0x00000000` — literal pools and padding disassembled as instructions.
+Every all-zero word in the binary lands in that bucket. Separately, ARM64's `csel`/`cset` covers much
+of what remains in two instructions rather than a branch-over.
+
+**What this does and does not say.** It is a STATIC count over the whole image, not a dynamic profile
+— the hot loops are what a recompiler must actually be good at, and R544 already showed the mix that
+runs is not the mix that exists. So this bounds the SHAPE of the problem, not the payoff: it says a
+purpose-built ARM32→ARM64 recompiler would be a mostly-mechanical translator with a well-understood
+minority case, rather than the open-ended engineering "write a dynarec" implies.
+
+**It remains a separate project and I am not starting it.** But the record now says why it is worth
+considering rather than only that it is what is left: the generality TCG pays for is largely wasted
+on this host/guest pair, and that is a specific, measured reason — not an intuition.
