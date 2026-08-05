@@ -93,10 +93,37 @@ say "  captured menumap_01_menu.png  <-- READ THIS ONE FIRST"
 # central), then the quadrants. Every step records the level files opened so a tap that actually
 # loads a level is unmistakable even if the screenshot is ambiguous.
 step=2
-for xy in "320 160" "320 200" "320 120" "160 160" "480 160" "320 240" "240 160" "400 160"; do
+# R628: the first candidate is no longer a guess. `menumap_01_menu.png` from the 2026-08-05 run
+# shows the launch screen is NOT a menu at all — it is a TUTORIAL INSTRUCTION CARD (a white panel
+# illustrating the slingshot) whose only interactive element is a ✓ button at screenshot (405,272).
+# The previous list swept the panel's inert artwork (320,160 / 320,200 / …) and never touched it.
+# Tap space is calibrated from the one tap known to work: emu_modern_progress hits the orange NEXT
+# with x=378 against a button drawn at x≈400 (y is ~1:1), i.e. x_tap ≈ 0.945 · x_shot. So the ✓ is
+# struck at ≈(383,272). It leads the list so the card is dismissed BEFORE the other candidates
+# explore whatever it reveals — a tap on a covered menu proves nothing about the menu.
+# R628b: CONFIRMED by capture — tapping (383,272) DISMISSES the card and the tutorial LEVEL starts
+# (menumap_02_tap_383_272.png: slingshot loaded, 3 birds, SCORE 0, pause button top-left). There is
+# no menu between the card and the level, which is exactly why every earlier route was stuck.
+# The way OUT of a level to the episode map is the PAUSE button at screenshot ~(20,20); tapped at
+# ~(19,20) under the same 0.945 x-calibration. The remaining candidates then explore whatever the
+# pause overlay presents.
+# R628c: CONFIRMED by capture (menumap_03_tap_19_20.png) — (19,20) opens the PAUSE OVERLAY, which
+# carries a left column of orange buttons: replay ~(63,85), LIST/level-select ~(63,140), shop
+# ~(63,196), volume/help at the bottom. So the `≡` that is INERT on the level-cleared card is LIVE
+# here: the game offers level select mid-level, not from the results screen. Third pin: ~(60,140).
+for xy in "383 272" "19 20" "60 140" "320 160" "320 200" "160 160" "480 160" "320 240" "400 160"; do
   set -- $xy
   adb shell input tap "$1" "$2" >/dev/null 2>&1
   sleep 6
+  # R628d: dismiss system dialogs AFTER EVERY TAP, not only at boot. Android 13+ raises the
+  # POST_NOTIFICATIONS prompt once the game creates a notification -- i.e. AFTER launch -- and while
+  # it holds focus Android does not resume the activity, so rendering STOPS. The 2026-08-05 run
+  # caught it mid-route (menumap_04_tap_60_140.png is the prompt, not the game), and every tap after
+  # it hit the dialog instead of the game while the log reported an unchanging level count. The
+  # library already knows this prompt (lib_dialogs.sh:64); it was only ever called at boot, before
+  # the prompt can exist. A frozen screen behind a system dialog is indistinguishable from a hung
+  # app in a log, which is exactly the kind of misattribution this repo keeps paying for.
+  dismiss_system_dialogs >/dev/null 2>&1
   N=$(levels_now | wc -l)
   printf -v tag '%02d' "$step"
   adb exec-out screencap -p > "$OUT/menumap_${tag}_tap_${1}_${2}.png" 2>/dev/null
