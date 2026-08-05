@@ -204,9 +204,12 @@ on an apparently static splash screen. This is normal and it is not a hang. Meas
 > ⚠️ **This table predates R114 and has not been re-measured on the phone.** The build now serves every
 > `.ogg` as a same-duration silent WAV instead of letting the engine decode audio it never plays, which
 > cut load **2.01×** on the x86 proxy (19.8 s vs 39.8 s, three launches per arm). Audio was measured at
-> 55.8% of the boot asset phase, so a large part of the wait below should be gone — but *should* is not
-> *is*, and no phone number exists yet. Run `port/validation/phone_load_ab.sh` to replace this table
-> with a measurement rather than an inference.
+> 55.8% of the boot asset phase, so a large part of the wait below should be gone. ✅ **R660: a phone
+> number now DOES exist — `af05dc37` reaches a playable level in ~30 s on the A56 (first `abshim` line
+> → `frame[601]`), against the 198 s asset phase this table describes.** *This read “no phone number
+> exists yet. Run `phone_load_ab.sh` to replace this table with a measurement rather than an
+> inference” — that instruction was carried out and the sentence was not updated.* The table below is
+> kept as the pre-R114 baseline it always was.
 
 | phase | rate |
 |---|---|
@@ -547,10 +550,16 @@ Everything the shim does is logged under the tag **`abshim`**. Capture the whole
 (`adb logcat -s abshim > boot.txt`) and read from the top — the LAST line before a stall or crash
 is the failure point.
 
-## Optional: the FASTER build (native Lua VM) — measured 1.125x–1.495x, never yet run on arm64
+## The native Lua VM — SHIPPED and device-verified (worth 1.27× in a real level)
 
-> **This is the one remaining thing that would make the game more responsive, and it is offered as a
-> choice rather than shipped, because of exactly one gap.**
+*Heading corrected R660. It read “Optional: the FASTER build … never yet run on arm64”, which its own
+body four lines below already contradicted (“NO LONGER A PROJECTION — MEASURED ON THE A56”, “now IN the
+deliverable”). A heading is the most-scanned text on a page; leaving it stale while correcting the body
+is the same defect as R659's bold-false/unbolded-true sentence, one level up.*
+
+> **⚠️ Superseded framing, kept for its reasoning:** this read *“offered as a choice rather than shipped,
+> because of exactly one gap”* — that gap (never executed on arm64) was closed on 2026-08-01 and the VM
+> ships by default. What follows is why it was built and what it measures.
 >
 > **What it is.** The frame rate is set by one thing: 86% of every frame is Unicorn emulating ARM32,
 > and ~81% of that is Rovio's Lua 5.1 interpreter (measured on the A56, R133). This build executes
@@ -645,7 +654,10 @@ is the failure point.
 > If it misbehaves, reverting costs one command and loses nothing. If it works, it is the ~30%
 > improvement, and telling me it ran clean is what would let it become the default.
 
-## Optional: experimental audio build
+## Audio — ON by default, verified on the device (was once an “experimental build”)
+
+*Heading corrected R660: it read “Optional: experimental audio build” while its own first line says the
+trade no longer exists and audio is the default.*
 
 > ✅ **That trade NO LONGER EXISTS and audio is not something you 'enable' — it is the default.** In the SHIPPED build `ABSHIM_WAVSUB` is compiled in alongside the audio (`AUDIO_ON` sets `-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO` together), and it substitutes a same-duration WAV for **464 of 464** opened `.ogg` assets with zero fallthrough — so Rovio's Ogg decoder never runs *in the build you ship*, and having sound costs no Ogg-decode load time. 🔄 **AND THE OLD TRADE IS NOT MERELY GONE — IT IS INVERTED. Turning sound OFF now makes the game MUCH SLOWER.** `ABSHIM_AUDIO=0` does not get `WAVSUB` at all (`build_apk.sh:41,52` — `AUDIO_ON` is one group), so Rovio's ARM32 Vorbis decoder runs under emulation again. Measured on the A56 (R203): **load 86.6 s vs 28.4 s, fps 15.68/17.44 vs 25.60–28.43.** ⇒ **Do not build the silent diagnostic expecting a faster build; it is ~3x slower to load and ~40% slower to run. It exists only as an A/B control.** *This paragraph read "**Enabling audio costs you the load-time improvement, and that trade is not obvious**" until 2026-08-05, when audio was opt-in and the decode was the cost.* ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default build is silent, and *because* it is silent it no
 > longer decodes the 465 Ogg assets it would never play: each is served as a same-duration silent WAV
