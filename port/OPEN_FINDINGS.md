@@ -24462,3 +24462,35 @@ not be:
 proposed work — what `0x8dfc68` computes, what the 1.72 s consists of, the `[idlenap]` re-probe —
 and none is a performance lead. **There is no longer a queued optimisation anywhere in this project
 whose payoff has not been measured or whose premise has not been checked against a current profile.**
+
+## R553 — every performance avenue in this project, with its evidence, in one table
+
+Scattered across ~15 entries and re-derived twice tonight. Consolidated so the next person does not
+re-open a closed avenue by finding only half its history.
+
+| avenue | status | evidence |
+|---|---|---|
+| native fast paths (memcmp, nativemix, native PCM, 3 opcodes, SETTABLE insert) | **CLOSED — six independent nulls** | R141/R142 (halved bridge traffic, +1.5% overlapping), R382, R521 (34.8M samples converted, −3.9%), R535 (−1.7% on device), R540 (+2.0% on device), R542 |
+| native Lua VM — its EXISTENCE | **WON, established** | 1.27x on the A56, disjoint (R239) |
+| Lua VM dispatch / more opcodes | **CLOSED** | whole hook path = 2.76% of wall time; zero-opcode entries 0.10% (R542) |
+| CALL truncation (R528) / TFORLOOP pc-cache (R541) | **RETIRED unbuilt** | both target the 0.10% (R542) |
+| bridges | **CLOSED** | 10.4% of gameplay wall time, 73.2% of it allocator/string work — the class R141/R142 proved does not pay (R544/R545) |
+| graphics engine | **NEVER the bottleneck, confirmed current** | GL = 6.9% of bridge calls; GPU work is outside the shim entirely (R545) |
+| the mixer | **CLOSED both ways** | native mixer measured SLOWER (R521); render is 95% BODY on the device, so concurrency is not indicated (R531) |
+| `UC_HOOK_CODE` load penalty | **RETIRED — the effect evaporated** | was 70 s vs 45 s; now 21.5 vs 20.8 (R551) |
+| TCG tuning (`uc_ctl`) | **CLOSED — and the A/A control is why** | buffer default is already 1024 MB; +8.1% "win" reproduced identically by an A/A control; CPU-model and TLB knobs BREAK the engine |
+| `ABSHIM_HALFRATE` | **DE-QUEUED** | solves memory pressure that R549/R550 measured as absent, at the cost of audible quality |
+| **raw ARM32 emulation** | **~84.6% of gameplay wall time — the only thing left** | R544 |
+
+**The TCG row deserves singling out as the standard.** Its table showed a 256 MB buffer giving +8.1%
+— and an A/A arm, identical to the baseline and run last, reported the SAME +8.1%, because the host
+speeds up over the length of the run. Reproduced three times, knob and control equal every time.
+**Without that control it would have been recorded as a free 8% throughput win and hard-coded.** That
+is the difference between this project's null results and "we failed to find the win": the nulls are
+controlled.
+
+**What actually remains is one thing, and it is not a next step.** ~85% of the frame is inside
+Unicorn's TCG, which is ALREADY a dynamic recompiler — so "write a dynarec" means displacing or
+specialising QEMU's, not adding one where none exists. The knobs TCG exposes are measured (nothing),
+the hooks that degrade it are measured (nothing left), and its output is what the 84.6% consists of.
+That is a separate project with its own feasibility question, not the next item on this list.
