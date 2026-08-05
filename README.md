@@ -10,25 +10,32 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 
 **Read this before believing the screenshots:** the two below were produced with the *same shim
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
-regression‑tested. **The port has been played on the actual Galaxy A56** — three levels cleared at
-three stars, all fault counters zero, 1 h 26 m soak — and on 2026‑07‑31 the build `69cedda8…` ran
-there with **both of its fixes confirmed on the device**: cutout band reclaimed (`left=0`) and the
-resolver retry loop gone (1 `/etc/hosts` open, was thousands). This release is `22739610…`, which
-differs from that by no longer shipping a diagnostic write‑watchpoint — worth **~1.55× on load** and
-removing no functionality (R106) — and by two bridge changes: `floor()` now runs *inside* the emulator
-instead of crossing to the host 27.8 M times per playthrough (R110 — and those calls are **all made
-during loading**: differencing the profile by phase shows `floor` at 79.8% of one interval and then
-**exactly zero across the eleven steady-state intervals after it**, so this is a load win with *no*
-frame-rate component, R138), and `memcmp` and `strlen` read guest memory
-in chunks rather than issuing a Unicorn call per byte (R112 — **measured, and it buys no load-time
-speedup**: 39.8 s vs 39.9 s median over three runs per arm; it is kept because it is strictly less
-work and semantically identical, not because it made anything faster). And the big one: the silent
-build no longer decodes audio it will never play — every `.ogg` is served as a same-duration silent
-WAV, so Rovio's Ogg decoder never runs. **Load halves: 19.8 s against 39.8 s, three runs per arm,
-non-overlapping ranges** (R114). All are emulator‑validated only. **Nothing about *this* artifact has been
-confirmed on the phone**: `reports/shots/provenance.tsv` carries no device row naming `22739610…` — the
-install, hash‑verify and playthrough rows all name the older `21a9f63b…`. Both statements below are
-therefore about ancestors, not about the file you would build today. `69cedda8…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (`git worktree add /tmp/ab-rollback 598db93 && bash port/reproduce.sh`), see `port/ONDEVICE.md`.
+regression-tested. They are not phone screenshots.
+
+**This release is `af05dc37da3fdd59…`, and unlike several of its ancestors it IS device-verified.**
+On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→05, the exact
+artifact you would build today was installed, hash-verified *by reading the hash back off the phone*,
+and then measured:
+
+* **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
+  `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
+* **26.25–28.25 fps in real gameplay, with sound on.** The native mixer frame loop moved this from
+  18.47 → 28.17 median with disjoint ranges, alternating arms, measured in a level rather than a menu.
+* **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
+  the guest's own mixer, **0 differ**.
+* **input latency is sub-frame** — tap → completion of the next `nativeUpdate`, mean 48.5 ms, n=58,
+  90% under 64 ms, timed on one clock inside the shim.
+* **~30 s to a playable level**, timed in-log from the first `abshim` line to `frame[601]`.
+* **no network of any kind** — every network and push permission is neutralised in the manifest
+  (`INTERNET`, `ACCESS_NETWORK_STATE`, all three C2DM push permissions, Play's install-referrer
+  binding), the phone-home method family is neutralised in `classes.dex`, and none of the four native
+  payloads can even name `Intent`/`startActivity`. On the device, `dumpsys package` reported **0**
+  `android.permission.INTERNET`.
+
+⚠️ **The phone is not connected now**, so anything not listed above is emulator-validated only, and a
+future rebuild that changes the hash inherits none of these rows — `reports/shots/provenance.tsv` is
+the authority on which artifact each claim belongs to.
+
 Full scope note under [What's verified](#whats-verified).
 
 <p align="center">
@@ -189,8 +196,10 @@ but they are **untested here**, and that is stated rather than papered over.
 
 > ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
 > device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
-> reclaimed, resolver loop gone, sha256-verified there). **For the shipped `22739610…` there is no
-> device capture naming it and no PHONE row in the proof ledger.** It is very likely what the owner
+> reclaimed, resolver loop gone, sha256-verified there). **The shipped `af05dc37…` now HAS device captures naming it** (install + hash-read-back +
+> an 18-level, 143,401-frame soak on the A56, 2026-08-04→05), so this warning no longer applies to
+> the current artifact — it is kept because it applied to several ancestors and will apply again to
+> the next rebuild that changes the hash.** It is very likely what the owner
 > was playing when they called it *"almost playable"* — that came immediately after it shipped — but
 > nothing ties the hash to the device, so this document does not claim it. Verified thoroughly OFF the
 > phone (emulator proof tier, byte-identical rebuild from a bare clone, `reproduce.sh` from a clean
@@ -252,7 +261,7 @@ Everything reachable without the physical phone has been verified against the **
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
 > **What has not been on hardware is this exact revision.** Those device runs were builds
-> `27548721…` and `46c607f5…`; the artifact here is `22739610…`, which adds many emulator‑validated
+> `27548721…` and `46c607f5…`; the artifact here is `af05dc37…`, which HAS since been run on the A56 (see the top of this file) and adds
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
@@ -489,10 +498,10 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
   screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
-  1 h 26 m soak. ⚠️ **That soak was a different build.** The last artifact with a device row in the
-  proof ledger is `21a9f63b…` (`phone_verify` and `phone_play`, `device:SM-A566B/api36`); the shipped
-  `22739610…` is many revisions newer and **has never been run on the phone**. Everything claimed for
-  it is emulator‑validated and byte‑reproducible; the device claims above belong to its ancestors.
+  1 h 26 m soak. ⚠️ **That soak was a different build.** That 1 h 26 m soak was an ancestor; **the shipped `af05dc37…` has since been
+  soaked on the same phone for 143,401 frames across 18 distinct levels with `h_fatal=0`,
+  `FAIL=0`**, and carries its own device rows in the proof ledger. Anything not listed at the top of
+  this file remains emulator-validated and byte-reproducible.
 - **Installs on modern Android**, including **16 KB‑page devices** (16 KB‑aligned ELF), with `libm`
   linked and Unicorn's JIT running under W^X (targetSdk 26).
 - **De‑phone‑home** — four independent layers; no INTERNET permission, and the shim imports no
