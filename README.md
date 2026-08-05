@@ -168,9 +168,14 @@ and none of it means the build is broken:
 - **Loading has been cut twice, and the second cut is larger than the first.** Measured on the A56,
   force‑stop → first gameplay: **191 s → 114 s** (~1.68×), from a diagnostic memory watchpoint that
   had been taxing every guest store and a native PNG un‑filter replacing a byte‑at‑a‑time emulated
-  one (R106/R107). Then a further **2.01×** by stopping the engine decoding audio this build never
-  plays: it ships silent, yet was decoding all 465 Ogg assets at every launch, so each is now served
-  as a same‑duration silent WAV and Rovio's Ogg decoder never runs (R114). ⚠️ **That 2.01× is measured
+  one (R106/R107). Then a further **2.01×** by taking Ogg decoding away from the EMULATED engine:
+  it was decoding all 465 Ogg assets at every launch in emulated ARM32, so each is now served **to the
+  engine** as a same‑duration silent WAV and Rovio's decoder never runs (R114). ⚠️ **That does NOT make
+  the build silent — it HAS sound.** `ABSHIM_AUDIO` turns on `WAVSUB`+`REALAUDIO` together, so the shim
+  decodes those same `.ogg` files **on the host** and feeds real PCM to the mixer (verified on the A56:
+  9,820,090 floats vs the guest’s own mixer, 0 differ). What was removed is the *emulated* decode,
+  which is where the 2.01× comes from. *This read “it ships silent” until R655 — true when R114 was
+  written, and the build changed underneath the sentence.* **That 2.01× is measured
   on the x86 proxy** — 19.8 s vs 39.8 s, three launches per arm, non‑overlapping ranges — **and has
   not yet been measured on the phone.** R107 is itself the precedent for a proxy ratio not
   transferring, so treat the phone figure as unknown until `port/validation/phone_load_ab.sh` has

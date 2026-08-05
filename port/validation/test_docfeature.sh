@@ -49,8 +49,18 @@ audio_default_on(){      # $1 = build_apk.sh
 # ---- the checker, as a function, so controls exercise the same code ----------------------------
 # Echoes one line per LIVE claim that the default/shipped build is silent.
 silent_claims(){         # $1 = file
-    grep -oiE '[^.]{0,120}(default|shipped|shipping|current)[^.]{0,60}\bsilent\b[^.]{0,60}' "$1" 2>/dev/null \
-      | grep -viE 'until 2026|then-|as written|was true|superseded|corrected|is \*\*not\*\* silent|no longer silent'
+    # R655: 'ships' and 'this build' were NOT in this alternation, and README.md said
+    # "it ships silent" for weeks — a LIVE, present-tense, false claim in the first document anyone
+    # reads, describing a build that has had verified audio since 2026-08-04. The check was right in
+    # shape and one verb form short, which is the failure mode of every keyword list.
+    # R655b: widening the MATCH above without widening these EXEMPTIONS produced two false
+    # positives on the very sentence that fixed the defect — a NEGATION ('does NOT make the build
+    # silent — it HAS sound') and a historical note dated by ENTRY ('until R655') where only
+    # 'until 2026-…' was allowed. A detector that flags the correction as the defect trains people
+    # to ignore it, so both forms are exempt now.
+    grep -oiE '[^.]{0,120}(default|shipped|shipping|ships|current|this build|the build)[^.]{0,60}\bsilent\b[^.]{0,60}' "$1" 2>/dev/null \
+      | grep -viE 'until 2026|until R[0-9]+|then-|as written|was true|superseded|corrected' \
+      | grep -viE 'is \*\*not\*\* silent|no longer silent|not[^.]{0,24}silent|silent[^.]{0,30}(has|have) sound'
 }
 
 PROD=port/build_apk.sh
