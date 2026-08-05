@@ -37,6 +37,22 @@ if [ ! -f "$LED" ]; then
     echo "  VISUAL LEDGER FAIL=0"; exit 0
 fi
 
+# R652: "unchanged since examined" is NOT "captured on the current build". Those are different
+# properties and only the first was checked here. verify_claims.sh already computes which capture
+# prefixes are from superseded builds (its [STALE] block) and reports them as a NOTE — so a ledger
+# row could keep vouching for an image produced by a binary that no longer exists, while both checks
+# stayed green. Found by reading the gate's advisory lines instead of only its failures (R651).
+# ABSHIM_STALEPFX lets a caller supply the set instead of paying for verify_claims again (~10s).
+# Not an optimisation for its own sake: test_visualledger.sh invokes this checker about ten times,
+# so deriving it here made the suite ~100s slower, and a gate people avoid running is a gate that
+# stops catching things. Pass "-" to skip the check explicitly.
+if [ -n "${ABSHIM_STALEPFX+x}" ]; then
+    STALEPFX="$ABSHIM_STALEPFX"; [ "$STALEPFX" = "-" ] && STALEPFX=""
+else
+    STALEPFX=$(bash port/validation/verify_claims.sh 2>/dev/null \
+               | sed -n 's/^ *- \([A-Za-z0-9_]*\): captured on.*/\1/p' | sort -u)
+fi
+
 rows=0
 while IFS=$'\t' read -r sha file desc commit; do
     case "$sha" in ''|'#'*) continue;; esac
@@ -59,6 +75,19 @@ while IFS=$'\t' read -r sha file desc commit; do
          A win is only evidence for the content it was won in. Name it." ;;
         esac ;;
     esac
+    # Match the LONGEST stale prefix the filename actually starts with. `${name%%_*}` was wrong and
+    # the test caught it: capture prefixes are not single words — `bg_resume_1.png` split to `bg`,
+    # so every multi-word prefix (bg_resume, phone_install, …) slipped through and the branch was
+    # inert for exactly the captures most likely to go stale.
+    bn=$(basename "$file"); pfx=""
+    for cand in $STALEPFX; do
+        case "$bn" in "${cand}_"*) [ "${#cand}" -gt "${#pfx}" ] && pfx="$cand";; esac
+    done
+    if [ -n "$pfx" ]; then
+        bad "$bn was captured by the '$pfx' run, whose BUILD is no longer current.
+         The bytes may be unchanged, but they depict a binary that no longer exists — re-capture
+         before this observation is cited again."
+    fi
     now=$(sha256sum "$file" | cut -d' ' -f1)
     if [ "$now" = "$sha" ]; then
         ok "$(basename "$file") unchanged since it was examined — '$(printf '%.56s' "$desc")…'"
