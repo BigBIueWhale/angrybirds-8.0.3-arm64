@@ -24271,3 +24271,35 @@ that read captures without installing or launching anything — reduced it to a 
 current logcat buffer, which has wrapped. The count is not the finding — **the zero exceptions is**,
 and R144 already warns that `[net]` lines are log lines rather than attempts, so a larger number
 would not mean more blocking. What matters is that attempts exist on this build and none succeeded.
+
+## R548 — the repo's own "start here" pointer is gated; the one OUTSIDE the repo is not, and it was stale by three builds
+
+This file already records the lesson: *"the stalest pointer is the one in the document that tells you
+where to start"*, and `memory_header_check.sh` gates this record's `READ THIS FIRST` header inside
+`validate_all.sh`. That check is green (`MEMORY HEADER FAIL=0`).
+
+**But the session's actual entry point is not in this repo.** `~/.claude/.../memory/MEMORY.md` is
+loaded automatically at the start of every session, before anything here is read, and nothing gates
+it. It was stale in four ways, each of which would have misdirected the next session immediately:
+
+    "phone has 38244d02, disk 39aa251e"          -> both are af05dc37, and they MATCH
+    "DELIVERABLE = 3e86d877d62e8fe0…"            -> af05dc37da3fdd59, three builds later
+    "Device work is BLOCKED — phone taken"       -> the phone returned and the queue was spent
+    "IF THE PHONE RETURNS, a 30-min soak is      -> DONE: 143,401 frames, 18 levels, FAIL=0
+     the FIRST device measurement to spend"
+
+**The last one is the expensive kind.** It was the single highest-priority instruction in the record.
+Left standing, the next session would have reconnected the phone and spent an hour re-running a
+measurement that had already succeeded — and would have had no way to know, because the instruction
+reads as current and nothing contradicts it.
+
+**Why this asymmetry is structural, not an oversight.** `memory_header_check.sh` can gate a file
+inside the repo because `precommit`/`validate_all` can see it. `MEMORY.md` lives outside the working
+tree, is written by a different mechanism, and no repo gate can reach it — the same reason the
+finding above notes the header check "lives only in the second [gate] ... invisible until the full
+gate runs". The external index is one step further out: invisible to BOTH gates, always.
+
+**So it has to be maintained by hand, and the trigger is explicit:** whenever the deliverable hash
+changes, or a queued device measurement is spent, update `MEMORY.md` in the same commit-shaped unit
+of work. Both happened repeatedly today and the index tracked neither until now. There is no test
+that will catch this; the only defence is knowing the entry point is unguarded.
