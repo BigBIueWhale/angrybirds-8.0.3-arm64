@@ -366,8 +366,12 @@ if [ "${ABSHIM_BRCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_BRCOST -DABSHI
 # that split the decision point for the largest remaining perf item: mixer work can only cost render
 # frames because the two threads TAKE TURNS under one coarse lock, so if render is mostly WAITING the
 # fix is CONCURRENCY (a second uc instance) and Rovio's mixer is never touched, while if it is mostly
-# BODY a native mixer is what helps. The record queued this for the phone; the mirror runs the SAME
-# shim with the SAME lock and the same two threads, so it can answer the STRUCTURAL question offline.
+# BODY a native mixer is what helps. ⛔ R664: BOTH BRANCHES OF THAT DECISION ARE NOW CLOSED, so this
+# flag is a diagnostic, not a queued experiment. R272 measured render at 95% BODY / 5% WAITING on the
+# device -> a second uc instance buys nothing; and the native-mixer branch was BUILT (R518->R521),
+# proven bit-identical over 34.8M samples, and measured SLOWER. The ~14 fps this was chasing was then
+# reclaimed by ABSHIM_NATIVEFRAME instead (18.47 -> 28.17 WITH sound), which ships. The mirror can
+# still answer the STRUCTURAL question offline, and that is the only reason to set this now.
 # Absolute timings will not transfer — a different host, different core count, ARM32 emulated on x86.
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
