@@ -24698,3 +24698,29 @@ is not a standard to apply to someone else's game progress for a number that cha
 endpoints across sessions, and the numbers are not interchangeable.** Any future load claim should
 state its endpoint and its harness, or it will be compared against something it does not match — which
 is exactly what happened here and cost two rounds of investigation to unwind.
+
+## R559 — the load harness now declares its own endpoint, because a number that cannot say what it timed is not comparable
+
+R558's generalisable finding was that "load time" in this record is measured to at least three
+different endpoints across sessions and the numbers are not interchangeable. That cost two rounds of
+investigation and briefly looked like a 37% regression I had caused.
+
+**The robust fix is not to scan prose for load claims.** I tried that shape earlier tonight — a sweep
+for scripts reading device captures flagged 43 files by matching every producer, and over-firing that
+badly makes a check worthless (R552). Prose checks on "is this number comparable" would be worse.
+
+**The fix is to make each capture self-describing.** `emu_launch_timing.sh` — the load harness —
+timed to `frame[601]` at 5-second polling granularity and said neither in its output. It now prints:
+
+    ENDPOINT: launch -> first frame[601] in the abshim log; polled every 5 s (so +/-5 s).
+              Comparable ONLY with other numbers stating this same endpoint and granularity.
+
+**Why this is the right place for it.** The comparison failure happens when someone reads an old
+capture, not when it is written — and by then the author is gone and the method is unrecoverable. A
+declaration travels with the number into the log file, the finding that quotes it, and every later
+session that greps for it. A rule in a document does not.
+
+**And it is honest about what it cannot fix.** Numbers already in this record still lack their
+endpoints; this does not retroactively label them. What it does is stop the record accumulating more
+of them — which is the only thing available, since the harness that produced the 23.3 s figure is
+itself unrecoverable (R558).

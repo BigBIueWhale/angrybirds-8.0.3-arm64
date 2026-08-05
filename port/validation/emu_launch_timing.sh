@@ -81,7 +81,13 @@ say "install=$INST"
 adb logcat -c >/dev/null 2>&1; adb logcat -G 32M >/dev/null 2>&1
 adb logcat -s abshim > "$ABLOG" 2>/dev/null &
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+# R559: DECLARE THE ENDPOINT IN THE OUTPUT. R558 found "load time" measured to at least three
+# different endpoints across sessions, with the numbers compared as though interchangeable — which
+# cost two rounds of investigation to unwind and briefly looked like a 37% regression. A capture that
+# does not say what it timed cannot be compared later by anyone, including its author.
 say "== wait for the tutorial card =="
+say "  ENDPOINT: launch -> first frame[601] in the abshim log; polled every 5 s (so +/-5 s)."
+say "            Comparable ONLY with other numbers stating this same endpoint and granularity."
 for s in $(seq 1 130); do sleep 5
   fn=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null|tail -1|grep -oE '[0-9]+')
   [ -n "$fn" ] && [ "$fn" -ge 601 ] && { say "  card at ~$((s*5))s frame[$fn]"; break; }
