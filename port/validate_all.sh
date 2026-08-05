@@ -313,6 +313,28 @@ stage "5b/6 a BARE CLONE reproduces the deliverable byte-for-byte, offline"
 # R136r and then not again for ten commits, which is exactly how a manual step rots.
 OUT=$(bash port/validation/clean_clone_repro.sh 2>&1)
 echo "$OUT" | sed 's/^/  /'
+# R644b: this stage builds via build_apk.sh, which proves the COMMITTED CONTENT suffices. It does NOT
+# run port/reproduce.sh, the command the README gives the user — that needs the network for step 1 and
+# so cannot live in an offline gate. The distinction is not academic: verify_claims.sh records
+# "reproduce.sh FAILED FROM A CLEAN CLONE while passing here". Report the age of that separate check
+# rather than leaving its absence invisible.
+if [ -f reports/shots/fullrepro.stamp ]; then
+  FRC=$(awk -F'\t' '$1=="commit"{print $2}' reports/shots/fullrepro.stamp)
+  FRA=$(awk -F'\t' '$1=="apk"{print $2}' reports/shots/fullrepro.stamp)
+  NOWA=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -d' ' -f1)
+  BEHIND=$(git rev-list --count "$FRC"..HEAD 2>/dev/null)
+  if [ "$FRA" = "$NOWA" ]; then
+    echo "  [INFO] user-facing path (port/reproduce.sh) verified at ${FRC:0:8}, ${BEHIND:-?} commit(s) ago,"
+    echo "         on THIS artifact — re-run: bash port/validation/clean_clone_repro.sh --full"
+  else
+    echo "  [WARN] the user-facing path was last verified on a DIFFERENT artifact ($(printf '%.8s' "$FRA")…)"
+    echo "         than the one here ($(printf '%.8s' "$NOWA")…). Re-run --full before relying on it."
+  fi
+else
+  echo "  [INFO] port/reproduce.sh (the command the README gives the user) has NEVER been recorded as"
+  echo "         verified from a clean clone. This stage does not test it. Run:"
+  echo "         bash port/validation/clean_clone_repro.sh --full"
+fi
 if printf '%s' "$OUT" | grep -q 'BYTE-IDENTICAL'; then
   pass "a bare clone rebuilds the deliverable byte-for-byte with no network"
 elif printf '%s' "$OUT" | grep -q '\[SKIP\]'; then

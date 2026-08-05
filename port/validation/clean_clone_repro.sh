@@ -90,6 +90,21 @@ echo "   expected $EXPECT"
 echo "   clone    $GOT"
 if [ "$GOT" = "$EXPECT" ]; then
   echo "  [ OK ] BYTE-IDENTICAL — a bare clone reproduces the deliverable offline"
+  # R644b: --full is the only check that runs the command the README actually gives the user
+  # (port/reproduce.sh), and it cannot live in the offline gate because its first step needs the
+  # network. So it is run "deliberately" — which means, in practice, run once and then forgotten,
+  # while every gate stays green. verify_claims.sh already records the failure this exists to catch:
+  # "reproduce.sh FAILED FROM A CLEAN CLONE while passing here".
+  #
+  # A manual check with no visible age is indistinguishable from one that was never run. Stamping it
+  # turns a silent gap into a stale-dated one: stage 5b prints this and says how far behind HEAD it is.
+  if [ "${1:-}" = "--full" ]; then
+    { printf 'commit\t%s\n' "$(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
+      printf 'apk\t%s\n' "$GOT"
+      printf 'entrypoint\tport/reproduce.sh\n'
+    } > reports/shots/fullrepro.stamp 2>/dev/null \
+      && echo "  [stamp] recorded reports/shots/fullrepro.stamp (user-facing path verified at this commit)"
+  fi
   exit 0
 fi
 echo "  [FAIL] the clone produced a DIFFERENT APK. The build is not reproducible from committed"
