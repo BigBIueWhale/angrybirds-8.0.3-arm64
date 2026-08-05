@@ -2330,7 +2330,37 @@ static void lvmf_dump(void){
       for (unsigned a = 0; a < n; a++) tot += lvm_bailop[ord[a]];
       for (unsigned a = 0; a < n && a < 10u; a++)
         LOG("[luavmbail] %-9s op %-2u ended %llu runs (%.1f%% of bails)", lvm_opname(ord[a]), ord[a],
-            lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0); }
+            lvm_bailop[ord[a]], tot ? 100.0*(double)lvm_bailop[ord[a]]/(double)tot : 0.0);
+      /* R642b: the DECLINE RATE, which is the number a bail SHARE cannot give you.
+       *
+       * lvm_bailop[o] counts declines; lvm_opseen[o] counts every DISPATCH of that opcode, and both
+       * already existed -- but only the first was ever printed, so the record has argued about CALL
+       * for several sessions on "% of bails" alone. A share of bails says how the declines are
+       * DISTRIBUTED between opcodes; it cannot say whether an opcode declines OFTEN. CALL can be
+       * 38.3% of all bails while declining on a small minority of the calls it handles, and those
+       * are opposite conclusions about whether its fast path is working.
+       *
+       * This matters because OP_CALL IS ALREADY MODELLED AND EXECUTED natively (lvm_model case 28,
+       * applied by lvm_fast) -- the record's "the VM bails on CALL" described a VM that does not
+       * implement it, which is not this one. The open question was never coverage; it is how often
+       * the existing fast path declines, and that is exactly bailop/opseen.
+       *
+       * GATED TO INSTRUMENT BUILDS. lvmf_dump() runs under ABSHIM_LUAVM_FAST, which the DELIVERABLE
+       * SHIPS -- so an unguarded LOG here would add ~10 lines per dump to the shipped build, change
+       * its hash, and push it back toward R319/R323: a 29-minute hang whose root cause was the shim
+       * logging under the Global Emulator Lock while the graphics thread blocked in write() to logd.
+       * That was fixed by CAPPING log volume. Adding uncapped lines to the same path to satisfy a
+       * measurement would be re-introducing a defect this project has already paid for once. */
+#ifdef ABSHIM_GPROF
+      for (unsigned a = 0; a < n && a < 10u; a++){
+        unsigned o = ord[a];
+        if (lvm_opseen[o])
+          LOG("[luavmrate] %-9s op %-2u declined %llu of %llu dispatches (%.1f%% DECLINE RATE)",
+              lvm_opname(o), o, lvm_bailop[o], (unsigned long long)lvm_opseen[o],
+              100.0*(double)lvm_bailop[o]/(double)lvm_opseen[o]);
+      }
+#endif
+    }
     LOG("[luavmst] SETTABLE declines: absent-key(insert)=%llu  nil-slot(__newindex?)=%llu  GC-barrier=%llu  other=%llu",
         lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_other);
     LOG("[luavmst] absent-key breakdown: free-node(cheap)=%llu  rehash(allocator)=%llu  unreadable=%llu",
