@@ -142,6 +142,21 @@ def main():
         return 2
 
     print(f"== {a.capture}")
+    # R643. WHICH CONTENT THIS PROFILED, printed unconditionally beside every share.
+    # R635 measured the graphics neighbourhood on two captures and I reported the conclusion without
+    # noticing both loaded ONLY data/levels/0_Tutorial — in a record that carries a COVERAGE section
+    # precisely because R588 found every earlier test was tutorial-only. A scope that must be
+    # remembered is a scope that gets dropped, so the tool states it and cannot be quoted without it.
+    levels = sorted(set(re.findall(r'(?:data/)?levels/([A-Za-z0-9_]+)', open(a.capture, errors='ignore').read())))
+    if levels:
+        print(f"   PROFILED CONTENT: {', '.join(levels)}")
+        if levels == ['0_Tutorial']:
+            print(f"   ^ TUTORIAL ONLY. Every share below describes tutorial content. This repo has")
+            print(f"     twice generalised a tutorial-only measurement by omission (R588, R635) —")
+            print(f"     say 'in the tutorial' when quoting these, or profile episode content.")
+    else:
+        print(f"   PROFILED CONTENT: UNKNOWN — no levels/ marker in this capture, so its scope cannot")
+        print(f"     be stated. Do not attach it to a claim about gameplay without one.")
     print(f"   {len(dumps)} interval(s), run total {run/1e9:.2f} G emulated bytes")
     print(f"   interval sizes (G): " + " ".join(f"{v/1e9:.2f}" for v in ivals))
     cov = [sum(x[2] for x in d) for d in dumps]

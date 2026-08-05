@@ -140,6 +140,40 @@ else
     bad "--skip 0 changed the result — the option perturbs runs that did not ask for it"
 fi
 
+# ---- the capture must declare WHICH CONTENT it profiled (R643) -----------------------------------
+# R635 reported a graphics conclusion from two captures that both loaded only 0_Tutorial, without
+# saying so — the second time this record generalised a tutorial-only measurement by omission (R588
+# was the first). A scope that has to be remembered is a scope that gets dropped.
+OUT=$(python3 "$TOOL" "$T/phase.txt" --range 0x2000-0x2004:x 2>&1)
+if printf '%s' "$OUT" | grep -q 'PROFILED CONTENT: Marker'; then
+    ok "the capture's profiled content is named beside the shares"
+else
+    bad "no PROFILED CONTENT line — a share could again be quoted without its coverage scope:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+cat > "$T/tut.txt" <<'EOF'
+I abshim  : opening data/levels/0_Tutorial/Level.lua
+I abshim  : [gprofd] #01 engine+0x00001000   100.00%  bytes=1000
+I abshim  : [gprofd] frame[1]: interval = 1000 emulated bytes since the last dump
+EOF
+OUT=$(python3 "$TOOL" "$T/tut.txt" 2>&1)
+if printf '%s' "$OUT" | grep -q 'TUTORIAL ONLY'; then
+    ok "a tutorial-only capture is flagged TUTORIAL ONLY (the exact omission R635 made)"
+else
+    bad "a capture loading only 0_Tutorial was not flagged — the blind spot stays silent"
+fi
+OUT=$(python3 "$TOOL" "$T/cap.txt" 2>&1)
+if printf '%s' "$OUT" | grep -q 'PROFILED CONTENT: UNKNOWN'; then
+    ok "a capture with no levels/ marker reports UNKNOWN scope rather than implying gameplay"
+else
+    bad "a capture with no level marker did not declare its scope unknown"
+fi
+if printf '%s' "$(python3 "$TOOL" "$T/tut.txt" 2>&1)" | grep -q 'PROFILED CONTENT: 0_Tutorial'; then
+    ok "the level name itself is printed, not just a verdict"
+else
+    bad "the profiled level was not named"
+fi
+
 # ---- the all-bytes share must be tot/run, NOT scaled by MEAN per-interval coverage (R642) --------
 # This is the defect that shipped: the tool printed "(top-200 share x MEAN coverage)" and labelled it
 # the cross-run figure. Scaling by the TRUE byte-weighted coverage is algebraically tot/run, so the
