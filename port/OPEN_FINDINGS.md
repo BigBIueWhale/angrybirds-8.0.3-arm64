@@ -24393,3 +24393,40 @@ the failure mode to fear is the one that stays quiet.
 
 **Net: two independent 40-minute runs on the A56, both bounded, both with repeated reclaim, one
 ending below its start.** Resident memory on the phone does not run away.
+
+## R551 — the 25-second UC_HOOK_CODE penalty is GONE. That work item is retired
+
+The record carries a well-argued, still-open work item: code hooks cost ~25 s of load, the cost is
+paid per EXECUTION of a hooked address rather than per hook registered (proven by `ABSHIM_ONEHOOK`:
+one hook cost the same as none), and the fix is targeted — *"find the two or three sitting on hot
+paths and convert only those"*, naming `neut_s_construct_null`, `guard_tree_walk`, `diag_memcpy` and
+the three `neut_gamelua_getter` hooks. Measured then:
+
+    x86shim-release   15 code hooks   ~70 s to the game card
+    x86shim-onehook    1 code hook    ~45 s
+    x86shim-nohooks    0 code hooks   ~45 s
+
+**Re-measured on the current build, same probe, time from first log line to `frame[601]`:**
+
+    mirror (all hooks)  21.5 s
+    onehook (1 hook)    20.8 s
+    delta                0.7 s
+
+**The 25-second gap is not there any more.** Load overall has fallen from ~70 s to ~21 s — the
+adler32 and inflate_fast natives are the obvious cause — and whatever the hooks were costing has
+fallen with it. A work item aimed at 25 s is now aimed at 0.7 s, which is below this project's
+accept threshold and inside single-sample noise.
+
+**Held to what it is.** One sample per arm, so 0.7 s is not itself a result — but the hypothesis
+under test was a 25 s effect, and 21.5 vs 20.8 is not 70 vs 45 by any methodology. The conclusion is
+about the ABSENCE of the large effect, which a single pair can support when the claimed effect is
+30x the observed one.
+
+**So the item is retired**, and with it the last documented lead that was neither closed nor
+attempted. That matters more than the seconds: the record listed it as live and actionable with a
+named target list, and a future session would reasonably have spent days converting hooks to
+load-time patches — invasive work on the guest instruction stream — chasing a penalty that no longer
+exists. **The measurement cost one build and two runs.**
+
+This is the same shape as R541→R542 (gate the work before doing it) and it produced the same answer
+for the same reason: the profile that justified the plan was taken before four native paths landed.
