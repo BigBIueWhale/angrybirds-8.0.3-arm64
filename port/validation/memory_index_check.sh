@@ -113,6 +113,30 @@ else:
                  f"{path}, which actually hashes {h[:16]}…\n"
                  "the next session would build on, quote, and ship a hash that is not the artifact")
 
+# 3b. the RECORD's own frontmatter description ----------------------------------------------------
+# R625. That `description:` field is what the memory system reads to decide whether this record is
+# relevant to a question — it is consulted more often than the file. It had rotted badly: it named
+# deliverable `69cedda8` (four generations stale) and listed four items as "still open, all needing
+# the phone" that were ALL closed, including "~10 s interaction latency" for something measured at
+# 48.5 ms. Nothing checked it, because the index check only ever looked at MEMORY.md.
+# Only the HASH is checkable here; the prose is not, and that is stated rather than implied.
+rec = os.path.join(memdir, 'angrybirds-8.0.3-arm64-port.md')
+if os.path.isfile(rec) and m:
+    head = open(rec, encoding='utf-8').read(4000)
+    dm = re.search(r'^description:(.*)$', head, re.M)
+    if dm:
+        hashes = re.findall(r'\b([0-9a-f]{8,64})\b', dm.group(1))
+        stale = [x for x in hashes if not h.startswith(x)]
+        if stale:
+            fail("the record's frontmatter `description:` names a SUPERSEDED artifact: "
+                 + ", ".join(x[:12] + "…" for x in stale) +
+                 "\nthat field decides whether this record is judged RELEVANT on recall, so a stale one\n"
+                 "misdirects before the file is even opened")
+        elif hashes:
+            ok(f"the record's description names the current artifact ({hashes[0][:16]}…)")
+        else:
+            print("  [INFO] the record's description names no hash — nothing to check there")
+
 # 4. no rotting size/count figure -----------------------------------------------------------------
 rot = re.findall(r'[0-9][0-9.]*\s*(?:MB|KB)\s*/\s*[0-9]+\s*entries', s)
 if rot:

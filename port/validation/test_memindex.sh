@@ -103,6 +103,32 @@ else
          verifying nothing, which is the exact inert-guard defect it exists to prevent"
 fi
 
+# ---- the RECORD's frontmatter description naming a superseded artifact ----------------------------
+# R625. That field decides whether the record is judged relevant on RECALL, so it misdirects before
+# the file is ever opened. It had named a four-generations-stale hash and listed four closed items as
+# "still open". Nothing checked it, because the index check only looked at MEMORY.md.
+mk descstale
+printf -- '---\nname: x\ndescription: Current deliverable 0123456789abcdef, all good.\nmetadata:\n---\n' \
+    > "$T/descstale/angrybirds-8.0.3-arm64-port.md"
+printf -- '- [Rec](angrybirds-8.0.3-arm64-port.md) — the record\n' >> "$T/descstale/MEMORY.md"
+OUT=$(run descstale)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q "frontmatter"; then
+    ok "a record description naming a superseded artifact is caught"
+else
+    bad "a STALE RECORD DESCRIPTION was not caught — it steers recall before the file is opened"
+fi
+mk descok
+printf -- '---\nname: x\ndescription: Current deliverable %s, all good.\nmetadata:\n---\n' "$GOOD" \
+    > "$T/descok/angrybirds-8.0.3-arm64-port.md"
+printf -- '- [Rec](angrybirds-8.0.3-arm64-port.md) — the record\n' >> "$T/descok/MEMORY.md"
+OUT=$(run descok)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0'; then
+    ok "a record description naming the current artifact is accepted (no false positive)"
+else
+    bad "flagged a CORRECT record description — the check would cry wolf:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
 # ---- absent index is INFO, not a failure ----------------------------------------------------------
 mkdir -p "$T/empty"
 OUT=$(run empty)
