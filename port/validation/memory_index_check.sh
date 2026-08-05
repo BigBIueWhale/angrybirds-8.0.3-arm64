@@ -91,7 +91,13 @@ else:
 # 3. the deliverable hash is real -----------------------------------------------------------------
 m = re.search(r'DELIVERABLE\s+`([^`]+)`\s*=\s*`([0-9a-f]{16,64})`', s)
 if not m:
-    print("  [INFO] the index names no DELIVERABLE path+hash pair — hash not checked")
+    # NOT an INFO. A quiet "nothing to check" here is the inert-guard defect this repo has been
+    # bitten by three times (test_neutmeth.sh, the lib_install.sh identity guard, R188's own row):
+    # the check stops running, the report still looks clean, and nobody learns. Naming the current
+    # artifact IS the index's job, so its absence is a defect in the index, not a gap in the check.
+    fail("the index names no `DELIVERABLE <path>` = `<hash>` pair, so the hash CANNOT be checked\n"
+         "either the artifact claim was dropped (the index's most important fact) or the line was\n"
+         "reformatted and this check just went silently inert — both need a human, not an [INFO]")
 else:
     path, claimed = m.group(1), m.group(2)
     if not os.path.isfile(path):

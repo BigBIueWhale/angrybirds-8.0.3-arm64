@@ -89,6 +89,20 @@ else
     bad "a ROTTING FIGURE was not caught — the exact claim that went 180 entries stale"
 fi
 
+# ---- the deliverable claim REFORMATTED / dropped ---------------------------------------------------
+# The subtlest failure this checker can have is going quiet. If the DELIVERABLE line is reworded, the
+# hash regex stops matching — and a check that reports "nothing to check" while looking clean is the
+# defect that made test_neutmeth.sh and the lib_install.sh identity guard necessary. It must FAIL.
+mk noclaim
+sed -i 's/DELIVERABLE/Current artifact:/' "$T/noclaim/MEMORY.md"
+OUT=$(run noclaim)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'silently inert'; then
+    ok "a dropped/reformatted DELIVERABLE line fails instead of going quiet"
+else
+    bad "the checker went QUIET when the deliverable claim vanished — it would report clean while
+         verifying nothing, which is the exact inert-guard defect it exists to prevent"
+fi
+
 # ---- absent index is INFO, not a failure ----------------------------------------------------------
 mkdir -p "$T/empty"
 OUT=$(run empty)

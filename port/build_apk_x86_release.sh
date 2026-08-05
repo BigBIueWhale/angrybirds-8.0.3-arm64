@@ -53,8 +53,29 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # NATIVEMIX still cannot. R303 diffed the DEFAULT module lists and found only oggdec; conditional
 # additions were outside what that diff compared, so the same gap was found twice by accident before
 # being looked for. Mirrored here so the proxy can express what the product can.
+# R614: MIRROR promotes the PRODUCT's default-ON features into the ENVIRONMENT *here*, before MODS is
+# fixed and before any flag block runs, so the machinery below adds BOTH the module and the macro.
+#
+# Doing it in the ABSHIM_MIRROR block further down would repeat R330 precisely: that block runs after
+# MODS is already built, so -DABSHIM_NATIVEFRAME would be defined with `mixblock` missing — a link
+# error at best, and at worst a program that differs from the one the measurement claims to be about.
+#
+# This drifted once already and that is why it is written as a promotion rather than a flag list:
+# NATIVEFRAME (fps 18.47->28.17), ZFAST (load 29.9->23.4 s) and ADLERFAST were promoted to arm64
+# defaults and none reached MIRROR, so every ABSHIM_MIRROR=1 measurement after that point ran without
+# the product's two biggest performance features while the divergence notice reported nothing.
+# test_mirrorparity.sh DERIVES both sides from these two scripts and fails if they part again.
+if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
+    : "${ABSHIM_NATIVEFRAME:=1}"
+    : "${ABSHIM_ZFAST:=1}"
+    : "${ABSHIM_ADLERFAST:=1}"
+fi
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
+# ABSHIM_ZFAST — zlib's inflate_fast natively. The product has defaulted this ON since R456 and this
+# script could not build it AT ALL, so the proxy could not mirror the product's load path. zfast.c is
+# plain C over guest memory, with no arch-specific code, exactly like the modules beside it.
+[ "${ABSHIM_ZFAST:-0}" = 1 ] && MODS="$MODS zfast"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ] && MODS="$MODS pcmconv mixblock"
 [ "${ABSHIM_NATIVEPCM:-0}" = 1 ] && MODS="$MODS pcmconv mixblock"
 # Keyed off the ENV VAR, not $CUTFLAG: this runs before the flag blocks set CUTFLAG, so the case
@@ -283,6 +304,9 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; f
 # before anything is allowed to replace anything.
 if [ "${ABSHIM_ADLERVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ADLERVERIFY"; fi
 if [ "${ABSHIM_ADLERFAST:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ADLERFAST";   fi
+# ABSHIM_ZFAST — the macro half of the module added near MODS above. Both halves or neither: the
+# module without the macro links dead code, and the macro without the module does not link at all.
+if [ "${ABSHIM_ZFAST:-0}" = 1 ];       then CUTFLAG="$CUTFLAG -DABSHIM_ZFAST";       fi
 # ABSHIM_ZLIBTIME=1 — R119: time inflate_fast rather than infer its cost from a byte share, which is
 # the mistake R118 made and paid two runs to discover.
 if [ "${ABSHIM_ZLIBTIME:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ZLIBTIME";   fi
@@ -569,9 +593,27 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-luavmfast.apk"
+# R614: NATIVEFRAME is named HERE, above MIRROR, because MIRROR now implies it. It used to sit far
+# below, which was correct while it was an independent flag — but the moment MIRROR promoted it, that
+# line would have renamed every mirror build to `-nativeframe.apk`, silently overwriting the A/B arm
+# of the very comparison the mirror is the baseline for. The rule, now that MIRROR implies flags:
+#   * a flag MIRROR IMPLIES  -> name it ABOVE the mirror line, so `mirror` wins
+#   * a flag layered ON TOP  -> name it BELOW (see SLOWCALL / NOLUAINS), so the arm wins
+[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-nativeframe.apk"
+[ "${ABSHIM_ZFAST:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-zfast.apk"
 # LAST, so it wins: MIRROR sets ABSHIM_LUAVM_FAST=1 and would otherwise inherit the luavmfast
 # name — an A/B arm's filename for a build that is not that arm (R303).
 [ "${ABSHIM_MIRROR:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-mirror.apk"
+# R614: the OFF arms. A promoted default can be turned back off for an A/B (`:=` respects an explicit
+# 0), and without these the disabled arm would be written to `-mirror.apk` — the baseline's own
+# filename — so the two arms of the comparison would be the same file. build_apk.sh already names its
+# off arms this way (`-nozfast.apk`); this is the same convention on the proxy.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_NATIVEFRAME:-1}" = 0 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-nonativeframe.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ZFAST:-1}" = 0 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-nozfast.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ADLERFAST:-1}" = 0 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-noadlerfast.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
@@ -592,7 +634,6 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # NATIVEMIX needs its OWN name too: without it the build inherited x86shim-release.apk, the
 # filename SEVEN shipped proofs are tied to, so merely building it broke their attribution.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-nativemix.apk"
-[ "${ABSHIM_NATIVEFRAME:-0}" = 1 ]          && X86R_APK="angrybirds-8.0.3-x86shim-nativeframe.apk"
 [ "${ABSHIM_NOMIX:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-nomix.apk"
 [ "${ABSHIM_HALFMIX:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-halfmix.apk"
 [ "${ABSHIM_MIXPROBE:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-mixprobe.apk"

@@ -1,0 +1,146 @@
+#!/bin/bash
+# test_mirrorparity.sh — does ABSHIM_MIRROR still build the PRODUCT's configuration? @stage1
+#
+# @negcontrol: the derivation is proven able to fail. A synthetic pair of build scripts with a
+#              default-on product flag that the mirror omits must be REPORTED, and a matching pair
+#              must not. Both run, against the same functions the real check uses.
+#
+# WHY THIS EXISTS
+# ---------------
+# R614. `ABSHIM_MIRROR=1` exists so a proxy measurement is taken on the product's configuration
+# rather than on whatever the x86 defaults happen to be. Its own comment says why:
+#
+#     R302 found three defaults diverging and R303 a fourth (the missing decoder); remembering four
+#     flags is how the next measurement gets taken on the wrong program.
+#
+# It then drifted in exactly that way, for exactly that reason. Three features were promoted to
+# arm64 defaults — ABSHIM_NATIVEFRAME (fps 18.47 -> 28.17), ABSHIM_ZFAST (load 29.9 -> 23.4 s) and
+# ABSHIM_ADLERFAST — and NONE of them was added to the MIRROR base. The divergence notice that was
+# supposed to catch this checks a HARDCODED list of three flags (LUAVM_FAST, SYNMEMCMP, AUDIO), so it
+# reported nothing to report while the proxy was missing the product's two biggest performance
+# features. A checklist that must be edited by hand every time a default is promoted is the same
+# shape as the bug it guards against.
+#
+# So this derives BOTH sides instead of listing either:
+#   * the PRODUCT's default-on features, from `${ABSHIM_X:-1}` tests in build_apk.sh
+#   * what MIRROR actually sets, from the ABSHIM_MIRROR block in build_apk_x86_release.sh
+#
+# and it separates two very different failures:
+#   MISSING     — the x86 script CAN build the feature, MIRROR just does not ask for it. Cheap fix.
+#   UNSUPPORTED — the x86 script has no such flag at all, so the mirror CANNOT mirror the product.
+#                 That is not a config bug, it is a limit on what the proxy can tell you, and it has
+#                 to be visible rather than discovered later by someone quoting a proxy number.
+#
+# It does NOT check that the resulting binaries match. Only a build does that. This checks the
+# INTENT expressed by the two scripts, which is what silently drifted.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+fails=0
+ok(){  printf '  [ OK ] %s\n' "$1"; }
+bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
+
+# ---- the derivation, as functions, so the controls exercise the SAME code -------------------------
+product_defaults(){   # $1 = build_apk.sh  -> names of features that default to ON
+    grep -oE '\$\{ABSHIM_[A-Z0-9_]+:-1\}' "$1" 2>/dev/null \
+      | grep -oE 'ABSHIM_[A-Z0-9_]+' | sort -u
+}
+mirror_sets(){        # $1 = x86 script -> features every ABSHIM_MIRROR block turns on
+    # TWO forms count, and both are legitimate:
+    #   -DABSHIM_X            a macro added straight to CUTFLAG
+    #   : "${ABSHIM_X:=1}"    the ENV VAR promoted early, so the script's own MODS and flag blocks
+    #                         pick it up. NATIVEFRAME must use this form: `mixblock` is appended to
+    #                         MODS near the top, long before the MIRROR block, so setting only the
+    #                         macro would define the feature with its module missing — R330 exactly.
+    # ALL such blocks are scanned, not just the first: the fix splits MIRROR across an early
+    # promotion block and the original one, and a parser that stopped at the first `fi` would report
+    # the later flags as missing and this check would fail for a reason that is not a defect.
+    awk '/if \[ "\$\{ABSHIM_MIRROR:-0\}" = 1 \]; then/{f=1} f{print} f&&/^fi$/{f=0}' "$1" 2>/dev/null \
+      | grep -oE '(\-DABSHIM_[A-Z0-9_]+|ABSHIM_[A-Z0-9_]+:=)' \
+      | sed -e 's/^-D//' -e 's/:=$//' | sort -u
+}
+x86_supports(){       # $1 = x86 script, $2 = feature -> 0 if the script knows the flag at all
+    grep -qE "ABSHIM_$2\b" "$1" 2>/dev/null
+}
+
+PROD=port/build_apk.sh
+X86=port/build_apk_x86_release.sh
+for f in "$PROD" "$X86"; do [ -f "$f" ] || { echo "  [FAIL] missing $f"; exit 1; }; done
+
+echo "=== does MIRROR still mean 'the product's configuration'? ==="
+DEF=$(product_defaults "$PROD")
+MIR=$(mirror_sets "$X86")
+echo "  product default-ON features : $(echo $DEF | sed 's/ABSHIM_//g')"
+echo "  MIRROR sets                 : $(echo $MIR | sed 's/ABSHIM_//g')"
+
+MISSING=""; UNSUP=""
+for feat in $DEF; do
+    short="${feat#ABSHIM_}"
+    printf '%s\n' "$MIR" | grep -qx "$feat" && continue
+    if x86_supports "$X86" "$short"; then MISSING="$MISSING $short"; else UNSUP="$UNSUP $short"; fi
+done
+
+if [ -z "$MISSING" ] && [ -z "$UNSUP" ]; then
+    ok "MIRROR sets every feature the product defaults ON"
+else
+    [ -n "$MISSING" ] && bad "MIRROR omits product default(s) the x86 build CAN produce:$MISSING
+         every proxy measurement taken with ABSHIM_MIRROR=1 ran on a program that differs from
+         the product in these features. Add them to the MIRROR block."
+    [ -n "$UNSUP" ] && bad "the x86 script cannot build product default(s) at all:$UNSUP
+         the proxy CANNOT mirror the product. Either wire the feature into the x86 build or say so
+         where proxy numbers are quoted — a limit that is not visible gets quoted as if it were not there."
+fi
+
+# ---- a promoted ENV VAR must actually become a -D somewhere ---------------------------------------
+# Promoting `ABSHIM_X:=1` only helps if some later block turns that variable into -DABSHIM_X. If it
+# does not, MIRROR sets a variable, nothing reads it, and the build LINKS PERFECTLY — the module is
+# simply compiled as dead code. A link check cannot see that, which is exactly why it is checked here
+# rather than trusted from a green build.
+PROMOTED=$(awk '/if \[ "\$\{ABSHIM_MIRROR:-0\}" = 1 \]; then/{f=1} f{print} f&&/^fi$/{f=0}' "$X86" \
+           | grep -oE 'ABSHIM_[A-Z0-9_]+:=' | sed 's/:=$//' | sort -u)
+NOFLAG=""
+for feat in $PROMOTED; do
+    grep -qE -- "-D$feat\b" "$X86" || NOFLAG="$NOFLAG ${feat#ABSHIM_}"
+done
+if [ -z "$NOFLAG" ]; then
+    ok "every MIRROR-promoted variable has a -D that reads it"
+else
+    bad "MIRROR promotes variable(s) that NOTHING turns into a macro:$NOFLAG
+         the build would link cleanly with the feature compiled out — a green build is not evidence here"
+fi
+
+# ---- NEGATIVE CONTROL: the derivation must be able to fail AND to pass ----------------------------
+T=$(mktemp -d) || exit 1
+trap 'rm -rf "$T"' EXIT
+cat > "$T/prod.sh" <<'EOF'
+if [ "${ABSHIM_ALPHA:-1}" = 1 ]; then :; fi
+if [ "${ABSHIM_BETA:-1}" = 1 ]; then :; fi
+EOF
+# a mirror that omits BETA, which the x86 script does know about
+cat > "$T/x86_bad.sh" <<'EOF'
+[ "${ABSHIM_BETA:-0}" = 1 ] && echo beta-is-buildable
+if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_ALPHA"
+fi
+EOF
+cat > "$T/x86_good.sh" <<'EOF'
+[ "${ABSHIM_BETA:-0}" = 1 ] && echo beta-is-buildable
+if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_ALPHA -DABSHIM_BETA"
+fi
+EOF
+D=$(product_defaults "$T/prod.sh"); MB=$(mirror_sets "$T/x86_bad.sh"); MG=$(mirror_sets "$T/x86_good.sh")
+if printf '%s\n' "$D" | grep -qx ABSHIM_BETA && ! printf '%s\n' "$MB" | grep -qx ABSHIM_BETA; then
+    ok "control: an omitted product default IS detected by the derivation"
+else
+    bad "control: the derivation did NOT detect an omitted default (D=[$D] MB=[$MB]) — a clean
+         result above would prove nothing"
+fi
+if printf '%s\n' "$MG" | grep -qx ABSHIM_BETA && printf '%s\n' "$MG" | grep -qx ABSHIM_ALPHA; then
+    ok "control: a matching mirror parses as complete (no false positive)"
+else
+    bad "control: a CORRECT mirror was misparsed (MG=[$MG]) — the check would over-fire"
+fi
+
+echo
+[ "$fails" -eq 0 ] && echo "ALL MIRRORPARITY CASES HOLD" || echo "MIRRORPARITY FAILURES: $fails"
+exit "$fails"
