@@ -142,6 +142,45 @@ else:
 
 import shutil; shutil.rmtree(tmp, ignore_errors=True)
 
+# ---- R564: guard the CAUSE, not just the consequence -------------------------------------------
+# This file bans `adb uninstall` on the phone. But nobody reaches for uninstall unprompted — they
+# reach for it when `install -r` fails, and the way it fails is INSTALL_FAILED_UPDATE_INCOMPATIBLE
+# after the SIGNING KEY changed. build_apk.sh mints a key only when none exists (`[ -f "$KS" ] ||`),
+# so a lost or untracked port/debug.ks silently produces a differently-signed APK, and the first
+# update destroys the saves this test exists to protect.
+#
+# That is exactly the shape the x86 script already recorded once: /tmp/debug.ks was wiped by --rm
+# every run, keytool minted a fresh random key per build, and reproducibility broke with it.
+import subprocess
+ks = "port/debug.ks"
+if not os.path.exists(ks):
+    bad("port/debug.ks is MISSING",
+        "the next build mints a new key; install -r then fails and the only remedy wipes the saves")
+else:
+    r = subprocess.run(["git","ls-files","--error-unmatch",ks],
+                       capture_output=True, text=True)
+    if r.returncode == 0:
+        ok("the signing keystore is committed, so every rebuild signs with the same key")
+    else:
+        bad("port/debug.ks exists but is NOT TRACKED by git",
+            "a fresh clone would mint a different key; install -r fails and uninstall wipes saves")
+
+# NEGATIVE CONTROL for the guard above. A tracked-ness check that cannot report UNTRACKED would pass
+# for a keystore that had been gitignored — silence indistinguishable from safety, which is R525's
+# defect exactly. Prove it discriminates against a file known not to be in the index.
+_probe = "port/.nouninstall_untracked_probe"
+try:
+    with open(_probe, "w") as fh: fh.write("x")
+    _r = subprocess.run(["git","ls-files","--error-unmatch",_probe], capture_output=True, text=True)
+    if _r.returncode != 0:
+        ok("negative control: an UNTRACKED file IS reported as such (the keystore check can fire)")
+    else:
+        bad("negative control: an untracked file was reported as tracked",
+            "the keystore guard cannot fail, so its pass above means nothing")
+finally:
+    try: os.remove(_probe)
+    except OSError: pass
+
 print()
 if fails:
     print("  The saves on the user's phone are the one thing this project cannot rebuild.")

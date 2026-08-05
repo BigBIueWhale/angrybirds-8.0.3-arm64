@@ -24865,3 +24865,38 @@ source produced different hashes — reproducibility broken and update-install b
 signer digest means the keystore was lost or replaced, and the correct response is to restore it from
 git rather than ship an APK that cannot update over the installed one. `d56d5b2e…` is what the
 owner's phone currently trusts.
+
+## R564 — `test_nouninstall.sh` guarded the consequence; it now guards the cause too
+
+R563 confirmed the signing key is committed, so `install -r` keeps working and the owner's saves
+survive updates. That is currently true by convention — nothing checked it.
+
+**The hazard chain runs backwards from the thing already guarded:**
+
+    port/debug.ks lost or gitignored
+      -> build_apk.sh mints a new key (`[ -f "$KS" ] ||` — only when absent)
+      -> install -r fails: INSTALL_FAILED_UPDATE_INCOMPATIBLE
+      -> someone reaches for `adb uninstall`
+      -> the saves are gone, and they are not recoverable (encrypted, no export path)
+
+`test_nouninstall.sh` already blocked the fourth step: no phone-facing script may call
+`adb uninstall`. Nobody reaches for uninstall unprompted, though — they reach for it when
+`install -r` fails, and nothing guarded the first step, which is silent. A fresh clone missing the
+keystore would look completely healthy right up until the owner's first update.
+
+Added there, because it is the same hazard and belongs with it rather than in a new file:
+
+    [ OK ] the signing keystore is committed, so every rebuild signs with the same key
+    [ OK ] negative control: an UNTRACKED file IS reported as such (the keystore check can fire)
+
+**The negative control is not decoration.** A tracked-ness check that could never report UNTRACKED
+would pass for a keystore that had been gitignored — silence indistinguishable from safety, which is
+precisely the defect R525 found in a guard I had written hours earlier. The control writes a probe
+file, confirms `git ls-files --error-unmatch` rejects it, and removes it; verified to leave nothing
+behind.
+
+**This is the same shape as R521 and R551, applied to correctness rather than performance:** the
+project had recorded the danger in prose (the x86 build script's own comment describes `keytool`
+minting a fresh key per build and breaking reproducibility), and prose does not hold — this file's
+header says so in as many words, noting the rule "has been written down in at least four places and
+enforced in NONE". Now the cause is enforced, not just the symptom.
