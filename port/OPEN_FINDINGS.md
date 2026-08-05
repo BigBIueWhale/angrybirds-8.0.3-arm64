@@ -23880,3 +23880,41 @@ it."**
 **So arm64 remains PARTIALLY verified and the soak must be RE-RUN IN A LEVEL.** Dismiss the modal
 first, confirm `distinct level files > 0`, and only then does this question close. Recorded as a
 partial answer rather than a win, because the alternative was a false one.
+
+## R539 — THE HANG FIX IS NOW OBSERVED ON ARM64 IN REAL GAMEPLAY. 143,401 frames, 18 levels, FAIL=0
+
+R538's soak was void: 202,201 frames rendered in a MENU, because a modal sat over the game and every
+blind tap hit nothing. `phone_play.sh` failed its own run on `distinct level files: 0`, which is the
+only reason a false claim did not enter this record. Re-run with the premise established FIRST —
+`phone_enter_level.sh` confirming `levels/1_PoachedEggs` loaded, and the soak started against an
+already-running app so it could not relaunch back to the menu:
+
+    frame[143401] final        pid 22473 for the entire run
+    distinct level files: 18   <- genuine multi-level play, the thing R538 lacked
+    h_fatal = 0                fatal signals = 0
+    DONE (FAIL=0)              <- the harness's own verdict, not mine
+
+Progression through the failure point, with advancement re-checked rather than inferred from the
+final number (the hang's signature is a FROZEN counter with the process ALIVE, so a big total cannot
+by itself distinguish "ran long" from "hung late"):
+
+    +25 min  frame  40201 -> 40801   ADVANCING   4 levels
+    +35 min  frame  54901 -> 55501   ADVANCING   6 levels
+    +45 min  frame  69601 -> 70201   ADVANCING   8 levels   <- 65,401 crossed IN GAMEPLAY
+    +75 min  frame 143401 final                 18 levels
+
+**143,401 is 2.2x past frame 65,401**, where R319's hang reproduced twice at the identical frame with
+the watchdog frozen 33x. The single pid across 75 minutes rules out a crash-and-restart that would
+also produce a large final count.
+
+**This closes the last correctness gap in the shipped build.** The fix (cont. 563 — the `f_write`
+self-deadlock on a guest-owned pipe, resolved by draining the read end of a pipe the shim itself
+created) had been verified only on the x86 mirror, and the record correctly refused to call it
+settled: *"arm64 is INFERRED, not measured … a 30-min soak is the FIRST device measurement to
+spend."* It is now measured on the hardware it ships to, under the conditions that produced the
+original failure — 18 levels of real play with the mixer under genuine load, not a menu.
+
+**What made the difference was checking the premise before spending the time, not after.** R538 spent
+70 minutes and produced nothing because nobody asked "did a level actually load" until the end. The
+harness asked it either way — that assertion is the entire reason this sequence cost one wasted soak
+instead of a false entry in the record.
