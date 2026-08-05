@@ -597,8 +597,15 @@ is the failure point.
 > of THAT build and must not be quoted for this one — it is the same stale-point-estimate mistake
 > this section corrects two paragraphs above.*
 >
-> ⚠️ **What is NOT proven, and it is the reason this is not the default: THIS ARM64 BUILD HAS NEVER
-> BEEN EXECUTED ANYWHERE.** The arm64 Android emulator cannot boot on an x86_64 host, so every
+> ✅ **SUPERSEDED 2026-08-01→05: THE NATIVE LUA VM IS NOW THE DEFAULT AND HAS RUN ON THE PHONE.**
+> On the A56 it produced **53,091,422 lockstep predictions with 0 mismatches**, cleared levels, and
+> measured **1.27× in a real level** (13.54–14.10 without it vs 17.68–18.45 with, disjoint ranges);
+> the shipped `af05dc37…` then soaked 143,401 frames across 18 levels with `h_fatal=0`. The caution
+> below is KEPT because its REASONING is still correct and still applies to the next thing built for
+> arm64 that cannot be executed here — only its verdict changed.
+>
+> ⚠️ *(as written, when it was true)* **What is NOT proven, and it is the reason this is not the
+> default: THIS ARM64 BUILD HAS NEVER BEEN EXECUTED ANYWHERE.** The arm64 Android emulator cannot boot on an x86_64 host, so every
 > execution test of the VM ran on the x86 shim. That matters because it has bitten before: an earlier
 > version of this VM aborted the engine on its first real run while its lockstep verification showed
 > 38 million clean checks. Verification proves the model is RIGHT; it does not prove the executing
