@@ -65,4 +65,10 @@ def main(path):
     if not pkg or not ver: sys.exit(f"could not resolve identity (pkg={pkg} ver={ver})")
     print(f"{pkg} {ver}")
 
+# R599: argument check, matching axml_sdk.py. This was `main(sys.argv[1])` bare, so running the tool
+# with no argument produced an IndexError traceback instead of a usage line — the only one of the
+# documented python tools that did. A traceback tells a reader the tool is broken; a usage line tells
+# them what it wants.
+if len(sys.argv) != 2:
+    sys.exit("usage: axml_identity.py <AndroidManifest.xml>   (binary AXML, not the text form)")
 main(sys.argv[1])
