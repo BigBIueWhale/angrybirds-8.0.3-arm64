@@ -745,6 +745,8 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/float_semantics_compare.sh` | the native Lua VM's float arithmetic, x86 vs AArch64, bit for bit. |
 | `port/validation/fps_gameplay.py` | frame rate measured ONLY after a level is actually loaded. |
 | `port/validation/log_span.py` | what a logcat capture ACTUALLY covers, from its own timestamps — fails if it does not match the window you claim. `logcat -d` returns the whole ring buffer, not your window. |
+| `port/validation/scene_drift.py` | did the SCENE change between the start and end of a measurement window? Answers it without classifying the scene — verify by eye once, then assert nothing moved underneath. |
+| `port/validation/test_scenedrift.sh` | scene_drift.py must pass identical scenes and refuse changed ones, both threshold directions. @stage1 |
 | `port/validation/test_logspan.sh` | log_span.py must refuse a window the capture does not cover — with both controls (true claim passes, 2.2x-wrong claim refused). @stage1 |
 | `port/validation/fps_metric.py` | gameplay frame rate from a shim log, computed the same way every time. |
 | `port/validation/gprof_symbolize.py` | turn [gprof] guest offsets into function names, and REFUSE to guess. |
