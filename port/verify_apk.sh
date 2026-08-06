@@ -159,13 +159,19 @@ else
     # R636b: code alone is not the whole claim — the LEVELS, sounds and textures are the game as
     # much as the engine is. Compared by CRC from the two zip listings, which needs no unpacking:
     # a changed asset changes its CRC. Anything under assets/ or res/ counts.
-    CRC_IN=$(unzip -v "$IN" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
-    CRC_OUT=$(unzip -v "$A" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $7" "$8}' | sort)
+      # R595: UNCOMPRESSED LENGTH ($1) IS COMPARED ALONGSIDE THE CRC ($7). The comment above used to
+      # say "a changed asset changes its CRC", which is not strictly true -- CRC-32 is 32 bits and
+      # collides. For accidental change that is academic, but the length sits in the same listing and
+      # costs nothing, so a modified asset must now preserve BOTH its exact uncompressed size and its
+      # CRC-32. Column positions were verified, not assumed: unzip -v prints
+      #   Length Method Size Cmpr Date Time CRC-32 Name   =>  $1 and $7.
+    CRC_IN=$(unzip -v "$IN" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $1" "$7" "$8}' | sort)
+    CRC_OUT=$(unzip -v "$A" 2>/dev/null | awk '$0 ~ /(assets|res)\// {print $1" "$7" "$8}' | sort)
     NIN=$(printf '%s\n' "$CRC_IN" | grep -c .)
     DIFF=$(comm -23 <(printf '%s\n' "$CRC_IN") <(printf '%s\n' "$CRC_OUT") | grep -c .)
-    say "    game content: $NIN asset entries in the original, $DIFF with a changed or missing CRC"
+    say "    game content: $NIN asset entries in the original, $DIFF with a changed/missing size+CRC"
     if [ "$NIN" -gt 0 ] && [ "$DIFF" = 0 ]; then
-        ok "every one of the $NIN original assets is present with an IDENTICAL CRC"
+        ok "every one of the $NIN original assets is present with an IDENTICAL uncompressed size AND CRC-32"
     elif [ "$NIN" = 0 ]; then
         say "  [INFO] no asset entries found to compare — content NOT CHECKED"
     else
