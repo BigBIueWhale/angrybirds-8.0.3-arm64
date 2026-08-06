@@ -128,7 +128,9 @@ plainly if the native VM turns out SLOWER on real silicon.
 
 **The interaction latency IS measured, and this paragraph used to say the opposite** (R250). It read
 "NOT explained… the one open performance question" while the table above it, in the same document,
-already recorded **mean 48.5 ms, n=58, on the A56** — a document contradicting itself is worse than
+already recorded **mean 48.5 ms, n=58, on the A56** (that figure has since been superseded by the
+re-measurement in the table above — 47.5 ms / 74.7 ms by scene, R667/R674 — but the point of this
+paragraph is the CONTRADICTION, not the number) — a document contradicting itself is worse than
 either statement alone, because whichever the reader believes they can cite the file for it.
 
 What is measured: tap → completion of the next `nativeUpdate`, timed on one clock inside the shim,

@@ -166,11 +166,13 @@ is deliberately **off** — it stays because it is what answered the question.
 Stated up front, because the gap between this and a normal game is the first thing you will notice
 and none of it means the build is broken:
 
-- **26.25–28.25 fps in real gameplay, with sound on** (2026‑08‑04→05, on `af05dc37`). The engine is
-  ARM32 code being emulated instruction‑by‑instruction on an arm64‑only CPU, so this is far below a
-  native game and that is expected — but it is roughly **1.5× what this section used to claim.**
-  *Superseded: this read “~18.4 fps” (R132, 2026‑07‑31, 7200 frames between `frame[9001]` and
-  `frame[16201]`). That measurement was correct for its build and predates `ABSHIM_NATIVEFRAME`.*
+- **15–27 fps depending on the scene, with sound on** — see the table above for the four points
+  measured on 2026‑08‑06. The engine is ARM32 code emulated instruction‑by‑instruction on an
+  arm64‑only CPU, so this is far below a native game and that is expected.
+  *This bullet said “26.25–28.25 fps in real gameplay” until R682. That number is real but it is the
+  TUTORIAL's (R670) — the emptiest scene in the game — and quoting it as “real gameplay” is the
+  same error the bullet was written to fix, one build later. Before that it read “~18.4 fps”
+  (R132), correct for a build that predates `ABSHIM_NATIVEFRAME`.*
 - **Sound used to cost ~14 fps. It no longer does — that cost was reclaimed and shipped.** The
   measurement was real (R240/R241, 2026‑08‑02, alternating builds in one session, ranges disjoint):
   **silent 32.20 · audio path intact but mixing skipped 31.52 · with sound 17.50** — essentially the
@@ -287,7 +289,7 @@ magnitude more responsive, which is the honest bar.
 | | measured **on the `69cedda8…`-era build the owner was playing — NOT on `af05dc37`** |
 |---|---|
 | first launch to a playable level | **~114 s** (113/114/116, three launches; was 191 s) — *today: ~30 s* |
-| gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) — *today: 26.25–28.25 with sound* |
+| gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) — *today: 15–27 with sound, by scene (see the table above); 26.25–28.25 was the TUTORIAL figure* |
 | tap → response | **one frame** — mean 22 ms, 83 of 91 samples inside a single frame-time (R136y) |
 
 ⚠️ **This section previously said "three minutes to load, seconds to respond to a tap" and called the
