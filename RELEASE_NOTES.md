@@ -23,14 +23,30 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**This paragraph used to read "The arm64 APK in this release has not been executed on hardware." That is no longer true, and leaving it would have under‑claimed the port as badly as the project's usual defect over‑claims it.** The port **has** run on the target device — a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a` **only**, so the premise of this whole project is confirmed rather than assumed). Installed with `adb install -r`, `primaryCpuAbi=arm64-v8a`, and **played**: splash → tutorial → slingshot drag → pig destroyed → **LEVEL CLEARED, 3 stars**. Three levels were cleared in one session, including the hard `Tutorial_bomb_niko` (4 pigs, 3 stone towers, Bomb birds) at 72290; the episode's star counter moved 9 → 12, so those stars were earned in‑session rather than inherited from pre‑existing app data. On‑device the shim reported `init_array 125/125` and **zero** across all three fault families, and a **1 h 26 m single‑process soak** held that at zero. Zero `android.permission.INTERNET` entries in `dumpsys`.
+**The arm64 APK in this release **has** run on the target device.** `af05dc37da3fdd59…` was
+installed on a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a`
+**only** — so the premise of this whole project is confirmed rather than assumed) and
+**hash‑verified by reading the sha256 back off the phone**, then measured over 2026‑08‑04→06:
 
-**⚠️ R659: THIS SENTENCE IS NOW FALSE FOR THE CURRENT BUILD.** `af05dc37da3fdd59…` **HAS** been on the A56 — installed, hash-verified by reading the sha256 back off the phone, then soaked 143,401 frames across 18 distinct levels with `h_fatal=0`, plus verified audio and a measured frame rate (`phone_verify` and `phone_play` rows in the ledger below). *It read "what has not been on hardware is this exact build" until 2026-08-05.* **The reasoning it was written for still stands and is why the sentence is kept rather than deleted:** it is a STANDING statement, not a snapshot — That is a standing statement, not a
-snapshot: the deliverable is rebuilt whenever the shim changes, so it goes stale the moment it is
-written. **Which builds HAVE been on the A56 is recorded in `reports/shots/provenance.tsv`, and
-that ledger — not this paragraph — is the authoritative answer**; it names the build hash beside
-each device run. This sentence used to carry a hand-copied list of hashes, which had already
-drifted from the ledger by the time anyone checked (R292).
+* **won levels by hand** — `0_Tutorial/Tutorial_red_niko` (3 stars) and `1_PoachedEggs/Level1`
+  (2 stars, real episode content, not the tutorial);
+* **soaked 143,401 frames across 18 distinct levels**, `h_fatal=0`, which is also what confirms the
+  ~29‑minute‑hang fix on arm64;
+* **audio verified** against the guest's own mixer, and a frame rate measured per scene;
+* **saves survive** both `install -r` and an outright process kill; background/resume and screen‑off
+  pause correctly;
+* **no network, by Android's own accounting** — `dumpsys netstats` holds zero entries for the app's
+  uid while tracking 56 other app uids, and the OS grants no INTERNET permission;
+* **no background battery drain** — ~0.1% of one core while paused, no wakelock.
+
+⚠️ **`reports/shots/provenance.tsv` — not this paragraph — is the authoritative answer to "which build
+has been on the phone".** It names the build hash beside every device run. A prose snapshot goes stale
+the moment the shim is rebuilt, which is exactly what happened here: this passage accumulated **two
+stacked corrections** (*"this paragraph used to read … that is no longer true"*, then *"⚠️ THIS
+SENTENCE IS NOW FALSE FOR THE CURRENT BUILD"*) and a duplicated half‑sentence, so a downloader had to
+unpick three layers to learn one fact. Rewritten to state it once. An earlier build also cleared three
+levels in one session including `Tutorial_bomb_niko` at 72290 (star counter 9 → 12, so earned
+in‑session) and held a 1 h 26 m single‑process soak at zero faults.
 
 An arm64 AVD remains impossible on an x86_64 build host — the emulator refuses with *"Avd's CPU Architecture 'arm64' is not supported by the QEMU2 emulator on x86_64 host"* — which is why the device was needed for the above and why emulator coverage is x86_64.
 
