@@ -17,8 +17,10 @@ On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-
 artifact you would build today was installed, hash-verified *by reading the hash back off the phone*,
 and then measured:
 
-* **won live on the phone, 2026-08-06** — `0_Tutorial/Tutorial_red_niko` on `af05dc37`, **LEVEL
-  CLEARED!, three gold stars, 38,940** (hash read back off the device first). One shot, from a
+* **won live on the phone, 2026-08-06, in REAL EPISODE CONTENT** — `1_PoachedEggs/Level1` on
+  `af05dc37`: **LEVEL CLEARED!, two gold stars, 30,330** in two shots. Every previously recorded
+  offline win was the tutorial; this is not. Also won `0_Tutorial/Tutorial_red_niko`, **three gold
+  stars, 38,940** (hash read back off the device first). One shot, from a
   cold launch through the menu into the level. Screenshots: `reports/shots/PHONE_WIN_af05dc37_*.png`,
   pinned in `reports/shots/visual_confirmations.tsv`.
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
