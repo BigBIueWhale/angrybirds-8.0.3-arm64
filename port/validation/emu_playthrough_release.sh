@@ -82,6 +82,14 @@ adb exec-out screencap -p > "$OUT/playthroughR_end.png" 2>/dev/null
 
 echo "== RESULT: logic_error capture ==" | tee -a "$LOG"
 grep -aE 'levelComplete|THROW #1[5-9]|THROW #2[0-9]|logicerr-msg|logicerr-bt|\[h_fatal\]' "$ABLOG" 2>/dev/null | tail -30 | tee -a "$LOG"
+# R590: THESE COUNTS ARE NORMAL — do not read a THROW line as a defect. Rovio's engine throws C++
+# exceptions during ordinary startup (probing for optional files, then JSON type-checking), and the
+# shim's empty-JSON guard fires on the same paths. Measured on the SAME build across two Android
+# generations, which is what shows the behaviour is engine-intrinsic rather than platform-specific:
+#     API 25 (abtest):    15 THROW =  5 io::IOException + 10 util::JSON::BadType,  8 empty-json-guard
+#     API 36 (ab36):      16 THROW =  6 io::IOException + 10 util::JSON::BadType,  8 empty-json-guard
+# The assertions below deliberately do NOT gate on these; what they gate on is the CORRUPT-LENGTH
+# family (St9bad_alloc / St12length_error), which is the one that has ever indicated real damage.
 echo "guard-fired: $(marker_report "$ABLOG" 'empty-json-guard\] empty')" | tee -a "$LOG"
 PID=$(adb shell pidof com.rovio.angrybirds 2>/dev/null|tr -d '\r')
 echo "final_pid: [${PID:-none}]" | tee -a "$LOG"
