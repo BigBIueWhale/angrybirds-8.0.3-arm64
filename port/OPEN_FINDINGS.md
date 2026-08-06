@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R567 (cont. 688). THE EGL-CONTEXT-RECREATE PATH HAS NEVER RUN ANYWHERE — analysed, found harmless, and deliberately NOT "fixed"
+
+The one thing R687 could not test on the phone (does it render after UNLOCK?) has a code-level
+analogue that needs no phone: **a second `nativeInit`.** Rovio's Java is a `GLSurfaceView.Renderer`,
+so `onSurfaceCreated → nativeInit` fires again whenever the EGL context is recreated, and `classes.dex`
+does reference `setPreserveEGLContextOnPause` — a hint, not a guarantee.
+
+**It has never happened.** Across 13 captures the count is **exactly one real
+`call[N] ...nativeInit` per run**; the captures reading "2" are one call plus the `RING: ... before
+nativeInit returned` diagnostic line, which is why a naive `grep -c` misleads here.
+
+**What could have broken, and why it does not.** `bridge_gl.c` deliberately does not keep a guest→host
+GL id map — *all GL object IDs come from the driver* — so the usual context-loss failure (a stale
+handle table) is impossible by construction. The **only** shim state keyed by a GL id is `g_evbo`, the
+32-slot index-VBO snapshot cache. Context loss destroys buffers **without** calling `glDeleteBuffers`,
+so R124b's reclaim never runs, and stale entries would survive to alias ids the new context re-issues
+— giving either wrong index data or a full table, `evbo_get()` returning NULL, and
+`glDrawElements` silently skipping client-vertex setup. **That is precisely the failure R124b
+documented, reached by a different route.**
+
+**But the table is empty.** `abshim_tblhw` registers a table on its FIRST call and `tblhw_dump` prints
+every registered one — `abuf` and `ft` print peaks, and **`evbo` appears zero times in any capture**.
+So `evbo_get()` has never been called: the engine draws with client-side indices and never binds an
+element-array VBO. Nothing to alias.
+
+⚠️ **The limit of that evidence, stated because it is one capture.** Exactly one file carries a
+`[tblhw]` dump (`reports/shots/tblhw_abshim.txt`, `emu_modern_playthrough.sh`, `abtest34`) and it is an
+**x86 proxy** run, not the A56 — `TBLHW` is behind `#ifdef ABSHIM_TABLEHW`, so the shipped build never
+reports it. The GL call *sequence* comes from the same emulated ARM32 engine on both, which is why this
+transfers at all, but it is not device-confirmed.
+
+**DECISION: recorded, NOT fixed — and the reason is the interesting part.** Clearing `g_evbo` at
+context init is ~5 lines and obviously safe. It is also, on this evidence, a **no-op**: the table is
+never populated. But it edits `port/shim/src`, so the APK hash moves, and **every device measurement on
+record is pinned to `af05dc37`** — played, won, saves-survive-kill, background/resume, fps, latency —
+while the phone sits behind a secure keyguard I will not unlock. **Trading a fleet of verified device
+evidence for a no-op is a bad trade**, and "the change is tiny" is not an argument about its cost here.
+
+**What would reopen it:** an `evbo` peak line appearing in ANY future `ABSHIM_TABLEHW` capture
+(especially on device), or an observed second `nativeInit`. Either makes the fix worth its hash.
+
+---
+
 ### R501 (cont. 674). STOP MEASURING `SETTABLE` — 41% and 50% lead to the same decision
 
 R500 left the cheap-insert share as 41-50%, workload-dependent, and the obvious next move is matched
