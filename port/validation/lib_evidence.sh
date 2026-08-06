@@ -25,6 +25,25 @@
 # which restores the original defect with extra steps. Rotating keeps re-runs frictionless and keeps
 # the bytes.
 #
+# ⚠️ SCOPE, MEASURED 2026-08-06 (R589) — DO NOT ASSUME THIS PROTECTS YOUR SCREENSHOTS.
+# Every caller passes LOGS. Of the **41** scripts in this directory that write a `screencap -p >` PNG,
+# **zero** pass that PNG to preserve_evidence — so a re-run silently overwrites the previous image.
+# Demonstrated rather than inferred: re-running emu_playthrough_release.sh on the current build
+# replaced `playthroughR_end.png`, an ancestor build's WIN capture, with no .prev1 beside it.
+#
+# That matters more for images than for logs, because this project's own rule is that a screenshot is
+# the ONLY thing that distinguishes "a level loaded" from "a level is being played" — several claims
+# rest on someone having LOOKED at a specific picture.
+#
+# NOT fixed by editing 41 scripts: that is a large mechanical change to every capture path at once, and
+# the harm is bounded — the images are gitignored working captures the gate already expects to be
+# regenerated ("N captures predate the current build — regenerate them"), and `visual_ledger_check.sh`
+# pins by sha256 anything anyone actually examined, so a changed image INVALIDATES the observation
+# rather than laundering it. The real hazard is believing you are protected when you are not, which is
+# why this is documented here instead.
+#
+# If your run is the interesting one, pass the PNG explicitly: `preserve_evidence "$OUT/foo.png"`.
+#
 # Set ABSHIM_NOROTATE=1 to opt out (throwaway loops that would otherwise litter the directory).
 
 preserve_evidence() {
