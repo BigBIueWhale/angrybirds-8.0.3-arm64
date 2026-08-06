@@ -177,6 +177,13 @@ say "== 3c. did the engine actually come up whole? =="
 # half-built engine that can still render a menu, and the string ships in the release shim.
 CT=$(printf '%s' "$LG" | grep -aoE 'init_array [0-9]+/[0-9]+' | tail -1)
 if [ -z "$CT" ]; then
+    # R608: "it scrolled" is not hand-waving — the horizon is MEASURED. This app emits ~450 lines /
+    # ~51 KiB per minute while merely IDLE in a level (50-min capture on the A56, 2026-08-06), and the
+    # device's main ring buffer is 5 MiB, so it holds AT MOST ~101 minutes of this app's own history —
+    # less in practice, because the system shares that buffer. Any check here that looks for evidence
+    # older than ~1.5 h is reading a window that has already wrapped, and will see a truncated count
+    # rather than a true one. That is why this is a SKIP and not a pass: an absent line at this age
+    # carries no information either way.
     skip "no init_array line in the buffer - it scrolled, or this launch predates the log"
 elif [ "${CT##* }" = "125/125" ]; then ok "all constructors ran ($CT)"
 else bad "the engine came up PARTIAL ($CT) - it may still render, and still be half-built"; fi
