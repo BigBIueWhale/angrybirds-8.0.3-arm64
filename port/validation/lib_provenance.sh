@@ -40,6 +40,22 @@
 # input; the extra columns are context for a human reading the ledger. Legacy rows are deliberately
 # left alone rather than backfilled: the script and AVD for a historical capture would have to be
 # inferred from the README map, and inventing provenance is worse than admitting it is absent.
+# ⚠️ THIS FILE IS NOT THE ONLY WRITER, AND provenance.tsv HAS TWO LEGITIMATE SHAPES.
+# record_build() writes SIX tab-separated fields for AUTOMATED captures, which have a script and an
+# AVD to name:
+#     label  apk_sha256  apk_name  script  avd|device  srcid
+# MANUAL DEVICE captures — a person driving the A56 with adb — have neither a script nor an AVD, and
+# are written by hand in a SEVEN-field form instead:
+#     label  apk_sha256  apk_name  SM-A566B  API36  date  description
+# There are 15 of those and they are NOT malformed. Recorded here because the six-field format below
+# reads like the only one, and on 2026-08-06 I concluded from it that the seven-field rows were
+# corrupt and was about to rewrite four of them — which would have made those four inconsistent with
+# the eleven identical siblings written before. Check the neighbours before normalising a row.
+#
+# Consequence worth knowing: verify_claims.sh's AVD check reads $5, which is the AVD in a six-field
+# row and the API LEVEL in a seven-field one. Seven-field rows therefore pass it because $5 is
+# non-empty, not because it understood them. No wrong verdict results — those rows do record their
+# environment, across $4 and $5 — but do not extend that check without handling both shapes.
 record_build() {
     local apk="$1" label="$2"
     local tsv="${OUT:-/work/reports/shots}/provenance.tsv"
