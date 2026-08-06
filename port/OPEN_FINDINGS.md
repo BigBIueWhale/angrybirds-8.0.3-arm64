@@ -8,6 +8,35 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R578 (cont. 700). THE CURRENT BUILD RUNS ON API 36 — the owner's own API level, previously untested for this artifact
+
+R577 recorded the gap rather than assuming past it: **every run of this build was on `abtest34` (API
+34)**, while the A56 is **Android 16 / API 36**. The phone is gone, but the API-36 image is local, so
+the gap closes offline.
+
+`emu_soak.sh`, 8 minutes, current mirror (`7c4678bcf6274eac`), AVD `ab36`:
+
+```
+android 16 (API 36)          <- the owner's API level
+install ok, device verified running 7c4678bc…
+frames advanced in every sample but one (a level load)
+RSS 616036kB -> 648152kB = 105% of the first sample
+h_fatal 0 over 5441 shim log lines
+DONE (FAIL=0)
+```
+
+**Premise checks, since a clean soak of a menu is worthless (R538):** 2 distinct level files
+(`0_Tutorial/Tutorial_red_niko`, `Tutorial_red2_niko`), audio live (`wavsub` ×465), and the end frame
+was LOOKED AT — in-level HUD (pause button, `SCORE 0`) with the tutorial's drag-hint hand, camera on
+sky. So: in a level, **not progressing**, which is exactly what blind timed taps measure.
+
+⛔ **What this does NOT cover, stated so it is not read as more than it is:** it is x86, tutorial-only,
+and it is **not** the 16 KB-page image (`ab16k`) — API level and page size are different axes and this
+run moves only the first. The shipped ARM64 alignment remains gated statically by `verify_apk.sh` on
+every commit (R577).
+
+---
+
 ### R572 (cont. 694). THE CURRENT SOURCE SURVIVES 35 MINUTES AND CROSSES THE EXACT FRAME THE HANG FROZE AT
 
 R570 established that Android's own ledger recorded the PRE-FIX build hanging in the owner's hands,
