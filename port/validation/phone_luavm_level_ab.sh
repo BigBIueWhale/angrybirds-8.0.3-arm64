@@ -25,6 +25,7 @@
 ADB="${ABSHIM_ADB:-adb}"
 S="${ABSHIM_OUTDIR:-$(mktemp -d)}"
 cd "$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
+. "$(cd "$(dirname "$0")" && pwd)/lib_levelphase.sh"
 
 # R669b: every phone script that INSTALLS must refuse a stale build first (R147). Caught by
 # test_freshguard.sh the moment this was promoted into the repo -- measuring one build while the
@@ -47,8 +48,9 @@ round(){ # $1 = apk, $2 = label, $3 = round number
     "$ADB" shell input tap 229 181 >/dev/null 2>&1; sleep 10   # level 1
     # PREMISE: a level must actually be loaded, or this measures a menu (R221/R238).
     local lvl
-    lvl=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -oE 'data/levels/[A-Za-z0-9_]+/[A-Za-z0-9_]+' | tail -1)
-    if [ -z "$lvl" ]; then echo "  round $n $label: NO LEVEL LOADED — void"; return 1; fi
+    # R677: freshness, not presence -- a marker from a level left ten minutes ago used to pass here.
+    lvl=$(level_fresh "$ADB") || { echo "  round $n $label: NO FRESH LEVEL — void"; return 1; }
+    phase_shot "$ADB" "$S/ab_${label}_${n}_phase.png" >/dev/null
     "$ADB" logcat -c >/dev/null 2>&1
     timeout 60 "$ADB" logcat -v time -s abshim > "$S/ab_${label}_$n.txt" 2>&1
     python3 - "$S/ab_${label}_$n.txt" "$label" "$n" "$lvl" <<'PYEOF'

@@ -102,7 +102,10 @@ say "== navigating to a level =="
 # load. So: attempt the whole sequence, check that ONE marker, and retry from a known screen. The
 # coordinates were never wrong — every one of them was re-confirmed by screenshot on this device —
 # the timing was.
-in_a_level(){ "$ADB" logcat -d -s abshim 2>/dev/null | grep -aq "levels/"; }
+. "$(cd "$(dirname "$0")" && pwd)/lib_levelphase.sh"
+# R677: the navigation predicate was whole-buffer too, so once ANY level had ever loaded it
+# reported success on every subsequent poll regardless of where the app actually was.
+in_a_level(){ level_fresh "$ADB" >/dev/null; }
 
 # BACK IS NOT A RESET. The first version of this retry loop pressed KEYCODE_BACK twice between
 # attempts to "return to a known screen". From the main menu that LEAVES THE GAME: the launcher takes

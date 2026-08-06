@@ -647,6 +647,12 @@ drift a reader can see.
 | `port/validation/x86shim_emu_test.sh` | Install the x86_64 SHIM apk in the x86 Android emulator (REAL ART + lifecycle) and watch it |
 | `port/validation/x86shim_gobj.sh` | Run the x86 diagnostic shim (with the [g+0x80] watchpoint) in the emulator and capture whether |
 
+### Level-phase helper, added R677
+
+| script | purpose |
+|---|---|
+| `port/validation/lib_levelphase.sh` | "is a level actually being PLAYED right now?" — `level_fresh` requires the `levels/` marker to be RECENT against the DEVICE clock (a whole-buffer grep let a menu pass as gameplay three times on 2026-08-06), and `phase_shot` captures the corroborating image, because no log line distinguishes a level being played from one sitting behind an instruction card. |
+
 ### Device A/B, added R669
 
 | script | purpose |

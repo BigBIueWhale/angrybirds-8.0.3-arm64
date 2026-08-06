@@ -78,7 +78,11 @@ PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r')
 
 # GAMEPLAY, not the menu. R221 is why this is asserted rather than assumed: menu audio is a different
 # and much cheaper regime, and a menu run would report a comfortable result that says nothing.
-if ! "$ADB" logcat -d -s abshim 2>/dev/null | grep -aq "levels/"; then
+. "$(cd "$(dirname "$0")" && pwd)/lib_levelphase.sh"
+# R677: was a WHOLE-BUFFER grep, so a level loaded ten minutes ago passed while the app sat on a
+# menu. Now the marker must be recent, and the phase is photographed for the reader.
+phase_shot "$ADB" "reports/shots/audio_underrun_phase.png"
+if ! level_fresh "$ADB" >/dev/null; then
     say "  [FAIL] no level has been loaded — this would measure MENU audio."
     say "         Run: bash port/validation/phone_enter_level.sh   then re-run this."
     exit 1
