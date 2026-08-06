@@ -29,6 +29,14 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > **Everything else filed in that range is answered**, including several that answered themselves in
 > the opposite direction from the guess that started them. **Nothing offline is outstanding.**
+>
+> ⚠️ **AND THE OLDER ENTRIES WERE SPOT-CHECKED TOO (cont. 725), because the scoping above is a limit,
+> not a clean bill of health.** Scanning pre-R567 entries for a named-but-undone next step surfaced
+> **R454**, which reads as *a SHIPPED feature crashes past ~30,000 calls*. It is resolved — R455
+> found the cause, R456 shipped the fix, R457 measured it — but **R454 carried no forward pointer**,
+> so disarming it took a build-default check plus three later findings. Pointer now added there.
+> **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
+> forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
 ### R588 (cont. 723). THE WAF LEAK IS LINEAR, NOT ACCELERATING — and the KB/hour figure I quoted was invented
 
@@ -2253,6 +2261,16 @@ common path", which is why the bisect was worth spending device time on.**
 ---
 
 ### R454 (cont. 632). THE ZFAST CRASH IS NOT PER-CALL — it survives 15,001 native calls and dies past ~30,000
+
+> ✅ **RESOLVED — READ THIS BEFORE THE ALARM BELOW. Forward pointer added 2026-08-06 (cont. 725).**
+> The cause was found in **R455**: an **undersized table read**. Native `inflate_fast` then ran clean,
+> **R456 SHIPPED it** (load 29.9 → 23.4 s, −21.7%) and **R457** showed it costs no gameplay fps.
+> `ABSHIM_ZFAST` defaults to **1**, so this IS in the deliverable — safely.
+>
+> **Why the pointer matters:** read on its own, this entry says a feature that SHIPS dies after
+> ~30,000 calls. Its resolution is three entries further down a 197-entry section that mixes open
+> and resolved work, and nothing here said so. I tripped over exactly that today while auditing
+> what is still open, and had to check the build default and three later findings to disarm it.
 
 R453 left `ABSHIM_ZFAST` killing the app with no `h_fatal` and no shim error, cause unknown. Capping
 the intercept at N calls separates "the write-back every call performs is subtly wrong" from "a call
