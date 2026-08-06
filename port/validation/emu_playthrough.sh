@@ -27,6 +27,10 @@ OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/playthrough.txt"; preserve_e
 selfhash_begin   # lib_selfhash.sh: detect a mid-run edit of THIS file
 ABLOG="$OUT/playthrough_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 echo "== boot ==" | tee -a "$LOG"
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device

@@ -30,6 +30,10 @@ fnow(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[
 fatal(){ if [ ! -s "$ABLOG" ]; then printf 'NOT MEASURED (empty log)'; else grep -ac '\[h_fatal\]' "$ABLOG" 2>/dev/null; fi; }
 
 say "== boot =="
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device

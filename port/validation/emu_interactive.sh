@@ -16,6 +16,10 @@ acquire_run_lock "$(basename "$0")" || exit 1
 ( sleep 1500; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &   # hard watchdog 25min
 APK=/work/out/angrybirds-8.0.3-x86shim.apk
 OUT=/work/reports/shots; mkdir -p "$OUT"; ST="$OUT/emu_interactive.status"; echo BOOTING >"$ST"
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device

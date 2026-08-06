@@ -43,6 +43,10 @@ say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
 : > "$LOG"
 
 say "== emu_cpucost: $(basename "$APK"), ${MINUTES} min =="
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd "${ABSHIM_AVD:-abtest34}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
     -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
 adb wait-for-device

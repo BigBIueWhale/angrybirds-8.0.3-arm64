@@ -25,6 +25,10 @@ ABLOG="$OUT/modern34_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"; ERRLO
 say(){ echo "$@" | tee -a "$LOG"; }
 
 say "== boot API 34 emulator (abtest34) =="
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd abtest34 -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu34.log 2>&1 &
 adb wait-for-device

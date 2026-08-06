@@ -42,6 +42,10 @@ say(){ echo "$@" | tee -a "$LOG"; }
 # registration, which is architecture-independent and driven by the manifest both builds share.
 [ -f "$X86" ] || { say "FATAL: $X86 missing"; exit 1; }
 
+# R600: fail BEFORE spending an emulator boot. 20 of 42 emu_* scripts booted first and only
+# then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
+# so this matches the majority convention rather than inventing one.
+[ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
 emulator -avd "${AVD:-ab361}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 ( sleep 1200; adb emu kill 2>/dev/null ) 9>&- &
