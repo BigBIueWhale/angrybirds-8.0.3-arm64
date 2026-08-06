@@ -893,6 +893,34 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
+## When the phone comes back — the two things worth its time
+
+Everything else about this build is verified offline (bare-clone rebuild, install commands, plays and
+wins, 16 KB pages, API 36, a 35-minute soak). **Two things genuinely need the device**, and both have a
+reason rather than being "run it again to be sure":
+
+**1. Has it hung? Ask Android, not us.**
+
+```bash
+ABSHIM_ADB=/path/to/adb bash port/validation/phone_anr_check.sh
+```
+
+Android's own DropBox ledger recorded the **pre-fix** build hanging during real use (R570) — the only
+evidence in this project that the bug ever reached you. The script prints which build is actually on
+the phone before saying anything, and **refuses to give a verdict if the ledger has no entries at
+all**, because "no ANR" from an empty ledger is an absence of accounting, not of hangs. That is the
+mistake R570 nearly published.
+
+**2. ≥30 minutes of ACTIVE PLAY, then re-run the check above.**
+
+Just playing is the test. The old hang needed ~29 minutes of gameplay, and the current build has never
+had that on hardware — its device rows are all short tests. The mirror cleared the equivalent point
+(frame 65401, R572) but that is x86.
+
+**Not queued, deliberately:** another generic soak. The device queue was closed in R530–R540 and a
+143,401-frame / 18-level / 75-minute soak already passed; repeating it without a new reason is
+redundant, and this record has caught me proposing exactly that more than once.
+
 ## Has it ever touched the network? NO — and this is ANDROID's answer, not ours (R569)
 
 Everything else in this repo that checks the de-phone-home work inspects the APK: the manifest, the
