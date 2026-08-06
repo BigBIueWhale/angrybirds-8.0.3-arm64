@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R582 (cont. 705). TRIED TWICE TO FORCE A GL-CONTEXT REBUILD, FAILED BOTH TIMES — and that exposes an unvalidated assumption under R567
+
+R567 said the EGL-context-recreate path has never run anywhere; R581 showed a rotation does not
+produce one either. New `emu_activity_recreate.sh` tries to force it, so the hazard can be attacked
+rather than argued about.
+
+**Two levers, both VOID:**
+
+| lever | result |
+|---|---|
+| `always_finish_activities=1` + HOME + relaunch | `nativeInit 1 -> 1`, pid unchanged |
+| **density 160 -> 200** — a config change explicitly OUTSIDE `configChanges=0x4f0` (uiMode, orientation, navigation, keyboardHidden, keyboard), so Android *must* recreate | `nativeInit 1 -> 1`, pid unchanged |
+
+The test **refused to report a pass** both times, which is the design working: without a second
+`nativeInit` the run is a background/resume result wearing this test's name.
+
+⚠️ **THE FINDING IS WHAT THE SECOND FAILURE IMPLIES.** A density change outside `configChanges` is
+about as certain an activity recreation as Android offers. Two readings, and they are NOT equivalent:
+
+* **(a)** the activity really was not recreated; or
+* **(b)** it WAS recreated and `nativeInit` simply is not called again — e.g. Rovio's Java guards it
+  with a once-per-PROCESS flag, so a new surface re-enters through `nativeResize`/`nativeResume`
+  instead.
+
+**If (b) holds, the `nativeInit` count is not a valid proxy for context recreation at all — and R567's
+central evidence ("exactly one `nativeInit` in every capture, therefore the context was never
+recreated") inherits exactly that assumption.** R567 would then be evidence of a LOGGING pattern, not
+of a lifecycle fact. Its *conclusion* may still be right — the `g_evbo` hazard needs the table to be
+populated, and it never is — but its stated reason would be unsound.
+
+**NEXT STEP, specific:** capture FULL logcat (not `-s abshim`) across the density change and look for
+`Relaunching activity` / activity destroy+create from ActivityTaskManager. That distinguishes (a) from
+(b) directly, and this run cannot: it filtered to the shim's own tag, so the system's lifecycle
+messages were never recorded.
+
+**Recorded rather than resolved, because guessing which reading is true is exactly how R581's
+"the activity was rebuilt" got asserted from a pid.**
+
+---
+
 ### R581 (cont. 704). ROTATION RE-EARNED ON THE CURRENT BUILD — and the test was claiming a case it does not exercise
 
 Two findings, one run.
