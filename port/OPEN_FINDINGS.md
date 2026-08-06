@@ -29,12 +29,31 @@ INITIAL commit (`bc48240`, 2026-07-27), which PRECEDES cont. 270 / R61 (2026-07-
 configurations were faulting with the shield already in place.** Raising the preemption frequency
 again would be re-running a measurement whose premise has not changed.
 
-**What would actually be new,** stated so the next attempt is better than this one: the quarantine is a
-**finite window — 131072 frees — not an absolute shield.** A block held that long is genuinely freed
-and reused, so a stale reference surviving longer than the window is unprotected. If anyone does
-re-open this, the question is not "is there a shield" (there is) but "does the surviving corruption
-outlive 131072 frees", and that is measurable from the existing WAF detector (`qr_can` canary +
-`qr_lr` free-site) rather than by rebuilding the scheduler.
+🚨 **CORRECTED BY R585 (cont. 714) — the paragraph that stood here was WRONG, and it was mine, written
+one iteration earlier.** It said: *"the quarantine is a finite window — 131072 frees — not an absolute
+shield. A block held that long is genuinely freed and reused, so a stale reference surviving longer
+than the window is unprotected."* Reading `galloc.c:313-326` instead of assuming:
+
+```c
+int waf = (nc != oc);          /* canary changed while held => a live STALE pointer aliases it */
+...
+if (!waf) galloc_free_real(a, oldest);      /* <- WAF'd blocks are NOT reclaimed. Ever. */
+```
+
+**A block written while quarantined is LEAKED PERMANENTLY** — kept CINUSE forever so its address is
+never reused, "so the stale write then lands harmlessly on the abandoned block". `galloc_flush()` does
+the same. So protection against a stale WRITE corrupting a NEW object is **permanent, not windowed**;
+131072 is the DETECTION window, not the protection. And the diagnostic *log* is release-gated while
+**the fix itself is always active** — the file says so explicitly.
+
+**The residual risk is therefore much narrower than I described:** a stale pointer that stays DORMANT
+for more than 131072 frees and only then writes, so the canary never changed while it was observed.
+That is a far rarer shape than "corruption outliving the window", and it is not obviously worth
+chasing.
+
+This does not change R584's conclusion — the shield still predates R61, so preemption stays closed —
+but the reason I gave for a future attempt was wrong, and a wrong reason left in an OPEN finding is
+how the next session wastes a day.
 
 **Recorded as a closed lead, not a plan.** The DO-NOT list stands: performance is closed by
 measurement, and this iteration's contribution is removing one specific way of talking oneself past it.
