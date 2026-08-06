@@ -77,6 +77,18 @@ if [ -n "$NONEG" ]; then
     echo "         A check nobody has seen fail is a check nobody knows works. Add a case that feeds"
     echo "         known-bad input and requires detection, then declare it."
     FAIL=$((FAIL+1))
+# R594: THIS IS A TAG CHECK — it greps for `@negcontrol:` and proves only that the line EXISTS, not
+# that a control runs or still discriminates. Said plainly because "every @stage1 suite declares its
+# negative control" reads like the stronger claim, and this repo has shipped four inert guards.
+#
+# Whether each control WORKS is established by the suites themselves, whose cases are counted in the
+# "N cases (floor …)" line above. Measured 2026-08-06: of 57 declaring suites, 36 print an explicit
+# "negative control" result and 21 do not — but sampling the 21 (test_capped.sh, test_evidence.sh)
+# found they DO implement one, worded differently ("7 against a cap of 8 is left alone as a real
+# count" vs "exactly-at-cap counts as saturated"; "an empty file is not rotated").
+#
+# So phrase-matching is NOT a valid proxy for control coverage, and no checker is built on it here:
+# it would have reported 21 healthy suites as defective. The honest scope is the tag.
 else echo "  every @stage1 suite declares its negative control"; fi
 if [ "${TOT:-0}" -lt "$MIN_SELFTEST_CASES" ]; then
     # >0 was the old bar, which a suite silently dropping out of discovery would still clear. The
