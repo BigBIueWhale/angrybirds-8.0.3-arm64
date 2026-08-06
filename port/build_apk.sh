@@ -256,6 +256,16 @@ fi
 # load (verified: the hot-stub counter goes 2097152 -> 0) and cuts load 28.4-29.1 s -> 26.5-26.6 s,
 # disjoint over three launches each, with frame rate unaffected (26.36/25.37 inside the shipped
 # 25.60-28.43 range). Set ABSHIM_SYNMEMCMP=0 to build without it for an A/B.
+# R587: the ARM64 half of ABSHIM_WAFLOG. R586 measured the write-after-free rate on the x86 mirror and
+# I wrote in the record that "the flag exists for build_apk.sh too, so it is one soak away when the
+# phone returns". IT DID NOT. Setting ABSHIM_WAFLOG=1 here compiled nothing and — worse — still wrote
+# the DELIVERABLE filename, so a phone soak would have produced ZERO [WAF] lines and looked like
+# "no write-after-free on arm64" when the diagnostic was never in the binary. That is precisely the
+# "compiled out, or none occurred — indistinguishable" trap this whole thread exists to close, and I
+# would have set it for the next session. Named separately so it can never overwrite the deliverable.
+if [ "${ABSHIM_WAFLOG:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFLOG"; OUT_APK="angrybirds-8.0.3-arm64-waflog.apk"
+fi
 if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SYNMEMCMP"
 else
