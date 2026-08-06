@@ -38,7 +38,7 @@ source "$(dirname "$0")/lib_camera.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_provenance.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk    # the SHIPPING configuration
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"    # the SHIPPING configuration
 PKG=com.rovio.angrybirds
 DIR=/data/data/$PKG
 source "$(dirname "$0")/lib_evidence.sh"

@@ -52,7 +52,7 @@ ok(){  printf "  [ OK ] %s\n" "$1" | tee -a "$LOG"; }
 bad(){ printf "  [FAIL] %s\n" "$1" | tee -a "$LOG"; FAIL=1; }
 
 CONTROL=/work/out/angrybirds-8.0.3-x86shim-fbcontrol.apk
-SHIPPED=/work/out/angrybirds-8.0.3-x86shim-release.apk
+SHIPPED="${ABSHIM_FCM_SHIPPED:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 for f in "$CONTROL" "$SHIPPED"; do
   [ -f "$f" ] || { say "FATAL: missing $f"; say "  build it: ABSHIM_FIREBASE_CONTROL=1 bash port/build_apk_x86_release.sh"; exit 1; }
 done

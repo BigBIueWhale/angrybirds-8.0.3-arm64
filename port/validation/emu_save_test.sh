@@ -18,7 +18,7 @@ source "$(dirname "$0")/lib_settle.sh"   # frame-based settle (replaces flaky fi
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_saveassert.sh"   # the verdict, kept separately so it can be tested offline
 ( sleep 1550; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 # AVD/prefix overridable so the SAME save test can run on the API 36 tier (the A56's actual OS,
 # where storage rules are strictest) without overwriting the API 34 evidence.
 AVD="${ABSHIM_AVD:-abtest34}"

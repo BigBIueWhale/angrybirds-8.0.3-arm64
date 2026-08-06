@@ -33,7 +33,7 @@ source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || 
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null
 
-CTL=/work/out/angrybirds-8.0.3-x86shim-release.apk
+CTL="${ABSHIM_RESOLVER_CTL:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 TRT=/work/out/angrybirds-8.0.3-x86shim-throttle.apk
 NAP=/work/out/angrybirds-8.0.3-x86shim-naponly.apk    # R77 follow-up: the nap half alone
 CAP=/work/out/angrybirds-8.0.3-x86shim-caponly.apk    # R77 follow-up: the log-cap half alone

@@ -20,7 +20,7 @@ source "$(dirname "$0")/lib_provenance.sh"
 source "$(dirname "$0")/lib_metrics.sh"   # frame-based settle (replaces flaky fixed sleeps)
 source "$(dirname "$0")/lib_playassert.sh"   # the verdict, kept separately so it can be tested offline
 ( sleep 1650; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/progressR.txt"; preserve_evidence "$LOG"; : >"$LOG"
 ABLOG="$OUT/progressR_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"

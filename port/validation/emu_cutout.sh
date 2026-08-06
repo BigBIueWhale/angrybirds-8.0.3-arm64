@@ -32,8 +32,8 @@ source "$(dirname "$0")/lib_runlock.sh"; acquire_run_lock "$(basename "$0")" || 
 source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null
 
-FIX=/work/out/angrybirds-8.0.3-x86shim-release.apk
-CTL=/work/out/angrybirds-8.0.3-x86shim-nocutout.apk
+FIX="${ABSHIM_CUTOUT_FIX:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
+CTL="${ABSHIM_CUTOUT_CTL:-/work/out/angrybirds-8.0.3-x86shim-nocutout.apk}"
 PKG=com.rovio.angrybirds
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/cutout.txt"; preserve_evidence "$LOG"; : >"$LOG"

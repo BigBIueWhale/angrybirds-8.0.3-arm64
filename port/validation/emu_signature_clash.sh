@@ -34,7 +34,7 @@ acquire_run_lock "$(basename "$0")" || exit 1
 source "$(dirname "$0")/lib_selfhash.sh"
 
 ORIG=/work/apks/com.rovio.angrybirds@8.0.3.apk
-OURS=/work/out/angrybirds-8.0.3-x86shim-release.apk
+OURS="${ABSHIM_SIGCLASH_OURS:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/sigclash.txt"; preserve_evidence "$LOG"; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }

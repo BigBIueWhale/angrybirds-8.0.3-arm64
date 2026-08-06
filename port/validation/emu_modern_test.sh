@@ -18,7 +18,7 @@ source "$(dirname "$0")/lib_metrics.sh"
 source "$(dirname "$0")/lib_runlock.sh"
 acquire_run_lock "$(basename "$0")" || exit 1
 ( sleep 1500; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/modern34.txt"; preserve_evidence "$LOG"; : >"$LOG"
 ABLOG="$OUT/modern34_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"; ERRLOG="$OUT/modern34_errors.txt"; : >"$ERRLOG"
