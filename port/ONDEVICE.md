@@ -911,7 +911,20 @@ the phone before saying anything, and **refuses to give a verdict if the ledger 
 all**, because "no ANR" from an empty ledger is an absence of accounting, not of hangs. That is the
 mistake R570 nearly published.
 
-**2. ≥30 minutes of ACTIVE PLAY, then re-run the check above.**
+**2. Close R567 — does the index-VBO table stay empty on arm64?** (added 2026-08-06)
+
+```bash
+docker run --rm --network none -v "$PWD":/work ab-port env ABSHIM_TABLEHW=1 bash /work/port/build_apk.sh
+adb install -r out/angrybirds-8.0.3-arm64-tblhw.apk    # separate APK; the deliverable is untouched
+# play a level, then:  adb logcat -d -s abshim | grep '\[tblhw\]'
+```
+
+Expect `abuf` and `ft` peaks and **no `evbo` line** — that is what makes the GL-context hazard
+unreachable. ⚠️ Until 2026-08-06 this instruction was unrunnable: `ABSHIM_TABLEHW` did not exist in
+`build_apk.sh`, so it compiled nothing *and still wrote the deliverable's filename*. A capture would
+have shown no `evbo` line from an uninstrumented binary and read as confirmation.
+
+**3. ≥30 minutes of ACTIVE PLAY, then re-run the check above.**
 
 Just playing is the test. The old hang needed ~29 minutes of gameplay, and the current build has never
 had that on hardware — its device rows are all short tests. The mirror cleared the equivalent point

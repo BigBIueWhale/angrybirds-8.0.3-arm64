@@ -263,6 +263,14 @@ fi
 # "no write-after-free on arm64" when the diagnostic was never in the binary. That is precisely the
 # "compiled out, or none occurred — indistinguishable" trap this whole thread exists to close, and I
 # would have set it for the next session. Named separately so it can never overwrite the deliverable.
+# R597: ABSHIM_TABLEHW on arm64 — the SECOND instance of R587 exactly, found by readiness-checking my
+# own queued device work. R567's outstanding item is "an ABSHIM_TABLEHW capture on the A56", and the
+# flag did not exist here at all: setting it compiled nothing AND still wrote the DELIVERABLE
+# filename, so a phone capture would have shown no evbo line and read as "the table is empty on
+# arm64 too" when the counter was never built in. Same silent no-op, same wrong-conclusion shape.
+if [ "${ABSHIM_TABLEHW:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_TABLEHW"; OUT_APK="angrybirds-8.0.3-arm64-tblhw.apk"
+fi
 if [ "${ABSHIM_WAFLOG:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFLOG"; OUT_APK="angrybirds-8.0.3-arm64-waflog.apk"
 fi
