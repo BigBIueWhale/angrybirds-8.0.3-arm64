@@ -23,6 +23,7 @@
 # WHERE THIS GOT TO (R648), so nobody repeats the search from scratch. With the drag re-aimed at
 # Learning5's own slingshot (tap 219,143 — screenshot ~232,143), the level PLAYS: birds launch,
 # wooden structures break, and SCORE goes 0 -> 5530. Two pull lengths were tried across two runs:
+#   3x (219,153) -> (118,204)   SCORE 13330, two pigs left   <-- device-calibrated pull (R680)
 #   3x (219,143) -> (150,185)   SCORE 40180 of 50000, near tower destroyed, ONE pig left  <-- best
 #      (219,143) -> (143,182) then (137,179)   SCORE 14910   longer pulls did WORSE
 # NOT WON. But note WHY the earlier numbers were misleading: before the camera reset below existed,
@@ -139,7 +140,22 @@ adb exec-out screencap -p > "$OUT/${PFX}_2_inlevel.png" 2>/dev/null
 # (~x 555-570, y 150-210 in screenshot space) on wooden structures with TNT, so this needs a long
 # shot, not the tutorial's short lob. Each drag pulls back-and-down from the pouch; the variants
 # differ in pull length and angle. Photographed after each, because the image is the authority.
-SHOTS="${ABSHIM_SHOTS:-219 143 150 185|219 143 140 175|219 143 145 195}"
+# R680: DEFAULTS NOW COME FROM A DRAG THAT ACTUALLY WON, transferred by SCREEN FRACTION rather
+# than by pixel. On the phone (2340x1080) the winning pull was (801,515) -> (430,690), i.e. start
+# at 34.2%/47.7% and pull -15.9% of width, +16.2% of height. Scaled to this rig's 640x320 that is
+# (219,153) -> (118,204). Result: SCORE 13330, two pigs left -- better than the 5530 that the
+# pre-camera-fix runs managed, and still NOT a clear.
+#
+# ⚠️ AND THE TRANSFER WAS NEVER LEVEL-MATCHED, which is the honest reason not to read much into it:
+# the phone won 1_PoachedEggs/Level1; this harness enters MightyLeagueLevels/Learning5. A pull
+# calibrated to clear one level has no claim on another with a different structure. Same pairing
+# rule that has bitten this project three times (R670 cross-harness, R672 cross-build, R674
+# cross-scene): operands must come from the same run.
+#
+# The underlying question -- CAN this port win real episode content? -- is ANSWERED, on the device:
+# 1_PoachedEggs/Level1, LEVEL CLEARED, two gold stars, 30330, two shots (R679). What remains here is
+# blind coordinate search against a specific offline level, which measures the harness, not the port.
+SHOTS="${ABSHIM_SHOTS:-219 153 118 204|219 153 118 204|219 153 118 204}"
 n=0
 IFS='|'; for sw in $SHOTS; do unset IFS
   n=$((n+1)); set -- $sw
