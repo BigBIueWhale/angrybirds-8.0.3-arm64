@@ -17,8 +17,18 @@
 # "We looked and saw no FCM registration" is worth very little on its own: it is equally consistent
 # with the kill-switch working and with nothing ever having tried. So this runs BOTH builds:
 #
-#   CONTROL  angrybirds-8.0.3-x86shim-fbcontrol.apk   — identical build, layer 4 REMOVED
-#   SHIPPED  angrybirds-8.0.3-x86shim-release.apk     — layer 4 present
+#   CONTROL  angrybirds-8.0.3-x86shim-fbcontrol.apk   — layer 4 REMOVED   (default)
+#   SHIPPED  angrybirds-8.0.3-x86shim-release.apk     — layer 4 present  (default)
+#
+# ⚠️ "identical build apart from layer 4" was asserted of that pair and is NOT true of every pairing.
+# -fbcontrol.apk is a NON-MIRROR build (luavm=0 zfast=0 adlerfast=0 in its .so, vs 8/6/4 in the
+# mirror), so pointing SHIPPED at a mirror build while leaving CONTROL at the default compares arms
+# differing in FOUR perf features on top of layer 4. Use the matched pair instead:
+#   ABSHIM_FCM_CONTROL=…-x86shim-fbcontrol-mirror.apk  ABSHIM_FCM_SHIPPED=…-x86shim-mirror.apk
+# whose shim .so files are byte-identical and whose APKs differ only in AndroidManifest.xml (one
+# string: firebase_messaging_auto_init_enabled) plus the signatures that follow from it.
+# NOTE: the -release.apk default above no longer exists (R581/R614); it is kept as the default only
+# so this script does not silently change which build it tests. Point both arms explicitly.
 #
 # and requires the control to show Firebase/FCM activity that the shipped build does not. If the
 # control is quiet too, the test proves nothing and says so rather than reporting a pass.
@@ -43,9 +53,20 @@
 #   * not the Firebase config — the control's manifest and resources.arsc are BYTE-IDENTICAL to the
 #     old control's, and the two "FirebaseApp failed to initialize" lines are the benign pair this
 #     file already documents below
-# The untested variable is container networking: the 2026-07-29 session also recorded 12
-# UnknownHostExceptions from SYSTEM components, i.e. a stack that attempted DNS, where these runs
-# logged none at all. **Do not enable networking to chase this without asking** — the control build
+# R601b — THE MECHANISM, MEASURED (a GMS-only health probe, no app involved), which corrects the
+# guess above. The tier is fine and the guest is NOT offline: GMS 23.18.18 enabled, its persistent
+# process stable over 180s, and `dumpsys connectivity` reporting `Active default network: 100`,
+# WIFI CONNECTED, `inet 10.0.2.16/24 wlan0` — QEMU's slirp supplies an interface regardless of
+# `--network none`, so Android believes it is online. What actually fails is one line up the stack:
+#     Checkin : [CheckinOperation] Checkin Operation finished with result: RESCHEDULED
+# every 120s, forever. Checkin never completes because there is no route to Google, and FCM/GCM
+# registration is keyed to the android_id + security token that a COMPLETED checkin issues. So the
+# control cannot ATTEMPT registration — which is exactly what three runs showed (0 attempts AND 0
+# SERVICE_NOT_AVAILABLE lines: not "tried and failed", but "never had an identity to try with").
+#
+# THEREFORE THIS TEST CANNOT BE CLOSED OFFLINE. No readiness gate, longer window, or different
+# control APK will fix it; do not spend runs on those. Reproducing the 2026-07-29 pass needs real
+# egress for GMS. **Do not enable networking to chase this without asking** — the control build
 # exists specifically to phone home, and this box has a public IPv4.
 #
 # So: a [FAIL] from this script today means THE EXPERIMENT DID NOT FIRE, which is what it says. The
