@@ -24,8 +24,13 @@ ENGINE=/work/work803/libv7/libAngryBirdsClassic.so
 # ABSHIM_AUDIO=0 builds the silent DIAGNOSTIC (…-silent.apk); it is not the product.
 # With the env unset, AUDIO_FLAG expands to NO token (identical
 # clang args) and OUT_APK is the default name => the default build stays BYTE-IDENTICAL.
-# The audio variant is EXPERIMENTAL: crash-free + full playthrough+win validated on the x86 proxy,
-# but continuous audio playback is only verifiable on real audio HW (the A56). See ONDEVICE.md.
+# ⚠️ STALE UNTIL 2026-08-06, corrected here: this read "The audio variant is EXPERIMENTAL … but
+# continuous audio playback is only verifiable on real audio HW (the A56)". Audio is no longer a
+# variant — it is the DEFAULT product (ABSHIM_AUDIO=1, above) — and continuity was not merely
+# "verifiable" on the A56, it was VERIFIED there: AudioFlinger's own per-track underrun counter
+# recorded ZERO new underruns over ~2.5 min in a real level, buffer never below 76% full. See
+# ONDEVICE.md. Left as a correction rather than a deletion because the sentence was true when
+# written, and that is exactly how it rotted.
 AUDIO_FLAG=""; OUT_APK="angrybirds-8.0.3-arm64.apk"
 # WHAT "AUDIO ON" MEANS, in one place. It is not -DABSHIM_AUDIO alone: WAVSUB+REALAUDIO are what
 # route the .ogg assets through the HOST decoder (oggdec.c) so Rovio's ARM32 Vorbis decoder never

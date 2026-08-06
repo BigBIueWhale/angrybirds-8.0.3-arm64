@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R572 (cont. 694). THE CURRENT SOURCE SURVIVES 35 MINUTES AND CROSSES THE EXACT FRAME THE HANG FROZE AT
+
+R570 established that Android's own ledger recorded the PRE-FIX build hanging in the owner's hands,
+and that nothing said anything about the current build: every `af05dc37` provenance row is a SHORT
+test (fps, wins, background/resume, save persistence). **The current source had never been soaked
+anywhere**, despite absorbing `NATIVEFRAME`, the native `SETTABLE` insert (R507) and added Lua opcodes
+since the last soak on 2026-08-03.
+
+The phone is behind a secure keyguard, but `/dev/kvm` is available, so the offline half needed nobody.
+`emu_soak.sh`, 35 minutes, on a mirror built from current source (`7c4678bcf6274eac`):
+
+```
+27  65401  760884  0  fg     <- the EXACT frame the hang froze at, 6/6 times, on this harness
+28  67801  761180  0  fg     <- advanced past it
+35  84301  769580  0  fg
+h_fatal 0 over the session (10038 shim log lines, so it was measured)
+frames advanced in every sample but one (a single flat sample is a level load)
+RSS 686764kB -> 769580kB = 112% of first sample     (the 2026-08-03 baseline ended at 113%)
+DONE (FAIL=0)
+```
+
+**Watching sample 27 is the point, not the final total.** The hang's signature is a FROZEN counter with
+the process ALIVE, so a large end-of-run frame number cannot distinguish "ran long" from "hung late" —
+the same distinction R539 was careful about on the device. The counter crossed 65401 and kept going.
+
+**Premise checks, because a clean soak of the wrong thing is worthless (R538's soak was VOID —
+202,201 frames rendered in a MENU):**
+* **2 distinct level files** opened (`0_Tutorial/Tutorial_red_niko`, `Tutorial_red2_niko`) — gameplay,
+  not a menu.
+* **audio live**, which matters because the deadlock was reached through the audio path: `wavsub`
+  fires 465 times (host Ogg→WAV feeding real PCM) and the mixer is enabled. ⚠️ The 9 `nativeMixData`
+  log mentions are 8 status lines + 1 thunk marker, **not** 9 mixer calls — do not quote them as a
+  call count.
+* **the end frame was LOOKED AT**, as the script demands: in-level HUD (pause button, `SCORE 0`) with
+  the camera panned to empty sky. So it was IN a level and **not progressing** — blind timed taps.
+  That is what this harness measures and no more.
+
+⛔ **SCOPE. This is x86 and TUTORIAL-ONLY content.** It does not re-prove arm64; R539's 18-level /
+143,401-frame device soak does that, and it remains the stronger evidence. What this adds is the axis
+R539 cannot cover any more: **the source as it stands TODAY**, which R539's artifact predates.
+
+---
+
 ### R571 (cont. 692). THE SCHEDULER'S OWN COMMENT ADVERTISED A 6.3x WIN THAT THE PROJECT HAD ALREADY MEASURED AWAY
 
 `sched.c`'s adaptive-slice block is the most load-bearing comment in the shim: it explains why there is

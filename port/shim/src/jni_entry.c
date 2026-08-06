@@ -4620,11 +4620,23 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
       * SHIPPED variant is broken while evidence in the same repo shows it working, and it contradicts
       * RELEASE_NOTES.md, which offers the audio APK as crash-free.
       *
-      * WHAT REMAINS OPEN is narrower and device-only: whether playback is CONTINUOUS on real hardware.
-      * The emulator's audio backend cannot init headless, so the buffer never drains there — silence or
-      * stutter on the host proves nothing either way. See OPEN_FINDINGS R9.
+      * ⚠️ THE TWO PARAGRAPHS THAT USED TO END THIS COMMENT HAVE THEMSELVES GONE STALE — the very
+      * failure this comment was written to fix, one generation later. They said continuity was still
+      * open, and that "the default (SILENT) build remains the shipping choice, byte-identical to the
+      * deliverable". Both are now false:
       *
-      * The default (silent) build remains the shipping choice, byte-identical to the deliverable. */
+      *   - SOUND SHIPS. `ABSHIM_AUDIO` defaults to 1 (build_apk.sh); ABSHIM_AUDIO=0 builds a silent
+      *     DIAGNOSTIC that is not the product. The shipped arm64 .so contains this very string.
+      *   - CONTINUITY WAS MEASURED ON THE DEVICE, not left open. In a real level on the A56,
+      *     AudioFlinger's own per-track counter recorded ZERO new underruns over ~2.5 min with the
+      *     buffer never below 76% full (16384 frames = 371 ms). Per-call jitter IS real — worst call
+      *     95-113 ms against a 46.4 ms deadline — but the buffer absorbs it. The audible glitch that
+      *     does exist is at LAUNCH, not in play.
+      *
+      * The log line below still reads "concurrency crash pending". That is ALSO stale (the crash is
+      * measured gone, as this comment says) and is deliberately NOT edited: it is a STRING LITERAL, so
+      * changing it moves the shim binary and forfeits every device measurement pinned to the current
+      * artifact hash. Comments are free; strings are not. Read that line as a historical marker. */
 #ifdef ABSHIM_AUDIOTIME
     /* ---- CAN THE MIXER BEAT REAL TIME? -------------------------------------------------------
      * "Continuous audio on real hardware" is filed as device-only, and the reason given is sound:
