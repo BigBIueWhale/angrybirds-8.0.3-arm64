@@ -920,7 +920,42 @@ Measured on the A56 with the game paused behind the lock screen, on `af05dc37`:
 counter is equally consistent with "paused correctly" and with "still emulating at full speed with
 nothing to draw" — the second would flatten your battery silently. It is the first.
 
-## Screen off / wake — PARTIALLY verified, and the untested half is stated (R687)
+## Screen off / wake — the device half and the OFFLINE half, together (R687 + R575)
+
+**On the phone (`af05dc37`), POWER off → 30 s → POWER on:** the process SURVIVES (pid unchanged),
+`h_fatal=0`, and frames do NOT advance while dark — it pauses rather than burning CPU (see the battery
+section above, which measures that directly). ⛔ **What the phone could not answer:** whether it
+RENDERS after the unlock, because the A56 stops at a SECURE keyguard and entering your credential is
+not a test step.
+
+**Answered offline instead (x86 emulator, no secure keyguard), `emu_screenoff_wake.sh`:**
+
+```
+before   frames 2401 -> 3001               advancing
+dark     3001 -> 3001 (delta 0)            mScreenState=OFF — the cycle really happened
+after    focused window = com.rovio.angrybirds/com.rovio.fusion.App
+         frames 3601 -> 4501 (+900/15s), SAME pid 2276 — a resume, not a relaunch
+visible  post-wake capture 76956 B vs 143071 B control — not black
+DONE (FAIL=0)
+```
+
+The capture shows level `0-1` rendered — slingshot loaded, pigs, terrain — with the **pause overlay**
+up and the scene dimmed. So it resumes, in the same process, showing your paused level.
+
+⚠️ **Scope: that run is x86.** The device evidence is the first paragraph; the rendering half is the
+proxy. Both are stated rather than blended.
+
+⚠️ **AND THE FIRST RUN OF THAT TEST WAS WRONG IN A WAY WORTH KNOWING.** It reported *"frames are NOT
+advancing after the wake — the renderer did not recover the surface"*, which reads as a serious
+defect. The screenshot showed the game had paused CORRECTLY and Android's *"Allow Angry Birds to send
+you notifications?"* prompt was on top holding focus. **A frame counter cannot see a dialog.** The
+test now dismisses dialogs after the wake and reports **VOID** — not FAIL — when the game does not own
+the focused window, because "the harness could not establish its premise" and "the port is broken" are
+different claims. The captures are working files (`reports/shots/screenoff_wake_before.png` / `_after.png`, and
+`_blocked.png` on a VOID run), gitignored like every other `emu_*` capture — re-run the script to
+regenerate them.
+
+## Superseded note — screen off / wake, when only half was known (R687)
 
 Different lifecycle path from HOME, and the one where an EGL context can be lost, so it is worth
 testing separately. On `af05dc37`, in a level, POWER off → 30 s → POWER on:
