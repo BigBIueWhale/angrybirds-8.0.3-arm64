@@ -125,10 +125,19 @@ print("  max     : %.2f fps" % rates[-1])
 # bad run and none of the four trustworthy ones.
 # R614: TREND, which matters more than spread and which spread cannot see. A median is only a
 # measurement if the underlying rate is STEADY across the window. Measured 2026-08-07 on the A56,
-# same pixel-verified level: a process 16 MINUTES old rose from a first-third median of 24.81 fps
-# to a last-third median of 28.80 -- +16.1% WITHIN one 5.5-minute window -- while a 4-hour-old
-# process moved -4.1% over the same kind of window. The young process was still warming up long
-# after launch, so its "median" depended entirely on where the window was cut.
+# same pixel-verified level: one 5.5-minute window rose from a first-third median of 24.81 fps to a
+# last-third median of 28.80 -- +16.1% WITHIN the window -- so that "median" depended entirely on
+# where the window was cut.
+#
+# ⚠️ THE CAUSE IS NOT KNOWN, and the obvious guess was TESTED AND REFUTED. I first attributed it to
+# a young process still warming up. A fresh-launch curve in the same verified scene says otherwise:
+# uptime 3:22 -> median 28.88 (trend -8.3%), 6:36 -> 27.72 (+2.5%), 9:51 -> 28.12 (+23.0%). The
+# medians do not rise with age -- a 3-minute-old process already reads 28.88, ABOVE the 16-minute
+# run's 27.36 -- and the within-window trends swing both ways. So this scene simply FLUCTUATES on a
+# multi-minute timescale, and a single window's trend is not evidence of warm-up or of decay.
+#
+# The check is worth keeping regardless of cause: it says THIS WINDOW was not steady, which is
+# exactly what makes its median unquotable.
 #
 # This was first misdiagnosed as the fresh process being NOISIER (spread 1.46x vs 1.15x). It is not
 # noise: the min came from early intervals and the max from late ones, so the SPREAD was reporting a
@@ -144,9 +153,9 @@ if len(_ordered) >= 9:
     print("  trend   : first-third %.2f -> last-third %.2f fps (%+.1f%%)" % (_first, _last, _drift))
     if abs(_drift) > 8.0:
         print("  ⚠️ NOT STEADY: the rate moved %+.1f%% ACROSS the window, so this median depends on" % _drift)
-        print("     where the window was cut and is not a measurement of a steady state. A process")
-        print("     under ~30 min old is still warming up (measured: +16.1%% at 16 min uptime).")
-        print("     Let it settle, or report the trend rather than a median.")
+        print("     where the window was cut and is not a measurement of a steady state.")
+        print("     Cause unknown: process age was tested and does NOT explain it (see the note above).")
+        print("     Re-measure; if the trend persists, report the trend rather than a median.")
 
 spread = rates[-1] / rates[0] if rates[0] > 0 else 999.0
 print("  spread  : %.2fx (max/min)" % spread)
