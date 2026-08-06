@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R584 (cont. 713). THE TEMPTING WAY TO RE-OPEN PREEMPTION IS DEAD — the UAF shield was already there when the faults were measured
+
+R571 corrected `sched.c` to say what R61 actually measured: the preemption faults track FREQUENCY, not
+mechanism, and the unlock is *"the ENGINE's memory corruption, not the scheduler"*. That sentence
+invites an obvious follow-up — **the corrupted heap is OURS (`galloc`), so mitigate it there** — and
+`galloc.c` turns out to already implement exactly that:
+
+```
+/* UAF shield: quarantine freed blocks on the C++/malloc heap so the engine's prematurely-freed
+ * std::string _Rep keeps intact bytes across the window a stale scene/registry reference reads it */
+galloc_set_quarantine(c->heap, 131072u);          // cpu.c:385, UNCONDITIONAL in the shipped build
+```
+
+So the mitigation the DO-NOT list names as the unlock is **already shipping**, at full ring depth, and
+`quarantine` is present in the shipped arm64 binary.
+
+⛔ **And that is why the lead is dead rather than promising.** `galloc_set_quarantine` is in the
+INITIAL commit (`bc48240`, 2026-07-27), which PRECEDES cont. 270 / R61 (2026-07-30). **R61's faulting
+configurations were faulting with the shield already in place.** Raising the preemption frequency
+again would be re-running a measurement whose premise has not changed.
+
+**What would actually be new,** stated so the next attempt is better than this one: the quarantine is a
+**finite window — 131072 frees — not an absolute shield.** A block held that long is genuinely freed
+and reused, so a stale reference surviving longer than the window is unprotected. If anyone does
+re-open this, the question is not "is there a shield" (there is) but "does the surviving corruption
+outlive 131072 frees", and that is measurable from the existing WAF detector (`qr_can` canary +
+`qr_lr` free-site) rather than by rebuilding the scheduler.
+
+**Recorded as a closed lead, not a plan.** The DO-NOT list stands: performance is closed by
+measurement, and this iteration's contribution is removing one specific way of talking oneself past it.
+
+---
+
 ### R583 (cont. 706). R582's QUESTION IS ANSWERED — the activity resists recreation, and Android's own log says so
 
 R582 could not tell "the activity was never recreated" from "it was recreated but `nativeInit` is not
