@@ -281,8 +281,19 @@ say ""
 say "== 16 KB page alignment (R666) =="
 # R666: README advertises "installs on modern Android including 16 KB-page devices", and this
 # verifier did not check it -- the same claim-vs-check gap R665 closed for the phone-home layers.
-# It is the property that decides whether the APK loads AT ALL on the A56 (API 36, 16 KB kernel),
-# and it is exactly what a relink silently breaks.
+# It is exactly what a relink silently breaks, which is why it is checked on the artifact itself.
+#
+# ⚠️ R606 — CORRECTION, MEASURED ON THE OWNER'S PHONE 2026-08-06. This used to say the alignment
+# "decides whether the APK loads AT ALL on the A56 (API 36, 16 KB kernel)". THE A56 IS NOT A 16 KB
+# DEVICE: `getconf PAGESIZE` returns 4096 and its kernel is `6.6.102-android15-8-abA566BXXSBCZF5-4k`
+# — the vendor's 4k variant, named as such. So this alignment is NOT what makes the shipped APK load
+# on the owner's phone; 4 KB alignment would have sufficed there, and the phone running the build is
+# NOT evidence for the 16 KB claim.
+#
+# The check still earns its place, and arguably earns it MORE now: the README's "installs on modern
+# Android including 16 KB-page devices" rests on the emulator proof (R187, ab-emu-16k, with a 4 KB
+# binary as the negative control) and on this alignment check — with NO corroboration from the only
+# physical device this project has. Nothing here may lean on the A56 for it.
 #
 # THE EXEMPTION IS THE SUBTLE PART. Only the AArch64 shim is loaded by bionic; the three ARM 32-bit
 # payloads sit in lib/arm64-v8a/ to be read and emulated, never dlopen'd, and they are 4 KB aligned.
@@ -318,7 +329,8 @@ if command -v readelf >/dev/null 2>&1; then
         bad "no AArch64 library found to check — this APK has nothing bionic could load"
     else
         bad "$MISALIGNED AArch64 library/libraries are under 16 KB alignment — this will NOT load on a
-         16 KB-page device such as the A56 (API 36)"
+         16 KB-page device (R606: the A56 is NOT one — it reports PAGESIZE 4096 on a -4k kernel —
+         so this is about OTHER modern devices, and the phone cannot vouch for it)"
     fi
 else
     say "  [INFO] readelf unavailable — alignment NOT CHECKED. This is a skip, not a pass."

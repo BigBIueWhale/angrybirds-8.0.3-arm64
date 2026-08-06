@@ -989,7 +989,9 @@ for VARIANT in out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audio.a
   rm -rf "$T"
 done
 if [ -n "$ALIGN_BAD" ]; then
-  bad "an AArch64 library is NOT 16 KB-aligned — it will fail to dlopen on the A56:$ALIGN_BAD"
+  # R606: NOT "on the A56" — that phone measured PAGESIZE 4096 (kernel …-4k) on 2026-08-06, so a
+  # 4 KB-aligned library would load there fine. The failure this predicts is on a 16 KB-page device.
+  bad "an AArch64 library is NOT 16 KB-aligned — it will fail to dlopen on a 16 KB-page device:$ALIGN_BAD"
 elif [ "$ALIGN_OK" -gt 0 ]; then
   ok "every AArch64 library Android loads is >=16 KB aligned ($ALIGN_OK LOAD segment(s) checked)"
 else
