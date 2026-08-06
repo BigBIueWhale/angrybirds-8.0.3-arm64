@@ -244,6 +244,39 @@ say "  layer 4 (SDK opt-outs): firebase auto-init key x$FCM, facebook auto-log k
   && ok "the injected SDK opt-out flags are present (the phone-home a missing INTERNET cannot stop)" \
   || bad "injected SDK opt-out meta-data missing — Play Services can still register FCM for the app"
 
+# R602: presence in the manifest is only half of it. A meta-data key NOTHING READS is INERT, and it
+# would look identical to a working one in every check above — this repo has shipped four guards that
+# were inert for exactly that kind of reason. The flags only do anything if the bundled SDK looks up
+# these exact strings, so confirm each key also exists as a string constant in the app's own dex.
+#
+# This is the half that CAN be settled offline. The runtime differential (emu_layer4_fcm_test.sh)
+# cannot: it needs Google Play Services to complete a checkin, which never happens without real
+# egress (R601b), so the reader check is not a nicety — it is the only offline evidence there is.
+unzip -o -q "$A" 'classes*.dex' -d "$T" 2>/dev/null
+DEXN=$(ls "$T"/classes*.dex 2>/dev/null | wc -l)
+if [ "$DEXN" -ge 1 ]; then
+    inert=0
+    for k in firebase_messaging_auto_init_enabled com.facebook.sdk.AutoLogAppEventsEnabled; do
+        hits=$(cat "$T"/classes*.dex 2>/dev/null | grep -ac "$k")
+        if [ "${hits:-0}" -ge 1 ]; then
+            say "  reader for $k: present in dex (x$hits)"
+        else
+            bad "NOTHING READS $k — the flag is inert and the opt-out does nothing"
+            inert=1
+        fi
+    done
+    # Negative control. Without it, "both keys found" is unfalsifiable: a grep that matched anything
+    # would report exactly the same. A key that was never injected MUST be absent.
+    ctl=$(cat "$T"/classes*.dex 2>/dev/null | grep -ac 'abshim_not_a_real_sdk_flag_control')
+    if [ "${ctl:-0}" -eq 0 ]; then
+        [ "$inert" -eq 0 ] && ok "both opt-out flags have a READER in classes.dex, and a key that was never injected is correctly absent"
+    else
+        bad "the dex reader check matches a string that was never injected — it proves nothing"
+    fi
+else
+    say "  (no classes.dex extracted — reader check skipped, and a SKIP is not a pass)"
+fi
+
 say ""
 say "== 16 KB page alignment (R666) =="
 # R666: README advertises "installs on modern Android including 16 KB-page devices", and this

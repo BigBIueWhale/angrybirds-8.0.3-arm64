@@ -79,10 +79,25 @@ record_build() {
     # environment that produced it; half a row only does half that job. `adb emu avd name` answers
     # from the emulator itself, so it is right even when nobody set the variable, and it stays right
     # if a caller sets the variable to something it did not actually launch.
+    # R604: use ABSHIM_ADB when it is set. Inside the emu containers `adb` is on PATH, but the phone
+    # scripts run on the HOST where it is NOT (it lives under the Android SDK), so a bare `adb` here
+    # silently failed for every device capture.
+    local _adb="${ABSHIM_ADB:-adb}"
     local avd="${ABSHIM_AVD:-}"
     if [ -z "$avd" ]; then
-        avd=$(adb emu avd name 2>/dev/null | head -1 | tr -d '\r')
+        avd=$("$_adb" emu avd name 2>/dev/null | head -1 | tr -d '\r')
         case "$avd" in *OK*|*error*|*unknown*) avd="" ;; esac
+    fi
+    # R604: a PHYSICAL DEVICE HAS NO AVD NAME. `adb emu` is an emulator console command, so on the A56
+    # it returns nothing and every phone row recorded `<not-recorded>` — which the claim gate rightly
+    # rejects ("a provenance row names a capture but not the environment it ran on"). The environment
+    # of a phone capture is the phone, so ask the device what it is. Found by running the queued
+    # phone_anr_check.sh on the A56 and watching the gate go red on the row it had just written.
+    if [ -z "$avd" ]; then
+        local _m _a
+        _m=$("$_adb" shell getprop ro.product.model 2>/dev/null | tr -d '\r\n')
+        _a=$("$_adb" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r\n')
+        [ -n "$_m" ] && avd="${_m}/API${_a:-?}"
     fi
     local row
       # SOURCE-STATE ID (6th column). R85: the gate can prove a documented HASH is true but not that a

@@ -85,9 +85,33 @@ if [ "${ANRN:-0}" -eq 0 ] && [ "${CRASHN:-0}" -eq 0 ]; then
     say "  [ OK ] Android recorded NO hang and NO crash for this app — and the control above shows the"
     say "         ledger was recording, so this absence is evidence rather than silence."
 else
-    say "  [FAIL] Android recorded $ANRN ANR and $CRASHN crash entry(ies) for this app."
-    say "         Check the build attribution printed at the top before calling it a defect of THIS one."
-    FAIL=1
+    # R603: this used to print [FAIL] for ANY entry and tell the reader to "check the build
+    # attribution printed at the top". That is the one judgment this script exists to make, and
+    # leaving it to a human eye is how a PRE-FIX build's hang gets read as a defect of the current
+    # one — the exact misattribution the header warns about. The script already reads BOTH the
+    # install time and each entry's timestamp; it simply never compared them. It does now.
+    INST=$("$ADB" shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -oE 'lastUpdateTime=[0-9-]+ [0-9:]+' | cut -d= -f2 | tr -d '\r')
+    INST_S=$(date -d "$INST" +%s 2>/dev/null)
+    AFTER=0; BEFORE=0
+    while read -r ts; do
+        [ -z "$ts" ] && continue
+        e=$(date -d "$ts" +%s 2>/dev/null) || continue
+        if [ -n "$INST_S" ] && [ -n "$e" ] && [ "$e" -gt "$INST_S" ]; then AFTER=$((AFTER+1)); else BEFORE=$((BEFORE+1)); fi
+    done <<< "$("$ADB" shell dumpsys dropbox --print 2>/dev/null \
+                | grep -a -B4 "Process: $PKG" \
+                | grep -aoE '^ *2[0-9]{3}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' | xargs -r -n2)"
+    say "  this build was installed at: ${INST:-<unreadable>}"
+    say "  entries AFTER that install:  $AFTER      entries predating it: $BEFORE"
+    if [ -z "$INST_S" ]; then
+        say "  [FAIL] cannot read the install time, so nothing can be attributed — $ANRN ANR / $CRASHN crash unresolved."
+        FAIL=1
+    elif [ "$AFTER" -eq 0 ]; then
+        say "  [ OK ] every recorded entry PREDATES this build's install, so none is attributable to it."
+        say "         (They belong to whatever was installed before — R570's entry was the pre-fix build.)"
+    else
+        say "  [FAIL] $AFTER entry(ies) were recorded AFTER this build was installed — these ARE about it."
+        FAIL=1
+    fi
 fi
 
 if [ -f port/validation/lib_provenance.sh ]; then
