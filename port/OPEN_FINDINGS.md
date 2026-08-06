@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R569 (cont. 690). THE PHONE'S OWN ACCOUNTING SAYS THE APP HAS NEVER SENT A BYTE — the first de-phone-home evidence this project did not produce itself
+
+Every existing check on the network work inspects the artifact: manifest permissions, ELF imports
+(`verify_apk.sh` layers 1–4), runtime attempt refusals (`net_attempt_audit`). **All of it is this
+project auditing its own output.** Nobody had asked Android.
+
+On the A56, `af05dc37`, after days installed and extensive play:
+
+* **Requested permissions, as the OS lists them:** `android.permission.XNTERNET`,
+  `XCCESS_NETWORK_STATE`, `XET_ACCOUNTS`, `c2dm.permission.XECEIVE`, `XEGISTRATION`, `X2D_MESSAGE`,
+  `XIND_GET_INSTALL_REFERRER_SERVICE`, `com.android.vending.XILLING` — every network-bearing name
+  mangled, so the package manager matches none of them to a real permission.
+* **Granted install permissions: `X2D_MESSAGE` (its own signature permission) and `WAKE_LOCK`. No
+  INTERNET.**
+* **`dumpsys netstats detail` has ZERO entries for uid 10477.**
+
+**The control, which is what makes the zero mean anything:** netstats carries entries for **56 distinct
+app uids** on this device. So it does track per-app traffic, and this app's absence is an absence of
+traffic rather than an absence of accounting. A second control: `com.rovio.baba` — another Rovio game
+on the same phone — requests the real `android.permission.INTERNET`, printed by the same command in
+the same format, so the mangling is visibly a property of OUR package and not of how dumpsys renders.
+
+⚠️ **DISCARDED EVIDENCE, recorded so it is not quoted later.** `dumpsys package` prints
+`uid=10477 gids=[]`, which reads like "not in the `inet` group, sockets impossible at the kernel". That
+line describes a **declared permission**, not the package — and the networked control prints `gids=[]`
+too. It is not evidence and is not cited.
+
+**Why this is worth more than the audits it duplicates:** every other check would still pass if the
+project's own understanding of the manifest were wrong. This one is measured by the operating system
+that would be carrying the packets.
+
+Deliverable UNCHANGED `af05dc37da3fdd59`.
+
+---
+
 ### R568 (cont. 689). THREE DEVICE FACTS OBTAINED THROUGH A LOCKED PHONE — including the mechanism behind R567
 
 The phone is behind a secure keyguard, so nothing that needs rendering can run. These need neither

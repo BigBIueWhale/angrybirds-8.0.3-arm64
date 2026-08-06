@@ -881,6 +881,29 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
+## Has it ever touched the network? NO — and this is ANDROID's answer, not ours (R569)
+
+Everything else in this repo that checks the de-phone-home work inspects the APK: the manifest, the
+ELF imports, the runtime call attempts. All of it is this project auditing itself. This asks the phone.
+
+Measured on the A56, `af05dc37`, after days installed and extensive play:
+
+| | Angry Birds (uid 10477) | control |
+|---|---|---|
+| requested permissions | `android.permission.`**`X`**`NTERNET`, `XCCESS_NETWORK_STATE`, `XET_ACCOUNTS`, `c2dm.XECEIVE`/`XEGISTRATION`, `X2D_MESSAGE`, `XIND_GET_INSTALL_REFERRER_SERVICE`, `vending.XILLING` — all mangled, so Android matches none of them to a real permission | `com.rovio.baba` on the same phone requests the real `android.permission.INTERNET` |
+| granted install permissions | `X2D_MESSAGE` (its own signature permission) and `WAKE_LOCK`. **No INTERNET.** | — |
+| bytes ever transferred | **no netstats entry at all** | netstats tracks **56** other app uids |
+
+**The control is the point.** "No entry in netstats" could equally mean *this uid transferred nothing*
+or *netstats does not track it*. 56 other app uids having entries rules out the second.
+
+⚠️ **One thing that looks like evidence and is NOT:** `dumpsys package` prints `uid=10477 gids=[]`,
+which reads like "no `inet` group, so sockets are impossible". That line describes a **declared
+permission**, not the package — the networked control app prints `gids=[]` too. Do not cite it.
+
+To re-run: `adb shell dumpsys package com.rovio.angrybirds` and
+`adb shell dumpsys netstats detail | grep uid=<appId>`.
+
 ## Does it drain your battery in the background? NO — measured (R568)
 
 Measured on the A56 with the game paused behind the lock screen, on `af05dc37`:
