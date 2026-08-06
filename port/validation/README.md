@@ -731,6 +731,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/emu_screenoff_wake.sh` | does it come back when the SCREEN is cycled, not just the activity? |
 | `port/validation/emu_activity_recreate.sh` | force the ACTIVITY to be destroyed and rebuilt, and see what breaks. |
 | `port/validation/phone_anr_check.sh` | ask ANDROID whether this app has hung or crashed, and refuse to answer blind. |
+| `port/validation/phone_net_audit.sh` | ask ANDROID, on the real phone, whether this app moved ANY bytes — three controls (phone online, ledger recording, predicate provably able to report traffic). @needs-device. |
 | `port/validation/emu_cpucost.sh` | CPU-seconds per 1000 frames, for ONE build. The right metric for a CAPPED proxy. |
 | `port/validation/emu_cpucost_ab.sh` | repeat R332's three-arm CPU-cost triple until it is ESTABLISHED, not suggestive. |
 | `port/validation/emu_hgetfast_ab.sh` | does native luaH_get actually make the game faster? Measured, both arms, N runs. |
