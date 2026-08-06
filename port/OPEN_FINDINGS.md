@@ -8,6 +8,49 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R579 (cont. 701). 16 KB PAGES RE-PROVEN ON THE CURRENT SHIM — and the script that proves it was broken
+
+R577 stopped `emu_dlopen_pagesize.sh` from dlopening a Jul-29 binary and calling it current. Actually
+running it then exposed why the artifact was stale: **`build_dltest.sh` extracted the shim from
+`…-x86shim-release.apk`, which is gitignored and rebuilt by nothing**, so the script simply failed
+(exit 9, *"cannot find or open"*) and left the old `out/shim_x86_64.so` in place. A probe whose
+refresh step is broken is how the stale binary survived long enough for R577 to catch it.
+
+**Fixed:** the source APK is overridable and now prefers the **MIRROR** — the PRODUCT configuration,
+so a faithful proxy for the shipped link flags — falling back to release, then any x86shim APK, and it
+**prints which one it used**. A probe that silently picks a different binary is exactly how a result
+gets attributed to the wrong build.
+
+Rebuilt clean: `shim source: angrybirds-8.0.3-x86shim-mirror.apk`, `dltest16k p_align 0x4000`,
+`dltest4k p_align 0x1000`, `shim p_align 0x4000`. R577's freshness guard then **cleared**, so that
+guard is now proven in BOTH directions against a real rebuild rather than a synthetic touch.
+
+Then the measurement itself, on `ab16k`:
+
+```
+API 36   guest PAGE_SIZE = 16384          <- the A56's own configuration
+A  16 KB-aligned tester, dlopen THE SHIM    : DLOPEN-OK
+B  16 KB-aligned tester, dlopen system libc : DLOPEN-OK
+C  4 KB-aligned tester  (negative control)  : Segmentation fault
+DONE (FAIL=0)
+```
+
+**C is what makes A mean anything.** Without a binary that FAILS here, "the shim loaded" would not
+establish that this kernel enforces alignment at all — the run could pass because nothing is checked.
+
+⚠️ **AND THE GATE CAUGHT ME MAKING R575's MISTAKE AGAIN.** I first filed this row as `pagesize16k`.
+The completion check pairs a label to `reports/shots/<label>.txt`, and a PRE-EXISTING
+`pagesize16k.txt` (2038 B, from an old aborted run of something else) already existed — so the row
+claimed **someone else's unfinished capture** as evidence for this one. Relabelled `dlopen_pagesize`
+to match the script's own log. **Label == capture prefix is not cosmetic; it is what stops a row
+pointing at the wrong run**, and this is the second time in four iterations I have had to learn it.
+
+**Both device axes are now current for this artifact:** API 36 (R578) and 16 KB pages (here). ⛔ Still
+x86: this validates the LINK FLAGS through a faithful proxy, while the shipped ARM64 library's own
+`p_align` stays gated statically by `verify_apk.sh` on every commit, with its own negative control.
+
+---
+
 ### R578 (cont. 700). THE CURRENT BUILD RUNS ON API 36 — the owner's own API level, previously untested for this artifact
 
 R577 recorded the gap rather than assuming past it: **every run of this build was on `abtest34` (API
