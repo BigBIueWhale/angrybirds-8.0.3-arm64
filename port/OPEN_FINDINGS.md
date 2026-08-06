@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R580 (cont. 703). THE API 36 WIN IS RE-EARNED ON THE CURRENT BUILD — it was carried from an ancestor
+
+`README.md` claims *"full playthrough + win on Android 7.1 (API 25), Android 14 (API 34) and Android
+16 (API 36) — the A56's actual OS version"*. True, but the API 36 rows (`modplay36`, `regr36`) belong
+to build **`e2c218e34046e097`**, an ancestor. Every provenance row for the current mirror was
+`abtest34` / API 34 until R578's soak. **A claim inherited from an ancestor is exactly what
+`provenance.tsv` exists to expose**, so it was re-run rather than re-worded.
+
+`emu_modern_playthrough.sh`, AVD `ab36`, current mirror `7c4678bcf6274eac`:
+
+```
+[ OK ] all 125 constructors ran
+[ OK ] rendered to frame[3901]
+[ OK ] no h_fatal (3881 shim log lines, so it was measured)
+[ OK ] no logic/alloc/length errors (the corrupt-length family)
+[ OK ] resolver retry loop stays fixed (8 /etc/hosts opens, was ~5000)
+[ OK ] no wild memory access was papered over
+[ OK ] the process was still alive at the end (pid 3576)
+win check: WIN CONFIRMED from pixels
+DONE (FAIL=0)
+```
+
+**Looked at, not scored:** `playwin36_3_end.png` shows **LEVEL CLEARED!, three gold stars, 43740** in
+`0_Tutorial/Tutorial_red_niko`. Scope is tutorial content, as every offline win in this project is —
+winning EPISODE content remains device evidence.
+
+⚠️ **NOT shipped as a `PROOF_*`, and the reason is worth recording:** promoting it tripped
+`proof_provenance.sh`, which ties a shipped proof to a build by content-hashing it against a raw
+capture and joining the capture prefix to a provenance label. The prefix (`playwin36`) and the label
+(`playwin36`) match, the README index row is well-formed and in the right table, and the run has a
+provenance row — yet the generator still classed it unattributed. **Rather than ship an image the
+attribution machinery cannot vouch for, the promotion was reverted**; the evidence is the provenance
+row plus this entry. **The generator's join is a real open question for whoever next ships a proof.**
+
+---
+
 ### R579 (cont. 701). 16 KB PAGES RE-PROVEN ON THE CURRENT SHIM — and the script that proves it was broken
 
 R577 stopped `emu_dlopen_pagesize.sh` from dlopening a Jul-29 binary and calling it current. Actually
