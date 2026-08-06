@@ -186,6 +186,19 @@ and none of it means the build is broken:
   15.6–15.9 there and 17.2–17.5 here. **Comparing across harnesses is exactly the error this repo
   keeps paying for, and R669 committed it one commit after restating the rule.** The number above is
   the one taken with the same instrument as everything it is compared against.*
+- **What makes a heavy level expensive is Lua, not rendering — measured on the phone, two scenes**
+  (R668/R675, arm64 profiler, free play, phase screenshot-verified):
+
+  | level | fps | GL-calling code | Lua region |
+  |---|---|---|---|
+  | `1_PoachedEggs/Level43` | ~22 | **1.27%** | 41.91% |
+  | `MightyLeagueLevels/Learning2` | ~16 | **1.21%** | **52.07%** |
+
+  Graphics does **not** move with scene complexity (1.27 → 1.21) while Lua rises sharply
+  (41.9 → 52.1). That is the strongest form of the graphics result, because it survives a 1.4×
+  change in frame cost: the extra work in a 40-block level is interpreting Lua and stepping
+  physics, not drawing.
+
 - **Where a frame goes, measured on the phone rather than inferred from the x86 proxy** (R132,
   `ABSHIM_PERF=1`): **emulator 79–91%**, native bridges ~10%, JNI ~1%, and **`eglSwapBuffers` /
   vsync only 1–2%** — the GPU is idle waiting for the CPU, confirmed independently by GL draw calls

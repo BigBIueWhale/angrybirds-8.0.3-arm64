@@ -1,0 +1,1771 @@
+--------- beginning of main
+08-06 03:17:29.050 19868 19949 I abshim  : [nativeframe] fired 6601 of 6600 loop(s), 13499045 frame(s) native, 0 declined, 4696 entries
+08-06 03:17:32.285 19868 19907 I abshim  : [hot-stub] slot=24 name=memcpy calls=3145728
+08-06 03:17:32.835 19868 19949 I abshim  : [nativeframe] fired 6801 of 6800 loop(s), 13908045 frame(s) native, 0 declined, 4771 entries
+08-06 03:17:37.036 19868 19949 I abshim  : [nativeframe] fired 7001 of 7000 loop(s), 14317045 frame(s) native, 0 declined, 4862 entries
+08-06 03:17:38.056 19868 19907 I abshim  : [hot-stub] slot=28 name=strlen calls=8388608
+08-06 03:17:39.952 19868 19949 I abshim  : [nativeframe] fired 7201 of 7200 loop(s), 14726045 frame(s) native, 0 declined, 4925 entries
+08-06 03:17:42.442 19868 19949 I abshim  : [nativeframe] fired 7401 of 7400 loop(s), 15135045 frame(s) native, 0 declined, 4976 entries
+08-06 03:17:43.890 19868 19907 I abshim  : frame[4201] GL draws=193304 (+15900 since last) clears=4201 useProgram=46921
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] frame[4201]: 2146881649 blocks executed, 46667066590 emulated bytes over 59450 distinct blocks, lost=0 (0.000%)
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #01 engine+0x0089bef4    1.74%  bytes=809774528 hits=12652727
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #02 engine+0x00646b74    1.41%  bytes=657185120 hits=20537035
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #03 engine+0x00769818    1.13%  bytes=525175588 hits=4235287
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #04 engine+0x007c8348    1.07%  bytes=497340480 hits=10361260
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #05 engine+0x006f51b8    1.06%  bytes=496639440 hits=6897770
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #06 engine+0x007de8b4    1.02%  bytes=476499924 hits=13236109
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #07 engine+0x006f52d4    1.02%  bytes=475619840 hits=14863120
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #08 engine+0x00769c44    0.97%  bytes=454783944 hits=18949331
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #09 engine+0x007c84fc    0.96%  bytes=447258552 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #10 engine+0x007c800c    0.91%  bytes=425306816 hits=9666064
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #11 engine+0x007c8038    0.91%  bytes=425306816 hits=9666064
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #12 engine+0x0011c8e0    0.88%  bytes=412176672 hits=12880521
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #13 engine+0x00646b60    0.88%  bytes=410746880 hits=20537344
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #14 engine+0x006f5070    0.85%  bytes=395528112 hits=5493446
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #15 engine+0x00768f70    0.84%  bytes=394258368 hits=4106858
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #16 engine+0x007d1724    0.84%  bytes=391309584 hits=16304566
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #17 engine+0x0076d0b0    0.81%  bytes=377371768 hits=4965418
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #18 engine+0x00769228    0.76%  bytes=353203968 hits=3679208
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #19 engine+0x00036e58    0.75%  bytes=348319956 hits=29026663
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #20 engine+0x0011c8c4    0.70%  bytes=328770036 hits=11741787
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #21 engine+0x007ccad8    0.70%  bytes=328387800 hits=13682825
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #22 engine+0x007c8070    0.68%  bytes=319561896 hits=13315079
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #23 engine+0x007d1b9c    0.67%  bytes=310460240 hits=3880753
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #24 engine+0x007c8400    0.62%  bytes=290115280 hits=10361260
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #25 engine+0x00651310    0.60%  bytes=279388560 hits=5820595
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #26 engine+0x007692a4    0.59%  bytes=277563756 hits=797597
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #27 engine+0x007ccaf0    0.59%  bytes=275701760 hits=17231360
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #28 engine+0x007d1680    0.58%  bytes=270710740 hits=13535537
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #29 engine+0x00751000    0.54%  bytes=252389844 hits=778981
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #30 engine+0x00646b54    0.53%  bytes=246448128 hits=20537344
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #31 engine+0x00646210    0.53%  bytes=246054912 hits=20504576
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #32 engine+0x007d1c38    0.52%  bytes=243014920 hits=6075373
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #33 engine+0x007cd790    0.50%  bytes=232347968 hits=7260874
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #34 engine+0x007c33b4    0.48%  bytes=224169920 hits=5604248
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #35 engine+0x007c84a4    0.48%  bytes=221958496 hits=13872406
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #36 engine+0x007d2ac8    0.45%  bytes=209850752 hits=6557836
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #37 engine+0x008e1dc8    0.45%  bytes=207851584 hits=12990724
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #38 engine+0x00757074    0.44%  bytes=207566000 hits=12972875
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #39 engine+0x007c8530    0.44%  bytes=206427024 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #40 engine+0x007c5484    0.42%  bytes=198334296 hits=5509286
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #41 engine+0x00769aac    0.41%  bytes=193345420 hits=568663
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #42 engine+0x007c80bc    0.41%  bytes=192080976 hits=8003374
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #43 engine+0x007ce1cc    0.41%  bytes=190861272 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #44 engine+0x00718d00    0.40%  bytes=188664704 hits=386608
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #45 engine+0x0065c0ec    0.40%  bytes=187835172 hits=6708399
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #46 engine+0x0089bed8    0.40%  bytes=184660284 hits=2007177
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #47 engine+0x007d2ae8    0.39%  bytes=183619408 hits=6557836
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #48 engine+0x007c84e8    0.37%  bytes=172022520 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #49 engine+0x007cd7b0    0.36%  bytes=170032248 hits=7084677
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #50 engine+0x007c8594    0.36%  bytes=165780160 hits=10361260
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #51 engine+0x007c84c4    0.36%  bytes=165780160 hits=10361260
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #52 engine+0x00768ea0    0.35%  bytes=164362188 hits=2417091
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #53 engine+0x006b49d0    0.34%  bytes=160719392 hits=5022481
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #54 engine+0x00750f34    0.34%  bytes=158291760 hits=775940
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #55 engine+0x007c8b34    0.34%  bytes=157472080 hits=3936802
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #56 engine+0x007d2b10    0.34%  bytes=157388064 hits=6557836
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #57 engine+0x007c5d78    0.34%  bytes=156597216 hits=3262442
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #58 engine+0x007ce1f0    0.32%  bytes=148447656 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #59 engine+0x005c8c8c    0.32%  bytes=147311208 hits=331782
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #60 engine+0x00769a74    0.32%  bytes=147022960 hits=2625410
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #61 engine+0x007cd7d4    0.31%  bytes=145217480 hits=7260874
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #62 engine+0x007c5da8    0.31%  bytes=143547448 hits=3262442
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #63 engine+0x007ccad0    0.30%  bytes=137980536 hits=17247567
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #64 engine+0x007ccb00    0.30%  bytes=137850880 hits=17231360
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #65 engine+0x007c8558    0.29%  bytes=137618016 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #66 engine+0x007c8548    0.29%  bytes=137618016 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #67 engine+0x007ce714    0.29%  bytes=136823840 hits=3420596
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #68 engine+0x0088cba8    0.29%  bytes=136109490 hits=6186795
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #69 engine+0x007d0e30    0.28%  bytes=130740200 hits=1922650
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #70 engine+0x007d1664    0.28%  bytes=130223328 hits=2712986
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #71 engine+0x007c5c48    0.27%  bytes=126375696 hits=3510436
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #72 engine+0x007d215c    0.27%  bytes=126188712 hits=1752621
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #73 engine+0x007c8b80    0.27%  bytes=125977664 hits=3936802
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #74 engine+0x005c8a2c    0.26%  bytes=123461440 hits=771634
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #75 engine+0x007c8088    0.26%  bytes=123119576 hits=15389947
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #76 engine+0x007695f0    0.26%  bytes=122890392 hits=1137874
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #77 engine+0x00769400    0.26%  bytes=121234744 hits=797597
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #78 engine+0x007c5400    0.25%  bytes=116737088 hits=7296068
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #79 engine+0x007ce18c    0.24%  bytes=113102976 hits=7068936
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #80 engine+0x007c5b8c    0.24%  bytes=112913216 hits=3528538
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #81 engine+0x007c8464    0.24%  bytes=112648576 hits=1760134
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #82 engine+0x007cee18    0.24%  bytes=111741792 hits=3491931
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #83 engine+0x00660f10    0.23%  bytes=106995720 hits=1028805
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #84 engine+0x00660e80    0.22%  bytes=104126600 hits=1041266
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #85 engine+0x008dff18    0.22%  bytes=103858176 hits=8654848
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #86 engine+0x008dff0c    0.22%  bytes=103807464 hits=8650622
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #87 engine+0x007c84dc    0.22%  bytes=103213512 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #88 engine+0x00036e94    0.22%  bytes=102390144 hits=8532512
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #89 engine+0x00651e6c    0.21%  bytes=99879408 hits=2080821
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #90 engine+0x007ec400    0.21%  bytes=99800064 hits=97461
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #91 engine+0x007ec000    0.21%  bytes=99800064 hits=97461
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #92 engine+0x007c8064    0.21%  bytes=99523848 hits=8293654
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #93 engine+0x007d1c0c    0.21%  bytes=97682244 hits=2220051
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #94 engine+0x007ebc28    0.21%  bytes=95901624 hits=97461
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #95 engine+0x00768f08    0.20%  bytes=95264320 hits=1190804
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #96 engine+0x00651358    0.20%  bytes=93129520 hits=5820595
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #97 engine+0x007d1c70    0.20%  bytes=93014880 hits=4650744
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #98 engine+0x007c3494    0.19%  bytes=89667968 hits=5604248
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #99 engine+0x00769800    0.19%  bytes=89546068 hits=605041
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #100 engine+0x00769170    0.19%  bytes=89482392 hits=1242811
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #101 engine+0x00769208    0.19%  bytes=88665088 hits=692696
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #102 engine+0x007ef000    0.19%  bytes=87714900 hits=97461
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #103 engine+0x0076a950    0.19%  bytes=86941392 hits=3622558
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #104 engine+0x008e0e64    0.18%  bytes=86210400 hits=1077630
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #105 engine+0x005d6ed0    0.18%  bytes=85861280 hits=2683165
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #106 engine+0x007cd7c8    0.18%  bytes=85016124 hits=7084677
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #107 engine+0x007ce180    0.18%  bytes=84827256 hits=7068938
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #108 engine+0x007ce1bc    0.18%  bytes=84827232 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #109 engine+0x007ce1ac    0.18%  bytes=84827232 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #110 engine+0x007ce19c    0.18%  bytes=84827232 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #111 engine+0x00653370    0.18%  bytes=84827232 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #112 engine+0x007c84d4    0.18%  bytes=82890080 hits=10361260
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #113 engine+0x007695a8    0.18%  bytes=81927288 hits=1137879
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #114 engine+0x007c5dd4    0.17%  bytes=81095840 hits=2896280
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #115 engine+0x00755fa4    0.17%  bytes=78887224 hits=1517062
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #116 engine+0x007cd904    0.17%  bytes=78558880 hits=2454965
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #117 engine+0x007cd948    0.17%  bytes=78551552 hits=2454736
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #118 engine+0x007c5c30    0.17%  bytes=78056712 hits=3252363
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #119 engine+0x007d1bec    0.17%  bytes=77615060 hits=3880753
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #120 engine+0x007c80d4    0.17%  bytes=77328512 hits=9666064
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #121 engine+0x007d26d0    0.16%  bytes=76307520 hits=2384610
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #122 engine+0x005ee544    0.16%  bytes=75013372 hits=2679049
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #123 engine+0x0088cb9c    0.16%  bytes=74241540 hits=6186795
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #124 engine+0x000374ac    0.16%  bytes=74116572 hits=6176381
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #125 engine+0x007de8a0    0.16%  bytes=73984400 hits=1321150
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #126 engine+0x005ee6c8    0.16%  bytes=72800448 hits=2600016
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #127 engine+0x007d0c98    0.15%  bytes=71379480 hits=1784487
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #128 engine+0x00661c14    0.15%  bytes=70806088 hits=1041266
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #129 engine+0x00768f58    0.15%  bytes=70403280 hits=586694
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #130 engine+0x007d2150    0.15%  bytes=69892104 hits=5824342
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #131 engine+0x0065134c    0.15%  bytes=69847140 hits=5820595
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #132 engine+0x00651340    0.15%  bytes=69847140 hits=5820595
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #133 engine+0x007ce6f4    0.15%  bytes=68816384 hits=2150512
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #134 engine+0x007c8568    0.15%  bytes=68809008 hits=8601126
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #135 engine+0x005d6eb4    0.15%  bytes=67916828 hits=2425601
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #136 engine+0x007d1810    0.14%  bytes=66636936 hits=925513
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #137 engine+0x007c5c14    0.14%  bytes=65047260 hits=3252363
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #138 engine+0x007d95b8    0.14%  bytes=64777512 hits=2699063
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #139 engine+0x007c5828    0.14%  bytes=63962172 hits=1776727
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #140 engine+0x007c2ca4    0.14%  bytes=63879008 hits=3992438
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #141 engine+0x007691b8    0.14%  bytes=63807760 hits=797597
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #142 engine+0x00653364    0.14%  bytes=63620424 hits=5301702
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #143 engine+0x007cdc0c    0.13%  bytes=62540072 hits=2233574
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #144 engine+0x007c5728    0.13%  bytes=62480096 hits=1115716
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #145 engine+0x007d9534    0.13%  bytes=61822600 hits=2207950
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #146 engine+0x007d0ef8    0.13%  bytes=61524800 hits=1922650
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #147 engine+0x007d33d4    0.13%  bytes=61254760 hits=3062738
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #148 engine+0x005c8678    0.13%  bytes=61215416 hits=805466
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #149 engine+0x007cca10    0.13%  bytes=60600780 hits=1683355
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #150 engine+0x007c643c    0.13%  bytes=60420348 hits=1678343
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #151 engine+0x007c5a14    0.13%  bytes=59438640 hits=2476610
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #152 engine+0x007c53f8    0.13%  bytes=58368544 hits=7296068
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #153 engine+0x007cd7e8    0.12%  bytes=58086992 hits=7260874
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #154 engine+0x007c5e0c    0.12%  bytes=57925600 hits=2896280
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #155 engine+0x007cd924    0.12%  bytes=57221616 hits=2384234
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #156 engine+0x007cedf4    0.12%  bytes=57220704 hits=2384196
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #157 engine+0x007ccb08    0.12%  bytes=57035872 hits=3564742
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #158 engine+0x007c95cc    0.12%  bytes=56897928 hits=2370747
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #159 engine+0x007cc4e0    0.12%  bytes=56692080 hits=2362170
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #160 engine+0x007ce9b8    0.12%  bytes=56610592 hits=1769081
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #161 engine+0x007ce130    0.12%  bytes=56551504 hits=7068938
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #162 engine+0x007ce154    0.12%  bytes=56551488 hits=7068936
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #163 engine+0x007c58fc    0.12%  bytes=55870896 hits=3491931
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #164 engine+0x007cede4    0.12%  bytes=55870896 hits=3491931
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #165 engine+0x007564f8    0.12%  bytes=55433004 hits=1259841
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #166 engine+0x00769564    0.12%  bytes=54236596 hits=797597
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #167 engine+0x007cca34    0.12%  bytes=53867360 hits=1683355
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #168 engine+0x0071baac    0.11%  bytes=53408992 hits=953732
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #169 engine+0x00037044    0.11%  bytes=52796712 hits=4399726
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #170 engine+0x007c2c90    0.11%  bytes=52463008 hits=6557876
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #171 engine+0x00768fd0    0.11%  bytes=52436340 hits=1191735
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #172 engine+0x008c95d8    0.11%  bytes=52378272 hits=1454952
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #173 engine+0x007c80a4    0.11%  bytes=51946420 hits=2597321
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #174 engine+0x008dff38    0.11%  bytes=51929088 hits=4327424
+08-06 03:17:43.948 19868 19907 I abshim  : [gprof] #175 engine+0x0011ed10    0.11%  bytes=51624928 hits=1613279
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #176 engine+0x007c55e4    0.11%  bytes=51591816 hits=1433106
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #177 engine+0x007cdbe8    0.11%  bytes=51092952 hits=2128873
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #178 engine+0x0081fca8    0.11%  bytes=50920800 hits=212170
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #179 engine+0x007cc4c4    0.11%  bytes=50405020 hits=2520251
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #180 engine+0x007e8400    0.11%  bytes=50372608 hits=49192
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #181 engine+0x007e8000    0.11%  bytes=50372608 hits=49192
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #182 engine+0x00653348    0.11%  bytes=49482552 hits=1767234
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #183 engine+0x007c5e48    0.11%  bytes=49252672 hits=3078292
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #184 engine+0x007d33c4    0.11%  bytes=49003808 hits=3062738
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #185 engine+0x0081f970    0.10%  bytes=48778400 hits=265100
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #186 engine+0x007ccd40    0.10%  bytes=48702272 hits=1521946
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #187 engine+0x007d1c60    0.10%  bytes=48602984 hits=6075373
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #188 engine+0x005c7ec8    0.10%  bytes=48459684 hits=931917
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #189 engine+0x005c7598    0.10%  bytes=48323124 hits=1342309
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #190 engine+0x007c5c78    0.10%  bytes=48299016 hits=4024918
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #191 engine+0x007694d8    0.10%  bytes=48050928 hits=444916
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #192 engine+0x00181ac8    0.10%  bytes=47350272 hits=2959392
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #193 engine+0x007c8b6c    0.10%  bytes=47241624 hits=3936802
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #194 engine+0x007d1c00    0.10%  bytes=46569036 hits=3880753
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #195 engine+0x00651368    0.10%  bytes=46564760 hits=5820595
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #196 engine+0x007c80b8    0.10%  bytes=46555320 hits=1662690
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #197 engine+0x005bc34c    0.10%  bytes=46392960 hits=773216
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #198 engine+0x007c5df0    0.10%  bytes=46330928 hits=2895683
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #199 engine+0x00660d14    0.10%  bytes=45815704 hits=1041266
+08-06 03:17:43.949 19868 19907 I abshim  : [gprof] #200 engine+0x0011c8b8    0.10%  bytes=45549360 hits=1138734
+08-06 03:17:44.008 19868 19907 I abshim  : [gprofd] frame[4201]: interval = 3141844618 emulated bytes since the last dump
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #01 engine+0x00646b74    1.96%  bytes=61603808
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #02 engine+0x007c8348    1.95%  bytes=61321104
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #03 engine+0x007c84fc    1.72%  bytes=53983176
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #04 engine+0x007de8b4    1.66%  bytes=52005744
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #05 engine+0x007d1b9c    1.56%  bytes=49018960
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #06 engine+0x007c800c    1.48%  bytes=46493172
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #07 engine+0x007c8038    1.48%  bytes=46493172
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #08 engine+0x007c8070    1.44%  bytes=45385224
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #09 engine+0x007d1724    1.24%  bytes=39061056
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #10 engine+0x00646b60    1.23%  bytes=38502400
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #11 engine+0x007c33b4    1.17%  bytes=36655840
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #12 engine+0x007c8400    1.14%  bytes=35770644
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #13 engine+0x0089bef4    1.11%  bytes=34947200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #14 engine+0x007c84a4    1.08%  bytes=33810640
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #15 engine+0x007d26d0    0.98%  bytes=30700800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #16 engine+0x007ccad8    0.89%  bytes=27895320
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #17 engine+0x007d1680    0.88%  bytes=27763180
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #18 engine+0x007c8b34    0.80%  bytes=25250480
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #19 engine+0x007c8530    0.79%  bytes=24915312
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #20 engine+0x005c8c8c    0.74%  bytes=23192340
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #21 engine+0x00646b54    0.74%  bytes=23101440
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #22 engine+0x00646210    0.74%  bytes=23101440
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #23 engine+0x007ccaf0    0.71%  bytes=22180400
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #24 engine+0x007d1c38    0.68%  bytes=21431960
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #25 engine+0x007c84e8    0.66%  bytes=20762760
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #26 engine+0x007c8594    0.65%  bytes=20440368
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #27 engine+0x007c84c4    0.65%  bytes=20440368
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #28 engine+0x007c8b80    0.64%  bytes=20200384
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #29 engine+0x00036e58    0.61%  bytes=19090452
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #30 engine+0x007c80bc    0.58%  bytes=18339216
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #31 engine+0x007c8088    0.56%  bytes=17616184
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #32 engine+0x007c55e4    0.54%  bytes=17047080
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #33 engine+0x007c8558    0.53%  bytes=16610208
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #34 engine+0x007c8548    0.53%  bytes=16610208
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #35 engine+0x0065c0ec    0.51%  bytes=15892800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #36 engine+0x007c5484    0.50%  bytes=15748128
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #37 engine+0x00718d00    0.49%  bytes=15518400
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #38 engine+0x007c8464    0.49%  bytes=15320640
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #39 engine+0x008e1dc8    0.47%  bytes=14755200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #40 engine+0x007c3494    0.47%  bytes=14662336
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #41 engine+0x007d1c0c    0.45%  bytes=14089152
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #42 engine+0x007c54d0    0.43%  bytes=13645576
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #43 engine+0x007cc4e0    0.42%  bytes=13147968
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #44 engine+0x007c5554    0.41%  bytes=12785472
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #45 engine+0x007c84dc    0.40%  bytes=12457656
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #46 engine+0x007d1bec    0.39%  bytes=12254740
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #47 engine+0x007ce6dc    0.39%  bytes=12138312
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #48 engine+0x007c8064    0.38%  bytes=12035076
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #49 engine+0x0011c8e0    0.38%  bytes=11978880
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #50 engine+0x0071baac    0.37%  bytes=11728360
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #51 engine+0x007d00c0    0.37%  bytes=11696208
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #52 engine+0x007d0098    0.37%  bytes=11696208
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #53 engine+0x007c55cc    0.37%  bytes=11588064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #54 engine+0x0088cba8    0.37%  bytes=11470800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #55 engine+0x007ccad0    0.35%  bytes=11095000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #56 engine+0x007ccb00    0.35%  bytes=11090200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #57 engine+0x007cca10    0.34%  bytes=10822644
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #58 engine+0x007d1664    0.34%  bytes=10601280
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #59 engine+0x007c84d4    0.33%  bytes=10220184
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #60 engine+0x007c952c    0.31%  bytes=9746840
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #61 engine+0x0011c8c4    0.31%  bytes=9652160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #62 engine+0x007cca34    0.31%  bytes=9620128
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #63 engine+0x0089bed8    0.28%  bytes=8753800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #64 engine+0x007d95b8    0.27%  bytes=8612688
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #65 engine+0x007c80d4    0.27%  bytes=8453304
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #66 engine+0x007d1c70    0.27%  bytes=8374780
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #67 engine+0x007c8568    0.26%  bytes=8305104
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #68 engine+0x007c5400    0.26%  bytes=8200064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #69 engine+0x007c80b8    0.26%  bytes=8190812
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #70 engine+0x007d00b0    0.25%  bytes=7797472
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #71 engine+0x007d0088    0.25%  bytes=7797472
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #72 engine+0x007c5618    0.25%  bytes=7742360
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #73 engine+0x007d33d4    0.25%  bytes=7700160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #74 engine+0x007ce1cc    0.24%  bytes=7587000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #75 engine+0x007c8b6c    0.24%  bytes=7575144
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #76 engine+0x007c56c8    0.24%  bytes=7478784
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #77 engine+0x007c879c    0.24%  bytes=7459920
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #78 engine+0x008dff18    0.23%  bytes=7372800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #79 engine+0x008dff0c    0.23%  bytes=7369200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #80 engine+0x007d1c00    0.23%  bytes=7352844
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #81 engine+0x007ce714    0.23%  bytes=7342720
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #82 engine+0x00036e94    0.23%  bytes=7341396
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #83 engine+0x007c33dc    0.23%  bytes=7331168
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #84 engine+0x007c34a4    0.23%  bytes=7331168
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #85 engine+0x007cc988    0.23%  bytes=7278144
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #86 engine+0x007cc9ac    0.23%  bytes=7218600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #87 engine+0x007cc994    0.23%  bytes=7218600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #88 engine+0x00651310    0.23%  bytes=7214064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #89 engine+0x007c5d78    0.22%  bytes=6944640
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #90 engine+0x007d0e30    0.22%  bytes=6834000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #91 engine+0x007d2ac8    0.22%  bytes=6811424
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #92 engine+0x007c80a4    0.21%  bytes=6736680
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #93 engine+0x007cee18    0.21%  bytes=6523552
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #94 engine+0x007cd790    0.21%  bytes=6497280
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #95 engine+0x007d215c    0.20%  bytes=6393600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #96 engine+0x007c5da8    0.20%  bytes=6365920
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #97 engine+0x007c8770    0.20%  bytes=6299040
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #98 engine+0x0088cb9c    0.20%  bytes=6256800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #99 engine+0x005d6ed0    0.20%  bytes=6236800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #100 engine+0x008082c4    0.20%  bytes=6235600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #101 engine+0x007d26f0    0.20%  bytes=6228000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #102 engine+0x007c8090    0.20%  bytes=6219440
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #103 engine+0x007d33c4    0.20%  bytes=6160128
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #104 engine+0x007de8a0    0.19%  bytes=6120688
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #105 engine+0x008e0e64    0.19%  bytes=6120000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #106 engine+0x007cc9b0    0.19%  bytes=6114740
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #107 engine+0x007d2ae8    0.19%  bytes=5959996
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #108 engine+0x007c5c48    0.19%  bytes=5937084
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #109 engine+0x007ce1f0    0.19%  bytes=5901000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #110 engine+0x007c9540    0.19%  bytes=5848104
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #111 engine+0x007c954c    0.19%  bytes=5848104
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #112 engine+0x007d9584    0.18%  bytes=5808992
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #113 engine+0x007d2150    0.18%  bytes=5796852
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #114 engine+0x0007e33c    0.18%  bytes=5772000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #115 engine+0x00806bac    0.18%  bytes=5612040
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #116 engine+0x00660f10    0.18%  bytes=5502432
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #117 engine+0x0007e2a4    0.17%  bytes=5460000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #118 engine+0x007c5b8c    0.17%  bytes=5373792
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #119 engine+0x00660e80    0.17%  bytes=5320800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #120 engine+0x0011ed10    0.17%  bytes=5266880
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #121 engine+0x007c94ec    0.16%  bytes=5126480
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #122 engine+0x007c83fc    0.16%  bytes=5110092
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #123 engine+0x007d2b10    0.16%  bytes=5108568
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #124 engine+0x007c8b78    0.16%  bytes=5050096
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #125 engine+0x007c8ba0    0.16%  bytes=5045304
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #126 engine+0x005f7474    0.16%  bytes=5014560
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #127 engine+0x0071a6c0    0.16%  bytes=5014560
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #128 engine+0x007cc4d8    0.16%  bytes=4989608
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #129 engine+0x00808cd0    0.16%  bytes=4988480
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #130 engine+0x007c85d0    0.16%  bytes=4965120
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #131 engine+0x005d6eb4    0.16%  bytes=4961040
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #132 engine+0x007cc9d0    0.16%  bytes=4891792
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #133 engine+0x007cd7b0    0.15%  bytes=4844160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #134 engine+0x007cc9f0    0.15%  bytes=4810064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #135 engine+0x007cc9e0    0.15%  bytes=4810064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #136 engine+0x007cca00    0.15%  bytes=4810064
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #137 engine+0x007c841c    0.15%  bytes=4787700
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #138 engine+0x005f7668    0.15%  bytes=4718160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #139 engine+0x005f7650    0.15%  bytes=4718160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #140 engine+0x0071ba50    0.15%  bytes=4716000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #141 engine+0x007d1824    0.15%  bytes=4711200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #142 engine+0x007ce6f4    0.15%  bytes=4699968
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #143 engine+0x007c876c    0.15%  bytes=4651200
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #144 engine+0x005f7410    0.15%  bytes=4596680
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #145 engine+0x007ce18c    0.14%  bytes=4496000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #146 engine+0x007d339c    0.14%  bytes=4491824
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #147 engine+0x005f73ac    0.14%  bytes=4387740
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #148 engine+0x007cc508    0.14%  bytes=4382656
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #149 engine+0x007d1c60    0.14%  bytes=4286392
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #150 engine+0x007cd904    0.14%  bytes=4272416
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #151 engine+0x007cd948    0.14%  bytes=4272416
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #152 engine+0x0011ecf4    0.13%  bytes=4235784
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #153 engine+0x005f74e4    0.13%  bytes=4178800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #154 engine+0x007d26c8    0.13%  bytes=4152000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #155 engine+0x007d1810    0.13%  bytes=4104000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #156 engine+0x007c9500    0.13%  bytes=4101184
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #157 engine+0x007c53f8    0.13%  bytes=4100032
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #158 engine+0x007cd7d4    0.13%  bytes=4060800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #159 engine+0x0007dd8c    0.13%  bytes=4056000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #160 engine+0x005c7598    0.13%  bytes=3996000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #161 engine+0x00651e6c    0.13%  bytes=3977712
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #162 engine+0x007c9558    0.12%  bytes=3898736
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #163 engine+0x007c84b4    0.12%  bytes=3830160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #164 engine+0x007c8430    0.12%  bytes=3830160
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #165 engine+0x005bc34c    0.12%  bytes=3816000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #166 engine+0x00807e8c    0.12%  bytes=3741360
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #167 engine+0x008c95d8    0.12%  bytes=3736800
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #168 engine+0x008dff38    0.12%  bytes=3686400
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #169 engine+0x00661c14    0.12%  bytes=3618144
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #170 engine+0x007ccb08    0.11%  bytes=3593120
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #171 engine+0x005bc3ac    0.11%  bytes=3561600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #172 engine+0x005f735c    0.11%  bytes=3551980
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #173 engine+0x005c8c1c    0.11%  bytes=3551980
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #174 engine+0x007d1a5c    0.11%  bytes=3534784
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #175 engine+0x007c5518    0.11%  bytes=3513744
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #176 engine+0x007de880    0.11%  bytes=3508288
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #177 engine+0x007de8d8    0.11%  bytes=3508288
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #178 engine+0x007de92c    0.11%  bytes=3507488
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #179 engine+0x007c5c30    0.11%  bytes=3465120
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #180 engine+0x0071ba24    0.11%  bytes=3458400
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #181 engine+0x007c5dd4    0.11%  bytes=3442208
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #182 engine+0x00808ed4    0.11%  bytes=3438000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #183 engine+0x007c8754    0.11%  bytes=3435840
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #184 engine+0x007cc4c4    0.11%  bytes=3377460
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #185 engine+0x007ce19c    0.11%  bytes=3372000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #186 engine+0x007ce1ac    0.11%  bytes=3372000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #187 engine+0x00653370    0.11%  bytes=3372000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #188 engine+0x007ce1bc    0.11%  bytes=3372000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #189 engine+0x007ce180    0.11%  bytes=3372000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #190 engine+0x007d3390    0.11%  bytes=3369276
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #191 engine+0x007d1c68    0.11%  bytes=3349912
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #192 engine+0x007d26a8    0.11%  bytes=3321600
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #193 engine+0x0007e220    0.10%  bytes=3276000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #194 engine+0x0007e0f0    0.10%  bytes=3276000
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #195 engine+0x007c5728    0.10%  bytes=3266480
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #196 engine+0x007c58fc    0.10%  bytes=3261776
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #197 engine+0x007cede4    0.10%  bytes=3261776
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #198 engine+0x007d9534    0.10%  bytes=3229520
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #199 engine+0x007ce73c    0.10%  bytes=3227616
+08-06 03:17:44.009 19868 19907 I abshim  : [gprofd] #200 engine+0x007d0ef8    0.10%  bytes=3216000
+08-06 03:17:44.009 19868 19907 I abshim  : [pngverify] FINAL: 0 rows match, 0 MISMATCH, 0 skipped, 29872 native, 0 handed back
+08-06 03:17:44.009 19868 19907 I abshim  : [adler] FINAL: calls=72 verified-equal=0 MISMATCH=0 handed-back=72 skipped-natively=0
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] CALL      op 28 ended 6075372 runs (37.3% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] TFORLOOP  op 33 ended 3880753 runs (23.8% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] SETTABLE  op 9  ended 1752621 runs (10.7% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] NEWTABLE  op 10 ended 1103975 runs (6.8% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] RETURN    op 30 ended 1064938 runs (6.5% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] VARARG    op 37 ended 1016419 runs (6.2% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] TAILCALL  op 29 ended 349085 runs (2.1% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] LEN       op 20 ended 287549 runs (1.8% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] FORPREP   op 32 ended 223052 runs (1.4% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmbail] SETGLOBAL op 7  ended 169232 runs (1.0% of bails)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] CALL      op 28 declined 6075372 of 11190021 dispatches (54.3% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] TFORLOOP  op 33 declined 3880753 of 3880753 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] SETTABLE  op 9  declined 1752621 of 4167187 dispatches (42.1% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] NEWTABLE  op 10 declined 1103975 of 1103975 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] RETURN    op 30 declined 1064938 of 6595321 dispatches (16.1% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] VARARG    op 37 declined 1016419 of 1016419 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] TAILCALL  op 29 declined 349085 of 349085 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] LEN       op 20 declined 287549 of 287549 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] FORPREP   op 32 declined 223052 of 223052 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrate] SETGLOBAL op 7  declined 169232 of 169232 dispatches (100.0% DECLINE RATE)
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmst] SETTABLE declines: absent-key(insert)=2744890  nil-slot(__newindex?)=5850  GC-barrier=133  other=4520
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmst] absent-key breakdown: free-node(cheap)=2651433  rehash(allocator)=93457  unreadable=0
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmst] main position: FREE(no relink)=1314366  occupied(needs relink)=1430524
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmst] native insert: committed=1002772 declined=1742118
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmrun] run-length histogram (>=len:count): 0:3848763 1:2605630 2:3193568 4:2333830 8:2308674 16:1263230 32:369079 64:364950 128:16833 256:9
+08-06 03:17:44.009 19868 19907 I abshim  : [luavmfast] runs=16304566 retiring 121386853 opcodes = MEAN 7.44 per bail, zero-length 3848763 (23.6%)
+08-06 03:17:44.973 19868 19949 I abshim  : [nativeframe] fired 7601 of 7600 loop(s), 15544045 frame(s) native, 0 declined, 5033 entries
+08-06 03:17:49.488 19868 19949 I abshim  : [nativeframe] fired 7801 of 7800 loop(s), 15953045 frame(s) native, 0 declined, 5129 entries
+08-06 03:17:51.025 19868 19907 I abshim  : [hot-stub] slot=7 name=free calls=7340032
+08-06 03:17:52.458 19868 19907 I abshim  : [hot-stub] slot=14 name=realloc calls=2621440
+08-06 03:17:52.827 19868 19949 I abshim  : [nativeframe] fired 8001 of 8000 loop(s), 16362045 frame(s) native, 0 declined, 5201 entries
+08-06 03:17:55.548 19868 19949 I abshim  : [nativeframe] fired 8201 of 8200 loop(s), 16771045 frame(s) native, 0 declined, 5259 entries
+08-06 03:17:57.175 19868 19907 I abshim  : [hot-stub] slot=28 name=strlen calls=8912896
+08-06 03:17:57.888 19868 19949 I abshim  : [nativeframe] fired 8401 of 8400 loop(s), 17180045 frame(s) native, 0 declined, 5289 entries
+08-06 03:18:00.337 19868 19949 I abshim  : [nativeframe] fired 8601 of 8600 loop(s), 17589045 frame(s) native, 0 declined, 5333 entries
+08-06 03:18:02.445 19868 19907 I abshim  : [hot-stub] slot=7 name=free calls=7864320
+08-06 03:18:03.361 19868 19949 I abshim  : [nativeframe] fired 8801 of 8800 loop(s), 17998045 frame(s) native, 0 declined, 5379 entries
+08-06 03:18:03.607 19868 19907 I abshim  : frame[4501] GL draws=209204 (+15900 since last) clears=4501 useProgram=49921
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] frame[4501]: 2309632427 blocks executed, 49868031756 emulated bytes over 59450 distinct blocks, lost=0 (0.000%)
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #01 engine+0x0089bef4    1.69%  bytes=844664384 hits=13197881
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #02 engine+0x00646b74    1.42%  bytes=706730048 hits=22085314
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #03 engine+0x007c8348    1.12%  bytes=558607584 hits=11637658
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #04 engine+0x007de8b4    1.06%  bytes=528237792 hits=14673272
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #05 engine+0x00769818    1.05%  bytes=525175588 hits=4235287
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #06 engine+0x007c84fc    1.01%  bytes=501198880 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #07 engine+0x006f51b8    1.00%  bytes=496639440 hits=6897770
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #08 engine+0x006f52d4    0.95%  bytes=475619840 hits=14863120
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #09 engine+0x007c800c    0.95%  bytes=471753832 hits=10721678
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #10 engine+0x007c8038    0.95%  bytes=471753832 hits=10721678
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #11 engine+0x00769c44    0.91%  bytes=454783944 hits=18949331
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #12 engine+0x00646b60    0.89%  bytes=441712640 hits=22085632
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #13 engine+0x007d1724    0.86%  bytes=430339608 hits=17930817
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #14 engine+0x0011c8e0    0.85%  bytes=424132512 hits=13254141
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #15 engine+0x006f5070    0.79%  bytes=395528112 hits=5493446
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #16 engine+0x00768f70    0.79%  bytes=394258368 hits=4106858
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #17 engine+0x0076d0b0    0.76%  bytes=377371768 hits=4965418
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #18 engine+0x00036e58    0.74%  bytes=367366224 hits=30613852
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #19 engine+0x007c8070    0.73%  bytes=364918248 hits=15204927
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #20 engine+0x007d1b9c    0.72%  bytes=359457440 hits=4493218
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #21 engine+0x007ccad8    0.71%  bytes=356262912 hits=14844288
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #22 engine+0x00769228    0.71%  bytes=353203968 hits=3679208
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #23 engine+0x0011c8c4    0.68%  bytes=338403716 hits=12085847
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #24 engine+0x007c8400    0.65%  bytes=325854424 hits=11637658
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #25 engine+0x007d1680    0.60%  bytes=298454080 hits=14922704
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #26 engine+0x007ccaf0    0.60%  bytes=297849072 hits=18615567
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #27 engine+0x00651310    0.57%  bytes=286599984 hits=5970833
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #28 engine+0x007692a4    0.56%  bytes=277563756 hits=797597
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #29 engine+0x00646b54    0.53%  bytes=265027584 hits=22085632
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #30 engine+0x00646210    0.53%  bytes=264634368 hits=22052864
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #31 engine+0x007d1c38    0.53%  bytes=264422080 hits=6610552
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #32 engine+0x007c33b4    0.52%  bytes=260804200 hits=6520105
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #33 engine+0x007c84a4    0.51%  bytes=255695856 hits=15980991
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #34 engine+0x00751000    0.51%  bytes=252389844 hits=778981
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #35 engine+0x007cd790    0.48%  bytes=238842400 hits=7463825
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #36 engine+0x007d2ac8    0.47%  bytes=235042048 hits=7345064
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #37 engine+0x007c8530    0.46%  bytes=231322560 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #38 engine+0x008e1dc8    0.45%  bytes=222606784 hits=13912924
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #39 engine+0x007c5484    0.43%  bytes=214067340 hits=5946315
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #40 engine+0x007c80bc    0.42%  bytes=210401136 hits=8766714
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #41 engine+0x00757074    0.42%  bytes=207566000 hits=12972875
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #42 engine+0x007d2ae8    0.41%  bytes=205661792 hits=7345064
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #43 engine+0x00718d00    0.41%  bytes=204183104 hits=418408
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #44 engine+0x0065c0ec    0.41%  bytes=203727972 hits=7275999
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #45 engine+0x007ce1cc    0.40%  bytes=198434448 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #46 engine+0x0089bed8    0.39%  bytes=193402308 hits=2102199
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #47 engine+0x00769aac    0.39%  bytes=193345420 hits=568663
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #48 engine+0x007c84e8    0.39%  bytes=192768800 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #49 engine+0x007c8594    0.37%  bytes=186202528 hits=11637658
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #50 engine+0x007c84c4    0.37%  bytes=186202528 hits=11637658
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #51 engine+0x007c8b34    0.37%  bytes=182702680 hits=4567567
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #52 engine+0x007d2b10    0.35%  bytes=176281536 hits=7345064
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #53 engine+0x007cd7b0    0.35%  bytes=174874272 hits=7286428
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #54 engine+0x005c8c8c    0.34%  bytes=170482680 hits=383970
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #55 engine+0x00768ea0    0.33%  bytes=164362188 hits=2417091
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #56 engine+0x007c5d78    0.33%  bytes=163526736 hits=3406807
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #57 engine+0x006b49d0    0.32%  bytes=160719392 hits=5022481
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #58 engine+0x00750f34    0.32%  bytes=158291760 hits=775940
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #59 engine+0x007ce1f0    0.31%  bytes=154337904 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #60 engine+0x007c8558    0.31%  bytes=154215040 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #61 engine+0x007c8548    0.31%  bytes=154215040 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #62 engine+0x007c5da8    0.30%  bytes=149899508 hits=3406807
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #63 engine+0x007cd7d4    0.30%  bytes=149276500 hits=7463825
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #64 engine+0x007ccad0    0.30%  bytes=149058992 hits=18632374
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #65 engine+0x007ccb00    0.30%  bytes=148924536 hits=18615567
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #66 engine+0x0088cba8    0.30%  bytes=147580290 hits=6708195
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #67 engine+0x00769a74    0.29%  bytes=147022960 hits=2625410
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #68 engine+0x007c8b80    0.29%  bytes=146162144 hits=4567567
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #69 engine+0x007ce714    0.29%  bytes=144152840 hits=3603821
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #70 engine+0x007d1664    0.28%  bytes=140820960 hits=2933770
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #71 engine+0x007c8088    0.28%  bytes=140724008 hits=17590501
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #72 engine+0x007d0e30    0.28%  bytes=137569508 hits=2023081
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #73 engine+0x007d215c    0.27%  bytes=132577344 hits=1841352
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #74 engine+0x007c5c48    0.27%  bytes=132298992 hits=3674972
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #75 engine+0x007c8464    0.26%  bytes=127949952 hits=1999218
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #76 engine+0x005c8a2c    0.25%  bytes=125669440 hits=785434
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #77 engine+0x007c5400    0.25%  bytes=124928336 hits=7808021
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #78 engine+0x007695f0    0.25%  bytes=122890392 hits=1137874
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #79 engine+0x00769400    0.24%  bytes=121234744 hits=797597
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #80 engine+0x007c5b8c    0.24%  bytes=118274496 hits=3696078
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #81 engine+0x007cee18    0.24%  bytes=118228512 hits=3694641
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #82 engine+0x007ce18c    0.24%  bytes=117590784 hits=7349424
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #83 engine+0x007c84dc    0.23%  bytes=115661280 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #84 engine+0x00660f10    0.23%  bytes=112466952 hits=1081413
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #85 engine+0x007d1c0c    0.22%  bytes=111770648 hits=2540242
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #86 engine+0x007c8064    0.22%  bytes=111550080 hits=9295840
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #87 engine+0x008dff18    0.22%  bytes=111230976 hits=9269248
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #88 engine+0x008dff0c    0.22%  bytes=111176664 hits=9264722
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #89 engine+0x00036e94    0.22%  bytes=109728000 hits=9144000
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #90 engine+0x00660e80    0.22%  bytes=109417400 hits=1094174
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #91 engine+0x007d26d0    0.21%  bytes=107008320 hits=3344010
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #92 engine+0x007c3494    0.21%  bytes=104321680 hits=6520105
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #93 engine+0x00651e6c    0.21%  bytes=103848144 hits=2163503
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #94 engine+0x007d1c70    0.20%  bytes=101378780 hits=5068939
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #95 engine+0x007ec400    0.20%  bytes=99800064 hits=97461
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #96 engine+0x007ec000    0.20%  bytes=99800064 hits=97461
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #97 engine+0x007ebc28    0.19%  bytes=95901624 hits=97461
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #98 engine+0x00651358    0.19%  bytes=95533328 hits=5970833
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #99 engine+0x00768f08    0.19%  bytes=95264320 hits=1190804
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #100 engine+0x007c84d4    0.19%  bytes=93101264 hits=11637658
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #101 engine+0x008e0e64    0.19%  bytes=92330400 hits=1154130
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #102 engine+0x005d6ed0    0.18%  bytes=92095520 hits=2877985
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #103 engine+0x007d1bec    0.18%  bytes=89864360 hits=4493218
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #104 engine+0x00769800    0.18%  bytes=89546068 hits=605041
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #105 engine+0x00769170    0.18%  bytes=89482392 hits=1242811
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #106 engine+0x00769208    0.18%  bytes=88665088 hits=692696
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #107 engine+0x007ce180    0.18%  bytes=88193112 hits=7349426
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #108 engine+0x007ce1bc    0.18%  bytes=88193088 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #109 engine+0x007ce1ac    0.18%  bytes=88193088 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #110 engine+0x007ce19c    0.18%  bytes=88193088 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #111 engine+0x00653370    0.18%  bytes=88193088 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #112 engine+0x007ef000    0.18%  bytes=87714900 hits=97461
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #113 engine+0x007cd7c8    0.18%  bytes=87437136 hits=7286428
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #114 engine+0x0076a950    0.17%  bytes=86941392 hits=3622558
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #115 engine+0x007c80d4    0.17%  bytes=85773424 hits=10721678
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #116 engine+0x007c5dd4    0.17%  bytes=84530152 hits=3018934
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #117 engine+0x007cd904    0.17%  bytes=82816256 hits=2588008
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #118 engine+0x007cd948    0.17%  bytes=82808928 hits=2587779
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #119 engine+0x000374ac    0.17%  bytes=82786452 hits=6898871
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #120 engine+0x007695a8    0.16%  bytes=81927288 hits=1137879
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #121 engine+0x007c5c30    0.16%  bytes=81514272 hits=3396428
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #122 engine+0x0088cb9c    0.16%  bytes=80498340 hits=6708195
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #123 engine+0x007de8a0    0.16%  bytes=80064376 hits=1429721
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #124 engine+0x00755fa4    0.16%  bytes=78887224 hits=1517062
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #125 engine+0x007c8568    0.15%  bytes=77107520 hits=9638440
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #126 engine+0x005ee544    0.15%  bytes=76836172 hits=2744149
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #127 engine+0x007d2150    0.15%  bytes=75682032 hits=6306836
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #128 engine+0x005ee6c8    0.15%  bytes=74446848 hits=2658816
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #129 engine+0x00661c14    0.15%  bytes=74403832 hits=1094174
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #130 engine+0x007d0c98    0.15%  bytes=74330400 hits=1858260
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #131 engine+0x007c2ca4    0.15%  bytes=74166304 hits=4635394
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #132 engine+0x007ce6f4    0.15%  bytes=73506304 hits=2297072
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #133 engine+0x007d95b8    0.15%  bytes=73386936 hits=3057789
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #134 engine+0x005d6eb4    0.15%  bytes=72875852 hits=2602709
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #135 engine+0x0065134c    0.14%  bytes=71649996 hits=5970833
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #136 engine+0x00651340    0.14%  bytes=71649996 hits=5970833
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #137 engine+0x007cca10    0.14%  bytes=71414244 hits=1983729
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #138 engine+0x007d1810    0.14%  bytes=70740936 hits=982513
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #139 engine+0x00768f58    0.14%  bytes=70403280 hits=586694
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #140 engine+0x007cc4e0    0.14%  bytes=69821280 hits=2909220
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #141 engine+0x007c55e4    0.14%  bytes=68633064 hits=1906474
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #142 engine+0x007c5c14    0.14%  bytes=67928560 hits=3396428
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #143 engine+0x007c5828    0.13%  bytes=67118040 hits=1864390
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #144 engine+0x00653364    0.13%  bytes=66144816 hits=5512068
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #145 engine+0x007c5728    0.13%  bytes=65745176 hits=1174021
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #146 engine+0x0071baac    0.13%  bytes=65134720 hits=1163120
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #147 engine+0x007cdc0c    0.13%  bytes=65132368 hits=2326156
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #148 engine+0x007d9534    0.13%  bytes=65050720 hits=2323240
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #149 engine+0x007d0ef8    0.13%  bytes=64738592 hits=2023081
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #150 engine+0x007691b8    0.13%  bytes=63807760 hits=797597
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #151 engine+0x007cca34    0.13%  bytes=63479328 hits=1983729
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #152 engine+0x007c53f8    0.13%  bytes=62464168 hits=7808021
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #153 engine+0x007c643c    0.13%  bytes=62460756 hits=1735021
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #154 engine+0x007c5a14    0.13%  bytes=62410824 hits=2600451
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #155 engine+0x005c8678    0.12%  bytes=62287016 hits=819566
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #156 engine+0x007d33d4    0.12%  bytes=62282620 hits=3114131
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #157 engine+0x007ccb08    0.12%  bytes=60609376 hits=3788086
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #158 engine+0x007c5e0c    0.12%  bytes=60378680 hits=3018934
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #159 engine+0x007cd924    0.12%  bytes=60286872 hits=2511953
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #160 engine+0x007cedf4    0.12%  bytes=60271176 hits=2511299
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #161 engine+0x007c95cc    0.12%  bytes=59926560 hits=2496940
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #162 engine+0x007cd7e8    0.12%  bytes=59710600 hits=7463825
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #163 engine+0x007c58fc    0.12%  bytes=59114256 hits=3694641
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #164 engine+0x007cede4    0.12%  bytes=59114256 hits=3694641
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #165 engine+0x007ce9b8    0.12%  bytes=58856128 hits=1839254
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #166 engine+0x007ce130    0.12%  bytes=58795408 hits=7349426
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #167 engine+0x007ce154    0.12%  bytes=58795392 hits=7349424
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #168 engine+0x007c2c90    0.12%  bytes=58760832 hits=7345104
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #169 engine+0x007c80a4    0.12%  bytes=58676060 hits=2933803
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #170 engine+0x0011ed10    0.11%  bytes=56851008 hits=1776594
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #171 engine+0x008c95d8    0.11%  bytes=56115072 hits=1558752
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #172 engine+0x007c54d0    0.11%  bytes=56068600 hits=2002450
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #173 engine+0x008dff38    0.11%  bytes=55615488 hits=4634624
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #174 engine+0x007564f8    0.11%  bytes=55433004 hits=1259841
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #175 engine+0x007c8b6c    0.11%  bytes=54810804 hits=4567567
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #176 engine+0x007c80b8    0.11%  bytes=54738992 hits=1954964
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #177 engine+0x00769564    0.11%  bytes=54236596 hits=797597
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #178 engine+0x00037044    0.11%  bytes=54107112 hits=4508926
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #179 engine+0x007d1c00    0.11%  bytes=53918616 hits=4493218
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #180 engine+0x007c5554    0.11%  bytes=53855480 hits=961705
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #181 engine+0x007cc4c4    0.11%  bytes=53753760 hits=2687688
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #182 engine+0x007cdbe8    0.11%  bytes=53350920 hits=2222955
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #183 engine+0x007d1c60    0.11%  bytes=52884416 hits=6610552
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #184 engine+0x00768fd0    0.11%  bytes=52436340 hits=1191735
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #185 engine+0x005c7598    0.10%  bytes=52319124 hits=1453309
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #186 engine+0x007c33dc    0.10%  bytes=52160840 hits=6520105
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #187 engine+0x007c34a4    0.10%  bytes=52160840 hits=6520105
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #188 engine+0x00653348    0.10%  bytes=51445968 hits=1837356
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #189 engine+0x007c5e48    0.10%  bytes=51396672 hits=3212292
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #190 engine+0x0081fca8    0.10%  bytes=50920800 hits=212170
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #191 engine+0x007ccd40    0.10%  bytes=50895584 hits=1590487
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #192 engine+0x005c7ec8    0.10%  bytes=50877684 hits=978417
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #193 engine+0x007c5c78    0.10%  bytes=50622588 hits=4218549
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #194 engine+0x007e8400    0.10%  bytes=50372608 hits=49192
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #195 engine+0x007e8000    0.10%  bytes=50372608 hits=49192
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #196 engine+0x005bc34c    0.10%  bytes=50208960 hits=836816
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #197 engine+0x007d33c4    0.10%  bytes=49826096 hits=3114131
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #198 engine+0x007d9584    0.10%  bytes=49146240 hits=3071640
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #199 engine+0x0081f970    0.10%  bytes=48778400 hits=265100
+08-06 03:18:03.666 19868 19907 I abshim  : [gprof] #200 engine+0x007cc988    0.10%  bytes=48732276 hits=4061023
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] frame[4501]: interval = 3200965166 emulated bytes since the last dump
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #01 engine+0x007c8348    1.91%  bytes=61267104
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #02 engine+0x007c84fc    1.69%  bytes=53940328
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #03 engine+0x007de8b4    1.62%  bytes=51737868
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #04 engine+0x00646b74    1.55%  bytes=49544928
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #05 engine+0x007d1b9c    1.53%  bytes=48997200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #06 engine+0x007c800c    1.45%  bytes=46447016
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #07 engine+0x007c8038    1.45%  bytes=46447016
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #08 engine+0x007c8070    1.42%  bytes=45356352
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #09 engine+0x007d1724    1.22%  bytes=39030024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #10 engine+0x007c33b4    1.14%  bytes=36634280
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #11 engine+0x007c8400    1.12%  bytes=35739144
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #12 engine+0x0089bef4    1.09%  bytes=34889856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #13 engine+0x007c84a4    1.05%  bytes=33737360
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #14 engine+0x00646b60    0.97%  bytes=30965760
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #15 engine+0x007d26d0    0.96%  bytes=30700800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #16 engine+0x007ccad8    0.87%  bytes=27875112
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #17 engine+0x007d1680    0.87%  bytes=27743340
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #18 engine+0x007c8b34    0.79%  bytes=25230600
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #19 engine+0x007d2ac8    0.79%  bytes=25191296
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #20 engine+0x007c8530    0.78%  bytes=24895536
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #21 engine+0x005c8c8c    0.72%  bytes=23171472
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #22 engine+0x007ccaf0    0.69%  bytes=22147312
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #23 engine+0x007d2ae8    0.69%  bytes=22042384
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #24 engine+0x007d1c38    0.67%  bytes=21407160
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #25 engine+0x007c84e8    0.65%  bytes=20746280
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #26 engine+0x007c8594    0.64%  bytes=20422368
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #27 engine+0x007c84c4    0.64%  bytes=20422368
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #28 engine+0x007c8b80    0.63%  bytes=20184480
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #29 engine+0x00036e58    0.60%  bytes=19046268
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #30 engine+0x007d2b10    0.59%  bytes=18893472
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #31 engine+0x00646b54    0.58%  bytes=18579456
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #32 engine+0x00646210    0.58%  bytes=18579456
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #33 engine+0x007c80bc    0.57%  bytes=18320160
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #34 engine+0x007c8088    0.55%  bytes=17604432
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #35 engine+0x007c55e4    0.53%  bytes=17041248
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #36 engine+0x007c8558    0.52%  bytes=16597024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #37 engine+0x007c8548    0.52%  bytes=16597024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #38 engine+0x0065c0ec    0.50%  bytes=15892800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #39 engine+0x007c5484    0.49%  bytes=15733044
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #40 engine+0x00718d00    0.48%  bytes=15518400
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #41 engine+0x007c8464    0.48%  bytes=15301376
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #42 engine+0x008e1dc8    0.46%  bytes=14755200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #43 engine+0x007c3494    0.46%  bytes=14653712
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #44 engine+0x007d1c0c    0.44%  bytes=14088404
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #45 engine+0x007c54d0    0.43%  bytes=13640816
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #46 engine+0x007cc4e0    0.41%  bytes=13129200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #47 engine+0x007c5554    0.40%  bytes=12785024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #48 engine+0x007c84dc    0.39%  bytes=12447768
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #49 engine+0x007d1bec    0.38%  bytes=12249300
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #50 engine+0x007ce6dc    0.38%  bytes=12130584
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #51 engine+0x007c8064    0.38%  bytes=12026232
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #52 engine+0x0011c8e0    0.37%  bytes=11955840
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #53 engine+0x0071baac    0.37%  bytes=11725728
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #54 engine+0x007d00c0    0.37%  bytes=11692128
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #55 engine+0x007d0098    0.37%  bytes=11692128
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #56 engine+0x007c55cc    0.36%  bytes=11584080
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #57 engine+0x0088cba8    0.36%  bytes=11470800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #58 engine+0x007ccad0    0.35%  bytes=11078456
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #59 engine+0x007ccb00    0.35%  bytes=11073656
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #60 engine+0x007cca10    0.34%  bytes=10813464
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #61 engine+0x007d1664    0.33%  bytes=10597632
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #62 engine+0x007c2ca4    0.32%  bytes=10287296
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #63 engine+0x007c84d4    0.32%  bytes=10211184
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #64 engine+0x007c952c    0.30%  bytes=9743440
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #65 engine+0x0011c8c4    0.30%  bytes=9633680
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #66 engine+0x007cca34    0.30%  bytes=9611968
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #67 engine+0x007d2d8c    0.30%  bytes=9573520
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #68 engine+0x0089bed8    0.27%  bytes=8742024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #69 engine+0x000374ac    0.27%  bytes=8669880
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #70 engine+0x007d95b8    0.27%  bytes=8609424
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #71 engine+0x007c80d4    0.26%  bytes=8444912
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #72 engine+0x007d1c70    0.26%  bytes=8363900
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #73 engine+0x007c8568    0.26%  bytes=8298512
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #74 engine+0x007c5400    0.26%  bytes=8191248
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #75 engine+0x007c80b8    0.26%  bytes=8183672
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #76 engine+0x007d00b0    0.24%  bytes=7794752
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #77 engine+0x007d0088    0.24%  bytes=7794752
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #78 engine+0x007c5618    0.24%  bytes=7739280
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #79 engine+0x007ce1cc    0.24%  bytes=7573176
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #80 engine+0x007c8b6c    0.24%  bytes=7569180
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #81 engine+0x007c56c8    0.23%  bytes=7478528
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #82 engine+0x007c879c    0.23%  bytes=7455916
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #83 engine+0x008dff18    0.23%  bytes=7372800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #84 engine+0x008dff0c    0.23%  bytes=7369200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #85 engine+0x007d1c00    0.23%  bytes=7349580
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #86 engine+0x00036e94    0.23%  bytes=7337856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #87 engine+0x007ce714    0.23%  bytes=7329000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #88 engine+0x007c33dc    0.23%  bytes=7326856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #89 engine+0x007c34a4    0.23%  bytes=7326856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #90 engine+0x007cc988    0.23%  bytes=7270236
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #91 engine+0x007cc9ac    0.23%  bytes=7212360
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #92 engine+0x007cc994    0.23%  bytes=7212360
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #93 engine+0x00651310    0.23%  bytes=7211424
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #94 engine+0x007c5d78    0.22%  bytes=6929520
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #95 engine+0x007d0e30    0.21%  bytes=6829308
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #96 engine+0x007c80a4    0.21%  bytes=6729640
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #97 engine+0x007cd790    0.20%  bytes=6494432
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #98 engine+0x007cee18    0.20%  bytes=6486720
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #99 engine+0x007d215c    0.20%  bytes=6388632
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #100 engine+0x007c5da8    0.20%  bytes=6352060
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #101 engine+0x007c2c90    0.20%  bytes=6297824
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #102 engine+0x007c8770    0.20%  bytes=6295652
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #103 engine+0x0088cb9c    0.20%  bytes=6256800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #104 engine+0x005d6ed0    0.19%  bytes=6234240
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #105 engine+0x007d26f0    0.19%  bytes=6228000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #106 engine+0x007c8090    0.19%  bytes=6214120
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #107 engine+0x008e0e64    0.19%  bytes=6120000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #108 engine+0x007cc9b0    0.19%  bytes=6106760
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #109 engine+0x007de8a0    0.19%  bytes=6079976
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #110 engine+0x007c5894    0.19%  bytes=5968288
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #111 engine+0x007c5c48    0.19%  bytes=5923296
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #112 engine+0x007ce1f0    0.18%  bytes=5890248
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #113 engine+0x007c9540    0.18%  bytes=5846064
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #114 engine+0x007c954c    0.18%  bytes=5846064
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #115 engine+0x007d9584    0.18%  bytes=5806816
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #116 engine+0x007d2150    0.18%  bytes=5789928
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #117 engine+0x0007e33c    0.18%  bytes=5772000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #118 engine+0x008082c4    0.17%  bytes=5521600
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #119 engine+0x00660f10    0.17%  bytes=5471232
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #120 engine+0x0007e2a4    0.17%  bytes=5460000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #121 engine+0x007c5b8c    0.17%  bytes=5361280
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #122 engine+0x00660e80    0.17%  bytes=5290800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #123 engine+0x0011ed10    0.16%  bytes=5226080
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #124 engine+0x007d2d5c    0.16%  bytes=5171440
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #125 engine+0x007c2cb4    0.16%  bytes=5143648
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #126 engine+0x007c94ec    0.16%  bytes=5123320
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #127 engine+0x007c83fc    0.16%  bytes=5105592
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #128 engine+0x007c8b78    0.16%  bytes=5046120
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #129 engine+0x007c8ba0    0.16%  bytes=5043776
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #130 engine+0x005f7474    0.16%  bytes=5010048
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #131 engine+0x0071a6c0    0.16%  bytes=5010048
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #132 engine+0x007cc4d8    0.16%  bytes=4981120
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #133 engine+0x00806bac    0.16%  bytes=4969440
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #134 engine+0x007c85d0    0.16%  bytes=4962656
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #135 engine+0x005d6eb4    0.15%  bytes=4959024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #136 engine+0x007cc9d0    0.15%  bytes=4885408
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #137 engine+0x007cd7b0    0.15%  bytes=4842024
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #138 engine+0x007cc9f0    0.15%  bytes=4805984
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #139 engine+0x007cc9e0    0.15%  bytes=4805984
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #140 engine+0x007cca00    0.15%  bytes=4805984
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #141 engine+0x007c841c    0.15%  bytes=4781680
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #142 engine+0x005f7668    0.15%  bytes=4716672
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #143 engine+0x005f7650    0.15%  bytes=4716672
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #144 engine+0x0071ba50    0.15%  bytes=4716000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #145 engine+0x007d1824    0.15%  bytes=4711200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #146 engine+0x007ce6f4    0.15%  bytes=4689920
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #147 engine+0x007c876c    0.15%  bytes=4651200
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #148 engine+0x005f7410    0.14%  bytes=4592544
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #149 engine+0x007ce18c    0.14%  bytes=4487808
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #150 engine+0x007c58e0    0.14%  bytes=4476216
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #151 engine+0x007c58c8    0.14%  bytes=4476216
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #152 engine+0x00808cd0    0.14%  bytes=4417280
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #153 engine+0x005f73ac    0.14%  bytes=4383792
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #154 engine+0x007cc508    0.14%  bytes=4376400
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #155 engine+0x007d1c60    0.13%  bytes=4281432
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #156 engine+0x007cd948    0.13%  bytes=4257376
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #157 engine+0x007cd904    0.13%  bytes=4257376
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #158 engine+0x0011ecf4    0.13%  bytes=4203080
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #159 engine+0x005f74e4    0.13%  bytes=4175040
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #160 engine+0x007d26c8    0.13%  bytes=4152000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #161 engine+0x007d1810    0.13%  bytes=4104000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #162 engine+0x007c9500    0.13%  bytes=4098656
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #163 engine+0x007c53f8    0.13%  bytes=4095624
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #164 engine+0x007cd7d4    0.13%  bytes=4059020
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #165 engine+0x0007dd8c    0.13%  bytes=4056000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #166 engine+0x005c7598    0.12%  bytes=3996000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #167 engine+0x00651e6c    0.12%  bytes=3968736
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #168 engine+0x007c9558    0.12%  bytes=3897376
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #169 engine+0x007d2d34    0.12%  bytes=3878580
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #170 engine+0x007d2d50    0.12%  bytes=3878580
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #171 engine+0x007c84b4    0.12%  bytes=3825344
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #172 engine+0x007c8430    0.12%  bytes=3825344
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #173 engine+0x005bc34c    0.12%  bytes=3816000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #174 engine+0x008c95d8    0.12%  bytes=3736800
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #175 engine+0x008dff38    0.12%  bytes=3686400
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #176 engine+0x00661c14    0.11%  bytes=3597744
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #177 engine+0x007ccb08    0.11%  bytes=3573504
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #178 engine+0x005bc3ac    0.11%  bytes=3561600
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #179 engine+0x005f735c    0.11%  bytes=3548784
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #180 engine+0x005c8c1c    0.11%  bytes=3548784
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #181 engine+0x007d1a5c    0.11%  bytes=3534528
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #182 engine+0x007c5518    0.11%  bytes=3513648
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #183 engine+0x007de880    0.11%  bytes=3484736
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #184 engine+0x007de8d8    0.11%  bytes=3484736
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #185 engine+0x007de92c    0.11%  bytes=3484000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #186 engine+0x0071ba24    0.11%  bytes=3458400
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #187 engine+0x007c5c30    0.11%  bytes=3457560
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #188 engine+0x007c5dd4    0.11%  bytes=3434312
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #189 engine+0x007c8754    0.11%  bytes=3433992
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #190 engine+0x007ce1bc    0.11%  bytes=3365856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #191 engine+0x00653370    0.11%  bytes=3365856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #192 engine+0x007ce19c    0.11%  bytes=3365856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #193 engine+0x007ce1ac    0.11%  bytes=3365856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #194 engine+0x007ce180    0.11%  bytes=3365856
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #195 engine+0x007cc4c4    0.10%  bytes=3348740
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #196 engine+0x007d1c68    0.10%  bytes=3345560
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #197 engine+0x007d26a8    0.10%  bytes=3321600
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #198 engine+0x00807e8c    0.10%  bytes=3312960
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #199 engine+0x0007e220    0.10%  bytes=3276000
+08-06 03:18:03.727 19868 19907 I abshim  : [gprofd] #200 engine+0x0007e0f0    0.10%  bytes=3276000
+08-06 03:18:03.728 19868 19907 I abshim  : [pngverify] FINAL: 0 rows match, 0 MISMATCH, 0 skipped, 29872 native, 0 handed back
+08-06 03:18:03.728 19868 19907 I abshim  : [adler] FINAL: calls=72 verified-equal=0 MISMATCH=0 handed-back=72 skipped-natively=0
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] CALL      op 28 ended 6610551 runs (36.9% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] TFORLOOP  op 33 ended 4493218 runs (25.1% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] SETTABLE  op 9  ended 1841352 runs (10.3% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] NEWTABLE  op 10 ended 1161620 runs (6.5% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] RETURN    op 30 ended 1083238 runs (6.0% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] VARARG    op 37 ended 1078222 runs (6.0% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] TAILCALL  op 29 ended 459539 runs (2.6% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] LEN       op 20 ended 341678 runs (1.9% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] FORPREP   op 32 ended 273758 runs (1.5% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmbail] SETGLOBAL op 7  ended 180932 runs (1.0% of bails)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] CALL      op 28 declined 6610551 of 12264726 dispatches (53.9% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] TFORLOOP  op 33 declined 4493218 of 4493218 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] SETTABLE  op 9  declined 1841352 of 4481841 dispatches (41.1% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] NEWTABLE  op 10 declined 1161620 of 1161620 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] RETURN    op 30 declined 1083238 of 7270131 dispatches (14.9% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] VARARG    op 37 declined 1078222 of 1078222 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] TAILCALL  op 29 declined 459539 of 459539 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] LEN       op 20 declined 341678 of 341678 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] FORPREP   op 32 declined 273758 of 273758 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrate] SETGLOBAL op 7  declined 180932 of 180932 dispatches (100.0% DECLINE RATE)
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmst] SETTABLE declines: absent-key(insert)=2870291  nil-slot(__newindex?)=7050  GC-barrier=156  other=5722
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmst] absent-key breakdown: free-node(cheap)=2771666  rehash(allocator)=98625  unreadable=0
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmst] main position: FREE(no relink)=1370630  occupied(needs relink)=1499661
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmst] native insert: committed=1041867 declined=1828424
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmrun] run-length histogram (>=len:count): 0:4068798 1:2991014 2:3653861 4:2528440 8:2473328 16:1404690 32:390466 64:395878 128:24333 256:9
+08-06 03:18:03.728 19868 19907 I abshim  : [luavmfast] runs=17930817 retiring 134378391 opcodes = MEAN 7.49 per bail, zero-length 4068798 (22.7%)
+08-06 03:18:05.812 19868 19949 I abshim  : [nativeframe] fired 9001 of 9000 loop(s), 18407045 frame(s) native, 0 declined, 5432 entries
+08-06 03:18:08.246 19868 19949 I abshim  : [nativeframe] fired 9201 of 9200 loop(s), 18816045 frame(s) native, 0 declined, 5484 entries
+08-06 03:18:11.180 19868 19949 I abshim  : [nativeframe] fired 9401 of 9400 loop(s), 19225045 frame(s) native, 0 declined, 5542 entries
+08-06 03:18:12.682 19868 19907 I abshim  : [hot-stub] slot=28 name=strlen calls=9437184
+08-06 03:18:13.501 19868 19949 I abshim  : [nativeframe] fired 9601 of 9600 loop(s), 19634045 frame(s) native, 0 declined, 5595 entries
+08-06 03:18:17.317 19868 19949 I abshim  : [nativeframe] fired 9801 of 9800 loop(s), 20043045 frame(s) native, 0 declined, 5654 entries
+08-06 03:18:19.983 19868 19949 I abshim  : [nativeframe] fired 10001 of 10000 loop(s), 20452045 frame(s) native, 0 declined, 5704 entries
+08-06 03:18:22.075 19868 19907 I abshim  : frame[4801] GL draws=225104 (+15900 since last) clears=4801 useProgram=52921
+08-06 03:18:22.135 19868 19907 I abshim  : [gprof] frame[4801]: 2463447393 blocks executed, 52915096532 emulated bytes over 59450 distinct blocks, lost=0 (0.000%)
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #01 engine+0x0089bef4    1.66%  bytes=879538560 hits=13742790
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #02 engine+0x00646b74    1.43%  bytes=754440256 hits=23576258
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #03 engine+0x007c8348    1.17%  bytes=619857840 hits=12913705
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #04 engine+0x007de8b4    1.10%  bytes=579870684 hits=16107519
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #05 engine+0x007c84fc    1.05%  bytes=555127040 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #06 engine+0x00769818    0.99%  bytes=525175588 hits=4235287
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #07 engine+0x007c800c    0.98%  bytes=518186724 hits=11776971
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #08 engine+0x007c8038    0.98%  bytes=518186724 hits=11776971
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #09 engine+0x006f51b8    0.94%  bytes=496639440 hits=6897770
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #10 engine+0x006f52d4    0.90%  bytes=475619840 hits=14863120
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #11 engine+0x00646b60    0.89%  bytes=471531520 hits=23576576
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #12 engine+0x007d1724    0.89%  bytes=469360848 hits=19556702
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #13 engine+0x00769c44    0.86%  bytes=454783944 hits=18949331
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #14 engine+0x0011c8e0    0.82%  bytes=436082208 hits=13627569
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #15 engine+0x007c8070    0.78%  bytes=410266248 hits=17094427
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #16 engine+0x007d1b9c    0.77%  bytes=408447440 hits=5105593
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #17 engine+0x006f5070    0.75%  bytes=395528112 hits=5493446
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #18 engine+0x00768f70    0.75%  bytes=394258368 hits=4106858
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #19 engine+0x00036e58    0.73%  bytes=386354496 hits=32196208
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #20 engine+0x007ccad8    0.73%  bytes=384132840 hits=16005535
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #21 engine+0x0076d0b0    0.71%  bytes=377371768 hits=4965418
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #22 engine+0x007c8400    0.68%  bytes=361583740 hits=12913705
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #23 engine+0x00769228    0.67%  bytes=353203968 hits=3679208
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #24 engine+0x0011c8c4    0.66%  bytes=348032468 hits=12429731
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #25 engine+0x007d1680    0.62%  bytes=326192440 hits=16309622
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #26 engine+0x007ccaf0    0.60%  bytes=319984544 hits=19999034
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #27 engine+0x007c33b4    0.56%  bytes=297431200 hits=7435780
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #28 engine+0x00651310    0.56%  bytes=293811888 hits=6121081
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #29 engine+0x007c84a4    0.55%  bytes=289404800 hits=18087800
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #30 engine+0x007d1c38    0.54%  bytes=285822120 hits=7145553
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #31 engine+0x00646b54    0.53%  bytes=282918912 hits=23576576
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #32 engine+0x00646210    0.53%  bytes=282525696 hits=23543808
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #33 engine+0x007692a4    0.52%  bytes=277563756 hits=797597
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #34 engine+0x007c8530    0.48%  bytes=256212480 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #35 engine+0x00751000    0.48%  bytes=252389844 hits=778981
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #36 engine+0x007cd790    0.46%  bytes=245337248 hits=7666789
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #37 engine+0x007d2ac8    0.46%  bytes=241839936 hits=7557498
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #38 engine+0x008e1dc8    0.45%  bytes=237361984 hits=14835124
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #39 engine+0x007c5484    0.43%  bytes=229800816 hits=6383356
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #40 engine+0x007c80bc    0.43%  bytes=228715800 hits=9529825
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #41 engine+0x00718d00    0.42%  bytes=219701504 hits=450208
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #42 engine+0x0065c0ec    0.42%  bytes=219620772 hits=7843599
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #43 engine+0x007c84e8    0.40%  bytes=213510400 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #44 engine+0x007d2ae8    0.40%  bytes=211609944 hits=7557498
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #45 engine+0x007c8b34    0.39%  bytes=207926200 hits=5198155
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #46 engine+0x00757074    0.39%  bytes=207566000 hits=12972875
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #47 engine+0x007c8594    0.39%  bytes=206619280 hits=12913705
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #48 engine+0x007c84c4    0.39%  bytes=206619280 hits=12913705
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #49 engine+0x007ce1cc    0.39%  bytes=206003844 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #50 engine+0x0089bed8    0.38%  bytes=202141112 hits=2197186
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #51 engine+0x005c8c8c    0.37%  bytes=193525392 hits=435868
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #52 engine+0x00769aac    0.37%  bytes=193345420 hits=568663
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #53 engine+0x007d2b10    0.34%  bytes=181379952 hits=7557498
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #54 engine+0x007cd7b0    0.34%  bytes=179716608 hits=7488192
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #55 engine+0x007c8558    0.32%  bytes=170808320 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #56 engine+0x007c8548    0.32%  bytes=170808320 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #57 engine+0x007c5d78    0.32%  bytes=170456736 hits=3551182
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #58 engine+0x007c8b80    0.31%  bytes=166340960 hits=5198155
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #59 engine+0x00768ea0    0.31%  bytes=164362188 hits=2417091
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #60 engine+0x006b49d0    0.30%  bytes=160719392 hits=5022481
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #61 engine+0x007ce1f0    0.30%  bytes=160225212 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #62 engine+0x007ccad0    0.30%  bytes=160131528 hits=20016441
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #63 engine+0x007ccb00    0.30%  bytes=159992272 hits=19999034
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #64 engine+0x0088cba8    0.30%  bytes=159051090 hits=7229595
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #65 engine+0x007c8088    0.30%  bytes=158324952 hits=19790619
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #66 engine+0x00750f34    0.30%  bytes=158291760 hits=775940
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #67 engine+0x007c5da8    0.30%  bytes=156252008 hits=3551182
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #68 engine+0x007cd7d4    0.29%  bytes=153335780 hits=7666789
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #69 engine+0x007ce714    0.29%  bytes=151475920 hits=3786898
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #70 engine+0x007d1664    0.29%  bytes=151417152 hits=3154524
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #71 engine+0x00769a74    0.28%  bytes=147022960 hits=2625410
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #72 engine+0x007d0e30    0.27%  bytes=144397592 hits=2123494
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #73 engine+0x007c8464    0.27%  bytes=143243840 hits=2238185
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #74 engine+0x007d215c    0.26%  bytes=138964680 hits=1930065
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #75 engine+0x007c5c48    0.26%  bytes=138220740 hits=3839465
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #76 engine+0x007d26d0    0.26%  bytes=137709120 hits=4303410
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #77 engine+0x007c5400    0.25%  bytes=133119248 hits=8319953
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #78 engine+0x007c84dc    0.24%  bytes=128106240 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #79 engine+0x005c8a2c    0.24%  bytes=127877440 hits=799234
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #80 engine+0x007d1c0c    0.24%  bytes=125859140 hits=2860435
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #81 engine+0x007cee18    0.24%  bytes=124699392 hits=3896856
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #82 engine+0x007c5b8c    0.23%  bytes=123634528 hits=3863579
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #83 engine+0x007c8064    0.23%  bytes=123573924 hits=10297827
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #84 engine+0x007695f0    0.23%  bytes=122890392 hits=1137874
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #85 engine+0x007ce18c    0.23%  bytes=122076352 hits=7629772
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #86 engine+0x00769400    0.23%  bytes=121234744 hits=797597
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #87 engine+0x007c3494    0.22%  bytes=118972480 hits=7435780
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #88 engine+0x008dff18    0.22%  bytes=118603776 hits=9883648
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #89 engine+0x008dff0c    0.22%  bytes=118545864 hits=9878822
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #90 engine+0x00660f10    0.22%  bytes=117940264 hits=1134041
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #91 engine+0x00036e94    0.22%  bytes=117065184 hits=9755432
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #92 engine+0x00660e80    0.22%  bytes=114710200 hits=1147102
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #93 engine+0x007d1c70    0.21%  bytes=109739720 hits=5486986
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #94 engine+0x00651e6c    0.20%  bytes=107813904 hits=2246123
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #95 engine+0x007c84d4    0.20%  bytes=103309640 hits=12913705
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #96 engine+0x007d1bec    0.19%  bytes=102111860 hits=5105593
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #97 engine+0x007ec400    0.19%  bytes=99847168 hits=97507
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #98 engine+0x007ec000    0.19%  bytes=99847168 hits=97507
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #99 engine+0x008e0e64    0.19%  bytes=98450400 hits=1230630
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #100 engine+0x005d6ed0    0.19%  bytes=98329760 hits=3072805
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #101 engine+0x00651358    0.19%  bytes=97937296 hits=6121081
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #102 engine+0x007ebc28    0.18%  bytes=95946888 hits=97507
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #103 engine+0x00768f08    0.18%  bytes=95264320 hits=1190804
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #104 engine+0x007c80d4    0.18%  bytes=94215768 hits=11776971
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #105 engine+0x007ce180    0.17%  bytes=91557288 hits=7629774
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #106 engine+0x007ce1bc    0.17%  bytes=91557264 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #107 engine+0x007ce1ac    0.17%  bytes=91557264 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #108 engine+0x007ce19c    0.17%  bytes=91557264 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #109 engine+0x00653370    0.17%  bytes=91557264 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #110 engine+0x007cd7c8    0.17%  bytes=89858304 hits=7488192
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #111 engine+0x00769800    0.17%  bytes=89546068 hits=605041
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #112 engine+0x00769170    0.17%  bytes=89482392 hits=1242811
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #113 engine+0x00769208    0.17%  bytes=88665088 hits=692696
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #114 engine+0x007c5dd4    0.17%  bytes=87964576 hits=3141592
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #115 engine+0x007ef000    0.17%  bytes=87756300 hits=97507
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #116 engine+0x007cd904    0.16%  bytes=87068352 hits=2720886
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #117 engine+0x007cd948    0.16%  bytes=87061024 hits=2720657
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #118 engine+0x0076a950    0.16%  bytes=86941392 hits=3622558
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #119 engine+0x0088cb9c    0.16%  bytes=86755140 hits=7229595
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #120 engine+0x007de8a0    0.16%  bytes=86129792 hits=1538032
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #121 engine+0x007c55e4    0.16%  bytes=85672404 hits=2379789
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #122 engine+0x007c8568    0.16%  bytes=85404160 hits=10675520
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #123 engine+0x007c5c30    0.16%  bytes=84972072 hits=3540503
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #124 engine+0x000374ac    0.16%  bytes=84560892 hits=7046741
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #125 engine+0x007cc4e0    0.16%  bytes=82943448 hits=3455977
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #126 engine+0x007cca10    0.16%  bytes=82224396 hits=2284011
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #127 engine+0x007d95b8    0.15%  bytes=81995616 hits=3416484
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #128 engine+0x007695a8    0.15%  bytes=81927288 hits=1137879
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #129 engine+0x007d2150    0.15%  bytes=81470268 hits=6789189
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #130 engine+0x00755fa4    0.15%  bytes=78887224 hits=1517062
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #131 engine+0x005ee544    0.15%  bytes=78658972 hits=2809249
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #132 engine+0x007ce6f4    0.15%  bytes=78194080 hits=2443565
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #133 engine+0x00661c14    0.15%  bytes=78002936 hits=1147102
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #134 engine+0x005d6eb4    0.15%  bytes=77834876 hits=2779817
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #135 engine+0x007d0c98    0.15%  bytes=77280080 hits=1932002
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #136 engine+0x0071baac    0.15%  bytes=76844208 hits=1372218
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #137 engine+0x005ee6c8    0.14%  bytes=76093248 hits=2717616
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #138 engine+0x007c2ca4    0.14%  bytes=75258368 hits=4703648
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #139 engine+0x007d1810    0.14%  bytes=74844936 hits=1039513
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #140 engine+0x0065134c    0.14%  bytes=73452972 hits=6121081
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #141 engine+0x00651340    0.14%  bytes=73452972 hits=6121081
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #142 engine+0x007cca34    0.14%  bytes=73088352 hits=2284011
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #143 engine+0x007c5c14    0.13%  bytes=70810060 hits=3540503
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #144 engine+0x00768f58    0.13%  bytes=70403280 hits=586694
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #145 engine+0x007c5828    0.13%  bytes=70273908 hits=1952053
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #146 engine+0x007c54d0    0.13%  bytes=69708044 hits=2489573
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #147 engine+0x007c5728    0.13%  bytes=69010424 hits=1232329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #148 engine+0x00653364    0.13%  bytes=68667948 hits=5722329
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #149 engine+0x007d9534    0.13%  bytes=68279008 hits=2438536
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #150 engine+0x007d0ef8    0.13%  bytes=67951808 hits=2123494
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #151 engine+0x007cdc0c    0.13%  bytes=67722928 hits=2418676
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #152 engine+0x007c5554    0.13%  bytes=66640728 hits=1190013
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #153 engine+0x007c53f8    0.13%  bytes=66559624 hits=8319953
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #154 engine+0x007c80a4    0.12%  bytes=65403120 hits=3270156
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #155 engine+0x007c5a14    0.12%  bytes=65377104 hits=2724046
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #156 engine+0x007c643c    0.12%  bytes=64501236 hits=1791701
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #157 engine+0x007ccb08    0.12%  bytes=64174496 hits=4010906
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #158 engine+0x007691b8    0.12%  bytes=63807760 hits=797597
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #159 engine+0x005c8678    0.12%  bytes=63358616 hits=833666
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #160 engine+0x007cd924    0.12%  bytes=63349848 hits=2639577
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #161 engine+0x007cedf4    0.12%  bytes=63320664 hits=2638361
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #162 engine+0x007c95cc    0.12%  bytes=62954208 hits=2623092
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #163 engine+0x007c80b8    0.12%  bytes=62920088 hits=2247146
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #164 engine+0x007c5e0c    0.12%  bytes=62831840 hits=3141592
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #165 engine+0x007c8b6c    0.12%  bytes=62377860 hits=5198155
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #166 engine+0x007c58fc    0.12%  bytes=62349696 hits=3896856
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #167 engine+0x007cede4    0.12%  bytes=62349696 hits=3896856
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #168 engine+0x007d33d4    0.12%  bytes=62282620 hits=3114131
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #169 engine+0x0011ed10    0.12%  bytes=61957056 hits=1936158
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #170 engine+0x007cd7e8    0.12%  bytes=61334312 hits=7666789
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #171 engine+0x007d1c00    0.12%  bytes=61267116 hits=5105593
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #172 engine+0x007ce9b8    0.12%  bytes=61100672 hits=1909396
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #173 engine+0x007ce130    0.12%  bytes=61038192 hits=7629774
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #174 engine+0x007ce154    0.12%  bytes=61038176 hits=7629772
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #175 engine+0x007c2c90    0.11%  bytes=60460304 hits=7557538
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #176 engine+0x008c95d8    0.11%  bytes=59851872 hits=1662552
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #177 engine+0x007d00c0    0.11%  bytes=59749752 hits=2489573
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #178 engine+0x007d0098    0.11%  bytes=59749752 hits=2489573
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #179 engine+0x007ce6dc    0.11%  bytes=59730168 hits=2488757
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #180 engine+0x007c33dc    0.11%  bytes=59486240 hits=7435780
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #181 engine+0x007c34a4    0.11%  bytes=59486240 hits=7435780
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #182 engine+0x008dff38    0.11%  bytes=59301888 hits=4941824
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #183 engine+0x007c55cc    0.11%  bytes=58539288 hits=2439137
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #184 engine+0x007d1c60    0.11%  bytes=57164424 hits=7145553
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #185 engine+0x007cc4c4    0.11%  bytes=57091780 hits=2854589
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #186 engine+0x005c7598    0.11%  bytes=56315124 hits=1564309
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #187 engine+0x007cc988    0.11%  bytes=55999464 hits=4666622
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #188 engine+0x007cc9ac    0.11%  bytes=55698528 hits=2320772
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #189 engine+0x007cc994    0.11%  bytes=55698528 hits=2320772
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #190 engine+0x007cdbe8    0.11%  bytes=55607400 hits=2316975
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #191 engine+0x007564f8    0.10%  bytes=55433004 hits=1259841
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #192 engine+0x00037044    0.10%  bytes=55417896 hits=4618158
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #193 engine+0x007d9584    0.10%  bytes=54952560 hits=3434535
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #194 engine+0x00769564    0.10%  bytes=54236596 hits=797597
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #195 engine+0x005bc34c    0.10%  bytes=54024960 hits=900416
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #196 engine+0x007c8090    0.10%  bytes=53923840 hits=2696192
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #197 engine+0x007c5e48    0.10%  bytes=53540800 hits=3346300
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #198 engine+0x00653348    0.10%  bytes=53408404 hits=1907443
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #199 engine+0x005c7ec8    0.10%  bytes=53295684 hits=1024917
+08-06 03:18:22.136 19868 19907 I abshim  : [gprof] #200 engine+0x007ccd40    0.10%  bytes=53086688 hits=1658959
+08-06 03:18:22.196 19868 19907 I abshim  : [gprofd] frame[4801]: interval = 3047064776 emulated bytes since the last dump
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #01 engine+0x007c8348    2.01%  bytes=61250256
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #02 engine+0x007c84fc    1.77%  bytes=53928160
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #03 engine+0x007de8b4    1.69%  bytes=51632892
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #04 engine+0x007d1b9c    1.61%  bytes=48990000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #05 engine+0x00646b74    1.57%  bytes=47710208
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #06 engine+0x007c800c    1.52%  bytes=46432892
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #07 engine+0x007c8038    1.52%  bytes=46432892
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #08 engine+0x007c8070    1.49%  bytes=45348000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #09 engine+0x007d1724    1.28%  bytes=39021240
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #10 engine+0x007c33b4    1.20%  bytes=36627000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #11 engine+0x007c8400    1.17%  bytes=35729316
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #12 engine+0x0089bef4    1.14%  bytes=34874176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #13 engine+0x007c84a4    1.11%  bytes=33708944
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #14 engine+0x007d26d0    1.01%  bytes=30700800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #15 engine+0x00646b60    0.98%  bytes=29818880
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #16 engine+0x007ccad8    0.91%  bytes=27869928
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #17 engine+0x007d1680    0.91%  bytes=27738360
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #18 engine+0x007c8b34    0.83%  bytes=25223520
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #19 engine+0x007c8530    0.82%  bytes=24889920
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #20 engine+0x005c8c8c    0.76%  bytes=23042712
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #21 engine+0x007ccaf0    0.73%  bytes=22135472
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #22 engine+0x007d1c38    0.70%  bytes=21400040
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #23 engine+0x007c84e8    0.68%  bytes=20741600
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #24 engine+0x007c8594    0.67%  bytes=20416752
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #25 engine+0x007c84c4    0.67%  bytes=20416752
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #26 engine+0x007c8b80    0.66%  bytes=20178816
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #27 engine+0x00036e58    0.62%  bytes=18988272
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #28 engine+0x007c80bc    0.60%  bytes=18314664
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #29 engine+0x00646b54    0.59%  bytes=17891328
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #30 engine+0x00646210    0.59%  bytes=17891328
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #31 engine+0x007c8088    0.58%  bytes=17600944
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #32 engine+0x007c55e4    0.56%  bytes=17039340
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #33 engine+0x007c8558    0.54%  bytes=16593280
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #34 engine+0x007c8548    0.54%  bytes=16593280
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #35 engine+0x0065c0ec    0.52%  bytes=15892800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #36 engine+0x007c5484    0.52%  bytes=15733476
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #37 engine+0x00718d00    0.51%  bytes=15518400
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #38 engine+0x007c8464    0.50%  bytes=15293888
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #39 engine+0x008e1dc8    0.48%  bytes=14755200
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #40 engine+0x007c3494    0.48%  bytes=14650800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #41 engine+0x007d1c0c    0.46%  bytes=14088492
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #42 engine+0x007c54d0    0.45%  bytes=13639444
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #43 engine+0x007cc4e0    0.43%  bytes=13122168
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #44 engine+0x007c5554    0.42%  bytes=12785248
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #45 engine+0x007c84dc    0.41%  bytes=12444960
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #46 engine+0x007d1bec    0.40%  bytes=12247500
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #47 engine+0x007ce6dc    0.40%  bytes=12127944
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #48 engine+0x007c8064    0.39%  bytes=12023844
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #49 engine+0x0011c8e0    0.39%  bytes=11949696
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #50 engine+0x0071baac    0.38%  bytes=11709488
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #51 engine+0x007d00c0    0.38%  bytes=11690952
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #52 engine+0x007d0098    0.38%  bytes=11690952
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #53 engine+0x007c55cc    0.38%  bytes=11582856
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #54 engine+0x0088cba8    0.38%  bytes=11470800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #55 engine+0x007ccad0    0.36%  bytes=11072536
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #56 engine+0x007ccb00    0.36%  bytes=11067736
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #57 engine+0x007cca10    0.35%  bytes=10810152
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #58 engine+0x007d1664    0.35%  bytes=10596192
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #59 engine+0x007c84d4    0.34%  bytes=10208376
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #60 engine+0x007c952c    0.32%  bytes=9742460
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #61 engine+0x0011c8c4    0.32%  bytes=9628752
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #62 engine+0x007cca34    0.32%  bytes=9609024
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #63 engine+0x0089bed8    0.29%  bytes=8738804
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #64 engine+0x007d95b8    0.28%  bytes=8608680
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #65 engine+0x007c80d4    0.28%  bytes=8442344
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #66 engine+0x007d1c70    0.27%  bytes=8360940
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #67 engine+0x007c8568    0.27%  bytes=8296640
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #68 engine+0x007c5400    0.27%  bytes=8190912
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #69 engine+0x007c80b8    0.27%  bytes=8181096
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #70 engine+0x007d00b0    0.26%  bytes=7793968
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #71 engine+0x007d0088    0.26%  bytes=7793968
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #72 engine+0x007c5618    0.25%  bytes=7738140
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #73 engine+0x007ce1cc    0.25%  bytes=7569396
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #74 engine+0x007c8b6c    0.25%  bytes=7567056
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #75 engine+0x007c56c8    0.25%  bytes=7478656
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #76 engine+0x007c879c    0.24%  bytes=7454408
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #77 engine+0x008dff18    0.24%  bytes=7372800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #78 engine+0x008dff0c    0.24%  bytes=7369200
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #79 engine+0x007d1c00    0.24%  bytes=7348500
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #80 engine+0x00036e94    0.24%  bytes=7337184
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #81 engine+0x007c33dc    0.24%  bytes=7325400
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #82 engine+0x007c34a4    0.24%  bytes=7325400
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #83 engine+0x007ce714    0.24%  bytes=7323080
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #84 engine+0x007cc988    0.24%  bytes=7267188
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #85 engine+0x00651310    0.24%  bytes=7211904
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #86 engine+0x007cc9ac    0.24%  bytes=7210152
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #87 engine+0x007cc994    0.24%  bytes=7210152
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #88 engine+0x007c5d78    0.23%  bytes=6930000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #89 engine+0x007d0e30    0.22%  bytes=6828084
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #90 engine+0x007d2ac8    0.22%  bytes=6797888
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #91 engine+0x007c80a4    0.22%  bytes=6727060
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #92 engine+0x007cd790    0.21%  bytes=6494848
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #93 engine+0x007cee18    0.21%  bytes=6470880
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #94 engine+0x007d215c    0.21%  bytes=6387336
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #95 engine+0x007c5da8    0.21%  bytes=6352500
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #96 engine+0x007c8770    0.21%  bytes=6294376
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #97 engine+0x0088cb9c    0.21%  bytes=6256800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #98 engine+0x005d6ed0    0.20%  bytes=6234240
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #99 engine+0x007d26f0    0.20%  bytes=6228000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #100 engine+0x007c8090    0.20%  bytes=6212360
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #101 engine+0x008e0e64    0.20%  bytes=6120000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #102 engine+0x007cc9b0    0.20%  bytes=6103520
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #103 engine+0x007de8a0    0.20%  bytes=6065416
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #104 engine+0x007d2ae8    0.20%  bytes=5948152
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #105 engine+0x007c5c48    0.19%  bytes=5921748
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #106 engine+0x007ce1f0    0.19%  bytes=5887308
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #107 engine+0x007c9540    0.19%  bytes=5845476
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #108 engine+0x007c954c    0.19%  bytes=5845476
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #109 engine+0x007d9584    0.19%  bytes=5806320
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #110 engine+0x007d2150    0.19%  bytes=5788236
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #111 engine+0x0007e33c    0.19%  bytes=5772000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #112 engine+0x00660f10    0.18%  bytes=5473312
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #113 engine+0x0007e2a4    0.18%  bytes=5460000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #114 engine+0x007c5b8c    0.18%  bytes=5360032
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #115 engine+0x00660e80    0.17%  bytes=5292800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #116 engine+0x008082c4    0.17%  bytes=5245520
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #117 engine+0x007c94ec    0.17%  bytes=5122220
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #118 engine+0x0011ed10    0.17%  bytes=5106048
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #119 engine+0x007c83fc    0.17%  bytes=5104188
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #120 engine+0x007d2b10    0.17%  bytes=5098416
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #121 engine+0x007c8ba0    0.17%  bytes=5044704
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #122 engine+0x007c8b78    0.17%  bytes=5044704
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #123 engine+0x005f7474    0.16%  bytes=4982208
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #124 engine+0x0071a6c0    0.16%  bytes=4982208
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #125 engine+0x007cc4d8    0.16%  bytes=4977936
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #126 engine+0x007c85d0    0.16%  bytes=4961728
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #127 engine+0x005d6eb4    0.16%  bytes=4959024
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #128 engine+0x007cc9d0    0.16%  bytes=4882816
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #129 engine+0x007cd7b0    0.16%  bytes=4842336
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #130 engine+0x007cc9f0    0.16%  bytes=4804512
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #131 engine+0x007cc9e0    0.16%  bytes=4804512
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #132 engine+0x007cca00    0.16%  bytes=4804512
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #133 engine+0x007c841c    0.16%  bytes=4779340
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #134 engine+0x00806bac    0.15%  bytes=4720968
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #135 engine+0x0071ba50    0.15%  bytes=4716000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #136 engine+0x007d1824    0.15%  bytes=4711200
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #137 engine+0x005f7668    0.15%  bytes=4709616
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #138 engine+0x005f7650    0.15%  bytes=4709616
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #139 engine+0x007ce6f4    0.15%  bytes=4687776
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #140 engine+0x007c876c    0.15%  bytes=4651200
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #141 engine+0x005f7410    0.15%  bytes=4567024
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #142 engine+0x007ce18c    0.15%  bytes=4485568
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #143 engine+0x007cc508    0.14%  bytes=4374056
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #144 engine+0x005f73ac    0.14%  bytes=4359432
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #145 engine+0x007d1c60    0.14%  bytes=4280008
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #146 engine+0x007cd948    0.14%  bytes=4252096
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #147 engine+0x007cd904    0.14%  bytes=4252096
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #148 engine+0x00808cd0    0.14%  bytes=4196416
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #149 engine+0x007d26c8    0.14%  bytes=4152000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #150 engine+0x005f74e4    0.14%  bytes=4151840
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #151 engine+0x0011ecf4    0.13%  bytes=4106816
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #152 engine+0x007d1810    0.13%  bytes=4104000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #153 engine+0x007c9500    0.13%  bytes=4097776
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #154 engine+0x007c53f8    0.13%  bytes=4095456
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #155 engine+0x007cd7d4    0.13%  bytes=4059280
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #156 engine+0x0007dd8c    0.13%  bytes=4056000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #157 engine+0x005c7598    0.13%  bytes=3996000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #158 engine+0x00651e6c    0.13%  bytes=3965760
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #159 engine+0x007c9558    0.13%  bytes=3896984
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #160 engine+0x007c84b4    0.13%  bytes=3823472
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #161 engine+0x007c8430    0.13%  bytes=3823472
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #162 engine+0x005bc34c    0.13%  bytes=3816000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #163 engine+0x008c95d8    0.12%  bytes=3736800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #164 engine+0x008dff38    0.12%  bytes=3686400
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #165 engine+0x00661c14    0.12%  bytes=3599104
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #166 engine+0x007ccb08    0.12%  bytes=3565120
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #167 engine+0x005bc3ac    0.12%  bytes=3561600
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #168 engine+0x007d1a5c    0.12%  bytes=3534656
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #169 engine+0x005f735c    0.12%  bytes=3529064
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #170 engine+0x005c8c1c    0.12%  bytes=3529064
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #171 engine+0x007c5518    0.12%  bytes=3513696
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #172 engine+0x007de880    0.11%  bytes=3476416
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #173 engine+0x007de8d8    0.11%  bytes=3476416
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #174 engine+0x007de92c    0.11%  bytes=3475936
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #175 engine+0x0071ba24    0.11%  bytes=3458400
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #176 engine+0x007c5c30    0.11%  bytes=3457800
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #177 engine+0x007c5dd4    0.11%  bytes=3434424
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #178 engine+0x007c8754    0.11%  bytes=3433296
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #179 engine+0x007ce1bc    0.11%  bytes=3364176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #180 engine+0x00653370    0.11%  bytes=3364176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #181 engine+0x007ce1ac    0.11%  bytes=3364176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #182 engine+0x007ce180    0.11%  bytes=3364176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #183 engine+0x007ce19c    0.11%  bytes=3364176
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #184 engine+0x007d1c68    0.11%  bytes=3344376
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #185 engine+0x007cc4c4    0.11%  bytes=3338020
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #186 engine+0x007d26a8    0.11%  bytes=3321600
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #187 engine+0x0007e220    0.11%  bytes=3276000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #188 engine+0x0007e0f0    0.11%  bytes=3276000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #189 engine+0x007c5728    0.11%  bytes=3265248
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #190 engine+0x007cede4    0.11%  bytes=3235440
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #191 engine+0x007c58fc    0.11%  bytes=3235440
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #192 engine+0x007d9534    0.11%  bytes=3228288
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #193 engine+0x007d0ef8    0.11%  bytes=3213216
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #194 engine+0x007ce73c    0.10%  bytes=3197280
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #195 engine+0x007c5828    0.10%  bytes=3155868
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #196 engine+0x00807e8c    0.10%  bytes=3147312
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #197 engine+0x000800a0    0.10%  bytes=3120000
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #198 engine+0x007c8838    0.10%  bytes=3095080
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #199 engine+0x007c9510    0.10%  bytes=3073332
+08-06 03:18:22.197 19868 19907 I abshim  : [gprofd] #200 engine+0x00808ed4    0.10%  bytes=3063600
+08-06 03:18:22.197 19868 19907 I abshim  : [pngverify] FINAL: 0 rows match, 0 MISMATCH, 0 skipped, 29872 native, 0 handed back
+08-06 03:18:22.197 19868 19907 I abshim  : [adler] FINAL: calls=72 verified-equal=0 MISMATCH=0 handed-back=72 skipped-natively=0
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] CALL      op 28 ended 7145552 runs (36.5% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] TFORLOOP  op 33 ended 5105593 runs (26.1% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] SETTABLE  op 9  ended 1930065 runs (9.9% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] NEWTABLE  op 10 ended 1219268 runs (6.2% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] VARARG    op 37 ended 1140025 runs (5.8% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] RETURN    op 30 ended 1101451 runs (5.6% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] TAILCALL  op 29 ended 569997 runs (2.9% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] LEN       op 20 ended 395811 runs (2.0% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] FORPREP   op 32 ended 324464 runs (1.7% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmbail] SETGLOBAL op 7  ended 192632 runs (1.0% of bails)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] CALL      op 28 declined 7145552 of 13339254 dispatches (53.6% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] TFORLOOP  op 33 declined 5105593 of 5105593 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] SETTABLE  op 9  declined 1930065 of 4796411 dispatches (40.2% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] NEWTABLE  op 10 declined 1219268 of 1219268 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] VARARG    op 37 declined 1140025 of 1140025 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] RETURN    op 30 declined 1101451 of 7944825 dispatches (13.9% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] TAILCALL  op 29 declined 569997 of 569997 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] LEN       op 20 declined 395811 of 395811 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] FORPREP   op 32 declined 324464 of 324464 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrate] SETGLOBAL op 7  declined 192632 of 192632 dispatches (100.0% DECLINE RATE)
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmst] SETTABLE declines: absent-key(insert)=2995696  nil-slot(__newindex?)=8250  GC-barrier=156  other=6926
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmst] absent-key breakdown: free-node(cheap)=2891901  rehash(allocator)=103795  unreadable=0
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmst] main position: FREE(no relink)=1426896  occupied(needs relink)=1568800
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmst] native insert: committed=1080963 declined=1914733
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmrun] run-length histogram (>=len:count): 0:4288775 1:3376254 2:4114104 4:2723010 8:2637921 16:1546124 32:411870 64:426802 128:31833 256:9
+08-06 03:18:22.197 19868 19907 I abshim  : [luavmfast] runs=19556702 retiring 147368473 opcodes = MEAN 7.54 per bail, zero-length 4288775 (21.9%)
+08-06 03:18:22.811 19868 19949 I abshim  : [nativeframe] fired 10201 of 10200 loop(s), 20861045 frame(s) native, 0 declined, 5763 entries
+08-06 03:18:26.121 19868 19949 I abshim  : [nativeframe] fired 10401 of 10400 loop(s), 21270045 frame(s) native, 0 declined, 5836 entries
+08-06 03:18:29.368 19868 19949 I abshim  : [nativeframe] fired 10601 of 10600 loop(s), 21679045 frame(s) native, 0 declined, 5904 entries
+08-06 03:18:29.699 19868 19907 I abshim  : [hot-stub] slot=28 name=strlen calls=9961472
+08-06 03:18:32.662 19868 19949 I abshim  : [nativeframe] fired 10801 of 10800 loop(s), 22088045 frame(s) native, 0 declined, 5970 entries
+08-06 03:18:35.302 19868 19949 I abshim  : [nativeframe] fired 11001 of 11000 loop(s), 22497045 frame(s) native, 0 declined, 6031 entries
+08-06 03:18:38.114 19868 19949 I abshim  : [nativeframe] fired 11201 of 11200 loop(s), 22906045 frame(s) native, 0 declined, 6089 entries
+08-06 03:18:42.362 19868 19907 I abshim  : [hot-stub] slot=63 name=strcmp calls=4718592
+08-06 03:18:42.446 19868 19949 I abshim  : [nativeframe] fired 11401 of 11400 loop(s), 23315045 frame(s) native, 0 declined, 6166 entries
+08-06 03:18:44.631 19868 19907 I abshim  : frame[5101] GL draws=241004 (+15900 since last) clears=5101 useProgram=55921
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] frame[5101]: 2622136155 blocks executed, 56042741750 emulated bytes over 59450 distinct blocks, lost=0 (0.000%)
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #01 engine+0x0089bef4    1.63%  bytes=914469632 hits=14288588
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #02 engine+0x00646b74    1.46%  bytes=815781440 hits=25493170
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #03 engine+0x007c8348    1.22%  bytes=681162672 hits=14190889
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #04 engine+0x007de8b4    1.13%  bytes=631800576 hits=17550016
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #05 engine+0x007c84fc    1.09%  bytes=609095968 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #06 engine+0x007c800c    1.01%  bytes=564665728 hits=12833312
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #07 engine+0x007c8038    1.01%  bytes=564665728 hits=12833312
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #08 engine+0x00769818    0.94%  bytes=525175588 hits=4235287
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #09 engine+0x00646b60    0.91%  bytes=509870080 hits=25493504
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #10 engine+0x007d1724    0.91%  bytes=508411392 hits=21183808
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #11 engine+0x006f51b8    0.89%  bytes=496639440 hits=6897770
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #12 engine+0x006f52d4    0.85%  bytes=475619840 hits=14863120
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #13 engine+0x007d1b9c    0.82%  bytes=457459120 hits=5718239
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #14 engine+0x007c8070    0.81%  bytes=455641632 hits=18985068
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #15 engine+0x00769c44    0.81%  bytes=454783944 hits=18949331
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #16 engine+0x0011c8e0    0.80%  bytes=448044192 hits=14001381
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #17 engine+0x007ccad8    0.74%  bytes=412022400 hits=17167600
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #18 engine+0x00036e58    0.72%  bytes=405371328 hits=33780944
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #19 engine+0x007c8400    0.71%  bytes=397344892 hits=14190889
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #20 engine+0x006f5070    0.71%  bytes=395528112 hits=5493446
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #21 engine+0x00768f70    0.70%  bytes=394258368 hits=4106858
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #22 engine+0x0076d0b0    0.67%  bytes=377371768 hits=4965418
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #23 engine+0x0011c8c4    0.64%  bytes=357671076 hits=12773967
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #24 engine+0x007d1680    0.63%  bytes=353948160 hits=17697408
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #25 engine+0x00769228    0.63%  bytes=353203968 hits=3679208
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #26 engine+0x007ccaf0    0.61%  bytes=342157728 hits=21384858
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #27 engine+0x007c33b4    0.60%  bytes=334080240 hits=8352006
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #28 engine+0x007c84a4    0.58%  bytes=323199728 hits=20199983
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #29 engine+0x007d1c38    0.55%  bytes=307246120 hits=7681153
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #30 engine+0x00646b54    0.55%  bytes=305922048 hits=25493504
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #31 engine+0x00646210    0.55%  bytes=305528832 hits=25460736
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #32 engine+0x00651310    0.54%  bytes=301028304 hits=6271423
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #33 engine+0x007c8530    0.50%  bytes=281121216 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #34 engine+0x007692a4    0.50%  bytes=277563756 hits=797597
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #35 engine+0x00751000    0.45%  bytes=252389844 hits=778981
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #36 engine+0x008e1dc8    0.45%  bytes=252117184 hits=15757324
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #37 engine+0x007cd790    0.45%  bytes=251836480 hits=7869890
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #38 engine+0x007d2ac8    0.44%  bytes=248647616 hits=7770238
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #39 engine+0x007c80bc    0.44%  bytes=247049040 hits=10293710
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #40 engine+0x007c5484    0.44%  bytes=245541348 hits=6820593
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #41 engine+0x0065c0ec    0.42%  bytes=235513572 hits=8411199
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #42 engine+0x00718d00    0.42%  bytes=235219904 hits=482008
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #43 engine+0x007c84e8    0.42%  bytes=234267680 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #44 engine+0x007c8b34    0.42%  bytes=233171120 hits=5829278
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #45 engine+0x007c8594    0.41%  bytes=227054224 hits=14190889
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #46 engine+0x007c84c4    0.41%  bytes=227054224 hits=14190889
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #47 engine+0x007d2ae8    0.39%  bytes=217566664 hits=7770238
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #48 engine+0x005c8c8c    0.39%  bytes=216549012 hits=487723
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #49 engine+0x007ce1cc    0.38%  bytes=213586956 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #50 engine+0x0089bed8    0.38%  bytes=210891600 hits=2292300
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #51 engine+0x00757074    0.37%  bytes=207566000 hits=12972875
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #52 engine+0x00769aac    0.34%  bytes=193345420 hits=568663
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #53 engine+0x007c8558    0.33%  bytes=187414144 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #54 engine+0x007c8548    0.33%  bytes=187414144 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #55 engine+0x007c8b80    0.33%  bytes=186536896 hits=5829278
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #56 engine+0x007d2b10    0.33%  bytes=186485712 hits=7770238
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #57 engine+0x007cd7b0    0.33%  bytes=184562232 hits=7690093
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #58 engine+0x007c5d78    0.32%  bytes=177393744 hits=3695703
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #59 engine+0x007c8088    0.31%  bytes=175937264 hits=21992158
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #60 engine+0x007ccad0    0.31%  bytes=171222920 hits=21402865
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #61 engine+0x007ccb00    0.31%  bytes=171078864 hits=21384858
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #62 engine+0x0088cba8    0.30%  bytes=170521890 hits=7750995
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #63 engine+0x007d26d0    0.30%  bytes=168409920 hits=5262810
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #64 engine+0x007ce1f0    0.30%  bytes=166123188 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #65 engine+0x00768ea0    0.29%  bytes=164362188 hits=2417091
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #66 engine+0x007c5da8    0.29%  bytes=162610932 hits=3695703
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #67 engine+0x007d1664    0.29%  bytes=162017616 hits=3375367
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #68 engine+0x006b49d0    0.29%  bytes=160719392 hits=5022481
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #69 engine+0x007ce714    0.28%  bytes=158814880 hits=3970372
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #70 engine+0x007c8464    0.28%  bytes=158560320 hits=2477505
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #71 engine+0x00750f34    0.28%  bytes=158291760 hits=775940
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #72 engine+0x007cd7d4    0.28%  bytes=157397800 hits=7869890
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #73 engine+0x007d0e30    0.27%  bytes=151228192 hits=2223944
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #74 engine+0x00769a74    0.26%  bytes=147022960 hits=2625410
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #75 engine+0x007d215c    0.26%  bytes=145354680 hits=2018815
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #76 engine+0x007c5c48    0.26%  bytes=144152388 hits=4004233
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #77 engine+0x007c5400    0.25%  bytes=141315296 hits=8832206
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #78 engine+0x007c84dc    0.25%  bytes=140560608 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #79 engine+0x007d1c0c    0.25%  bytes=139947500 hits=3180625
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #80 engine+0x007c8064    0.24%  bytes=135605904 hits=11300492
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #81 engine+0x007c3494    0.24%  bytes=133632096 hits=8352006
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #82 engine+0x007cee18    0.23%  bytes=131216608 hits=4100519
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #83 engine+0x005c8a2c    0.23%  bytes=130085440 hits=813034
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #84 engine+0x007c5b8c    0.23%  bytes=129003232 hits=4031351
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #85 engine+0x007ce18c    0.23%  bytes=126570048 hits=7910628
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #86 engine+0x008dff18    0.22%  bytes=125976576 hits=10498048
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #87 engine+0x008dff0c    0.22%  bytes=125915064 hits=10492922
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #88 engine+0x00036e94    0.22%  bytes=124405248 hits=10367104
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #89 engine+0x00660f10    0.22%  bytes=123419192 hits=1186723
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #90 engine+0x007695f0    0.22%  bytes=122890392 hits=1137874
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #91 engine+0x00769400    0.22%  bytes=121234744 hits=797597
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #92 engine+0x00660e80    0.21%  bytes=120008400 hits=1200084
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #93 engine+0x007d1c70    0.21%  bytes=118110860 hits=5905543
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #94 engine+0x007d1bec    0.20%  bytes=114364780 hits=5718239
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #95 engine+0x007c84d4    0.20%  bytes=113527112 hits=14190889
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #96 engine+0x00651e6c    0.20%  bytes=111787680 hits=2328910
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #97 engine+0x008e0e64    0.19%  bytes=104570400 hits=1307130
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #98 engine+0x005d6ed0    0.19%  bytes=104565280 hits=3267665
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #99 engine+0x007c55e4    0.18%  bytes=102717936 hits=2853276
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #100 engine+0x007c80d4    0.18%  bytes=102666496 hits=12833312
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #101 engine+0x00651358    0.18%  bytes=100342768 hits=6271423
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #102 engine+0x007ec400    0.18%  bytes=99847168 hits=97507
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #103 engine+0x007ec000    0.18%  bytes=99847168 hits=97507
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #104 engine+0x007cc4e0    0.17%  bytes=96087936 hits=4003664
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #105 engine+0x007ebc28    0.17%  bytes=95946888 hits=97507
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #106 engine+0x00768f08    0.17%  bytes=95264320 hits=1190804
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #107 engine+0x007ce180    0.17%  bytes=94927560 hits=7910630
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #108 engine+0x007ce1bc    0.17%  bytes=94927536 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #109 engine+0x007ce1ac    0.17%  bytes=94927536 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #110 engine+0x007ce19c    0.17%  bytes=94927536 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #111 engine+0x00653370    0.17%  bytes=94927536 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #112 engine+0x007c8568    0.17%  bytes=93707072 hits=11713384
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #113 engine+0x007cca10    0.17%  bytes=93044412 hits=2584567
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #114 engine+0x0088cb9c    0.17%  bytes=93011940 hits=7750995
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #115 engine+0x007cd7c8    0.16%  bytes=92281116 hits=7690093
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #116 engine+0x007de8a0    0.16%  bytes=92241352 hits=1647167
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #117 engine+0x007c5dd4    0.16%  bytes=91402920 hits=3264390
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #118 engine+0x007cd904    0.16%  bytes=91334624 hits=2854207
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #119 engine+0x007cd948    0.16%  bytes=91327296 hits=2853978
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #120 engine+0x007d95b8    0.16%  bytes=90607248 hits=3775302
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #121 engine+0x00769800    0.16%  bytes=89546068 hits=605041
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #122 engine+0x00769170    0.16%  bytes=89482392 hits=1242811
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #123 engine+0x00769208    0.16%  bytes=88665088 hits=692696
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #124 engine+0x0071baac    0.16%  bytes=88551288 hits=1581273
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #125 engine+0x007c5c30    0.16%  bytes=88433376 hits=3684724
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #126 engine+0x007ef000    0.16%  bytes=87756300 hits=97507
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #127 engine+0x007d2150    0.16%  bytes=87264756 hits=7272063
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #128 engine+0x0076a950    0.16%  bytes=86941392 hits=3622558
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #129 engine+0x000374ac    0.15%  bytes=86337372 hits=7194781
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #130 engine+0x007c54d0    0.15%  bytes=83352192 hits=2976864
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #131 engine+0x007ce6f4    0.15%  bytes=82892032 hits=2590376
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #132 engine+0x005d6eb4    0.15%  bytes=82794908 hits=2956961
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #133 engine+0x007cca34    0.15%  bytes=82706144 hits=2584567
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #134 engine+0x007695a8    0.15%  bytes=81927288 hits=1137879
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #135 engine+0x00661c14    0.15%  bytes=81605712 hits=1200084
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #136 engine+0x005ee544    0.14%  bytes=80481772 hits=2874349
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #137 engine+0x007d0c98    0.14%  bytes=80234920 hits=2005873
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #138 engine+0x007c5554    0.14%  bytes=79425752 hits=1418317
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #139 engine+0x007d1810    0.14%  bytes=78948936 hits=1096513
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #140 engine+0x00755fa4    0.14%  bytes=78887224 hits=1517062
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #141 engine+0x005ee6c8    0.14%  bytes=77739648 hits=2776416
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #142 engine+0x007c2ca4    0.14%  bytes=76350704 hits=4771919
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #143 engine+0x0065134c    0.13%  bytes=75257076 hits=6271423
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #144 engine+0x00651340    0.13%  bytes=75257076 hits=6271423
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #145 engine+0x007c5c14    0.13%  bytes=73694480 hits=3684724
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #146 engine+0x007c5828    0.13%  bytes=73430208 hits=2039728
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #147 engine+0x007c5728    0.13%  bytes=72276120 hits=1290645
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #148 engine+0x007c80a4    0.13%  bytes=72137660 hits=3606883
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #149 engine+0x007ce6dc    0.13%  bytes=71866536 hits=2994439
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #150 engine+0x007d9534    0.13%  bytes=71507744 hits=2553848
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #151 engine+0x007d00c0    0.13%  bytes=71444736 hits=2976864
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #152 engine+0x007d0098    0.13%  bytes=71444736 hits=2976864
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #153 engine+0x00653364    0.13%  bytes=71195652 hits=5932971
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #154 engine+0x007d0ef8    0.13%  bytes=71166208 hits=2223944
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #155 engine+0x007c80b8    0.13%  bytes=71108856 hits=2539602
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #156 engine+0x007c53f8    0.13%  bytes=70657648 hits=8832206
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #157 engine+0x00768f58    0.13%  bytes=70403280 hits=586694
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #158 engine+0x007cdc0c    0.13%  bytes=70318164 hits=2511363
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #159 engine+0x007c55cc    0.13%  bytes=70126224 hits=2921926
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #160 engine+0x007c8b6c    0.12%  bytes=69951336 hits=5829278
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #161 engine+0x007d1c00    0.12%  bytes=68618868 hits=5718239
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #162 engine+0x007c5a14    0.12%  bytes=68361816 hits=2848409
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #163 engine+0x007d33d4    0.12%  bytes=68110540 hits=3405527
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #164 engine+0x007ccb08    0.12%  bytes=67764240 hits=4235265
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #165 engine+0x0011ed10    0.12%  bytes=67061952 hits=2095686
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #166 engine+0x007c33dc    0.12%  bytes=66816048 hits=8352006
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #167 engine+0x007c34a4    0.12%  bytes=66816048 hits=8352006
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #168 engine+0x007c643c    0.12%  bytes=66547800 hits=1848550
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #169 engine+0x007cd924    0.12%  bytes=66418800 hits=2767450
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #170 engine+0x007cedf4    0.12%  bytes=66372672 hits=2765528
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #171 engine+0x007c95cc    0.12%  bytes=65984328 hits=2749347
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #172 engine+0x007c58fc    0.12%  bytes=65608304 hits=4100519
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #173 engine+0x007cede4    0.12%  bytes=65608304 hits=4100519
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #174 engine+0x007c5e0c    0.12%  bytes=65287800 hits=3264390
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #175 engine+0x005c8678    0.11%  bytes=64430216 hits=847766
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #176 engine+0x007691b8    0.11%  bytes=63807760 hits=797597
+08-06 03:18:44.689 19868 19907 I abshim  : [gprof] #177 engine+0x008c95d8    0.11%  bytes=63588672 hits=1766352
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #178 engine+0x007ce9b8    0.11%  bytes=63349344 hits=1979667
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #179 engine+0x007ce130    0.11%  bytes=63285040 hits=7910630
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #180 engine+0x007ce154    0.11%  bytes=63285024 hits=7910628
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #181 engine+0x007cc988    0.11%  bytes=63275604 hits=5272967
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #182 engine+0x008dff38    0.11%  bytes=62988288 hits=5249024
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #183 engine+0x007cd7e8    0.11%  bytes=62959120 hits=7869890
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #184 engine+0x007cc9ac    0.11%  bytes=62915352 hits=2621473
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #185 engine+0x007cc994    0.11%  bytes=62915352 hits=2621473
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #186 engine+0x007c2c90    0.11%  bytes=62162224 hits=7770278
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #187 engine+0x007d1c60    0.11%  bytes=61449224 hits=7681153
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #188 engine+0x007d9584    0.11%  bytes=60760848 hits=3797553
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #189 engine+0x007cc4c4    0.11%  bytes=60462740 hits=3023137
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #190 engine+0x005c7598    0.11%  bytes=60311124 hits=1675309
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #191 engine+0x007c8090    0.11%  bytes=60141800 hits=3007090
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #192 engine+0x007c952c    0.11%  bytes=59472060 hits=2973603
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #193 engine+0x007cdbe8    0.10%  bytes=57867888 hits=2411162
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #194 engine+0x005bc34c    0.10%  bytes=57840960 hits=964016
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #195 engine+0x007c83fc    0.10%  bytes=56763556 hits=14190889
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #196 engine+0x00037044    0.10%  bytes=56728296 hits=4727358
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #197 engine+0x007c85d0    0.10%  bytes=56165696 hits=1755178
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #198 engine+0x005c7ec8    0.10%  bytes=55713684 hits=1071417
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #199 engine+0x007c5e48    0.10%  bytes=55686896 hits=3480431
+08-06 03:18:44.690 19868 19907 I abshim  : [gprof] #200 engine+0x007564f8    0.10%  bytes=55433004 hits=1259841
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] frame[5101]: interval = 3127645218 emulated bytes since the last dump
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #01 engine+0x00646b74    1.96%  bytes=61341184
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #02 engine+0x007c8348    1.96%  bytes=61304832
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #03 engine+0x007c84fc    1.73%  bytes=53968928
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #04 engine+0x007de8b4    1.66%  bytes=51929892
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #05 engine+0x007d1b9c    1.57%  bytes=49011680
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #06 engine+0x007c800c    1.49%  bytes=46479004
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #07 engine+0x007c8038    1.49%  bytes=46479004
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #08 engine+0x007c8070    1.45%  bytes=45375384
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #09 engine+0x007d1724    1.25%  bytes=39050544
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #10 engine+0x00646b60    1.23%  bytes=38338560
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #11 engine+0x007c33b4    1.17%  bytes=36649040
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #12 engine+0x007c8400    1.14%  bytes=35761152
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #13 engine+0x0089bef4    1.12%  bytes=34931072
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #14 engine+0x007c84a4    1.08%  bytes=33794928
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #15 engine+0x007d26d0    0.98%  bytes=30700800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #16 engine+0x007ccad8    0.89%  bytes=27889560
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #17 engine+0x007d1680    0.89%  bytes=27755720
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #18 engine+0x007c8b34    0.81%  bytes=25244920
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #19 engine+0x007c8530    0.80%  bytes=24908736
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #20 engine+0x005c8c8c    0.74%  bytes=23023620
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #21 engine+0x00646b54    0.74%  bytes=23003136
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #22 engine+0x00646210    0.74%  bytes=23003136
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #23 engine+0x007ccaf0    0.71%  bytes=22173184
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #24 engine+0x007d1c38    0.68%  bytes=21424000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #25 engine+0x007c84e8    0.66%  bytes=20757280
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #26 engine+0x007c8594    0.65%  bytes=20434944
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #27 engine+0x007c84c4    0.65%  bytes=20434944
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #28 engine+0x007c8b80    0.65%  bytes=20195936
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #29 engine+0x00036e58    0.61%  bytes=19016832
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #30 engine+0x007c80bc    0.59%  bytes=18333240
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #31 engine+0x007c8088    0.56%  bytes=17612312
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #32 engine+0x007c55e4    0.54%  bytes=17045532
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #33 engine+0x007c8558    0.53%  bytes=16605824
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #34 engine+0x007c8548    0.53%  bytes=16605824
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #35 engine+0x0065c0ec    0.51%  bytes=15892800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #36 engine+0x007c5484    0.50%  bytes=15740532
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #37 engine+0x00718d00    0.50%  bytes=15518400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #38 engine+0x007c8464    0.49%  bytes=15316480
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #39 engine+0x008e1dc8    0.47%  bytes=14755200
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #40 engine+0x007c3494    0.47%  bytes=14659616
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #41 engine+0x007d1c0c    0.45%  bytes=14088360
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #42 engine+0x007c54d0    0.44%  bytes=13644148
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #43 engine+0x007cc4e0    0.42%  bytes=13144488
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #44 engine+0x007c5554    0.41%  bytes=12785024
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #45 engine+0x007c84dc    0.40%  bytes=12454368
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #46 engine+0x007d1bec    0.39%  bytes=12252920
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #47 engine+0x007ce6dc    0.39%  bytes=12136368
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #48 engine+0x007c8064    0.38%  bytes=12031980
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #49 engine+0x0011c8e0    0.38%  bytes=11961984
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #50 engine+0x0071baac    0.37%  bytes=11707080
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #51 engine+0x007d00c0    0.37%  bytes=11694984
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #52 engine+0x007d0098    0.37%  bytes=11694984
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #53 engine+0x007c55cc    0.37%  bytes=11586936
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #54 engine+0x0088cba8    0.37%  bytes=11470800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #55 engine+0x007ccad0    0.35%  bytes=11091392
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #56 engine+0x007ccb00    0.35%  bytes=11086592
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #57 engine+0x007cca10    0.35%  bytes=10820016
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #58 engine+0x007d1664    0.34%  bytes=10600464
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #59 engine+0x007c84d4    0.33%  bytes=10217472
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #60 engine+0x007c952c    0.31%  bytes=9745820
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #61 engine+0x0011c8c4    0.31%  bytes=9638608
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #62 engine+0x007cca34    0.31%  bytes=9617792
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #63 engine+0x0089bed8    0.28%  bytes=8750488
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #64 engine+0x007d95b8    0.28%  bytes=8611632
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #65 engine+0x007c80d4    0.27%  bytes=8450728
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #66 engine+0x007d1c70    0.27%  bytes=8371140
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #67 engine+0x007c8568    0.27%  bytes=8302912
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #68 engine+0x007c5400    0.26%  bytes=8196048
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #69 engine+0x007c80b8    0.26%  bytes=8188768
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #70 engine+0x007d00b0    0.25%  bytes=7796656
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #71 engine+0x007d0088    0.25%  bytes=7796656
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #72 engine+0x007c5618    0.25%  bytes=7741660
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #73 engine+0x007ce1cc    0.24%  bytes=7583112
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #74 engine+0x007c8b6c    0.24%  bytes=7573476
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #75 engine+0x007c56c8    0.24%  bytes=7478528
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #76 engine+0x007c879c    0.24%  bytes=7459036
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #77 engine+0x008dff18    0.24%  bytes=7372800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #78 engine+0x008dff0c    0.24%  bytes=7369200
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #79 engine+0x007d1c00    0.24%  bytes=7351752
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #80 engine+0x00036e94    0.23%  bytes=7340064
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #81 engine+0x007ce714    0.23%  bytes=7338960
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #82 engine+0x007c33dc    0.23%  bytes=7329808
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #83 engine+0x007c34a4    0.23%  bytes=7329808
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #84 engine+0x007cc988    0.23%  bytes=7276140
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #85 engine+0x007cc9ac    0.23%  bytes=7216824
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #86 engine+0x007cc994    0.23%  bytes=7216824
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #87 engine+0x00651310    0.23%  bytes=7216416
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #88 engine+0x007c5d78    0.22%  bytes=6937008
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #89 engine+0x007d0e30    0.22%  bytes=6830600
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #90 engine+0x007d2ac8    0.22%  bytes=6807680
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #91 engine+0x007c80a4    0.22%  bytes=6734540
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #92 engine+0x007cee18    0.21%  bytes=6517216
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #93 engine+0x007cd790    0.21%  bytes=6499232
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #94 engine+0x007d215c    0.20%  bytes=6390000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #95 engine+0x007c5da8    0.20%  bytes=6358924
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #96 engine+0x007c8770    0.20%  bytes=6298292
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #97 engine+0x0088cb9c    0.20%  bytes=6256800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #98 engine+0x005d6ed0    0.20%  bytes=6235520
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #99 engine+0x007d26f0    0.20%  bytes=6228000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #100 engine+0x007c8090    0.20%  bytes=6217960
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #101 engine+0x008e0e64    0.20%  bytes=6120000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #102 engine+0x007cc9b0    0.20%  bytes=6112880
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #103 engine+0x007de8a0    0.20%  bytes=6111560
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #104 engine+0x008082c4    0.19%  bytes=6083280
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #105 engine+0x007d2ae8    0.19%  bytes=5956720
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #106 engine+0x007c5c48    0.19%  bytes=5931648
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #107 engine+0x007ce1f0    0.19%  bytes=5897976
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #108 engine+0x007c9540    0.19%  bytes=5847492
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #109 engine+0x007c954c    0.19%  bytes=5847492
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #110 engine+0x007d33d4    0.19%  bytes=5827920
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #111 engine+0x007d9584    0.19%  bytes=5808288
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #112 engine+0x007d2150    0.19%  bytes=5794488
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #113 engine+0x0007e33c    0.18%  bytes=5772000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #114 engine+0x00660f10    0.18%  bytes=5478928
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #115 engine+0x00806bac    0.18%  bytes=5474952
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #116 engine+0x0007e2a4    0.17%  bytes=5460000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #117 engine+0x007c5b8c    0.17%  bytes=5368704
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #118 engine+0x00660e80    0.17%  bytes=5298200
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #119 engine+0x007c94ec    0.16%  bytes=5125700
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #120 engine+0x007c83fc    0.16%  bytes=5108736
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #121 engine+0x007d2b10    0.16%  bytes=5105760
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #122 engine+0x0011ed10    0.16%  bytes=5104896
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #123 engine+0x007c8b78    0.16%  bytes=5048984
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #124 engine+0x007c8ba0    0.16%  bytes=5045512
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #125 engine+0x007cc4d8    0.16%  bytes=4987984
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #126 engine+0x005f7474    0.16%  bytes=4978080
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #127 engine+0x0071a6c0    0.16%  bytes=4978080
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #128 engine+0x007c85d0    0.16%  bytes=4964576
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #129 engine+0x005d6eb4    0.16%  bytes=4960032
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #130 engine+0x007cc9d0    0.16%  bytes=4890304
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #131 engine+0x00808cd0    0.16%  bytes=4866624
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #132 engine+0x007cd7b0    0.15%  bytes=4845624
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #133 engine+0x007cc9f0    0.15%  bytes=4808896
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #134 engine+0x007cc9e0    0.15%  bytes=4808896
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #135 engine+0x007cca00    0.15%  bytes=4808896
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #136 engine+0x007c841c    0.15%  bytes=4786400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #137 engine+0x0071ba50    0.15%  bytes=4716000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #138 engine+0x007d1824    0.15%  bytes=4711200
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #139 engine+0x005f7668    0.15%  bytes=4708776
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #140 engine+0x005f7650    0.15%  bytes=4708776
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #141 engine+0x007ce6f4    0.15%  bytes=4697952
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #142 engine+0x007d33c4    0.15%  bytes=4662336
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #143 engine+0x007c876c    0.15%  bytes=4651200
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #144 engine+0x005f7410    0.15%  bytes=4563240
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #145 engine+0x007ce18c    0.14%  bytes=4493696
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #146 engine+0x007cc508    0.14%  bytes=4381496
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #147 engine+0x005f73ac    0.14%  bytes=4355820
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #148 engine+0x007d1c60    0.14%  bytes=4284800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #149 engine+0x007cd904    0.14%  bytes=4266272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #150 engine+0x007cd948    0.14%  bytes=4266272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #151 engine+0x007d26c8    0.13%  bytes=4152000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #152 engine+0x005f74e4    0.13%  bytes=4148400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #153 engine+0x0011ecf4    0.13%  bytes=4105864
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #154 engine+0x007d1810    0.13%  bytes=4104000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #155 engine+0x007c9500    0.13%  bytes=4100560
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #156 engine+0x007c53f8    0.13%  bytes=4098024
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #157 engine+0x007cd7d4    0.13%  bytes=4062020
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #158 engine+0x0007dd8c    0.13%  bytes=4056000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #159 engine+0x005c7598    0.13%  bytes=3996000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #160 engine+0x00651e6c    0.13%  bytes=3973776
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #161 engine+0x007c9558    0.12%  bytes=3898328
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #162 engine+0x007c84b4    0.12%  bytes=3829120
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #163 engine+0x007c8430    0.12%  bytes=3829120
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #164 engine+0x005bc34c    0.12%  bytes=3816000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #165 engine+0x008c95d8    0.12%  bytes=3736800
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #166 engine+0x008dff38    0.12%  bytes=3686400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #167 engine+0x00807e8c    0.12%  bytes=3649968
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #168 engine+0x00661c14    0.12%  bytes=3602776
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #169 engine+0x007ccb08    0.11%  bytes=3589744
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #170 engine+0x005bc3ac    0.11%  bytes=3561600
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #171 engine+0x007d1a5c    0.11%  bytes=3534752
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #172 engine+0x005f735c    0.11%  bytes=3526140
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #173 engine+0x005c8c1c    0.11%  bytes=3526140
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #174 engine+0x007c5518    0.11%  bytes=3513648
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #175 engine+0x007de880    0.11%  bytes=3502976
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #176 engine+0x007de8d8    0.11%  bytes=3502976
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #177 engine+0x007de92c    0.11%  bytes=3502336
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #178 engine+0x007c5c30    0.11%  bytes=3461304
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #179 engine+0x0071ba24    0.11%  bytes=3458400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #180 engine+0x007c5dd4    0.11%  bytes=3438344
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #181 engine+0x007c8754    0.11%  bytes=3435432
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #182 engine+0x007d339c    0.11%  bytes=3411232
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #183 engine+0x00808ed4    0.11%  bytes=3380400
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #184 engine+0x007cc4c4    0.11%  bytes=3370960
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #185 engine+0x00653370    0.11%  bytes=3370272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #186 engine+0x007ce180    0.11%  bytes=3370272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #187 engine+0x007ce1bc    0.11%  bytes=3370272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #188 engine+0x007ce1ac    0.11%  bytes=3370272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #189 engine+0x007ce19c    0.11%  bytes=3370272
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #190 engine+0x007d1c68    0.11%  bytes=3348456
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #191 engine+0x007d26a8    0.11%  bytes=3321600
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #192 engine+0x0007e220    0.10%  bytes=3276000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #193 engine+0x0007e0f0    0.10%  bytes=3276000
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #194 engine+0x007c5728    0.10%  bytes=3265696
+08-06 03:18:44.750 19868 19907 I abshim  : [gprofd] #195 engine+0x007c58fc    0.10%  bytes=3258608
+08-06 03:18:44.751 19868 19907 I abshim  : [gprofd] #196 engine+0x007cede4    0.10%  bytes=3258608
+08-06 03:18:44.751 19868 19907 I abshim  : [gprofd] #197 engine+0x007d9534    0.10%  bytes=3228736
+08-06 03:18:44.751 19868 19907 I abshim  : [gprofd] #198 engine+0x007ce73c    0.10%  bytes=3223168
+08-06 03:18:44.751 19868 19907 I abshim  : [gprofd] #199 engine+0x007d0ef8    0.10%  bytes=3214400
+08-06 03:18:44.751 19868 19907 I abshim  : [gprofd] #200 engine+0x007c5828    0.10%  bytes=3156300
+08-06 03:18:44.751 19868 19907 I abshim  : [pngverify] FINAL: 0 rows match, 0 MISMATCH, 0 skipped, 29872 native, 0 handed back
+08-06 03:18:44.751 19868 19907 I abshim  : [adler] FINAL: calls=72 verified-equal=0 MISMATCH=0 handed-back=72 skipped-natively=0
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] CALL      op 28 ended 7681152 runs (36.3% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] TFORLOOP  op 33 ended 5718239 runs (27.0% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] SETTABLE  op 9  ended 2018815 runs (9.5% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] NEWTABLE  op 10 ended 1276924 runs (6.0% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] VARARG    op 37 ended 1201829 runs (5.7% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] RETURN    op 30 ended 1119928 runs (5.3% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] TAILCALL  op 29 ended 680458 runs (3.2% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] LEN       op 20 ended 449952 runs (2.1% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] FORPREP   op 32 ended 375172 runs (1.8% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmbail] SETGLOBAL op 7  ended 204332 runs (1.0% of bails)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] CALL      op 28 declined 7681152 of 14414471 dispatches (53.3% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] TFORLOOP  op 33 declined 5718239 of 5718239 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] SETTABLE  op 9  declined 2018815 of 5111318 dispatches (39.5% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] NEWTABLE  op 10 declined 1276924 of 1276924 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] VARARG    op 37 declined 1201829 of 1201829 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] RETURN    op 30 declined 1119928 of 8619962 dispatches (13.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] TAILCALL  op 29 declined 680458 of 680458 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] LEN       op 20 declined 449952 of 449952 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] FORPREP   op 32 declined 375172 of 375172 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrate] SETGLOBAL op 7  declined 204332 of 204332 dispatches (100.0% DECLINE RATE)
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmst] SETTABLE declines: absent-key(insert)=3121163  nil-slot(__newindex?)=9448  GC-barrier=158  other=8128
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmst] absent-key breakdown: free-node(cheap)=3012198  rehash(allocator)=108965  unreadable=0
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmst] main position: FREE(no relink)=1483186  occupied(needs relink)=1637977
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmst] native insert: committed=1120082 declined=2001081
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmrun] run-length histogram (>=len:count): 0:4508941 1:3761874 2:4574584 4:2917747 8:2802667 16:1687628 32:433295 64:457730 128:39333 256:9
+08-06 03:18:44.751 19868 19907 I abshim  : [luavmfast] runs=21183808 retiring 160364623 opcodes = MEAN 7.57 per bail, zero-length 4508941 (21.3%)
+08-06 03:18:44.781 19868 19949 I abshim  : [nativeframe] fired 11601 of 11600 loop(s), 23724045 frame(s) native, 0 declined, 6219 entries
+08-06 03:18:48.119 19868 19949 I abshim  : [nativeframe] fired 11801 of 11800 loop(s), 24133045 frame(s) native, 0 declined, 6292 entries
+08-06 03:18:48.348 19868 19907 I abshim  : [hot-stub] slot=136 name=glEnableVertexAttribArray calls=524288
+08-06 03:18:48.348 19868 19907 I abshim  : [hot-stub] slot=137 name=glVertexAttribPointer calls=524288
+08-06 03:18:48.348 19868 19907 I abshim  : [hot-stub] slot=139 name=glDisableVertexAttribArray calls=524288
+08-06 03:18:49.457 19868 19907 I abshim  : [hot-stub] slot=28 name=strlen calls=10485760
+08-06 03:18:50.113 19868 19949 I abshim  : [nativeframe] fired 12001 of 12000 loop(s), 24542045 frame(s) native, 0 declined, 6333 entries
+08-06 03:18:52.491 19868 19949 I abshim  : [nativeframe] fired 12201 of 12200 loop(s), 24951045 frame(s) native, 0 declined, 6386 entries
+08-06 03:18:53.695 19868 19907 I abshim  : [hot-stub] slot=7 name=free calls=8388608
+08-06 03:18:54.932 19868 19949 I abshim  : [nativeframe] fired 12401 of 12400 loop(s), 25360045 frame(s) native, 0 declined, 6437 entries
+08-06 03:18:57.498 19868 19907 I abshim  : [hot-stub] slot=7 name=free calls=8912896
+08-06 03:18:57.583 19868 19949 I abshim  : [nativeframe] fired 12601 of 12600 loop(s), 25769045 frame(s) native, 0 declined, 6495 entries
