@@ -189,7 +189,16 @@ saturated_report() {           # $1 = abshim log
     # edited and a baseline that breaks on every edit is worse than one that is slightly broad. The
     # site COUNT is asserted instead: five baseline sites are expected, so a sixth appearing under a
     # baseline tag is called out rather than absorbed.
-    local BASE_TAGS='^\[audio-isolate\]|^\[S2\]|^\[u16conv\]'
+    # R591: `[audio]` belongs here too. It is the SAME early-boot site as `[audio-isolate]` — the two are
+    # the two arms of one #ifdef in jni_entry.c (`[audio-isolate] nativeMixData no-op` when built
+    # silent, `[audio] nativeMixData ENABLED` when built with sound). The baseline was calibrated when
+    # SILENT was the default; sound became the default in R276 and nothing re-derived it. Since then
+    # EVERY product-configuration run has reported a false anomaly AND a false shortfall together:
+    #   `1 saturated site(s) beyond the baseline: [audio]  (baseline sites: 4, expected 5)`
+    # — verified identical on API 25 and API 36 playthroughs of the current build. This function's own
+    # comment says a report that is mostly noise gets ignored, which is how a real one is missed; a note
+    # that fires on every single run of the shipping build is exactly that.
+    local BASE_TAGS='^\[audio-isolate\]|^\[audio\]|^\[S2\]|^\[u16conv\]'
     local BASE_EXPECT=5
     local nbase extra n tagsout note=""
     nbase=$(printf '%s\n' "$tags" | grep -cE "$BASE_TAGS")
