@@ -881,6 +881,19 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
+## Does progress survive being killed? (verified on the phone, R686)
+
+Distinct from the `install -r` case, which R291 already tested. This is a **full process kill** —
+`am force-stop`, pid confirmed gone — then a cold relaunch, on `af05dc37`:
+
+* Poached Eggs still reads **score 2,320,450, 105/189 stars, 0/63 feathers**; Tutorial **28/45**.
+  That is long-accumulated progress, so a wipe would be obvious rather than subtle.
+* ⚠️ **Read "unchanged" correctly.** Two levels were won during that same session (30,330 in
+  `1_PoachedEggs/Level1`, 38,940 in the tutorial) and neither moved the totals — because both were
+  BELOW the existing bests there (31,730 and 46,010). That is the game behaving correctly, not a
+  save failing to write. A test that expected the totals to RISE would have reported a false defect.
+* Screenshot `reports/shots/PHONE_PERSIST_af05dc37.png`, pinned in `visual_confirmations.tsv`.
+
 ## Triage decision tree
 
 | Symptom in logcat | Diagnosis | Action |

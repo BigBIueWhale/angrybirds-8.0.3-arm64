@@ -105,3 +105,4 @@ phone_win_live	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	
 phone_win_episode	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	SM-A566B	API36	2026-08-06	1_PoachedEggs/Level1 LEVEL CLEARED 2 stars 30330 in two shots (episode content, not tutorial)
 epwin7	7c4678bcf6274eac61c5acb651302098e7df46ab887134b91b5267778f746ea0	angrybirds-8.0.3-x86shim-mirror.apk	emu_episode_win.sh	abtest34	5ca6cd569da4ad97
 phone_bg_resume	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	SM-A566B	API36	2026-08-06	HOME 40s then relaunch: same pid 30254, frames 2401->3001, h_fatal=0, pause overlay with level intact
+phone_persist_kill	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	SM-A566B	API36	2026-08-06	am force-stop then relaunch: PoachedEggs 2320450 / 105-189 stars and Tutorial 28-45 intact
