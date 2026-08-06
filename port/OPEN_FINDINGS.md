@@ -8,6 +8,48 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R586 (cont. 716). THE "FEW DOZEN TINY BLOCKS" IS WRONG BY AN ORDER OF MAGNITUDE — measured, and the conclusion survives anyway
+
+R585 could not answer whether `galloc.c`'s *"a precise, bounded leak (only genuinely-corrupted `_Rep`s,
+a few dozen tiny blocks)"* was true, because the `[WAF]` log caps at 64. Added an **uncapped** total
+(reported every 256 events; the per-event lines stay capped, since they are only samples) and re-ran
+the same 12-minute soak **on the x86 mirror, in the API 36 emulator (`ab36`) — NOT on the A56**, which
+matters because the deliverable is arm64 and this number has never been taken on hardware:
+
+```
+[WAFTOT] write-after-free events so far: total=256      <- exactly ONE such line
+[WAF] block@ lines: 64                                  <- still the cap, still not the count
+```
+
+**One line at 256 and no second line ⇒ 256 ≤ events < 512** in 12 minutes. That is a measured RANGE,
+not a ceiling — and the reporting granularity is stated rather than hidden.
+
+Each WAF'd eviction leaks its block (`if (!waf) galloc_free_real(a, oldest);`), so this is **hundreds
+of retained blocks per 12 minutes, not dozens.** The comment was wrong by roughly an order of
+magnitude and had stood unmeasured for weeks.
+
+✅ **The CONCLUSION survives; only the NUMBER was wrong.** These are `std::string` `_Rep` headers — tens
+of bytes each, so order 10–100 KB per hour — and RSS plateaus at **107%** over 12 min, **112%** over 35,
+**113%** over 60. **The leak is bounded because the blocks are TINY, not because they are FEW**, which
+is a different reason from the one the source gave. Corrected in place with the measurement and the
+rate, so anyone reasoning about long-session memory uses a number instead of an adjective.
+
+**Shipped APK rebuilt BYTE-IDENTICAL (`af05dc37da3fdd59`) after both edits** — the counter and the
+corrected comment are gated/inert in the product build.
+
+⛔ **MACHINE, stated because this repo's recurring defect is a number reused from the wrong one:** every
+figure above (256–512 events, 107/112/113% RSS) is from the **x86 mirror under an emulator**. The WAF
+rate on the **arm64 A56** has never been measured — the flag exists for `build_apk.sh` too, so it is
+one soak away whenever the phone returns, but until then the rate is a PROXY number and the arm64
+figure is unknown.
+
+⚠️ **STILL BROKEN, recorded not fixed:** every `[WAF]` line reads `freed@engine+0x0`, because
+`galloc_note_free_lr()` is **defined and never called** — its own comment claims *"the free bridge
+(h_free) sets it per call"*, and no such caller exists. Wiring it would touch the shipped free path for
+a diagnostic, so it stays a known-dead field rather than a hash change.
+
+---
+
 ### R585 (cont. 715). WRITE-AFTER-FREE **DOES** HAPPEN IN THE PRODUCT CONFIGURATION — first ever measured, and the count is a LOG CAP
 
 `galloc.c` claims its UAF leak is *"a precise, bounded leak (only genuinely-corrupted `_Rep`s, a few

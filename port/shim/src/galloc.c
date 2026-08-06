@@ -289,8 +289,16 @@ static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects fiel
 #include <stdio.h>
 static void gl_waf_log(uint32_t blk, uint32_t lr, uint32_t oc, uint32_t nc){
     static int(*rl)(int,const char*,const char*,...)=0; static int t=0,n=0;
+    /* R586: the per-event lines stay capped at 64 (they are only useful as samples), but the TOTAL is
+     * now counted UNCAPPED and reported every 256 events. R585 read the 64 capped lines as if they
+     * were the count — exactly R42/R43, where two documented numbers turned out to be log caps — and
+     * the question that actually matters is whether galloc.c's "a few dozen tiny blocks" is true, which
+     * a ceiling can never answer. `total=` is the number to quote; the block@ lines are not. */
+    static unsigned long tot=0;
     if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print");}
-    if(rl && n++<64) rl(5,"abshim","[WAF] block@0x%x freed@engine+0x%x WRITTEN while quarantined (canary %08x->%08x) => premature-free/stale-ptr",blk,lr,oc,nc); }
+    tot++;
+    if(rl && n++<64) rl(5,"abshim","[WAF] block@0x%x freed@engine+0x%x WRITTEN while quarantined (canary %08x->%08x) => premature-free/stale-ptr",blk,lr,oc,nc);
+    if(rl && (tot%256UL)==0UL) rl(5,"abshim","[WAFTOT] write-after-free events so far: total=%lu (UNCAPPED count; the block@ lines above stop at 64)",tot); }
 #else
 static void gl_waf_log(uint32_t blk, uint32_t lr, uint32_t oc, uint32_t nc){ (void)blk;(void)lr;(void)oc;(void)nc; }
 #endif
@@ -329,8 +337,19 @@ void galloc_free(galloc*a, uint32_t p){
      * stale pointer to it, so RECLAIMING it (galloc_free_real) would let a later alloc reuse the address and
      * the stale write would corrupt that new object (the level-end crash). Instead LEAK it — keep it CINUSE
      * forever so its address is never reused; the stale write then lands harmlessly on the abandoned block.
-     * A precise, bounded leak (only genuinely-corrupted _Reps, a few dozen tiny blocks) that eliminates the
-     * residual std::string UAF at its source rather than merely deferring it. Clean blocks reclaim normally. */
+     * A precise, bounded leak that eliminates the residual std::string UAF at its source rather than
+     * merely deferring it. Clean blocks reclaim normally.
+     *
+     * ⚠️ MEASURED 2026-08-06 (R586), because "a few dozen tiny blocks" stood here unmeasured for weeks
+     * and is WRONG BY AN ORDER OF MAGNITUDE. With ABSHIM_WAFLOG on a product-configuration mirror,
+     * 12 minutes of tutorial play produced **256 <= WAF events < 512** (the total is reported every
+     * 256, one line appeared, a second did not). Each WAF'd eviction leaks its block, so that is
+     * HUNDREDS of retained blocks per 12 minutes, not dozens.
+     *
+     * The CONCLUSION survives, the NUMBER did not: these are std::string _Rep headers, so a few tens of
+     * bytes each — order 10-100 KB per hour — and RSS plateaus at 107% over 12 min, 112% over 35 and
+     * 113% over 60. The leak is bounded because the blocks are TINY, not because they are FEW. Anyone
+     * reasoning about long-session memory should use the measured rate, not the old adjective. */
     if (!waf) galloc_free_real(a, oldest);
 }
 /* Drain all held blocks (real-free them) — restores immediate-reclamation semantics for leak/coalesce checks. */
