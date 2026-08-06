@@ -651,9 +651,15 @@ is the same defect as R659's bold-false/unbolded-true sentence, one level up.*
 >
 > **Or try it directly.** Saves and stars are preserved (same signer, `install -r` updates in place):
 >
+> ⚠️ ~~`adb install -r out/angrybirds-8.0.3-arm64-luavmfast.apk`~~ — **THAT COMMAND CANNOT WORK, and
+> it no longer needs to.** The native Lua VM was promoted to the DEFAULT (`ABSHIM_LUAVM_FAST=1`), so
+> there is no separate faster build to install: `out/angrybirds-8.0.3-arm64.apk` IS it. Asked of the
+> build script itself — `ABSHIM_LUAVM_FAST=1 ABSHIM_PRINT_NAME=1` writes `…-arm64.apk`, not
+> `…-luavmfast.apk`. For the A/B in the other direction, `ABSHIM_LUAVM_FAST=0` builds the old
+> emulated-Lua arm.
+>
 > ```bash
-> adb install -r out/angrybirds-8.0.3-arm64-luavmfast.apk    # the faster build
-> adb install -r out/angrybirds-8.0.3-arm64.apk              # revert, any time
+> adb install -r out/angrybirds-8.0.3-arm64.apk              # the deliverable; the fast VM is in it
 > ```
 >
 > **Never `adb uninstall`** — that erases your progress. `install -r` never does.
@@ -1185,13 +1191,20 @@ so neither of us has to judge by eye.
 > was executed and produced `69cedda8…` exactly, with that message printed. **The hash is the check;
 > the gate's verdict in a bare worktree is not.**
 
-**If the new build misbehaves, roll back.** `out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk` is the
-build that was on the phone before this one — the last one *verified running on the A56*, rebuilt
-byte-identically from its own commit. Same signer, so it update-installs and your saves survive:
+**If the new build misbehaves, roll back.** ⚠️ ~~`out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk`~~
+— **that file is NOT produced by any build and is not in the repo** (`out/` is gitignored), so the
+install command that used to sit here failed as written. It was a one-off artifact from the session
+that made it. Roll back by rebuilding the commit you want, which is reproducible by design:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
+git checkout <commit>                                        # e.g. the last one you had working
+docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk.sh
+adb install -r out/angrybirds-8.0.3-arm64.apk                # same signer -> saves survive
+git checkout -                                               # back to where you were
 ```
+
+Every commit rebuilds byte-identically offline (`clean_clone_repro.sh` proves it), so any past build
+can be recovered exactly — which is better than keeping one binary around under a special name.
 
 **Back your saves up first if you care about them.** Tested on an emulator rather than guessed:
 
