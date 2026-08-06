@@ -8,6 +8,54 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R570 (cont. 691). ⚠️ ANDROID RECORDED THE PRE-FIX BUILD HANGING DURING THE OWNER'S OWN PLAY — third-party corroboration of the 29-min deadlock, and a soak that is now justified
+
+`dumpsys dropbox` keeps Android's own crash/ANR ledger. It contains exactly one entry for this package:
+
+```
+2026-08-05 21:54:19  data_app_anr   Process: com.rovio.angrybirds  PID 26671  UID 10477
+Subject: Input dispatching timed out (com.rovio.angrybirds/com.rovio.fusion.App is not responding.
+         Waited 10000ms for FocusEvent(hasFocus=false)).
+Foreground: No    Process-Runtime: 926890 ms (~15.4 min)
+CPU:  1.4% 26671/com.rovio.angrybirds: 1.3% user + 0% kernel
+```
+
+Saved to `reports/shots/anr_prefix_build_2026-08-05.txt`.
+
+**Whose build, and when — this is the whole finding.** `lastUpdateTime=2026-08-06 03:19:27`, so the
+current deliverable was installed **after** this ANR. The phone was taken **2026-08-02** and the
+pipe-deadlock / 29-min-hang fix is **cont. 563, dated 2026-08-03**. Therefore the build that ANR'd
+**predates the fix** and contains the `f_write`-under-the-GEL self-deadlock.
+
+**The signature matches that deadlock rather than a slow frame:** the process is at **1.4% CPU, 0%
+kernel** — blocked, not spinning — and what timed out is the main thread's *acknowledgement* of a
+focus event, which is exactly what a thread stuck waiting on a permanently-held Global Emulator Lock
+cannot do.
+
+**Why it is worth recording even though it is fixed:** every previous observation of that hang was
+**ours** — our watchdog, our frame counter, our x86-mirror soak. This is **the operating system,
+independently, on the owner's phone, during the owner's real use**, and it is the only evidence in
+this project that the bug actually reached the user. It also retires any doubt that the fix was worth
+its hash change.
+
+⛔ **WHAT THIS DOES *NOT* ESTABLISH, and the trap is the usual one inverted.** It says nothing about
+`af05dc37` being clean:
+* **DropBox has ZERO entries dated 2026-08-06 at all** — the ledger is not covering today, so "no new
+  ANR" is an absence of *accounting*, not an absence of *hangs*. Compare R569, where 56 tracked uids
+  made a zero mean something. **There is no such control here, so the zero means nothing.**
+* `af05dc37` has ~80 min of process age on the phone and has spent essentially all of it **paused at
+  0.1% of a core** (R568). It has not been exercised anywhere near the ~29 min of *play* the hang
+  needed.
+
+**SO A DEVICE SOAK IS NOW JUSTIFIED — and note this does not contradict `WHAT WOULD REOPEN WORK`, it
+satisfies it.** That section's blanket "NOT another soak" is about re-running a soak with no new
+reason. Its own reopen criterion is *"a rebuild that changes the hash inherits NONE of the device
+evidence"* — and the hash did change, and Android has now recorded the predecessor hanging in the
+owner's hands. **The task is specific: ≥30 min of ACTIVE PLAY on `af05dc37`, then re-read
+`dumpsys dropbox` for a new `data_app_anr`.** Needs the phone unlocked.
+
+---
+
 ### R569 (cont. 690). THE PHONE'S OWN ACCOUNTING SAYS THE APP HAS NEVER SENT A BYTE — the first de-phone-home evidence this project did not produce itself
 
 Every existing check on the network work inspects the artifact: manifest permissions, ELF imports
