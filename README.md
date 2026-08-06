@@ -62,6 +62,11 @@ and then measured:
   |---|---|---|---|---|
   | `1_PoachedEggs/Level43` | 21.9–23.0 | 43–46 ms | **47.5 ms** (n=45, max 100.2) | **1.04–1.09** |
   | `MightyLeagueLevels/Learning2` | 15.4–16.8 | 60–65 ms | **74.7 ms** (n=38, max 114.6) | **1.15–1.25** |
+  | `1_PoachedEggs/Level1` | 25.6–28.4 | 35–39 ms | **43.3 ms** (n=128, excl. one 902 ms first touch) | **1.11–1.23** |
+
+  The third row was added 2026-08-07 on `af05dc37` with `ABSHIM_INPUTLAT` rebuilt from current
+  source, the scene verified in pixels, and it is the LIGHT end the table previously lacked:
+  across 15–28 fps the answer stays ~1.0–1.25 frames.
 
   So the shim adds about one frame of lag, in a heavy scene as in a light one — latency is bounded
   by the frame rate and has no separate lever. *Earlier this row said 48.5 ms measured on an
