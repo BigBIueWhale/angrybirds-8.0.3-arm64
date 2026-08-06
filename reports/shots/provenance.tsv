@@ -126,3 +126,4 @@ phone_anr_check	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6
 phone_net_audit	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_net_audit.sh	SM-A566B/API36	58f064a0a3d491a8
 phone_fps_level1	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_fps.sh	SM-A566B/API36	58f064a0a3d491a8
 phone_fps_menu	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_fps.sh	SM-A566B/API36	58f064a0a3d491a8
+phone_fps_mightyleague_hub	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_fps.sh	SM-A566B/API36	58f064a0a3d491a8
