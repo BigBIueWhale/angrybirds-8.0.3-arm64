@@ -40,14 +40,19 @@ and then measured:
   proves a level LOADED, not that it is being PLAYED.***
 * **audio is correct, not merely present** — 9,820,090 floats of real gameplay output compared against
   the guest's own mixer, **0 differ**.
-* **input latency: mean 47.5 ms on THIS build, measured in a real level** — tap → completion of the
-  next `nativeUpdate`, n=45, max 100.2 ms, histogram 16–32 ms ×1 / 32–64 ms ×42 / 64–128 ms ×2,
-  timed on one clock inside the shim, on the A56 in `1_PoachedEggs/Level43` (2026-08-06, R667).
-  **That is ~1.3 frames at this build’s 26–28 fps, not sub-frame** — latency is bounded by the
-  frame rate and has no separate lever. *Until R667 this row quoted 48.5 ms measured 2026-08-01 on
-  an ANCESTOR build whose phase was never established, and called it “sub-frame” — true at that
-  build’s 18.5 fps, false at this one’s. The re-measurement lands within 1 ms of it, so the old
-  number was right and its LABEL and PROVENANCE were wrong.*
+* **input latency ≈ ONE FRAME, and it scales with the scene like fps does** (R667/R674, A56,
+  2026-08-06, phase screenshot-confirmed, taps into empty sky so the game state never changed):
+
+  | level | fps there | frame | latency mean | = frames |
+  |---|---|---|---|---|
+  | `1_PoachedEggs/Level43` | 21.9–23.0 | 43–46 ms | **47.5 ms** (n=45, max 100.2) | **1.04–1.09** |
+  | `MightyLeagueLevels/Learning2` | 15.4–16.8 | 60–65 ms | **74.7 ms** (n=38, max 114.6) | **1.15–1.25** |
+
+  So the shim adds about one frame of lag, in a heavy scene as in a light one — latency is bounded
+  by the frame rate and has no separate lever. *Earlier this row said 48.5 ms measured on an
+  ANCESTOR build and called it “sub-frame”; then R667 re-measured 47.5 ms here and converted it
+  using the TUTORIAL fps, getting “1.25–1.34 frames”. Both numbers were fine and both conversions
+  used a frame time from a different scene than the latency. Paired properly above.*
 * **~30 s to a playable level**, timed in-log from the first `abshim` line to `frame[601]`.
 * **no network of any kind** — every network and push permission is neutralised in the manifest
   (`INTERNET`, `ACCESS_NETWORK_STATE`, all three C2DM push permissions, Play's install-referrer
