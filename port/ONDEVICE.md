@@ -774,12 +774,18 @@ trade no longer exists and audio is the default.*
 
 
 ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default APK above is **silent** (the audio mixer is a no-op) — that's the fully-validated,
-shipped build. There is also an **experimental audio-enabled variant** you can try on the phone:
+shipped build — sound is IN the deliverable, not a variant you add.
+
+⚠️ **These lines used to give a build+install pair for `out/angrybirds-8.0.3-arm64-audio.apk`. THAT
+COMMAND COULD NOT WORK:** `ABSHIM_AUDIO=1` is the default and writes `angrybirds-8.0.3-arm64.apk`, so
+the `adb install -r` of an `-audio.apk` fails with *no such file*. The separate-variant arrangement
+ended in R276; the correction was appended above these lines instead of replacing them, so the broken
+commands survived underneath it. If you want the opposite — no sound — that one is real:
 
 ```bash
 docker run --rm --network none -v "$PWD":/work ab-port \
-    env ABSHIM_AUDIO=1 bash /work/port/build_apk.sh        # -> out/angrybirds-8.0.3-arm64-audio.apk
-adb install -r out/angrybirds-8.0.3-arm64-audio.apk        # same signer -> updates over the silent one
+    env ABSHIM_AUDIO=0 bash /work/port/build_apk.sh        # -> out/angrybirds-8.0.3-arm64-silent.apk
+adb install -r out/angrybirds-8.0.3-arm64-silent.apk       # same signer -> updates in place, saves kept
 ```
 
 Off-device it is validated **crash-free** and it **plays and wins a level with audio active**
@@ -1315,12 +1321,15 @@ report a latency it cannot resolve:
 bash port/validation/phone_latency.sh 8      # app must already be in a level
 ```
 
-**4. Audio, if you want sound.** ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default build is **silent by design** (R83) — `nativeMixData` is
-no-op'd because it blocks on a JNI callout while holding the engine locks, which freezes rendering. The
-audio variant `out/angrybirds-8.0.3-arm64-audio.apk` re-enables it and wins a level with the mixer
-demonstrably running (R84), but whether playback is *continuous* on real hardware has never been
-tested — the emulator's audio backend cannot initialise headless, so silence there proves nothing.
-Install it only if you want to find out; the silent build remains the recommended one.
+**4. Audio — already on, nothing to enable.** ✅ **[CORRECTED 2026-08-05: SOUND IS ON IN THE DEFAULT BUILD.** Verified on the A56 — 9,820,090 floats of gameplay mixer output compared vs the guest's own, **0 differ**; zero new AudioFlinger underruns. The text that follows was true of a much older build and is kept for its reasoning only.]** *(as written, then)* The default build is **silent by design** (R83) — `nativeMixData` is
+⚠️ **Everything that used to follow this heading described the OPPOSITE arrangement and is corrected
+here rather than left underneath the correction.** It said the mixer was "no-op'd", pointed at a
+variant `out/angrybirds-8.0.3-arm64-audio.apk` that no longer exists, said continuous playback "has
+never been tested", and closed with *"the silent build remains the recommended one"*. All four are now
+false: audio is the DEFAULT, there is no separate audio APK, continuous playback WAS measured on the
+A56 (AudioFlinger's own per-track counter, **zero** new underruns in a real level, buffer never below
+76% full), and the recommended build is the one with sound. The silent build still exists as a
+DIAGNOSTIC (`ABSHIM_AUDIO=0` → `…-arm64-silent.apk`) if you would rather have the frames.
 
 > **Re-verified 2026-08-01, and one caveat this section did not carry.** The variant was STALE (built
 > 07-31 08:08, older than the shim source), so it was rebuilt — arm64 `7a4fff580f8f8d33…`, x86
