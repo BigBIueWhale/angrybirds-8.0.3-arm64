@@ -52,6 +52,7 @@ PKG=com.rovio.angrybirds
 OUT=/work/reports/shots; mkdir -p "$OUT"
 LOG="$OUT/activity_recreate.txt";          preserve_evidence "$LOG";   : >"$LOG"
 ABLOG="$OUT/activity_recreate_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
+SYSLOG="$OUT/activity_recreate_syslog.txt";  preserve_evidence "$SYSLOG"; : >"$SYSLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 frames(){ grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[0-9]+'; }
 ninit(){ grep -ac 'call\[[0-9]*\] Java_com_rovio_fusion_NativeApplication_nativeInit' "$ABLOG" 2>/dev/null; }
@@ -67,6 +68,11 @@ for i in $(seq 1 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|
 install_apk "$APK" 4 2>&1 | tee -a "$LOG"
 adb shell pm list packages 2>/dev/null | grep -q rovio || { say "[FAIL] install"; adb emu kill; exit 1; }
 adb logcat -c >/dev/null 2>&1; adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
+# R583: ALSO capture the SYSTEM log. R582 could not tell "the activity was never recreated" from
+# "it was recreated but nativeInit is not called again", because this run only recorded the shim's own
+# tag — the ActivityTaskManager messages that settle it were never captured. Android's own words are
+# the arbiter here, exactly as dumpsys was for the network claim (R569).
+adb logcat -T 1 > "$SYSLOG" 2>/dev/null &
 
 say "== 1. reach a level and confirm it is RENDERING =="
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -102,6 +108,24 @@ if [ -n "$DENS0" ]; then
     DENS1=$(( DENS0 + 40 ))
     adb shell wm density "$DENS1" >/dev/null 2>&1
     say "  density $DENS0 -> $DENS1 (a config change outside configChanges=0x4f0, so it must recreate)"
+    # R583b: VERIFY THE LEVER FIRED. Without this, a VOID means "no recreation observed" when it may
+    # only mean "my density change never took" — the same mistake as reporting a rotation that did not
+    # happen (emu_rotate.sh checks user_rotation for exactly this reason). Read it back, do not assume.
+    sleep 4
+    DENSNOW=$(adb shell wm density 2>/dev/null | grep -oE '[0-9]+' | tail -1)
+    say "  density read back: ${DENSNOW:-<unreadable>}"
+    if [ "${DENSNOW:-0}" != "$DENS1" ]; then
+        say "  [VOID] the density change did NOT take effect (wanted $DENS1, got ${DENSNOW:-unset})."
+        say "         Nothing below would be about the port: the configuration never changed, so the"
+        say "         activity had no reason to be recreated. Fix the lever, do not read this as a"
+        say "         result about the shim."
+        adb shell settings put global always_finish_activities 0 >/dev/null 2>&1
+        adb shell wm density "$DENS0" >/dev/null 2>&1
+        say "DONE (VOID — lever did not fire, FAIL=0)"
+        adb emu kill >/dev/null 2>&1
+        exit 0
+    fi
+    say "  [ OK ] the configuration really did change"
 else
     say "  [WARN] density unreadable — falling back to HOME with always_finish_activities"
     adb shell input keyevent 3 >/dev/null 2>&1
@@ -116,6 +140,13 @@ sleep 5
 NI2=$(ninit)
 PID2=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
 say "  nativeInit calls: $NI1 -> $NI2   pid: ${PID1} -> ${PID2:-<gone>}"
+# What ANDROID says happened to the activity, independent of anything the shim logs.
+RELAUNCH=$(grep -acE 'Relaunching|relaunch' "$SYSLOG" 2>/dev/null)
+DESTROY=$(grep -aiE 'rovio' "$SYSLOG" 2>/dev/null | grep -acE 'destroy|Destroyed|finishing')
+CREATE=$(grep -aiE 'rovio' "$SYSLOG" 2>/dev/null | grep -acE 'START u0|ActivityRecord\{.*App')
+say "  system log: relaunch lines=$RELAUNCH  rovio destroy lines=$DESTROY  rovio start lines=$CREATE"
+grep -aiE 'rovio' "$SYSLOG" 2>/dev/null | grep -aiE 'relaunch|destroy|config|START u0' | tail -6 \
+    | sed 's/^/      /' | tee -a "$LOG"
 
 # THE PREMISE. Without a second nativeInit this is just another background/resume run.
 if [ "${NI2:-0}" -le "${NI1:-0}" ]; then
@@ -123,6 +154,15 @@ if [ "${NI2:-0}" -le "${NI1:-0}" ]; then
     say "         activities' did not produce a second surface creation on this image, so the GL"
     say "         context was never torn down. Everything below would be a background/resume result"
     say "         wearing this test's name. VOID is a statement about the harness, not the port."
+    if [ "${RELAUNCH:-0}" -gt 0 ] || [ "${DESTROY:-0}" -gt 0 ]; then
+        say "  ⚠️ BUT ANDROID SAYS THE ACTIVITY *WAS* DISTURBED (relaunch=$RELAUNCH destroy=$DESTROY)."
+        say "     That is reading (b) of R582: the activity is rebuilt WITHOUT a second nativeInit, so"
+        say "     the nativeInit count is NOT a valid proxy for context recreation — and R567's central"
+        say "     evidence rests on that proxy. Read the system log before trusting R567's REASON."
+    else
+        say "  Android's own log shows no relaunch/destroy either, so this is reading (a) of R582:"
+        say "     the activity genuinely was not recreated, and nativeInit remains a live proxy."
+    fi
     adb shell settings put global always_finish_activities 0 >/dev/null 2>&1
     [ -n "$DENS0" ] && adb shell wm density "$DENS0" >/dev/null 2>&1
     adb exec-out screencap -p > "$OUT/activity_recreate_void.png" 2>/dev/null

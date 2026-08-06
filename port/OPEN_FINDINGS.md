@@ -8,6 +8,42 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R583 (cont. 706). R582's QUESTION IS ANSWERED — the activity resists recreation, and Android's own log says so
+
+R582 could not tell "the activity was never recreated" from "it was recreated but `nativeInit` is not
+called again", because the run captured only the shim's tag. Two fixes, then a re-run:
+
+* **capture the SYSTEM log too** — Android's own words as the arbiter, the same move that made R569's
+  network claim independent of anything this project wrote;
+* **verify the lever fired** — read the density back. Without that, VOID could mean *"my density change
+  never took"* rather than *"no recreation happened"*, which is the same defect `emu_rotate.sh` avoids
+  by checking `user_rotation`.
+
+```
+density 160 -> 200 · read back: 200 · [ OK ] the configuration really did change
+call[2] Java_com_rovio_fusion_NativeApplication_nativeConfig   <- the app WAS notified
+nativeInit calls: 1 -> 1   pid unchanged
+system log: relaunch lines=0   rovio destroy lines=0
+```
+
+**So the activity ABSORBED a verified configuration change it has not declared** (`density` is not in
+`configChanges=0x4f0`) **without being rebuilt, and Android's log agrees with the shim's.** This is
+reading (a) of R582: `nativeInit` is not hiding a recreation.
+
+**What this settles and what it does not.** It settles that R567's evidence is not an artefact of a
+guarded `nativeInit` — in the one case with an independent oracle, the two signals agree. It does NOT
+validate the proxy against a *true* recreation, because **three separate levers have now failed to
+produce one**: `always_finish_activities` + HOME (R582), a rotation (R581), and a verified density
+change (here). The honest statement is that the recreate path is **strongly resistant to being
+forced**, which makes R567's `g_evbo` hazard less reachable than it was already argued to be — not
+that it has been exercised and survived.
+
+**The pattern worth keeping:** each round added an independent check rather than a louder conclusion —
+system log as oracle, then lever read-back. The first two rounds would each have supported a confident
+wrong sentence.
+
+---
+
 ### R582 (cont. 705). TRIED TWICE TO FORCE A GL-CONTEXT REBUILD, FAILED BOTH TIMES — and that exposes an unvalidated assumption under R567
 
 R567 said the EGL-context-recreate path has never run anywhere; R581 showed a rotation does not
