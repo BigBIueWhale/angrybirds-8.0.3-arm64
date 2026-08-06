@@ -123,6 +123,31 @@ print("  max     : %.2f fps" % rates[-1])
 #
 # Threshold calibrated on the five real runs of that day: spread>1.25 with n<25 flags exactly the
 # bad run and none of the four trustworthy ones.
+# R614: TREND, which matters more than spread and which spread cannot see. A median is only a
+# measurement if the underlying rate is STEADY across the window. Measured 2026-08-07 on the A56,
+# same pixel-verified level: a process 16 MINUTES old rose from a first-third median of 24.81 fps
+# to a last-third median of 28.80 -- +16.1% WITHIN one 5.5-minute window -- while a 4-hour-old
+# process moved -4.1% over the same kind of window. The young process was still warming up long
+# after launch, so its "median" depended entirely on where the window was cut.
+#
+# This was first misdiagnosed as the fresh process being NOISIER (spread 1.46x vs 1.15x). It is not
+# noise: the min came from early intervals and the max from late ones, so the SPREAD was reporting a
+# TREND. The spread rule below cannot catch it -- that run had n=28, which the rule accepts.
+_ordered = [ (win[i+1][1]-win[i][1]) / (win[i+1][0]-win[i][0])
+             for i in range(len(win)-1) if win[i+1][0] > win[i][0] ]
+_ordered = [r for r in _ordered if 0 < r < 200]
+if len(_ordered) >= 9:
+    _k = len(_ordered) // 3
+    _a = sorted(_ordered[:_k]); _b = sorted(_ordered[-_k:])
+    _first, _last = _a[len(_a)//2], _b[len(_b)//2]
+    _drift = (_last / _first - 1.0) * 100.0 if _first > 0 else 0.0
+    print("  trend   : first-third %.2f -> last-third %.2f fps (%+.1f%%)" % (_first, _last, _drift))
+    if abs(_drift) > 8.0:
+        print("  ⚠️ NOT STEADY: the rate moved %+.1f%% ACROSS the window, so this median depends on" % _drift)
+        print("     where the window was cut and is not a measurement of a steady state. A process")
+        print("     under ~30 min old is still warming up (measured: +16.1%% at 16 min uptime).")
+        print("     Let it settle, or report the trend rather than a median.")
+
 spread = rates[-1] / rates[0] if rates[0] > 0 else 999.0
 print("  spread  : %.2fx (max/min)" % spread)
 if spread > 1.25 and len(rates) < 25:
