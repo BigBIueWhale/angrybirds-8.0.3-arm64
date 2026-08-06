@@ -574,6 +574,13 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # ABSHIM_FIREBASE_CONTROL=1 skips the layer-4 injection and renames the output, so the layer-4
 # test has a control to compare against. Never set for a normal build; with the env unset the
 # default output is byte-identical.
+# ⚠️ R600: BUILDING THIS DEFAULT NAME INVALIDATES SEVEN SHIPPED PROOFS. Running this script with no
+# flags writes …-x86shim-release.apk, and SEVEN tracked PROOF_*.png are attributed to that build.
+# Rebuilding changes its hash, so proof_provenance stops matching and the gate reports "attribution no
+# longer matches the bytes it describes". Measured 2026-08-06 by doing exactly that. The file's ABSENCE
+# from out/ is therefore load-bearing, not an oversight — which is why the emu_* scripts that name it
+# sit unrunnable rather than someone simply building it. If you need it, expect to either restore the
+# old binary or accept re-attributing those seven proofs, and do it deliberately.
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-noaudiodec.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
