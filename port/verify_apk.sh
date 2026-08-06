@@ -274,6 +274,54 @@ else
 fi
 
 say ""
+say "== performance features actually IN this binary (R576) =="
+# The owner asked for performance, and every other check here answers "is it safe / will it install".
+# None answered "is this the FAST build?". That gap is not hypothetical: R573 found ABSHIM_TABLEHW and
+# ABSHIM_MIRROR colliding on an output NAME, and R306/R307 found the same class twice before — a flag
+# ordering bug ships a binary that is a different program under the expected filename. Documentation
+# cannot catch that; only the bytes can.
+#
+# Each feature is looked for by something the compiler ONLY emits when the flag is on. memcmp is the
+# interesting one: it is a pure code substitution with no log string, so its 48-byte ARM32 blob from
+# syncode.c is matched directly. An absent STRING would have been read as an absent FEATURE otherwise.
+SHIMSO_P=$(unzip -l "$A" 2>/dev/null | awk '/lib\/arm64-v8a\/.*\.so$/{print $4}' | while read -r f; do
+              unzip -p "$A" "$f" 2>/dev/null | head -c 400000 | grep -qa 'luavmfast' && echo "$f"; done | head -1)
+if [ -z "$SHIMSO_P" ]; then
+    SHIMSO_P=lib/arm64-v8a/libAngryBirdsClassic.so
+fi
+FEATOUT=$(unzip -p "$A" "$SHIMSO_P" 2>/dev/null | python3 -c '
+import sys
+b=sys.stdin.buffer.read()
+memcmp_blob=bytes([0x00,0x00,0x52,0xe3,0x05,0x00,0x00,0x0a,0x01,0x30,0xd0,0xe4,0x01,0xc0,0xd1,0xe4,
+                   0x0c,0x30,0x53,0xe0,0x03,0x00,0x00,0x1a,0x01,0x20,0x52,0xe2,0xf9,0xff,0xff,0x1a,
+                   0x00,0x00,0xa0,0xe3,0x1e,0xff,0x2f,0xe1,0x03,0x00,0xa0,0xe1,0x1e,0xff,0x2f,0xe1])
+feats=[("native Lua VM",        b"luavmfast" in b),
+       ("mixer frame loop",     b"nativeframe" in b),
+       ("synthesised memcmp",   memcmp_blob in b),
+       ("fast inflate (zfast)", b"zfast" in b),
+       ("fast adler32",         b"adlerfast" in b),
+       ("real audio decode",    b"wavsub" in b),
+       ("native table insert",  b"lvm_ins" in b)]
+missing=[n for n,ok in feats if not ok]
+for n,ok in feats:
+    print("    " + ("[ OK ] " if ok else "[FAIL] ") + n)
+print("MISSING:"+",".join(missing))
+' 2>/dev/null)
+if [ -z "$FEATOUT" ]; then
+    say "  [INFO] could not read the shim from $SHIMSO_P — features NOT CHECKED. A skip, not a pass."
+else
+    printf '%s\n' "$FEATOUT" | grep -v '^MISSING:' | while IFS= read -r l; do say "$l"; done
+    MISS=$(printf '%s\n' "$FEATOUT" | sed -n 's/^MISSING://p')
+    if [ -n "$MISS" ]; then
+        say "  [FAIL] this APK is MISSING performance features the docs claim: $MISS"
+        say "         It will install and play, but slower than the build the numbers describe."
+        fail=$((fail+1))
+    else
+        say "  all 7 documented performance features are present in the shipped binary"
+    fi
+fi
+
+say ""
 say "== signature =="
 if command -v apksigner >/dev/null 2>&1; then
     apksigner verify --print-certs "$A" 2>&1 | grep -iE 'Verified using|SHA-256 digest' | sed 's/^/    /'

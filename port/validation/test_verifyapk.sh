@@ -170,6 +170,40 @@ PYEOF
     fi
 fi
 
+# 7. R576: the PERFORMANCE-FEATURE check must be able to fail. The owner asked for performance and
+# every other check here answers "is it safe / will it install" — none answered "is this the FAST
+# build?". A flag-ordering bug ships a different program under the expected filename (R573 found
+# exactly that between TABLEHW and MIRROR; R306/R307 twice before). The fixture erases ONE feature and
+# changes nothing else, so a pass would mean the check cannot see the difference.
+if command -v python3 >/dev/null 2>&1 && [ -f out/angrybirds-8.0.3-arm64.apk ]; then
+    d="$T/feat"; rm -rf "$d"; mkdir -p "$d/lib/arm64-v8a"
+    python3 - "$d" <<'PYEOF'
+import zipfile,sys,os
+d=sys.argv[1]
+z=zipfile.ZipFile('out/angrybirds-8.0.3-arm64.apk')
+so=bytearray(z.read('lib/arm64-v8a/libAngryBirdsClassic.so'))
+blob=bytes([0x00,0x00,0x52,0xe3,0x05,0x00,0x00,0x0a,0x01,0x30,0xd0,0xe4,0x01,0xc0,0xd1,0xe4,
+            0x0c,0x30,0x53,0xe0,0x03,0x00,0x00,0x1a,0x01,0x20,0x52,0xe2,0xf9,0xff,0xff,0x1a,
+            0x00,0x00,0xa0,0xe3,0x1e,0xff,0x2f,0xe1,0x03,0x00,0xa0,0xe1,0x1e,0xff,0x2f,0xe1])
+i=so.find(blob)
+if i>=0: so[i:i+len(blob)]=b'\x00'*len(blob)
+open(os.path.join(d,'lib/arm64-v8a/libAngryBirdsClassic.so'),'wb').write(bytes(so))
+open(os.path.join(d,'AndroidManifest.xml'),'wb').write(z.read('AndroidManifest.xml'))
+PYEOF
+    ( cd "$d" && zip -q -r "$T/feat.apk" . )
+    if bash "$V" "$T/feat.apk" 2>&1 | grep -q 'MISSING performance features'; then
+        ok "a binary with one performance feature erased is caught (the check is not inert)"
+    else
+        bad "a shim with the synthesised-memcmp blob ZEROED still passed — the performance check
+             cannot see a missing feature, so it would approve a build slower than the numbers describe"
+    fi
+    if bash "$V" out/angrybirds-8.0.3-arm64.apk 2>&1 | grep -q 'all 7 documented performance features'; then
+        ok "the real deliverable reports all 7 features (no false positive)"
+    else
+        bad "the real deliverable did not report all 7 performance features — the check cries wolf"
+    fi
+fi
+
 # 4. the verifier must not invent an authenticity pass when the original is absent
 if bash "$V" "$C" 2>&1 | grep -qE 'authenticity NOT CHECKED|original payloads'; then
     ok "authenticity is either checked against the original or explicitly reported as NOT CHECKED"
