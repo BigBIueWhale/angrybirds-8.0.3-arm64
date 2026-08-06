@@ -17,6 +17,10 @@ On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-
 artifact you would build today was installed, hash-verified *by reading the hash back off the phone*,
 and then measured:
 
+* **won live on the phone, 2026-08-06** — `0_Tutorial/Tutorial_red_niko` on `af05dc37`, **LEVEL
+  CLEARED!, three gold stars, 38,940** (hash read back off the device first). One shot, from a
+  cold launch through the menu into the level. Screenshots: `reports/shots/PHONE_WIN_af05dc37_*.png`,
+  pinned in `reports/shots/visual_confirmations.tsv`.
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
   `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
 * **fps depends heavily on the SCENE — 30.7 down to 15.4 on the same build.** Every number below
