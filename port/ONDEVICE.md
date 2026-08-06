@@ -881,6 +881,21 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
+## Screen off / wake — PARTIALLY verified, and the untested half is stated (R687)
+
+Different lifecycle path from HOME, and the one where an EGL context can be lost, so it is worth
+testing separately. On `af05dc37`, in a level, POWER off → 30 s → POWER on:
+
+* **Established:** the process SURVIVES (pid 32281 unchanged), `h_fatal=0`, and frames do NOT
+  advance while the screen is off (32701 → 32701) — i.e. it pauses rather than burning CPU dark.
+* ⛔ **NOT established: whether it renders correctly after UNLOCK.** The phone stops at its
+  keyguard (`mDreamingLockscreen=true`), and getting past a lock screen is the owner's action, not
+  a test step. The black portrait screenshot from that moment is the LOCK SCREEN, not the game —
+  worth saying explicitly, because "black screen after wake" is exactly what a real GL-context bug
+  would look like, and a harness that did not check `dumpsys window` would have filed one.
+* **To finish it:** unlock the phone by hand, then `adb exec-out screencap -p > wake.png` and look.
+  Expect the pause overlay, as in the Interruption section above.
+
 ## Does progress survive being killed? (verified on the phone, R686)
 
 Distinct from the `install -r` case, which R291 already tested. This is a **full process kill** —
