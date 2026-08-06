@@ -737,7 +737,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 {   _nf=0; _set=""
     for _v in ABSHIM_MIRROR ABSHIM_NOMIX ABSHIM_GPROF ABSHIM_NATIVEMIX ABSHIM_BRPROF ABSHIM_NOHOOKS ABSHIM_ONEHOOK \
               ABSHIM_NOHOT ABSHIM_NOPC ABSHIM_NOWP ABSHIM_FLOORVERIFY ABSHIM_PNGFAST ABSHIM_HALFRATE \
-              ABSHIM_SKIP_AUDIO_DECODE ABSHIM_HALFMIX ABSHIM_MIXPROBE ABSHIM_RESOLVER_THROTTLE; do
+              ABSHIM_SKIP_AUDIO_DECODE ABSHIM_HALFMIX ABSHIM_MIXPROBE ABSHIM_RESOLVER_THROTTLE \
+              ABSHIM_FIREBASE_CONTROL; do
         eval "_x=\${$_v:-0}"
         [ "$_x" = 1 ] && { _nf=$((_nf+1)); _set="$_set $_v"; }
     done
@@ -749,7 +750,19 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 }
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
   echo "   !! CONTROL BUILD: skipping manifest_firebase_off.py (layer 4 DISABLED on purpose)"
-  X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"
+  # R601: this used to write -fbcontrol.apk UNCONDITIONALLY, which silently overwrote the mirror name
+  # assigned above. That is the R336 collision this file warns about three lines up, and the warning
+  # could not fire because ABSHIM_FIREBASE_CONTROL was missing from the counted naming flags (fixed
+  # too). It matters because the layer-4 test is DIFFERENTIAL: its control must differ from the
+  # shipped arm in LAYER 4 ONLY. The existing -fbcontrol.apk is a NON-mirror build (verified: luavm=0,
+  # zfast=0, adlerfast=0 in its .so, vs 8/6/4 in the mirror), so pairing it against the mirror would
+  # compare arms differing in four perf features as well — and building a matched control would have
+  # OVERWRITTEN it under the same name, destroying the older artifact with different bytes.
+  if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
+    X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol-mirror.apk"
+  else
+    X86R_APK="angrybirds-8.0.3-x86shim-fbcontrol.apk"
+  fi
 else
   python3 /work/port/manifest_firebase_off.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml"
 fi

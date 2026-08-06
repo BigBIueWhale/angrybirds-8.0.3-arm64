@@ -29,7 +29,28 @@
 #
 # NOTE ON `--network none`: the emulator has no route out, so no token can actually be *fetched*.
 # That is fine and is not what is being measured — the question is whether the app's Firebase
-# messaging component AUTO-INITIALISES and tries. An attempt is visible in logcat either way.
+# messaging component AUTO-INITIALISES and tries.
+#
+# ⚠️ R601 — THE SENTENCE THAT USED TO END THAT PARAGRAPH, "an attempt is visible in logcat either
+# way", IS CONTRADICTED BY MEASUREMENT AND HAS BEEN REMOVED. On 2026-08-06 the control arm scored
+# ZERO token-registration attempts on THREE consecutive runs under `--network none`, with zero
+# `SERVICE_NOT_AVAILABLE`/retry lines — GMS did not merely fail to fetch a token, it never tried.
+# The runs rule out the obvious explanations rather than assuming one:
+#   * not the control build — run 2 used the ORIGINAL -fbcontrol.apk, the exact artifact that scored
+#     1 attempt on 2026-07-29, on the same ab-emu-gms image (built 07-28, unchanged since)
+#   * not GMS start-up timing — run 3 added the readiness gate above and measured the GMS process up
+#     after ~3s, which REFUTED that hypothesis instead of confirming it
+#   * not the Firebase config — the control's manifest and resources.arsc are BYTE-IDENTICAL to the
+#     old control's, and the two "FirebaseApp failed to initialize" lines are the benign pair this
+#     file already documents below
+# The untested variable is container networking: the 2026-07-29 session also recorded 12
+# UnknownHostExceptions from SYSTEM components, i.e. a stack that attempted DNS, where these runs
+# logged none at all. **Do not enable networking to chase this without asking** — the control build
+# exists specifically to phone home, and this box has a public IPv4.
+#
+# So: a [FAIL] from this script today means THE EXPERIMENT DID NOT FIRE, which is what it says. The
+# 2026-07-29 result (control 1, shipped 0, on two AVD tiers) remains the evidence of record for
+# layer 4; it has NOT been overturned, and it has NOT been reproduced here.
 set +e
 # SAFETY (R479): this used `pkill -9 -f qemu`, a BLANKET pattern kill. Inside the ab-emu
 # container that is contained; run on the HOST -- which is easy to do by mistake, and was
@@ -51,7 +72,12 @@ FAIL=0
 ok(){  printf "  [ OK ] %s\n" "$1" | tee -a "$LOG"; }
 bad(){ printf "  [FAIL] %s\n" "$1" | tee -a "$LOG"; FAIL=1; }
 
-CONTROL=/work/out/angrybirds-8.0.3-x86shim-fbcontrol.apk
+# R601: the control arm is overridable too. Giving SHIPPED an override (cont. 745) while leaving this
+# one hardcoded is its own trap — you could point the shipped arm at a mirror build and silently
+# compare it against a NON-mirror control, so the two arms would differ in four perf features on top
+# of layer 4 and the differential would no longer isolate what it claims to. The matched pair for the
+# mirror is -fbcontrol-mirror.apk (ABSHIM_MIRROR=1 ABSHIM_FIREBASE_CONTROL=1).
+CONTROL="${ABSHIM_FCM_CONTROL:-/work/out/angrybirds-8.0.3-x86shim-fbcontrol.apk}"
 SHIPPED="${ABSHIM_FCM_SHIPPED:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 for f in "$CONTROL" "$SHIPPED"; do
   [ -f "$f" ] || { say "FATAL: missing $f"; say "  build it: ABSHIM_FIREBASE_CONTROL=1 bash port/build_apk_x86_release.sh"; exit 1; }
@@ -69,6 +95,33 @@ sleep 20
 say "  GMS present: $(adb shell pm list packages 2>/dev/null | grep -c com.google.android.gms)  (must be >=1)"
 adb shell pm list packages 2>/dev/null | grep -q com.google.android.gms \
   || { bad "no GMS on this AVD - wrong image; this test is meaningless without it"; say DONE; adb emu kill; exit 1; }
+
+# R601: wait for GMS to be RUNNING, not merely INSTALLED. `pm list packages` only proves the APK is
+# on the image; the registration attempt this test detects is serviced by the GMS process, and after
+# `-wipe-data` that process is initialising from scratch. There was no gate here at all — just
+# `sleep 20` above and a fixed 90s window after launch — so whether the control could fire at all was
+# a RACE against GMS start-up.
+#
+# This is not hypothetical. On 2026-08-06 the control arm scored ZERO token-registration attempts on
+# two consecutive runs, and the second used the ORIGINAL -fbcontrol.apk, i.e. the exact artifact that
+# scored 1 attempt on 2026-07-29 with the same ab-emu-gms image. Same APK, same image, opposite
+# result: the variable is timing, not the build. Reported honestly as "proves nothing" both times
+# (the script's own refusal is what made the flakiness visible rather than a false pass).
+GMSPID=""
+for i in $(seq 1 80); do
+    GMSPID=$(adb shell pidof com.google.android.gms.persistent 2>/dev/null | tr -d '\r')
+    [ -z "$GMSPID" ] && GMSPID=$(adb shell pidof com.google.android.gms 2>/dev/null | tr -d '\r')
+    [ -n "$GMSPID" ] && break
+    sleep 3
+done
+if [ -n "$GMSPID" ]; then
+    say "  GMS process up after ~$((i*3))s (pid $GMSPID) — settling 45s before the arms run"
+    sleep 45
+else
+    say "  ⚠️ GMS is INSTALLED but no GMS process appeared in 240s. The control arm is unlikely to be"
+    say "     able to register, so a 'control never attempted' result below is about THIS EMULATOR,"
+    say "     not about layer 4. Do not read it as a defect of the build."
+fi
 
 # Firebase/FCM signals. Deliberately broad: the point is to detect ANY auto-init or registration
 # attempt, and the exact tags differ between GMS revisions.
