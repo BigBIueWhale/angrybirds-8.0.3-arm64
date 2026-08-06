@@ -13,7 +13,7 @@ source compiled for x86_64*, in x86_64 Android emulators, which is where changes
 regression-tested. They are not phone screenshots.
 
 **This release is `af05dc37da3fdd59…`, and unlike several of its ancestors it IS device-verified.**
-On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→05, the exact
+On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→06, the exact
 artifact you would build today was installed, hash-verified *by reading the hash back off the phone*,
 and then measured:
 
@@ -23,6 +23,15 @@ and then measured:
   stars, 38,940** (hash read back off the device first). One shot, from a
   cold launch through the menu into the level. Screenshots: `reports/shots/PHONE_WIN_af05dc37_*.png`,
   pinned in `reports/shots/visual_confirmations.tsv`.
+* **it has never touched the network, and that is ANDROID's answer rather than ours** — `dumpsys
+  netstats` has **zero entries** for the app's uid while tracking **56 other app uids** on the same
+  phone, and the OS grants it no INTERNET permission (every network-bearing name in the manifest is
+  mangled, so the package manager matches none of them). Every other network check in this repo
+  inspects our own output; this one is measured by the operating system that would carry the packets.
+* **it does not drain your battery in the background** — paused behind the lock screen it burned
+  **3 jiffies in 30 s** (~0.1% of one core) and holds **no wakelock**. Worth measuring rather than
+  assuming: a frozen frame counter looks identical whether the game is paused or emulating at full
+  speed with nothing to draw, and the second would flatten a battery silently.
 * **plays and keeps playing** — a 143,401-frame soak across **18 distinct levels**, `h_fatal=0`,
   `FAIL=0`. This also confirms on arm64 the fix for the ~29-minute hang that affected earlier builds.
 * **fps depends heavily on the SCENE — 30.7 down to 15.4 on the same build.** Every number below
