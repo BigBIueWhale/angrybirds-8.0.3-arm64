@@ -33,7 +33,22 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 . port/validation/lib_camera.sh 2>/dev/null
 # adb must come from PATH or $ADB. A tracked file must not name this box's directory layout — the
 # gate rejects build-host paths, and rightly: the recipe has to work on someone else's machine.
-ADB="${ADB:-adb}"
+# R598: accept ABSHIM_ADB too. Every other phone_* script uses that name; this one took $ADB only, so
+# a user following the documented convention would hit "adb not on PATH" on a box where adb exists
+# but is not on PATH. $ADB still wins if both are set, so nothing that worked before changes.
+ADB="${ADB:-${ABSHIM_ADB:-adb}}"
+
+# R598b: FAIL FAST WITH NO DEVICE. There was no device check at all: with the phone unplugged this
+# script found no pid, tried to launch via monkey (silently failing), slept 45 s, found no pid again,
+# and then entered its sampling loop sleeping 50 s per round — i.e. it would burn the whole requested
+# soak duration LOOKING like a soak while measuring nothing. Measured: it survived a 60 s timeout
+# without once reporting that the phone was absent. Every other phone_* script says so immediately.
+DEVN=$("$ADB" devices 2>/dev/null | tail -n +2 | grep -c "device$")
+if [ "${DEVN:-0}" -ne 1 ]; then
+    echo "FATAL: expected exactly 1 device in 'adb devices', found ${DEVN:-0} — nothing was measured."
+    echo "       (set ABSHIM_ADB=/path/to/adb if adb is not on PATH)"
+    exit 1
+fi
 command -v "$ADB" >/dev/null 2>&1 || { echo "  adb not on PATH — set ADB=/path/to/adb"; exit 1; }
 PKG=com.rovio.angrybirds
 MINUTES="${MINUTES:-40}"

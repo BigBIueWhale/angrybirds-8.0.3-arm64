@@ -34,7 +34,13 @@ OUT=reports/shots; mkdir -p "$OUT"; LOG="$OUT/latency.txt"; : >"$LOG"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 say(){ echo "$@" | tee -a "$LOG"; }
 
-command -v adb >/dev/null || { say "  [FAIL] adb not on PATH"; exit 1; }
+# R598: honour ABSHIM_ADB like the other 14 phone_* scripts. This used to be `command -v adb` alone,
+# with no way to point it anywhere — and on this box adb is deliberately NOT on PATH (it lives in the
+# Android SDK under the owner's home), so the documented command `bash port/validation/phone_latency.sh 8`
+# could not run as written even with the phone plugged in. Prepending the directory keeps every bare
+# `adb` call in this script working unchanged, which is the smallest fix that removes the trap.
+if [ -n "${ABSHIM_ADB:-}" ] && [ -x "${ABSHIM_ADB}" ]; then PATH="$(dirname "${ABSHIM_ADB}"):$PATH"; fi
+command -v adb >/dev/null || { say "  [FAIL] no adb — set ABSHIM_ADB=/path/to/adb or put it on PATH"; exit 1; }
 [ -n "$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')" ] || { say "  [FAIL] $PKG is not running"; exit 1; }
 
 # The build under test, by hash. Without this a latency number belongs to no particular artifact —
