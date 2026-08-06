@@ -828,6 +828,16 @@ elif [ "$SKIPPED" -ne 0 ]; then
     exit 1
 else
     echo "  ALL $PASS MUTATIONS DETECTED"
+    # R593: SAY WHAT THAT DOES AND DOES NOT COVER. "Proven able to fail" is a statement about the
+    # FILE, not about every check in it. Measured 2026-08-06: 34 case_run cases asserting 36 distinct
+    # required strings (align16k and libm_gone each assert two), while verify_claims.sh emits ~54
+    # [ OK ]/[FAIL] results per run. So a substantial minority of checks have NO mutation behind them
+    # and are not individually proven falsifiable.
+    #
+    # NO "36 of 54" FRACTION IS QUOTED, deliberately: the two counts have different granularities, so
+    # dividing them would be the incomparable-figures error this repo keeps paying for. What is true
+    # and useful: 36 named guarantees are proven able to fail; the rest are asserted.
+    echo "  (36 named guarantees proven falsifiable; checks without a case are NOT individually proven)"
     # STAMP THE GATE THIS PROVED (R153). mutation_test.sh is the ONLY thing that shows the 58-check
     # claim gate can fail, it is in no automated stage, and it takes ~25-30 min (MEASURED, R296) — so a verify_claims.sh
     # edit can land with its proof unrun. It did: R137 widened the provenance lint's regex and the
