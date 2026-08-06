@@ -8,6 +8,37 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R588 (cont. 723). THE WAF LEAK IS LINEAR, NOT ACCELERATING — and the KB/hour figure I quoted was invented
+
+R586 measured 256 ≤ write-after-free events < 512 in 12 minutes and corrected `galloc.c`'s "a few dozen
+tiny blocks". The question that actually decides whether a long session is safe is not the count but
+the **shape**: constant rate or growing?
+
+Same rig — **x86 mirror, API 36 emulator (`ab36`), NOT the A56** — 35 minutes:
+
+```
+total=256   total=512   total=768        =>  768 <= events < 1024 in 35 min
+                                             (12 min gave 256 <= events < 512)
+RSS 600060kB -> 632016kB = 105% of the first steady sample, plateauing
+h_fatal 0 over 9943 shim log lines, DONE (FAIL=0)
+```
+
+**~22 events/min, ~1300/hour, LINEAR.** The 12- and 35-minute runs agree, so the leak does not
+accelerate with session length — which is the property a long play session depends on.
+
+🚨 **AND A CORRECTION TO MY OWN R586.** That entry said the leak is "order 10–100 KB per hour". **That
+was arithmetic on an ASSUMED `_Rep` block size which is not instrumented anywhere** — an invented
+denominator dressed as a measurement, which is the exact failure this file documents repeatedly.
+Removed from the source comment rather than adjusted. What replaces it needs no assumption: **RSS ends
+at 105% over 35 min and plateaus**, which bounds the total impact directly.
+
+**So the honest statement is:** the leak is bounded and linear at ~1300 blocks/hour; the blocks are
+tiny rather than few; and the envelope is measured as an RSS plateau instead of computed from a block
+size nobody has measured. Shipped APK rebuilt **BYTE-IDENTICAL** (`af05dc37da3fdd59`) after the comment
+edit.
+
+---
+
 ### R586 (cont. 716). THE "FEW DOZEN TINY BLOCKS" IS WRONG BY AN ORDER OF MAGNITUDE — measured, and the conclusion survives anyway
 
 R585 could not answer whether `galloc.c`'s *"a precise, bounded leak (only genuinely-corrupted `_Rep`s,

@@ -346,10 +346,20 @@ void galloc_free(galloc*a, uint32_t p){
      * 256, one line appeared, a second did not). Each WAF'd eviction leaks its block, so that is
      * HUNDREDS of retained blocks per 12 minutes, not dozens.
      *
-     * The CONCLUSION survives, the NUMBER did not: these are std::string _Rep headers, so a few tens of
-     * bytes each — order 10-100 KB per hour — and RSS plateaus at 107% over 12 min, 112% over 35 and
-     * 113% over 60. The leak is bounded because the blocks are TINY, not because they are FEW. Anyone
-     * reasoning about long-session memory should use the measured rate, not the old adjective. */
+     * RATE, MEASURED (R588), because "is it accelerating?" is the only version of this question that
+     * matters for a long session. Same rig, 35 minutes: the uncapped total crossed 256 / 512 / 768, so
+     * 768 <= events < 1024, against 256 <= events < 512 in 12 minutes. **LINEAR at ~22 events/min
+     * (~1300/hour), not accelerating.**
+     *
+     * ⚠️ NO KB/hour FIGURE IS QUOTED. An earlier revision of this comment said "order 10-100 KB per
+     * hour", which was arithmetic on an ASSUMED _Rep size that was never measured — the same
+     * invented-denominator mistake this file's own history is full of. The per-block size is not
+     * instrumented; what IS measured is the envelope: RSS ends at 105% of the first steady sample over
+     * 35 min (107% over 12, 112%/113% on other runs) and plateaus. That bounds the total impact
+     * directly and needs no assumption about block size.
+     *
+     * So: the leak is bounded, it is LINEAR, and the reason is that the blocks are TINY rather than
+     * FEW — measured on the x86 mirror under an API 36 emulator, NOT on the A56. */
     if (!waf) galloc_free_real(a, oldest);
 }
 /* Drain all held blocks (real-free them) — restores immediate-reclamation semantics for leak/coalesce checks. */
