@@ -881,6 +881,22 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
+## Does it drain your battery in the background? NO — measured (R568)
+
+Measured on the A56 with the game paused behind the lock screen, on `af05dc37`:
+
+* **CPU: 3 jiffies in 30 s** (1 user + 2 sys). One full core would be 3000, so the paused game uses
+  about **0.1% of one core** — it is idle, not spinning.
+* **No wakelock held by the app.** The `power_button`/`wake_key` entries `dumpsys power` attributes to
+  it are system events on its window, owned by `android`, not wakelocks the game takes.
+* Memory while paused: **PSS ~678 MB, RSS ~810 MB**, of which **88 MB is graphics**. Large, but it is
+  an ARM32 emulator plus the guest heap plus GL textures, and `oom_score_adj=0`. If Android does kill
+  it under pressure, your progress survives — see the save-persistence section.
+
+**Why this needed measuring:** the screen-off test below shows the frame counter frozen, and a frozen
+counter is equally consistent with "paused correctly" and with "still emulating at full speed with
+nothing to draw" — the second would flatten your battery silently. It is the first.
+
 ## Screen off / wake — PARTIALLY verified, and the untested half is stated (R687)
 
 Different lifecycle path from HOME, and the one where an EGL context can be lost, so it is worth

@@ -8,6 +8,39 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R568 (cont. 689). THREE DEVICE FACTS OBTAINED THROUGH A LOCKED PHONE — including the mechanism behind R567
+
+The phone is behind a secure keyguard, so nothing that needs rendering can run. These need neither
+rendering nor unlocking, and two of them were worth having.
+
+**1. The paused game is idle, not spinning — 3 jiffies in 30 s** (1 user + 2 sys, against 3000 for one
+full core ≈ **0.1% of a core**). R687 established the frame counter freezes while dark. **A frozen
+counter is equally consistent with "paused" and with "emulating full speed with nothing to draw"**,
+and the second silently flattens a battery. It is the first. **No wakelock is held by the app** — the
+`power_button`/`wake_key` rows `dumpsys power` attributes to it are system events on its window, owner
+`android`.
+
+**2. The EGL context is PRESERVED across pause — which is *why* R567's second `nativeInit` never
+fires.** While paused: `GL mtrack` / `Graphics` = **90,528 KB still allocated**, and SurfaceFlinger
+still lists a layer for `com.rovio.angrybirds/com.rovio.fusion.App`. A destroyed context would not hold
+88 MB of graphics memory. R567 established the recreate path has never run and could not say why;
+**this is the device-side reason**, consistent with `classes.dex` referencing
+`setPreserveEGLContextOnPause`. It does not fully close R567 — a hint is not a guarantee and memory
+pressure can still take a context — but it moves it from "never observed" to "never observed, and here
+is the mechanism".
+
+**3. ⚠️ THE METHOD NOTE, AND IT NEARLY COST A WRONG CONCLUSION.** I first checked for retained GPU
+resources with `grep /dev/... /proc/$PID/maps`. It returned **empty**, which reads exactly like "no GPU
+mappings — the context is gone", the *opposite* of the truth. It was **`Permission denied`**: non-root
+`adb shell` cannot read another app's maps under SELinux. A control (`/proc/self/maps` → 142 lines)
+separated the two. **This file's recurring defect is an absent symptom read as a good one; here the
+absent symptom would have been read as a BAD one, and the fix is the same — prove the probe can
+observe the thing before believing what it did not see.**
+
+Deliverable UNCHANGED `af05dc37da3fdd59`.
+
+---
+
 ### R567 (cont. 688). THE EGL-CONTEXT-RECREATE PATH HAS NEVER RUN ANYWHERE — analysed, found harmless, and deliberately NOT "fixed"
 
 The one thing R687 could not test on the phone (does it render after UNLOCK?) has a code-level
