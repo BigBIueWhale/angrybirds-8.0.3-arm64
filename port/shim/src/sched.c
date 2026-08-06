@@ -317,10 +317,35 @@ static uc_err run_loop(sched *S, gthread *gt){
          *
          * There is deliberately NO asynchronous stopper. An earlier version had a timer thread calling
          * uc_emu_stop, and it produced a different fault in a different subsystem on every attempt
-         * (St9bad_alloc, then gr::GraphicsException, then St12length_error) because uc_emu_stop makes a
-         * hook callback re-fire and the shim's callbacks are the bridge/JNI implementations. Disabling
-         * it made the same playthrough clean and winning. Guarding callback families was a whitelist
-         * against a hazard that is the default; this removes the hazard instead. */
+         * (St9bad_alloc, then gr::GraphicsException, then St12length_error). Disabling it made the same
+         * playthrough clean and winning.
+         *
+         * ⚠️ WHY it faults was MIS-ATTRIBUTED here for a long time, and the correction matters because
+         * it changes what work is worth doing. This comment used to say the faults happened "because
+         * uc_emu_stop makes a hook callback re-fire". cont.270/R61 REFUTED that by measurement:
+         *
+         *   baseline 200k count            9.57 fps   clean + wins
+         *   no async stop, MASK=0xFF      21.57 fps   clean + wins   <- what ships
+         *   my timer thread               60.00 fps   FAULTS
+         *   Unicorn's own timeout param   59.99 fps   FAULTS
+         *   NO async stop at all, MASK=0x1F  60.00 fps  FAULTS       <- the refuting row
+         *
+         * The last row has ZERO asynchronous stoppers and faults identically; its only difference from
+         * the clean row is sampling the clock every 32 bridge calls instead of 256. So THE FAULTS TRACK
+         * PREEMPTION FREQUENCY, NOT MECHANISM. Heavy preemption multiplies interleavings and reaches
+         * states the slow baseline never did, where the ENGINE's already-documented latent corruption
+         * shows (COW _Rep use-after-free, write-after-free; St9bad_alloc and St12length_error are both
+         * corrupt-LENGTH symptoms). Preemption arrives at the bug faster; it does not create it — which
+         * is why every "fix" moved the fault to a new subsystem.
+         *
+         * Two consequences, both the opposite of what this comment used to imply:
+         *   - making every bridge callback re-entrant-safe is NOT the blocker and would not unlock it;
+         *     the blocker is the guest engine's memory corruption.
+         *   - the "6.3x" is not a payoff sitting behind scheduler work. Both 60 fps rows sit exactly at
+         *     the VSYNC CAP, so 60.00 measures the cap, not the ceiling. The honest, clean, shipped
+         *     figure is the 2.25x fps / 2.1x startup of the row above.
+         * Keeping the synchronous bound is still right; the reason is fairness and bridge-side-effect
+         * ordering, not immunity to a hazard the measurement says async stopping does not own. */
         unsigned long _b0 = abshim_bridge_calls;
         uint64_t _cnt = r->slice_fast ? 0ull : (uint64_t)SCHED_QUANTUM;
         /* Use uc_emu_start's OWN `timeout` (microseconds) rather than a hand-rolled timer thread.
@@ -334,14 +359,19 @@ static uc_err run_loop(sched *S, gthread *gt){
          * MEASURED it hits full speed (59.99 fps play-phase, card at ~45 s) while reproducing exactly
          * the fault my own timer thread produced: THROW St9bad_alloc, h_fatal=1.
          *
-         * That is the decisive result: the hazard is INHERENT to asynchronous stopping in this shim,
-         * not a defect in my stopper. Unicorn's supported mechanism triggers it too, because this shim
-         * puts NON-IDEMPOTENT work inside UC_HOOK_CODE callbacks -- malloc/free, real JNI calls into
-         * ART, guest syscalls -- and any async stop can make a callback re-fire (proven separately).
+         * ⚠️ That was ONCE read as "the hazard is INHERENT to asynchronous stopping". cont.270/R61
+         * refuted it: a build with NO asynchronous stopper AT ALL (MASK=0x1F) faults the same way, so
+         * async stopping does not own the hazard. See the adaptive-slice comment above for the table.
+         * What both faulting configurations share is PREEMPTION FREQUENCY, which exposes the guest
+         * engine's latent memory corruption sooner. Unicorn's own timeout is therefore no worse than
+         * mine and no better; both are simply fast enough to reach the bug.
          *
-         * So async preemption is off the table until every bridge callback is made re-entrant-safe.
-         * That is a real, well-scoped piece of future work with a proven 6.3x payoff; it is not a
-         * tweak. Until then the slice is bounded synchronously only: count for a thread that has never
+         * So the reason TIMEOUT MUST BE 0 is not immunity — it is that this build deliberately runs at
+         * the preemption frequency measured CLEAN (MASK=0xFF), and an async bound would raise it again.
+         * ⛔ Do NOT record "make every bridge callback re-entrant-safe" as the unlock for a 6.3x win:
+         * the unlock is the ENGINE's memory corruption, and 60.00 fps is the VSYNC CAP rather than a
+         * ceiling. The clean, shipped gain is 2.25x fps / 2.1x startup.
+         * Until that is fixed the slice is bounded synchronously only: count for a thread that has never
          * reached a bridge, bridge-boundary check for one that has. */
         e=uc_emu_start(S->cpu->uc, begin, RG_RET, 0, _cnt);
         dispatch_arm_slice(S->cpu->uc, 0);

@@ -8,6 +8,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R571 (cont. 692). THE SCHEDULER'S OWN COMMENT ADVERTISED A 6.3x WIN THAT THE PROJECT HAD ALREADY MEASURED AWAY
+
+`sched.c`'s adaptive-slice block is the most load-bearing comment in the shim: it explains why there is
+no asynchronous preemption, and it is what a future session reads before touching the scheduler. It
+asserted three things, all of which `cont.270/R61` had already refuted **by measurement**:
+
+| the comment said | the measurement says |
+|---|---|
+| the faults happen *"because `uc_emu_stop` makes a hook callback re-fire"* | a build with **NO async stopper at all** (MASK=0x1F) faults identically |
+| *"the hazard is INHERENT to asynchronous stopping"* | async stopping does not own it; **the faults track preemption FREQUENCY, not mechanism** |
+| *"a proven 6.3x payoff"* behind making every bridge callback re-entrant-safe | 60.00 fps is the **VSYNC CAP**, and the unlock is the **guest engine's memory corruption**, not callback re-entrancy |
+
+R61's table, now quoted in the source:
+
+```
+baseline 200k count              9.57 fps   clean + wins
+no async stop, MASK=0xFF        21.57 fps   clean + wins   <- what ships
+my timer thread                 60.00 fps   FAULTS
+Unicorn's own timeout param     59.99 fps   FAULTS
+NO async stop at all, MASK=0x1F 60.00 fps   FAULTS         <- the refuting row
+```
+
+The refuting row differs from the clean row only by sampling the clock every 32 bridge calls instead of
+256. Heavy preemption multiplies interleavings and reaches states the slow baseline never did, where the
+engine's **already-documented** latent corruption shows — `St9bad_alloc` and `St12length_error` are both
+corrupt-LENGTH symptoms of the COW `_Rep` use-after-free. **Preemption arrives at the bug faster; it
+does not create it, which is why every "fix" moved the fault to a new subsystem.**
+
+**Why this was worth an iteration.** The DO-NOT list exists so nobody re-analyses a closed performance
+idea, and it works — it stopped me twice this week. But it cannot protect against a **stale claim
+sitting in the source itself**, which is read *before* anyone thinks to check the list, and this one
+named a wrong work item and an inflated prize in the same sentence. A reader following it would have
+gone after bridge-callback re-entrancy for a 6.3x that is a vsync cap.
+
+✅ **AND THE FIX COST NOTHING: comment-only edits in `port/shim/src` are HASH-NEUTRAL.** Rebuilt after
+the edit: `af05dc37da3fdd59` byte-identical. Worth knowing generally — prose inside the shipped source
+can be corrected without forfeiting the device evidence pinned to the artifact, which is the exact
+trade that made R567's *code* fix not worth taking.
+
+---
+
 ### R570 (cont. 691). ⚠️ ANDROID RECORDED THE PRE-FIX BUILD HANGING DURING THE OWNER'S OWN PLAY — third-party corroboration of the 29-min deadlock, and a soak that is now justified
 
 `dumpsys dropbox` keeps Android's own crash/ANR ledger. It contains exactly one entry for this package:
