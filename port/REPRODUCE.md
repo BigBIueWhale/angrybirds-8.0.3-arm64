@@ -126,13 +126,28 @@ docker build -t ab-port -f port/docker/Dockerfile.ab-port .
 #    every build tool is baked into the image, so the conversion needs no network at all.
 docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk.sh
 
-# -> out/angrybirds-8.0.3-arm64.apk        (the silent, fully-validated default)
+# -> out/angrybirds-8.0.3-arm64.apk        (the deliverable — SOUND IS ON in it)
 
-# 2b) OPTIONAL experimental AUDIO variant (separate APK; default above is untouched + byte-identical):
-docker run --rm --network none -v "$PWD":/work ab-port env ABSHIM_AUDIO=1 bash /work/port/build_apk.sh
-# -> out/angrybirds-8.0.3-arm64.apk  (R276: NOT a separate file — sound is on by default, so this is
-#    the deliverable itself; bit-reproducible, crash-free, plays/wins with audio
-#    off-device, but continuous playback only verifiable on real audio HW — see port/ONDEVICE.md)
+# 2b) OPTIONAL: a SILENT build, if you would rather have the frames than the sound.
+#     Audio is ON by default; ABSHIM_AUDIO=0 produces a separate diagnostic APK and leaves the
+#     deliverable above untouched and byte-identical. The mixer is Rovio's ARM32 code running under
+#     emulation and it is not free — port/ONDEVICE.md has the measured cost, and ABSHIM_NATIVEFRAME
+#     (on by default) already reclaims most of it. No paired figure is quoted here on purpose: the
+#     silent numbers on record predate NATIVEFRAME, so subtracting them from today's would be
+#     comparing two different builds.
+docker run --rm --network none -v "$PWD":/work ab-port env ABSHIM_AUDIO=0 bash /work/port/build_apk.sh
+# -> out/angrybirds-8.0.3-arm64-silent.apk  (a DIAGNOSTIC, not the product)
+
+# 2c) ⚠️ STALE UNTIL 2026-08-06, kept as a correction because it is how the mistake happened: the two
+#     lines above used to read "the SILENT, fully-validated default" and "OPTIONAL experimental AUDIO
+#     variant (separate APK)". Sound became the default in R276 and a note saying so was appended
+#     BELOW them instead of replacing them, so this file told a reader the opposite of its own later
+#     paragraph ("SOUND IS ON IN THE DEFAULT BUILD"). Same failure as the audio comment in
+#     jni_entry.c: a correction added underneath the wrong sentence leaves the wrong sentence.
+#     ABSHIM_AUDIO=1 is therefore NOT a variant command — it is the default, and running it just
+#     rebuilds step 2's deliverable. Kept out of the block above so nobody runs it expecting a
+#     second APK. Continuous playback was later verified on the A56 itself (zero AudioFlinger
+#     underruns in a real level) — see port/ONDEVICE.md.
 ```
 
 Or just: `bash port/reproduce.sh`  (does both, then prints the signature/alignment check).
