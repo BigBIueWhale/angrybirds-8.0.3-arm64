@@ -869,6 +869,18 @@ tutorial card = **it booted and is interactive** — tap the screen and play. On
 whole sequence completes to a level win + the next level with `h_fatal=0`; the A56 should match,
 just on its own silicon.
 
+## Interruption: backgrounding and resuming (verified on the phone, R685)
+
+A call or a notification is a normal thing to happen mid-level, and until 2026-08-06 this had only
+been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37`:
+
+* HOME, wait 40 s, relaunch → **the same process** (pid unchanged), frames resumed 2401 → 3001,
+  `h_fatal=0`.
+* The game comes back to its **PAUSE overlay** with the level rendered intact behind it — resume,
+  replay, level list, shop, volume. That is correct Android behaviour, not a workaround: the app
+  pauses when it loses focus rather than being killed and reloaded.
+* Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
+
 ## Triage decision tree
 
 | Symptom in logcat | Diagnosis | Action |
