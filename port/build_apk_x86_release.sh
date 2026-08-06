@@ -313,6 +313,9 @@ if [ "${ABSHIM_ZLIBTIME:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_ZLIBTIME";
 # ABSHIM_TABLEHW=1 — R125: peak occupancy of every bounded table, so "peak unmeasured" stops being an
 # entry in the headroom audit. The audit could only see totals, and g_abuf sat at 1020 of 1024 unseen.
 if [ "${ABSHIM_TABLEHW:-0}" = 1 ];   then CUTFLAG="$CUTFLAG -DABSHIM_TABLEHW";   fi
+# R585: enable the write-after-free LOG without dropping ABSHIM_RELEASE, so the never-measured
+# "bounded leak" claim can be counted on a product-configuration mirror.
+if [ "${ABSHIM_WAFLOG:-0}" = 1 ];    then CUTFLAG="$CUTFLAG -DABSHIM_WAFLOG";    fi
 # ABSHIM_TRUNCWATCH=1 — R126b: does em_str actually hit its cap in a real run? Six string bridges copy
 # through fixed 4096/8192-byte buffers and truncate silently; measure before rewriting any of them.
 if [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_TRUNCWATCH"; fi
@@ -588,6 +591,11 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_ADLERFAST:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-adlerfast.apk"
 [ "${ABSHIM_ZLIBTIME:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-zlibtime.apk"
 [ "${ABSHIM_TABLEHW:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-tblhw.apk"
+# R585b: the STANDALONE name. test_buildnames.sh caught this the moment WAFLOG was added: it changes
+# CUTFLAG, so it changes the BYTES, so without a name of its own it would write the DEFAULT
+# filename — the collision R306/R307/R573 each paid for. Named here (above the mirror line) for the
+# standalone case; the MIRROR+WAFLOG pair is named below the mirror line so the arm wins.
+[ "${ABSHIM_WAFLOG:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-waflog.apk"
 [ "${ABSHIM_TRUNCWATCH:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-trunc.apk"
 [ "${ABSHIM_LUATIME:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luatime.apk"
 [ "${ABSHIM_LUAOP:-0}" = 1 ]                && X86R_APK="angrybirds-8.0.3-x86shim-luaop.apk"
@@ -625,6 +633,9 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # NOLUAINS comments above describe, in a flag test_buildnames.sh did not cover.
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_TABLEHW:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-tblhw.apk"
+# named BELOW the mirror line: WAFLOG is layered ON TOP, per this file's own ordering rule (R573).
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_WAFLOG:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-waflog.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"

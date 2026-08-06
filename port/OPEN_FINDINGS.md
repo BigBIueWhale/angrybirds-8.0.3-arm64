@@ -8,6 +8,51 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R585 (cont. 715). WRITE-AFTER-FREE **DOES** HAPPEN IN THE PRODUCT CONFIGURATION — first ever measured, and the count is a LOG CAP
+
+`galloc.c` claims its UAF leak is *"a precise, bounded leak (only genuinely-corrupted `_Rep`s, a few
+dozen tiny blocks)"*. **That claim had never been measured in any build this project produces**: both
+build scripts compile `-DABSHIM_RELEASE`, which gates the `[WAF]` log out, so all 77 captures carry
+only the harness's own note that *"the diagnostic is compiled out, or none occurred — these are
+indistinguishable from a log"*.
+
+Added `ABSHIM_WAFLOG`, which enables the LOG without dropping `ABSHIM_RELEASE` — so the measurement
+runs on a faithful product-configuration mirror rather than a debug build that is a different program.
+⚠️ Named BELOW the mirror line per R573's ordering rule, so it cannot overwrite the soaked artifact.
+**The shipped arm64 APK rebuilt BYTE-IDENTICAL (`af05dc37da3fdd59`)**, confirming the new `#if` branch
+emits nothing when the flag is absent.
+
+12-minute soak, API 36, product configuration:
+
+```
+[WAF] block@0x521c9350 freed@engine+0x0 WRITTEN while quarantined => premature-free/stale-ptr
+... 64 such lines ...
+RSS 615816kB -> 662488kB = 107%, plateauing;  h_fatal 0;  DONE (FAIL=0)
+```
+
+**SO: the engine really does write to freed blocks during ordinary play, and the shield really does
+fire.** That is the first direct evidence either way, and it confirms the mechanism the DO-NOT list's
+preemption entry rests on.
+
+🚨 **BUT THE COUNT IS A CAP, NOT A MEASUREMENT: `if(rl && n++<64)`.** Sixty-four is the ceiling, so the
+true number is **≥64 and unknown**. Quoting "64 write-after-frees" would be exactly R42/R43, where two
+documented numbers turned out to be log caps. **The "a few dozen" claim is therefore neither confirmed
+nor refuted.**
+
+🚨 **AND THE FREE-SITE FIELD IS INERT: every line reads `freed@engine+0x0`** — `qr_lr` is always zero,
+so the diagnostic that exists to say WHERE the premature free happens carries no information. Two
+distinct defects in one diagnostic: a capped counter and a dead field.
+
+**What IS established independently of both:** memory is not running away — RSS plateaus at 107% over
+12 minutes, consistent with the 35-minute run's 112% and the 60-minute baseline's 113%. So whatever
+the true count, the leak is not driving unbounded growth in the product configuration.
+
+**NEXT, and it is decision-relevant (R501's bar):** raise the cap and re-run. If the true count is
+thousands rather than dozens, the "precise, bounded leak" comment in SHIPPED source is false and must
+be corrected — which is a decision, not curiosity.
+
+---
+
 ### R584 (cont. 713). THE TEMPTING WAY TO RE-OPEN PREEMPTION IS DEAD — the UAF shield was already there when the faults were measured
 
 R571 corrected `sched.c` to say what R61 actually measured: the preemption faults track FREQUENCY, not

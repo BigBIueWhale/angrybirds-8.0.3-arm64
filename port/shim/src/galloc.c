@@ -275,7 +275,15 @@ static uint32_t g_gl_free_lr = 0;   /* engine-rel free-site LR; the free bridge 
 void galloc_note_free_lr(uint32_t lr){ g_gl_free_lr = lr; }
 static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects field swaps, not just XOR-cancel) */
     return gm_rd32(a->m,p) ^ (gm_rd32(a->m,p+4)*3u) ^ (gm_rd32(a->m,p+8)*5u) ^ (gm_rd32(a->m,p+12)*7u); }
-#if defined(__ANDROID__) && !defined(ABSHIM_RELEASE)   /* WAF diagnostic log: non-release only. The FIX (canary + targeted leak below) is always active. */
+/* R585: the FIX (canary + targeted leak below) is ALWAYS active; only this LOG is gated. Both
+ * build scripts compile -DABSHIM_RELEASE, so the log was off in every build this project makes —
+ * shipped AND mirror — which is why 77 captures say only "[WAF] diagnostic is compiled out, or
+ * none occurred — these are indistinguishable from a log". The comment beside the leak claims it
+ * is "a precise, bounded leak (only genuinely-corrupted _Reps, a few dozen tiny blocks)", and that
+ * claim had never been measured anywhere. ABSHIM_WAFLOG turns the log on WITHOUT dropping
+ * ABSHIM_RELEASE, so the measurement can run on a faithful product-configuration mirror instead of
+ * on a debug build that is a different program. */
+#if defined(__ANDROID__) && (!defined(ABSHIM_RELEASE) || defined(ABSHIM_WAFLOG))
 #include <dlfcn.h>
 #include <stdarg.h>
 #include <stdio.h>
