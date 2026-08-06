@@ -44,6 +44,21 @@ acquire_run_lock() {
         trap 'chown -R --reference=/work /work/reports 2>/dev/null || true' EXIT
     fi
     local who="${1:-unknown}"
+    # R605: RE-ENTRANCY. A script that holds this lock and then CALLS another locking script made the
+    # child refuse — against its own parent. That is not a hypothetical: `phone_verify_all.sh` holds
+    # the lock and runs `phone_latency.sh`, so the latency check could NEVER return a verdict, and the
+    # suite fell through to a generic `[SKIP] latency run produced no verdict`. The record had that
+    # skip on file as "needs a live level", which is the wrong reason — it was self-deadlock, and it
+    # survived because a SKIP looks like a scheduling detail rather than a broken check.
+    #
+    # Proven before fixing: holding the lock in a fixture and running the child reproduced it exactly
+    # ("Holder: fixture_holder.sh"), while the same child standalone prints its real PROTOCOL-LIMITED
+    # verdict. The variable is exported on acquisition, so ONLY descendants of the holder see it —
+    # an unrelated concurrent run still gets refused, which is the whole point of the lock.
+    if [ -n "${ABSHIM_RUNLOCK_HELD:-}" ]; then
+        echo "  [runlock] nested acquire by $who — already held by this run tree (pid $ABSHIM_RUNLOCK_HELD), proceeding"
+        return 0
+    fi
     command -v flock >/dev/null 2>&1 || { echo "  [runlock] flock unavailable — proceeding UNGUARDED ($who)"; return 0; }
     # APPEND, not truncate. `exec 9>` truncates on OPEN — which destroyed the holder's recorded pid
     # before it could be read, and worse, a merely-refused attempt wiped a LIVE holder's record too.
@@ -73,6 +88,7 @@ acquire_run_lock() {
             if exec 9>>"$LOCKFILE" 2>/dev/null && flock -n 9; then
                 : >"$LOCKFILE" 2>/dev/null
                 printf '%s pid=%s\n' "$who" "$$" >&9 2>/dev/null || true
+                export ABSHIM_RUNLOCK_HELD=$$   # R605: descendants may nest
                 echo "  [runlock] held by $who (pid $$) — after clearing a leaked lock"
                 return 0
             fi
@@ -89,6 +105,7 @@ acquire_run_lock() {
     fi
     : >"$LOCKFILE" 2>/dev/null            # we hold it now; clear any previous holder's line
     printf '%s pid=%s\n' "$who" "$$" >&9 2>/dev/null || true
+    export ABSHIM_RUNLOCK_HELD=$$   # R605: descendants may nest
     echo "  [runlock] held by $who (pid $$)"
     return 0
 }

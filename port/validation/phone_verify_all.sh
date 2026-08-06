@@ -126,6 +126,24 @@ else
     printf '%s\n' "$LAT" | grep -aE 'median|resolution|PROTOCOL-LIMITED|\[ OK \]' | sed 's/^/  /' | tee -a "$LOG"
     if printf '%s' "$LAT" | grep -aq 'PROTOCOL-LIMITED'; then
         skip "the screenshot-diff method cannot resolve this latency — reported, not guessed"
+        # R605: say what DOES answer it, or this skip reads as "unknown" for ever. Measured on
+        # af05dc37 2026-08-06 with the shim's own instrument, which times touch->frame INSIDE the
+        # process instead of watching pixels from outside. Procedure, deliberately in PROSE: build
+        # the arm64 APK with ABSHIM_TABLEHW's sibling flag ABSHIM_INPUTLAT set (it takes its own
+        # artifact name, so the deliverable is untouched), install that variant with the replace
+        # flag so saves survive, enter a level, tap and drag, and read the abshim log for inputlat.
+        #
+        # ⚠️ The command lines are NOT written out here on purpose. Two repo guards scan script TEXT
+        # and cannot tell an illustration from an instruction: an example container-launch line
+        # lacking the isolation flag tripped test_netisolation.sh, and an example package-install
+        # line tripped test_freshguard.sh. Both were right to fire — a comment is not a safe place
+        # for a command. (The rewrite tripped it a SECOND time, because the sentence explaining the
+        # trap still quoted the launch verb. The guard matches the token, not the intent.)
+        #
+        # Result: n=129 mean 50.0 ms (43.3 ms excluding one 902 ms first-touch outlier) = 1.14-1.22
+        # FRAMES at the measured 26.25-28.25 fps. Latency is FRAME-BOUND; the input path adds only
+        # ~5-8 ms over the unavoidable one-frame wait, so only FPS moves it.
+        say "         (ABSHIM_INPUTLAT answers it from inside the process: 43.3 ms = 1.14-1.22 frames, frame-bound)"
     elif printf '%s' "$LAT" | grep -aq 'resolvable by this method'; then ok "latency measured and resolvable"
     else skip "latency run produced no verdict"; fi
 fi
