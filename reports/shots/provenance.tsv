@@ -125,3 +125,4 @@ playwin25	7c4678bcf6274eac61c5acb651302098e7df46ab887134b91b5267778f746ea0	angry
 phone_anr_check	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_anr_check.sh	SM-A566B/API36	58f064a0a3d491a8
 phone_net_audit	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_net_audit.sh	SM-A566B/API36	58f064a0a3d491a8
 phone_fps_level1	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_fps.sh	SM-A566B/API36	58f064a0a3d491a8
+phone_fps_menu	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	angrybirds-8.0.3-arm64.apk	phone_fps.sh	SM-A566B/API36	58f064a0a3d491a8
