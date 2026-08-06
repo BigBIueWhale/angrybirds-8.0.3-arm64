@@ -747,6 +747,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/log_span.py` | what a logcat capture ACTUALLY covers, from its own timestamps — fails if it does not match the window you claim. `logcat -d` returns the whole ring buffer, not your window. |
 | `port/validation/scene_drift.py` | did the SCENE change between the start and end of a measurement window? Answers it without classifying the scene — verify by eye once, then assert nothing moved underneath. |
 | `port/validation/phone_fps.sh` | measure fps ON THE PHONE and refuse a number the scene invalidates — captures both ends, asserts no drift, rates computed between markers. @needs-device. |
+| `port/validation/test_latencyrows.sh` | every README latency row must be arithmetically consistent with its OWN scene's fps — the mispairing that produced two wrong published figures. @stage1 |
 | `port/validation/test_scenedrift.sh` | scene_drift.py must pass identical scenes and refuse changed ones, both threshold directions. @stage1 |
 | `port/validation/test_logspan.sh` | log_span.py must refuse a window the capture does not cover — with both controls (true claim passes, 2.2x-wrong claim refused). @stage1 |
 | `port/validation/fps_metric.py` | gameplay frame rate from a shim log, computed the same way every time. |
