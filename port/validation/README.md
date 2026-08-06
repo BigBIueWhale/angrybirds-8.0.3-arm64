@@ -744,6 +744,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/flag_matrix_link.sh` | every diagnostic flag COMBINATION still builds, and the invalid one still fails. |
 | `port/validation/float_semantics_compare.sh` | the native Lua VM's float arithmetic, x86 vs AArch64, bit for bit. |
 | `port/validation/fps_gameplay.py` | frame rate measured ONLY after a level is actually loaded. |
+| `port/validation/log_span.py` | what a logcat capture ACTUALLY covers, from its own timestamps — fails if it does not match the window you claim. `logcat -d` returns the whole ring buffer, not your window. |
 | `port/validation/fps_metric.py` | gameplay frame rate from a shim log, computed the same way every time. |
 | `port/validation/gprof_symbolize.py` | turn [gprof] guest offsets into function names, and REFUSE to guess. |
 | `port/validation/int_semantics_compare.sh` | the native Lua VM's float arithmetic, x86 vs AArch64, bit for bit. |
