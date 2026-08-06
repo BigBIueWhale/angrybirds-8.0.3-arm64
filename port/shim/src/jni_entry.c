@@ -3002,6 +3002,12 @@ static uc_hook g_mixhook, g_mixentry, g_mixvcall;
 
 /* HOW BIG IS THE PRIZE, ACTUALLY? (R232)
  *
+ * ✅ ANSWERED SINCE — read this before treating the question below as open. The native mixer WAS
+ * built (ABSHIM_NATIVEMIX, off by default), proven bit-identical over 34.8M samples, and measured
+ * SLOWER (R518→R521). The ~14 fps this whole line of inquiry chased was recovered by
+ * ABSHIM_NATIVEFRAME instead, which ran the same mixer's FRAME LOOP natively and DID ship. The
+ * analysis below is kept because it is how the boundary was found, not because a decision is pending.
+ *
  * R231 found a scope boundary: the per-frame gain/channel-mapping loop CAN be replaced natively, but
  * the per-source production behind `vtable[+0x24]` at 0x646850 cannot — those are Rovio's
  * implementations, reached by C++ virtual dispatch. So the ~8 fps that NOMIX recovers is NOT all
