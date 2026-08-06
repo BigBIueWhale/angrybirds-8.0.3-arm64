@@ -113,6 +113,24 @@ print("  n       : %d intervals" % len(rates))
 print("  min     : %.2f fps" % rates[0])
 print("  MEDIAN  : %.2f fps" % rates[len(rates)//2])
 print("  max     : %.2f fps" % rates[-1])
+# R612: A MEDIAN IS ONLY AS GOOD AS THE SCENE IS STEADY, and scenes here differ enormously in how
+# steady they are. Measured 2026-08-07 on the A56: live level 1.11x spread, league hub 1.10x -- but
+# the MAIN MENU 1.73x within a SINGLE run. So n=11 is ample for gameplay and useless for a menu.
+#
+# This is not hypothetical: an n=11 menu run reported MEDIAN 46.35 with spread 1.35, and a later
+# n=29 run of the same scene put the whole range at 25.39-43.80 -- i.e. 46.35 was ABOVE the max of
+# the better sample. It had already been copied into the record before the error surfaced.
+#
+# Threshold calibrated on the five real runs of that day: spread>1.25 with n<25 flags exactly the
+# bad run and none of the four trustworthy ones.
+spread = rates[-1] / rates[0] if rates[0] > 0 else 999.0
+print("  spread  : %.2fx (max/min)" % spread)
+if spread > 1.25 and len(rates) < 25:
+    print("  ⚠️ UNRELIABLE MEDIAN: this scene varies %.2fx and n=%d is too small to pin it down." % (spread, len(rates)))
+    print("     Measure longer (aim for n>=25) before quoting this number. Menus need it; gameplay")
+    print("     scenes are steady (~1.1x) and are fine at this n.")
+elif spread > 1.25:
+    print("  (scene is variable at %.2fx, but n=%d constrains the median)" % (spread, len(rates)))
 PYEOF
 python3 "$FPSPY" "$OUT/phone_fps_${LABEL}_log.txt" "$SECS" "$LABEL" 2>&1 | tee -a "$LOG"
 RC=${PIPESTATUS[0]}
