@@ -35,6 +35,28 @@ for f in dltest16k dltest4k shim_x86_64.so; do
     [ -s "/work/out/$f" ] || { say "[FAIL] missing /work/out/$f — build it with build_dltest.sh"; exit 1; }
 done
 
+# R577: EXISTS is not FRESH. This script is named in the record as "run after ANY relink", and the
+# thing it dlopens is out/shim_x86_64.so — a gitignored artifact nothing rebuilds automatically. On
+# 2026-08-06 that file was EIGHT DAYS older than port/shim/src, so the run would have loaded a shim
+# from before dozens of relinks and reported the answer as if it were about the current build. That is
+# this project's single recurring defect (a result attributed to the wrong build) sitting inside the
+# very check that exists to catch a relink regression.
+#
+# Refuse rather than report, the same rule R147 applied to the phone A/B scripts. The ARM64 artifact's
+# alignment is separately gated on every commit by verify_apk.sh reading the REAL shipped library's
+# LOAD p_align, with a negative control in test_verifyapk.sh — so a refusal here costs no coverage of
+# the shipped property; it only stops a stale answer being recorded as a current one.
+NEWEST_SRC=$(ls -t /work/port/shim/src/*.c /work/port/shim/src/*.h 2>/dev/null | head -1)
+if [ -n "$NEWEST_SRC" ] && [ "$NEWEST_SRC" -nt /work/out/shim_x86_64.so ]; then
+    say "[REFUSED] out/shim_x86_64.so is OLDER than the shim source ($(basename "$NEWEST_SRC"))."
+    say "          It would be dlopened and the result recorded against the CURRENT build, which is"
+    say "          the wrong-build defect this repo keeps paying for. Rebuild it first:"
+    say "            docker run --rm --network none -v \$PWD:/work -w /work ab-port \\"
+    say "                bash /work/port/validation/build_dltest.sh"
+    say "          The shipped ARM64 alignment is gated regardless, by verify_apk.sh on every commit."
+    exit 1
+fi
+
 emulator -avd "${AVD:-ab16k}" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
     -feature -ModemSimulator -memory 2048 -partition-size 6144 -gpu swiftshader_indirect >/tmp/e.log 2>&1 &
 for i in $(seq 1 90); do sleep 5; [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = "1" ] && break; done
