@@ -1,0 +1,130 @@
+#!/bin/bash
+# phone_fps.sh — measure frame rate ON THE PHONE and refuse to report a number the scene invalidates.
+#
+#   ABSHIM_ADB=/path/to/adb bash port/validation/phone_fps.sh [seconds] [label]
+#
+# WHY THIS EXISTS
+# ---------------
+# R611. Every device fps number this session was produced ad hoc, and TWO of them were wrong for the
+# same reason: the scene was not what the label said. There was no script for this — `fps_gameplay.py`
+# analyses a log OFFLINE and cannot see the screen, and `phone_play.sh` drives the game rather than
+# measuring a steady scene. So the correct procedure existed only in my head, and twice it slipped.
+#
+# What the mistakes were, because each one is a check below:
+#
+#   * a 50-minute window was verified to be in a level AT ITS START and never again. Readings came out
+#     ~37 instead of ~29 and the "idle in a level" label had to be WITHDRAWN (cont. 766).
+#   * a nav sequence landed on a "DAILY CHALLENGE HAS ENDED" modal over the menu while the `levels/`
+#     marker sat STALE in the log. `phone_play.sh`'s level assertion and `fps_gameplay.py`'s refusal
+#     BOTH passed. Only pixels caught it.
+#   * a 56-second sample was quoted as a rate when the shim logs a frame marker only every 300 frames,
+#     so the endpoints truncated up to 299 and the value was a LOWER BOUND (cont. 755).
+#
+# WHY IT MATTERS MORE THAN IT SOUNDS: fps spans ~1.6x across scenes on one build at one moment (A56:
+# menu ~46.4 · modal over menu ~36.9 · verified level ~28.8). That is larger than every optimisation
+# ever landed here, so a number attached to the wrong scene is not slightly wrong — it is meaningless.
+#
+# WHAT THIS DOES DIFFERENTLY
+#   1. captures the scene at BOTH ends and refuses if it drifted (scene_drift.py) — no classification,
+#      because find_bird.py is measurably WRONG IN BOTH DIRECTIONS on phone captures (cont. 767);
+#   2. computes every rate BETWEEN CONSECUTIVE frame markers using the log's own device timestamps, so
+#      there is no sampling quantization and no midnight-rollover bug;
+#   3. reports the MEDIAN of the per-interval rates plus the full range and n, never a single window;
+#   4. REFUSES rather than reporting when there are too few intervals to mean anything.
+#
+# It does NOT decide what scene you are in. Get the game where you want it, LOOK at the before capture
+# it saves, and only then trust the number.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+ADB="${ABSHIM_ADB:-adb}"
+PKG=com.rovio.angrybirds
+SECS="${1:-120}"
+LABEL="${2:-scene}"
+OUT=reports/shots; mkdir -p "$OUT"
+LOG="$OUT/phone_fps_${LABEL}.txt"
+[ -f port/validation/lib_evidence.sh ] && . port/validation/lib_evidence.sh 2>/dev/null && preserve_evidence "$LOG"
+: >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+FAIL=0
+
+command -v "$ADB" >/dev/null 2>&1 || { say "[SKIP] adb not found (set ABSHIM_ADB) — nothing measured"; exit 0; }
+[ "$("$ADB" get-state 2>&1 | tr -d '\r')" = device ] || { say "[SKIP] no device attached — nothing measured, and that is reported not assumed"; exit 0; }
+PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+[ -n "$PID" ] || { say "[FAIL] $PKG is not running — start it and put it where you want to measure"; exit 1; }
+
+say "== build on the phone =="
+APKPATH=$("$ADB" shell pm path "$PKG" 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+DEV=$("$ADB" shell sha256sum "$APKPATH" 2>/dev/null | awk '{print $1}' | tr -d '\r')
+LOC=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -d' ' -f1)
+say "  on device: ${DEV:0:16}   local: ${LOC:0:16}   pid: $PID"
+[ -n "$DEV" ] && [ "$DEV" = "$LOC" ] && say "  [ OK ] measuring the current deliverable" \
+                                     || say "  ⚠️ NOT the local deliverable — attribute this number to whatever is installed, not to it"
+
+BEFORE="$OUT/phone_fps_${LABEL}_before.png"
+AFTER="$OUT/phone_fps_${LABEL}_after.png"
+say
+say "== scene, captured at BOTH ends (${SECS}s) =="
+"$ADB" exec-out screencap -p > "$BEFORE" 2>/dev/null
+sleep "$SECS"
+"$ADB" exec-out screencap -p > "$AFTER" 2>/dev/null
+"$ADB" logcat -d -s abshim -v time > "$OUT/phone_fps_${LABEL}_log.txt" 2>/dev/null
+
+DRIFT=$(python3 port/validation/scene_drift.py "$BEFORE" "$AFTER" 2>&1)
+printf '%s\n' "$DRIFT" | sed 's/^/  /' | tee -a "$LOG" >/dev/null
+say "  $(printf '%s' "$DRIFT" | grep -aoE 'drift *: *[0-9.]+ */ *100.*')"
+if printf '%s' "$DRIFT" | grep -aq '\[FAIL\]'; then
+    say "  [FAIL] the scene CHANGED during the window — any rate across it averages two scenes."
+    say "         Look at $BEFORE and $AFTER. Nothing is reported."
+    say "DONE (FAIL=1)"; exit 1
+fi
+say "  [ OK ] same scene at both ends"
+
+say
+say "== frame rate, computed BETWEEN MARKERS (no sampling quantization) =="
+FPSPY=$(mktemp) || exit 1
+cat > "$FPSPY" <<'PYEOF'
+import re, sys
+path, secs, label = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+rows = []
+for line in open(path, errors="ignore"):
+    m = re.search(r"^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d\d\d).*frame\[(\d+)\]", line)
+    if m:
+        mo, d, h, mi, s, ms, fr = (int(x) for x in m.groups())
+        # the DATE is included, so a window spanning midnight does not wrap (it did, and the helper
+        # reported "0 intervals" instead of a wrong number -- which is how the bug was noticed)
+        t = (((mo * 31 + d) * 24 + h) * 3600) + mi * 60 + s + ms / 1000.0
+        rows.append((t, fr))
+if len(rows) < 4:
+    print("  [FAIL] only %d frame markers in the whole log - nothing to measure" % len(rows))
+    sys.exit(1)
+end = rows[-1][0]
+win = [x for x in rows if x[0] >= end - secs]
+rates = sorted((win[i+1][1] - win[i][1]) / (win[i+1][0] - win[i][0])
+               for i in range(len(win) - 1) if win[i+1][0] > win[i][0])
+rates = [r for r in rates if 0 < r < 200]
+if len(rates) < 5:
+    # The shim logs a marker every 300 frames. A short window yields few intervals, and a median of
+    # two numbers is not a measurement -- cont. 755 quoted one and it was a LOWER BOUND, not a rate.
+    print("  [FAIL] only %d interval(s) in the last %.0fs - too few to report a median." % (len(rates), secs))
+    print("         Markers land every 300 frames; use a longer window (>=120s).")
+    sys.exit(1)
+print("  scene   : %s" % label)
+print("  n       : %d intervals" % len(rates))
+print("  min     : %.2f fps" % rates[0])
+print("  MEDIAN  : %.2f fps" % rates[len(rates)//2])
+print("  max     : %.2f fps" % rates[-1])
+PYEOF
+python3 "$FPSPY" "$OUT/phone_fps_${LABEL}_log.txt" "$SECS" "$LABEL" 2>&1 | tee -a "$LOG"
+RC=${PIPESTATUS[0]}
+rm -f "$FPSPY"
+[ "$RC" -eq 0 ] || FAIL=1
+
+if [ -f port/validation/lib_provenance.sh ]; then
+    . port/validation/lib_provenance.sh 2>/dev/null
+    type record_build >/dev/null 2>&1 && OUT=reports/shots record_build out/angrybirds-8.0.3-arm64.apk "phone_fps_${LABEL}" >/dev/null 2>&1
+fi
+say
+say "  captures kept: $BEFORE"
+say "  ⚠️ LOOK AT IT. This script proves the scene did not CHANGE; only you can say what it WAS."
+say "DONE (FAIL=$FAIL)"
+exit "$FAIL"
