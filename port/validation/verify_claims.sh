@@ -815,6 +815,16 @@ else
   # gitignored except the force-added PROOF images, so counting them on disk is the same set.
   PROOFN=$(find reports/shots -maxdepth 1 -name 'PROOF_*.png' 2>/dev/null | grep -ac .)
   PROOFP=$(grep -ac '^PROOF' "$PROV" 2>/dev/null)
+    # R592: SAY WHERE THE ANSWER IS. This note counts PROOF rows in provenance.tsv, which is correctly
+    # ZERO -- shipped proofs are attributed in a SEPARATE ledger, reports/shots/proof_provenance.tsv.
+    # Printed alone, "N tracked PROOF_*.png have NO provenance row" reads as "the images that ship are
+    # unattributed", which is false and alarming: proof_provenance.sh ties each one to a build where it
+    # can and marks the rest unattributed rather than inventing one. Same shape as R454 -- an alarming
+    # advisory with no pointer to the file that answers it.
+    PROOFQ=$(grep -avc '^#' reports/shots/proof_provenance.tsv 2>/dev/null)
+    if [ "${PROOFN:-0}" -gt 0 ] && [ "${PROOFP:-0}" -eq 0 ]; then
+        printf "  [note ] shipped-proof attribution lives in reports/shots/proof_provenance.tsv (%s row(s) for %s tracked PROOF image(s)), NOT in provenance.tsv — the next line is about the latter\n" "${PROOFQ:-0}" "${PROOFN:-0}"
+    fi
   if [ "${PROOFN:-0}" -gt 0 ] && [ "${PROOFP:-0}" -eq 0 ]; then
       printf "  [note ] %s tracked PROOF_*.png have NO provenance row (%s in the file) — the staleness check above covers only the gitignored working captures, not the images that ship. See port/OPEN_FINDINGS.md R98.\n" "$PROOFN" "$PROOFP"
   fi
