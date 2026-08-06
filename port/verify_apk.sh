@@ -206,7 +206,19 @@ if [ -f "$SHIMSO" ] && command -v readelf >/dev/null 2>&1; then
              | grep -cE '^(socket|connect|send|sendto|recv|recvfrom|getaddrinfo|gethostbyname)$')
     NETNAME=$(strings "$SHIMSO" 2>/dev/null | grep -cxE 'socket|connect|getaddrinfo|sendto|recvfrom')
     say "  layer 2 (libc): shim imports $NETUND network symbol(s) from libc; carries $NETNAME hard-fail name(s)"
-    [ "$NETUND" = 0 ] && ok "the shim CANNOT call libc networking — zero such symbols are imported" \
+    # R596: WORDING TIGHTENED. This said "the shim CANNOT call libc networking", which is stronger
+    # than a static import scan can establish: the shim uses dlsym, so a symbol absent from the import
+    # table could in principle be resolved at runtime. Checked rather than hand-waved — every dlsym
+    # call site in port/shim/src resolves GL entry points, __android_log_print, or libandroid asset
+    # functions, and none takes a network name; bridge_gl.c passes a variable, which is exactly why
+    # the import table alone cannot close the question.
+    #
+    # The binding guarantees are elsewhere and are stronger, which is why this one is only reported:
+    #   * the OS grants NO INTERNET permission, so a socket() fails in the kernel regardless (the
+    #     manifest names are mangled -- see the network section above);
+    #   * Android's own dumpsys netstats has ZERO entries for this app's uid while tracking 56 other
+    #     app uids on the same phone (R569) -- measured, not inferred.
+    [ "$NETUND" = 0 ] && ok "the shim imports ZERO libc network symbols (see the note below for what that does and does not prove)" \
                       || bad "the shim imports $NETUND libc network symbol(s); layer 2 is not what it claims"
     # Both halves matter: zero imports with zero names would mean the feature was removed, not that it
     # hard-fails. The names prove the bridge exists to refuse them.
