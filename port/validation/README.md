@@ -972,6 +972,16 @@ findings was not "the system is subtly wrong" but **"the rig already knew and I 
     artifact in `out/`, not that the source still produces it. Hence the source-drift tripwire
     (`shim_sources.sha256`). Commit work-in-progress deliberately or not at all.
 
+4g. **A commit can succeed with a SILENTLY TRUNCATED message.** `git commit -m "...\"quoted\"..."`
+    with nested double quotes closes the shell string early; the remainder is executed (bash reported
+    `arm64: command not found`), git commits the fragment, `git status` is clean, and the exit code is
+    0. Nothing in the gate looks at message text, so the only symptom is a stray shell error that
+    scrolls past. Measured 2026-08-06: a 32-line message committed as 5 lines, ending mid-sentence at
+    the first inner quote. **Use `git commit -F <file>` for any message containing quotes**, and read
+    `git log -1 --format=%B` afterwards rather than trusting the exit status.
+    *Audited the other 59 commits of that session for the same shape — zero end mid-sentence, and the
+    only short body is a one-line provenance change with a proportionate message. One instance, amended.*
+
 **On reading evidence**
 
 5. **Absence from a log is evidence only if the log would have recorded presence.** `bridge_gl.c` has
