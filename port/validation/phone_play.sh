@@ -324,6 +324,14 @@ say "  distinct level files: ${NL:-0}"
 # precisely this project's recurring defect: an absent symptom read as a good one.
 # Navigation can legitimately fail (dialogs move, saves differ), so this is not fatal to the run --
 # but it MUST NOT be reported as a pass.
+#
+# R607: AND THE CONVERSE IS NOT TRUE EITHER -- a NON-ZERO count does not mean the run was in a level
+# while it was measured. The count is historical: it says a level file was loaded at some point in
+# this log. Measured 2026-08-06 on the A56, the app sat on the MAIN MENU with the marker still in the
+# log and a 4-minute window scored a confident 44.12 fps that was pure menu; nothing is logged when
+# the game RETURNS to the menu, so that state is invisible here. This assertion and
+# fps_gameplay.py's refusal BOTH passed on that run. Only the screenshots showed it.
+# Treat a non-zero count as necessary, not sufficient, and LOOK at the captures.
 if [ "${NL:-0}" -eq 0 ] 2>/dev/null; then
     bad "no level file was loaded — this run did not play anything.
        The captures may still be useful, but nothing here says the game is playable. Check

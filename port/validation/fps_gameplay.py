@@ -22,7 +22,20 @@ fps_metric.py's window covered only the top block and reported 25.00 fps. The ga
 at 25-28 fps and a level at 15-18 on the pre-`NATIVEFRAME` build. ⚠️ R672 (measured, one build, one
 session, screenshot-verified): menu 30.66 · tutorial level 26.73 · PoachedEggs43 21.9-23.0 ·
 MightyLeague 15.4-16.8 — the MENU IS STILL THE FASTEST, so a high number still suggests a menu, but the
-ranges now OVERLAP and only the `levels/` marker settles it. R662 said the ordering had inverted; that
+ranges now OVERLAP and the `levels/` marker is the best LOG signal available.
+
+⚠️ R607 — "only the `levels/` marker settles it" USED TO STAND HERE AND IS FALSE. The marker is
+HISTORICAL: it proves a level was ENTERED at some point, never that one is ON SCREEN NOW. Measured
+2026-08-06 on the A56: after 12 BACK/enter cycles the app sat on the MAIN MENU with the marker still
+in the log, and a 4-minute window scored a confident `median 44.12 fps` that was pure menu. This tool
+would have reported it as gameplay, because it takes EVERY frame after the first marker and NOTHING
+is logged when the game returns to the menu — so a menu return is undetectable from the log alone.
+That run was caught only by a SCREENSHOT.
+
+So the marker is NECESSARY, NOT SUFFICIENT. It is still worth refusing without one (a log with no
+marker is definitely not gameplay), but a number from this tool is only trustworthy if the scene was
+verified in PIXELS at measurement time. Both of this project's existing guards — `phone_play.sh`'s
+`distinct level files > 0` and this file's refusal — PASSED on that menu run. R662 said the ordering had inverted; that
 was a cross-build comparison and is withdrawn. Those are different numbers about
 different things, and the menu
 one had been standing in for gameplay.
