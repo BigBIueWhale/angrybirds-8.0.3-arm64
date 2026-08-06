@@ -8,6 +8,46 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+### R581 (cont. 704). ROTATION RE-EARNED ON THE CURRENT BUILD — and the test was claiming a case it does not exercise
+
+Two findings, one run.
+
+**1. 34 SCRIPTS DEFAULT TO AN ARTIFACT THAT NO LONGER EXISTS.** `emu_rotate.sh` died on
+`[FAIL] missing /work/out/angrybirds-8.0.3-x86shim-release.apk` and **ignored `ABSHIM_APK`**. That name
+is referenced by **34** scripts in `port/validation/`, **17 of which have no `ABSHIM_APK` override at
+all** — so they cannot run without editing. The x86 build writes `…-mirror.apk` under
+`ABSHIM_MIRROR=1`, and the plain release variant stopped being produced once MIRROR became the product
+proxy (R302/R303/R614). They sit OUTSIDE the offline gate (they need `/dev/kvm`), which is why it went
+unnoticed. ⚠️ **Fixed HERE ONLY — a blanket rewrite would be wrong, because `emu_*_release.sh`
+deliberately test the RELEASE variant and must not be silently repointed.** The rest is a stated,
+bounded gap.
+
+**2. THE TEST ASSERTED THE OPPOSITE OF WHAT HAPPENED.** With the APK fixed, the run passes:
+
+```
+before  pid 3350, frames 2701 -> 3301           advancing
+rotate  user_rotation now: 1                     (wm size reports the PHYSICAL panel and does not
+                                                  swap, so the setting is the check — already reasoned)
+after   pid 3350, frames 5401 -> 6301 (+900/15s)
+back    pid 3350, frames 8101 -> 8701            survived the return
+h_fatal 0 over 4133 shim log lines, DONE (FAIL=0)
+```
+
+But it printed *"(same process — the activity was rebuilt under a live process, the harder case)"*,
+inferred **from the pid alone**. The pid shows the PROCESS survived; it says nothing about the
+ACTIVITY. Measured: **exactly ONE `nativeInit` across the whole run, plus a `nativeResize`** ⇒ the
+surface was **RESIZED IN PLACE** and the activity was **NOT** rebuilt.
+
+The header already explains why both outcomes are possible — `orientation` is in `configChanges`
+(handled in place) while `screenSize` is absent (recreates, but only if the rotation actually changes
+the screen dimensions, which it does not here). **So the harder case — a full GL teardown — is NOT
+exercised by this run, and the script now says so and counts `nativeInit` to decide.**
+
+**This strengthens R567:** a second `nativeInit` has still never been observed anywhere, now including
+under rotation. The context-recreate path remains unexercised rather than proven safe.
+
+---
+
 ### R580 (cont. 703). THE API 36 WIN IS RE-EARNED ON THE CURRENT BUILD — it was carried from an ancestor
 
 `README.md` claims *"full playthrough + win on Android 7.1 (API 25), Android 14 (API 34) and Android

@@ -39,7 +39,25 @@ source "$(dirname "$0")/lib_install.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_provenance.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-release.apk
+# R581: was hardcoded to …-x86shim-release.apk, which (a) IGNORED ABSHIM_APK, so this scenario could
+# not be pointed at a candidate build, and (b) NAMES AN ARTIFACT THAT NO LONGER EXISTS — the x86 build
+# writes …-mirror.apk under ABSHIM_MIRROR=1, and the plain release variant stopped being produced once
+# MIRROR became the product proxy (R302/R303/R614). The run died on "[FAIL] missing".
+#
+# ⚠️ This is not one script: 34 reference …-x86shim-release.apk and 17 of those have NO ABSHIM_APK
+# override at all, so they cannot run without editing. They sit outside the offline gate (they need
+# /dev/kvm), which is why it went unnoticed. Fixed here only — a blanket rewrite would be wrong,
+# because emu_*_release.sh deliberately test the RELEASE variant and must not be silently repointed.
+#
+# Default prefers the MIRROR because that is the PRODUCT configuration; a rotation tested against a
+# build missing NATIVEFRAME/LUAVM_FAST would not be testing what ships.
+APK="${ABSHIM_APK:-}"
+if [ -z "$APK" ]; then
+    for c in /work/out/angrybirds-8.0.3-x86shim-mirror.apk \
+             /work/out/angrybirds-8.0.3-x86shim-release.apk; do
+        [ -s "$c" ] && { APK="$c"; break; }
+    done
+fi
 PKG=com.rovio.angrybirds
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/rotate.txt"; preserve_evidence "$LOG"; : >"$LOG"
@@ -122,7 +140,24 @@ elif [ -z "$F_D" ] || [ "$F_D" -le "$F_C" ]; then
 else
     say "  [ OK ] still rendering after rotation (+$(( F_D - F_C )) frames in 15s)"
 fi
-[ -n "$PID1" ] && [ "$PID1" = "$PID2" ] && say "  (same process — pid $PID1: the activity was rebuilt under a live process, the harder case)" \
+# R581: this used to assert "the activity was rebuilt under a live process, the harder case" from the
+# pid alone. The pid only shows the PROCESS survived; it says nothing about whether the ACTIVITY was
+# destroyed and recreated. Measured on 2026-08-06: exactly ONE nativeInit across the whole run, plus a
+# nativeResize — so the surface was RESIZED IN PLACE and the activity was NOT rebuilt. The claim was
+# the opposite of what happened.
+#
+# The header explains why both are possible: `orientation` is in configChanges (handled in place) while
+# `screenSize` is absent (recreates, but only if the rotation actually changes the screen dimensions).
+# On this emulator it does not, so the recreate path stays unexercised — which is consistent with R567,
+# where a second nativeInit has never been observed anywhere.
+NI=$(grep -ac 'call\[[0-9]*\] Java_com_rovio_fusion_NativeApplication_nativeInit' "$ABLOG" 2>/dev/null)
+if [ "${NI:-0}" -gt 1 ]; then
+    say "  (activity RECREATED: $NI nativeInit calls — the GL surface was torn down and rebuilt, the harder case)"
+else
+    say "  (activity NOT recreated: $NI nativeInit call — the surface was RESIZED in place. The harder"
+    say "   case, a full GL teardown, is NOT exercised by this run; see R567.)"
+fi
+[ -n "$PID1" ] && [ "$PID1" = "$PID2" ] && say "  (same process — pid $PID1, so the process survived the rotation)" \
                                         || say "  (process changed: $PID1 -> ${PID2:-none})"
 adb exec-out screencap -p > "$OUT/rotate_screen.png" 2>/dev/null
 
