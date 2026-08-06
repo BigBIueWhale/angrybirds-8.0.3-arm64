@@ -249,6 +249,29 @@ evidence for a no-op is a bad trade**, and "the change is tiny" is not an argume
 **What would reopen it:** an `evbo` peak line appearing in ANY future `ABSHIM_TABLEHW` capture
 (especially on device), or an observed second `nativeInit`. Either makes the fix worth its hash.
 
+**✅ UPDATE 2026-08-06 (R574): BOTH reopen conditions have now been TESTED on CURRENT source, and both
+are negative.** R567 rested on a single `ABSHIM_TABLEHW` capture from 2026-07-31. `/dev/kvm` turned out
+to be available, so a mirror carrying the product configuration was built WITH `TABLEHW`
+(`-mirror-tblhw.apk`; see R573 for the naming collision that nearly overwrote the soaked artifact) and
+soaked 6 minutes:
+
+```
+[tblhw] abuf peak=2      <- POSITIVE CONTROL: the reporter works
+[tblhw] abuf peak=37
+[tblhw] ft   peak=2
+evbo mentions: 0         <- the only id-keyed shim state is NEVER populated
+nativeInit real calls: 1 <- no second init, so no context recreate
+DONE (FAIL=0), h_fatal 0, 2 distinct level files
+```
+
+The `abuf`/`ft` peaks are what make the `evbo` zero mean anything — without them an absent line would
+equally indicate a dead reporter. Same control discipline as R569's 56 tracked uids.
+
+**What is now stronger:** the "table is always empty" claim no longer rests on a stale capture from a
+build that no longer exists; it holds on a mirror built from today's source. **What is unchanged:**
+this is still x86, and the DEVICE half — a `TABLEHW` capture on the A56 — still needs the phone.
+Evidence: `reports/shots/tblhw_R567_current.txt`, provenance row `tblhw_R567`.
+
 ---
 
 ### R501 (cont. 674). STOP MEASURING `SETTABLE` — 41% and 50% lead to the same decision
