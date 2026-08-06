@@ -153,16 +153,54 @@ say
 say "== DID A LEVEL ACTUALLY LOAD? =="
 # The whole point. Two independent signals, and BOTH must hold: the engine logged a level asset, and
 # the process is still alive. Neither is inferred from the taps having been delivered.
-LEVELS=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE "levels/[A-Za-z0-9_]+" | sort -u)
+# R676: FRESHNESS, not mere presence. This grepped the WHOLE logcat ring buffer, so a level loaded
+# ten minutes ago satisfied it while the app sat on a MENU -- and it then printed "IN A LEVEL, a
+# measurement may now run against a valid premise". That near-miss happened three times on
+# 2026-08-06 (R672 twice, R675 once); each was caught only because a screenshot was taken anyway,
+# and R675's was caught only because the marker happened to be ABSENT rather than stale.
+#
+# So the marker must be RECENT. Timestamps come from `logcat -v time`; the window is compared against
+# the device's own clock, not the host's.
+LEVEL_MAX_AGE="${ABSHIM_LEVEL_MAX_AGE:-180}"
+# The device's own clock, exported for the filter below. Host time is NOT usable: the phone may be
+# in another timezone or drifted, and comparing the two would silently mark every marker stale.
+DEV_NOW=$("$ADB" shell date +%H:%M:%S 2>/dev/null | tr -d '\r')
+export DEV_NOW LEVEL_MAX_AGE
+LEVELS=$("$ADB" logcat -d -v time -s abshim 2>/dev/null \
+         | grep -aE "levels/[A-Za-z0-9_]+" \
+         | python3 -c '
+import sys,re,datetime,os
+maxage=int(os.environ.get("LEVEL_MAX_AGE","180"))
+now=os.environ.get("DEV_NOW","")
+if not now: sys.exit(0)
+nh,nm,ns=(int(x) for x in now.split(":"))
+nowsec=nh*3600+nm*60+ns
+out=[]
+for ln in sys.stdin:
+    t=re.match(r"\d\d-\d\d (\d\d):(\d\d):(\d\d)", ln)
+    m=re.search(r"levels/([A-Za-z0-9_]+)", ln)
+    if not (t and m): continue
+    ts=int(t.group(1))*3600+int(t.group(2))*60+int(t.group(3))
+    age=nowsec-ts
+    if age < 0: age += 86400          # midnight wrap
+    if age <= maxage: out.append(m.group(1))
+print("\n".join(sorted(set(out))))
+' 2>/dev/null)
 PID=$("$ADB" shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+# Corroborate with an image every time: the marker says a level LOADED, the picture shows whether it
+# is being PLAYED (an instruction card or a modal leaves the scene only partly simulating -- R671/R672).
+"$ADB" exec-out screencap -p > "${OUT:-reports/shots}/enter_level_phase.png" 2>/dev/null
 if [ -n "$LEVELS" ] && [ -n "$PID" ]; then
     say "  [ OK ] level asset(s) loaded: $(printf '%s' "$LEVELS" | tr '\n' ' ')"
     say "  [ OK ] process alive (pid $PID)"
     say
-    say "IN A LEVEL — a measurement may now run against a valid premise."
+    say "IN A LEVEL (marker seen within ${LEVEL_MAX_AGE}s) — a measurement may now run."
+    say "  ⚠️ the marker proves a level LOADED. Read enter_level_phase.png to confirm it is"
+    say "     being PLAYED: an instruction card or modal leaves the scene only partly simulating."
     exit 0
 fi
-say "  [FAIL] no level was loaded — the taps did not reach gameplay."
+say "  [FAIL] no level loaded WITHIN ${LEVEL_MAX_AGE}s — the taps did not reach gameplay."
+    say "         (a level marker older than that is NOT accepted: the app may have returned to a menu)"
 say "         levels seen : ${LEVELS:-<none>}"
 say "         process     : ${PID:-<dead>}"
 say "         Screenshot the device before changing anything: adb exec-out screencap -p > s.png"
