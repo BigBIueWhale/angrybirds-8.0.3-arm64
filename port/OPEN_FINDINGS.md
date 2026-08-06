@@ -8,6 +8,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+> ### ⚠️ WHAT IS ACTUALLY STILL OPEN (added 2026-08-06, cont. 724)
+>
+> **This section's heading no longer describes its contents.** The file's own preamble defines it as
+> *"things that have been measured but not resolved"*, and it now holds **197 entries** while
+> `## Resolved` holds 305 — because findings have been filed here chronologically and mostly never
+> moved once answered. Of the fourteen newest, thirteen are resolved. A reader looking for outstanding
+> work has to read the lot to discover there is almost none.
+>
+> **Not re-filing 197 entries** — that is a wholesale rewrite of a convention this file has used for
+> months, and the entries are individually accurate. An index is additive and costs nothing.
+>
+> **GENUINELY OPEN, of everything filed since R567 (the range I can vouch for by having done it):**
+>
+> | finding | what remains | needs |
+> |---|---|---|
+> | **R567 / R583** | the EGL-context-recreate path has never been exercised anywhere; three separate levers failed to force it, so it is *unexercised*, not *proven safe*. An `ABSHIM_TABLEHW` capture on the A56 would close the device half | the phone |
+> | **R570** | Android's own ledger recorded the **pre-fix** build hanging in the owner's hands. `af05dc37` has never had ≥30 min of play on hardware, so the fix is unconfirmed *there* | the phone |
+> | **R588** | the write-after-free rate (~1300/hour, linear) is measured on the **x86 mirror only**. `ABSHIM_WAFLOG` now exists for the arm64 build, so the device figure is one soak away | the phone |
+>
+> **Everything else filed in that range is answered**, including several that answered themselves in
+> the opposite direction from the guess that started them. **Nothing offline is outstanding.**
+
 ### R588 (cont. 723). THE WAF LEAK IS LINEAR, NOT ACCELERATING — and the KB/hour figure I quoted was invented
 
 R586 measured 256 ≤ write-after-free events < 512 in 12 minutes and corrected `galloc.c`'s "a few dozen
