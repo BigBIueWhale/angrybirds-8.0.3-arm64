@@ -162,6 +162,20 @@ fi
 # the shim is compiled, so a dry run would cost a full compile per flag. The property does not need
 # one — any flag that appends to CUTFLAG or MODS changes the bytes, and must therefore also assign
 # X86R_APK.
+# ⚠️ KNOWN BLIND SPOT OF THIS CASE, found the hard way on 2026-08-06 (R573). It checks that each
+# byte-changing flag ASSIGNS an X86R_APK. It does NOT check that the assignment SURVIVES — every rule
+# in that file is last-wins, so a flag named ABOVE the MIRROR line gets silently renamed back to
+# -mirror.apk when combined with MIRROR. ABSHIM_TABLEHW was exactly that: it assigns a name (so this
+# case passed), yet `MIRROR=1 TABLEHW=1` would have overwritten the mirror artifact that the
+# 35-minute soak (R572) and its provenance row point at. Fixed by giving the pair its own name.
+#
+# Why this is NOT mechanised here: the arm64 side is checkable because build_apk.sh finishes ALL
+# naming before it does ANY work, so ABSHIM_PRINT_NAME=1 can answer in milliseconds. The x86 script
+# INTERLEAVES naming with work (manifest edits sit between naming assignments), so the same hook would
+# need the naming hoisted above the build — a risky refactor of the script that produces the
+# artifacts, to guard a property that has now been fixed at the source. The ordering rule is stated in
+# build_apk_x86_release.sh itself: a flag MIRROR implies goes ABOVE the mirror line, a flag layered ON
+# TOP goes BELOW. If you add a flag, obey it — this test will not catch you.
 X86=port/build_apk_x86_release.sh
 if [ ! -f "$X86" ]; then
     ok "no x86 proxy script here — nothing to check (reported, not assumed)"

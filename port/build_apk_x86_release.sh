@@ -618,6 +618,13 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-nozfast.apk"
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ADLERFAST:-1}" = 0 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-noadlerfast.apk"
+# R573: TABLEHW is a DIAGNOSTIC LAYERED ON TOP of mirror, so by this file's own rule its name belongs
+# BELOW the mirror line. It sits ABOVE it (with the other standalone flags), so `MIRROR=1 TABLEHW=1`
+# was renamed back to -mirror.apk and would have SILENTLY OVERWRITTEN the mirror artifact that the
+# 35-minute soak (R572) and its provenance row point at — the exact collision the SLOWCALL and
+# NOLUAINS comments above describe, in a flag test_buildnames.sh did not cover.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_TABLEHW:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-tblhw.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
