@@ -75,6 +75,25 @@ materially more invasive guard for a path **nobody has ever observed being taken
 measured base rate is roughly **one defect per new guard** (R650/R651/R652), so building it against
 a guess is the wrong trade. **One device session settles it:** watch for any open/write of an
 `A…GC1` file while playing, and if it uses rename the existing guard already covers it.
+*(Static analysis was tried and did not settle it: there is no `GC1` literal, no `da39a3ee…`
+constant and no `%s…GC%d` format string in `libengine32.so`, so the name is assembled at runtime.
+The engine does import exactly one `rename`, plus `mkstemp`/`fsync`/`remove`/`unlink`.)*
+
+🎯 **THE ROOT-CAUSE LEVER, IDENTIFIED BUT DELIBERATELY NOT PULLED.** The guard treats the symptom.
+The cause is the non-deterministic stale read, and **`galloc.c:56` documents the lever in its own
+words: `QUARANTINE_N` — "Bigger = longer UAF protection (FEWER NONDETERMINISTIC STALE-READ
+FAILURES)".** It has already been widened once for exactly this reason (65536 → **131072**, with the
+note *"65536 reached the main menu+level-load before a UAF fatal; widen to cover more"*). Held
+high-water is **~25 MB of the 256 MB heap**, so a further doubling is arithmetically plausible.
+
+⛔ **NOT CHANGED BLIND, and the reason is asymmetric risk:** this is the core memory behaviour of a
+device-verified deliverable, and the failure mode of getting it wrong is heap exhaustion — a CRASH,
+which is strictly worse than the star loss it would be trying to fix. **There is also no heap
+high-water instrumentation anywhere in `galloc.c` or in any capture**, so the headroom cannot be
+sized from existing data. **Required before touching it: (a) add a heap high-water report, (b)
+measure it across a real session, (c) only then consider `QUARANTINE_N` 131072 → 262144, and (d)
+re-soak.** Doubling it would also roughly double the ~25 MB, which is the number that has to be
+checked against real peak usage rather than against the 256 MB nominal.
 
 ### R702 (cont. 815). 🔴 **OPEN — THE FIRST USER-REPORTED DEFECTS FROM REAL PLAY ON THE A56.** Four of them, and they outrank everything else queued
 
