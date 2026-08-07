@@ -66,8 +66,39 @@ static uint32_t call_rename(const char*from,const char*to){
     return getr(UC_ARM_REG_R0);
 }
 
-int main(void){
+/* QUERY MODE (R704h): `test_savguard <name>...` answers, for each basename, whether the guard
+ * actually protects it -- by DRIVING THE REAL f_rename, not by re-implementing its rule. That
+ * matters: a shell-side copy of the predicate would drift from the C, and drift is exactly how
+ * fusion.registry came to be missing. test_savcoverage.sh feeds this the filenames OBSERVED in
+ * captures, so the covered set is derived from behaviour rather than from memory. */
+static int query_mode(int argc, char **argv){
+    int bad = 0;
+    snprintf(DIR,sizeof DIR,"/tmp/abshim_sgq_%d",(int)getpid());
+    if(mkdir(DIR,0700)){ printf("  [FAIL] mkdir %s\n",DIR); return 1; }
+    for(int i=1;i<argc;i++){
+        char dst[700], tmp[720];
+        snprintf(dst,sizeof dst,"%s/%s",DIR,argv[i]);
+        snprintf(tmp,sizeof tmp,"%s.tmp",dst);
+        mkfile(dst,512); mkfile(tmp,16);
+        call_rename(tmp,dst);
+        int guarded = (fsize(dst)==512);          /* 512 kept => the empty write was refused */
+        printf("%s %s\n", guarded?"GUARDED":"UNGUARDED", argv[i]);
+        unlink(dst); unlink(tmp);
+        if(!guarded) bad++;
+    }
+    rmdir(DIR);
+    return bad;
+}
+
+int main(int argc, char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
+    if(argc>1){
+        if(cpu_create(&CPU)){ printf("  [FAIL] cpu_create\n"); return 1; }
+        setr(UC_ARM_REG_SP, RG_STACK+RG_STACK_SZ-0x1000u);
+        int r = query_mode(argc,argv);
+        cpu_destroy(&CPU);
+        return r?1:0;
+    }
     printf("=== R703: an EMPTY save must never replace a NON-EMPTY one ===\n");
     if(cpu_create(&CPU)){ printf("  [FAIL] cpu_create\n"); return 1; }
     setr(UC_ARM_REG_SP, RG_STACK+RG_STACK_SZ-0x1000u);
