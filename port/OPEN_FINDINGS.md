@@ -621,7 +621,23 @@ input and stays silent on another is measuring; an instrument that is silent on 
 broken. **Absence is only evidence when the instrument has been shown to speak.**
 
 ⇒ The reload churn is not driven by perceived device memory. Remaining locus for R704i's 84.6%: the
-native `createDynamicHandler` machinery. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+native `createDynamicHandler` machinery.
+
+### ➖ R704n — THE ASSET-OPEN RETURN ADDRESS IS A SINGLE CHOKE POINT, so it cannot name the culprit
+
+Logged the engine-relative return address at every `AAsset_open` (`ABSHIM_ASSETLR`, full playthrough
+`DONE FAIL=0`). **1,485 opens, and every single one returns to `engine+0x6d0600`.**
+
+So the engine funnels all asset opens through ONE wrapper. The immediate return address therefore
+**cannot** separate "the loader fetching genuinely new content" from "the one re-fetching what the
+process already had" — they are the same function. A useful negative: it rules out the cheap version
+of this probe rather than leaving it untried.
+
+📌 **What would actually discriminate:** one more stack frame — the wrapper's own caller, read off
+the guest stack at the open. That is real work (no frame pointer guaranteed; needs either a scan of
+the guest stack for plausible return addresses, or a hook at `0x6d0600`'s entry recording its
+caller). **Worth doing only if the dead zone is being fixed for real**, since `0x6d0600` is also the
+single choke point any future asset-retention experiment would hook. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES

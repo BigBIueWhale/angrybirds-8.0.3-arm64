@@ -123,6 +123,11 @@ fi
 # R704k: capture the GUEST SCRIPTS' own print() output, which has been going to /dev/null.
 if [ "${ABSHIM_LUALOG:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_LUALOG"
+fi
+# R704n: log the engine return address at each AAsset_open, to name the component that keeps
+# discarding and re-fetching assets (the 84.6% re-load of R704i).
+if [ "${ABSHIM_ASSETLR:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_ASSETLR"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
@@ -669,6 +674,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-savguard.apk"
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_LUALOG:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-lualog.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ASSETLR:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-assetlr.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"

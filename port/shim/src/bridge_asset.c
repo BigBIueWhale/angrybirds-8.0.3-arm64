@@ -11,6 +11,7 @@ extern void abshim_tblhw(const char *name, int n);
  * memory); getLength64 returns 64-bit in r0:r1; AAssetManager and AAsset handles
  * cross as handle-table tokens. */
 #include "cpu.h"
+#include "regions.h"
 #include "marshal.h"
 #include "galloc.h"
 #include "jni_passthrough.h"
@@ -319,6 +320,19 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: log asset opens to logcat */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl(as?4:6,"abshim","[AAsset_open] '%s' -> %s",path,as?"ok":"FAIL(->IOException)"); }
+#ifdef ABSHIM_ASSETLR
+        /* R704n: WHO re-opens these? R704i measured that a return-to-a-visited-screen transition is
+         * 84.6% RE-LOAD, and the cause has been narrowed to native code (the Lua asset API is all
+         * empty stubs, R704l; device-RAM is never queried, R704m). The engine's own return address
+         * at the open names the caller, which is the cheapest way to find the component that keeps
+         * discarding and re-fetching. Grouping opens by LR separates "the loader that fetches new
+         * content" from "the one that re-fetches what we already had". */
+        { uint32_t lr=0; uc_reg_read(c->uc,UC_ARM_REG_LR,&lr);
+          static int (*rl2)(int,const char*,const char*,...)=0; static int t2=0;
+          if(!t2){t2=1; rl2=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+          if(rl2) rl2(4,"abshim","[asset-lr] engine+0x%x '%s'",
+                      (unsigned)(lr>=RG_ENGINE?lr-RG_ENGINE:lr), path); }
+#endif
         { uint32_t tok = as? ht_new_ref(J->ht,HK_GLOBAL,as):0;
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
           if(tok && aud_is_audio_path(path)) aud_mark(tok);
