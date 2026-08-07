@@ -557,7 +557,43 @@ evidence against it.
 
 ✅ The two flags are kept because they are real, documented capability with a real finding attached
 (the bridge-level discard was previously undocumented), and both are off by default — the
-deliverable rebuilds byte-identically to `af05dc37da3fdd59`. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+deliverable rebuilds byte-identically to `af05dc37da3fdd59`.
+
+### 🔬 R704l — THE DIRECT ROUTE WORKED WHERE THE SIDE-CHANNEL FAILED: `dynamicassets.lua` DECOMPILED
+
+**Method note first, because it is the lesson:** R704k burned an iteration trying to make the script's
+`print` audible so the hypothesis could be tested from logs. The bytecode was on disk the whole time
+and `undump.py` already existed. **Read the artifact before instrumenting to observe it.**
+
+**Read straight from the bytecode — ALL EIGHT Lua asset entry points are EMPTY STUBS.** Each is
+`ncode=1`, a bare `RETURN`:
+
+| global | proto | body |
+|---|---|---|
+| `loadImages`, `loadCompoSprites` | 0, 1 | `RETURN` |
+| `releaseImages`, `releaseCompoSprites` | 2, 3 | `RETURN` |
+| `loadThemeGraphics`, `loadAllThemeGraphics` | 4, 5 | `RETURN` |
+| `loadAssets`, **`releaseAssets`** | 6, **7** | **`RETURN`** |
+
+**11 scripts call `releaseAssets`, and it does nothing.** So the Lua-visible load/release API is
+vestigial and cannot itself be driving the reload churn.
+
+⚠️ **BUT THIS DOES NOT REFUTE THE HYPOTHESIS — IT MOVES IT INTO NATIVE CODE, and saying otherwise
+would be the overclaim.** The rest of the file is real: `setRequirements` / `getRequirements` /
+`eventTriggered` have genuine bodies (proto8+, `ncode=18`…), and the chunk's very first act is
+`createDynamicHandler("dynamic")` — which **is** in the engine binary. Searching `libengine32.so`
+(with a positive control of three known natives — `drawSlingScopeNative`, `getTrajectory`,
+`nativeMixData`, all found):
+
+```
+createDynamicHandler 1    loadAssets 1        <- present natively
+releaseAssets 0           loadImages 0        releaseImages 0
+```
+
+⇒ **The requirements mechanism is real and NATIVE-BACKED; the Lua wrappers are dead surface.** So
+"do level-select pages declare their asset requirements, and does that drive release?" is still a
+live question — it just has to be answered in the engine's C++, not in Lua. **Neither confirmed nor
+refuted; the locus has moved.** The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
