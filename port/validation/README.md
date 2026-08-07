@@ -748,6 +748,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/scene_drift.py` | did the SCENE change between the start and end of a measurement window? Answers it without classifying the scene — verify by eye once, then assert nothing moved underneath. |
 | `port/validation/phone_fps.sh` | measure fps ON THE PHONE and refuse a number the scene invalidates — captures both ends, asserts no drift, rates computed between markers. @needs-device. |
 | `port/validation/test_pinmask.sh` | the affinity helper must select the FASTEST cores on THIS machine — runs the REAL function (extracted verbatim) against the host's own topology, with an inverted-mask control. @stage1 |
+| `port/validation/test_fullrepro_fresh.sh` | the USER-FACING `port/reproduce.sh` verification must not be stale — fails when any build-path file changed after the recorded run. @stage1 |
 | `port/validation/test_latencyrows.sh` | every README latency row must be arithmetically consistent with its OWN scene's fps — the mispairing that produced two wrong published figures. @stage1 |
 | `port/validation/test_scenedrift.sh` | scene_drift.py must pass identical scenes and refuse changed ones, both threshold directions. @stage1 |
 | `port/validation/test_logspan.sh` | log_span.py must refuse a window the capture does not cover — with both controls (true claim passes, 2.2x-wrong claim refused). @stage1 |
