@@ -282,6 +282,14 @@ fi
 # "-silent" mark is chosen by matching `-DABSHIM_AUDIO` as a SUBSTRING and `-DABSHIM_AUDIOCORE`
 # contains it. Making the implication explicit is the idiom this file already uses, and it makes the
 # two configurations compile the same bytes, which is what makes one name correct.
+# ABSHIM_AUDIOPRIO=1 — raise the MIXER thread to audio priority instead of pinning it (R622). The
+# SAFE candidate: it may reach the same fast core via EAS placement without hard affinity's costs
+# (heat concentration, waiting on a busy core, antisocial on the owner's phone). UNMEASURED — it
+# exists so the next device session can compare baseline / pinned / prioritised. Implies ABSHIM_AUDIO
+# for the same reason AUDIOCORE does: no mixer, nothing to prioritise.
+if [ "${ABSHIM_AUDIOPRIO:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOPRIO"; OUT_APK="angrybirds-8.0.3-arm64-audioprio.apk"
+fi
 if [ "${ABSHIM_AUDIOCORE:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOCORE"; OUT_APK="angrybirds-8.0.3-arm64-audiocore.apk"
 fi

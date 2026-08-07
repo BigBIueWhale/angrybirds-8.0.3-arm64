@@ -18,12 +18,14 @@
 #endif
 #include "jni_argbuild.h"
 #include <unicorn/unicorn.h>
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
 /* Raw syscall rather than the libc wrapper: cpu_set_t/CPU_SET need _GNU_SOURCE, and defining that
  * file-wide would change preprocessing for EVERY build including the shipped one. The affinity mask
  * is just a bitmask, so building it by hand keeps this experiment entirely inside its own #ifdef. */
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <sys/resource.h>
+#include <errno.h>
 #endif
 #include <string.h>
 #include <stdlib.h>
@@ -4578,11 +4580,36 @@ static void il_dump(void){
 }
 #endif
 
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
 /* R617: pin the CALLING thread to every core running at the machine's maximum clock, or widen it to
  * all cores. Shared by ABSHIM_BIGCORE (emulation thread) and ABSHIM_AUDIOCORE (mixer thread) so the
  * two experiments cannot drift apart in anything but WHICH thread they touch — that is the whole
  * point of the comparison. Topology is READ (cpuinfo_max_freq), never assumed from core numbering. */
+/* R622: raise the CALLING thread's priority instead of pinning it. ABSHIM_AUDIOCORE's measured
+ * +13.3% comes from the mixer thread reaching the fastest core, and hard affinity is one way to get
+ * there — but it is the RISKY way: it concentrates heat on one core, it can make the thread WAIT for
+ * that core when something else holds it, and it is antisocial on a phone the owner is using. Those
+ * three costs are exactly what keeps AUDIOCORE unshipped.
+ *
+ * A scheduler HINT may reach the same place at none of those costs: Android's EAS placement weighs
+ * priority, so a thread at audio priority is far more likely to land on a big core WITHOUT being
+ * nailed to it — it can still migrate when that core is busy, which is the property affinity throws
+ * away. -16 is THREAD_PRIORITY_AUDIO, the value Android itself uses for audio work.
+ *
+ * WHETHER IT WORKS IS UNMEASURED. This exists so the next device session can compare three arms
+ * (baseline / pinned / prioritised) instead of choosing between a risky change and nothing.
+ *
+ * setpriority CAN fail for an unprivileged thread depending on the device's rlimit; that is reported
+ * rather than swallowed, because a flag that silently does nothing is this project's oldest defect. */
+static void abshim_prio_self(const char *who, int nice_val)
+{
+    errno = 0;
+    int rc = setpriority(PRIO_PROCESS, 0, nice_val);      /* 0 = the calling thread on Linux */
+    int now = getpriority(PRIO_PROCESS, 0);
+    LOG("[aff] %s -> nice %d requested, now %d %s", who, nice_val, now,
+        (rc == 0) ? "ok" : "FAILED (rlimit? left as-is)");
+}
+
 static void abshim_pin_self(const char *who, int widen)
 {
     long ncpu = sysconf(_SC_NPROCESSORS_CONF);
@@ -4631,7 +4658,7 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
     /* WHICH thread gets the fast core is the entire experiment (R617).
      *
      * ABSHIM_BIGCORE pins the EMULATION thread. Measured: NOT ESTABLISHED (-3.6%, overlapping) once
@@ -4656,6 +4683,10 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #ifdef ABSHIM_AUDIOCORE
             if (is_mix) { _aff_done = 1; abshim_pin_self("audio", 0); }
             if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 1); } /* leave the engine free */
+#endif
+#ifdef ABSHIM_AUDIOPRIO
+            /* No affinity at all: only a priority hint on the mixer thread. */
+            if (is_mix) { _aff_done = 1; abshim_prio_self("audio", -16); }
 #endif
         }
     }
