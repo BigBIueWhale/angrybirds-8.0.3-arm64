@@ -27,9 +27,13 @@ and GE (set by the parallel adds, consumed by SEL) are historically the most mis
 corners of A32 and are exactly what a "does it match silicon" test is for.
 """
 
+import os
 import random
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from armcond import apply_cond            # noqa: E402  (path set above)
 
 SEED = 0x4B1D
 NWORDS_IN = 16   # r0..r12, lr, cpsr_in, insn
@@ -278,6 +282,7 @@ def main():
     while len(cases) < n:
         fn = rng.choice(pool)
         insn, mnem = fn(rng)
+        insn, mnem = apply_cond(rng, insn, mnem)   # R698: predication, see armcond.py
         regs = [rnd_val(rng) for _ in range(14)]  # r0..r12, lr
         cpsr = rnd_flags(rng)
         key = (insn, tuple(regs), cpsr)

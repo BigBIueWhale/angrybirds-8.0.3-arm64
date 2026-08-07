@@ -44,6 +44,54 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R698 (cont. 811). ⭐ PREDICATION WAS A SELF-INFLICTED BLIND SPOT — 19% of the guest's instructions are conditional and the corpora tested NONE of them. 1,200,000 predicated cases, 0 divergences
+
+**RESOLVED.** R696/R697 built three corpora and every one of them hardcoded `cond = AL`. ARM
+predicates *every* instruction, so that silently excluded a whole dimension of behaviour — and not
+a rare one.
+
+📊 **MEASURED IN THE GUEST FIRST, so the work was justified before it was done** (disassembled the
+shipped `libengine32.so`, 2,339,521 decoded instructions): **19.07% carry a condition other than
+AL — 446,128, spread across all fourteen codes.** `beq` alone appears 110,295 times. ⚠️ Also
+measured in the same pass and worth recording: **NEON is 0.25%**, which is consistent with graphics
+never being emulated and means the "no NEON" caveat costs almost nothing.
+
+🎯 **WHY PATCHING THE TOP NIBBLE IS EXACT, NOT A HACK:** in every A32 encoding these generators
+emit, bits 31:28 **are** the condition field, so replacing them predicates the SAME instruction
+rather than forming a different one. That is what lets one helper (`armcond.py`) serve all three
+corpora — including the load/store one, whose words come back from the assembler rather than a
+hand-written encoder. **`0xF` is never emitted:** it is not "always", it is the
+unconditional-instruction space (`BLX` imm, `PLD`, `DMB`), where the rest of the encoding means
+something else entirely.
+
+✅ **RESULT: 1,200,000 predicated cases across all three corpora (20 rounds × 20,000 × 3) → 0
+divergences.** Running total against silicon: **3,700,000**.
+
+🎲 **BOTH SIDES OF THE BRANCH ARE EXERCISED, AND IT IS ASSERTED RATHER THAN HOPED FOR.** With random
+input flags the recorded capture splits **1,017 executed / 983 skipped of 2,000**, over all 15
+codes. The per-condition rates land exactly where the flag algebra says they should — `hi` 23.3%
+and `gt` 25.3% fire rarely, their complements `ls` 71.9% and `le` 69.2% fire often. **A collapse to
+one side would still print ALL MATCH while testing half the behaviour**, which is a fresh way to be
+vacuous, so `test_armdiff.sh` now fails if the split goes one-sided or fewer than 14 codes appear.
+
+⚠️⚠️ **ADDING PREDICATION IMMEDIATELY EXPOSED A HARNESS BUG — THE SECOND TIME IN THIS INSTRUMENT'S
+SHORT LIFE.** The first predicated VFP round reported **754 mismatches in 3,000 cases**. It was not
+the emulator: **the VFP harness set FPSCR but never APSR**, so on the phone a conditional VFP
+instruction was evaluated against whatever flags the C caller happened to leave behind (C=1 in
+practice), while `vfp_ref.c` wrote all-zero flags. `vadd.f32cc` left `s5` untouched on the phone and
+executed under Unicorn — consistent across every case. **FPSCR's NZCV and APSR's NZCV are DIFFERENT
+REGISTERS, and seeding only one of them is exactly how this hid.** The VFP record now carries a
+`cpsr` field (34 → 35 words) and both sides seed and compare it.
+
+🐛 **AND THAT FIX BROKE TWO THINGS THAT DID NOT FAIL LOUDLY — the real lesson of this entry.**
+Changing the record from 34 to 35 words invalidated **hardcoded record sizes** elsewhere in
+`test_armdiff.sh`: the VFP negative controls corrupted the wrong field (so the test blamed the
+*control*), and the non-vacuity block read **misaligned records and reported "2058 cases" for a
+2000-case capture** — a plausible-looking number that no assertion questioned. **A stale record
+size does not throw; it silently reads garbage.** All four stats blocks now assert
+`len(data) % record_size == 0`, which is precisely the check that would have caught it, and the
+literal is documented next to the layout it belongs to.
+
 ### R697 (cont. 810). ⭐ THE SILICON DIFFERENTIAL NOW COVERS **MEMORY** — 500,000 load/store cases, 0 divergences — and the Thumb gap is MEASURED instead of merely admitted
 
 **RESOLVED.** R696 left two things out, and this closes the larger one and bounds the smaller.

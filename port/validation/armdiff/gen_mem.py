@@ -42,6 +42,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from armcond import apply_cond            # noqa: E402  (path set above)
+
 SCRATCH = 0x30000000
 PAGE = 0x1000
 BASE_OFF = 2048                 # r10 = SCRATCH + BASE_OFF
@@ -212,6 +215,13 @@ def main():
 
     with tempfile.TemporaryDirectory() as td:
         words = assemble_words(mnem, td, cc)
+
+    # R698: predicate them. The assembler emitted AL-conditioned words; the top nibble IS the
+    # condition field in every load/store encoding above, so patching it predicates the same
+    # instruction. Done after assembly precisely so the assembler still validates the addressing
+    # mode, which is the part that is easy to get wrong.
+    for i in range(n):
+        words[i], mnem[i] = apply_cond(rng, words[i], mnem[i])
 
     with open(f"{outdir}/corpus.bin", "wb") as f:
         f.write(struct.pack("<8sI", b"ABMEMDIF", n))

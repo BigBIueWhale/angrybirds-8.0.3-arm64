@@ -64,6 +64,36 @@ printf '%s' "$out" | grep -q "^integrity        : all" \
     && ok "every executed instruction matched the corpus (the capture is self-describing)" \
     || bad "the integrity line is absent — the capture cannot vouch for what was executed"
 
+# ---- 2b. predication is exercised BOTH WAYS ----------------------------------------------------
+# R698. The corpora are ~93% predicated, and the input flags are random, so roughly half the cases
+# should DO NOTHING. Both sides of that matter: a wrong "condition true" does work the hardware
+# skipped, and a wrong "condition false" skips work the hardware did. If the split ever collapses
+# to one side, the corpus would still report ALL MATCH while testing only half the behaviour --
+# a fresh way to be vacuous, so it is asserted rather than assumed.
+python3 - "$C" > "$T/condstats" <<'PY'
+import struct, sys
+C = sys.argv[1]; NW = 16
+d = open(f"{C}/dev.bin", "rb").read()
+assert len(d) % (NW * 4) == 0, f"dev.bin is not a whole number of {NW}-word records"
+n = len(d) // (NW * 4)
+dev = [struct.unpack_from(f"<{NW}I", d, i * NW * 4) for i in range(n)]
+with open(f"{C}/corpus.bin", "rb") as f:
+    f.read(12)
+    cin = [struct.unpack(f"<{NW}I", f.read(NW * 4)) for _ in range(n)]
+codes = {cin[i][15] >> 28 for i in range(n)}
+changed = sum(1 for i in range(n)
+              if not (all(dev[i][r] == cin[i][r] for r in range(14))
+                      and (dev[i][14] & 0xF80F0000) == (cin[i][14] & 0xF80F0000)))
+print(len(codes), changed, n - changed, n)
+PY
+read -r NCODES NEXEC NSKIP NTOT < "$T/condstats"
+if [ "${NCODES:-0}" -ge 14 ] && [ "${NEXEC:-0}" -gt $((NTOT / 5)) ] && [ "${NSKIP:-0}" -gt $((NTOT / 5)) ]; then
+    ok "predication exercised both ways: $NCODES distinct condition codes, $NEXEC executed / $NSKIP skipped of $NTOT"
+else
+    bad "predication is one-sided or missing (codes=$NCODES executed=$NEXEC skipped=$NSKIP of $NTOT)
+         — the capture would report ALL MATCH while testing only half the behaviour"
+fi
+
 # ---- 3. NEGATIVE CONTROLS on the REAL recorded bytes -------------------------------------------
 python3 - "$C" "$T" <<'PY'
 import sys, struct
@@ -121,8 +151,12 @@ fi
 # vacuous-pass trap this repo has been caught by before.
 python3 - "$C" > "$T/vfpstats" <<'PY'
 import struct, sys
-C = sys.argv[1]; NW = 34
+C = sys.argv[1]; NW = 35        # s0..s31, fpscr, cpsr, insn  (cpsr added R698)
 d = open(f"{C}/vfp_dev.bin", "rb").read()
+# A stale record size does not fail loudly, it silently reads MISALIGNED records and reports
+# plausible-looking statistics. This literal was 34 after R698 changed the layout, and the block
+# duly reported "2058 cases" for a 2000-case capture. Divisibility catches exactly that.
+assert len(d) % (NW * 4) == 0, f"vfp_dev.bin is not a whole number of {NW}-word records"
 n = len(d) // (NW * 4)
 rows = [struct.unpack_from(f"<{NW}I", d, i * NW * 4) for i in range(n)]
 isnan = lambda x: (x & 0x7F800000) == 0x7F800000 and (x & 0x7FFFFF)
@@ -141,12 +175,18 @@ fi
 python3 - "$C" "$T" <<'PY'
 import sys, struct
 src, dst = sys.argv[1], sys.argv[2]
+# The record size is DERIVED from the file, not written as a literal. It was hardcoded as 136
+# and silently became wrong when R698 added the cpsr slot (34 -> 35 words): the controls then
+# corrupted the wrong field, and the test blamed the CONTROL instead of the arithmetic.
+NW = 35
+REC = NW * 4
 d = bytearray(open(f"{src}/vfp_dev.bin", "rb").read())
-b = bytearray(d); struct.pack_into("<I", b, 5 * 136 + 2 * 4,
-                                   struct.unpack_from("<I", b, 5 * 136 + 2 * 4)[0] ^ 1)
+assert len(d) % REC == 0, f"vfp_dev.bin is not a whole number of {REC}-byte records"
+b = bytearray(d); struct.pack_into("<I", b, 5 * REC + 2 * 4,
+                                   struct.unpack_from("<I", b, 5 * REC + 2 * 4)[0] ^ 1)
 open(f"{dst}/vreg.bin", "wb").write(b)          # one wrong bit in s2 of case 5
-b = bytearray(d); struct.pack_into("<I", b, 9 * 136 + 32 * 4,
-                                   struct.unpack_from("<I", b, 9 * 136 + 32 * 4)[0] ^ 0x10)
+b = bytearray(d); struct.pack_into("<I", b, 9 * REC + 32 * 4,
+                                   struct.unpack_from("<I", b, 9 * REC + 32 * 4)[0] ^ 0x10)
 open(f"{dst}/vflag.bin", "wb").write(b)         # one wrong INEXACT bit in case 9
 PY
 
@@ -186,6 +226,7 @@ python3 - "$C" > "$T/memstats" <<'PY'
 import struct, sys
 C = sys.argv[1]; NW = 144; WIN = 128
 d = open(f"{C}/mem_dev.bin", "rb").read()
+assert len(d) % (NW * 4) == 0, f"mem_dev.bin is not a whole number of {NW}-word records"
 n = len(d) // (NW * 4)
 dev = [struct.unpack_from(f"<{NW}I", d, i * NW * 4) for i in range(n)]
 with open(f"{C}/mem_corpus.bin", "rb") as f:

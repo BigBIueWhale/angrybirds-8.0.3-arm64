@@ -411,6 +411,12 @@ silicon and on Unicorn configured exactly as the shipped shim configures it:
 | integer (ALU, shifts, multiplies, saturating, bitfield, parallel SIMD, `SEL`) | 1,000,000 | 20 | 698,666 | **0** |
 | floating point (VFP scalar: arithmetic, `VSQRT`, `VCMP(E)`, `VCVT`, f32 **and** f64) | 1,000,000 | 20 | 256,191 | **0** |
 | loads & stores (all addressing modes, writeback, `LDRD`/`STRD`, `LDM`/`STM` ×4) | 500,000 | 25 | 134,803 | **0** |
+| all three again, **conditionally executed** | 1,200,000 | 20×3 | — | **0** |
+
+**3,700,000 cases in total.** The last row exists because ARM predicates *every* instruction and
+the guest relies on it — 19.07% of the engine's instructions carry a condition other than "always"
+— while the first three sweeps had tested only the unconditional form. With random input flags,
+roughly half of those 1.2M cases execute and half correctly do nothing.
 
 The float half is the one that matters for a physics game: a divergence in NaN propagation,
 denormals or rounding would not crash anything, it would quietly make the simulation behave
@@ -424,10 +430,11 @@ this port has previously shipped a bug in. Word accesses are unaligned 30% of th
 Android, which runs `SCTLR.A=0`); both sides agree, with zero faults on either.
 
 **What it does not cover:** branches, NEON, Thumb, and the shim's native substitutions — it
-validates the interpreter those bypass. The Thumb gap is bounded rather than merely admitted: the
-only payload that can execute (`libengine32.so` — the shim's `dlopen` returns failure, so the
-others can never load) is **4.0% Thumb by code bytes**, and those Thumb functions average ~57
-bytes. Details and the full caveat list: `port/validation/armdiff/README.md`.
+validates the interpreter those bypass. Two of those gaps are bounded by measurement rather than
+merely admitted. The only payload that can execute is `libengine32.so` (the shim's `dlopen` returns
+failure, so the others can never load), and in it: **Thumb is 4.0% of code bytes** with those
+functions averaging ~57 bytes, and **NEON is 0.25% of instructions**. Details and the full caveat
+list: `port/validation/armdiff/README.md`.
 
 
 | | Status |

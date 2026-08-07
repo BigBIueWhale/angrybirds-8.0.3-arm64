@@ -16,7 +16,9 @@ import sys
 from collections import Counter
 
 FPSCR_MASK = 0xFFC0009F
-NW = 34
+CPSR_MASK = 0xF8000000          # NZCVQ -- VFP data-processing must not change these
+NW = 35                          # s0..s31, fpscr, cpsr, insn
+IDX_FPSCR, IDX_CPSR, IDX_INSN = 32, 33, 34
 REGNAMES = [f"s{i}" for i in range(32)]
 
 
@@ -44,16 +46,16 @@ def main():
             i, ins, m = line.rstrip("\n").split("\t", 2)
             mnem[int(i)] = m
 
-    badinsn = [i for i in range(count) if dev[i][33] != cin[i][33]]
+    badinsn = [i for i in range(count) if dev[i][IDX_INSN] != cin[i][IDX_INSN]]
     if badinsn:
         print(f"INTEGRITY FAILURE: {len(badinsn)} case(s) where the phone's code stream does "
               f"not hold the corpus instruction. Results are meaningless.")
         for i in badinsn[:5]:
-            print(f"  case {i}: corpus=0x{cin[i][33]:08x} phone-code=0x{dev[i][33]:08x}")
+            print(f"  case {i}: corpus=0x{cin[i][IDX_INSN]:08x} phone-code=0x{dev[i][IDX_INSN]:08x}")
         return 2
     print(f"integrity        : all {count} executed instructions match the corpus")
 
-    refused = [i for i in range(count) if (ref[i][33] & 0xFFFF0000) == 0xDEAD0000]
+    refused = [i for i in range(count) if (ref[i][IDX_INSN] & 0xFFFF0000) == 0xDEAD0000]
     refused_set = set(refused)   # built ONCE: rebuilding it per case made this quadratic
 
     mismatches = []
@@ -64,9 +66,12 @@ def main():
         for r in range(32):
             if dev[i][r] != ref[i][r]:
                 bad.append((REGNAMES[r], dev[i][r], ref[i][r]))
-        d, rr = dev[i][32] & FPSCR_MASK, ref[i][32] & FPSCR_MASK
+        d, rr = dev[i][IDX_FPSCR] & FPSCR_MASK, ref[i][IDX_FPSCR] & FPSCR_MASK
         if d != rr:
             bad.append(("fpscr", d, rr))
+        dc, rc = dev[i][IDX_CPSR] & CPSR_MASK, ref[i][IDX_CPSR] & CPSR_MASK
+        if dc != rc:
+            bad.append(("cpsr", dc, rc))
         if bad:
             mismatches.append((i, bad))
 
@@ -88,13 +93,13 @@ def main():
     field = Counter()
     for _, bad in mismatches:
         for name, _, _ in bad:
-            field["fpscr" if name == "fpscr" else "reg"] += 1
+            field[name if name in ("fpscr", "cpsr") else "reg"] += 1
     print(f"\ndisagreeing fields: {dict(field)}")
 
     print("\nfirst 12 mismatches:")
     for i, bad in mismatches[:12]:
-        print(f"\n  case {i}: {mnem.get(i,'?')}   insn=0x{cin[i][33]:08x}")
-        print(f"    in fpscr: 0x{cin[i][32]:08x}")
+        print(f"\n  case {i}: {mnem.get(i,'?')}   insn=0x{cin[i][IDX_INSN]:08x}")
+        print(f"    in fpscr: 0x{cin[i][IDX_FPSCR]:08x}  in cpsr(NZCV): 0x{cin[i][IDX_CPSR]:08x}")
         for name, dv, rv in bad:
             if name == "fpscr":
                 print(f"    fpscr phone=0x{dv:08x}  unicorn=0x{rv:08x}  (xor 0x{dv ^ rv:08x})")

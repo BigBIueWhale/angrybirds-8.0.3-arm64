@@ -152,12 +152,40 @@ classified. `dev.bin` is the irreplaceable half: it cannot be regenerated withou
 
 | corpus | cases | seeds | distinct encodings | divergences |
 |---|---|---|---|---|
-| integer | 1,000,000 | 20 | 698,666 | **0** |
-| VFP | 1,000,000 | 20 | 256,191 | **0** |
-| load/store | 500,000 | 25 | 134,803 | **0** |
+| integer (unconditional) | 1,000,000 | 20 | 698,666 | **0** |
+| VFP (unconditional) | 1,000,000 | 20 | 256,191 | **0** |
+| load/store (unconditional) | 500,000 | 25 | 134,803 | **0** |
+| all three, **predicated** (R698) | 1,200,000 | 20×3 | — | **0** |
 
-**2,500,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
+**3,700,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
 corpus, re-checked offline with all its controls on every gate run.
+
+## Conditional execution (R698)
+
+The first three sweeps were **AL-only**, which left out something the guest leans on hard: ARM
+predicates *every* instruction, and **19.07% of `libengine32.so`'s decoded instructions carry a
+condition other than AL** — 446,128 of 2,339,521, across all fourteen codes (`beq` alone appears
+110,295 times). Predication is now applied in all three corpora by `armcond.py`.
+
+Patching the top nibble after encoding is exact rather than approximate: in every A32 encoding
+these generators emit, bits 31:28 *are* the condition field, so the same instruction becomes
+predicated instead of becoming a different one. `0xF` is never emitted — that is the
+unconditional-instruction space (`BLX` immediate, `PLD`, `DMB`), where the rest of the encoding
+means something else.
+
+**Both sides of the branch are exercised, and the test asserts it.** Input flags are random, so on
+the recorded capture 1,017 of 2,000 cases execute and 983 do nothing, across all 15 codes. The
+per-condition rates come out exactly as the flag algebra predicts — `hi` 23.3% and `gt` 25.3% fire
+rarely, their complements `ls` 71.9% and `le` 69.2% fire often. A collapse to one side would still
+report ALL MATCH while testing half the behaviour, so `test_armdiff.sh` fails if the split goes
+one-sided.
+
+⚠️ **Adding predication immediately exposed a harness bug, and it is the second time that has
+happened here.** The VFP harness set FPSCR but never APSR — so on the phone a conditional VFP
+instruction was evaluated against whatever flags the C caller left behind, while the reference used
+all-zero flags. 754 of 3,000 cases "diverged", none of them the emulator's fault. **FPSCR's NZCV
+and APSR's NZCV are different registers**; the VFP record now carries a separate `cpsr` field and
+both sides seed it.
 
 Each corpus is demonstrably non-vacuous, and `test_armdiff.sh` asserts this rather than assuming
 it — a corpus that matched because nothing happened would otherwise read as a pass:

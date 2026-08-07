@@ -10,7 +10,7 @@
 #include <string.h>
 #include <stdint.h>
 
-#define NW 34   /* s0..s31, fpscr, insn */
+#define NW 35   /* s0..s31, fpscr, cpsr, insn */
 
 extern uint32_t ab_case_table[];
 extern uint32_t ab_case_count;
@@ -44,9 +44,12 @@ int main(int argc, char **argv)
         case_fn fn = (case_fn)(uintptr_t)ab_case_table[i];
         uint32_t *co = out + (size_t)i * NW;
         fn(in + (size_t)i * NW, co);
-        /* Read the instruction back out of the case's own code stream. The prologue is 4
-           instructions (push, ldr, vmsr, vldm), so the instruction under test is word 4. */
-        co[33] = ((const uint32_t *)(uintptr_t)ab_case_table[i])[4];
+        /* Read the instruction back out of the case's own code stream. The prologue is 6
+           instructions (push, ldr, vmsr, ldr, msr, vldm), so the instruction is word 6. It
+           grew from 4 in R698 when APSR seeding was added -- a predicated VFP instruction is
+           tested against APSR, and seeding only FPSCR made the phone and the reference
+           disagree on 754 of 3000 cases for no emulator-related reason. */
+        co[34] = ((const uint32_t *)(uintptr_t)ab_case_table[i])[6];
     }
 
     FILE *g = fopen(argv[2], "wb");

@@ -1,1200 +1,1200 @@
-0	e55ae041	ldrb r14, [r10, #-65]
-1	e1fae0f4	ldrsh r14, [r10, #4]!
-2	e14a2ed8	ldrd r2, r3, [r10, #-232]
-3	e99a123a	ldmib r10, {r1, r3, r4, r5, r9, r12}
-4	e0dab9b4	ldrh r11, [r10], #148
-5	e90a094a	stmdb r10, {r1, r3, r6, r8, r11}
-6	e74ae0cb	strb r14, [r10, -r11, asr #1]
-7	e19ab0fc	ldrsh r11, [r10, r12]
-8	e75a50c1	ldrb r5, [r10, -r1, asr #1]
+0	955ae041	ldrbls r14, [r10, #-65]
+1	21fae0f4	ldrshcs r14, [r10, #4]!
+2	314a2ed8	ldrdcc r2, r3, [r10, #-232]
+3	899a123a	ldmibhi r10, {r1, r3, r4, r5, r9, r12}
+4	a0dab9b4	ldrhge r11, [r10], #148
+5	a90a094a	stmdbge r10, {r1, r3, r6, r8, r11}
+6	274ae0cb	strbcs r14, [r10, -r11, asr #1]
+7	d19ab0fc	ldrshle r11, [r10, r12]
+8	475a50c1	ldrbmi r5, [r10, -r1, asr #1]
 9	e4da9025	ldrb r9, [r10], #37
-10	e98a4012	stmib r10, {r1, r4, r14}
-11	e15a7df4	ldrsh r7, [r10, #-212]
-12	e59a1010	ldr r1, [r10, #16]
-13	e51ab0c0	ldr r11, [r10, #-192]
-14	e70a70c2	str r7, [r10, -r2, asr #1]
-15	e81a0025	ldmda r10, {r0, r2, r5}
-16	e7ba012e	ldr r0, [r10, r14, lsr #2]!
-17	e78a3120	str r3, [r10, r0, lsr #2]
-18	e14a68d8	ldrd r6, r7, [r10, #-136]
-19	e92a4101	stmdb r10!, {r0, r8, r14}
-20	e14a49f0	strd r4, r5, [r10, #-144]
-21	e5ea80d0	strb r8, [r10, #208]!
-22	e41a302c	ldr r3, [r10], #-44
-23	e9aa10f2	stmib r10!, {r1, r4, r5, r6, r7, r12}
-24	e5da0095	ldrb r0, [r10, #149]
-25	e88a0100	stmia r10, {r8}
-26	e1daccd1	ldrsb r12, [r10, #193]
-27	e90a02e9	stmdb r10, {r0, r3, r5, r6, r7, r9}
-28	e9ba5010	ldmib r10!, {r4, r12, r14}
-29	e7aa012e	str r0, [r10, r14, lsr #2]!
-30	e57a70d0	ldrb r7, [r10, #-208]!
-31	e7da1105	ldrb r1, [r10, r5, lsl #2]
-32	e4ca501c	strb r5, [r10], #28
-33	e53a0080	ldr r0, [r10, #-128]!
-34	e70a9083	str r9, [r10, -r3, lsl #1]
-35	e1ca4dd0	ldrd r4, r5, [r10, #208]
-36	e1ca07d8	ldrd r0, r1, [r10, #120]
-37	e19ac0d2	ldrsb r12, [r10, r2]
-38	e89a0212	ldmia r10, {r1, r4, r9}
-39	e14a87d8	ldrd r8, r9, [r10, #-120]
-40	e71a3121	ldr r3, [r10, -r1, lsr #2]
-41	e5aa20c0	str r2, [r10, #192]!
-42	e53a8087	ldr r8, [r10, #-135]!
-43	e19ac0b8	ldrh r12, [r10, r8]
-44	e14a24d0	ldrd r2, r3, [r10, #-64]
-45	e92a0200	stmdb r10!, {r9}
-46	e90a1274	stmdb r10, {r2, r4, r5, r6, r9, r12}
-47	e15a0edf	ldrsb r0, [r10, #-239]
-48	e72a2004	str r2, [r10, -r4]!
-49	e79ac129	ldr r12, [r10, r9, lsr #2]
-50	e99a0136	ldmib r10, {r1, r2, r4, r5, r8}
+10	598a4012	stmibpl r10, {r1, r4, r14}
+11	d15a7df4	ldrshle r7, [r10, #-212]
+12	b59a1010	ldrlt r1, [r10, #16]
+13	551ab0c0	ldrpl r11, [r10, #-192]
+14	a70a70c2	strge r7, [r10, -r2, asr #1]
+15	881a0025	ldmdahi r10, {r0, r2, r5}
+16	77ba012e	ldrvc r0, [r10, r14, lsr #2]!
+17	a78a3120	strge r3, [r10, r0, lsr #2]
+18	414a68d8	ldrdmi r6, r7, [r10, #-136]
+19	992a4101	stmdbls r10!, {r0, r8, r14}
+20	614a49f0	strdvs r4, r5, [r10, #-144]
+21	75ea80d0	strbvc r8, [r10, #208]!
+22	741a302c	ldrvc r3, [r10], #-44
+23	09aa10f2	stmibeq r10!, {r1, r4, r5, r6, r7, r12}
+24	05da0095	ldrbeq r0, [r10, #149]
+25	d88a0100	stmiale r10, {r8}
+26	21daccd1	ldrsbcs r12, [r10, #193]
+27	290a02e9	stmdbcs r10, {r0, r3, r5, r6, r7, r9}
+28	59ba5010	ldmibpl r10!, {r4, r12, r14}
+29	07aa012e	streq r0, [r10, r14, lsr #2]!
+30	157a70d0	ldrbne r7, [r10, #-208]!
+31	37da1105	ldrbcc r1, [r10, r5, lsl #2]
+32	34ca501c	strbcc r5, [r10], #28
+33	353a0080	ldrcc r0, [r10, #-128]!
+34	470a9083	strmi r9, [r10, -r3, lsl #1]
+35	51ca4dd0	ldrdpl r4, r5, [r10, #208]
+36	91ca07d8	ldrdls r0, r1, [r10, #120]
+37	719ac0d2	ldrsbvc r12, [r10, r2]
+38	c89a0212	ldmiagt r10, {r1, r4, r9}
+39	914a87d8	ldrdls r8, r9, [r10, #-120]
+40	671a3121	ldrvs r3, [r10, -r1, lsr #2]
+41	a5aa20c0	strge r2, [r10, #192]!
+42	a53a8087	ldrge r8, [r10, #-135]!
+43	c19ac0b8	ldrhgt r12, [r10, r8]
+44	414a24d0	ldrdmi r2, r3, [r10, #-64]
+45	892a0200	stmdbhi r10!, {r9}
+46	a90a1274	stmdbge r10, {r2, r4, r5, r6, r9, r12}
+47	315a0edf	ldrsbcc r0, [r10, #-239]
+48	d72a2004	strle r2, [r10, -r4]!
+49	879ac129	ldrhi r12, [r10, r9, lsr #2]
+50	599a0136	ldmibpl r10, {r1, r2, r4, r5, r8}
 51	e88a0003	stmia r10, {r0, r1}
-52	e5ea908a	strb r9, [r10, #138]!
-53	e5ca80e1	strb r8, [r10, #225]
-54	e4ca40c9	strb r4, [r10], #201
-55	e7ea800c	strb r8, [r10, r12]!
-56	e75a10cb	ldrb r1, [r10, -r11, asr #1]
-57	e5aa90e1	str r9, [r10, #225]!
+52	95ea908a	strbls r9, [r10, #138]!
+53	a5ca80e1	strbge r8, [r10, #225]
+54	24ca40c9	strbcs r4, [r10], #201
+55	07ea800c	strbeq r8, [r10, r12]!
+56	175a10cb	ldrbne r1, [r10, -r11, asr #1]
+57	55aa90e1	strpl r9, [r10, #225]!
 58	e72ae124	str r14, [r10, -r4, lsr #2]!
-59	e5ea5086	strb r5, [r10, #134]!
-60	e5ca4075	strb r4, [r10, #117]
-61	e78a500b	str r5, [r10, r11]
-62	e92a1948	stmdb r10!, {r3, r6, r8, r11, r12}
-63	e54a3033	strb r3, [r10, #-51]
-64	e7ca7101	strb r7, [r10, r1, lsl #2]
-65	e55a1087	ldrb r1, [r10, #-135]
-66	e04a37ba	strh r3, [r10], #-122
-67	e73a10cc	ldr r1, [r10, -r12, asr #1]!
-68	e14a42d8	ldrd r4, r5, [r10, #-40]
-69	e40a1024	str r1, [r10], #-36
-70	e4ca50c1	strb r5, [r10], #193
+59	a5ea5086	strbge r5, [r10, #134]!
+60	55ca4075	strbpl r4, [r10, #117]
+61	c78a500b	strgt r5, [r10, r11]
+62	992a1948	stmdbls r10!, {r3, r6, r8, r11, r12}
+63	154a3033	strbne r3, [r10, #-51]
+64	97ca7101	strbls r7, [r10, r1, lsl #2]
+65	a55a1087	ldrbge r1, [r10, #-135]
+66	c04a37ba	strhgt r3, [r10], #-122
+67	273a10cc	ldrcs r1, [r10, -r12, asr #1]!
+68	114a42d8	ldrdne r4, r5, [r10, #-40]
+69	a40a1024	strge r1, [r10], #-36
+70	c4ca50c1	strbgt r5, [r10], #193
 71	e9ba1010	ldmib r10!, {r4, r12}
-72	e56a407e	strb r4, [r10, #-126]!
-73	e14a8db2	strh r8, [r10, #-210]
-74	e75a508c	ldrb r5, [r10, -r12, lsl #1]
-75	e7aa1086	str r1, [r10, r6, lsl #1]!
+72	456a407e	strbmi r4, [r10, #-126]!
+73	414a8db2	strhmi r8, [r10, #-210]
+74	575a508c	ldrbpl r5, [r10, -r12, lsl #1]
+75	57aa1086	strpl r1, [r10, r6, lsl #1]!
 76	e7ba000e	ldr r0, [r10, r14]!
-77	e49a30a8	ldr r3, [r10], #168
-78	e88a5000	stmia r10, {r12, r14}
-79	e7da9100	ldrb r9, [r10, r0, lsl #2]
-80	e14a81d0	ldrd r8, r9, [r10, #-16]
-81	e70ae124	str r14, [r10, -r4, lsr #2]
-82	e9aa0081	stmib r10!, {r0, r7}
-83	e5bae090	ldr r14, [r10, #144]!
-84	e99a4000	ldmib r10, {r14}
+77	d49a30a8	ldrle r3, [r10], #168
+78	288a5000	stmiacs r10, {r12, r14}
+79	97da9100	ldrbls r9, [r10, r0, lsl #2]
+80	114a81d0	ldrdne r8, r9, [r10, #-16]
+81	070ae124	streq r14, [r10, -r4, lsr #2]
+82	99aa0081	stmibls r10!, {r0, r7}
+83	75bae090	ldrvc r14, [r10, #144]!
+84	399a4000	ldmibcc r10, {r14}
 85	e8aa1329	stmia r10!, {r0, r3, r5, r8, r9, r12}
-86	e45a3036	ldrb r3, [r10], #-54
-87	e98a412e	stmib r10, {r1, r2, r3, r5, r8, r14}
-88	e7ca9085	strb r9, [r10, r5, lsl #1]
-89	e48a0060	str r0, [r10], #96
-90	e7ba212c	ldr r2, [r10, r12, lsr #2]!
-91	e78a8102	str r8, [r10, r2, lsl #2]
-92	e19ab0f7	ldrsh r11, [r10, r7]
-93	e45a20a0	ldrb r2, [r10], #-160
-94	e18ab0b8	strh r11, [r10, r8]
-95	e05a9ab4	ldrh r9, [r10], #-164
+86	345a3036	ldrbcc r3, [r10], #-54
+87	d98a412e	stmible r10, {r1, r2, r3, r5, r8, r14}
+88	37ca9085	strbcc r9, [r10, r5, lsl #1]
+89	248a0060	strcs r0, [r10], #96
+90	b7ba212c	ldrlt r2, [r10, r12, lsr #2]!
+91	478a8102	strmi r8, [r10, r2, lsl #2]
+92	319ab0f7	ldrshcc r11, [r10, r7]
+93	745a20a0	ldrbvc r2, [r10], #-160
+94	a18ab0b8	strhge r11, [r10, r8]
+95	005a9ab4	ldrheq r9, [r10], #-164
 96	e1fa0bd9	ldrsb r0, [r10, #185]!
-97	e7da40c3	ldrb r4, [r10, r3, asr #1]
-98	e80a0a04	stmda r10, {r2, r9, r11}
-99	e9ba0203	ldmib r10!, {r0, r1, r9}
-100	e88a1119	stmia r10, {r0, r3, r4, r8, r12}
-101	e44a2007	strb r2, [r10], #-7
-102	e5fae04f	ldrb r14, [r10, #79]!
-103	e14a82f8	strd r8, r9, [r10, #-40]
-104	e4da9034	ldrb r9, [r10], #52
-105	e19ae0dc	ldrsb r14, [r10, r12]
-106	e19a00d9	ldrsb r0, [r10, r9]
-107	e74ae087	strb r14, [r10, -r7, lsl #1]
-108	e76a1128	strb r1, [r10, -r8, lsr #2]!
-109	e5ba1030	ldr r1, [r10, #48]!
-110	e93a081c	ldmdb r10!, {r2, r3, r4, r11}
-111	e8aa0080	stmia r10!, {r7}
-112	e54a9059	strb r9, [r10, #-89]
-113	e7aa912b	str r9, [r10, r11, lsr #2]!
-114	e19a20f9	ldrsh r2, [r10, r9]
-115	e75a2081	ldrb r2, [r10, -r1, lsl #1]
-116	e19ac0b7	ldrh r12, [r10, r7]
-117	e1ca6ef0	strd r6, r7, [r10, #224]
-118	e9aa5202	stmib r10!, {r1, r9, r12, r14}
-119	e1ca4bd8	ldrd r4, r5, [r10, #184]
-120	e4ca60cc	strb r6, [r10], #204
-121	e14a67d0	ldrd r6, r7, [r10, #-112]
-122	e7fa800c	ldrb r8, [r10, r12]!
-123	e1ca2bf8	strd r2, r3, [r10, #184]
-124	e19a60f4	ldrsh r6, [r10, r4]
-125	e48a4010	str r4, [r10], #16
-126	e5ba1094	ldr r1, [r10, #148]!
-127	e81a0012	ldmda r10, {r1, r4}
-128	e72a40cb	str r4, [r10, -r11, asr #1]!
-129	e1da11ba	ldrh r1, [r10, #26]
-130	e54a10b1	strb r1, [r10, #-177]
-131	e50a900c	str r9, [r10, #-12]
-132	e54a30c3	strb r3, [r10, #-195]
-133	e51a3098	ldr r3, [r10, #-152]
-134	e0dae6d9	ldrsb r14, [r10], #105
-135	e7aa40c5	str r4, [r10, r5, asr #1]!
+97	97da40c3	ldrbls r4, [r10, r3, asr #1]
+98	180a0a04	stmdane r10, {r2, r9, r11}
+99	99ba0203	ldmibls r10!, {r0, r1, r9}
+100	188a1119	stmiane r10, {r0, r3, r4, r8, r12}
+101	544a2007	strbpl r2, [r10], #-7
+102	c5fae04f	ldrbgt r14, [r10, #79]!
+103	d14a82f8	strdle r8, r9, [r10, #-40]
+104	c4da9034	ldrbgt r9, [r10], #52
+105	a19ae0dc	ldrsbge r14, [r10, r12]
+106	c19a00d9	ldrsbgt r0, [r10, r9]
+107	374ae087	strbcc r14, [r10, -r7, lsl #1]
+108	476a1128	strbmi r1, [r10, -r8, lsr #2]!
+109	d5ba1030	ldrle r1, [r10, #48]!
+110	c93a081c	ldmdbgt r10!, {r2, r3, r4, r11}
+111	98aa0080	stmials r10!, {r7}
+112	354a9059	strbcc r9, [r10, #-89]
+113	57aa912b	strpl r9, [r10, r11, lsr #2]!
+114	719a20f9	ldrshvc r2, [r10, r9]
+115	475a2081	ldrbmi r2, [r10, -r1, lsl #1]
+116	119ac0b7	ldrhne r12, [r10, r7]
+117	01ca6ef0	strdeq r6, r7, [r10, #224]
+118	d9aa5202	stmible r10!, {r1, r9, r12, r14}
+119	21ca4bd8	ldrdcs r4, r5, [r10, #184]
+120	54ca60cc	strbpl r6, [r10], #204
+121	714a67d0	ldrdvc r6, r7, [r10, #-112]
+122	d7fa800c	ldrble r8, [r10, r12]!
+123	11ca2bf8	strdne r2, r3, [r10, #184]
+124	219a60f4	ldrshcs r6, [r10, r4]
+125	348a4010	strcc r4, [r10], #16
+126	95ba1094	ldrls r1, [r10, #148]!
+127	881a0012	ldmdahi r10, {r1, r4}
+128	672a40cb	strvs r4, [r10, -r11, asr #1]!
+129	51da11ba	ldrhpl r1, [r10, #26]
+130	154a10b1	strbne r1, [r10, #-177]
+131	c50a900c	strgt r9, [r10, #-12]
+132	054a30c3	strbeq r3, [r10, #-195]
+133	c51a3098	ldrgt r3, [r10, #-152]
+134	40dae6d9	ldrsbmi r14, [r10], #105
+135	37aa40c5	strcc r4, [r10, r5, asr #1]!
 136	e1ca4ff0	strd r4, r5, [r10, #240]
-137	e1ea37ba	strh r3, [r10, #122]!
-138	e56a5002	strb r5, [r10, #-2]!
-139	e82a0004	stmda r10!, {r2}
-140	e18a70b9	strh r7, [r10, r9]
-141	e9ba4200	ldmib r10!, {r9, r14}
-142	e99a1354	ldmib r10, {r2, r4, r6, r8, r9, r12}
-143	e7aa70c4	str r7, [r10, r4, asr #1]!
-144	e80a0045	stmda r10, {r0, r2, r6}
-145	e79a10cb	ldr r1, [r10, r11, asr #1]
-146	e90a0009	stmdb r10, {r0, r3}
+137	81ea37ba	strhhi r3, [r10, #122]!
+138	056a5002	strbeq r5, [r10, #-2]!
+139	d82a0004	stmdale r10!, {r2}
+140	618a70b9	strhvs r7, [r10, r9]
+141	99ba4200	ldmibls r10!, {r9, r14}
+142	899a1354	ldmibhi r10, {r2, r4, r6, r8, r9, r12}
+143	07aa70c4	streq r7, [r10, r4, asr #1]!
+144	880a0045	stmdahi r10, {r0, r2, r6}
+145	779a10cb	ldrvc r1, [r10, r11, asr #1]
+146	390a0009	stmdbcc r10, {r0, r3}
 147	e4dae07d	ldrb r14, [r10], #125
-148	e89a08b8	ldmia r10, {r3, r4, r5, r7, r11}
-149	e57ac0ac	ldrb r12, [r10, #-172]!
-150	e52a6010	str r6, [r10, #-16]!
-151	e59a70b7	ldr r7, [r10, #183]
-152	e9ba1000	ldmib r10!, {r12}
-153	e9aa0099	stmib r10!, {r0, r3, r4, r7}
-154	e45a10c4	ldrb r1, [r10], #-196
-155	e91a0a00	ldmdb r10, {r9, r11}
-156	e76ab088	strb r11, [r10, -r8, lsl #1]!
-157	e53a205c	ldr r2, [r10, #-92]!
-158	e7da00c3	ldrb r0, [r10, r3, asr #1]
-159	e9ba1170	ldmib r10!, {r4, r5, r6, r8, r12}
-160	e14a68d0	ldrd r6, r7, [r10, #-128]
-161	e40a80c4	str r8, [r10], #-196
-162	e9aa1800	stmib r10!, {r11, r12}
-163	e1ca2bf8	strd r2, r3, [r10, #184]
-164	e98a0266	stmib r10, {r1, r2, r5, r6, r9}
-165	e1fa31df	ldrsb r3, [r10, #31]!
-166	e05ab3fa	ldrsh r11, [r10], #-58
-167	e14a4cf8	strd r4, r5, [r10, #-200]
-168	e19ac0f5	ldrsh r12, [r10, r5]
-169	e99a42a8	ldmib r10, {r3, r5, r7, r9, r14}
-170	e88a0082	stmia r10, {r1, r7}
-171	e55a80a5	ldrb r8, [r10, #-165]
+148	289a08b8	ldmiacs r10, {r3, r4, r5, r7, r11}
+149	557ac0ac	ldrbpl r12, [r10, #-172]!
+150	652a6010	strvs r6, [r10, #-16]!
+151	c59a70b7	ldrgt r7, [r10, #183]
+152	09ba1000	ldmibeq r10!, {r12}
+153	69aa0099	stmibvs r10!, {r0, r3, r4, r7}
+154	545a10c4	ldrbpl r1, [r10], #-196
+155	a91a0a00	ldmdbge r10, {r9, r11}
+156	776ab088	strbvc r11, [r10, -r8, lsl #1]!
+157	553a205c	ldrpl r2, [r10, #-92]!
+158	d7da00c3	ldrble r0, [r10, r3, asr #1]
+159	99ba1170	ldmibls r10!, {r4, r5, r6, r8, r12}
+160	914a68d0	ldrdls r6, r7, [r10, #-128]
+161	240a80c4	strcs r8, [r10], #-196
+162	39aa1800	stmibcc r10!, {r11, r12}
+163	41ca2bf8	strdmi r2, r3, [r10, #184]
+164	698a0266	stmibvs r10, {r1, r2, r5, r6, r9}
+165	71fa31df	ldrsbvc r3, [r10, #31]!
+166	805ab3fa	ldrshhi r11, [r10], #-58
+167	b14a4cf8	strdlt r4, r5, [r10, #-200]
+168	019ac0f5	ldrsheq r12, [r10, r5]
+169	099a42a8	ldmibeq r10, {r3, r5, r7, r9, r14}
+170	388a0082	stmiacc r10, {r1, r7}
+171	855a80a5	ldrbhi r8, [r10, #-165]
 172	e91a106e	ldmdb r10, {r1, r2, r3, r5, r6, r12}
-173	e7da7009	ldrb r7, [r10, r9]
-174	e1fa9ef4	ldrsh r9, [r10, #228]!
-175	e78ab0c3	str r11, [r10, r3, asr #1]
-176	e15a09d8	ldrsb r0, [r10, #-152]
-177	e73ac109	ldr r12, [r10, -r9, lsl #2]!
-178	e83a5024	ldmda r10!, {r2, r5, r12, r14}
-179	e7fae124	ldrb r14, [r10, r4, lsr #2]!
-180	e4ca9080	strb r9, [r10], #128
+173	37da7009	ldrbcc r7, [r10, r9]
+174	71fa9ef4	ldrshvc r9, [r10, #228]!
+175	178ab0c3	strne r11, [r10, r3, asr #1]
+176	c15a09d8	ldrsbgt r0, [r10, #-152]
+177	473ac109	ldrmi r12, [r10, -r9, lsl #2]!
+178	d83a5024	ldmdale r10!, {r2, r5, r12, r14}
+179	27fae124	ldrbcs r14, [r10, r4, lsr #2]!
+180	c4ca9080	strbgt r9, [r10], #128
 181	e54a108e	strb r1, [r10, #-142]
-182	e8ba4087	ldmia r10!, {r0, r1, r2, r7, r14}
-183	e9aa0050	stmib r10!, {r4, r6}
-184	e1da6cdb	ldrsb r6, [r10, #203]
-185	e5ba90e8	ldr r9, [r10, #232]!
-186	e17a89b0	ldrh r8, [r10, #-144]!
-187	e56a60c3	strb r6, [r10, #-195]!
-188	e83a1199	ldmda r10!, {r0, r3, r4, r7, r8, r12}
-189	e70a80c6	str r8, [r10, -r6, asr #1]
-190	e1da0afc	ldrsh r0, [r10, #172]
-191	e74a0083	strb r0, [r10, -r3, lsl #1]
-192	e14a87d8	ldrd r8, r9, [r10, #-120]
-193	e78a40ce	str r4, [r10, r14, asr #1]
-194	e41a00d0	ldr r0, [r10], #-208
-195	e5fa40ce	ldrb r4, [r10, #206]!
+182	58ba4087	ldmiapl r10!, {r0, r1, r2, r7, r14}
+183	c9aa0050	stmibgt r10!, {r4, r6}
+184	31da6cdb	ldrsbcc r6, [r10, #203]
+185	65ba90e8	ldrvs r9, [r10, #232]!
+186	017a89b0	ldrheq r8, [r10, #-144]!
+187	a56a60c3	strbge r6, [r10, #-195]!
+188	d83a1199	ldmdale r10!, {r0, r3, r4, r7, r8, r12}
+189	c70a80c6	strgt r8, [r10, -r6, asr #1]
+190	a1da0afc	ldrshge r0, [r10, #172]
+191	b74a0083	strblt r0, [r10, -r3, lsl #1]
+192	514a87d8	ldrdpl r8, r9, [r10, #-120]
+193	678a40ce	strvs r4, [r10, r14, asr #1]
+194	741a00d0	ldrvc r0, [r10], #-208
+195	45fa40ce	ldrbmi r4, [r10, #206]!
 196	e19ae0b7	ldrh r14, [r10, r7]
-197	e1ca06d0	ldrd r0, r1, [r10, #96]
-198	e0da8eba	ldrh r8, [r10], #234
-199	e05a4efe	ldrsh r4, [r10], #-238
-200	e58a2008	str r2, [r10, #8]
-201	e98a0023	stmib r10, {r0, r1, r5}
-202	e7ca70c9	strb r7, [r10, r9, asr #1]
-203	e7cab129	strb r11, [r10, r9, lsr #2]
-204	e1fa52be	ldrh r5, [r10, #46]!
-205	e5dac09c	ldrb r12, [r10, #156]
-206	e49a406c	ldr r4, [r10], #108
-207	e72a4107	str r4, [r10, -r7, lsl #2]!
-208	e70a612b	str r6, [r10, -r11, lsr #2]
-209	e14a4af0	strd r4, r5, [r10, #-160]
+197	b1ca06d0	ldrdlt r0, r1, [r10, #96]
+198	40da8eba	ldrhmi r8, [r10], #234
+199	a05a4efe	ldrshge r4, [r10], #-238
+200	c58a2008	strgt r2, [r10, #8]
+201	098a0023	stmibeq r10, {r0, r1, r5}
+202	c7ca70c9	strbgt r7, [r10, r9, asr #1]
+203	17cab129	strbne r11, [r10, r9, lsr #2]
+204	41fa52be	ldrhmi r5, [r10, #46]!
+205	55dac09c	ldrbpl r12, [r10, #156]
+206	a49a406c	ldrge r4, [r10], #108
+207	a72a4107	strge r4, [r10, -r7, lsl #2]!
+208	b70a612b	strlt r6, [r10, -r11, lsr #2]
+209	b14a4af0	strdlt r4, r5, [r10, #-160]
 210	e56a707d	strb r7, [r10, #-125]!
-211	e1ca58b8	strh r5, [r10, #136]
-212	e78a810b	str r8, [r10, r11, lsl #2]
-213	e05a3bbe	ldrh r3, [r10], #-190
-214	e18ac0b6	strh r12, [r10, r6]
-215	e71a3009	ldr r3, [r10, -r9]
-216	e18a00b7	strh r0, [r10, r7]
-217	e56a3085	strb r3, [r10, #-133]!
-218	e52a6064	str r6, [r10, #-100]!
+211	81ca58b8	strhhi r5, [r10, #136]
+212	278a810b	strcs r8, [r10, r11, lsl #2]
+213	605a3bbe	ldrhvs r3, [r10], #-190
+214	d18ac0b6	strhle r12, [r10, r6]
+215	c71a3009	ldrgt r3, [r10, -r9]
+216	118a00b7	strhne r0, [r10, r7]
+217	456a3085	strbmi r3, [r10, #-133]!
+218	052a6064	streq r6, [r10, #-100]!
 219	e70a4125	str r4, [r10, -r5, lsr #2]
-220	e49a60e0	ldr r6, [r10], #224
-221	e5dac020	ldrb r12, [r10, #32]
-222	e19a80f2	ldrsh r8, [r10, r2]
-223	e19a10f8	ldrsh r1, [r10, r8]
-224	e88a0180	stmia r10, {r7, r8}
-225	e14a8ed0	ldrd r8, r9, [r10, #-224]
-226	e19a20bb	ldrh r2, [r10, r11]
-227	e7da308e	ldrb r3, [r10, r14, lsl #1]
-228	e53a00d0	ldr r0, [r10, #-208]!
-229	e7aa40c1	str r4, [r10, r1, asr #1]!
-230	e19ae0b5	ldrh r14, [r10, r5]
-231	e76a110b	strb r1, [r10, -r11, lsl #2]!
-232	e0da26f2	ldrsh r2, [r10], #98
-233	e48a00d4	str r0, [r10], #212
-234	e7fa5120	ldrb r5, [r10, r0, lsr #2]!
+220	849a60e0	ldrhi r6, [r10], #224
+221	75dac020	ldrbvc r12, [r10, #32]
+222	d19a80f2	ldrshle r8, [r10, r2]
+223	219a10f8	ldrshcs r1, [r10, r8]
+224	d88a0180	stmiale r10, {r7, r8}
+225	114a8ed0	ldrdne r8, r9, [r10, #-224]
+226	219a20bb	ldrhcs r2, [r10, r11]
+227	b7da308e	ldrblt r3, [r10, r14, lsl #1]
+228	853a00d0	ldrhi r0, [r10, #-208]!
+229	c7aa40c1	strgt r4, [r10, r1, asr #1]!
+230	b19ae0b5	ldrhlt r14, [r10, r5]
+231	276a110b	strbcs r1, [r10, -r11, lsl #2]!
+232	10da26f2	ldrshne r2, [r10], #98
+233	348a00d4	strcc r0, [r10], #212
+234	77fa5120	ldrbvc r5, [r10, r0, lsr #2]!
 235	e58a604c	str r6, [r10, #76]
-236	e93a0081	ldmdb r10!, {r0, r7}
-237	e19a60f3	ldrsh r6, [r10, r3]
+236	c93a0081	ldmdbgt r10!, {r0, r7}
+237	119a60f3	ldrshne r6, [r10, r3]
 238	e5fae0a1	ldrb r14, [r10, #161]!
-239	e14a43d0	ldrd r4, r5, [r10, #-48]
+239	614a43d0	ldrdvs r4, r5, [r10, #-48]
 240	e5ca6026	strb r6, [r10, #38]
-241	e5ca705e	strb r7, [r10, #94]
-242	e19a10b0	ldrh r1, [r10, r0]
-243	e0da8ab8	ldrh r8, [r10], #168
-244	e79ae088	ldr r14, [r10, r8, lsl #1]
-245	e72a808c	str r8, [r10, -r12, lsl #1]!
-246	e91a5304	ldmdb r10, {r2, r8, r9, r12, r14}
-247	e72a3089	str r3, [r10, -r9, lsl #1]!
-248	e41ac074	ldr r12, [r10], #-116
-249	e52a40df	str r4, [r10, #-223]!
-250	e72a7000	str r7, [r10, -r0]!
-251	e75a9006	ldrb r9, [r10, -r6]
-252	e72ac00e	str r12, [r10, -r14]!
-253	e19a20f9	ldrsh r2, [r10, r9]
-254	e1ca0cd0	ldrd r0, r1, [r10, #192]
-255	e1ca93be	strh r9, [r10, #62]
-256	e92a0020	stmdb r10!, {r5}
-257	e88a4000	stmia r10, {r14}
-258	e18a60b2	strh r6, [r10, r2]
-259	e93a40a3	ldmdb r10!, {r0, r1, r5, r7, r14}
-260	e78ac007	str r12, [r10, r7]
-261	e70ab126	str r11, [r10, -r6, lsr #2]
-262	e4ca3072	strb r3, [r10], #114
-263	e57a50e6	ldrb r5, [r10, #-230]!
-264	e9ba4850	ldmib r10!, {r4, r6, r11, r14}
-265	e40a0084	str r0, [r10], #-132
-266	e7ea5109	strb r5, [r10, r9, lsl #2]!
-267	e80a42a0	stmda r10, {r5, r7, r9, r14}
-268	e0da67b8	ldrh r6, [r10], #120
-269	e5da3004	ldrb r3, [r10, #4]
-270	e71a2128	ldr r2, [r10, -r8, lsr #2]
-271	e73a412b	ldr r4, [r10, -r11, lsr #2]!
-272	e91a412a	ldmdb r10, {r1, r3, r5, r8, r14}
-273	e1ca84d8	ldrd r8, r9, [r10, #72]
-274	e19a30d4	ldrsb r3, [r10, r4]
-275	e53a1050	ldr r1, [r10, #-80]!
-276	e1ca62d8	ldrd r6, r7, [r10, #40]
-277	e1fa29d7	ldrsb r2, [r10, #151]!
-278	e50ab084	str r11, [r10, #-132]
-279	e59a8094	ldr r8, [r10, #148]
-280	e75a10c9	ldrb r1, [r10, -r9, asr #1]
+241	d5ca705e	strble r7, [r10, #94]
+242	519a10b0	ldrhpl r1, [r10, r0]
+243	d0da8ab8	ldrhle r8, [r10], #168
+244	379ae088	ldrcc r14, [r10, r8, lsl #1]
+245	672a808c	strvs r8, [r10, -r12, lsl #1]!
+246	891a5304	ldmdbhi r10, {r2, r8, r9, r12, r14}
+247	672a3089	strvs r3, [r10, -r9, lsl #1]!
+248	441ac074	ldrmi r12, [r10], #-116
+249	752a40df	strvc r4, [r10, #-223]!
+250	472a7000	strmi r7, [r10, -r0]!
+251	575a9006	ldrbpl r9, [r10, -r6]
+252	472ac00e	strmi r12, [r10, -r14]!
+253	719a20f9	ldrshvc r2, [r10, r9]
+254	41ca0cd0	ldrdmi r0, r1, [r10, #192]
+255	61ca93be	strhvs r9, [r10, #62]
+256	192a0020	stmdbne r10!, {r5}
+257	188a4000	stmiane r10, {r14}
+258	b18a60b2	strhlt r6, [r10, r2]
+259	b93a40a3	ldmdblt r10!, {r0, r1, r5, r7, r14}
+260	178ac007	strne r12, [r10, r7]
+261	a70ab126	strge r11, [r10, -r6, lsr #2]
+262	c4ca3072	strbgt r3, [r10], #114
+263	b57a50e6	ldrblt r5, [r10, #-230]!
+264	09ba4850	ldmibeq r10!, {r4, r6, r11, r14}
+265	540a0084	strpl r0, [r10], #-132
+266	87ea5109	strbhi r5, [r10, r9, lsl #2]!
+267	080a42a0	stmdaeq r10, {r5, r7, r9, r14}
+268	80da67b8	ldrhhi r6, [r10], #120
+269	b5da3004	ldrblt r3, [r10, #4]
+270	a71a2128	ldrge r2, [r10, -r8, lsr #2]
+271	873a412b	ldrhi r4, [r10, -r11, lsr #2]!
+272	791a412a	ldmdbvc r10, {r1, r3, r5, r8, r14}
+273	41ca84d8	ldrdmi r8, r9, [r10, #72]
+274	c19a30d4	ldrsbgt r3, [r10, r4]
+275	853a1050	ldrhi r1, [r10, #-80]!
+276	31ca62d8	ldrdcc r6, r7, [r10, #40]
+277	11fa29d7	ldrsbne r2, [r10, #151]!
+278	a50ab084	strge r11, [r10, #-132]
+279	859a8094	ldrhi r8, [r10, #148]
+280	775a10c9	ldrbvc r1, [r10, -r9, asr #1]
 281	e7ca312e	strb r3, [r10, r14, lsr #2]
-282	e5dab06b	ldrb r11, [r10, #107]
+282	b5dab06b	ldrblt r11, [r10, #107]
 283	e91a0101	ldmdb r10, {r0, r8}
-284	e7ea60c9	strb r6, [r10, r9, asr #1]!
-285	e9aa4138	stmib r10!, {r3, r4, r5, r8, r14}
-286	e8ba0040	ldmia r10!, {r6}
-287	e70a5007	str r5, [r10, -r7]
-288	e80a4833	stmda r10, {r0, r1, r4, r5, r11, r14}
-289	e19a10b5	ldrh r1, [r10, r5]
-290	e92a0080	stmdb r10!, {r7}
-291	e19a80d1	ldrsb r8, [r10, r1]
-292	e51a90b4	ldr r9, [r10, #-180]
+284	c7ea60c9	strbgt r6, [r10, r9, asr #1]!
+285	69aa4138	stmibvs r10!, {r3, r4, r5, r8, r14}
+286	88ba0040	ldmiahi r10!, {r6}
+287	b70a5007	strlt r5, [r10, -r7]
+288	a80a4833	stmdage r10, {r0, r1, r4, r5, r11, r14}
+289	819a10b5	ldrhhi r1, [r10, r5]
+290	292a0080	stmdbcs r10!, {r7}
+291	c19a80d1	ldrsbgt r8, [r10, r1]
+292	151a90b4	ldrne r9, [r10, #-180]
 293	e5aa1058	str r1, [r10, #88]!
-294	e14a08f0	strd r0, r1, [r10, #-128]
-295	e18a80b9	strh r8, [r10, r9]
-296	e18a50b6	strh r5, [r10, r6]
-297	e78a8125	str r8, [r10, r5, lsr #2]
-298	e77a4001	ldrb r4, [r10, -r1]!
-299	e75a20cc	ldrb r2, [r10, -r12, asr #1]
-300	e57a9094	ldrb r9, [r10, #-148]!
-301	e40a50e4	str r5, [r10], #-228
-302	e80a0092	stmda r10, {r1, r4, r7}
-303	e05a15d5	ldrsb r1, [r10], #-85
-304	e14a23d8	ldrd r2, r3, [r10, #-56]
-305	e1da47da	ldrsb r4, [r10, #122]
-306	e51a706c	ldr r7, [r10, #-108]
-307	e40a505c	str r5, [r10], #-92
-308	e81a0053	ldmda r10, {r0, r1, r4, r6}
-309	e7cac107	strb r12, [r10, r7, lsl #2]
-310	e1ca2bf8	strd r2, r3, [r10, #184]
-311	e4ca705a	strb r7, [r10], #90
-312	e72a50c1	str r5, [r10, -r1, asr #1]!
-313	e15a0bf6	ldrsh r0, [r10, #-182]
-314	e40a501b	str r5, [r10], #-27
-315	e14a44f8	strd r4, r5, [r10, #-72]
-316	e5aac040	str r12, [r10, #64]!
-317	e1ca0ed0	ldrd r0, r1, [r10, #224]
-318	e5fab0bf	ldrb r11, [r10, #191]!
-319	e51a80a8	ldr r8, [r10, #-168]
-320	e70a10c8	str r1, [r10, -r8, asr #1]
-321	e70a200b	str r2, [r10, -r11]
-322	e04a44b6	strh r4, [r10], #-70
-323	e49a8094	ldr r8, [r10], #148
-324	e04a91b2	strh r9, [r10], #-18
-325	e14a02d8	ldrd r0, r1, [r10, #-40]
-326	e75a808b	ldrb r8, [r10, -r11, lsl #1]
-327	e18a10bb	strh r1, [r10, r11]
-328	e58a30ac	str r3, [r10, #172]
-329	e59a8065	ldr r8, [r10, #101]
-330	e4dac0cc	ldrb r12, [r10], #204
-331	e5da904d	ldrb r9, [r10, #77]
-332	e14a86f0	strd r8, r9, [r10, #-96]
-333	e14a2dba	strh r2, [r10, #-218]
-334	e48a50a0	str r5, [r10], #160
-335	e15a84db	ldrsb r8, [r10, #-75]
-336	e71a4107	ldr r4, [r10, -r7, lsl #2]
-337	e1ca82d8	ldrd r8, r9, [r10, #40]
-338	e81a428c	ldmda r10, {r2, r3, r7, r9, r14}
-339	e0ca84ba	strh r8, [r10], #74
-340	e92a022a	stmdb r10!, {r1, r3, r5, r9}
-341	e1da0ad6	ldrsb r0, [r10, #166]
-342	e1ca25f0	strd r2, r3, [r10, #80]
-343	e98a0803	stmib r10, {r0, r1, r11}
-344	e5dab0bf	ldrb r11, [r10, #191]
-345	e59a1031	ldr r1, [r10, #49]
-346	e93a0831	ldmdb r10!, {r0, r4, r5, r11}
-347	e7cac0c3	strb r12, [r10, r3, asr #1]
-348	e1ca0df8	strd r0, r1, [r10, #216]
-349	e14a0df0	strd r0, r1, [r10, #-208]
-350	e19a50fb	ldrsh r5, [r10, r11]
+294	114a08f0	strdne r0, r1, [r10, #-128]
+295	418a80b9	strhmi r8, [r10, r9]
+296	b18a50b6	strhlt r5, [r10, r6]
+297	b78a8125	strlt r8, [r10, r5, lsr #2]
+298	a77a4001	ldrbge r4, [r10, -r1]!
+299	a75a20cc	ldrbge r2, [r10, -r12, asr #1]
+300	a57a9094	ldrbge r9, [r10, #-148]!
+301	d40a50e4	strle r5, [r10], #-228
+302	d80a0092	stmdale r10, {r1, r4, r7}
+303	305a15d5	ldrsbcc r1, [r10], #-85
+304	714a23d8	ldrdvc r2, r3, [r10, #-56]
+305	b1da47da	ldrsblt r4, [r10, #122]
+306	851a706c	ldrhi r7, [r10, #-108]
+307	640a505c	strvs r5, [r10], #-92
+308	381a0053	ldmdacc r10, {r0, r1, r4, r6}
+309	37cac107	strbcc r12, [r10, r7, lsl #2]
+310	41ca2bf8	strdmi r2, r3, [r10, #184]
+311	54ca705a	strbpl r7, [r10], #90
+312	972a50c1	strls r5, [r10, -r1, asr #1]!
+313	315a0bf6	ldrshcc r0, [r10, #-182]
+314	d40a501b	strle r5, [r10], #-27
+315	b14a44f8	strdlt r4, r5, [r10, #-72]
+316	45aac040	strmi r12, [r10, #64]!
+317	61ca0ed0	ldrdvs r0, r1, [r10, #224]
+318	75fab0bf	ldrbvc r11, [r10, #191]!
+319	651a80a8	ldrvs r8, [r10, #-168]
+320	970a10c8	strls r1, [r10, -r8, asr #1]
+321	b70a200b	strlt r2, [r10, -r11]
+322	a04a44b6	strhge r4, [r10], #-70
+323	049a8094	ldreq r8, [r10], #148
+324	504a91b2	strhpl r9, [r10], #-18
+325	a14a02d8	ldrdge r0, r1, [r10, #-40]
+326	775a808b	ldrbvc r8, [r10, -r11, lsl #1]
+327	218a10bb	strhcs r1, [r10, r11]
+328	958a30ac	strls r3, [r10, #172]
+329	259a8065	ldrcs r8, [r10, #101]
+330	14dac0cc	ldrbne r12, [r10], #204
+331	05da904d	ldrbeq r9, [r10, #77]
+332	114a86f0	strdne r8, r9, [r10, #-96]
+333	214a2dba	strhcs r2, [r10, #-218]
+334	048a50a0	streq r5, [r10], #160
+335	d15a84db	ldrsble r8, [r10, #-75]
+336	a71a4107	ldrge r4, [r10, -r7, lsl #2]
+337	21ca82d8	ldrdcs r8, r9, [r10, #40]
+338	081a428c	ldmdaeq r10, {r2, r3, r7, r9, r14}
+339	d0ca84ba	strhle r8, [r10], #74
+340	092a022a	stmdbeq r10!, {r1, r3, r5, r9}
+341	61da0ad6	ldrsbvs r0, [r10, #166]
+342	01ca25f0	strdeq r2, r3, [r10, #80]
+343	598a0803	stmibpl r10, {r0, r1, r11}
+344	45dab0bf	ldrbmi r11, [r10, #191]
+345	559a1031	ldrpl r1, [r10, #49]
+346	393a0831	ldmdbcc r10!, {r0, r4, r5, r11}
+347	c7cac0c3	strbgt r12, [r10, r3, asr #1]
+348	11ca0df8	strdne r0, r1, [r10, #216]
+349	814a0df0	strdhi r0, r1, [r10, #-208]
+350	c19a50fb	ldrshgt r5, [r10, r11]
 351	e45a405d	ldrb r4, [r10], #-93
-352	e14a0bf8	strd r0, r1, [r10, #-184]
-353	e14a2ef8	strd r2, r3, [r10, #-232]
-354	e56a7046	strb r7, [r10, #-70]!
-355	e53ac0c8	ldr r12, [r10, #-200]!
-356	e19ab0d3	ldrsb r11, [r10, r3]
-357	e71ac081	ldr r12, [r10, -r1, lsl #1]
-358	e55a80ba	ldrb r8, [r10, #-186]
+352	514a0bf8	strdpl r0, r1, [r10, #-184]
+353	214a2ef8	strdcs r2, r3, [r10, #-232]
+354	a56a7046	strbge r7, [r10, #-70]!
+355	953ac0c8	ldrls r12, [r10, #-200]!
+356	819ab0d3	ldrsbhi r11, [r10, r3]
+357	571ac081	ldrpl r12, [r10, -r1, lsl #1]
+358	055a80ba	ldrbeq r8, [r10, #-186]
 359	e71ab007	ldr r11, [r10, -r7]
 360	e7da508c	ldrb r5, [r10, r12, lsl #1]
-361	e1ca28f8	strd r2, r3, [r10, #136]
-362	e0da1dd1	ldrsb r1, [r10], #209
-363	e77a4008	ldrb r4, [r10, -r8]!
-364	e19a40b7	ldrh r4, [r10, r7]
-365	e45a20be	ldrb r2, [r10], #-190
-366	e40a80bc	str r8, [r10], #-188
-367	e1ca47f0	strd r4, r5, [r10, #112]
-368	e44a209f	strb r2, [r10], #-159
-369	e14a69d0	ldrd r6, r7, [r10, #-144]
-370	e90a1061	stmdb r10, {r0, r5, r6, r12}
-371	e5ba6048	ldr r6, [r10, #72]!
-372	e74a112c	strb r1, [r10, -r12, lsr #2]
-373	e5fa1063	ldrb r1, [r10, #99]!
-374	e0dabdb4	ldrh r11, [r10], #212
-375	e99a00d0	ldmib r10, {r4, r6, r7}
+361	d1ca28f8	strdle r2, r3, [r10, #136]
+362	40da1dd1	ldrsbmi r1, [r10], #209
+363	d77a4008	ldrble r4, [r10, -r8]!
+364	919a40b7	ldrhls r4, [r10, r7]
+365	445a20be	ldrbmi r2, [r10], #-190
+366	640a80bc	strvs r8, [r10], #-188
+367	11ca47f0	strdne r4, r5, [r10, #112]
+368	444a209f	strbmi r2, [r10], #-159
+369	b14a69d0	ldrdlt r6, r7, [r10, #-144]
+370	a90a1061	stmdbge r10, {r0, r5, r6, r12}
+371	15ba6048	ldrne r6, [r10, #72]!
+372	774a112c	strbvc r1, [r10, -r12, lsr #2]
+373	d5fa1063	ldrble r1, [r10, #99]!
+374	10dabdb4	ldrhne r11, [r10], #212
+375	599a00d0	ldmibpl r10, {r4, r6, r7}
 376	e81a4030	ldmda r10, {r4, r5, r14}
-377	e4da6032	ldrb r6, [r10], #50
-378	e78a40c5	str r4, [r10, r5, asr #1]
-379	e57a8047	ldrb r8, [r10, #-71]!
+377	74da6032	ldrbvc r6, [r10], #50
+378	678a40c5	strvs r4, [r10, r5, asr #1]
+379	d57a8047	ldrble r8, [r10, #-71]!
 380	e73a5083	ldr r5, [r10, -r3, lsl #1]!
-381	e71a6105	ldr r6, [r10, -r5, lsl #2]
+381	b71a6105	ldrlt r6, [r10, -r5, lsl #2]
 382	e0ca03b0	strh r0, [r10], #48
-383	e7ca210b	strb r2, [r10, r11, lsl #2]
-384	e5dae018	ldrb r14, [r10, #24]
-385	e79ae0cc	ldr r14, [r10, r12, asr #1]
-386	e75a5102	ldrb r5, [r10, -r2, lsl #2]
-387	e56ac0b2	strb r12, [r10, #-178]!
-388	e53a7024	ldr r7, [r10, #-36]!
-389	e59ac0dd	ldr r12, [r10, #221]
-390	e1fa60b8	ldrh r6, [r10, #8]!
-391	e19a80fb	ldrsh r8, [r10, r11]
-392	e5cac059	strb r12, [r10, #89]
-393	e56a60af	strb r6, [r10, #-175]!
+383	27ca210b	strbcs r2, [r10, r11, lsl #2]
+384	b5dae018	ldrblt r14, [r10, #24]
+385	879ae0cc	ldrhi r14, [r10, r12, asr #1]
+386	a75a5102	ldrbge r5, [r10, -r2, lsl #2]
+387	556ac0b2	strbpl r12, [r10, #-178]!
+388	b53a7024	ldrlt r7, [r10, #-36]!
+389	759ac0dd	ldrvc r12, [r10, #221]
+390	21fa60b8	ldrhcs r6, [r10, #8]!
+391	c19a80fb	ldrshgt r8, [r10, r11]
+392	45cac059	strbmi r12, [r10, #89]
+393	756a60af	strbvc r6, [r10, #-175]!
 394	e1ca88d8	ldrd r8, r9, [r10, #136]
-395	e19ab0b8	ldrh r11, [r10, r8]
+395	519ab0b8	ldrhpl r11, [r10, r8]
 396	e19a80f4	ldrsh r8, [r10, r4]
-397	e19a50de	ldrsb r5, [r10, r14]
-398	e90a1054	stmdb r10, {r2, r4, r6, r12}
-399	e18ac0b6	strh r12, [r10, r6]
-400	e19a00fb	ldrsh r0, [r10, r11]
-401	e9aa0801	stmib r10!, {r0, r11}
-402	e19a70b1	ldrh r7, [r10, r1]
-403	e17acebe	ldrh r12, [r10, #-238]!
-404	e18ae0b5	strh r14, [r10, r5]
-405	e19a40f8	ldrsh r4, [r10, r8]
+397	719a50de	ldrsbvc r5, [r10, r14]
+398	390a1054	stmdbcc r10, {r2, r4, r6, r12}
+399	918ac0b6	strhls r12, [r10, r6]
+400	c19a00fb	ldrshgt r0, [r10, r11]
+401	d9aa0801	stmible r10!, {r0, r11}
+402	c19a70b1	ldrhgt r7, [r10, r1]
+403	317acebe	ldrhcc r12, [r10, #-238]!
+404	918ae0b5	strhls r14, [r10, r5]
+405	419a40f8	ldrshmi r4, [r10, r8]
 406	e52a7014	str r7, [r10, #-20]!
-407	e7ca80c0	strb r8, [r10, r0, asr #1]
-408	e51a50d0	ldr r5, [r10, #-208]
-409	e71a4129	ldr r4, [r10, -r9, lsr #2]
-410	e54ae0a8	strb r14, [r10, #-168]
-411	e7eae000	strb r14, [r10, r0]!
+407	d7ca80c0	strble r8, [r10, r0, asr #1]
+408	351a50d0	ldrcc r5, [r10, #-208]
+409	471a4129	ldrmi r4, [r10, -r9, lsr #2]
+410	154ae0a8	strbne r14, [r10, #-168]
+411	d7eae000	strble r14, [r10, r0]!
 412	e76ac081	strb r12, [r10, -r1, lsl #1]!
-413	e44a40db	strb r4, [r10], #-219
+413	244a40db	strbcs r4, [r10], #-219
 414	e92a0001	stmdb r10!, {r0}
-415	e16ae9be	strh r14, [r10, #-158]!
-416	e7ca000b	strb r0, [r10, r11]
-417	e9ba0100	ldmib r10!, {r8}
-418	e79ab108	ldr r11, [r10, r8, lsl #2]
-419	e8aa000a	stmia r10!, {r1, r3}
-420	e55ae0c9	ldrb r14, [r10, #-201]
-421	e18a40b6	strh r4, [r10, r6]
-422	e74a2107	strb r2, [r10, -r7, lsl #2]
-423	e59a10a5	ldr r1, [r10, #165]
-424	e19a10f5	ldrsh r1, [r10, r5]
-425	e40ae0f0	str r14, [r10], #-240
+415	b16ae9be	strhlt r14, [r10, #-158]!
+416	c7ca000b	strbgt r0, [r10, r11]
+417	69ba0100	ldmibvs r10!, {r8}
+418	279ab108	ldrcs r11, [r10, r8, lsl #2]
+419	68aa000a	stmiavs r10!, {r1, r3}
+420	a55ae0c9	ldrbge r14, [r10, #-201]
+421	018a40b6	strheq r4, [r10, r6]
+422	674a2107	strbvs r2, [r10, -r7, lsl #2]
+423	c59a10a5	ldrgt r1, [r10, #165]
+424	419a10f5	ldrshmi r1, [r10, r5]
+425	540ae0f0	strpl r14, [r10], #-240
 426	e7da30c2	ldrb r3, [r10, r2, asr #1]
-427	e92a4201	stmdb r10!, {r0, r9, r14}
+427	992a4201	stmdbls r10!, {r0, r9, r14}
 428	e15a35f2	ldrsh r3, [r10, #-82]
-429	e73ac0cb	ldr r12, [r10, -r11, asr #1]!
-430	e70a412e	str r4, [r10, -r14, lsr #2]
-431	e40a9028	str r9, [r10], #-40
-432	e1ca03d8	ldrd r0, r1, [r10, #56]
-433	e5da903d	ldrb r9, [r10, #61]
-434	e19a00b9	ldrh r0, [r10, r9]
+429	073ac0cb	ldreq r12, [r10, -r11, asr #1]!
+430	d70a412e	strle r4, [r10, -r14, lsr #2]
+431	540a9028	strpl r9, [r10], #-40
+432	d1ca03d8	ldrdle r0, r1, [r10, #56]
+433	d5da903d	ldrble r9, [r10, #61]
+434	819a00b9	ldrhhi r0, [r10, r9]
 435	e89a1350	ldmia r10, {r4, r6, r8, r9, r12}
-436	e93a5020	ldmdb r10!, {r5, r12, r14}
-437	e17ae0b8	ldrh r14, [r10, #-8]!
-438	e81a000e	ldmda r10, {r1, r2, r3}
-439	e19a90b7	ldrh r9, [r10, r7]
-440	e59a0084	ldr r0, [r10, #132]
-441	e04ac7b0	strh r12, [r10], #-112
-442	e4ca907b	strb r9, [r10], #123
-443	e74ae120	strb r14, [r10, -r0, lsr #2]
-444	e44a4088	strb r4, [r10], #-136
-445	e16a6cb8	strh r6, [r10, #-200]!
-446	e19a60fe	ldrsh r6, [r10, r14]
-447	e72a9103	str r9, [r10, -r3, lsl #2]!
-448	e55a70a2	ldrb r7, [r10, #-162]
-449	e7eae005	strb r14, [r10, r5]!
-450	e73a610b	ldr r6, [r10, -r11, lsl #2]!
-451	e8aa4b42	stmia r10!, {r1, r6, r8, r9, r11, r14}
-452	e7aa108e	str r1, [r10, r14, lsl #1]!
-453	e19a40d3	ldrsb r4, [r10, r3]
-454	e1ca26d8	ldrd r2, r3, [r10, #104]
-455	e7aab082	str r11, [r10, r2, lsl #1]!
-456	e53ae026	ldr r14, [r10, #-38]!
-457	e52a7040	str r7, [r10, #-64]!
-458	e19a80d5	ldrsb r8, [r10, r5]
+436	c93a5020	ldmdbgt r10!, {r5, r12, r14}
+437	c17ae0b8	ldrhgt r14, [r10, #-8]!
+438	681a000e	ldmdavs r10, {r1, r2, r3}
+439	519a90b7	ldrhpl r9, [r10, r7]
+440	759a0084	ldrvc r0, [r10, #132]
+441	b04ac7b0	strhlt r12, [r10], #-112
+442	94ca907b	strbls r9, [r10], #123
+443	c74ae120	strbgt r14, [r10, -r0, lsr #2]
+444	944a4088	strbls r4, [r10], #-136
+445	016a6cb8	strheq r6, [r10, #-200]!
+446	919a60fe	ldrshls r6, [r10, r14]
+447	272a9103	strcs r9, [r10, -r3, lsl #2]!
+448	155a70a2	ldrbne r7, [r10, #-162]
+449	67eae005	strbvs r14, [r10, r5]!
+450	873a610b	ldrhi r6, [r10, -r11, lsl #2]!
+451	58aa4b42	stmiapl r10!, {r1, r6, r8, r9, r11, r14}
+452	67aa108e	strvs r1, [r10, r14, lsl #1]!
+453	319a40d3	ldrsbcc r4, [r10, r3]
+454	a1ca26d8	ldrdge r2, r3, [r10, #104]
+455	d7aab082	strle r11, [r10, r2, lsl #1]!
+456	c53ae026	ldrgt r14, [r10, #-38]!
+457	152a7040	strne r7, [r10, #-64]!
+458	519a80d5	ldrsbpl r8, [r10, r5]
 459	e48ab000	str r11, [r10], #0
-460	e14a06d8	ldrd r0, r1, [r10, #-104]
-461	e4da20dd	ldrb r2, [r10], #221
-462	e50a1038	str r1, [r10, #-56]
-463	e1ca8fd0	ldrd r8, r9, [r10, #240]
-464	e18a50b0	strh r5, [r10, r0]
-465	e88a13a8	stmia r10, {r3, r5, r7, r8, r9, r12}
-466	e53ae018	ldr r14, [r10, #-24]!
-467	e40a3030	str r3, [r10], #-48
-468	e5fae08e	ldrb r14, [r10, #142]!
+460	a14a06d8	ldrdge r0, r1, [r10, #-104]
+461	74da20dd	ldrbvc r2, [r10], #221
+462	550a1038	strpl r1, [r10, #-56]
+463	11ca8fd0	ldrdne r8, r9, [r10, #240]
+464	818a50b0	strhhi r5, [r10, r0]
+465	488a13a8	stmiami r10, {r3, r5, r7, r8, r9, r12}
+466	853ae018	ldrhi r14, [r10, #-24]!
+467	840a3030	strhi r3, [r10], #-48
+468	65fae08e	ldrbvs r14, [r10, #142]!
 469	e51ae050	ldr r14, [r10, #-80]
-470	e51ac030	ldr r12, [r10, #-48]
-471	e19ae0f3	ldrsh r14, [r10, r3]
-472	e56a5042	strb r5, [r10, #-66]!
-473	e1ca4ff0	strd r4, r5, [r10, #240]
-474	e99a0800	ldmib r10, {r11}
-475	e18a60bc	strh r6, [r10, r12]
-476	e41a8028	ldr r8, [r10], #-40
-477	e90a0a2a	stmdb r10, {r1, r3, r5, r9, r11}
-478	e71a008b	ldr r0, [r10, -r11, lsl #1]
-479	e92a025b	stmdb r10!, {r0, r1, r3, r4, r6, r9}
-480	e70ae128	str r14, [r10, -r8, lsr #2]
+470	a51ac030	ldrge r12, [r10, #-48]
+471	819ae0f3	ldrshhi r14, [r10, r3]
+472	056a5042	strbeq r5, [r10, #-66]!
+473	51ca4ff0	strdpl r4, r5, [r10, #240]
+474	a99a0800	ldmibge r10, {r11}
+475	218a60bc	strhcs r6, [r10, r12]
+476	241a8028	ldrcs r8, [r10], #-40
+477	b90a0a2a	stmdblt r10, {r1, r3, r5, r9, r11}
+478	271a008b	ldrcs r0, [r10, -r11, lsl #1]
+479	092a025b	stmdbeq r10!, {r0, r1, r3, r4, r6, r9}
+480	c70ae128	strgt r14, [r10, -r8, lsr #2]
 481	e7aae125	str r14, [r10, r5, lsr #2]!
-482	e5dac0d1	ldrb r12, [r10, #209]
-483	e1ca42f8	strd r4, r5, [r10, #40]
-484	e78a508c	str r5, [r10, r12, lsl #1]
-485	e54ae032	strb r14, [r10, #-50]
-486	e98a1800	stmib r10, {r11, r12}
-487	e1fabaf2	ldrsh r11, [r10, #162]!
-488	e5ea4042	strb r4, [r10, #66]!
+482	15dac0d1	ldrbne r12, [r10, #209]
+483	01ca42f8	strdeq r4, r5, [r10, #40]
+484	078a508c	streq r5, [r10, r12, lsl #1]
+485	354ae032	strbcc r14, [r10, #-50]
+486	198a1800	stmibne r10, {r11, r12}
+487	81fabaf2	ldrshhi r11, [r10, #162]!
+488	a5ea4042	strbge r4, [r10, #66]!
 489	e44a2015	strb r2, [r10], #-21
-490	e15a95b4	ldrh r9, [r10, #-84]
-491	e55a6050	ldrb r6, [r10, #-80]
-492	e9aa4000	stmib r10!, {r14}
-493	e78a0108	str r0, [r10, r8, lsl #2]
-494	e14a68d8	ldrd r6, r7, [r10, #-136]
-495	e17a21df	ldrsb r2, [r10, #-31]!
-496	e71a7089	ldr r7, [r10, -r9, lsl #1]
-497	e57ab03b	ldrb r11, [r10, #-59]!
-498	e5cac039	strb r12, [r10, #57]
-499	e44ae094	strb r14, [r10], #-148
-500	e5fa1072	ldrb r1, [r10, #114]!
-501	e19a00d8	ldrsb r0, [r10, r8]
-502	e82a0939	stmda r10!, {r0, r3, r4, r5, r8, r11}
-503	e98a0822	stmib r10, {r1, r5, r11}
-504	e1ca6cd8	ldrd r6, r7, [r10, #200]
-505	e57a00a0	ldrb r0, [r10, #-160]!
-506	e19a20bb	ldrh r2, [r10, r11]
-507	e19ab0d1	ldrsb r11, [r10, r1]
+490	815a95b4	ldrhhi r9, [r10, #-84]
+491	055a6050	ldrbeq r6, [r10, #-80]
+492	d9aa4000	stmible r10!, {r14}
+493	378a0108	strcc r0, [r10, r8, lsl #2]
+494	414a68d8	ldrdmi r6, r7, [r10, #-136]
+495	817a21df	ldrsbhi r2, [r10, #-31]!
+496	971a7089	ldrls r7, [r10, -r9, lsl #1]
+497	657ab03b	ldrbvs r11, [r10, #-59]!
+498	85cac039	strbhi r12, [r10, #57]
+499	544ae094	strbpl r14, [r10], #-148
+500	c5fa1072	ldrbgt r1, [r10, #114]!
+501	419a00d8	ldrsbmi r0, [r10, r8]
+502	882a0939	stmdahi r10!, {r0, r3, r4, r5, r8, r11}
+503	698a0822	stmibvs r10, {r1, r5, r11}
+504	c1ca6cd8	ldrdgt r6, r7, [r10, #200]
+505	a57a00a0	ldrbge r0, [r10, #-160]!
+506	419a20bb	ldrhmi r2, [r10, r11]
+507	319ab0d1	ldrsbcc r11, [r10, r1]
 508	e19a50f8	ldrsh r5, [r10, r8]
-509	e5eae00c	strb r14, [r10, #12]!
-510	e9aa0044	stmib r10!, {r2, r6}
-511	e81a5058	ldmda r10, {r3, r4, r6, r12, r14}
-512	e8ba4901	ldmia r10!, {r0, r8, r11, r14}
-513	e58a20a8	str r2, [r10, #168]
-514	e14a0cb6	strh r0, [r10, #-198]
-515	e7dac12e	ldrb r12, [r10, r14, lsr #2]
-516	e48ae010	str r14, [r10], #16
-517	e1da83b6	ldrh r8, [r10, #54]
-518	e58a40b4	str r4, [r10, #180]
-519	e44ab0cf	strb r11, [r10], #-207
-520	e40a0090	str r0, [r10], #-144
-521	e74a2101	strb r2, [r10, -r1, lsl #2]
-522	e19ab0b8	ldrh r11, [r10, r8]
-523	e7ca00ce	strb r0, [r10, r14, asr #1]
-524	e79a600e	ldr r6, [r10, r14]
-525	e0daedd2	ldrsb r14, [r10], #210
+509	55eae00c	strbpl r14, [r10, #12]!
+510	89aa0044	stmibhi r10!, {r2, r6}
+511	381a5058	ldmdacc r10, {r3, r4, r6, r12, r14}
+512	a8ba4901	ldmiage r10!, {r0, r8, r11, r14}
+513	b58a20a8	strlt r2, [r10, #168]
+514	c14a0cb6	strhgt r0, [r10, #-198]
+515	97dac12e	ldrbls r12, [r10, r14, lsr #2]
+516	348ae010	strcc r14, [r10], #16
+517	51da83b6	ldrhpl r8, [r10, #54]
+518	458a40b4	strmi r4, [r10, #180]
+519	144ab0cf	strbne r11, [r10], #-207
+520	440a0090	strmi r0, [r10], #-144
+521	274a2101	strbcs r2, [r10, -r1, lsl #2]
+522	d19ab0b8	ldrhle r11, [r10, r8]
+523	77ca00ce	strbvc r0, [r10, r14, asr #1]
+524	479a600e	ldrmi r6, [r10, r14]
+525	70daedd2	ldrsbvc r14, [r10], #210
 526	e93a0142	ldmdb r10!, {r1, r6, r8}
-527	e1ca4cf0	strd r4, r5, [r10, #192]
-528	e70a3001	str r3, [r10, -r1]
-529	e41a60b6	ldr r6, [r10], #-182
-530	e53a0090	ldr r0, [r10, #-144]!
+527	31ca4cf0	strdcc r4, r5, [r10, #192]
+528	970a3001	strls r3, [r10, -r1]
+529	541a60b6	ldrpl r6, [r10], #-182
+530	353a0090	ldrcc r0, [r10, #-144]!
 531	e17a65fe	ldrsh r6, [r10, #-94]!
-532	e05a18d7	ldrsb r1, [r10], #-135
-533	e80a4109	stmda r10, {r0, r3, r8, r14}
-534	e73a0121	ldr r0, [r10, -r1, lsr #2]!
-535	e80a42c9	stmda r10, {r0, r3, r6, r7, r9, r14}
-536	e19a90f5	ldrsh r9, [r10, r5]
-537	e59a40e0	ldr r4, [r10, #224]
-538	e55a00e5	ldrb r0, [r10, #-229]
-539	e15a0cfc	ldrsh r0, [r10, #-204]
-540	e71a7002	ldr r7, [r10, -r2]
-541	e0da75be	ldrh r7, [r10], #94
-542	e5ca30d1	strb r3, [r10, #209]
-543	e7aa7123	str r7, [r10, r3, lsr #2]!
+532	705a18d7	ldrsbvc r1, [r10], #-135
+533	c80a4109	stmdagt r10, {r0, r3, r8, r14}
+534	d73a0121	ldrle r0, [r10, -r1, lsr #2]!
+535	780a42c9	stmdavc r10, {r0, r3, r6, r7, r9, r14}
+536	419a90f5	ldrshmi r9, [r10, r5]
+537	059a40e0	ldreq r4, [r10, #224]
+538	d55a00e5	ldrble r0, [r10, #-229]
+539	715a0cfc	ldrshvc r0, [r10, #-204]
+540	971a7002	ldrls r7, [r10, -r2]
+541	60da75be	ldrhvs r7, [r10], #94
+542	55ca30d1	strbpl r3, [r10, #209]
+543	d7aa7123	strle r7, [r10, r3, lsr #2]!
 544	e5ca10c7	strb r1, [r10, #199]
-545	e14a2ab6	strh r2, [r10, #-166]
-546	e7da612e	ldrb r6, [r10, r14, lsr #2]
+545	814a2ab6	strhhi r2, [r10, #-166]
+546	b7da612e	ldrblt r6, [r10, r14, lsr #2]
 547	e59a1000	ldr r1, [r10, #0]
-548	e5bac0dc	ldr r12, [r10, #220]!
-549	e18a70bc	strh r7, [r10, r12]
-550	e80a4147	stmda r10, {r0, r1, r2, r6, r8, r14}
-551	e78a4001	str r4, [r10, r1]
+548	35bac0dc	ldrcc r12, [r10, #220]!
+549	318a70bc	strhcc r7, [r10, r12]
+550	d80a4147	stmdale r10, {r0, r1, r2, r6, r8, r14}
+551	c78a4001	strgt r4, [r10, r1]
 552	e44a40d7	strb r4, [r10], #-215
-553	e7da6004	ldrb r6, [r10, r4]
-554	e8ba0aa9	ldmia r10!, {r0, r3, r5, r7, r9, r11}
-555	e91a1220	ldmdb r10, {r5, r9, r12}
-556	e58a60bd	str r6, [r10, #189]
-557	e0ca82be	strh r8, [r10], #46
-558	e73a10c7	ldr r1, [r10, -r7, asr #1]!
-559	e14a87d0	ldrd r8, r9, [r10, #-112]
-560	e7cac0c9	strb r12, [r10, r9, asr #1]
+553	a7da6004	ldrbge r6, [r10, r4]
+554	08ba0aa9	ldmiaeq r10!, {r0, r3, r5, r7, r9, r11}
+555	691a1220	ldmdbvs r10, {r5, r9, r12}
+556	858a60bd	strhi r6, [r10, #189]
+557	20ca82be	strhcs r8, [r10], #46
+558	473a10c7	ldrmi r1, [r10, -r7, asr #1]!
+559	214a87d0	ldrdcs r8, r9, [r10, #-112]
+560	97cac0c9	strbls r12, [r10, r9, asr #1]
 561	e5fa7027	ldrb r7, [r10, #39]!
-562	e71a0128	ldr r0, [r10, -r8, lsr #2]
-563	e5bae030	ldr r14, [r10, #48]!
-564	e19ab0f2	ldrsh r11, [r10, r2]
-565	e56a2039	strb r2, [r10, #-57]!
-566	e41a8070	ldr r8, [r10], #-112
-567	e1ea28be	strh r2, [r10, #142]!
-568	e17ab4f4	ldrsh r11, [r10, #-68]!
-569	e78a8106	str r8, [r10, r6, lsl #2]
-570	e82a0055	stmda r10!, {r0, r2, r4, r6}
-571	e55a2043	ldrb r2, [r10, #-67]
-572	e5fa40e7	ldrb r4, [r10, #231]!
-573	e98a4000	stmib r10, {r14}
-574	e89a0a81	ldmia r10, {r0, r7, r9, r11}
-575	e98a0840	stmib r10, {r6, r11}
-576	e7ea712b	strb r7, [r10, r11, lsr #2]!
-577	e59a70dc	ldr r7, [r10, #220]
-578	e19a20db	ldrsb r2, [r10, r11]
-579	e7ca50c0	strb r5, [r10, r0, asr #1]
-580	e7eab101	strb r11, [r10, r1, lsl #2]!
-581	e1da04ba	ldrh r0, [r10, #74]
-582	e70a308e	str r3, [r10, -r14, lsl #1]
-583	e1ca0bf8	strd r0, r1, [r10, #184]
-584	e18ac0b4	strh r12, [r10, r4]
+562	671a0128	ldrvs r0, [r10, -r8, lsr #2]
+563	85bae030	ldrhi r14, [r10, #48]!
+564	419ab0f2	ldrshmi r11, [r10, r2]
+565	d56a2039	strble r2, [r10, #-57]!
+566	541a8070	ldrpl r8, [r10], #-112
+567	b1ea28be	strhlt r2, [r10, #142]!
+568	617ab4f4	ldrshvs r11, [r10, #-68]!
+569	578a8106	strpl r8, [r10, r6, lsl #2]
+570	882a0055	stmdahi r10!, {r0, r2, r4, r6}
+571	a55a2043	ldrbge r2, [r10, #-67]
+572	05fa40e7	ldrbeq r4, [r10, #231]!
+573	798a4000	stmibvc r10, {r14}
+574	c89a0a81	ldmiagt r10, {r0, r7, r9, r11}
+575	998a0840	stmibls r10, {r6, r11}
+576	87ea712b	strbhi r7, [r10, r11, lsr #2]!
+577	659a70dc	ldrvs r7, [r10, #220]
+578	919a20db	ldrsbls r2, [r10, r11]
+579	d7ca50c0	strble r5, [r10, r0, asr #1]
+580	97eab101	strbls r11, [r10, r1, lsl #2]!
+581	81da04ba	ldrhhi r0, [r10, #74]
+582	a70a308e	strge r3, [r10, -r14, lsl #1]
+583	71ca0bf8	strdvc r0, r1, [r10, #184]
+584	118ac0b4	strhne r12, [r10, r4]
 585	e18a60b9	strh r6, [r10, r9]
-586	e15a05df	ldrsb r0, [r10, #-95]
-587	e1ca2df0	strd r2, r3, [r10, #208]
-588	e1ca0cf0	strd r0, r1, [r10, #192]
-589	e44a5095	strb r5, [r10], #-149
-590	e19a10dc	ldrsb r1, [r10, r12]
-591	e72a008e	str r0, [r10, -r14, lsl #1]!
-592	e14a88f0	strd r8, r9, [r10, #-128]
-593	e7aa2107	str r2, [r10, r7, lsl #2]!
-594	e19a30d6	ldrsb r3, [r10, r6]
-595	e71a40ce	ldr r4, [r10, -r14, asr #1]
-596	e5aa90dc	str r9, [r10, #220]!
-597	e50a6088	str r6, [r10, #-136]
-598	e89a1008	ldmia r10, {r3, r12}
-599	e5da70d7	ldrb r7, [r10, #215]
-600	e72a4088	str r4, [r10, -r8, lsl #1]!
+586	815a05df	ldrsbhi r0, [r10, #-95]
+587	31ca2df0	strdcc r2, r3, [r10, #208]
+588	61ca0cf0	strdvs r0, r1, [r10, #192]
+589	244a5095	strbcs r5, [r10], #-149
+590	819a10dc	ldrsbhi r1, [r10, r12]
+591	672a008e	strvs r0, [r10, -r14, lsl #1]!
+592	114a88f0	strdne r8, r9, [r10, #-128]
+593	17aa2107	strne r2, [r10, r7, lsl #2]!
+594	619a30d6	ldrsbvs r3, [r10, r6]
+595	071a40ce	ldreq r4, [r10, -r14, asr #1]
+596	b5aa90dc	strlt r9, [r10, #220]!
+597	950a6088	strls r6, [r10, #-136]
+598	489a1008	ldmiami r10, {r3, r12}
+599	25da70d7	ldrbcs r7, [r10, #215]
+600	472a4088	strmi r4, [r10, -r8, lsl #1]!
 601	e79ab082	ldr r11, [r10, r2, lsl #1]
 602	e51a0078	ldr r0, [r10, #-120]
-603	e53a3088	ldr r3, [r10, #-136]!
-604	e90a1013	stmdb r10, {r0, r1, r4, r12}
-605	e19a30fe	ldrsh r3, [r10, r14]
+603	253a3088	ldrcs r3, [r10, #-136]!
+604	590a1013	stmdbpl r10, {r0, r1, r4, r12}
+605	519a30fe	ldrshpl r3, [r10, r14]
 606	e82a0088	stmda r10!, {r3, r7}
-607	e7da712c	ldrb r7, [r10, r12, lsr #2]
-608	e1fa0edd	ldrsb r0, [r10, #237]!
-609	e74a000b	strb r0, [r10, -r11]
-610	e19a00b9	ldrh r0, [r10, r9]
-611	e54a90d1	strb r9, [r10, #-209]
-612	e58a9014	str r9, [r10, #20]
-613	e1da09de	ldrsb r0, [r10, #158]
-614	e90a0321	stmdb r10, {r0, r5, r8, r9}
-615	e75ae106	ldrb r14, [r10, -r6, lsl #2]
-616	e59a401f	ldr r4, [r10, #31]
-617	e70a0125	str r0, [r10, -r5, lsr #2]
-618	e75a7001	ldrb r7, [r10, -r1]
-619	e19a40d7	ldrsb r4, [r10, r7]
-620	e19ae0d2	ldrsb r14, [r10, r2]
+607	57da712c	ldrbpl r7, [r10, r12, lsr #2]
+608	71fa0edd	ldrsbvc r0, [r10, #237]!
+609	074a000b	strbeq r0, [r10, -r11]
+610	219a00b9	ldrhcs r0, [r10, r9]
+611	c54a90d1	strbgt r9, [r10, #-209]
+612	558a9014	strpl r9, [r10, #20]
+613	d1da09de	ldrsble r0, [r10, #158]
+614	890a0321	stmdbhi r10, {r0, r5, r8, r9}
+615	a75ae106	ldrbge r14, [r10, -r6, lsl #2]
+616	659a401f	ldrvs r4, [r10, #31]
+617	a70a0125	strge r0, [r10, -r5, lsr #2]
+618	475a7001	ldrbmi r7, [r10, -r1]
+619	319a40d7	ldrsbcc r4, [r10, r7]
+620	d19ae0d2	ldrsble r14, [r10, r2]
 621	e91a02a5	ldmdb r10, {r0, r2, r5, r7, r9}
-622	e19a60b7	ldrh r6, [r10, r7]
-623	e83a0808	ldmda r10!, {r3, r11}
-624	e49a60a4	ldr r6, [r10], #164
-625	e5fa2082	ldrb r2, [r10, #130]!
-626	e93a0818	ldmdb r10!, {r3, r4, r11}
-627	e48ac03f	str r12, [r10], #63
-628	e41ac0f0	ldr r12, [r10], #-240
+622	c19a60b7	ldrhgt r6, [r10, r7]
+623	183a0808	ldmdane r10!, {r3, r11}
+624	749a60a4	ldrvc r6, [r10], #164
+625	75fa2082	ldrbvc r2, [r10, #130]!
+626	993a0818	ldmdbls r10!, {r3, r4, r11}
+627	448ac03f	strmi r12, [r10], #63
+628	341ac0f0	ldrcc r12, [r10], #-240
 629	e57a505c	ldrb r5, [r10, #-92]!
-630	e77a7126	ldrb r7, [r10, -r6, lsr #2]!
-631	e59a0048	ldr r0, [r10, #72]
-632	e14a6dd0	ldrd r6, r7, [r10, #-208]
-633	e5ca50bd	strb r5, [r10, #189]
-634	e14a07d8	ldrd r0, r1, [r10, #-120]
-635	e53a206d	ldr r2, [r10, #-109]!
-636	e88a4031	stmia r10, {r0, r4, r5, r14}
-637	e5ca9090	strb r9, [r10, #144]
-638	e19ae0d0	ldrsb r14, [r10, r0]
-639	e91a1051	ldmdb r10, {r0, r4, r6, r12}
-640	e79a110c	ldr r1, [r10, r12, lsl #2]
-641	e5fa00d1	ldrb r0, [r10, #209]!
-642	e52a10dc	str r1, [r10, #-220]!
-643	e59a8058	ldr r8, [r10, #88]
-644	e40a00c4	str r0, [r10], #-196
-645	e14a6cd0	ldrd r6, r7, [r10, #-192]
-646	e5fa70c4	ldrb r7, [r10, #196]!
-647	e15a8bd9	ldrsb r8, [r10, #-185]
-648	e14a8eb8	strh r8, [r10, #-232]
-649	e14a6af0	strd r6, r7, [r10, #-160]
-650	e8aa4229	stmia r10!, {r0, r3, r5, r9, r14}
-651	e59a6028	ldr r6, [r10, #40]
-652	e5ca3088	strb r3, [r10, #136]
-653	e7aa4108	str r4, [r10, r8, lsl #2]!
-654	e15a10fa	ldrsh r1, [r10, #-10]
-655	e78a3081	str r3, [r10, r1, lsl #1]
-656	e9aa1125	stmib r10!, {r0, r2, r5, r8, r12}
-657	e82a4184	stmda r10!, {r2, r7, r8, r14}
-658	e5ca801a	strb r8, [r10, #26]
-659	e44a5018	strb r5, [r10], #-24
-660	e76a312e	strb r3, [r10, -r14, lsr #2]!
-661	e48a304c	str r3, [r10], #76
-662	e7ba100c	ldr r1, [r10, r12]!
-663	e19ac0d0	ldrsb r12, [r10, r0]
-664	e19a10d2	ldrsb r1, [r10, r2]
-665	e92a1203	stmdb r10!, {r0, r1, r9, r12}
-666	e92a5158	stmdb r10!, {r3, r4, r6, r8, r12, r14}
-667	e7cae004	strb r14, [r10, r4]
-668	e4ca8039	strb r8, [r10], #57
-669	e19a50b8	ldrh r5, [r10, r8]
-670	e19a50fe	ldrsh r5, [r10, r14]
-671	e49a7058	ldr r7, [r10], #88
-672	e17a67f4	ldrsh r6, [r10, #-116]!
-673	e5dab04d	ldrb r11, [r10, #77]
-674	e1da22f6	ldrsh r2, [r10, #38]
-675	e7fa00c3	ldrb r0, [r10, r3, asr #1]!
+630	077a7126	ldrbeq r7, [r10, -r6, lsr #2]!
+631	759a0048	ldrvc r0, [r10, #72]
+632	714a6dd0	ldrdvc r6, r7, [r10, #-208]
+633	95ca50bd	strbls r5, [r10, #189]
+634	214a07d8	ldrdcs r0, r1, [r10, #-120]
+635	853a206d	ldrhi r2, [r10, #-109]!
+636	d88a4031	stmiale r10, {r0, r4, r5, r14}
+637	05ca9090	strbeq r9, [r10, #144]
+638	619ae0d0	ldrsbvs r14, [r10, r0]
+639	291a1051	ldmdbcs r10, {r0, r4, r6, r12}
+640	b79a110c	ldrlt r1, [r10, r12, lsl #2]
+641	95fa00d1	ldrbls r0, [r10, #209]!
+642	b52a10dc	strlt r1, [r10, #-220]!
+643	359a8058	ldrcc r8, [r10, #88]
+644	340a00c4	strcc r0, [r10], #-196
+645	c14a6cd0	ldrdgt r6, r7, [r10, #-192]
+646	c5fa70c4	ldrbgt r7, [r10, #196]!
+647	b15a8bd9	ldrsblt r8, [r10, #-185]
+648	414a8eb8	strhmi r8, [r10, #-232]
+649	814a6af0	strdhi r6, r7, [r10, #-160]
+650	c8aa4229	stmiagt r10!, {r0, r3, r5, r9, r14}
+651	c59a6028	ldrgt r6, [r10, #40]
+652	25ca3088	strbcs r3, [r10, #136]
+653	07aa4108	streq r4, [r10, r8, lsl #2]!
+654	715a10fa	ldrshvc r1, [r10, #-10]
+655	478a3081	strmi r3, [r10, r1, lsl #1]
+656	c9aa1125	stmibgt r10!, {r0, r2, r5, r8, r12}
+657	482a4184	stmdami r10!, {r2, r7, r8, r14}
+658	a5ca801a	strbge r8, [r10, #26]
+659	c44a5018	strbgt r5, [r10], #-24
+660	c76a312e	strbgt r3, [r10, -r14, lsr #2]!
+661	c48a304c	strgt r3, [r10], #76
+662	07ba100c	ldreq r1, [r10, r12]!
+663	819ac0d0	ldrsbhi r12, [r10, r0]
+664	719a10d2	ldrsbvc r1, [r10, r2]
+665	d92a1203	stmdble r10!, {r0, r1, r9, r12}
+666	492a5158	stmdbmi r10!, {r3, r4, r6, r8, r12, r14}
+667	97cae004	strbls r14, [r10, r4]
+668	d4ca8039	strble r8, [r10], #57
+669	c19a50b8	ldrhgt r5, [r10, r8]
+670	a19a50fe	ldrshge r5, [r10, r14]
+671	249a7058	ldrcs r7, [r10], #88
+672	517a67f4	ldrshpl r6, [r10, #-116]!
+673	95dab04d	ldrbls r11, [r10, #77]
+674	a1da22f6	ldrshge r2, [r10, #38]
+675	07fa00c3	ldrbeq r0, [r10, r3, asr #1]!
 676	e1ca6bf8	strd r6, r7, [r10, #184]
-677	e73a80c7	ldr r8, [r10, -r7, asr #1]!
-678	e4ca0064	strb r0, [r10], #100
-679	e19a50fb	ldrsh r5, [r10, r11]
-680	e5da3081	ldrb r3, [r10, #129]
-681	e53ac00f	ldr r12, [r10, #-15]!
-682	e14a6ed8	ldrd r6, r7, [r10, #-232]
+677	273a80c7	ldrcs r8, [r10, -r7, asr #1]!
+678	a4ca0064	strbge r0, [r10], #100
+679	619a50fb	ldrshvs r5, [r10, r11]
+680	a5da3081	ldrbge r3, [r10, #129]
+681	153ac00f	ldrne r12, [r10, #-15]!
+682	914a6ed8	ldrdls r6, r7, [r10, #-232]
 683	e9aa5330	stmib r10!, {r4, r5, r8, r9, r12, r14}
-684	e9aa0008	stmib r10!, {r3}
-685	e79a9008	ldr r9, [r10, r8]
-686	e77a1122	ldrb r1, [r10, -r2, lsr #2]!
-687	e5fac010	ldrb r12, [r10, #16]!
+684	09aa0008	stmibeq r10!, {r3}
+685	c79a9008	ldrgt r9, [r10, r8]
+686	577a1122	ldrbpl r1, [r10, -r2, lsr #2]!
+687	15fac010	ldrbne r12, [r10, #16]!
 688	e0da38d2	ldrsb r3, [r10], #130
-689	e17a3cbc	ldrh r3, [r10, #-204]!
-690	e14a9bb0	strh r9, [r10, #-176]
-691	e90a01d0	stmdb r10, {r4, r6, r7, r8}
-692	e88a0020	stmia r10, {r5}
-693	e18a60b0	strh r6, [r10, r0]
-694	e19a60b4	ldrh r6, [r10, r4]
-695	e05a4afc	ldrsh r4, [r10], #-172
-696	e79a800e	ldr r8, [r10, r14]
-697	e4da7093	ldrb r7, [r10], #147
-698	e75a6009	ldrb r6, [r10, -r9]
-699	e71a2005	ldr r2, [r10, -r5]
+689	317a3cbc	ldrhcc r3, [r10, #-204]!
+690	814a9bb0	strhhi r9, [r10, #-176]
+691	990a01d0	stmdbls r10, {r4, r6, r7, r8}
+692	b88a0020	stmialt r10, {r5}
+693	018a60b0	strheq r6, [r10, r0]
+694	319a60b4	ldrhcc r6, [r10, r4]
+695	c05a4afc	ldrshgt r4, [r10], #-172
+696	079a800e	ldreq r8, [r10, r14]
+697	54da7093	ldrbpl r7, [r10], #147
+698	075a6009	ldrbeq r6, [r10, -r9]
+699	c71a2005	ldrgt r2, [r10, -r5]
 700	e74ac008	strb r12, [r10, -r8]
-701	e72a812b	str r8, [r10, -r11, lsr #2]!
-702	e74a6088	strb r6, [r10, -r8, lsl #1]
-703	e4dae09a	ldrb r14, [r10], #154
-704	e1ca71ba	strh r7, [r10, #26]
-705	e45a4037	ldrb r4, [r10], #-55
-706	e14a6af8	strd r6, r7, [r10, #-168]
-707	e7fab129	ldrb r11, [r10, r9, lsr #2]!
-708	e77a5122	ldrb r5, [r10, -r2, lsr #2]!
-709	e56a9040	strb r9, [r10, #-64]!
-710	e73a210e	ldr r2, [r10, -r14, lsl #2]!
-711	e19a20b6	ldrh r2, [r10, r6]
-712	e17a0ed3	ldrsb r0, [r10, #-227]!
-713	e14a24f0	strd r2, r3, [r10, #-64]
-714	e81a100f	ldmda r10, {r0, r1, r2, r3, r12}
-715	e19a00b5	ldrh r0, [r10, r5]
-716	e54ae06f	strb r14, [r10, #-111]
-717	e14a8cf0	strd r8, r9, [r10, #-192]
-718	e5ca6030	strb r6, [r10, #48]
-719	e7ea00ce	strb r0, [r10, r14, asr #1]!
-720	e54a9075	strb r9, [r10, #-117]
-721	e4ca30da	strb r3, [r10], #218
-722	e56ae02f	strb r14, [r10, #-47]!
-723	e48a00c8	str r0, [r10], #200
-724	e90a4054	stmdb r10, {r2, r4, r6, r14}
-725	e17a19ba	ldrh r1, [r10, #-154]!
+701	972a812b	strls r8, [r10, -r11, lsr #2]!
+702	874a6088	strbhi r6, [r10, -r8, lsl #1]
+703	34dae09a	ldrbcc r14, [r10], #154
+704	51ca71ba	strhpl r7, [r10, #26]
+705	b45a4037	ldrblt r4, [r10], #-55
+706	b14a6af8	strdlt r6, r7, [r10, #-168]
+707	47fab129	ldrbmi r11, [r10, r9, lsr #2]!
+708	577a5122	ldrbpl r5, [r10, -r2, lsr #2]!
+709	356a9040	strbcc r9, [r10, #-64]!
+710	673a210e	ldrvs r2, [r10, -r14, lsl #2]!
+711	819a20b6	ldrhhi r2, [r10, r6]
+712	a17a0ed3	ldrsbge r0, [r10, #-227]!
+713	514a24f0	strdpl r2, r3, [r10, #-64]
+714	081a100f	ldmdaeq r10, {r0, r1, r2, r3, r12}
+715	c19a00b5	ldrhgt r0, [r10, r5]
+716	c54ae06f	strbgt r14, [r10, #-111]
+717	d14a8cf0	strdle r8, r9, [r10, #-192]
+718	a5ca6030	strbge r6, [r10, #48]
+719	17ea00ce	strbne r0, [r10, r14, asr #1]!
+720	054a9075	strbeq r9, [r10, #-117]
+721	74ca30da	strbvc r3, [r10], #218
+722	156ae02f	strbne r14, [r10, #-47]!
+723	b48a00c8	strlt r0, [r10], #200
+724	190a4054	stmdbne r10, {r2, r4, r6, r14}
+725	817a19ba	ldrhhi r1, [r10, #-154]!
 726	e93a0142	ldmdb r10!, {r1, r6, r8}
-727	e17abcf4	ldrsh r11, [r10, #-196]!
-728	e81a0080	ldmda r10, {r7}
-729	e5fa90a1	ldrb r9, [r10, #161]!
-730	e72a8082	str r8, [r10, -r2, lsl #1]!
-731	e7ea4129	strb r4, [r10, r9, lsr #2]!
+727	b17abcf4	ldrshlt r11, [r10, #-196]!
+728	d81a0080	ldmdale r10, {r7}
+729	65fa90a1	ldrbvs r9, [r10, #161]!
+730	072a8082	streq r8, [r10, -r2, lsl #1]!
+731	67ea4129	strbvs r4, [r10, r9, lsr #2]!
 732	e19a40db	ldrsb r4, [r10, r11]
-733	e78ae0c5	str r14, [r10, r5, asr #1]
-734	e7ea700b	strb r7, [r10, r11]!
-735	e82a0289	stmda r10!, {r0, r3, r7, r9}
-736	e52ab0dc	str r11, [r10, #-220]!
-737	e50a1018	str r1, [r10, #-24]
+733	978ae0c5	strls r14, [r10, r5, asr #1]
+734	b7ea700b	strblt r7, [r10, r11]!
+735	382a0289	stmdacc r10!, {r0, r3, r7, r9}
+736	952ab0dc	strls r11, [r10, #-220]!
+737	a50a1018	strge r1, [r10, #-24]
 738	e5fa10c1	ldrb r1, [r10, #193]!
-739	e56a3039	strb r3, [r10, #-57]!
-740	e19a30f8	ldrsh r3, [r10, r8]
-741	e8aa0856	stmia r10!, {r1, r2, r4, r6, r11}
-742	e19a00d2	ldrsb r0, [r10, r2]
-743	e54a0004	strb r0, [r10, #-4]
-744	e9aa000c	stmib r10!, {r2, r3}
+739	756a3039	strbvc r3, [r10, #-57]!
+740	819a30f8	ldrshhi r3, [r10, r8]
+741	48aa0856	stmiami r10!, {r1, r2, r4, r6, r11}
+742	719a00d2	ldrsbvc r0, [r10, r2]
+743	a54a0004	strbge r0, [r10, #-4]
+744	09aa000c	stmibeq r10!, {r2, r3}
 745	e18a10b2	strh r1, [r10, r2]
-746	e54a00c8	strb r0, [r10, #-200]
-747	e14a8fd0	ldrd r8, r9, [r10, #-240]
-748	e1fa0bf2	ldrsh r0, [r10, #178]!
-749	e14a81f0	strd r8, r9, [r10, #-16]
-750	e49a5014	ldr r5, [r10], #20
-751	e7da80c4	ldrb r8, [r10, r4, asr #1]
-752	e72ab0cc	str r11, [r10, -r12, asr #1]!
-753	e05a8bf0	ldrsh r8, [r10], #-176
-754	e05a62b8	ldrh r6, [r10], #-40
-755	e1ca0ef0	strd r0, r1, [r10, #224]
-756	e93a0001	ldmdb r10!, {r0}
-757	e82a1221	stmda r10!, {r0, r5, r9, r12}
-758	e4dae000	ldrb r14, [r10], #0
-759	e54a30cd	strb r3, [r10, #-205]
-760	e14a62f0	strd r6, r7, [r10, #-32]
+746	154a00c8	strbne r0, [r10, #-200]
+747	614a8fd0	ldrdvs r8, r9, [r10, #-240]
+748	b1fa0bf2	ldrshlt r0, [r10, #178]!
+749	c14a81f0	strdgt r8, r9, [r10, #-16]
+750	349a5014	ldrcc r5, [r10], #20
+751	97da80c4	ldrbls r8, [r10, r4, asr #1]
+752	c72ab0cc	strgt r11, [r10, -r12, asr #1]!
+753	705a8bf0	ldrshvc r8, [r10], #-176
+754	305a62b8	ldrhcc r6, [r10], #-40
+755	c1ca0ef0	strdgt r0, r1, [r10, #224]
+756	893a0001	ldmdbhi r10!, {r0}
+757	282a1221	stmdacs r10!, {r0, r5, r9, r12}
+758	a4dae000	ldrbge r14, [r10], #0
+759	554a30cd	strbpl r3, [r10, #-205]
+760	514a62f0	strdpl r6, r7, [r10, #-32]
 761	e19a90b4	ldrh r9, [r10, r4]
-762	e1ca27f8	strd r2, r3, [r10, #120]
-763	e5da6020	ldrb r6, [r10, #32]
-764	e88a5088	stmia r10, {r3, r7, r12, r14}
-765	e18a40b0	strh r4, [r10, r0]
-766	e75a410b	ldrb r4, [r10, -r11, lsl #2]
-767	e90a4800	stmdb r10, {r11, r14}
+762	51ca27f8	strdpl r2, r3, [r10, #120]
+763	15da6020	ldrbne r6, [r10, #32]
+764	588a5088	stmiapl r10, {r3, r7, r12, r14}
+765	018a40b0	strheq r4, [r10, r0]
+766	275a410b	ldrbcs r4, [r10, -r11, lsl #2]
+767	090a4800	stmdbeq r10, {r11, r14}
 768	e14a65f8	strd r6, r7, [r10, #-88]
-769	e04abcb4	strh r11, [r10], #-196
-770	e15a6adb	ldrsb r6, [r10, #-171]
-771	e5fa9002	ldrb r9, [r10, #2]!
-772	e14a0cd0	ldrd r0, r1, [r10, #-192]
-773	e72a50cc	str r5, [r10, -r12, asr #1]!
-774	e73a2105	ldr r2, [r10, -r5, lsl #2]!
-775	e41a20e4	ldr r2, [r10], #-228
-776	e51a1068	ldr r1, [r10, #-104]
-777	e88a0200	stmia r10, {r9}
-778	e5bab0ac	ldr r11, [r10, #172]!
-779	e40a4099	str r4, [r10], #-153
-780	e5fac01f	ldrb r12, [r10, #31]!
-781	e44a70c4	strb r7, [r10], #-196
-782	e88a018d	stmia r10, {r0, r2, r3, r7, r8}
-783	e14a0bf8	strd r0, r1, [r10, #-184]
-784	e1ca85f8	strd r8, r9, [r10, #88]
-785	e59ae048	ldr r14, [r10, #72]
-786	e19a60b5	ldrh r6, [r10, r5]
-787	e19ab0d5	ldrsb r11, [r10, r5]
-788	e58a7050	str r7, [r10, #80]
-789	e19a00fe	ldrsh r0, [r10, r14]
+769	a04abcb4	strhge r11, [r10], #-196
+770	515a6adb	ldrsbpl r6, [r10, #-171]
+771	35fa9002	ldrbcc r9, [r10, #2]!
+772	914a0cd0	ldrdls r0, r1, [r10, #-192]
+773	172a50cc	strne r5, [r10, -r12, asr #1]!
+774	073a2105	ldreq r2, [r10, -r5, lsl #2]!
+775	041a20e4	ldreq r2, [r10], #-228
+776	951a1068	ldrls r1, [r10, #-104]
+777	288a0200	stmiacs r10, {r9}
+778	d5bab0ac	ldrle r11, [r10, #172]!
+779	c40a4099	strgt r4, [r10], #-153
+780	45fac01f	ldrbmi r12, [r10, #31]!
+781	244a70c4	strbcs r7, [r10], #-196
+782	488a018d	stmiami r10, {r0, r2, r3, r7, r8}
+783	d14a0bf8	strdle r0, r1, [r10, #-184]
+784	c1ca85f8	strdgt r8, r9, [r10, #88]
+785	359ae048	ldrcc r14, [r10, #72]
+786	219a60b5	ldrhcs r6, [r10, r5]
+787	419ab0d5	ldrsbmi r11, [r10, r5]
+788	c58a7050	strgt r7, [r10, #80]
+789	019a00fe	ldrsheq r0, [r10, r14]
 790	e1ca05f0	strd r0, r1, [r10, #80]
-791	e19a70f4	ldrsh r7, [r10, r4]
-792	e50a70e0	str r7, [r10, #-224]
-793	e99a0008	ldmib r10, {r3}
-794	e76a010c	strb r0, [r10, -r12, lsl #2]!
-795	e15a91f0	ldrsh r9, [r10, #-16]
-796	e14a08d0	ldrd r0, r1, [r10, #-128]
-797	e44a70b0	strb r7, [r10], #-176
-798	e4ca7009	strb r7, [r10], #9
-799	e5ba901e	ldr r9, [r10, #30]!
-800	e7da70c5	ldrb r7, [r10, r5, asr #1]
-801	e40a300c	str r3, [r10], #-12
-802	e92a4040	stmdb r10!, {r6, r14}
-803	e4da40a6	ldrb r4, [r10], #166
-804	e41a4074	ldr r4, [r10], #-116
-805	e79ae0c4	ldr r14, [r10, r4, asr #1]
-806	e18a40b7	strh r4, [r10, r7]
-807	e14a4ad8	ldrd r4, r5, [r10, #-168]
-808	e71a2087	ldr r2, [r10, -r7, lsl #1]
-809	e88a5005	stmia r10, {r0, r2, r12, r14}
-810	e78a1000	str r1, [r10, r0]
-811	e48a9024	str r9, [r10], #36
-812	e05a60b8	ldrh r6, [r10], #-8
-813	e7aa6122	str r6, [r10, r2, lsr #2]!
-814	e40a90ac	str r9, [r10], #-172
-815	e40a7070	str r7, [r10], #-112
-816	e91a0800	ldmdb r10, {r11}
-817	e40a4084	str r4, [r10], #-132
-818	e5fa709c	ldrb r7, [r10, #156]!
-819	e88a1391	stmia r10, {r0, r4, r7, r8, r9, r12}
-820	e5da6015	ldrb r6, [r10, #21]
-821	e55a30cb	ldrb r3, [r10, #-203]
-822	e14a6af0	strd r6, r7, [r10, #-160]
-823	e72ac108	str r12, [r10, -r8, lsl #2]!
+791	619a70f4	ldrshvs r7, [r10, r4]
+792	650a70e0	strvs r7, [r10, #-224]
+793	a99a0008	ldmibge r10, {r3}
+794	b76a010c	strblt r0, [r10, -r12, lsl #2]!
+795	515a91f0	ldrshpl r9, [r10, #-16]
+796	614a08d0	ldrdvs r0, r1, [r10, #-128]
+797	244a70b0	strbcs r7, [r10], #-176
+798	c4ca7009	strbgt r7, [r10], #9
+799	15ba901e	ldrne r9, [r10, #30]!
+800	77da70c5	ldrbvc r7, [r10, r5, asr #1]
+801	140a300c	strne r3, [r10], #-12
+802	d92a4040	stmdble r10!, {r6, r14}
+803	b4da40a6	ldrblt r4, [r10], #166
+804	441a4074	ldrmi r4, [r10], #-116
+805	179ae0c4	ldrne r14, [r10, r4, asr #1]
+806	a18a40b7	strhge r4, [r10, r7]
+807	c14a4ad8	ldrdgt r4, r5, [r10, #-168]
+808	571a2087	ldrpl r2, [r10, -r7, lsl #1]
+809	688a5005	stmiavs r10, {r0, r2, r12, r14}
+810	d78a1000	strle r1, [r10, r0]
+811	a48a9024	strge r9, [r10], #36
+812	005a60b8	ldrheq r6, [r10], #-8
+813	77aa6122	strvc r6, [r10, r2, lsr #2]!
+814	a40a90ac	strge r9, [r10], #-172
+815	340a7070	strcc r7, [r10], #-112
+816	c91a0800	ldmdbgt r10, {r11}
+817	c40a4084	strgt r4, [r10], #-132
+818	d5fa709c	ldrble r7, [r10, #156]!
+819	c88a1391	stmiagt r10, {r0, r4, r7, r8, r9, r12}
+820	55da6015	ldrbpl r6, [r10, #21]
+821	955a30cb	ldrbls r3, [r10, #-203]
+822	314a6af0	strdcc r6, r7, [r10, #-160]
+823	972ac108	strls r12, [r10, -r8, lsl #2]!
 824	e74a6005	strb r6, [r10, -r5]
-825	e9ba1000	ldmib r10!, {r12}
-826	e72ac103	str r12, [r10, -r3, lsl #2]!
-827	e7cab001	strb r11, [r10, r1]
-828	e4da7020	ldrb r7, [r10], #32
+825	19ba1000	ldmibne r10!, {r12}
+826	372ac103	strcc r12, [r10, -r3, lsl #2]!
+827	b7cab001	strblt r11, [r10, r1]
+828	34da7020	ldrbcc r7, [r10], #32
 829	e7aa1127	str r1, [r10, r7, lsr #2]!
-830	e53a604c	ldr r6, [r10, #-76]!
-831	e1ca8bd0	ldrd r8, r9, [r10, #176]
-832	e1ea8eb8	strh r8, [r10, #232]!
-833	e8ba5906	ldmia r10!, {r1, r2, r8, r11, r12, r14}
-834	e5ca8046	strb r8, [r10, #70]
-835	e45a10ab	ldrb r1, [r10], #-171
-836	e1ca08d8	ldrd r0, r1, [r10, #136]
-837	e7da9081	ldrb r9, [r10, r1, lsl #1]
-838	e70a0081	str r0, [r10, -r1, lsl #1]
-839	e53a902c	ldr r9, [r10, #-44]!
-840	e9ba020c	ldmib r10!, {r2, r3, r9}
-841	e48a30ba	str r3, [r10], #186
-842	e7fa8082	ldrb r8, [r10, r2, lsl #1]!
-843	e4ca50de	strb r5, [r10], #222
-844	e7ea9108	strb r9, [r10, r8, lsl #2]!
-845	e52a20a3	str r2, [r10, #-163]!
-846	e1facdb8	ldrh r12, [r10, #216]!
-847	e7ea7121	strb r7, [r10, r1, lsr #2]!
-848	e75a5006	ldrb r5, [r10, -r6]
-849	e19a30db	ldrsb r3, [r10, r11]
-850	e7ba20c8	ldr r2, [r10, r8, asr #1]!
+830	553a604c	ldrpl r6, [r10, #-76]!
+831	01ca8bd0	ldrdeq r8, r9, [r10, #176]
+832	51ea8eb8	strhpl r8, [r10, #232]!
+833	18ba5906	ldmiane r10!, {r1, r2, r8, r11, r12, r14}
+834	45ca8046	strbmi r8, [r10, #70]
+835	545a10ab	ldrbpl r1, [r10], #-171
+836	71ca08d8	ldrdvc r0, r1, [r10, #136]
+837	27da9081	ldrbcs r9, [r10, r1, lsl #1]
+838	d70a0081	strle r0, [r10, -r1, lsl #1]
+839	053a902c	ldreq r9, [r10, #-44]!
+840	59ba020c	ldmibpl r10!, {r2, r3, r9}
+841	848a30ba	strhi r3, [r10], #186
+842	47fa8082	ldrbmi r8, [r10, r2, lsl #1]!
+843	74ca50de	strbvc r5, [r10], #222
+844	b7ea9108	strblt r9, [r10, r8, lsl #2]!
+845	552a20a3	strpl r2, [r10, #-163]!
+846	61facdb8	ldrhvs r12, [r10, #216]!
+847	c7ea7121	strbgt r7, [r10, r1, lsr #2]!
+848	475a5006	ldrbmi r5, [r10, -r6]
+849	219a30db	ldrsbcs r3, [r10, r11]
+850	57ba20c8	ldrpl r2, [r10, r8, asr #1]!
 851	e81a4b21	ldmda r10, {r0, r5, r8, r9, r11, r14}
-852	e76a9100	strb r9, [r10, -r0, lsl #2]!
-853	e44a300b	strb r3, [r10], #-11
-854	e57a106e	ldrb r1, [r10, #-110]!
-855	e18a30b6	strh r3, [r10, r6]
-856	e98a1989	stmib r10, {r0, r3, r7, r8, r11, r12}
-857	e45ab0d3	ldrb r11, [r10], #-211
-858	e79a400b	ldr r4, [r10, r11]
-859	e19a40d2	ldrsb r4, [r10, r2]
-860	e5eab08a	strb r11, [r10, #138]!
-861	e49ae037	ldr r14, [r10], #55
-862	e74a0089	strb r0, [r10, -r9, lsl #1]
-863	e4da0074	ldrb r0, [r10], #116
-864	e14a8bf0	strd r8, r9, [r10, #-176]
-865	e5fa208d	ldrb r2, [r10, #141]!
-866	e74ae0c0	strb r14, [r10, -r0, asr #1]
-867	e59ab0e4	ldr r11, [r10, #228]
-868	e5fa1063	ldrb r1, [r10, #99]!
-869	e89a4292	ldmia r10, {r1, r4, r7, r9, r14}
-870	e7dac0c0	ldrb r12, [r10, r0, asr #1]
-871	e45a90b2	ldrb r9, [r10], #-178
-872	e1ea55b4	strh r5, [r10, #84]!
-873	e55a30da	ldrb r3, [r10, #-218]
-874	e92a4918	stmdb r10!, {r3, r4, r8, r11, r14}
+852	d76a9100	strble r9, [r10, -r0, lsl #2]!
+853	644a300b	strbvs r3, [r10], #-11
+854	a57a106e	ldrbge r1, [r10, #-110]!
+855	118a30b6	strhne r3, [r10, r6]
+856	d98a1989	stmible r10, {r0, r3, r7, r8, r11, r12}
+857	945ab0d3	ldrbls r11, [r10], #-211
+858	079a400b	ldreq r4, [r10, r11]
+859	719a40d2	ldrsbvc r4, [r10, r2]
+860	a5eab08a	strbge r11, [r10, #138]!
+861	c49ae037	ldrgt r14, [r10], #55
+862	374a0089	strbcc r0, [r10, -r9, lsl #1]
+863	14da0074	ldrbne r0, [r10], #116
+864	a14a8bf0	strdge r8, r9, [r10, #-176]
+865	c5fa208d	ldrbgt r2, [r10, #141]!
+866	d74ae0c0	strble r14, [r10, -r0, asr #1]
+867	a59ab0e4	ldrge r11, [r10, #228]
+868	15fa1063	ldrbne r1, [r10, #99]!
+869	489a4292	ldmiami r10, {r1, r4, r7, r9, r14}
+870	a7dac0c0	ldrbge r12, [r10, r0, asr #1]
+871	545a90b2	ldrbpl r9, [r10], #-178
+872	81ea55b4	strhhi r5, [r10, #84]!
+873	655a30da	ldrbvs r3, [r10, #-218]
+874	d92a4918	stmdble r10!, {r3, r4, r8, r11, r14}
 875	e18ae0b5	strh r14, [r10, r5]
-876	e88a1050	stmia r10, {r4, r6, r12}
-877	e5eac0b8	strb r12, [r10, #184]!
-878	e91a0060	ldmdb r10, {r5, r6}
-879	e75a1084	ldrb r1, [r10, -r4, lsl #1]
-880	e55a60ec	ldrb r6, [r10, #-236]
-881	e1da4ede	ldrsb r4, [r10, #238]
+876	488a1050	stmiami r10, {r4, r6, r12}
+877	55eac0b8	strbpl r12, [r10, #184]!
+878	a91a0060	ldmdbge r10, {r5, r6}
+879	175a1084	ldrbne r1, [r10, -r4, lsl #1]
+880	c55a60ec	ldrbgt r6, [r10, #-236]
+881	51da4ede	ldrsbpl r4, [r10, #238]
 882	e7da300b	ldrb r3, [r10, r11]
-883	e81a5202	ldmda r10, {r1, r9, r12, r14}
-884	e52a3038	str r3, [r10, #-56]!
-885	e40a30c0	str r3, [r10], #-192
-886	e99a4233	ldmib r10, {r0, r1, r4, r5, r9, r14}
-887	e19a90b8	ldrh r9, [r10, r8]
-888	e80a1001	stmda r10, {r0, r12}
+883	581a5202	ldmdapl r10, {r1, r9, r12, r14}
+884	452a3038	strmi r3, [r10, #-56]!
+885	540a30c0	strpl r3, [r10], #-192
+886	099a4233	ldmibeq r10, {r0, r1, r4, r5, r9, r14}
+887	819a90b8	ldrhhi r9, [r10, r8]
+888	b80a1001	stmdalt r10, {r0, r12}
 889	e76a50c0	strb r5, [r10, -r0, asr #1]!
-890	e49a80d0	ldr r8, [r10], #208
-891	e5ea60d1	strb r6, [r10, #209]!
-892	e7da2088	ldrb r2, [r10, r8, lsl #1]
-893	e44a10ca	strb r1, [r10], #-202
-894	e44a5096	strb r5, [r10], #-150
-895	e4da3055	ldrb r3, [r10], #85
-896	e7da8124	ldrb r8, [r10, r4, lsr #2]
+890	049a80d0	ldreq r8, [r10], #208
+891	15ea60d1	strbne r6, [r10, #209]!
+892	c7da2088	ldrbgt r2, [r10, r8, lsl #1]
+893	444a10ca	strbmi r1, [r10], #-202
+894	844a5096	strbhi r5, [r10], #-150
+895	44da3055	ldrbmi r3, [r10], #85
+896	17da8124	ldrbne r8, [r10, r4, lsr #2]
 897	e4ca50bb	strb r5, [r10], #187
-898	e74a100b	strb r1, [r10, -r11]
-899	e7da1084	ldrb r1, [r10, r4, lsl #1]
-900	e1ca0df0	strd r0, r1, [r10, #208]
-901	e7cac101	strb r12, [r10, r1, lsl #2]
+898	574a100b	strbpl r1, [r10, -r11]
+899	27da1084	ldrbcs r1, [r10, r4, lsl #1]
+900	21ca0df0	strdcs r0, r1, [r10, #208]
+901	c7cac101	strbgt r12, [r10, r1, lsl #2]
 902	e15a6afe	ldrsh r6, [r10, #-174]
-903	e92a1200	stmdb r10!, {r9, r12}
-904	e54ac0b5	strb r12, [r10, #-181]
-905	e70a810c	str r8, [r10, -r12, lsl #2]
-906	e78a40cb	str r4, [r10, r11, asr #1]
+903	a92a1200	stmdbge r10!, {r9, r12}
+904	954ac0b5	strbls r12, [r10, #-181]
+905	b70a810c	strlt r8, [r10, -r12, lsl #2]
+906	778a40cb	strvc r4, [r10, r11, asr #1]
 907	e19ac0d2	ldrsb r12, [r10, r2]
-908	e7ca40c7	strb r4, [r10, r7, asr #1]
-909	e54ab06b	strb r11, [r10, #-107]
-910	e19a40b0	ldrh r4, [r10, r0]
-911	e93a0935	ldmdb r10!, {r0, r2, r4, r5, r8, r11}
-912	e91a0060	ldmdb r10, {r5, r6}
-913	e5aa506d	str r5, [r10, #109]!
-914	e44a606b	strb r6, [r10], #-107
-915	e1ca18b0	strh r1, [r10, #128]
-916	e90a103b	stmdb r10, {r0, r1, r3, r4, r5, r12}
-917	e1ca81f8	strd r8, r9, [r10, #24]
-918	e5da20f0	ldrb r2, [r10, #240]
-919	e77a0103	ldrb r0, [r10, -r3, lsl #2]!
-920	e18a20b8	strh r2, [r10, r8]
-921	e78a8004	str r8, [r10, r4]
-922	e14a64f0	strd r6, r7, [r10, #-64]
-923	e75a7005	ldrb r7, [r10, -r5]
-924	e5ba7085	ldr r7, [r10, #133]!
-925	e99a480e	ldmib r10, {r1, r2, r3, r11, r14}
-926	e93a502d	ldmdb r10!, {r0, r2, r3, r5, r12, r14}
-927	e50a108c	str r1, [r10, #-140]
-928	e88a1847	stmia r10, {r0, r1, r2, r6, r11, r12}
-929	e04a99b8	strh r9, [r10], #-152
-930	e4ca8031	strb r8, [r10], #49
-931	e18a40bb	strh r4, [r10, r11]
-932	e5da6084	ldrb r6, [r10, #132]
-933	e14a04d8	ldrd r0, r1, [r10, #-72]
-934	e44a60b8	strb r6, [r10], #-184
-935	e54a200f	strb r2, [r10, #-15]
-936	e90a0834	stmdb r10, {r2, r4, r5, r11}
-937	e55a8076	ldrb r8, [r10, #-118]
-938	e75ac084	ldrb r12, [r10, -r4, lsl #1]
-939	e52a20b0	str r2, [r10, #-176]!
-940	e59a30cc	ldr r3, [r10, #204]
-941	e8ba0008	ldmia r10!, {r3}
-942	e71a2086	ldr r2, [r10, -r6, lsl #1]
-943	e51a702c	ldr r7, [r10, #-44]
-944	e79a8103	ldr r8, [r10, r3, lsl #2]
-945	e74a60c5	strb r6, [r10, -r5, asr #1]
-946	e7ba6125	ldr r6, [r10, r5, lsr #2]!
-947	e4da6061	ldrb r6, [r10], #97
-948	e19a20f0	ldrsh r2, [r10, r0]
-949	e4ca60bd	strb r6, [r10], #189
-950	e45ae056	ldrb r14, [r10], #-86
-951	e83a028e	ldmda r10!, {r1, r2, r3, r7, r9}
-952	e8ba0100	ldmia r10!, {r8}
-953	e19a20f4	ldrsh r2, [r10, r4]
-954	e19ae0b8	ldrh r14, [r10, r8]
-955	e41a3044	ldr r3, [r10], #-68
-956	e5aa6050	str r6, [r10, #80]!
-957	e19a50b7	ldrh r5, [r10, r7]
-958	e0da7ad0	ldrsb r7, [r10], #160
-959	e1ca8bf8	strd r8, r9, [r10, #184]
-960	e72a0125	str r0, [r10, -r5, lsr #2]!
-961	e98a0290	stmib r10, {r4, r7, r9}
-962	e81a0800	ldmda r10, {r11}
-963	e8aa4044	stmia r10!, {r2, r6, r14}
-964	e80a0820	stmda r10, {r5, r11}
-965	e80a0246	stmda r10, {r1, r2, r6, r9}
-966	e57a5026	ldrb r5, [r10, #-38]!
-967	e05a76b6	ldrh r7, [r10], #-102
-968	e70a2084	str r2, [r10, -r4, lsl #1]
-969	e8aa0001	stmia r10!, {r0}
-970	e88a1308	stmia r10, {r3, r8, r9, r12}
-971	e18ae0b5	strh r14, [r10, r5]
-972	e55a805c	ldrb r8, [r10, #-92]
-973	e74a7128	strb r7, [r10, -r8, lsr #2]
-974	e55a5078	ldrb r5, [r10, #-120]
-975	e7da310b	ldrb r3, [r10, r11, lsl #2]
-976	e71a2129	ldr r2, [r10, -r9, lsr #2]
-977	e52a6058	str r6, [r10, #-88]!
-978	e76ae086	strb r14, [r10, -r6, lsl #1]!
+908	27ca40c7	strbcs r4, [r10, r7, asr #1]
+909	454ab06b	strbmi r11, [r10, #-107]
+910	219a40b0	ldrhcs r4, [r10, r0]
+911	a93a0935	ldmdbge r10!, {r0, r2, r4, r5, r8, r11}
+912	291a0060	ldmdbcs r10, {r5, r6}
+913	a5aa506d	strge r5, [r10, #109]!
+914	844a606b	strbhi r6, [r10], #-107
+915	c1ca18b0	strhgt r1, [r10, #128]
+916	b90a103b	stmdblt r10, {r0, r1, r3, r4, r5, r12}
+917	61ca81f8	strdvs r8, r9, [r10, #24]
+918	b5da20f0	ldrblt r2, [r10, #240]
+919	577a0103	ldrbpl r0, [r10, -r3, lsl #2]!
+920	d18a20b8	strhle r2, [r10, r8]
+921	d78a8004	strle r8, [r10, r4]
+922	d14a64f0	strdle r6, r7, [r10, #-64]
+923	175a7005	ldrbne r7, [r10, -r5]
+924	05ba7085	ldreq r7, [r10, #133]!
+925	c99a480e	ldmibgt r10, {r1, r2, r3, r11, r14}
+926	b93a502d	ldmdblt r10!, {r0, r2, r3, r5, r12, r14}
+927	850a108c	strhi r1, [r10, #-140]
+928	988a1847	stmials r10, {r0, r1, r2, r6, r11, r12}
+929	804a99b8	strhhi r9, [r10], #-152
+930	84ca8031	strbhi r8, [r10], #49
+931	c18a40bb	strhgt r4, [r10, r11]
+932	95da6084	ldrbls r6, [r10, #132]
+933	814a04d8	ldrdhi r0, r1, [r10, #-72]
+934	244a60b8	strbcs r6, [r10], #-184
+935	254a200f	strbcs r2, [r10, #-15]
+936	d90a0834	stmdble r10, {r2, r4, r5, r11}
+937	555a8076	ldrbpl r8, [r10, #-118]
+938	475ac084	ldrbmi r12, [r10, -r4, lsl #1]
+939	c52a20b0	strgt r2, [r10, #-176]!
+940	659a30cc	ldrvs r3, [r10, #204]
+941	a8ba0008	ldmiage r10!, {r3}
+942	a71a2086	ldrge r2, [r10, -r6, lsl #1]
+943	051a702c	ldreq r7, [r10, #-44]
+944	379a8103	ldrcc r8, [r10, r3, lsl #2]
+945	974a60c5	strbls r6, [r10, -r5, asr #1]
+946	27ba6125	ldrcs r6, [r10, r5, lsr #2]!
+947	24da6061	ldrbcs r6, [r10], #97
+948	c19a20f0	ldrshgt r2, [r10, r0]
+949	d4ca60bd	strble r6, [r10], #189
+950	945ae056	ldrbls r14, [r10], #-86
+951	883a028e	ldmdahi r10!, {r1, r2, r3, r7, r9}
+952	28ba0100	ldmiacs r10!, {r8}
+953	919a20f4	ldrshls r2, [r10, r4]
+954	019ae0b8	ldrheq r14, [r10, r8]
+955	741a3044	ldrvc r3, [r10], #-68
+956	85aa6050	strhi r6, [r10, #80]!
+957	b19a50b7	ldrhlt r5, [r10, r7]
+958	10da7ad0	ldrsbne r7, [r10], #160
+959	11ca8bf8	strdne r8, r9, [r10, #184]
+960	972a0125	strls r0, [r10, -r5, lsr #2]!
+961	398a0290	stmibcc r10, {r4, r7, r9}
+962	081a0800	ldmdaeq r10, {r11}
+963	a8aa4044	stmiage r10!, {r2, r6, r14}
+964	980a0820	stmdals r10, {r5, r11}
+965	380a0246	stmdacc r10, {r1, r2, r6, r9}
+966	557a5026	ldrbpl r5, [r10, #-38]!
+967	805a76b6	ldrhhi r7, [r10], #-102
+968	870a2084	strhi r2, [r10, -r4, lsl #1]
+969	78aa0001	stmiavc r10!, {r0}
+970	888a1308	stmiahi r10, {r3, r8, r9, r12}
+971	818ae0b5	strhhi r14, [r10, r5]
+972	655a805c	ldrbvs r8, [r10, #-92]
+973	974a7128	strbls r7, [r10, -r8, lsr #2]
+974	255a5078	ldrbcs r5, [r10, #-120]
+975	87da310b	ldrbhi r3, [r10, r11, lsl #2]
+976	271a2129	ldrcs r2, [r10, -r9, lsr #2]
+977	952a6058	strls r6, [r10, #-88]!
+978	376ae086	strbcc r14, [r10, -r6, lsl #1]!
 979	e14a0fd0	ldrd r0, r1, [r10, #-240]
 980	e5dae0b3	ldrb r14, [r10, #179]
-981	e82a0140	stmda r10!, {r6, r8}
-982	e1ca0ff0	strd r0, r1, [r10, #240]
-983	e71a4007	ldr r4, [r10, -r7]
-984	e91a188b	ldmdb r10, {r0, r1, r3, r7, r11, r12}
-985	e1ca4ef8	strd r4, r5, [r10, #232]
-986	e70a6001	str r6, [r10, -r1]
-987	e76a20c3	strb r2, [r10, -r3, asr #1]!
-988	e41a30b0	ldr r3, [r10], #-176
-989	e1ca22f8	strd r2, r3, [r10, #40]
-990	e18a50b6	strh r5, [r10, r6]
-991	e19ae0b1	ldrh r14, [r10, r1]
-992	e14a8dd8	ldrd r8, r9, [r10, #-216]
-993	e5eac0c9	strb r12, [r10, #201]!
-994	e7aa40c7	str r4, [r10, r7, asr #1]!
-995	e18a40b9	strh r4, [r10, r9]
-996	e48a1014	str r1, [r10], #20
+981	c82a0140	stmdagt r10!, {r6, r8}
+982	d1ca0ff0	strdle r0, r1, [r10, #240]
+983	271a4007	ldrcs r4, [r10, -r7]
+984	691a188b	ldmdbvs r10, {r0, r1, r3, r7, r11, r12}
+985	51ca4ef8	strdpl r4, r5, [r10, #232]
+986	570a6001	strpl r6, [r10, -r1]
+987	b76a20c3	strblt r2, [r10, -r3, asr #1]!
+988	241a30b0	ldrcs r3, [r10], #-176
+989	71ca22f8	strdvc r2, r3, [r10, #40]
+990	818a50b6	strhhi r5, [r10, r6]
+991	c19ae0b1	ldrhgt r14, [r10, r1]
+992	014a8dd8	ldrdeq r8, r9, [r10, #-216]
+993	c5eac0c9	strbgt r12, [r10, #201]!
+994	37aa40c7	strcc r4, [r10, r7, asr #1]!
+995	718a40b9	strhvc r4, [r10, r9]
+996	b48a1014	strlt r1, [r10], #20
 997	e81a0a82	ldmda r10, {r1, r7, r9, r11}
-998	e88a0943	stmia r10, {r0, r1, r6, r8, r11}
-999	e8ba5104	ldmia r10!, {r2, r8, r12, r14}
-1000	e5ea5031	strb r5, [r10, #49]!
-1001	e53ae0c0	ldr r14, [r10, #-192]!
-1002	e8ba408e	ldmia r10!, {r1, r2, r3, r7, r14}
-1003	e48a30ac	str r3, [r10], #172
-1004	e52ae0c8	str r14, [r10, #-200]!
-1005	e45ab076	ldrb r11, [r10], #-118
-1006	e53ae0e0	ldr r14, [r10, #-224]!
-1007	e19a20dc	ldrsb r2, [r10, r12]
-1008	e5aa6074	str r6, [r10, #116]!
-1009	e54a30b2	strb r3, [r10, #-178]
-1010	e50a2034	str r2, [r10, #-52]
-1011	e40a50bc	str r5, [r10], #-188
-1012	e4dab06c	ldrb r11, [r10], #108
-1013	e5ba6030	ldr r6, [r10, #48]!
-1014	e7ca9101	strb r9, [r10, r1, lsl #2]
-1015	e8ba41a0	ldmia r10!, {r5, r7, r8, r14}
-1016	e41ac0dd	ldr r12, [r10], #-221
-1017	e53a20ac	ldr r2, [r10, #-172]!
-1018	e81a5291	ldmda r10, {r0, r4, r7, r9, r12, r14}
+998	188a0943	stmiane r10, {r0, r1, r6, r8, r11}
+999	08ba5104	ldmiaeq r10!, {r2, r8, r12, r14}
+1000	35ea5031	strbcc r5, [r10, #49]!
+1001	753ae0c0	ldrvc r14, [r10, #-192]!
+1002	58ba408e	ldmiapl r10!, {r1, r2, r3, r7, r14}
+1003	b48a30ac	strlt r3, [r10], #172
+1004	652ae0c8	strvs r14, [r10, #-200]!
+1005	445ab076	ldrbmi r11, [r10], #-118
+1006	253ae0e0	ldrcs r14, [r10, #-224]!
+1007	b19a20dc	ldrsblt r2, [r10, r12]
+1008	b5aa6074	strlt r6, [r10, #116]!
+1009	854a30b2	strbhi r3, [r10, #-178]
+1010	050a2034	streq r2, [r10, #-52]
+1011	940a50bc	strls r5, [r10], #-188
+1012	34dab06c	ldrbcc r11, [r10], #108
+1013	15ba6030	ldrne r6, [r10, #48]!
+1014	b7ca9101	strblt r9, [r10, r1, lsl #2]
+1015	38ba41a0	ldmiacc r10!, {r5, r7, r8, r14}
+1016	141ac0dd	ldrne r12, [r10], #-221
+1017	953a20ac	ldrls r2, [r10, #-172]!
+1018	d81a5291	ldmdale r10, {r0, r4, r7, r9, r12, r14}
 1019	e19ae0d3	ldrsb r14, [r10, r3]
-1020	e90a1100	stmdb r10, {r8, r12}
-1021	e5aa30ee	str r3, [r10, #238]!
-1022	e79a90ce	ldr r9, [r10, r14, asr #1]
-1023	e1ca48d8	ldrd r4, r5, [r10, #136]
+1020	190a1100	stmdbne r10, {r8, r12}
+1021	b5aa30ee	strlt r3, [r10, #238]!
+1022	d79a90ce	ldrle r9, [r10, r14, asr #1]
+1023	61ca48d8	ldrdvs r4, r5, [r10, #136]
 1024	e7fa0126	ldrb r0, [r10, r6, lsr #2]!
-1025	e72a6101	str r6, [r10, -r1, lsl #2]!
-1026	e93a4823	ldmdb r10!, {r0, r1, r5, r11, r14}
-1027	e5aa9000	str r9, [r10, #0]!
-1028	e1ca2ed8	ldrd r2, r3, [r10, #232]
-1029	e49ae01d	ldr r14, [r10], #29
-1030	e91a49c2	ldmdb r10, {r1, r6, r7, r8, r11, r14}
-1031	e05a83d0	ldrsb r8, [r10], #-48
-1032	e83a4340	ldmda r10!, {r6, r8, r9, r14}
-1033	e18a50be	strh r5, [r10, r14]
-1034	e45a605d	ldrb r6, [r10], #-93
-1035	e7ea5086	strb r5, [r10, r6, lsl #1]!
-1036	e1fa02d7	ldrsb r0, [r10, #39]!
+1025	572a6101	strpl r6, [r10, -r1, lsl #2]!
+1026	a93a4823	ldmdbge r10!, {r0, r1, r5, r11, r14}
+1027	d5aa9000	strle r9, [r10, #0]!
+1028	51ca2ed8	ldrdpl r2, r3, [r10, #232]
+1029	549ae01d	ldrpl r14, [r10], #29
+1030	291a49c2	ldmdbcs r10, {r1, r6, r7, r8, r11, r14}
+1031	c05a83d0	ldrsbgt r8, [r10], #-48
+1032	683a4340	ldmdavs r10!, {r6, r8, r9, r14}
+1033	618a50be	strhvs r5, [r10, r14]
+1034	d45a605d	ldrble r6, [r10], #-93
+1035	d7ea5086	strble r5, [r10, r6, lsl #1]!
+1036	21fa02d7	ldrsbcs r0, [r10, #39]!
 1037	e8ba5200	ldmia r10!, {r9, r12, r14}
-1038	e50a60d8	str r6, [r10, #-216]
-1039	e78ac000	str r12, [r10, r0]
-1040	e19a00bb	ldrh r0, [r10, r11]
-1041	e44a70ed	strb r7, [r10], #-237
-1042	e8ba1260	ldmia r10!, {r5, r6, r9, r12}
-1043	e48ac0e0	str r12, [r10], #224
-1044	e57a3041	ldrb r3, [r10, #-65]!
-1045	e45ae04b	ldrb r14, [r10], #-75
-1046	e18ac0b1	strh r12, [r10, r1]
-1047	e70a3084	str r3, [r10, -r4, lsl #1]
-1048	e58a40d0	str r4, [r10, #208]
-1049	e80a0a31	stmda r10, {r0, r4, r5, r9, r11}
-1050	e57ae094	ldrb r14, [r10, #-148]!
-1051	e14a6cf0	strd r6, r7, [r10, #-192]
-1052	e83a1084	ldmda r10!, {r2, r7, r12}
+1038	c50a60d8	strgt r6, [r10, #-216]
+1039	578ac000	strpl r12, [r10, r0]
+1040	819a00bb	ldrhhi r0, [r10, r11]
+1041	444a70ed	strbmi r7, [r10], #-237
+1042	18ba1260	ldmiane r10!, {r5, r6, r9, r12}
+1043	148ac0e0	strne r12, [r10], #224
+1044	857a3041	ldrbhi r3, [r10, #-65]!
+1045	045ae04b	ldrbeq r14, [r10], #-75
+1046	518ac0b1	strhpl r12, [r10, r1]
+1047	370a3084	strcc r3, [r10, -r4, lsl #1]
+1048	d58a40d0	strle r4, [r10, #208]
+1049	380a0a31	stmdacc r10, {r0, r4, r5, r9, r11}
+1050	857ae094	ldrbhi r14, [r10, #-148]!
+1051	514a6cf0	strdpl r6, r7, [r10, #-192]
+1052	383a1084	ldmdacc r10!, {r2, r7, r12}
 1053	e18a00b7	strh r0, [r10, r7]
-1054	e78a80c6	str r8, [r10, r6, asr #1]
-1055	e14a81f0	strd r8, r9, [r10, #-16]
-1056	e5fab056	ldrb r11, [r10, #86]!
-1057	e1da02b2	ldrh r0, [r10, #34]
-1058	e75a20c6	ldrb r2, [r10, -r6, asr #1]
-1059	e1da82fe	ldrsh r8, [r10, #46]
-1060	e78a5081	str r5, [r10, r1, lsl #1]
-1061	e5cab08c	strb r11, [r10, #140]
-1062	e71a30c4	ldr r3, [r10, -r4, asr #1]
-1063	e45a900c	ldrb r9, [r10], #-12
-1064	e50a80e6	str r8, [r10, #-230]
-1065	e5aa604f	str r6, [r10, #79]!
-1066	e5eae0ec	strb r14, [r10, #236]!
-1067	e5aa20bc	str r2, [r10, #188]!
+1054	378a80c6	strcc r8, [r10, r6, asr #1]
+1055	814a81f0	strdhi r8, r9, [r10, #-16]
+1056	35fab056	ldrbcc r11, [r10, #86]!
+1057	71da02b2	ldrhvc r0, [r10, #34]
+1058	b75a20c6	ldrblt r2, [r10, -r6, asr #1]
+1059	31da82fe	ldrshcc r8, [r10, #46]
+1060	d78a5081	strle r5, [r10, r1, lsl #1]
+1061	35cab08c	strbcc r11, [r10, #140]
+1062	d71a30c4	ldrle r3, [r10, -r4, asr #1]
+1063	a45a900c	ldrbge r9, [r10], #-12
+1064	350a80e6	strcc r8, [r10, #-230]
+1065	75aa604f	strvc r6, [r10, #79]!
+1066	85eae0ec	strbhi r14, [r10, #236]!
+1067	c5aa20bc	strgt r2, [r10, #188]!
 1068	e79a2007	ldr r2, [r10, r7]
-1069	e14a67f8	strd r6, r7, [r10, #-120]
-1070	e19a90d5	ldrsb r9, [r10, r5]
-1071	e49a50d0	ldr r5, [r10], #208
-1072	e18a50b0	strh r5, [r10, r0]
-1073	e8ba0024	ldmia r10!, {r2, r5}
-1074	e78a000c	str r0, [r10, r12]
-1075	e78a10cb	str r1, [r10, r11, asr #1]
-1076	e78a5126	str r5, [r10, r6, lsr #2]
-1077	e41ae0b0	ldr r14, [r10], #-176
-1078	e56ae05e	strb r14, [r10, #-94]!
-1079	e44a10a4	strb r1, [r10], #-164
-1080	e5ba9019	ldr r9, [r10, #25]!
-1081	e1ca08d0	ldrd r0, r1, [r10, #128]
-1082	e14a4bd8	ldrd r4, r5, [r10, #-184]
-1083	e90a5a12	stmdb r10, {r1, r4, r9, r11, r12, r14}
+1069	414a67f8	strdmi r6, r7, [r10, #-120]
+1070	a19a90d5	ldrsbge r9, [r10, r5]
+1071	649a50d0	ldrvs r5, [r10], #208
+1072	718a50b0	strhvc r5, [r10, r0]
+1073	38ba0024	ldmiacc r10!, {r2, r5}
+1074	678a000c	strvs r0, [r10, r12]
+1075	b78a10cb	strlt r1, [r10, r11, asr #1]
+1076	178a5126	strne r5, [r10, r6, lsr #2]
+1077	341ae0b0	ldrcc r14, [r10], #-176
+1078	a56ae05e	strbge r14, [r10, #-94]!
+1079	644a10a4	strbvs r1, [r10], #-164
+1080	a5ba9019	ldrge r9, [r10, #25]!
+1081	41ca08d0	ldrdmi r0, r1, [r10, #128]
+1082	a14a4bd8	ldrdge r4, r5, [r10, #-184]
+1083	290a5a12	stmdbcs r10, {r1, r4, r9, r11, r12, r14}
 1084	e7ba6084	ldr r6, [r10, r4, lsl #1]!
-1085	e92a4208	stmdb r10!, {r3, r9, r14}
-1086	e7ca10cb	strb r1, [r10, r11, asr #1]
-1087	e59a70bc	ldr r7, [r10, #188]
-1088	e5da70ee	ldrb r7, [r10, #238]
-1089	e89a1022	ldmia r10, {r1, r5, r12}
-1090	e1da0db0	ldrh r0, [r10, #208]
-1091	e5ba70c0	ldr r7, [r10, #192]!
+1085	792a4208	stmdbvc r10!, {r3, r9, r14}
+1086	67ca10cb	strbvs r1, [r10, r11, asr #1]
+1087	a59a70bc	ldrge r7, [r10, #188]
+1088	c5da70ee	ldrbgt r7, [r10, #238]
+1089	189a1022	ldmiane r10, {r1, r5, r12}
+1090	41da0db0	ldrhmi r0, [r10, #208]
+1091	85ba70c0	ldrhi r7, [r10, #192]!
 1092	e76ac129	strb r12, [r10, -r9, lsr #2]!
-1093	e81a5800	ldmda r10, {r11, r12, r14}
-1094	e1da02d0	ldrsb r0, [r10, #32]
-1095	e14a4af0	strd r4, r5, [r10, #-160]
-1096	e5ea80de	strb r8, [r10, #222]!
-1097	e14a69f8	strd r6, r7, [r10, #-152]
-1098	e7cac126	strb r12, [r10, r6, lsr #2]
-1099	e57ab0de	ldrb r11, [r10, #-222]!
-1100	e50a30dd	str r3, [r10, #-221]
-1101	e14a48f0	strd r4, r5, [r10, #-128]
-1102	e40a30dc	str r3, [r10], #-220
-1103	e1ca29f0	strd r2, r3, [r10, #144]
-1104	e19a10de	ldrsb r1, [r10, r14]
-1105	e1ca27f8	strd r2, r3, [r10, #120]
-1106	e90a5825	stmdb r10, {r0, r2, r5, r11, r12, r14}
-1107	e7aa9082	str r9, [r10, r2, lsl #1]!
-1108	e1fa89d8	ldrsb r8, [r10, #152]!
-1109	e41a80e4	ldr r8, [r10], #-228
-1110	e56a20d3	strb r2, [r10, #-211]!
-1111	e8aa0200	stmia r10!, {r9}
-1112	e9aa4a01	stmib r10!, {r0, r9, r11, r14}
+1093	181a5800	ldmdane r10, {r11, r12, r14}
+1094	11da02d0	ldrsbne r0, [r10, #32]
+1095	214a4af0	strdcs r4, r5, [r10, #-160]
+1096	d5ea80de	strble r8, [r10, #222]!
+1097	614a69f8	strdvs r6, r7, [r10, #-152]
+1098	07cac126	strbeq r12, [r10, r6, lsr #2]
+1099	b57ab0de	ldrblt r11, [r10, #-222]!
+1100	550a30dd	strpl r3, [r10, #-221]
+1101	614a48f0	strdvs r4, r5, [r10, #-128]
+1102	240a30dc	strcs r3, [r10], #-220
+1103	d1ca29f0	strdle r2, r3, [r10, #144]
+1104	819a10de	ldrsbhi r1, [r10, r14]
+1105	71ca27f8	strdvc r2, r3, [r10, #120]
+1106	c90a5825	stmdbgt r10, {r0, r2, r5, r11, r12, r14}
+1107	87aa9082	strhi r9, [r10, r2, lsl #1]!
+1108	41fa89d8	ldrsbmi r8, [r10, #152]!
+1109	c41a80e4	ldrgt r8, [r10], #-228
+1110	a56a20d3	strbge r2, [r10, #-211]!
+1111	78aa0200	stmiavc r10!, {r9}
+1112	39aa4a01	stmibcc r10!, {r0, r9, r11, r14}
 1113	e05ae9da	ldrsb r14, [r10], #-154
-1114	e98a08c0	stmib r10, {r6, r7, r11}
+1114	198a08c0	stmibne r10, {r6, r7, r11}
 1115	e4cab098	strb r11, [r10], #152
-1116	e7ca00c7	strb r0, [r10, r7, asr #1]
-1117	e1ca0bf8	strd r0, r1, [r10, #184]
-1118	e8aa1a02	stmia r10!, {r1, r9, r11, r12}
-1119	e1fa1db2	ldrh r1, [r10, #210]!
-1120	e8aa091a	stmia r10!, {r1, r3, r4, r8, r11}
-1121	e71a40c6	ldr r4, [r10, -r6, asr #1]
-1122	e7ca1122	strb r1, [r10, r2, lsr #2]
-1123	e1ca22d0	ldrd r2, r3, [r10, #32]
-1124	e92a4307	stmdb r10!, {r0, r1, r2, r8, r9, r14}
-1125	e90a4022	stmdb r10, {r1, r5, r14}
-1126	e44a4077	strb r4, [r10], #-119
-1127	e54ab019	strb r11, [r10, #-25]
-1128	e74a7126	strb r7, [r10, -r6, lsr #2]
-1129	e75a812c	ldrb r8, [r10, -r12, lsr #2]
+1116	57ca00c7	strbpl r0, [r10, r7, asr #1]
+1117	d1ca0bf8	strdle r0, r1, [r10, #184]
+1118	88aa1a02	stmiahi r10!, {r1, r9, r11, r12}
+1119	41fa1db2	ldrhmi r1, [r10, #210]!
+1120	58aa091a	stmiapl r10!, {r1, r3, r4, r8, r11}
+1121	571a40c6	ldrpl r4, [r10, -r6, asr #1]
+1122	77ca1122	strbvc r1, [r10, r2, lsr #2]
+1123	31ca22d0	ldrdcc r2, r3, [r10, #32]
+1124	192a4307	stmdbne r10!, {r0, r1, r2, r8, r9, r14}
+1125	890a4022	stmdbhi r10, {r1, r5, r14}
+1126	b44a4077	strblt r4, [r10], #-119
+1127	454ab019	strbmi r11, [r10, #-25]
+1128	874a7126	strbhi r7, [r10, -r6, lsr #2]
+1129	375a812c	ldrbcc r8, [r10, -r12, lsr #2]
 1130	e8aa1841	stmia r10!, {r0, r6, r11, r12}
-1131	e5eab07f	strb r11, [r10, #127]!
-1132	e14a67f8	strd r6, r7, [r10, #-120]
-1133	e56ac004	strb r12, [r10, #-4]!
-1134	e79a210c	ldr r2, [r10, r12, lsl #2]
-1135	e4ca40a4	strb r4, [r10], #164
-1136	e19a40b5	ldrh r4, [r10, r5]
-1137	e89a48a0	ldmia r10, {r5, r7, r11, r14}
-1138	e05a77f2	ldrsh r7, [r10], #-114
-1139	e79a2121	ldr r2, [r10, r1, lsr #2]
-1140	e82a1218	stmda r10!, {r3, r4, r9, r12}
-1141	e1ca2cf0	strd r2, r3, [r10, #192]
-1142	e49a4020	ldr r4, [r10], #32
-1143	e54a801b	strb r8, [r10, #-27]
-1144	e7bab0c0	ldr r11, [r10, r0, asr #1]!
-1145	e5eae0a5	strb r14, [r10, #165]!
-1146	e1ca05f8	strd r0, r1, [r10, #88]
-1147	e18ab0b9	strh r11, [r10, r9]
-1148	e44a1006	strb r1, [r10], #-6
-1149	e7fa610c	ldrb r6, [r10, r12, lsl #2]!
-1150	e55a202b	ldrb r2, [r10, #-43]
-1151	e1fa91b4	ldrh r9, [r10, #20]!
-1152	e54a705b	strb r7, [r10, #-91]
-1153	e8aa0931	stmia r10!, {r0, r4, r5, r8, r11}
-1154	e15a30b6	ldrh r3, [r10, #-6]
-1155	e4da4082	ldrb r4, [r10], #130
-1156	e70a610b	str r6, [r10, -r11, lsl #2]
-1157	e76a5122	strb r5, [r10, -r2, lsr #2]!
-1158	e52a70ed	str r7, [r10, #-237]!
-1159	e19a10dc	ldrsb r1, [r10, r12]
-1160	e74a1086	strb r1, [r10, -r6, lsl #1]
-1161	e83a0230	ldmda r10!, {r4, r5, r9}
-1162	e14a08d0	ldrd r0, r1, [r10, #-128]
-1163	e44a10cc	strb r1, [r10], #-204
-1164	e81a094e	ldmda r10, {r1, r2, r3, r6, r8, r11}
-1165	e90a0102	stmdb r10, {r1, r8}
-1166	e7aab106	str r11, [r10, r6, lsl #2]!
-1167	e7aa712c	str r7, [r10, r12, lsr #2]!
-1168	e05a40ba	ldrh r4, [r10], #-10
-1169	e52a9064	str r9, [r10, #-100]!
+1131	65eab07f	strbvs r11, [r10, #127]!
+1132	714a67f8	strdvc r6, r7, [r10, #-120]
+1133	b56ac004	strblt r12, [r10, #-4]!
+1134	c79a210c	ldrgt r2, [r10, r12, lsl #2]
+1135	74ca40a4	strbvc r4, [r10], #164
+1136	a19a40b5	ldrhge r4, [r10, r5]
+1137	689a48a0	ldmiavs r10, {r5, r7, r11, r14}
+1138	c05a77f2	ldrshgt r7, [r10], #-114
+1139	679a2121	ldrvs r2, [r10, r1, lsr #2]
+1140	082a1218	stmdaeq r10!, {r3, r4, r9, r12}
+1141	c1ca2cf0	strdgt r2, r3, [r10, #192]
+1142	d49a4020	ldrle r4, [r10], #32
+1143	254a801b	strbcs r8, [r10, #-27]
+1144	d7bab0c0	ldrle r11, [r10, r0, asr #1]!
+1145	65eae0a5	strbvs r14, [r10, #165]!
+1146	21ca05f8	strdcs r0, r1, [r10, #88]
+1147	818ab0b9	strhhi r11, [r10, r9]
+1148	944a1006	strbls r1, [r10], #-6
+1149	37fa610c	ldrbcc r6, [r10, r12, lsl #2]!
+1150	c55a202b	ldrbgt r2, [r10, #-43]
+1151	11fa91b4	ldrhne r9, [r10, #20]!
+1152	554a705b	strbpl r7, [r10, #-91]
+1153	78aa0931	stmiavc r10!, {r0, r4, r5, r8, r11}
+1154	c15a30b6	ldrhgt r3, [r10, #-6]
+1155	a4da4082	ldrbge r4, [r10], #130
+1156	970a610b	strls r6, [r10, -r11, lsl #2]
+1157	176a5122	strbne r5, [r10, -r2, lsr #2]!
+1158	552a70ed	strpl r7, [r10, #-237]!
+1159	019a10dc	ldrsbeq r1, [r10, r12]
+1160	474a1086	strbmi r1, [r10, -r6, lsl #1]
+1161	183a0230	ldmdane r10!, {r4, r5, r9}
+1162	814a08d0	ldrdhi r0, r1, [r10, #-128]
+1163	144a10cc	strbne r1, [r10], #-204
+1164	481a094e	ldmdami r10, {r1, r2, r3, r6, r8, r11}
+1165	490a0102	stmdbmi r10, {r1, r8}
+1166	c7aab106	strgt r11, [r10, r6, lsl #2]!
+1167	07aa712c	streq r7, [r10, r12, lsr #2]!
+1168	105a40ba	ldrhne r4, [r10], #-10
+1169	552a9064	strpl r9, [r10, #-100]!
 1170	e5fab0b7	ldrb r11, [r10, #183]!
-1171	e44a9009	strb r9, [r10], #-9
-1172	e14a6ed0	ldrd r6, r7, [r10, #-224]
-1173	e8aa020c	stmia r10!, {r2, r3, r9}
-1174	e54ac086	strb r12, [r10, #-134]
-1175	e5bab0b3	ldr r11, [r10, #179]!
-1176	e18ae0b5	strh r14, [r10, r5]
-1177	e14a0cd8	ldrd r0, r1, [r10, #-200]
-1178	e57a3061	ldrb r3, [r10, #-97]!
-1179	e19ab0b8	ldrh r11, [r10, r8]
-1180	e53a20bc	ldr r2, [r10, #-188]!
-1181	e4ca4065	strb r4, [r10], #101
-1182	e4ca8060	strb r8, [r10], #96
+1171	a44a9009	strbge r9, [r10], #-9
+1172	214a6ed0	ldrdcs r6, r7, [r10, #-224]
+1173	b8aa020c	stmialt r10!, {r2, r3, r9}
+1174	954ac086	strbls r12, [r10, #-134]
+1175	35bab0b3	ldrcc r11, [r10, #179]!
+1176	318ae0b5	strhcc r14, [r10, r5]
+1177	014a0cd8	ldrdeq r0, r1, [r10, #-200]
+1178	357a3061	ldrbcc r3, [r10, #-97]!
+1179	019ab0b8	ldrheq r11, [r10, r8]
+1180	453a20bc	ldrmi r2, [r10, #-188]!
+1181	b4ca4065	strblt r4, [r10], #101
+1182	04ca8060	strbeq r8, [r10], #96
 1183	e55a3065	ldrb r3, [r10, #-101]
-1184	e49a4030	ldr r4, [r10], #48
-1185	e82a0813	stmda r10!, {r0, r1, r4, r11}
-1186	e4da7046	ldrb r7, [r10], #70
-1187	e59a40b8	ldr r4, [r10, #184]
-1188	e5ea5014	strb r5, [r10, #20]!
-1189	e7ca0089	strb r0, [r10, r9, lsl #1]
-1190	e14a29f8	strd r2, r3, [r10, #-152]
-1191	e54a40d0	strb r4, [r10, #-208]
-1192	e73a90c0	ldr r9, [r10, -r0, asr #1]!
-1193	e7cac0c7	strb r12, [r10, r7, asr #1]
-1194	e7fa1106	ldrb r1, [r10, r6, lsl #2]!
-1195	e9aa4183	stmib r10!, {r0, r1, r7, r8, r14}
-1196	e18a10b4	strh r1, [r10, r4]
-1197	e54a9094	strb r9, [r10, #-148]
-1198	e1ca0fd0	ldrd r0, r1, [r10, #240]
-1199	e58a4038	str r4, [r10, #56]
+1184	d49a4030	ldrle r4, [r10], #48
+1185	182a0813	stmdane r10!, {r0, r1, r4, r11}
+1186	44da7046	ldrbmi r7, [r10], #70
+1187	259a40b8	ldrcs r4, [r10, #184]
+1188	a5ea5014	strbge r5, [r10, #20]!
+1189	87ca0089	strbhi r0, [r10, r9, lsl #1]
+1190	c14a29f8	strdgt r2, r3, [r10, #-152]
+1191	d54a40d0	strble r4, [r10, #-208]
+1192	673a90c0	ldrvs r9, [r10, -r0, asr #1]!
+1193	67cac0c7	strbvs r12, [r10, r7, asr #1]
+1194	87fa1106	ldrbhi r1, [r10, r6, lsl #2]!
+1195	a9aa4183	stmibge r10!, {r0, r1, r7, r8, r14}
+1196	318a10b4	strhcc r1, [r10, r4]
+1197	054a9094	strbeq r9, [r10, #-148]
+1198	21ca0fd0	ldrdcs r0, r1, [r10, #240]
+1199	658a4038	strvs r4, [r10, #56]

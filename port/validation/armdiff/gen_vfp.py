@@ -22,11 +22,22 @@ VFP data-processing instructions touch no GPR, so unlike the integer harness thi
 register-save games at all: r0/r1/sp survive the instruction under test by construction.
 """
 
+import os
 import random
 import struct
 import sys
 
-NW = 34  # s0..s31, fpscr, insn
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from armcond import apply_cond            # noqa: E402  (path set above)
+
+NW = 35  # s0..s31, fpscr, cpsr, insn
+#
+# The cpsr slot was added in R698 and is NOT optional. VFP instructions are PREDICATED, and this
+# harness previously set FPSCR but never APSR -- so on the phone a conditional VFP instruction was
+# evaluated against whatever flags the C caller happened to leave behind, while the reference
+# evaluated it against all-zero flags. That produced 754 "divergences" in 3000 cases, every one of
+# them the harness's own fault. FPSCR's NZCV and APSR's NZCV are DIFFERENT REGISTERS; seeding only
+# one of them is how that went unnoticed.
 
 # Float bit patterns where implementations actually differ from each other.
 F32 = [
@@ -67,6 +78,15 @@ def rnd_f32(rng):
         # random but biased into the normal range, where most real physics values live
         return (rng.getrandbits(1) << 31) | (rng.randint(100, 160) << 23) | rng.getrandbits(23)
     return rng.getrandbits(32)
+
+
+def rnd_nzcv(rng):
+    """APSR condition flags -- what a predicated instruction is tested against."""
+    v = 0
+    for bit in (31, 30, 29, 28):
+        if rng.random() < 0.5:
+            v |= 1 << bit
+    return v
 
 
 def rnd_fpscr(rng):
@@ -243,41 +263,49 @@ def main():
     cases, seen = [], set()
     while len(cases) < n:
         insn, mnem = pick(rng)
+        insn, mnem = apply_cond(rng, insn, mnem)   # R698: VFP is predicated too
         regs = [rnd_f32(rng) for _ in range(32)]
         fpscr = rnd_fpscr(rng)
-        key = (insn, tuple(regs), fpscr)
+        cpsr = rnd_nzcv(rng)
+        key = (insn, tuple(regs), fpscr, cpsr)
         if key in seen:
             continue
         seen.add(key)
-        cases.append((insn, regs, fpscr, mnem))
+        cases.append((insn, regs, fpscr, cpsr, mnem))
 
     with open(f"{outdir}/corpus.bin", "wb") as f:
         f.write(struct.pack("<8sI", b"ABVFPDIF", len(cases)))
-        for insn, regs, fpscr, _ in cases:
+        for insn, regs, fpscr, cpsr, _ in cases:
             f.write(struct.pack("<32I", *regs))
-            f.write(struct.pack("<II", fpscr, insn))
+            f.write(struct.pack("<III", fpscr, cpsr, insn))
 
     with open(f"{outdir}/mnemonics.txt", "w") as f:
-        for i, (insn, _, _, mnem) in enumerate(cases):
+        for i, (insn, _, _, _, mnem) in enumerate(cases):
             f.write(f"{i}\t{insn:08x}\t{mnem}\n")
 
     # Contract: void case_N(const uint32_t *in, uint32_t *out)
-    #   in [0..31] = s0..s31, in [32] = fpscr_in
-    #   out[0..31] = s0..s31, out[32] = fpscr_out, out[33] = instruction read back
+    #   in [0..31] = s0..s31, in [32] = fpscr_in, in [33] = cpsr_in (NZCV)
+    #   out[0..31] = s0..s31, out[32] = fpscr_out, out[33] = cpsr_out, out[34] = insn read back
     # VFP data-processing touches no GPR, so r0/r1/sp survive the instruction and no spill
-    # gymnastics are needed. Prologue is 4 instructions, so the case's instruction is word 4.
+    # gymnastics are needed. Prologue is 6 instructions, so the case's instruction is word 6.
+    # BOTH FPSCR AND APSR are seeded: they are different registers, and a predicated VFP
+    # instruction is tested against APSR (see the note on NW above).
     with open(f"{outdir}/cases.S", "w") as f:
         f.write("    .arch armv7-a\n    .fpu vfpv3-d16\n    .arm\n    .text\n    .syntax unified\n\n")
-        for i, (insn, _, _, mnem) in enumerate(cases):
+        for i, (insn, _, _, _, mnem) in enumerate(cases):
             f.write(f"    .align 2\n    .type case_{i}, %function\ncase_{i}:\n")
             f.write("    push    {r4, lr}\n")
             f.write("    ldr     r2, [r0, #128]\n")
             f.write("    vmsr    fpscr, r2\n")
+            f.write("    ldr     r2, [r0, #132]\n")
+            f.write("    msr     APSR_nzcvq, r2\n")
             f.write("    vldm    r0, {s0-s31}\n")
             f.write(f"    .word   0x{insn:08x}    @ {mnem}\n")
             f.write("    vstm    r1, {s0-s31}\n")
             f.write("    vmrs    r2, fpscr\n")
             f.write("    str     r2, [r1, #128]\n")
+            f.write("    mrs     r2, cpsr\n")
+            f.write("    str     r2, [r1, #132]\n")
             f.write("    pop     {r4, pc}\n\n")
 
         f.write("    .globl ab_case_table\n    .data\n    .align 2\nab_case_table:\n")

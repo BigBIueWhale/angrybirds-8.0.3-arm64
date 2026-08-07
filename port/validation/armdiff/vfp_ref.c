@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include <unicorn/unicorn.h>
 
-#define NW 34
+#define NW 35
 #define CODE_BASE 0x10000000
 #define STACK_BASE 0x20000000
 
@@ -52,11 +52,13 @@ int main(int argc, char **argv)
         const uint32_t *ci = in + (size_t)i * NW;
         uint32_t *co = out + (size_t)i * NW;
 
-        uint32_t code[2] = { ci[33], 0xE1A00000 };
+        uint32_t code[2] = { ci[34], 0xE1A00000 };
         uc_mem_write(uc, CODE_BASE, code, sizeof(code));
 
-        /* CPSR first, for the same banking reason the integer harness documents. */
-        uint32_t cpsr = 0x10;
+        /* CPSR first, for the same banking reason the integer harness documents -- and it
+           carries the corpus's NZCV, because VFP instructions are PREDICATED and are tested
+           against APSR, not against FPSCR's own NZCV. Those are different registers. */
+        uint32_t cpsr = (ci[33] & 0xF0000000u) | 0x10u;
         uc_reg_write(uc, UC_ARM_REG_CPSR, &cpsr);
         uint32_t sp = STACK_BASE + 0x8000;
         uc_reg_write(uc, UC_ARM_REG_SP, &sp);
@@ -70,7 +72,7 @@ int main(int argc, char **argv)
 
         e = uc_emu_start(uc, CODE_BASE, CODE_BASE + 4, 0, 1);
         if (e != UC_ERR_OK) {
-            co[33] = 0xDEAD0000u | (uint32_t)e;
+            co[34] = 0xDEAD0000u | (uint32_t)e;
             refused++;
             continue;
         }
@@ -82,7 +84,10 @@ int main(int argc, char **argv)
         uint32_t of = 0;
         uc_reg_read(uc, UC_ARM_REG_FPSCR, &of);
         co[32] = of;
-        co[33] = ci[33];
+        uint32_t oc = 0;
+        uc_reg_read(uc, UC_ARM_REG_CPSR, &oc);
+        co[33] = oc;
+        co[34] = ci[34];
     }
 
     FILE *g = fopen(argv[2], "wb");
