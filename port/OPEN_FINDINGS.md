@@ -44,6 +44,43 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R704 (cont. 817). 📏 MEASURED THE HEAP BUDGET — and it ARGUES AGAINST the quarantine widening, because two figures in `galloc.c` were wrong in the direction that made it look safe
+
+**This is why the measurement had to come first.** R703 identified `QUARANTINE_N` as the lever on the
+star-loss root cause and refused to pull it blind. The old comment made a doubling look free. It was
+wrong twice, both times optimistically.
+
+⭐ **AND THE WORK WAS NOT DEVICE-BLOCKED AFTER ALL, which I had wrongly assumed for two iterations.**
+`galloc` manages the emulated **32-bit GUEST heap** — the same program making the same allocations
+whichever host emulates it — so the **x86 mirror** produces these numbers without the A56.
+
+**MEASURED** (`ABSHIM_MIRROR=1 ABSHIM_HEAPHW=1`, `angrybirds-8.0.3-x86shim-mirror-heaphw.apk`
+`40022330055c…`, one boot + tutorial played to a WIN, `emu_modern_playthrough.sh`, FAIL=0):
+
+```
+used=219,786 KB  peak=226,430 KB  cap=524,288 KB (43% of cap)
+quarantine held=13,204 KB  peak=144,683 KB  (qcount=131072/131072)  WAF-leaked=1 KB
+```
+
+| the comment said | measured | error |
+|---|---|---|
+| "the **256MB** heap" | `RG_HEAP_SZ` = `0x20000000` = **512 MB** | 2× low |
+| "held high-water to **~25MB**" | **144,683 KB = 141 MB** | **5.6× low** |
+
+⛔ **CONSEQUENCE: DOUBLING TO 262144 IS NOT THE FREE MOVE THE COMMENT IMPLIED.** At 141 MB held for
+the current N, doubling plausibly approaches **~280 MB**, taking peak use from 221 MB toward
+**~360 MB of 512 MB** — and this was a SHORT tutorial run, *before* the permanent WAF leak
+(~1300 events/hour, R588) has had a long session to accumulate. Headroom is real (291 MB spare
+here) but **not generous**, and the honest next step is a LONG-session measurement, not a widening.
+
+📌 The ring is genuinely saturated (`qcount=131072/131072`), so evictions — and therefore the
+non-deterministic stale reads the quarantine exists to suppress — are actively happening in a normal
+playthrough. That is consistent with the 1-in-6 failure rate observed on the A56.
+
+✅ Both wrong figures corrected in `galloc.c` in the same commit. **Both erred toward making the
+change look safe, which is the direction that matters:** acting on them would have been justified by
+numbers nobody had ever measured.
+
 ### R703 (cont. 816). 🛡️ A SAVE GUARD SHIPS AS `-savguard.apk` — and here is exactly what it does NOT cover
 
 **The fix** (see the commit for the full rationale): `f_rename` refuses to let a **≤16-byte, provably

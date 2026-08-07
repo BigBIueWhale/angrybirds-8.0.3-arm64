@@ -54,9 +54,22 @@ static int g_rpath;
  * of currently-held ptrs in a host hash-set (qhash) and treat a repeat free of a held block as the
  * double-free it is (no-op) — restoring the pre-quarantine safety. */
 #define QUARANTINE_N 131072u     /* held-block window. Bigger = longer UAF protection (fewer nondeterministic
-                                  * stale-read failures) at the cost of held memory; the 256MB heap + the
-                                  * QUARANTINE_MAX_SIZE cap (small _Reps only) keep the held high-water to ~25MB.
-                                  * 65536 reached the main menu+level-load before a UAF fatal; widen to cover more. */
+                                  * stale-read failures) at the cost of held memory.
+                                  * 65536 reached the main menu+level-load before a UAF fatal; widen to cover more.
+                                  *
+                                  * ⚠️ R704c: TWO FIGURES THAT USED TO STAND HERE WERE WRONG, AND BOTH ERRED
+                                  * TOWARD MAKING A WIDENING LOOK SAFE. This said "the 256MB heap" — RG_HEAP_SZ
+                                  * is 0x20000000 = 512 MB — and "keep the held high-water to ~25MB", which is
+                                  * off by 5.6x. MEASURED with ABSHIM_HEAPHW on the x86 mirror, one boot +
+                                  * tutorial win: peak used 226,430 KB (221 MB, 43% of the 512 MB arena),
+                                  * QUARANTINE PEAK HELD 144,683 KB = 141 MB, ring saturated at 131072/131072.
+                                  *
+                                  * ⛔ SO DOUBLING TO 262144 IS NOT THE FREE MOVE THE OLD COMMENT IMPLIED.
+                                  * At 141 MB held for the current N, doubling plausibly approaches ~280 MB,
+                                  * taking peak use from 221 MB toward ~360 MB of 512 MB — and that is on a
+                                  * SHORT tutorial run, before the WAF leak (permanent, ~1300 events/hour,
+                                  * R588) has had a long session to accumulate. Measure a long session before
+                                  * widening; the headroom is real but it is not generous. */
 #define QHASH_SZ     262144u     /* 2*QUARANTINE_N, power of two: open-addressed set of held ptrs */
 #define QUARANTINE_MAX_SIZE 0x100000u /* 1MB. Only skip the quarantine for HUGE blocks (audio-decode PCM etc., which
                                   * are multi-MB and never a std::string _Rep) so they don't inflate the held-memory
