@@ -111,6 +111,15 @@ int main(void){
     CK(r==0 && fsize(other)==16,
        "CONTROL: a NON-save path is unaffected — rename() stays general-purpose");
 
+    /* ---- 4b. fusion.registry: the MOST frequently written save, and it was missing (R704e) ----- */
+    char reg[640], regt[640];
+    snprintf(reg ,sizeof reg ,"%s/fusion.registry",DIR);
+    snprintf(regt,sizeof regt,"%s/fusion.registry.tmp",DIR);
+    mkfile(reg,160); mkfile(regt,16);
+    r = call_rename(regt,reg);
+    CK(r==0 && fsize(reg)==160,
+       "fusion.registry is guarded — 14 rename cycles per 30 min of play, vs 1 for the others");
+
     /* ---- 5. the currency blob (extrastars/coins) is covered too -------------------------------- */
     char gc1[640], gc1t[640];
     snprintf(gc1 ,sizeof gc1 ,"%s/Ada39a3ee5e6b4b0d3255bfef95601890afd80709GC1",DIR);

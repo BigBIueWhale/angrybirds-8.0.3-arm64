@@ -141,6 +141,17 @@ so a fresh profile works; 16-over-16 writes; non-save paths untouched).
 therefore **unobserved**: the guard covers it *if* it uses temp-then-rename, and does nothing if the
 engine writes it in place.
 
+🐛 **R704e — AND GREPPING A FRESH 30-MINUTE SESSION FOUND A GAP I HAD ALREADY SHIPPED: `fusion.registry`
+WAS MISSING FROM THE GUARD, AND IT IS THE MOST FREQUENTLY WRITTEN SAVE OF ALL.** The soak shows
+**14 `fusion.registry.tmp` + 14 `fusion.registry`** opens against **ONE each** for
+settings/highscores/bi_data — and it is the very file R373 identified as the encrypted 160-byte
+progression blob. It is now in `sg_is_save()` with its own test case. **The lesson is about
+ordering: I chose the guard's file list from what the code and prior findings NAMED, and only
+afterwards grepped a real session for what is actually WRITTEN. Those gave different answers, and
+the second is the authority.** (The same grep re-confirms the `GC1` blob is never written in a
+session where no extrastars are earned, so that limitation stands unchanged.)
+Fix variant is now **`a62bf2c8758dba6b`**, superseding `db93b164142eca57`.
+
 🔴 **THAT IS THE FILE `extrastars` LIVES IN — and R702's leading reading of "0 stars and 2 coins" is
 that the lost counter IS `extrastars`.** So the guard may not cover the very file the owner is
 losing. Stated plainly rather than buried, because "a save guard shipped" would otherwise read as

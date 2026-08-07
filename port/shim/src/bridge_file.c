@@ -255,7 +255,13 @@ static uint64_t f_remove(cpu_t*c,mcur*u){ uint32_t p=W(c,u); char path[1024]; gs
 #ifdef ABSHIM_SAVGUARD
 static int sg_is_save(const char*p){
     const char*b=strrchr(p,'/'); b=b?b+1:p; size_t n=strlen(b);
-    if(!strcmp(b,"highscores.lua")||!strcmp(b,"settings.lua")||!strcmp(b,"bi_data.lua")) return 1;
+    /* R704e: `fusion.registry` was MISSING from this list and it is the most frequently written
+     * save of all -- a 30-minute soak shows 14 `fusion.registry.tmp` + 14 `fusion.registry` opens,
+     * against ONE each for settings/highscores/bi_data. It is also the file R373 identified as the
+     * encrypted 160-byte progression blob. Found by grepping a real session for what actually gets
+     * written, which is the check I should have run before choosing the list rather than after. */
+    if(!strcmp(b,"highscores.lua")||!strcmp(b,"settings.lua")||!strcmp(b,"bi_data.lua")
+       ||!strcmp(b,"fusion.registry")) return 1;
     return (b[0]=='A' && n>3 && !strcmp(b+n-3,"GC1"));   /* the extrastars/coins currency blob */
 }
 static long sg_size(const char*p){ struct stat st; return stat(p,&st)==0?(long)st.st_size:-1L; }
