@@ -470,7 +470,38 @@ the second is the important one:
 
 **HONEST NET: the transition burst is dominated by first-time loading that has to happen. The
 redundancy is real and worth ~20%, and that is the whole of the available win here unless the engine
-can be made to keep a group it is about to need again.** The decode side itself is diffuse and already harvested (a 178-open burst is 143
+can be made to keep a group it is about to need again.**
+
+## ⭐ R704i — AND THE ENGINE *CAN* BE MADE TO KEEP IT: A RETURN-TO-A-VISITED-SCREEN TRANSITION IS **84.6% RE-LOAD**
+
+The ~20% figure above counts repeats **within** one burst, and those are cheap (2 ms vs 16 ms) because
+the engine caches inside a load. It misses the expensive kind: a file the engine **unloaded and then
+re-opened in a LATER burst**, which costs a full first-open every time. Measured by tracking every
+filename seen in any earlier burst:
+
+| burst | opens | first-in-burst | of those, RE-LOADED from an earlier burst | duration |
+|---|---|---|---|---|
+| boot | 637 | 526 | **0 (0.0%)** | 4.11 s |
+| boot | 630 | 608 | 14 (2.3%) | 6.17 s |
+| **return-to-screen** | **52** | **52** | **44 (84.6%)** | **2.59 s** |
+| new level content | 157 | 89 | 16 (18.0%) | 3.47 s |
+
+⭐ **A transition that returns to an already-visited screen spends ~2.6 s re-loading 85% of what the
+process already had.** That is the owner's exact case — paging inside the level selector returns to
+a screen type already loaded — and it is the strongest evidence yet that this dead zone is
+*avoidable* rather than structural. Note the contrast in the same session: the 157-open burst is
+only 18% re-load, i.e. genuinely new level assets, and *that* one is honest work.
+
+🔑 **AND MEMORY PRESSURE IS NOT THE REASON, which matters because it is the obvious defence of the
+behaviour.** R704d measured peak heap at **284 MB of 512 MB (56%)**, with the quarantine holding a
+stable 141 MB and the WAF leak at 12 KB/30 min. **The engine is nowhere near its budget when it
+discards a group it is about to need again.** So retention is not trading a freeze for an
+out-of-memory risk.
+
+⚠️ **Still not a fix, and the mechanism is still not established.** Whether the discard is Rovio's
+own scene-teardown or something the port provokes is UNDETERMINED — settling it needs
+`loadgroups.lua` / `level_selection.lua`, which are now decryptable (both AES keys recovered, R702).
+**That is the next concrete step on this bug**, and it is offline work, not device work. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
