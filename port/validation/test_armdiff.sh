@@ -160,15 +160,88 @@ o=$(vcmp_run "$T/vflag.bin")
     && ok "NEGATIVE CONTROL: one wrong INEXACT bit is detected and classed as an fpscr disagreement" \
     || { bad "a wrong FPSCR bit was not detected/classified"; printf '%s\n' "$o" | head -8; }
 
-# ---- 5. re-derive the reference when Unicorn is available --------------------------------------
+# ---- 5. the LOAD/STORE half ---------------------------------------------------------------------
+# The third corpus is the only one that compares MEMORY. It also runs against a scratch page mapped
+# with uc_mem_map_ptr at a fixed address -- the mapping style whose host pointer was once found not
+# authoritative (R131, 3035 reads disagreeing with uc_mem_read), so this is the half that covers the
+# path this project has actually been burned by.
+for f in mem_corpus.bin mem_dev.bin mem_ref.bin mem_mnemonics.txt; do
+    [ -s "$C/$f" ] || { bad "$C/$f is missing or empty — the recorded load/store capture is gone"
+                        echo "ARMDIFF FAILURES: $fails"; exit 1; }
+done
+
+mcmp_run(){ python3 "$I/compare_mem.py" "$C/mem_corpus.bin" "$1" "$C/mem_ref.bin" "$C/mem_mnemonics.txt" 2>&1; }
+
+mout=$(mcmp_run "$C/mem_dev.bin")
+MNC=$(printf '%s' "$mout" | sed -n 's/^cases  *: *//p')
+if printf '%s' "$mout" | grep -q "^ALL MATCH"; then
+    ok "recorded load/store capture: $MNC cases, silicon == Unicorn in registers, flags AND memory"
+else
+    bad "the recorded load/store capture no longer reconciles"; printf '%s\n' "$mout" | head -20
+fi
+
+# Non-vacuous: stores must actually have written and writeback must actually have fired, or a
+# match would only be saying that nothing happened identically on both sides.
+python3 - "$C" > "$T/memstats" <<'PY'
+import struct, sys
+C = sys.argv[1]; NW = 144; WIN = 128
+d = open(f"{C}/mem_dev.bin", "rb").read()
+n = len(d) // (NW * 4)
+dev = [struct.unpack_from(f"<{NW}I", d, i * NW * 4) for i in range(n)]
+with open(f"{C}/mem_corpus.bin", "rb") as f:
+    f.read(12)
+    cin = [struct.unpack(f"<{NW}I", f.read(NW * 4)) for _ in range(n)]
+memchg = sum(1 for i in range(n) if dev[i][16:16 + WIN] != cin[i][16:16 + WIN])
+wb = sum(1 for i in range(n) if dev[i][10] != cin[i][10])
+print(memchg, wb, n)
+PY
+read -r MEMCHG WBC MN < "$T/memstats"
+if [ "${MEMCHG:-0}" -gt 100 ] && [ "${WBC:-0}" -gt 100 ]; then
+    ok "load/store capture is non-vacuous: $MEMCHG/$MN cases wrote memory, $WBC exercised base writeback"
+else
+    bad "the load/store capture barely touches memory (wrote=$MEMCHG writeback=$WBC) — a match would prove little"
+fi
+
+python3 - "$C" "$T" <<'PY'
+import sys, struct
+src, dst = sys.argv[1], sys.argv[2]
+REC = 144 * 4
+d = bytearray(open(f"{src}/mem_dev.bin", "rb").read())
+b = bytearray(d); struct.pack_into("<I", b, 3 * REC + 5 * 4,
+                                   struct.unpack_from("<I", b, 3 * REC + 5 * 4)[0] ^ 1)
+open(f"{dst}/mreg.bin", "wb").write(b)                       # wrong loaded value in r5
+b = bytearray(d); struct.pack_into("<I", b, 17 * REC + (16 + 20) * 4,
+                                   struct.unpack_from("<I", b, 17 * REC + (16 + 20) * 4)[0] ^ 0x100)
+open(f"{dst}/mmem.bin", "wb").write(b)                       # wrong BYTE written to memory
+b = bytearray(d); struct.pack_into("<I", b, 29 * REC + 14 * 4, 0xFA017E07)
+open(f"{dst}/mflt.bin", "wb").write(b)                       # claim the phone faulted when it did not
+PY
+
+o=$(mcmp_run "$T/mreg.bin")
+{ printf '%s' "$o" | grep -q "MISMATCHES       : 1" && printf '%s' "$o" | grep -q "'reg': 1"; } \
+    && ok "NEGATIVE CONTROL: a wrong loaded register value is detected and classed as a reg disagreement" \
+    || { bad "a wrong loaded value was not detected/classified"; printf '%s\n' "$o" | head -8; }
+
+o=$(mcmp_run "$T/mmem.bin")
+{ printf '%s' "$o" | grep -q "MISMATCHES       : 1" && printf '%s' "$o" | grep -q "'mem': 1"; } \
+    && ok "NEGATIVE CONTROL: a single wrong byte WRITTEN TO MEMORY is detected and classed as mem" \
+    || { bad "a wrong stored byte was not detected/classified"; printf '%s\n' "$o" | head -8; }
+
+o=$(mcmp_run "$T/mflt.bin")
+{ printf '%s' "$o" | grep -q "MISMATCHES       : 1" && printf '%s' "$o" | grep -q "'fault': 1"; } \
+    && ok "NEGATIVE CONTROL: a fault on one side only is detected and classed as a fault disagreement" \
+    || { bad "a one-sided fault was not detected/classified"; printf '%s\n' "$o" | head -8; }
+
+# ---- 6. re-derive the reference when Unicorn is available --------------------------------------
 # Not a SKIP: on a bare clone the vendored Unicorn is absent by design, and printing SKIP for a
 # deliberately-optional strengthening would make the gate's skip count mean two different things.
 U=port/shim/vendor/unicorn
 if [ -f "$U/lib/libunicorn.a" ] && command -v gcc >/dev/null 2>&1; then
-    for half in int vfp; do
+    for half in int vfp mem; do
         case $half in
             int) src=host_ref.c;  corp=corpus.bin;     want=ref.bin ;;
             vfp) src=vfp_ref.c;   corp=vfp_corpus.bin; want=vfp_ref.bin ;;
+            mem) src=mem_ref.c;   corp=mem_corpus.bin; want=mem_ref.bin ;;
         esac
         if gcc -O2 -o "$T/ref_$half" "$I/$src" -I"$U/include" "$U/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"; then
             "$T/ref_$half" "$C/$corp" "$T/re_$half.bin" >/dev/null 2>&1

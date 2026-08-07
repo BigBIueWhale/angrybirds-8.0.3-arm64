@@ -115,10 +115,13 @@ run_half(){
     case "$half" in
         int) gen=gen_corpus.py; dsrc=dev_main.c; hsrc=host_ref.c; cmpr=compare.py ;;
         vfp) gen=gen_vfp.py;    dsrc=vfp_dev.c;  hsrc=vfp_ref.c;  cmpr=compare_vfp.py ;;
+        mem) gen=gen_mem.py;    dsrc=mem_dev.c;  hsrc=mem_ref.c;  cmpr=compare_mem.py ;;
     esac
     d="$W/${half}_r$r"; mkdir -p "$d"
 
-    python3 "$I/$gen" "$N" "$d" "$seed" >/dev/null || { bad "$half round $r: corpus generation failed"; return; }
+    # gen_mem.py assembles its own instructions rather than hand-encoding them, so it needs the
+    # cross compiler; the other two generators do not.
+    ARMDIFF_CC="$CC" python3 "$I/$gen" "$N" "$d" "$seed" >/dev/null || { bad "$half round $r: corpus generation failed"; return; }
     "$CC" -O2 -fPIE -pie -o "$d/bin" "$I/$dsrc" "$d/cases.S" 2>"$d/cc.log" \
         || { bad "$half round $r: device build failed"; tail -3 "$d/cc.log"; return; }
     gcc -O2 -o "$d/ref" "$I/$hsrc" -I"$U/include" "$U/lib/libunicorn.a" -lpthread -lm 2>"$d/gcc.log" \
@@ -144,6 +147,7 @@ run_half(){
 for r in $(seq 1 "$ROUNDS"); do
     run_half int "$r" "$(printf '0x%X' $((0x51E0 + r * 7919)))"
     run_half vfp "$r" "$(printf '0x%X' $((0x9A00 + r * 4523)))"
+    run_half mem "$r" "$(printf '0x%X' $((0x3C0D + r * 6151)))"
 done
 
 # Leave the device as we found it rather than accumulating files under /data/local/tmp.

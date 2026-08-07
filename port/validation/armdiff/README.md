@@ -22,9 +22,9 @@ The Redmi Note 11 Pro+ (`21091116UG`, Dimensity 920) has abilist
 every package-install path on it, but `adb push` plus exec from `/data/local/tmp` is enough — this
 needs no install, no root and no input injection.
 
-## Two corpora
+## Three corpora
 
-Integer and float state are different machines, so they get separate harnesses.
+Integer, float and memory state are different machines, so they get separate harnesses.
 
 **`gen_corpus.py` — integer.** 14 GPRs + `NZCVQ`/`GE`, per the section below.
 
@@ -49,6 +49,39 @@ numerically would invert both of those.
 `SIGFPE` on the phone and the harness would die instead of reporting. The cumulative exception
 *flags* and the control bits are randomised freely.
 
+**`gen_mem.py` — loads and stores (R697).** The other two corpora exclude memory access by
+construction, and it is the biggest thing they leave out — plus it is the path this project has
+already been burned by: R131's host-backed guest memory was found returning different bytes than
+`uc_mem_read` on 3035 reads.
+
+The obvious design — a scratch buffer on each side — makes every effective address differ, so any
+register holding an address would need "normalising" before comparison, and normalisation is
+exactly where a real divergence hides. Instead **both sides map the scratch page at the same fixed
+address `0x30000000`**: the phone with `mmap(MAP_FIXED)`, Unicorn with **`uc_mem_map_ptr`**, which
+is also how `port/shim/src` maps the guest's data regions. Addresses then match exactly, raw
+comparison is valid everywhere, and the mapping style under test is the one the product uses.
+
+Covers `LDR`/`STR`/`LDRB`/`STRB` with immediate, register and shifted-register offsets in
+pre-indexed, post-indexed and writeback forms; `LDRH`/`STRH`/`LDRSB`/`LDRSH`; `LDRD`/`STRD`; and
+`LDM`/`STM` in all four ordering variants with and without writeback. Word accesses are
+deliberately left unaligned 30% of the time — Android runs with `SCTLR.A=0`, so these are legal,
+and whether the emulator agrees is precisely the question.
+
+Three things are compared: the 14 GPRs, the flags, **and the 512-byte memory window byte for
+byte** — what the store actually wrote. Two safety properties make that trustworthy:
+
+* **a fault is a result, not a crash.** `SIGBUS`/`SIGSEGV` are caught and the case is recorded as
+  faulted; the comparator requires the emulator to have refused it too. "The phone rejected this
+  access" is data.
+* **an escape is detected.** The rest of the page holds a canary that is checked after every case.
+  A hit means the generator's offset bounding is wrong and those cases are invalid — which must
+  never be scored silently as a match.
+
+The base register is fixed at `r10`, never an operand, and registers used as offsets have their
+corpus input overwritten with a small in-range value. Instructions are **not hand-encoded**:
+load/store has far more addressing-mode corners than data-processing, so the generator writes
+mnemonics, assembles them, and reads the words back out of `.text`.
+
 ## What is compared
 
 Per case: 14 input GPRs (`r0`–`r12`, `lr`), input `NZCVQ` + `GE[3:0]`, one instruction; then the
@@ -71,10 +104,17 @@ then consumes are historically the most mis-emulated corner of A32, and they are
 
 Read this before quoting the result.
 
-* **loads, stores and branches** — excluded by construction; random operands would fault and the
-  test would be measuring the harness rather than the emulator.
+* **branches** — excluded by construction; a random branch target would run arbitrary code.
+  (Loads and stores *were* in this list until R697 and are now covered by the third corpus.)
 * **NEON / Advanced SIMD** — not covered. (Scalar VFP *is*, by the second corpus above.)
-* **Thumb / Thumb-2** — the corpus is A32 only.
+* **Thumb / Thumb-2** — the corpora are A32 only. **Measured, so the gap is bounded rather than
+  merely admitted (R697):** `libengine32.so` is the only payload that ever executes — the shim's
+  `dlopen` bridge (`bridge_libc.c:191`) returns `0` unconditionally, so the guest cannot load the
+  others — and it is **4.0% Thumb by code bytes** across its `FUNC` symbols, with those Thumb
+  functions averaging ~57 bytes, i.e. stubs. The hottest region, the Lua VM, is ARM
+  (`luaD_poscall` is 0xd0 bytes over 53 instructions = 3.92 bytes each). `libjs32.so` *is* 98.6%
+  Thumb, and is exactly the payload that can never be loaded. ⚠️ This is a byte-weighted count over
+  exported symbols (~208 KB of an 11 MB library), not an execution trace — a bound, not a census.
 * **the shim's native substitutions** — this tests the interpreter they bypass. They have their
   own differential (lockstep against the guest's own execution).
 * **memory ordering, exceptions, the memory subsystem.**
@@ -114,11 +154,15 @@ classified. `dev.bin` is the irreplaceable half: it cannot be regenerated withou
 |---|---|---|---|---|
 | integer | 1,000,000 | 20 | 698,666 | **0** |
 | VFP | 1,000,000 | 20 | 256,191 | **0** |
+| load/store | 500,000 | 25 | 134,803 | **0** |
 
-**2,000,000 cases against real ARM silicon, zero divergences.** Plus a 2,000-case recorded capture
-of each half, re-checked offline with its controls on every gate run.
+**2,500,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
+corpus, re-checked offline with all its controls on every gate run.
 
-The VFP corpus is demonstrably non-vacuous, and `test_armdiff.sh` asserts this rather than assuming
-it: in the recorded capture 1,786 of 2,000 cases produce a NaN somewhere in the output, 1,966 raise
-a cumulative exception flag, and 5 distinct `NZCV` comparison patterns appear. A float corpus of
-tame normals would match trivially and prove nothing.
+Each corpus is demonstrably non-vacuous, and `test_armdiff.sh` asserts this rather than assuming
+it — a corpus that matched because nothing happened would otherwise read as a pass:
+
+* **VFP:** 1,786 of 2,000 recorded cases produce a NaN, 1,966 raise a cumulative exception flag,
+  and 5 distinct `NZCV` comparison patterns appear.
+* **load/store:** 581 of 1,200 recorded cases actually wrote memory and 521 exercised base
+  writeback.

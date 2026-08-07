@@ -44,6 +44,64 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R697 (cont. 810). ⭐ THE SILICON DIFFERENTIAL NOW COVERS **MEMORY** — 500,000 load/store cases, 0 divergences — and the Thumb gap is MEASURED instead of merely admitted
+
+**RESOLVED.** R696 left two things out, and this closes the larger one and bounds the smaller.
+
+**1. LOADS AND STORES (500,000 cases / 25 seeds / 134,803 distinct encodings → 0 divergences).**
+R696 excluded memory access by construction, which left out both the commonest instruction class
+in any real program *and* **the exact path this project has already shipped a bug in**: R131's
+host-backed guest memory was found returning different bytes than `uc_mem_read` on 3035 reads.
+
+🎯 **THE DESIGN DECISION THAT MAKES IT TRUSTWORTHY: both sides map the scratch page at the SAME
+FIXED ADDRESS (`0x30000000`)** — the phone with `mmap(MAP_FIXED)`, Unicorn with **`uc_mem_map_ptr`**,
+which is how `port/shim/src` maps the guest's data regions. The obvious alternative (a buffer on
+each side) makes every effective address differ, forcing a "normalisation" step before comparison —
+and normalisation is precisely where a real divergence would hide. This way raw comparison is valid
+for every register, and the mapping style under test is the one the product actually uses.
+
+Covers `LDR`/`STR`/`LDRB`/`STRB` (immediate, register, shifted-register; pre-indexed, post-indexed,
+writeback), `LDRH`/`STRH`/`LDRSB`/`LDRSH`, `LDRD`/`STRD`, and `LDM`/`STM` in **all four ordering
+variants** with and without writeback. **Word accesses are deliberately unaligned 30% of the time**
+— Android runs `SCTLR.A=0` so they are legal, and whether the emulator agrees is the question.
+Measured answer: **0 faults on either side**, they agree.
+
+Three things are compared, and the third is what the other corpora cannot check: the 14 GPRs, the
+flags, **and the 512-byte memory window byte for byte** — what the store actually wrote.
+
+🛡️ **TWO SAFETY PROPERTIES, both of which had to exist before the number meant anything:** a fault
+is **caught and recorded**, not fatal (`SIGBUS`/`SIGSEGV` → the case is marked, and the comparator
+requires the emulator to have refused it too — "the phone rejected this access" is DATA); and an
+access that escapes the compared window is **detected** by a canary over the rest of the page,
+because a generator with wrong offset bounds would otherwise produce invalid cases that score as
+matches. Both reported zero.
+
+📌 Instructions are **not hand-encoded** here. Load/store has far more addressing-mode corners than
+data-processing, so the generator writes mnemonics, assembles them, and reads the words back out of
+`.text` — and the device's own code-stream readback then validates that extraction end to end.
+
+🧪 Controls, against the REAL recorded bytes: a wrong loaded register value, **a single wrong byte
+written to memory**, and a one-sided fault must each be detected AND correctly classified
+(reg / mem / fault). Non-vacuity is asserted too — 581 of 1,200 recorded cases wrote memory and 521
+exercised writeback.
+
+**2. THE THUMB GAP IS NOW BOUNDED BY MEASUREMENT.** R696 listed "no Thumb" as a caveat without
+saying how much that costs. Measured:
+
+* **`libengine32.so` is the only payload that can ever execute.** The shim's `dlopen` bridge
+  (`bridge_libc.c:191`) is `return 0` — unconditional failure — so the guest cannot load anything
+  else. The other payloads are carried byte-identical for fidelity, not for execution.
+* That library is **4.0% Thumb by code bytes** across its `FUNC` symbols (8,306 Thumb bytes /
+  200,072 ARM), and its Thumb functions average **~57 bytes** — stubs, not engine code.
+* The hottest region agrees: `luaD_poscall` is 0xd0 bytes over 53 instructions = **3.92 bytes per
+  instruction**, i.e. ARM.
+* `libjs32.so` *is* **98.6% Thumb** — and is exactly one of the payloads that can never be loaded.
+
+⚠️ **STATED AS THE BOUND IT IS:** this is a byte-weighted count over exported symbols (~208 KB of an
+11 MB library), **not an execution trace**. It says the Thumb share is small and concentrated in
+stubs; it does not say it is zero. A Thumb corpus remains buildable if that ever matters — it is
+just no longer the obvious next thing.
+
 ### R696 (cont. 809). ⭐ THE A32 EMULATOR MATCHES REAL ARM SILICON — 2,000,000 cases (integer AND float), 0 divergences, and it is the first check here whose reference is not a model
 
 **RESOLVED — and it closes a blind spot rather than a bug.** Every correctness check this port

@@ -410,16 +410,24 @@ silicon and on Unicorn configured exactly as the shipped shim configures it:
 |---|---|---|---|---|
 | integer (ALU, shifts, multiplies, saturating, bitfield, parallel SIMD, `SEL`) | 1,000,000 | 20 | 698,666 | **0** |
 | floating point (VFP scalar: arithmetic, `VSQRT`, `VCMP(E)`, `VCVT`, f32 **and** f64) | 1,000,000 | 20 | 256,191 | **0** |
+| loads & stores (all addressing modes, writeback, `LDRD`/`STRD`, `LDM`/`STM` ×4) | 500,000 | 25 | 134,803 | **0** |
 
 The float half is the one that matters for a physics game: a divergence in NaN propagation,
 denormals or rounding would not crash anything, it would quietly make the simulation behave
 differently. The corpus is proven to reach that territory rather than assumed to — in the recorded
 capture 1,786 of 2,000 cases produce a NaN and 1,966 raise an FP exception flag.
 
-**What it does not cover:** loads, stores and branches (random operands would fault, testing the
-harness instead of the emulator), NEON, Thumb, and the shim's native substitutions — it validates
-the interpreter those bypass. Details and the full caveat list:
-`port/validation/armdiff/README.md`.
+The memory half compares **what the store actually wrote**, byte for byte, and runs against a
+scratch page mapped at the same fixed address on both sides — with `uc_mem_map_ptr` on the emulator
+side, the same host-backed mapping the shim uses for the guest's data regions. That is the one path
+this port has previously shipped a bug in. Word accesses are unaligned 30% of the time (legal on
+Android, which runs `SCTLR.A=0`); both sides agree, with zero faults on either.
+
+**What it does not cover:** branches, NEON, Thumb, and the shim's native substitutions — it
+validates the interpreter those bypass. The Thumb gap is bounded rather than merely admitted: the
+only payload that can execute (`libengine32.so` — the shim's `dlopen` returns failure, so the
+others can never load) is **4.0% Thumb by code bytes**, and those Thumb functions average ~57
+bytes. Details and the full caveat list: `port/validation/armdiff/README.md`.
 
 
 | | Status |
