@@ -111,6 +111,17 @@ fi
 if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_OPENER"; OUT_APK="angrybirds-8.0.3-arm64-opener.apk"
 fi
+# ABSHIM_KEEPASSETS=1 — the DEAD-ZONE fix (R704u). Asset-only: no shim flag, so nothing is added to
+# AUDIO_FLAG; the substitution happens at asset-staging time further down. Named here so the artifact
+# is distinct, and named BELOW SAVGUARD so the combined build below wins over either alone.
+if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-keepassets.apk"
+fi
+# THE BUILD FOR THE OWNER: both of their live bugs at once — stars (R703) and the dead zone (R704u).
+# Shipping these separately would make them choose which bug to keep.
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-savguard-keepassets.apk"
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for
@@ -651,6 +662,31 @@ for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp 
 # runtime-staged). Without it the scene loader can't map scripts -> IOException/JSON errors -> the
 # scene ctor hangs (draws=0). Generated from the APK's own scripts; read as PLAINTEXT JSON. Kept in
 # sync with build_apk_x86.sh. NB schema still being finalised (see memory UPDATE 93) — regenerate here.
+# R704u: ABSHIM_KEEPASSETS=1 — THE DEAD-ZONE FIX. Replaces data/scripts/dynamic/default.lua with a
+# source version regenerated FROM the original bytecode (identical table; gen_keepassets.py refuses
+# to write if any string constant goes missing) plus one added call, dynamic.keepAssetsInMemory(true).
+# That native switch is Rovio's own — main_menu.lua enables it on the GOTO_EDITOR path and
+# editor.lua disables it — but shipping gameplay never turns it on.
+#
+# Measured on the x86 mirror over an identical five-times-into-level-select route, twice, on
+# independently built APKs: re-loads 1,099 -> 635 (-42%), the re-entry burst 142 opens/1.8-2.1 s ->
+# 94 opens/0.58-0.92 s, FRESH opens IDENTICAL at 1,237 (so the same assets are still loaded), and
+# peak heap 283.7 MB -> 267.8 MB, i.e. it costs no memory — it saves 16 MB, because the release/
+# reload churn is what was filling the quarantine.
+#
+# No shim change is needed: the engine's loader (engine+0x7cc104) is the stock Lua 5.1 lua_load
+# dispatch and COMPILES SOURCE, so this is purely an asset re-encrypted into the same AES+LZMA
+# container.
+if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
+  echo "   R704u: dead-zone fix — regenerating dynamic/default.lua with keepAssetsInMemory(true)"
+  python3 /work/port/tools/gen_keepassets.py \
+      /work/work803/assets/data/scripts/dynamic/default.lua /tmp/ka_default_arm.lua \
+    || { echo "   [FAIL] generator refused — refusing to build a half-patched APK"; exit 1; }
+  python3 /work/port/tools/lua_corpus.py encrypt /tmp/ka_default_arm.lua \
+      "$WORK/assets/data/scripts/dynamic/default.lua" \
+    || { echo "   [FAIL] re-encryption/round-trip failed"; exit 1; }
+  echo "   replaced assets/data/scripts/dynamic/default.lua ($(wc -c < "$WORK/assets/data/scripts/dynamic/default.lua") bytes)"
+fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json
 echo "   injected assets/data/script_paths.json ($(wc -c < assets/data/script_paths.json) bytes)"

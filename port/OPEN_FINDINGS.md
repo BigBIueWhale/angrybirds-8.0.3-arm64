@@ -911,6 +911,102 @@ proven, and still not licence to read anything into the requirements warning's a
 check is cheap and offline: look for a `write`/`writev` **syscall** path out of the guest rather than
 a named-function one.
 
+## ⭐⭐⭐ R704t — **THE DEAD ZONE IS REPRODUCIBLE ON DEMAND, AND A FIRST-PARTY LEVER CUTS IT ~50%**
+
+**FIRST: THE DEFECT, ON DEMAND.** R704s measured only BOOT bursts because the harness tapped one
+"PLAY" coordinate. Re-pointed at the route `emu_menu_map.sh` pinned from captures — `(383,272)` ✓ on
+the tutorial card → `(19,20)` pause → `(60,140)` LIST → level select — re-entering level select five
+times gives a metronome:
+
+```
+boot:      637 opens (1497 ms), 630 (2637 ms)
+first entry: 197 (1540 ms), 55 (695 ms), 3 (39 ms), 146 (2004 ms)
+back:       25 ( 554- 593 ms)  ─┐
+RE-ENTRY:  142 (1822-2136 ms)  ─┴─ four times, identical
+```
+
+⭐ **Every return to the level selector re-opens EXACTLY 142 already-loaded assets and costs
+~1.9–2.1 s, 4 times out of 4.** `engine+0x130254` (the call at `0x130250`) accounts for **957 of
+1,099 re-loads — 87%**. Note this is a DIFFERENT site from the boot-time re-loader `0x5bf290`
+(R704s): the boot-only run could not have found it, which is the whole reason the route mattered.
+
+**THEN: TWO CAPABILITIES, BOTH CONFIRMED BY THE GAME BOOTING.**
+1. **The engine compiles plain Lua SOURCE.** Its loader at `engine+0x7cc104` is the stock Lua 5.1
+   `lua_load` dispatch — `ldrb ip,[r3]` / `cmp ip,#0x1b` / `beq` to the undump path, falling through
+   to the parser. (The same routine builds `\x1bLua`,`0x51`,`0,1,4,4,4,4` on its stack, re-confirming
+   the 4-byte `lua_Number` from a second direction.) **So scripts can be patched without a bytecode
+   emitter.**
+2. **`lua_corpus.py encrypt`** closes the loop: source → LZMA → AES → back into the APK.
+
+⚠️ **AND A REAL TRAP INSIDE THAT, WORTH THE SPACE.** Rovio's containers carry the true uncompressed
+size; Python's `lzma.compress` always streams, emitting an unknown-size header **plus a trailing EOS
+marker**. Rewriting the size afterwards leaves the EOS in place, which a known-size stream must not
+have. **This host's liblzma accepts that; the build container's (3.10.12) rejects it outright, even
+with `max_length`.** The tidy-looking version therefore round-trips on the host and ships a stream
+the container calls corrupt. The unknown-size form is emitted instead — and the open question it
+left (does the ENGINE accept an unknown size?) was settled the only honest way available: by running
+it. **It boots.**
+
+**THE LEVER: `dynamic.keepAssetsInMemory(true)`.** A native switch on the same handler. Rovio calls
+it with `true` in exactly ONE place — `main_menu.lua`, on the **`GOTO_EDITOR`** branch — and with
+`false` in `editor/editor.lua`. **Shipping gameplay never turns it on.** `ABSHIM_KEEPASSETS=1`
+regenerates `dynamic/default.lua` as source *from the original bytecode* (`gen_keepassets.py`, which
+refuses to write if any string constant goes missing) and appends that one call.
+
+⚠️ *The generator's first version silently dropped four keys — `credits`, `levelComplete`,
+`Keyboard`, `Soundboard` — which use the alias form `t[k] = t[other]` (a shared reference, compiled
+as GETTABLE+SETTABLE with no value list). **The self-check caught them; nothing else would have.***
+
+**RESULT — same harness, same route, and the control is the strong part:**
+
+| | baseline | keepAssetsInMemory(true) |
+|---|---|---|
+| **fresh opens** | **1,237** | **1,237** ← *identical* |
+| re-loads | 1,099 | **635** (−42%) |
+| re-load share | 47% | **33%** |
+| re-loads at `0x130254` | 957 | **493** (−48%) |
+| fresh at `0x130254` | 159 | 159 ← *identical* |
+| RE-ENTRY burst | 142 opens / 1.8–2.1 s | **94 opens / 0.58–0.92 s** |
+
+⭐ **Identical fresh counts, overall and at the culprit site, are what make this a measurement rather
+than a coincidence: the patched build loaded exactly the same distinct assets and reached the same
+screens (6 level-select opens in both). Only the churn fell.**
+
+✅ **AND THE MEMORY OBJECTION IS REFUTED BY MEASUREMENT — IN THE OPPOSITE DIRECTION.**
+`keepAssetsInMemory` RETAINS assets, which is exactly the shape of trade R704d rejected for
+`QUARANTINE_N` (a dead zone swapped for a mid-session OOM is not a fix), so it was measured before
+being recommended. A second A/B, `ABSHIM_HEAPHW` on both arms over the same route:
+
+| | baseline | keepAssetsInMemory(true) |
+|---|---|---|
+| **peak arena** | 290,475 KB (283.7 MB, **55%** of 512 MB) | **274,272 KB (267.8 MB, 52%)** |
+| quarantine held at end | 71,645 KB | **30,091 KB** |
+| quarantine peak | 144,676 KB | 144,540 KB (unchanged) |
+| WAF-leaked | 2 KB | 1 KB |
+| total opens | 2,361 | 1,966 |
+
+⭐ **It costs no memory; it SAVES 16 MB.** Counter-intuitive only until you see why: the
+release/reload churn was itself filling the quarantine, so removing the churn removes the memory it
+was holding in flight. The baseline arm also reproduces R704d's 284 MB / 141 MB exactly, and its
+2,361 opens match the earlier opener run to the unit — the same numbers from independently built
+APKs on separate runs.
+
+📦 **SHIPPED AS A VARIANT FOR THE OWNER: `out/angrybirds-8.0.3-arm64-savguard-keepassets.apk` =
+`487c6b18e3cd6d60`** — both live bugs in one APK (stars, R703; dead zone, R704u), because shipping
+them separately would make the owner choose which bug to keep. Verified by reading the artifact:
+its `assets/data/scripts/dynamic/default.lua` decrypts to 9,589 bytes of SOURCE carrying all 146
+requirement keys and ending in `dynamic.keepAssetsInMemory(true)`, against the deliverable's 8,356
+bytes of bytecode without it.
+
+⚠️ **NOT DEVICE-VERIFIED.** arm64 execution on this box is closed and the A56 is not attached, so
+every number above is the x86 mirror. The asset change is ABI-independent and the mirror is
+parity-guarded (R614), but that is an argument, not a device run.
+
+**Other honest limits:** emulator, not the A56; one run per arm rather than interleaved (defensible
+here because the emulator is deterministic and the fresh-count identity is a strong control, but it
+is not the device-A/B standard this project holds itself to); and 3 re-entry bursts in the patched
+arm against 4 in the baseline, because faster loads merge bursts under the probe's 250 ms gap rule.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

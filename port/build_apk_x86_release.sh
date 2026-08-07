@@ -695,6 +695,16 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # Listed last so it wins over both single-flag names.
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_OPENER:-0}" = 1 ] && [ "${ABSHIM_LUALOG:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-opener-lualog.apk"
+# R704t: the keepAssetsInMemory experiment carries the OPENER probe, because the whole point is to
+# compare its 142-open / ~1.9 s re-entry burst against the unpatched baseline. Named last so it wins.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-keepassets.apk"
+# R704u: keepAssetsInMemory RETAINS assets, so its cost must be measured before it can be
+# recommended — this is the same trade rejected for QUARANTINE_N in R704d (a dead zone swapped for a
+# mid-session OOM is not a fix). Its own artifact name, or it would clobber the plain keepassets APK
+# that is one arm of the A/B.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_HEAPHW:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-keepassets-heaphw.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
@@ -859,6 +869,25 @@ for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp 
 # once the schema is set" — that was the bootstrap plan and it was superseded long ago: the line
 # below generates the REAL manifest, 2035 entries, and port/check_script_paths.py now refuses the
 # build unless it is complete against data/scripts, data/levels and data/vehicles.)
+# R704t: ABSHIM_KEEPASSETS=1 replaces data/scripts/dynamic/default.lua with a REGENERATED source
+# version — semantically identical (the table is read out of the original bytecode, not retyped, and
+# the generator refuses to write if any string constant goes missing) plus one added call,
+# `dynamic.keepAssetsInMemory(true)`. That is a NATIVE switch Rovio only ever enables on the
+# GOTO_EDITOR path, aimed at the defect R704s measured: every return to the level selector re-opens
+# exactly 142 already-loaded assets in ~1.9-2.1 s.
+#
+# Done here rather than in the shim because it needs no shim change at all: the engine's loader is
+# the stock Lua 5.1 `lua_load` dispatch (engine+0x7cc104 does `cmp ip,#0x1b`), so it COMPILES SOURCE,
+# and the replacement is just an asset re-encrypted with the same AES+LZMA container.
+if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
+  echo "   !! EXPERIMENT: keepAssetsInMemory(true) — replacing dynamic/default.lua"
+  python3 /work/port/tools/gen_keepassets.py \
+      /work/work803/assets/data/scripts/dynamic/default.lua /tmp/ka_default.lua \
+    || { echo "   [FAIL] generator refused — not building a half-patched APK"; exit 1; }
+  python3 /work/port/tools/lua_corpus.py encrypt /tmp/ka_default.lua "$WORK/assets/data/scripts/dynamic/default.lua" \
+    || { echo "   [FAIL] re-encryption/round-trip failed"; exit 1; }
+  echo "   replaced assets/data/scripts/dynamic/default.lua ($(wc -c < "$WORK/assets/data/scripts/dynamic/default.lua") bytes)"
+fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json
 echo "   injected assets/data/script_paths.json ($(wc -c < assets/data/script_paths.json) bytes, $(python3 -c 'import json;print(len(json.load(open("'"$WORK"'/assets/data/script_paths.json"))))' 2>/dev/null) keys)"

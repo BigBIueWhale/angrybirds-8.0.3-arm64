@@ -88,22 +88,44 @@ say "  reached frame[${F:-none}]"
 dismiss_system_dialogs "$OUT/opener_00_dialogs.png" >/dev/null 2>&1
 shot 01_menu
 
-# ---- the actual experiment: FORCE MENU TRANSITIONS, then RETURN ---------------------------------
-# The point is not to win or even to arrive anywhere specific — it is to produce transitions and let
-# the two probes describe them. Each step is followed by a pause longer than the probe's 250 ms burst
-# gap, so every transition closes its own burst and gets its own `BURST END` line with a duration in
-# ms that can be compared directly against the owner's "four to five seconds".
-say "== forcing UI transitions (PLAY -> back -> PLAY -> back ...) =="
-for round in 1 2 3 4; do
-  say "  -- round $round: enter --"
-  adb shell input tap 390 266 >/dev/null 2>&1     # PLAY / advance (proven coordinate)
-  sleep 8
-  [ "$round" = 1 ] && shot 02_entered
+# ---- the actual experiment: RE-ENTER AN ALREADY-VISITED SCREEN, REPEATEDLY ----------------------
+#
+# The first version of this tapped a single "PLAY" coordinate four times and produced only the two
+# BOOT bursts — so it measured startup, not the owner's case, and said so. The case that matters is
+# R704i's: a transition that RETURNS to a screen already visited, which is where 84.6% of the opens
+# were re-loads.
+#
+# Route is not guessed; it is the one emu_menu_map.sh pinned from captures (R628a-c):
+#     (383,272)  the ✓ on the tutorial instruction card -> the tutorial LEVEL starts
+#     (19,20)    the PAUSE button -> the pause overlay
+#     (60,140)   the LIST button in that overlay -> LEVEL SELECT
+# so BACK -> pause -> list, repeated, re-enters level select over and over. The FIRST entry is the
+# fresh load; every later one is the return-to-a-visited-screen the owner feels.
+#
+# Coordinates carry emu_menu_map.sh's 0.945 x-calibration (tap space vs screenshot space) already.
+# `dismiss_system_dialogs` runs after EVERY tap, not just at boot: Android 13+ raises the
+# POST_NOTIFICATIONS prompt AFTER launch, and while it holds focus rendering stops — a frozen screen
+# behind a system dialog is indistinguishable from a hang in a log (R628d).
+#
+# Each step is followed by a pause longer than the probe's 250 ms burst gap so every transition
+# closes its own burst and reports its own duration in ms, directly comparable to "four to five
+# seconds".
+say "== reaching the tutorial level, then re-entering LEVEL SELECT repeatedly =="
+adb shell input tap 383 272 >/dev/null 2>&1; sleep 8    # dismiss card -> level starts
+dismiss_system_dialogs >/dev/null 2>&1
+shot 02_level
+for round in 1 2 3 4 5; do
+  say "  -- round $round: pause -> level select --"
+  adb shell input tap 19 20 >/dev/null 2>&1;  sleep 5   # pause overlay
+  dismiss_system_dialogs >/dev/null 2>&1
+  adb shell input tap 60 140 >/dev/null 2>&1; sleep 9   # LIST -> level select
+  dismiss_system_dialogs >/dev/null 2>&1
+  [ "$round" = 1 ] && shot 03_levelselect_first
+  [ "$round" = 3 ] && shot 04_levelselect_again
   say "  -- round $round: back --"
-  adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1
-  sleep 8
+  adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 7
 done
-shot 03_final
+shot 05_final
 sleep 3
 
 # ---- report -------------------------------------------------------------------------------------

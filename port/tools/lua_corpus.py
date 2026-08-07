@@ -58,6 +58,42 @@ def unwrap(plain):
     except Exception as e:
         return None, f"lzma: {e}"
 
+# ---- the inverse, so a patched script can go back into the APK ----------------------------------
+# R704t. The engine's loader at engine+0x7cc104 is the standard Lua 5.1 `lua_load` dispatch: it does
+# `ldrb ip,[r3]` then `cmp ip,#0x1b` and branches to the undump path ONLY on the \x1bLua signature,
+# falling through to the SOURCE PARSER otherwise. (The same routine builds `\x1bLua`,0x51,0,1,4,4,4,4
+# on its stack, independently re-confirming the 4-byte lua_Number.) So a replacement script may be
+# written as PLAIN LUA SOURCE and no bytecode emitter is needed.
+def wrap(plain_bytes):
+    """Lua source or bytecode -> \\x89LZMA… container.
+
+    ⚠️ THE SIZE FIELD IS LEFT AS "UNKNOWN" (0xFFFF…), WHICH IS **NOT** WHAT ROVIO'S FILES CARRY —
+    theirs hold the real uncompressed length. That difference is forced, and the reasoning is worth
+    keeping because the obvious version of this function is subtly broken:
+
+    Python's `lzma.compress` always streams, so it emits an unknown-size header AND a trailing
+    end-of-stream marker. Overwriting the size field afterwards leaves the EOS in place, and a
+    known-size LZMA-alone stream is not supposed to have one. The build container's liblzma
+    (Python 3.10.12) rejects that combination outright — including with `max_length` — while this
+    host's newer liblzma quietly accepts it. So the "tidy" version round-trips on the host, ships a
+    stream the container calls corrupt, and would have been discovered only by a failed build.
+
+    Both forms that DO round-trip in the container keep the unknown-size header, so that is what is
+    emitted. The open question this leaves is whether the ENGINE's decoder accepts an unknown size;
+    it is answered empirically by running the variant, where a rejected asset fails visibly and at
+    once, rather than by guessing at an LZMA implementation that has not been read.
+    """
+    return MAGIC + lzma.compress(
+        plain_bytes, format=lzma.FORMAT_ALONE,
+        filters=[{"id": lzma.FILTER_LZMA1, "preset": 6, "dict_size": 1 << 16}])
+
+def encrypt_bytes(data, key=KEY_ASSETS):
+    pad = 16 - (len(data) % 16)                      # PKCS#7, always 1..16 bytes
+    data = data + bytes([pad]) * pad
+    r = subprocess.run(["openssl", "enc", "-e", "-aes-256-cbc", "-K", key.encode().hex(),
+                        "-iv", "00" * 16, "-nopad"], input=data, capture_output=True)
+    return r.stdout
+
 # ---- layer 3: Lua 5.1 undump --------------------------------------------------------------------
 OPNAMES = """MOVE LOADK LOADBOOL LOADNIL GETUPVAL GETGLOBAL GETTABLE SETGLOBAL SETUPVAL SETTABLE
 NEWTABLE SELF ADD SUB MUL DIV MOD POW UNM NOT LEN CONCAT JMP EQ LT LE TEST TESTSET CALL TAILCALL
@@ -156,6 +192,18 @@ def main():
         for e in errs[:10]: print("  FAIL", e)
         # 808/809 is the expected outcome; anything materially worse means the key or the framing is wrong.
         return 0 if ok >= 800 else 1
+    if cmd == "encrypt":
+        # lua_corpus.py encrypt <plain-in> <encrypted-out>
+        plain = Path(sys.argv[2]).read_bytes()
+        enc = encrypt_bytes(wrap(plain))
+        # ROUND-TRIP BEFORE WRITING. An asset the engine cannot decrypt is indistinguishable from a
+        # game that simply failed to start, so never emit one that has not been read back.
+        back, err = unwrap(decrypt_bytes(enc))
+        if back != plain:
+            print(f"ROUND-TRIP FAILED ({err or 'content differs'}) — refusing to write"); return 1
+        Path(sys.argv[3]).write_bytes(enc)
+        print(f"encrypted {len(plain)} -> {len(enc)} bytes; round-trip verified")
+        return 0
     u = Undump(Path(sys.argv[2]).read_bytes()); top = u.proto()
     if   cmd == "hdr":     print(u.header)
     elif cmd == "strings": print('\n'.join(all_strings(top)))
