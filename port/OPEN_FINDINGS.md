@@ -144,7 +144,36 @@ of wall).
 sets over and over in a single process** — `loadlist.json` ×48, `BUTTONS.compo.json` ×32,
 `INGAME_BIRDS_1.stream.7z` ×27, `THEME_01.compo.json` ×24. If it is unloading a group it immediately
 needs again, **killing that churn removes the burst outright**, which is worth far more than any
-decode speedup. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+decode speedup.
+
+✅ **QUANTIFIED, AND THE OBVIOUS INNOCENT EXPLANATION IS REFUTED.** "48 loads over a multi-hour
+session" could just be 48 scene visits — normal load-on-enter/unload-on-exit, not churn. It is not:
+the same `loadlist.json` is opened **three times inside 5 milliseconds**
+(`03:22:55.755 / .758 / .760`, `phone_fps_bigcore_pinned_log.txt`). That is redundant work inside one
+operation.
+
+Measured per burst by splitting `[AAsset_open]` on a >0.75 s gap, over **three independent A56 logs**
+(boot bursts identical across all three, as a deterministic boot should be):
+
+| burst | opens | unique | redundant | duration |
+|---|---|---|---|---|
+| boot | 637 | 526 | **111 (17.4%)** | 4.11 s |
+| boot | 630 | 608 | 22 (3.5%) | 6.17 s |
+| transition | 52 | 52 | **0 (0.0%)** | 2.59 s |
+| **scene transition** | **157–178** | **89–109** | **68–69 (38.8–43.3%)** | **3.47–4.01 s** |
+
+⭐ **THE BIG SCENE TRANSITION — the one whose 3.5–4 s matches the owner's complaint — is ~40%
+REDUNDANT RE-OPENS** (`GROUNDS_THEME_GROUND_1_1.sheet.json` ×4, `loadlist.json` ×3,
+`GROUNDS_MOON_FEST_GROUND_1.sheet.json` ×3). At boot the redundancy is shader includes —
+`defines.sh`, `uniforms.sh`, `varyings.sh` **×20 each**, i.e. re-read once per shader variant.
+
+⚠️ **DO NOT CONVERT 40% OF OPENS INTO 40% OF SECONDS — that is exactly R119's lesson** (the load
+shares were wrong and the decision was right only because it rested on a stopwatch, not a share). A
+repeated open of a small JSON costs far less than a first open of a big `.7z` stream. **The time
+saving is UNMEASURED.** ⚠️ **And note a shim-side asset cache may not capture it: the repeat cost
+that matters is the GUEST-side decrypt+parse, which re-runs regardless of whether the host re-reads
+the file.** What is established is that the redundancy is real, large by count, and concentrated in
+the exact burst the owner feels. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
