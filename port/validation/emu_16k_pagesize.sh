@@ -116,6 +116,17 @@ adb logcat -c >/dev/null 2>&1; adb logcat -G 64M >/dev/null 2>&1
 # at the moment install finished, and the run then reported "the app is not running" on evidence that
 # had not been collected. `adb logcat -c` did not clear this image's buffer.
 adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
+ABSHIM_LCPID=$!   # R690: this reader outlives the run when the target is the PHONE.
+# `adb emu kill` below only ends an EMULATOR-attached reader; against the phone nothing did,
+# and two of them were found still streaming after 13h, adding device load to every later
+# measurement on a project whose numbers are fps. Kill it on EVERY exit path.
+# R690b: R537's rule — an INT/TERM handler must EXIT, or bash RESUMES the script after it.
+# These scripts previously had NO trap, so Ctrl-C killed them; a bare `trap ... INT TERM`
+# would have made them UNINTERRUPTIBLE. Same two-trap idiom the phone A/B harness uses.
+_abshim_reap(){ a=$ABSHIM_LCPID; [ -n "$a" ] && tr -d "\\0" < /proc/$a/cmdline 2>/dev/null \
+                  | grep -q logcat && kill "$a" 2>/dev/null; }   # only if that pid is STILL ours
+trap '_abshim_reap; exit 130' INT TERM
+trap _abshim_reap EXIT
 # Unfiltered too — a loader rejection is logged by ART, not by our shim — but restricted to the
 # priorities that matter, or the stream is again dominated by system chatter.
 adb logcat -T 1 '*:W' > "$OUT/pagesize16k_full.txt" 2>/dev/null &

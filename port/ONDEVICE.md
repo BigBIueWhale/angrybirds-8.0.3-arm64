@@ -364,7 +364,45 @@ DISJOINT, arms alternating in one session. It is **not shipped**, because it pin
 the single fastest core, and that trade (heat on one core, waiting when that core is busy, antisocial
 on a phone in daily use) has not been paid for with measurements.
 
-`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.
+🚨 **ITS MECHANISM IS NOW IN DOUBT (R691) — SETTLE THIS BEFORE QUOTING OR SHIPPING IT.** The recorded
+hypothesis is "the mixer moves from a 2.60 GHz mid core to the 2.91 GHz core, 1.12x, close to the measured
+13.3%". Measured on the AUDIOPRIO build this turn, **the GL/render thread is itself classified `is_mix`**
+(it calls `nativeMixData` before its first render, and `_aff_done` is `static __thread`, so the first
+dispatch latches the role permanently). Under AUDIOCORE the `is_mix` branch is `pin("audio", 0)` — the
+FASTEST core. So AUDIOCORE may well be pinning the **RENDER** thread to the 2.91 GHz core, which explains
+an fps gain far more directly than relocating the mixer does.
+
+**The overlap is measured; the AUDIOCORE reading is INFERRED** — that run's logs were not retained. One
+command settles it: run the audiocore arm and read which tids emit `[aff]`, then compare against the tids
+emitting `frame[...]`. `phone_sched_delay.sh` gives the corroborating half (run-delay, `schedstat` field 2).
+
+~~`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.~~
+
+⛔ **MEASURED 2026-08-07 (R692) AND IT IS A REGRESSION — DO NOT SHIP IT, AND DO NOT RE-RUN IT EXPECTING A WIN.**
+Alternating, 3 rounds per arm, 150 s of gameplay each, same scene throughout (`scene_drift` 0.01/100),
+all six rounds verified in `1_PoachedEggs` and the phase capture looked at (slingshot loaded, live HUD —
+a played level, not a modal):
+
+```
+A deliverable  n=3  28.09 28.73 29.04   median 28.73   range [28.09, 29.04]
+B audioprio    n=3  26.82 27.52 28.02   median 27.52   range [26.82, 28.02]
+delta -1.21 fps (-4.2%)                 ranges DISJOINT -> ESTABLISHED: A is faster
+```
+
+The precondition was checked FIRST, as this section demands: `[aff] audio -> nice -16 requested, now -16 ok`
+— the request SUCCEEDED, so this is a real effect and not a refused-`setpriority` no-op.
+
+**WHY it loses is the useful part, and it generalises.** The shim runs ONE guest CPU under a coarse lock
+(the Global Emulator Lock). Threads do not run in parallel, they TAKE TURNS. Raising the mixer's priority
+does not create throughput — it changes who wins the lock, so the mixer wins more often and rendering waits
+more. **Under a global lock, priority is zero-sum: audio's gain is render's loss, and frames are what the
+user sees.** Expect any future "just prioritise X" idea to fail the same way until the lock is gone.
+
+⚠️ **AND THE ARM IS NOT WHAT ITS NAME SAYS.** Measured on the phone the same run (R691): THREE tids took
+`nice -16`, and one of them — the tid that also emits the `frame[...]` lines — **is the GL/render thread**.
+`is_mix`/`is_gl` are decided per CALL but `_aff_done` is `static __thread` and latches on the FIRST
+dispatch, so a thread that happens to enter `nativeMixData` before its first render is tagged AUDIO for
+ever and never reaches the `is_gl` branch. So "audio priority" also raised the RENDER thread's priority.
 
 Run when the phone is genuinely free — screen idle, not mid-use. Both arms alternate inside one
 session, which is not optional: unpinned medians of the same build in the same verified scene ranged

@@ -89,6 +89,17 @@ record_build "$APK" "rotate" 2>&1 | tee -a "$LOG"
 say
 say "== 1. get it playing =="
 adb logcat -c >/dev/null 2>&1; adb logcat -T 1 -s abshim > "$ABLOG" 2>/dev/null &
+ABSHIM_LCPID=$!   # R690: this reader outlives the run when the target is the PHONE.
+# `adb emu kill` only ends an EMULATOR-attached reader; against the phone nothing did, and two
+# were found still streaming after 13h, adding device load to every later measurement on a
+# project whose numbers are fps. Kill it on EVERY exit path.
+# R690b: R537's rule — an INT/TERM handler must EXIT, or bash RESUMES the script after it.
+# These scripts previously had NO trap, so Ctrl-C killed them; a bare `trap ... INT TERM`
+# would have made them UNINTERRUPTIBLE. Same two-trap idiom the phone A/B harness uses.
+_abshim_reap(){ a=$ABSHIM_LCPID; [ -n "$a" ] && tr -d "\\0" < /proc/$a/cmdline 2>/dev/null \
+                  | grep -q logcat && kill "$a" 2>/dev/null; }   # only if that pid is STILL ours
+trap '_abshim_reap; exit 130' INT TERM
+trap _abshim_reap EXIT
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 for s in $(seq 1 130); do sleep 5
     f=$(frames); [ -n "$f" ] && [ "$f" -ge 601 ] && { say "  rendering at ~$((s*5))s frame[$f]"; break; }
