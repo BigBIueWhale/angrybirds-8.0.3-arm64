@@ -188,6 +188,21 @@ else
                      <(printf '%s\n' "$CRC_OUT" | awk '{print $3}' | sort) | sed 's/^/      /'
             say "      (expected: data/script_paths.json — the VFS manifest the original stages at runtime)"
         fi
+        # R626: the asset check covers assets/ and res/. An addition ANYWHERE ELSE — a stray dex, an
+        # extra library, a leftover file — would pass every check above. So reconcile the WHOLE
+        # archive: lib/ and META-INF/ are expected to differ (the ABI changes and the APK is
+        # re-signed), and everything else must match entry for entry.
+        ONLY_NEW=$(comm -13 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort) \
+                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort))
+        ONLY_OLD=$(comm -23 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort) \
+                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort))
+        NN=$(printf '%s\n' "$ONLY_NEW" | grep -c .); NO=$(printf '%s\n' "$ONLY_OLD" | grep -c .)
+        if [ "$NO" -eq 0 ]; then
+            ok "outside lib/ and META-INF/, NOTHING from the original was removed ($NN added, listed above)"
+        else
+            bad "$NO original entry(ies) are MISSING outside lib/ and META-INF/:"
+            printf '%s\n' "$ONLY_OLD" | head -8 | sed 's/^/           /'
+        fi
     elif [ "$NIN" = 0 ]; then
         say "  [INFO] no asset entries found to compare — content NOT CHECKED"
     else
