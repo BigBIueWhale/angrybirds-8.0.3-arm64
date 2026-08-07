@@ -4608,6 +4608,27 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * separate decision that needs the A/B first.
      */
     {   static __thread int _aff_done = 0;
+        /* R616: THE AUDIO THREAD MUST NOT INHERIT THE PIN. A thread created after affinity is set
+         * inherits the parent's mask, and that is exactly what happened: with only the emulation
+         * thread pinned, `AudioThread` measured 25/25 samples on the SAME single core. Sharing one
+         * core between the mixer and the engine is a real risk (the mixer has a hard deadline; the
+         * engine does not), and it was never intended -- it was inheritance, not design.
+         *
+         * Measured harmless on the first pass (AudioFlinger underruns 34 -> 34 over 75 s), but
+         * "harmless when idle" is not "safe under load", and this repo has been burned by exactly
+         * that distinction. So the audio thread explicitly widens itself back to every core the
+         * first time it calls in. It is one syscall, once per thread.
+         */
+        if (!_aff_done && name && strstr(name, "nativeMixData")) {
+            _aff_done = 1;
+            long ncpu = sysconf(_SC_NPROCESSORS_CONF);
+            if (ncpu > 0 && ncpu <= 64) {
+                unsigned long all = (ncpu >= 64) ? ~0UL : ((1UL << ncpu) - 1UL);
+                long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(all), &all);
+                LOG("[bigcore] audio thread un-pinned to all %ld cores (mask 0x%lx) -> %s",
+                    ncpu, all, rc == 0 ? "ok" : "FAILED");
+            }
+        }
         if (!_aff_done && name && (strstr(name, "nativeUpdate") || strstr(name, "nativeRender"))) {
             _aff_done = 1;                                   /* attempt once per thread, win or lose */
             long ncpu = sysconf(_SC_NPROCESSORS_CONF);
