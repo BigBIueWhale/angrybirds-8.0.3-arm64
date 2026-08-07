@@ -107,14 +107,44 @@ exactly "every once in a while I see that I have 36 stars". A third hypothesis f
 the data is intact and loads correctly, but the UI reads it too early and the load is slow enough to
 be visible.
 
-**(4) 🟡 NO AIM / TARGET LINE.** The owner compares against Angry Birds 2, which shows a live aim
-line while dragging. **Unverified hypothesis:** AB Classic never had a pre-launch aim line — it
-shows a dotted trail of the PREVIOUS shot — so this would be original behaviour rather than a port
-defect. ⚠️ **But the post-shot trail SHOULD appear, and if it does not, that IS a port defect.** The
-APK does ship `TrajectoryRenderer.lua`, `TrailRenderer.lua` and per-bird `*Trail.lua` particles, so
-the feature exists in the data; whether the port renders it is the question. Note the port
-deliberately neutralised several engine paths for de-phone-homing, so a rendering feature broken as
-collateral is a real possibility worth excluding.
+**(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
+confirmed with evidence.
+
+*There is no default pre-launch aim line in AB Classic; it is a PAID POWER-UP.* The engine's only
+pre-launch line primitives are `drawRubberband` (the slingshot elastic) and `drawSlingScopeNative`
+— there is no generic aim-line binding among the Lua→native draw exports. The decisive corroboration
+is the **unencrypted** `TEXTS_BASIC.dat`: *"The Mighty Scope! / Watch a video / **to improve your
+aim** / for the next $MINUTES minutes!"*, *"Sling Scope laser sight for absolute precision"*,
+`TEXT_POWERUP_SLINGSCOPE`, `SHOP_SLINGSCOPE`, plus `powerups/Powerup_SlingScope.lua` and a dedicated
+`0_Tutorial/Tutorial_slingscope.lua`. **A game does not sell, time-limit and teach a feature that is
+always on.** AB2's always-on aim arc is a different game's design.
+
+*The post-shot dotted trail DOES render, on the owner's exact device.* `reports/shots/phone_play/`
+`c01_b_after.png` + `c01_pre3.png` carry provenance row `phone_play af05dc37da3fdd59…
+device:SM-A566B/api36` — **the shipped hash on an A56** — and show the persistent white dotted arc.
+Cleanest control: `PHONE_05_launched.png` → `PHONE_06_impact.png`, near-white sky pixels **275 →
+1183**, with a complete dotted parabola while the next bird is already loaded.
+
+*No port breakage on this path:* all **3,521** original `assets/` entries are CRC-32-identical to
+Rovio's input APK (`TrajectoryRenderer.lua` CRC `de868667`, `TrailRenderer.lua` `d377ac3c`, all 186
+`particles/` entries); the engine imports **67** `gl*` symbols and `bridge_gl.c` implements all 67,
+passing `GL_POINTS`/`GL_LINES`/`GL_LINE_STRIP` to the driver unread — there is no draw-mode filter
+anywhere in the shim; and all 12 neutralised JNI methods are ads/store/external-launch, none
+touching rendering (`FindClass` class-level neutralisation was tried and REVERTED precisely because
+it broke rendering, `jni_entry.c:2856-2864`).
+
+🔑 **AND A DURABLE FACT ABOUT THE ASSET CRYPTO, worth more than this finding:** the `.lua` assets are
+**AES** (all 808 are exact multiples of 16; engine strings *"Key length ({0}) is not either 16, 24 or
+32 octets"*, *"PAD_MODE_NOPAD … multiple of BLOCK_SIZE"*). Mode is ECB or fixed-IV — 64 distinct
+files share a first ciphertext block, so there is no per-file/filename IV. **THE KEY IS ASSEMBLED AT
+RUNTIME, NOT STORED AS A LITERAL:** an exhaustive offline search came back negative — every byte
+offset in the 11.2 MB engine × keylen 16/24/32 with ASCII- and constant-header detectors (0 hits),
+plus 73,438 derived candidates (MD5/SHA-1/SHA-256 of all 24,474 binary strings, and hex/base64
+decodes) (0 hits). `ShameOnYouHacker`, a 16-char string in the binary, is **not** the key.
+⇒ **Offline key recovery is a dead end; use the runtime `diag_luaload` route** (`jni_entry.c:5380`).
+⚠️ But note the ARCHIVED captures are useless for it: the `if(n>=25) return;` cap means only the
+first 25 boot-time scripts, none of them a trajectory script, and **the `LX<n> <hex>` payload lines
+were never retained — 0 across all of `reports/`.** A fresh non-release x86 build is required.
 
 **(5) NOT A BUG, recorded so it is not mistaken for one:** the star-gated episode unlocks are
 Rovio's own design. The owner's frustration with it is legitimate but it is not something this port
