@@ -272,6 +272,19 @@ fi
 # not a default: fps tracks big-core residency (r=+0.936 on the A56), but hard affinity can make the
 # thread wait on a busy core, concentrates heat, and is antisocial on the owner's phone. Its own
 # artifact name so the deliverable is never touched by an experiment.
+# ABSHIM_AUDIOCORE=1 — pin the MIXER thread (not the engine) to the fastest core. R617: the +19.7%
+# first attributed to ABSHIM_BIGCORE came from the audio thread inheriting that pin, and vanished
+# when inheritance was removed. This isolates it.
+# Implies ABSHIM_AUDIO, like ABSHIM_AUDIOFMT/HALFRATE/NATIVEMIX: this flag pins the MIXER thread, so
+# without a mixer there is nothing to pin and the build would be a silent no-op wearing a name that
+# claims otherwise. Forcing $AUDIO_ON also removes a real naming collision the gate caught —
+# ABSHIM_AUDIO=0 with this flag compiled a DIFFERENT binary under the SAME filename, because the
+# "-silent" mark is chosen by matching `-DABSHIM_AUDIO` as a SUBSTRING and `-DABSHIM_AUDIOCORE`
+# contains it. Making the implication explicit is the idiom this file already uses, and it makes the
+# two configurations compile the same bytes, which is what makes one name correct.
+if [ "${ABSHIM_AUDIOCORE:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOCORE"; OUT_APK="angrybirds-8.0.3-arm64-audiocore.apk"
+fi
 if [ "${ABSHIM_BIGCORE:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BIGCORE"; OUT_APK="angrybirds-8.0.3-arm64-bigcore.apk"
 fi

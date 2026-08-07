@@ -18,7 +18,7 @@
 #endif
 #include "jni_argbuild.h"
 #include <unicorn/unicorn.h>
-#ifdef ABSHIM_BIGCORE
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
 /* Raw syscall rather than the libc wrapper: cpu_set_t/CPU_SET need _GNU_SOURCE, and defining that
  * file-wide would change preprocessing for EVERY build including the shipped one. The affinity mask
  * is just a bitmask, so building it by hand keeps this experiment entirely inside its own #ifdef. */
@@ -4577,83 +4577,71 @@ static void il_dump(void){
       if(o) LOG("[inputlat]   action codes seen: %s(recorded, not assumed)", b); }
 }
 #endif
+
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
+/* R617: pin the CALLING thread to every core running at the machine's maximum clock, or widen it to
+ * all cores. Shared by ABSHIM_BIGCORE (emulation thread) and ABSHIM_AUDIOCORE (mixer thread) so the
+ * two experiments cannot drift apart in anything but WHICH thread they touch — that is the whole
+ * point of the comparison. Topology is READ (cpuinfo_max_freq), never assumed from core numbering. */
+static void abshim_pin_self(const char *who, int widen)
+{
+    long ncpu = sysconf(_SC_NPROCESSORS_CONF);
+    if (ncpu <= 0 || ncpu > 64) return;
+    unsigned long mask = 0; int n = 0; long best = 0, f[64];
+    if (widen) {
+        mask = (ncpu >= 64) ? ~0UL : ((1UL << ncpu) - 1UL); n = (int)ncpu;
+    } else {
+        for (long i = 0; i < ncpu; i++) {
+            char pth[128]; f[i] = 0;
+            snprintf(pth, sizeof pth, "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", i);
+            FILE *fp = fopen(pth, "r");
+            if (fp) { if (fscanf(fp, "%ld", &f[i]) != 1) f[i] = 0; fclose(fp); }
+            if (f[i] > best) best = f[i];
+        }
+        if (best <= 0) return;
+        for (long i = 0; i < ncpu; i++) if (f[i] == best) { mask |= (1UL << i); n++; }
+        if (n <= 0 || n >= (int)ncpu) {          /* homogeneous device: pinning would mean nothing */
+            LOG("[aff] %s: homogeneous topology (%ld cores) - not pinned", who, ncpu);
+            return;
+        }
+    }
+    long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(mask), &mask);
+    LOG("[aff] %s -> %d/%ld core(s)%s (mask 0x%lx) %s",
+        who, n, ncpu, widen ? " (widened)" : " at max clock", mask, rc == 0 ? "ok" : "FAILED");
+}
+#endif
+
 jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty, jvalue *args, int nargs){
 #endif
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
-#ifdef ABSHIM_BIGCORE
-    /* ---- ABSHIM_BIGCORE: pin the emulation thread to the FASTEST core cluster -------------------
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE)
+    /* WHICH thread gets the fast core is the entire experiment (R617).
      *
-     * WHY. R615 measured, on the A56, that frame rate tracks WHICH CORE this thread is on:
-     * Pearson r(BIG-core residency, fps) = +0.936 over 21 intervals; intervals >=90% on the big core
-     * ran a median 29.66 fps against 21.68 for the rest. The device is big.LITTLE (4x1.95 GHz,
-     * 3x2.60 GHz, 1x2.91 GHz) and the scheduler moved the thread off the big core ~15% of the time.
+     * ABSHIM_BIGCORE pins the EMULATION thread. Measured: NOT ESTABLISHED (-3.6%, overlapping) once
+     * the audio thread was stopped from inheriting the mask — and the unpinned emulation thread
+     * already sat 400/400 on the big core in a verified level, so there was nothing to win.
      *
-     * The causal direction is not assumed: Android boosts a HEAVILY LOADED thread onto a big core,
-     * so if placement merely FOLLOWED frame cost, expensive (low-fps) intervals would show MORE big
-     * residency and the correlation would be NEGATIVE. It is +0.936, so placement drives fps.
+     * ABSHIM_AUDIOCORE pins the MIXER thread instead. That is where the earlier +19.7% actually came
+     * from: it arrived only as mask INHERITANCE by the audio thread, and vanished when that was
+     * removed. It also matches what the record already measured independently — sound costs ~14.7
+     * fps in gameplay and the cost is the mixer specifically.
      *
-     * One guest CPU carries the whole engine (this thread holds 77% of the app's CPU ticks), so
-     * there is nothing to parallelise -- the only lever is WHERE that one thread runs.
-     *
-     * THE TOPOLOGY IS READ, NOT ASSUMED. Hardcoding "cpu7" would be correct on this SoC and wrong
-     * on the next one; core numbering is not ordered by speed on all devices. This reads each CPU's
-     * cpuinfo_max_freq and keeps every core at the maximum, so it degrades to a no-op on a
-     * homogeneous device rather than pinning to an arbitrary core.
-     *
-     * DELIBERATELY NOT DEFAULT. Hard affinity is a trade, not a free win: it can make the thread
-     * WAIT for a busy core, it concentrates heat, and it is antisocial on a phone the owner is
-     * using for other things. This flag exists to MEASURE the size of the effect; shipping it is a
-     * separate decision that needs the A/B first.
-     */
+     * Each flag pins ONE thread and leaves the other alone, so an A/B attributes the difference to
+     * the thread rather than to "affinity" in general. */
     {   static __thread int _aff_done = 0;
-        /* R616: THE AUDIO THREAD MUST NOT INHERIT THE PIN. A thread created after affinity is set
-         * inherits the parent's mask, and that is exactly what happened: with only the emulation
-         * thread pinned, `AudioThread` measured 25/25 samples on the SAME single core. Sharing one
-         * core between the mixer and the engine is a real risk (the mixer has a hard deadline; the
-         * engine does not), and it was never intended -- it was inheritance, not design.
-         *
-         * Measured harmless on the first pass (AudioFlinger underruns 34 -> 34 over 75 s), but
-         * "harmless when idle" is not "safe under load", and this repo has been burned by exactly
-         * that distinction. So the audio thread explicitly widens itself back to every core the
-         * first time it calls in. It is one syscall, once per thread.
-         */
-        if (!_aff_done && name && strstr(name, "nativeMixData")) {
-            _aff_done = 1;
-            long ncpu = sysconf(_SC_NPROCESSORS_CONF);
-            if (ncpu > 0 && ncpu <= 64) {
-                unsigned long all = (ncpu >= 64) ? ~0UL : ((1UL << ncpu) - 1UL);
-                long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(all), &all);
-                LOG("[bigcore] audio thread un-pinned to all %ld cores (mask 0x%lx) -> %s",
-                    ncpu, all, rc == 0 ? "ok" : "FAILED");
-            }
-        }
-        if (!_aff_done && name && (strstr(name, "nativeUpdate") || strstr(name, "nativeRender"))) {
-            _aff_done = 1;                                   /* attempt once per thread, win or lose */
-            long ncpu = sysconf(_SC_NPROCESSORS_CONF);
-            if (ncpu > 0 && ncpu <= 64) {
-                long best = 0, f[64];
-                for (long i = 0; i < ncpu; i++) {
-                    char pth[128]; f[i] = 0;
-                    snprintf(pth, sizeof pth,
-                             "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", i);
-                    FILE *fp = fopen(pth, "r");
-                    if (fp) { if (fscanf(fp, "%ld", &f[i]) != 1) f[i] = 0; fclose(fp); }
-                    if (f[i] > best) best = f[i];
-                }
-                if (best > 0) {
-                    unsigned long mask = 0; int n = 0;
-                    for (long i = 0; i < ncpu; i++) if (f[i] == best) { mask |= (1UL << i); n++; }
-                    if (n > 0 && n < (int)ncpu) {   /* no-op on a homogeneous device */
-                        long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(mask), &mask);
-                        LOG("[bigcore] pinned to %d/%ld core(s) at %ld kHz (mask 0x%lx) -> %s",
-                            n, ncpu, best, mask, rc == 0 ? "ok" : "FAILED (left as-is)");
-                    } else {
-                        LOG("[bigcore] homogeneous topology (%ld cores) - no pinning applied", ncpu);
-                    }
-                }
-            }
+        if (!_aff_done && name) {
+            const int is_mix = strstr(name, "nativeMixData") != NULL;
+            const int is_gl  = (strstr(name, "nativeUpdate") || strstr(name, "nativeRender")) != 0;
+#ifdef ABSHIM_BIGCORE
+            if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 0); }
+            if (is_mix) { _aff_done = 1; abshim_pin_self("audio", 1); }   /* never inherit the pin */
+#endif
+#ifdef ABSHIM_AUDIOCORE
+            if (is_mix) { _aff_done = 1; abshim_pin_self("audio", 0); }
+            if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 1); } /* leave the engine free */
+#endif
         }
     }
 #endif
