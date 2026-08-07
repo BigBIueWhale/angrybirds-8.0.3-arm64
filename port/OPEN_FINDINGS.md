@@ -44,6 +44,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R703 (cont. 816). 🛡️ A SAVE GUARD SHIPS AS `-savguard.apk` — and here is exactly what it does NOT cover
+
+**The fix** (see the commit for the full rationale): `f_rename` refuses to let a **≤16-byte, provably
+EMPTY** save replace a larger one, removes the temp, and reports SUCCESS so no save error reaches the
+engine. Built as **`out/angrybirds-8.0.3-arm64-savguard.apk` = `db93b164142eca57`** via
+`ABSHIM_SAVGUARD=1`. The documented deliverable stays **`af05dc37da3fdd59`** and was rebuilt to
+confirm it — a new hash inherits none of its ~31 device-evidence rows, so promoting the guard to
+default before it has run on the A56 would convert every one of those into a claim about an artifact
+no phone has run. Flag proven non-inert: `savguard` string ×1 in the variant, **×0** in the
+deliverable. `test_savguard.c` 8/8, and **five of the eight are controls** asserting the guard stays
+out of the way (a genuine larger save still writes; a 16-byte FIRST save onto no file still writes,
+so a fresh profile works; 16-over-16 writes; non-save paths untouched).
+
+⚠️ **THE LIMITATION, AND IT MAY MATTER MORE THAN THE FIX.** The guard hooks `rename`. That is
+**proven** to be the write path for three of the four save files — captures contain **774
+`settings.lua.tmp`, 365 `highscores.lua.tmp`, 213 `bi_data.lua.tmp`** — but **the
+`A<sha1>GC1` currency blob appears ZERO times in any capture ever taken here.** Its write path is
+therefore **unobserved**: the guard covers it *if* it uses temp-then-rename, and does nothing if the
+engine writes it in place.
+
+🔴 **THAT IS THE FILE `extrastars` LIVES IN — and R702's leading reading of "0 stars and 2 coins" is
+that the lost counter IS `extrastars`.** So the guard may not cover the very file the owner is
+losing. Stated plainly rather than buried, because "a save guard shipped" would otherwise read as
+"the bug is handled".
+
+⛔ **DELIBERATELY NOT HARDENED FURTHER YET.** The obvious extension — snapshot on `fopen("w")` and
+restore on `fclose` if the result is empty — needs a path-tracking side table and would be a
+materially more invasive guard for a path **nobody has ever observed being taken**. This repo's own
+measured base rate is roughly **one defect per new guard** (R650/R651/R652), so building it against
+a guess is the wrong trade. **One device session settles it:** watch for any open/write of an
+`A…GC1` file while playing, and if it uses rename the existing guard already covers it.
+
 ### R702 (cont. 815). 🔴 **OPEN — THE FIRST USER-REPORTED DEFECTS FROM REAL PLAY ON THE A56.** Four of them, and they outrank everything else queued
 
 **GENUINELY OPEN. Read this before picking any other work.** Every finding in this file until now
