@@ -442,6 +442,47 @@ a multi-hour **thermal** soak · a **contended-device** test · an **underrun ch
 (idle showed none: AudioFlinger 34 → 34) · and the mechanism confirmed (the mixer is believed to move
 from a 2.60 GHz mid core to the 2.91 GHz core, 1.12x — close to the measured 13.3%, but NOT verified).
 
+## The SECOND device (Xiaomi Redmi Note 11 Pro+ 5G) — what it can and cannot do
+
+Recorded so its limits are not re-discovered. This is a **dev rig, not a target**: the deliverable
+is for the A56. `21091116UG` / `pissarropro`, serial `e6yhz9hajbbuxw7t`, Dimensity 920 (2×2.5 GHz
+A78 + 6×2.0 GHz A55), Android 13 / API 33, 4 KB pages.
+
+⭐ **Why it is worth having: `ro.product.cpu.abilist` is `arm64-v8a,armeabi-v7a,armeabi`, so it runs
+Rovio's 32-bit code NATIVELY.** It is the only hardware here that can act as ground truth for the
+A32 emulator.
+
+⛔ **MIUI blocks installation, and it is not fixable from the shell.** `adb install`, device-side
+`pm install`, `pm install -i com.android.vending`, and the full `install-create/write/commit`
+session API all fail `INSTALL_FAILED_USER_RESTRICTED` at commit. **This is NOT a USB-only
+restriction — R696 tested the wireless transport too (`10.0.0.3:46653`, same device, confirmed by
+`ro.serialno`) and it fails identically.** Do not spend another session on that idea. The user has
+no restrictions (`dumpsys user` → "Effective restrictions: none"), `verifier_verify_adb_installs=0`
+and `install_non_market_apps=1` were already permissive, granting shell the
+`REQUEST_INSTALL_PACKAGES` appop changed nothing, and `settings put` is refused (MIUI strips
+WRITE_SECURE_SETTINGS from shell).
+
+⛔ **Input injection is blocked too.** `input tap/swipe/keyevent` and monkey pointer scripts all
+fail `SecurityException: INJECT_EVENTS`. Raw `sendevent` to `/dev/input/*` would bypass the
+framework and DAC allows it (shell is in group 1004 `input`, the nodes are `rw`), but SELinux is
+**Enforcing** and denies the write on all 7 devices. No `su`. The touchscreen is
+`/dev/input/event5` "goodix_ts", 8640×19200 raw over a 1080×2400 screen = exactly 8× scale —
+recorded for if injection ever becomes possible. The single toggle that would lift both blocks is
+Developer options → **USB debugging (Security settings)**, which Xiaomi gates behind a SIM + Mi
+account.
+
+✅ **What works without any of that:** `logcat`, `/proc`, `dumpsys`, `uiautomator dump`, `screencap`,
+`am start` / monkey LAUNCHER, `adb push` — **and, added by R696 because the earlier list missed it
+and it is the one that mattered: executing native binaries from `/data/local/tmp`.** `/data` is
+mounted without `noexec` and the `shell` domain may exec there (verified: a pushed binary runs as
+uid 2000 under Enforcing SELinux). Package installation being locked does **not** imply code
+execution is.
+
+That single capability is what `port/validation/phone_armdiff.sh` runs on: it pushes an
+armeabi-v7a binary that executes an A32 instruction corpus natively and diffs the architectural
+result against Unicorn. See `port/validation/armdiff/README.md` for what that does and does not
+prove.
+
 ## Before you install: check you have the file this repo built
 
 The APK is distributed through a **public** repository, so confirm the bytes before trusting them.

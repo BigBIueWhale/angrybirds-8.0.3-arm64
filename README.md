@@ -394,6 +394,33 @@ Everything reachable without the physical phone has been verified against the **
 
 > **SUPERSEDED 2026-07-30 by R50 in `port/OPEN_FINDINGS.md`: the deliverable HAS now been executed on the physical Galaxy A56 (SM-A566B, Android 16, `abilist=arm64-v8a` only). It installed from the published bytes, played, scored 15380, cleared the level with 3 stars / 45500, and advanced to level 2 — `h_fatal 0`, `uaf-survive 0`, `init_array 125/125`, `frame[2101]`. See `PROOF_22`–`PROOF_27`. The text above is kept as the honest record of what was true before that run.**
 
+### The emulator itself is now checked against real ARM hardware
+
+Everything above compares emulation against emulation — the x86 mirror, the AArch64 cross suites,
+and the lockstep differentials that check a native shortcut against **the guest's own emulated
+execution**. They share a blind spot: *if Unicorn's ARM32 semantics were wrong, both sides of all
+of them would be wrong the same way and they would still agree.*
+
+R696 closes it. A second phone (Xiaomi Redmi Note 11 Pro+, abilist
+`arm64-v8a,armeabi-v7a,armeabi`) executes 32-bit ARM code **natively**, so it can say what the
+right answer is. The same instruction with the same input registers and flags is run on that
+silicon and on Unicorn configured exactly as the shipped shim configures it:
+
+| corpus | cases | seeds | distinct encodings | divergences |
+|---|---|---|---|---|
+| integer (ALU, shifts, multiplies, saturating, bitfield, parallel SIMD, `SEL`) | 1,000,000 | 20 | 698,666 | **0** |
+| floating point (VFP scalar: arithmetic, `VSQRT`, `VCMP(E)`, `VCVT`, f32 **and** f64) | 1,000,000 | 20 | 256,191 | **0** |
+
+The float half is the one that matters for a physics game: a divergence in NaN propagation,
+denormals or rounding would not crash anything, it would quietly make the simulation behave
+differently. The corpus is proven to reach that territory rather than assumed to — in the recorded
+capture 1,786 of 2,000 cases produce a NaN and 1,966 raise an FP exception flag.
+
+**What it does not cover:** loads, stores and branches (random operands would fault, testing the
+harness instead of the emulator), NEON, Thumb, and the shim's native substitutions — it validates
+the interpreter those bypass. Details and the full caveat list:
+`port/validation/armdiff/README.md`.
+
 
 | | Status |
 |---|---|

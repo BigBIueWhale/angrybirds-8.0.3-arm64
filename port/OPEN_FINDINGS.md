@@ -21,11 +21,17 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > **GENUINELY OPEN, of everything filed since R567 (the range I can vouch for by having done it):**
 >
+> ⚠️ **THIS TABLE WENT STALE AND SAID SO NOWHERE (corrected 2026-08-07, R696).** Two of its three rows
+> were closed on the phone on **2026-08-06 (cont. 749)** and the table kept listing them as outstanding
+> work *needing the phone* for a further day. That is this file's own documented defect — an entry that
+> reads as open with no forward pointer — committed by the very index added to cure it. **A row here is
+> now required to carry its own disposition; do not leave a closed row for the reader to disprove.**
+>
 > | finding | what remains | needs |
 > |---|---|---|
-> | **R567 / R583** | the EGL-context-recreate path has never been exercised anywhere; three separate levers failed to force it, so it is *unexercised*, not *proven safe*. An `ABSHIM_TABLEHW` capture on the A56 would close the device half | the phone |
-> | **R570** | Android's own ledger recorded the **pre-fix** build hanging in the owner's hands. `af05dc37` has never had ≥30 min of play on hardware, so the fix is unconfirmed *there* | the phone |
-> | **R588** | the write-after-free rate (~1300/hour, linear) is measured on the **x86 mirror only**. `ABSHIM_WAFLOG` now exists for the arm64 build, so the device figure is one soak away | the phone |
+> | ~~**R567 / R583**~~ **CLOSED** | the device half is **done**: the `ABSHIM_TABLEHW` capture ran on the A56 (cont. 749) → `abuf peak=37`, `ft peak=2`, and **no `evbo` line at all**, i.e. the evbo table stays EMPTY on the A56 — which is the measurement that was asked for. The *offline* half stands unchanged and is not a defect: the EGL-context-recreate path remains **unexercised, not proven safe**, and was deliberately not "fixed" (see the R567 entry itself) | — |
+> | ~~**R570**~~ **CLOSED** | `af05dc37` has now had **41 minutes of ACTIVE play** on hardware (frame 9301 → 69301, single pid 9077), read the ANR ledger before and after → **no new entry**; the one ANR on record predates this build's install by 5.4 h and belongs to the pre-fix build. That soak also passed **frame 65401, where R319's hang reproduced TWICE** | — |
+> | **R588** | ⚠️ **THE ONE STILL OPEN.** The write-after-free rate (~1300/hour, linear) is measured on the **x86 mirror only**. `ABSHIM_WAFLOG` now exists for the arm64 build, so the device figure is one soak away — but no soak has ever run it (grepped: the flag is described in the record, never reported as executed on hardware) | the phone |
 >
 > **Everything else filed in that range is answered**, including several that answered themselves in
 > the opposite direction from the guess that started them. **Nothing offline is outstanding.**
@@ -37,6 +43,84 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > so disarming it took a build-default check plus three later findings. Pointer now added there.
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
+
+### R696 (cont. 809). ⭐ THE A32 EMULATOR MATCHES REAL ARM SILICON — 2,000,000 cases (integer AND float), 0 divergences, and it is the first check here whose reference is not a model
+
+**RESOLVED — and it closes a blind spot rather than a bug.** Every correctness check this port
+owned compared emulation against emulation: the x86 mirror, the qemu-user AArch64 suites, and the
+lockstep/float differentials, which compare a native substitution against **the guest's own
+emulated execution**. All three share one blind spot — *if Unicorn's A32 semantics are wrong, both
+sides of every one of those comparisons is wrong in the same way and they all agree.* The
+9,820,090-float and 96.9 MB differentials prove the substitutions match the interpreter. Nothing
+proved the interpreter matches an ARM CPU.
+
+**The opportunity was hardware.** The Redmi Note 11 Pro+ has abilist
+`arm64-v8a,armeabi-v7a,armeabi` and executes Rovio's 32-bit instruction set natively. MIUI blocks
+every install path on it — **including the wireless transport, which R696 tested and cont. 808 had
+not** — but native execution from `/data/local/tmp` works, and that is all this needs.
+
+**Method.** Same 14 input GPRs + `NZCVQ`/`GE[3:0]` + one instruction driven into the phone's own
+AArch32 state and into Unicorn configured **exactly as `port/shim/src/cpu.c:332` configures it**
+(no cpu-model override → Cortex-A15). The corpus is compiled, not interpreted: `gen_corpus.py`
+emits one function per case with the instruction inline as a `.word`, so there are no RWX pages.
+
+**Result: 2,000,000 cases over 40 independent seeds, ZERO divergences**, in two corpora:
+
+| corpus | cases | seeds | distinct encodings | divergences |
+|---|---|---|---|---|
+| integer | 1,000,000 | 20 | 698,666 | **0** |
+| VFP | 1,000,000 | 20 | 256,191 | **0** |
+
+*Integer:* data-processing (all 16 opcodes × immediate / shifted-by-immediate incl. RRX /
+shifted-by-register), multiplies incl. long and `S` forms, `QADD`/`QSUB`/`QDADD`/`QDSUB`,
+`SSAT`/`USAT`, bitfield, `CLZ`/`RBIT`/`REV*`, extends with rotate, `PKH*`, and the parallel SIMD
+adds plus `SEL`. The sticky **Q** flag and the **GE** bits are the point: they are the most
+mis-emulated corner of A32 and are compared on every case.
+
+*VFP (added the same turn):* 32 single registers aliasing `d0`–`d15`, plus **FPSCR** — rounding
+mode, flush-to-zero, default-NaN, the compare flags and the sticky exception bits.
+`VADD`/`VSUB`/`VMUL`/`VDIV`/`VNMUL`/`VMLA`/`VMLS`/`VNMLA`/`VNMLS`, `VABS`/`VNEG`/`VSQRT`/`VMOV`,
+`VCMP`/`VCMPE` (incl. against `#0.0`), `VCVT` f32↔f64 and ↔s32/u32 in both rounding forms, each in
+`.f32` and `.f64`. **This is the half that matters most for THIS application:** the port runs a
+physics game, and a divergence in NaN propagation, denormals or rounding would not crash anything —
+it would quietly make the simulation behave differently from the one Rovio shipped, which is
+exactly what no crash-free soak can find. Registers are compared as **bit patterns, not floats**
+(two NaNs that compare unequal as numbers are the same result; two NaNs with different payloads are
+a real divergence — comparing numerically would invert both).
+
+✅ **AND THE FLOAT CORPUS IS PROVEN NON-VACUOUS RATHER THAN ASSUMED** — `test_armdiff.sh` asserts
+it: in the recorded capture **1,786 of 2,000 cases produce a NaN**, **1,966 raise a cumulative
+exception flag**, and **5 distinct NZCV patterns** appear. A float corpus of tame normals would
+match trivially and prove nothing, which is this repo's vacuous-pass trap in a new place. ⚠️ The
+FPSCR exception-**enable** bits are deliberately never set: trapped FP exceptions would raise
+`SIGFPE` on the phone and the harness would die instead of reporting.
+
+⚠️ **THE FIRST MISMATCH IT FOUND WAS MINE, NOT THE EMULATOR'S, AND IT IS THE USEFUL LESSON.** A
+plain `rsb r2, r6, #imm` came back with `lr=0` from Unicorn and the correct input value from the
+phone. Cause: **`r13`/`r14` are BANKED PER MODE on ARM**, and the harness wrote CPSR *after* the
+GPRs, so setting mode `0x10` made QEMU swap register banks and discard the LR just written. Fixed
+by writing CPSR first. **A differential's first finding is usually its own harness — the run that
+matters is the one after that stops happening.**
+
+🧪 **PROVEN ABLE TO FAIL, against the REAL recorded bytes rather than a synthetic fixture:** a
+wrong register bit, a wrong CARRY bit, and a claim that a different instruction executed are each
+required to be detected **and correctly classified** (reg vs cpsr vs integrity-abort). The
+integrity control matters most — `dev_main.c` reads the instruction back out of its own code
+stream and reports it, so a `cases.S` built from a different corpus aborts instead of silently
+comparing unrelated things.
+
+**WHAT IT DOES NOT COVER — do not let this grow in the retelling:** no loads/stores/branches (they
+would fault on random operands and test the harness), **no NEON/Advanced SIMD** (scalar VFP *is*
+covered), no Thumb, not the shim's native substitutions (it tests the interpreter they bypass), and
+not memory ordering or exceptions.
+The phone is ARMv8-A executing AArch32 while Unicorn models ARMv7-A; for these classes the
+semantics are defined identically, which is why a divergence *would* be a finding — but that is an
+assumption, not a measurement.
+
+📌 **The evidence outlives the borrowed phone.** One 2,000-case round is committed under
+`reports/shots/armdiff/` and re-checked offline by `test_armdiff.sh` on every gate run, controls
+and all; `dev.bin` is the irreplaceable half. Instrument and full caveats:
+`port/validation/armdiff/README.md`.
 
 ### R588 (cont. 723). THE WAF LEAK IS LINEAR, NOT ACCELERATING — and the KB/hour figure I quoted was invented
 
@@ -518,6 +602,14 @@ trade that made R567's *code* fix not worth taking.
 
 ### R570 (cont. 691). ⚠️ ANDROID RECORDED THE PRE-FIX BUILD HANGING DURING THE OWNER'S OWN PLAY — third-party corroboration of the 29-min deadlock, and a soak that is now justified
 
+> ✅ **CLOSED 2026-08-06 (cont. 749) — READ THIS BEFORE THE ALARM BELOW.** The soak this entry calls for
+> was RUN on the phone: **41 minutes of ACTIVE play** on `af05dc37` (frame 9301 → 69301, single pid
+> 9077), ANR ledger read before and after → **no new entry**. It also passed **frame 65401, where
+> R319's hang reproduced TWICE**. The single ANR described below predates this build's install by
+> **5.4 h** and belongs to the **pre-fix** build. *(Forward pointer added R696: this entry sat with an
+> alarming headline and no disposition for a day after it was answered — the exact defect R454 taught
+> this file.)*
+
 `dumpsys dropbox` keeps Android's own crash/ANR ledger. It contains exactly one entry for this package:
 
 ```
@@ -633,6 +725,12 @@ Deliverable UNCHANGED `af05dc37da3fdd59`.
 ---
 
 ### R567 (cont. 688). THE EGL-CONTEXT-RECREATE PATH HAS NEVER RUN ANYWHERE — analysed, found harmless, and deliberately NOT "fixed"
+
+> ✅ **DEVICE HALF CLOSED 2026-08-06 (cont. 749); the offline half stands.** The `ABSHIM_TABLEHW`
+> capture this entry asks for ran on the A56: **`abuf peak=37`, `ft peak=2`, and NO `evbo` line at
+> all** — the evbo table stays **EMPTY** on the A56. What remains is NOT a defect and NOT device work:
+> the EGL-context-recreate path is still **unexercised, not proven safe**, and is deliberately left
+> unfixed for the reasons this entry sets out. *(Forward pointer added R696.)*
 
 The one thing R687 could not test on the phone (does it render after UNLOCK?) has a code-level
 analogue that needs no phone: **a second `nativeInit`.** Rovio's Java is a `GLSurfaceView.Renderer`,
