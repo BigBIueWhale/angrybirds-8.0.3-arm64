@@ -152,6 +152,22 @@ the second is the authority.** (The same grep re-confirms the `GC1` blob is neve
 session where no extrastars are earned, so that limitation stands unchanged.)
 Fix variant is now **`a62bf2c8758dba6b`**, superseding `db93b164142eca57`.
 
+✅ **R704f — END-TO-END VERIFIED, WHICH IS THE HALF THE UNIT TESTS COULD NOT REACH.** Unit tests
+prove the guard blocks the destructive write; they cannot prove the thing that would actually hurt
+the owner — that it does **not** block a LEGITIMATE save. `emu_save_test.sh` on
+`x86shim-mirror-savguard`, a real playthrough with a force-stop and relaunch, **`DONE (FAIL=0)`**:
+
+```
+1st-launch saves written : 46 private files
+settings.lua survived the relaunch (1552 bytes)      highscores.lua survived (272 bytes)
+2nd launch read its own files back (32 reads) · 125/125 ctors · frame[601] · h_fatal 0
+```
+
+⭐ **And the decisive line: the guard fired ZERO times** (`savguard` appears 0× in the run log).
+It stayed completely out of the way of 46 legitimate writes, including a **272-byte populated
+`highscores.lua`** that survived the restart intact. So the guard is not a save-blocker; it only
+engages on the empty-over-populated case it was built for.
+
 🔴 **THAT IS THE FILE `extrastars` LIVES IN — and R702's leading reading of "0 stars and 2 coins" is
 that the lost counter IS `extrastars`.** So the guard may not cover the very file the owner is
 losing. Stated plainly rather than buried, because "a save guard shipped" would otherwise read as
