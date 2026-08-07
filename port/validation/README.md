@@ -752,6 +752,8 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/vacuous_zero.py` | find zeros that mean "nothing was measured" rather than "nothing was wrong" — a 0 problem count beside a 0 observation count. |
 | `port/validation/flag_effect_check.sh` | does a build flag actually change the binary? Builds both and compares sha256 — the ONLY detector that has caught the inert-flag trap (3/3); run it when ADDING a flag. Needs docker, so not in the offline gate. |
 | `port/validation/test_vacuouszero.sh` | the vacuous-zero detector must fire on 0-from-0, stay quiet on a real pass, and collapse repeats. @stage1 |
+| `port/validation/elf_pagealign.py` | every AArch64 ELF we ship must survive a 16 KB page: parses LOAD `p_align` straight out of the APK, no emulator. ARM 32-bit payloads are EXEMPT (bionic never loads them) and a run examining zero AArch64 objects reports VACUOUS instead of passing. The cheap half of R187, runnable every commit. |
+| `port/validation/test_pagealign.sh` | the shipped shim must stay >= 16 KB-aligned, with the same shim patched to 0x1000 as the control and an ARM-only run required to read VACUOUS. @stage1 |
 | `port/validation/test_latencyrows.sh` | every README latency row must be arithmetically consistent with its OWN scene's fps — the mispairing that produced two wrong published figures. @stage1 |
 | `port/validation/test_scenedrift.sh` | scene_drift.py must pass identical scenes and refuse changed ones, both threshold directions. @stage1 |
 | `port/validation/test_logspan.sh` | log_span.py must refuse a window the capture does not cover — with both controls (true claim passes, 2.2x-wrong claim refused). @stage1 |
