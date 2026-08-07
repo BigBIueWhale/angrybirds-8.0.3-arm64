@@ -5905,6 +5905,16 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
     (void)reserved;
     { int pfd[2]; if(pipe(pfd)==0){ dup2(pfd[1],2); close(pfd[1]);
         pthread_t t; if(pthread_create(&t,NULL,stderr_pump,(void*)(long)pfd[0])==0) pthread_detach(t); } }
+#ifdef ABSHIM_LUALOG
+    /* R704k: STDOUT too. Lua's print() writes to fd 1, and Android sends an app's stdout to
+     * /dev/null exactly as it does stderr -- so every diagnostic the GAME'S OWN SCRIPTS emit has
+     * been invisible here for the whole project. That is precisely why R704j could not test the
+     * dynamicassets hypothesis ("Menu page does not defined dynamic asset requirements..."): the
+     * warning's absence from the logs was UNOBSERVABLE, not evidence. Same pipe+pump as stderr.
+     * Behind a flag, so the deliverable stays byte-identical. */
+    { int pfd[2]; if(pipe(pfd)==0){ dup2(pfd[1],1); close(pfd[1]);
+        pthread_t t; if(pthread_create(&t,NULL,stderr_pump,(void*)(long)pfd[0])==0) pthread_detach(t); } }
+#endif
     { pthread_t wt; if(pthread_create(&wt,NULL,watchdog_thread,NULL)==0) pthread_detach(wt); }
     pthread_mutex_init(&G.bel,0);
     if(load_engine_bytes()){ return JNI_VERSION_1_6; }

@@ -203,7 +203,24 @@ static uint64_t f_fread(cpu_t*c,mcur*u){ uint32_t p=W(c,u),size=W(c,u),n=W(c,u),
     while(total){ size_t k=total<sizeof buf?total:sizeof buf; size_t got=fread(buf,1,k,h); if(got){ gwr(c,p+(uint32_t)done,buf,(uint32_t)got); done+=got; } if(got<k) break; total-=k; }
     return (uint32_t)(done/size); }
 static uint64_t f_fwrite(cpu_t*c,mcur*u){ uint32_t p=W(c,u),size=W(c,u),n=W(c,u),gf=W(c,u); FILE*h=hf_of(gf); if(!size) return 0;
-    if(!h) return n;   /* unknown FILE* (stdio stream via __sF): pretend success + discard, so the engine sees no write error */
+    if(!h){
+#ifdef ABSHIM_LUALOG
+        /* R704k: THIS DISCARD IS WHY NO GUEST-SCRIPT DIAGNOSTIC HAS EVER BEEN SEEN IN THIS PROJECT.
+         * Lua's print() ends in fwrite() on the guest's `stdout`, which is a static __sF stream in
+         * the guest's own libc -- never registered in the side table -- so hf_of() misses and the
+         * bytes are dropped HERE, inside the bridge. Redirecting the host's fd 1 cannot help,
+         * because the write never reaches the host at all; I tried that first and it changed
+         * nothing, which is what sent me here.
+         * Under the flag, re-emit those bytes to logcat instead of dropping them, so the game's own
+         * scripts can be heard. Off by default: the deliverable keeps the discard, and keeps its
+         * bytes. */
+        size_t tot=(size_t)size*n; if(tot>4000) tot=4000;
+        if(tot){ char b[4096]; grd(c,p,b,(uint32_t)tot); b[tot]=0;
+                 for(size_t i=0;i<tot;i++) if(b[i]=='\n'||b[i]=='\r') b[i]=' ';
+                 flog("[guest-stdio] %s", b); }
+#endif
+        return n;   /* unknown FILE* (stdio stream via __sF): pretend success, so the engine sees no write error */
+    }
     size_t total=(size_t)size*n, done=0; uint8_t buf[8192];
     while(total){ size_t k=total<sizeof buf?total:sizeof buf; grd(c,p+(uint32_t)done,buf,(uint32_t)k); size_t put=fwrite(buf,1,k,h); done+=put; if(put<k) break; total-=k; }
     return (uint32_t)(done/size); }

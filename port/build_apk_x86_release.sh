@@ -119,6 +119,10 @@ fi
 # LEGITIMATE save" -- which only a real playthrough can answer.
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_SAVGUARD"
+fi
+# R704k: capture the GUEST SCRIPTS' own print() output, which has been going to /dev/null.
+if [ "${ABSHIM_LUALOG:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_LUALOG"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
@@ -663,6 +667,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-heaphw.apk"
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_SAVGUARD:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-savguard.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_LUALOG:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-lualog.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"

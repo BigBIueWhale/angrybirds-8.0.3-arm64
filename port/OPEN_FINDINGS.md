@@ -527,7 +527,37 @@ grep). Not doing it again.
 📌 **THE NEXT STEP, IN ORDER:** (1) establish whether Lua `print` output is observable — bridge it or
 prove it is already bridged; (2) only then read the warning's presence or absence as evidence;
 (3) decompile `dynamicassets.lua` properly (`undump.py` exists) to see what actually drives the
-release. All three are OFFLINE work. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+release. All three are OFFLINE work.
+
+### ❌ R704k — STEP (1) ATTEMPTED AND **FAILED**. Guest-script output is still not observable, and the warning's absence STILL proves nothing
+
+Recorded as a failure because a half-finished observability attempt is exactly the kind of thing that
+later gets mistaken for "we checked".
+
+**What was found, and it is worth keeping.** Two real discoveries, neither sufficient:
+
+* **The shim redirects fd 2 (stderr) to logcat but NOT fd 1 (stdout)** (`jni_entry.c` JNI_OnLoad).
+  Lua's `print` writes to stdout. Added the same pipe+pump for fd 1 under `ABSHIM_LUALOG`.
+  **Result: no change.**
+* **`bridge_file.c:206` DISCARDS every write to the guest's own stdio streams** —
+  `if(!h) return n;  /* unknown FILE* (stdio stream via __sF): pretend success + discard */`.
+  The guest's `stdout` is a static `__sF` stream in its own libc, never registered in the side
+  table, so `hf_of()` misses and the bytes die inside the bridge — which is why redirecting the
+  host's fd 1 could not possibly have worked. Under the flag, those bytes are now re-emitted as
+  `[guest-stdio] …` instead of dropped. **Result: ZERO such lines in a full playthrough
+  (`DONE FAIL=0`).**
+
+⇒ **Lua output does not reach `f_fwrite`-on-an-unmapped-FILE either.** Remaining candidates, none
+tested: the engine's Lua build uses a custom `lua_writestring` that is not `fwrite`; `print` is
+replaced by an engine function; or `print` is genuinely never called on this path.
+
+⛔ **SO THE `dynamicassets` HYPOTHESIS REMAINS UNTESTED, and its warning's absence remains
+UNOBSERVABLE rather than informative.** Do not let the two failed attempts above be mistaken for
+evidence against it.
+
+✅ The two flags are kept because they are real, documented capability with a real finding attached
+(the bridge-level discard was previously undocumented), and both are off by default — the
+deliverable rebuilds byte-identically to `af05dc37da3fdd59`. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
