@@ -106,6 +106,13 @@ fi
 # driving the retry loop. Diagnostic only; never a shipping build.
 if [ "${ABSHIM_RESOLVER_TRACE:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_RESOLVER_TRACE"
+fi
+# R704: heap-budget diagnostic on the MIRROR. galloc manages the emulated 32-bit GUEST heap, and
+# that heap is the same program making the same allocations whichever host emulates it -- so the
+# mirror can size QUARANTINE_N's headroom WITHOUT the A56, which I had been wrongly treating as
+# device-blocked work.
+if [ "${ABSHIM_HEAPHW:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_HEAPHW"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
@@ -643,6 +650,11 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # named BELOW the mirror line: WAFLOG is layered ON TOP, per this file's own ordering rule (R573).
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_WAFLOG:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-waflog.apk"
+# R704: same layering rule. My first attempt named this up with the CUTFLAG block and MIRROR
+# silently overrode it further down, CLOBBERING x86shim-mirror.apk -- R62's exact hazard, hit
+# while trying to avoid it. The name must be set BELOW the mirror line, not above it.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_HEAPHW:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-heaphw.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
