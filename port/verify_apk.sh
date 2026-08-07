@@ -188,19 +188,27 @@ else
                      <(printf '%s\n' "$CRC_OUT" | awk '{print $3}' | sort) | sed 's/^/      /'
             say "      (expected: data/script_paths.json — the VFS manifest the original stages at runtime)"
         fi
-        # R626: the asset check covers assets/ and res/. An addition ANYWHERE ELSE — a stray dex, an
+        # R688: the asset check covers assets/ and res/. An addition ANYWHERE ELSE — a stray dex, an
         # extra library, a leftover file — would pass every check above. So reconcile the WHOLE
-        # archive: lib/ and META-INF/ are expected to differ (the ABI changes and the APK is
-        # re-signed), and everything else must match entry for entry.
-        ONLY_NEW=$(comm -13 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort) \
-                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort))
-        ONLY_OLD=$(comm -23 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort) \
-                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE '^(-|lib/|META-INF/)' | sort))
+        # archive: lib/ is expected to differ (the ABI changes) and re-signing rewrites exactly three
+        # kinds of file, and everything else must match entry for entry.
+        #
+        # R688b: this used to exclude ALL of META-INF/, which silently dropped 12 ORIGINAL entries
+        # (the support-library `*.version` markers) out of the reconciliation — losing or corrupting
+        # one of them would have been invisible. Signing only rewrites MANIFEST.MF and the .SF/.RSA
+        # pair, so only those are excluded now; the 12 originals are held to the same standard as
+        # every other entry.
+        SIGX='^(-|lib/|META-INF/MANIFEST\.MF$|META-INF/[^/]*\.([Ss][Ff]|[Rr][Ss][Aa]|[Dd][Ss][Aa]|[Ee][Cc])$)'
+        ONLY_NEW=$(comm -13 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE "$SIGX" | sort) \
+                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE "$SIGX" | sort))
+        ONLY_OLD=$(comm -23 <(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE "$SIGX" | sort) \
+                            <(unzip -l "$A"  2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE "$SIGX" | sort))
         NN=$(printf '%s\n' "$ONLY_NEW" | grep -c .); NO=$(printf '%s\n' "$ONLY_OLD" | grep -c .)
+        NMETA=$(unzip -l "$IN" 2>/dev/null | awk 'NF>=4 && $4!="Name"{print $4}' | grep -vE "$SIGX" | grep -c '^META-INF/')
         if [ "$NO" -eq 0 ]; then
-            ok "outside lib/ and META-INF/, NOTHING from the original was removed ($NN added, listed above)"
+            ok "outside lib/ and the 3 signature files, NOTHING from the original was removed ($NN added, listed above; the $NMETA original META-INF entries ARE reconciled)"
         else
-            bad "$NO original entry(ies) are MISSING outside lib/ and META-INF/:"
+            bad "$NO original entry(ies) are MISSING outside lib/ and the signature files:"
             printf '%s\n' "$ONLY_OLD" | head -8 | sed 's/^/           /'
         fi
     elif [ "$NIN" = 0 ]; then
