@@ -4586,7 +4586,16 @@ static void il_dump(void){
 static void abshim_pin_self(const char *who, int widen)
 {
     long ncpu = sysconf(_SC_NPROCESSORS_CONF);
-    if (ncpu <= 0 || ncpu > 64) return;
+    if (ncpu <= 0 || ncpu > 64) {
+        /* R620: SAY SO. Both early exits used to return in SILENCE, so on a device where this cannot
+         * work the flag would do nothing and log nothing — and a measurement would read as "pinning
+         * does not help" when it never ran. That is the "flag that silently does nothing" failure
+         * this repo has already paid for twice in this feature alone (it shipped once inside an
+         * #ifdef that was never compiled, caught only because the variant's hash EQUALLED the
+         * deliverable's). An ineffective flag must be loud. */
+        LOG("[aff] %s: refusing to pin - implausible core count (%ld)", who, ncpu);
+        return;
+    }
     unsigned long mask = 0; int n = 0; long best = 0, f[64];
     if (widen) {
         mask = (ncpu >= 64) ? ~0UL : ((1UL << ncpu) - 1UL); n = (int)ncpu;
@@ -4598,7 +4607,13 @@ static void abshim_pin_self(const char *who, int widen)
             if (fp) { if (fscanf(fp, "%ld", &f[i]) != 1) f[i] = 0; fclose(fp); }
             if (f[i] > best) best = f[i];
         }
-        if (best <= 0) return;
+        if (best <= 0) {
+            /* No readable cpuinfo_max_freq anywhere: common on emulators and on devices that hide
+             * cpufreq. Nothing can be chosen, so nothing is done — but it is REPORTED, because a
+             * silent no-op here would be indistinguishable from a pin that simply did not help. */
+            LOG("[aff] %s: no readable cpufreq on any of %ld cores - not pinned", who, ncpu);
+            return;
+        }
         for (long i = 0; i < ncpu; i++) if (f[i] == best) { mask |= (1UL << i); n++; }
         if (n <= 0 || n >= (int)ncpu) {          /* homogeneous device: pinning would mean nothing */
             LOG("[aff] %s: homogeneous topology (%ld cores) - not pinned", who, ncpu);
