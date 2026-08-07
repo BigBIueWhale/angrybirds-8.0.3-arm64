@@ -44,6 +44,100 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R702 (cont. 815). 🔴 **OPEN — THE FIRST USER-REPORTED DEFECTS FROM REAL PLAY ON THE A56.** Four of them, and they outrank everything else queued
+
+**GENUINELY OPEN. Read this before picking any other work.** Every finding in this file until now
+came from my own instrumentation. These came from the owner actually playing the shipped build on
+the target phone, which is evidence no harness here has ever produced.
+
+⚠️ **The A56 was NOT attached when these were filed, so none of them is reproduced yet.** They are
+recorded verbatim-in-substance so the detail is not lost, with the analysis done so far.
+
+**(1) 🔴 STARS RESET TO ZERO ON RESTART — the damaging one.** *"every time I restart the game on the
+same phone, stars goes to zero. But every once in a while I see that I have 36 stars."* The owner
+unlocked Poached Eggs episode 2 while they had stars; after a restart they show **0 stars and 2
+coins**.
+> 🔑 **THE DETAIL THAT REFRAMES IT: EPISODE 2 IS STILL UNLOCKED.** If the save had been wiped, the
+> unlock would be gone with the stars. So the leading hypothesis is that the star TOTAL is
+> displayed/aggregated wrong, or read before the save finishes loading — **not** that progress is
+> destroyed. That is also consistent with **R28**, which proved saves survive a full device reboot
+> AND are read back (HIGHSCORE 43270 visible on screen after reboot).
+>
+> ⚠️ The competing hypothesis is real: a registry parse failure is **caught by the engine and falls
+> back to defaults** (see `jni_entry.c` ~5777, "a subsequent missing-key BadType is caught by the
+> engine like the registry BadType"), and there is a known engine use-after-free in the
+> scene/registry build that the shim only *mitigates* with a quarantine (`galloc.c`). If that path
+> fires intermittently and the game then SAVES the empty profile, progress is destroyed for good —
+> which fits "I had stars, restarted, now permanently zero".
+>
+> **The single discriminating observation, and it needs the owner or the phone:** when the total
+> reads 0, do the individual levels still show their per-level star ratings and do episodes stay
+> unlocked? If yes → display/aggregation. If the level grid is blank too → real data loss.
+>
+> ✅ Ruled out this turn: the Android lifecycle IS wired — `nativePause` is not one of the five
+> methods `jni_entry.c` names, but it IS one of the 72 generated thunks
+> (`jni_thunks.gen.c:95`) and is forwarded to the guest via `shim_call`. I had assumed it was
+> missing and checked before writing it up.
+
+**(2) 🔴 POACHED EGGS, THIRD PAGE, LEVEL 2 — "a very serious bug", and the ONLY level that will not
+ZOOM OUT.** Every other level zooms; this one does not. The specific defect beyond the zoom is not
+yet described. Likely level 1-44 if pages hold 21 levels, **but that mapping must be verified, not
+assumed**.
+
+**(3) 🟠 HUGE LATENCY SWITCHING PAGES inside one episode's level selector.** Context that is already
+measured and may explain it without a new defect: the Mighty League hub runs **13.2 fps** against
+26.5 in gameplay, for the structural reason that the guest is ONE emulated CPU doing ~2x the work
+per frame. Whether the selector is that same cost or a specific hotspot (per-swipe thumbnail
+reload, synchronous asset decrypt, texture upload storm) is open.
+
+**(4) 🟡 NO AIM / TARGET LINE.** The owner compares against Angry Birds 2, which shows a live aim
+line while dragging. **Unverified hypothesis:** AB Classic never had a pre-launch aim line — it
+shows a dotted trail of the PREVIOUS shot — so this would be original behaviour rather than a port
+defect. ⚠️ **But the post-shot trail SHOULD appear, and if it does not, that IS a port defect.** The
+APK does ship `TrajectoryRenderer.lua`, `TrailRenderer.lua` and per-bird `*Trail.lua` particles, so
+the feature exists in the data; whether the port renders it is the question. Note the port
+deliberately neutralised several engine paths for de-phone-homing, so a rendering feature broken as
+collateral is a real possibility worth excluding.
+
+**(5) NOT A BUG, recorded so it is not mistaken for one:** the star-gated episode unlocks are
+Rovio's own design. The owner's frustration with it is legitimate but it is not something this port
+introduced — *however*, defect (1) makes it far worse, because losing stars means losing access.
+
+### R701 (cont. 814). ⭐ THE 4.9M CASES VALIDATED THE WRONG BINARY — the host Unicorn, not the one the APK ships. Fixed: 800,000 cases against the SHIPPED build, on the phone, 0 divergences
+
+**RESOLVED, and this is a scoping error in my own previous four entries rather than a new feature.**
+
+R696–R700 built four corpora and proved 4,900,000 cases against real ARM silicon. Every one of
+them used a reference linked against **`port/shim/vendor/unicorn/lib/libunicorn.a` — an x86-64
+archive**. The deliverable links something else entirely: `port/build_apk.sh` line 14 links
+**`/opt/unicorn/b/libunicorn-static.a`, `libunicorn-common.a`, `libarm-softmmu.a`** from the
+`ab-port` image, built for **`aarch64-linux-android`**.
+
+⚠️ **Same Unicorn source; DIFFERENT ARTIFACT — different target architecture, compiler and libc.**
+"Unicorn's A32 semantics match silicon" was therefore true of a binary the user never runs. The
+gate's stage 4/4a do compare x86 against AArch64, but for *specific* things (the native VM's float
+model, guest allocation sequences), not general instruction semantics.
+
+✅ **CLOSED BY PUTTING BOTH ON THE SAME SILICON.** `ARMDIFF_REF=device` builds the four references
+inside `ab-port` with `aarch64-linux-android24-clang` against **those same archives**, pushes them
+to the phone, and runs them there. So the phone executes the corpus **natively in ARM32**, and then
+**the shipped emulator** runs the same corpus **on that same CPU**. **800,000 cases (10 rounds × 4
+corpora) → 0 divergences.** Running total: **5,700,000**.
+
+That is as close to *"does the deliverable compute the right answer"* as an instruction-level test
+can get without the A56 itself — and notably it is a stronger statement than the previous 4.9M,
+because the emulator under test is now the artifact that ships.
+
+🔍 Both builds report the same default CPU model (**17 = Cortex-A15**), which had to be true for the
+comparison to mean what it claims; it is checked rather than assumed.
+
+🐛 **One portability defect found and fixed on the way:** `mem_ref.c` used `aligned_alloc`, which
+bionic only declares from **API 28**, so it would not compile for the API 24 target the shim uses.
+Switched to `posix_memalign`. The x86 build is unaffected and was re-verified.
+
+📌 `host` remains the default so the instrument still works on a machine with no Docker; `device`
+skips cleanly when Docker or the `ab-port` image is absent rather than failing.
+
 ### R700 (cont. 813). ⭐ SINGLE-INSTRUCTION TESTING CANNOT REACH DEAD-FLAG ELIMINATION — a block corpus can. 1,200,000 more cases, 0 divergences
 
 **RESOLVED.** R696–R698 built three corpora and all of them run **one instruction and read the

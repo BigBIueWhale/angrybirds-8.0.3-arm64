@@ -62,6 +62,20 @@ N="${2:-50000}"
 ADB="${ABSHIM_ADB:-adb}"
 DEV="${ARMDIFF_SERIAL:-}"
 NDK="${ANDROID_NDK:-}"
+
+# ARMDIFF_REF selects WHICH Unicorn is the reference, and it is not a cosmetic choice (R701).
+#
+#   host   (default) the x86-64 build in port/shim/vendor/unicorn, run on this machine.
+#   device            the SHIPPED build -- /opt/unicorn/b/*.a inside the ab-port image, the exact
+#                     archives port/build_apk.sh line 14 links into libAngryBirdsClassic.so --
+#                     compiled for aarch64-linux-android and run ON THE PHONE.
+#
+# R696-R700 proved 4.9M cases against the HOST build. That is a different artifact from the one
+# the APK ships: same Unicorn source, different target, different compiler, different libc. The
+# `device` mode closes that gap by putting the native ARM32 execution and the shipped emulator on
+# the SAME silicon, which is as close to "does the deliverable compute the right answer" as an
+# instruction-level test can get.
+REFMODE="${ARMDIFF_REF:-host}"
 U=port/shim/vendor/unicorn
 I=port/validation/armdiff
 W="${TMPDIR:-/tmp}/armdiff.$$"
@@ -113,6 +127,27 @@ esac
 mkdir -p "$W"
 total=0
 
+# In device mode, build all four references ONCE inside ab-port rather than per round: the
+# container start dominates, and the binaries do not depend on the corpus.
+if [ "$REFMODE" = "device" ]; then
+    command -v docker >/dev/null 2>&1 || { echo "  [SKIP] ARMDIFF_REF=device needs docker (ab-port image)"; exit 0; }
+    docker image inspect ab-port >/dev/null 2>&1 || { echo "  [SKIP] the ab-port image is not built"; exit 0; }
+    mkdir -p "$W/a64"
+    docker run --rm --network none -v "$PWD":/work -v "$W/a64":/a64 -w /work ab-port bash -c '
+        NDK=/opt/android-ndk-r26d
+        CC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+        UNI="/opt/unicorn/b/libunicorn-static.a /opt/unicorn/b/libunicorn-common.a /opt/unicorn/b/libarm-softmmu.a"
+        for r in host_ref vfp_ref mem_ref seq_ref; do
+            $CC -O2 -fPIE -pie -o /a64/$r port/validation/armdiff/$r.c -I/opt/unicorn/include $UNI -lm || exit 1
+        done' >/dev/null 2>&1 \
+        || { bad "could not build the aarch64 references against the shipped Unicorn"; echo "ARMDIFF FAILURES: $fails"; exit 1; }
+    # The container runs as root; make them readable/pushable by us afterwards.
+    chmod -R u+rwX "$W/a64" 2>/dev/null
+    ok "reference = the SHIPPED arm64 Unicorn (/opt/unicorn/b/*.a from ab-port), run on the phone"
+else
+    ok "reference = the x86-64 host Unicorn (set ARMDIFF_REF=device to use the shipped arm64 build)"
+fi
+
 # Four corpora, because integer, float, memory and multi-instruction state are different machines.
 # The float half matters most for THIS application (a NaN/rounding divergence would not crash a
 # physics game, it would quietly make it simulate differently); the seq half reaches the one class
@@ -133,14 +168,24 @@ run_half(){
     ARMDIFF_CC="$CC" python3 "$I/$gen" "$N" "$d" "$seed" >/dev/null || { bad "$half round $r: corpus generation failed"; return; }
     "$CC" -O2 -fPIE -pie -o "$d/bin" "$I/$dsrc" "$d/cases.S" 2>"$d/cc.log" \
         || { bad "$half round $r: device build failed"; tail -3 "$d/cc.log"; return; }
-    gcc -O2 -o "$d/ref" "$I/$hsrc" -I"$U/include" "$U/lib/libunicorn.a" -lpthread -lm 2>"$d/gcc.log" \
-        || { bad "$half round $r: host reference build failed"; tail -3 "$d/gcc.log"; return; }
 
     "$ADB" -s "$DEV" push "$d/bin" "$d/corpus.bin" /data/local/tmp/ >/dev/null 2>&1
     "$ADB" -s "$DEV" shell "cd /data/local/tmp && chmod 755 bin && ./bin corpus.bin armdiff_out.bin" >/dev/null 2>&1 \
         || { bad "$half round $r: the phone did not run the corpus"; return; }
     "$ADB" -s "$DEV" pull /data/local/tmp/armdiff_out.bin "$d/dev.bin" >/dev/null 2>&1
-    "$d/ref" "$d/corpus.bin" "$d/ref.bin" >/dev/null 2>&1
+
+    if [ "$REFMODE" = "device" ]; then
+        # Both sides on the SAME silicon: the phone executes the corpus natively in ARM32, then
+        # the shipped arm64 Unicorn emulates the same corpus on that same CPU.
+        "$ADB" -s "$DEV" push "$W/a64/${hsrc%.c}" /data/local/tmp/a64ref >/dev/null 2>&1
+        "$ADB" -s "$DEV" shell "cd /data/local/tmp && chmod 755 a64ref && ./a64ref corpus.bin a64ref_out.bin" >/dev/null 2>&1 \
+            || { bad "$half round $r: the shipped arm64 reference did not run on the phone"; return; }
+        "$ADB" -s "$DEV" pull /data/local/tmp/a64ref_out.bin "$d/ref.bin" >/dev/null 2>&1
+    else
+        gcc -O2 -o "$d/ref" "$I/$hsrc" -I"$U/include" "$U/lib/libunicorn.a" -lpthread -lm 2>"$d/gcc.log" \
+            || { bad "$half round $r: host reference build failed"; tail -3 "$d/gcc.log"; return; }
+        "$d/ref" "$d/corpus.bin" "$d/ref.bin" >/dev/null 2>&1
+    fi
 
     out=$(python3 "$I/$cmpr" "$d/corpus.bin" "$d/dev.bin" "$d/ref.bin" "$d/mnemonics.txt" 2>&1)
     if echo "$out" | grep -q "^ALL MATCH"; then

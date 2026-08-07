@@ -56,9 +56,14 @@ int main(int argc, char **argv)
     uc_mem_map(uc, CODE_BASE, 0x1000, UC_PROT_ALL);
     uc_mem_map(uc, STACK_BASE, 0x10000, UC_PROT_ALL);
 
-    /* host-backed, exactly as the shim maps guest data regions */
-    uint32_t *host = aligned_alloc(PAGE, PAGE);
-    if (!host) { fprintf(stderr, "oom\n"); return 1; }
+    /* host-backed, exactly as the shim maps guest data regions.
+       posix_memalign rather than aligned_alloc: bionic only declares aligned_alloc from API 28,
+       and this file is also built for aarch64-linux-android24 (R701) so the reference can be run
+       against the SAME Unicorn the deliverable links. */
+    uint32_t *host = NULL;
+    if (posix_memalign((void **)&host, PAGE, PAGE) != 0 || !host) {
+        fprintf(stderr, "oom\n"); return 1;
+    }
     e = uc_mem_map_ptr(uc, SCRATCH, PAGE, UC_PROT_ALL, host);
     if (e) { fprintf(stderr, "uc_mem_map_ptr: %s\n", uc_strerror(e)); return 1; }
 

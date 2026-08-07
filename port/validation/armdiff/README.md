@@ -157,9 +157,34 @@ classified. `dev.bin` is the irreplaceable half: it cannot be regenerated withou
 | load/store (unconditional) | 500,000 | 25 | 134,803 | **0** |
 | all three, **predicated** (R698) | 1,200,000 | 20×3 | — | **0** |
 | all four incl. **sequences** (R700) | 1,200,000 | 15×4 | — | **0** |
+| all four vs the **SHIPPED arm64 Unicorn** (R701) | 800,000 | 10×4 | — | **0** |
 
-**4,900,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
+**5,700,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
 corpus, re-checked offline with all its controls on every gate run.
+
+## Which Unicorn is the reference (R701)
+
+`ARMDIFF_REF` selects it, and the choice is not cosmetic:
+
+* **`host`** (default) — the x86-64 build in `port/shim/vendor/unicorn`, run on the build machine.
+* **`device`** — **the build the APK actually ships**: `/opt/unicorn/b/libunicorn-static.a`,
+  `libunicorn-common.a`, `libarm-softmmu.a` from the `ab-port` image, i.e. the exact archives
+  `port/build_apk.sh` line 14 links into `libAngryBirdsClassic.so` — compiled for
+  `aarch64-linux-android` and **run on the phone**.
+
+The first 4.9M cases all used the *host* build. That is a different artifact from the shipped one:
+same Unicorn source, but a different target architecture, compiler and libc. `device` mode closes
+that gap by putting the native ARM32 execution and the shipped emulator **on the same silicon** —
+the phone runs the corpus natively in ARM32, then the shipped arm64 emulator runs the same corpus
+on that same CPU. That is as close to *"does the deliverable compute the right answer"* as an
+instruction-level test can get without the A56 itself.
+
+```bash
+ARMDIFF_REF=device bash port/validation/phone_armdiff.sh 10 20000   # needs docker + ab-port
+```
+
+Both builds report the same default CPU model (17 = Cortex-A15), which is the other thing that had
+to match for the comparison to mean what it says.
 
 ## Sequences (R700)
 
