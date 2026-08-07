@@ -113,6 +113,12 @@ fi
 # device-blocked work.
 if [ "${ABSHIM_HEAPHW:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_HEAPHW"
+fi
+# R704f: the save guard on the mirror, so it can be validated END-TO-END by emu_save_test.sh.
+# The risk that matters is not "does it block the bad write" (unit-tested) but "does it block a
+# LEGITIMATE save" -- which only a real playthrough can answer.
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_SAVGUARD"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
@@ -655,6 +661,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # while trying to avoid it. The name must be set BELOW the mirror line, not above it.
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_HEAPHW:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-heaphw.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_SAVGUARD:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-savguard.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
