@@ -499,9 +499,35 @@ discards a group it is about to need again.** So retention is not trading a free
 out-of-memory risk.
 
 ⚠️ **Still not a fix, and the mechanism is still not established.** Whether the discard is Rovio's
-own scene-teardown or something the port provokes is UNDETERMINED — settling it needs
-`loadgroups.lua` / `level_selection.lua`, which are now decryptable (both AES keys recovered, R702).
-**That is the next concrete step on this bug**, and it is offline work, not device work. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+own scene-teardown or something the port provokes is UNDETERMINED.
+
+🔎 **R704j — THE MANAGER IS FOUND; THE MECHANISM IS NOT, AND I STOPPED BEFORE GUESSING.** The asset
+group manager is **`scripts/dynamicassets.lua`** (in the decrypted corpus), the only script that
+both `releaseAssets` and `loadGroup`/`unload`. Its symbols: `createDynamicHandler`, `loadImages` /
+`releaseImages`, `loadCompoSprites` / `releaseCompoSprites`, `loadThemeGraphics`,
+`setRequirements` / `getRequirements`, and the event hooks `enterLeagueMenu` / `enterIngame`.
+Callers of `releaseAssets` include `GameHud`, `gotoLevel`, `LevelFlow`, `AdventureMode`,
+`MuseumMode`, `CutSceneAssetManager`.
+
+⭐ **A PROMISING HYPOTHESIS, EXPLICITLY UNTESTED:** the file carries the diagnostic *"Menu page does
+not defined dynamic asset requirements, using menu name '…' as default key"*. If level-select pages
+do not declare their requirements, each page would key its own asset set — making a page switch look
+like a whole new requirement set and forcing release+reload of things the previous page already had.
+That would explain the 84.6% re-load exactly.
+
+⛔ **BUT THE OBVIOUS CHECK IS INVALID AND I AM NOT COUNTING IT.** The warning does not appear in any
+capture — and that proves nothing, because **it is not established that a Lua-side `print` reaches
+logcat at all.** There is no visible `print` bridge, and the observability probe is ambiguous:
+`Invalid argument` (337) and `already initialized` (5) do appear but are plausibly C++ engine
+strings, while `invalid name value` — a definitely-Lua assert message in the SAME file — appears
+**zero** times. **This is the fourth time in one day I could have "proved an absence" with a search
+that cannot see the thing** (cont. 806 `head -8`; cont. 815 truncated listing; R704g case-sensitive
+grep). Not doing it again.
+
+📌 **THE NEXT STEP, IN ORDER:** (1) establish whether Lua `print` output is observable — bridge it or
+prove it is already bridged; (2) only then read the warning's presence or absence as evidence;
+(3) decompile `dynamicassets.lua` properly (`undump.py` exists) to see what actually drives the
+release. All three are OFFLINE work. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
