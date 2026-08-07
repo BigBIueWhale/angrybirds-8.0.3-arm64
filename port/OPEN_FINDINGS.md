@@ -134,6 +134,10 @@ deliverable. `test_savguard.c` 8/8, and **five of the eight are controls** asser
 out of the way (a genuine larger save still writes; a 16-byte FIRST save onto no file still writes,
 so a fresh profile works; 16-over-16 writes; non-save paths untouched).
 
+⛔⛔ **THE "LIMITATION" BELOW IS WITHDRAWN — IT WAS NEVER REAL. SEE R704g AT THE END OF THIS ENTRY.**
+I proved an absence with a **case-sensitive** grep and then built a documented caveat on it, twice.
+⛔⛔ ORIGINAL TEXT FOLLOWS:
+
 ⚠️ **THE LIMITATION, AND IT MAY MATTER MORE THAN THE FIX.** The guard hooks `rename`. That is
 **proven** to be the write path for three of the four save files — captures contain **774
 `settings.lua.tmp`, 365 `highscores.lua.tmp`, 213 `bi_data.lua.tmp`** — but **the
@@ -151,6 +155,36 @@ afterwards grepped a real session for what is actually WRITTEN. Those gave diffe
 the second is the authority.** (The same grep re-confirms the `GC1` blob is never written in a
 session where no extrastars are earned, so that limitation stands unchanged.)
 Fix variant is now **`a62bf2c8758dba6b`**, superseding `db93b164142eca57`.
+
+## ✅ R704g — THE GC1 GAP WAS AN ARTEFACT OF MY OWN GREP, AND EVERY PROGRESS SAVE IS COVERED
+
+I twice reported that the currency blob *"appears ZERO times in any capture ever taken here"* and
+called it the fix's most serious gap, because `extrastars` lives there. **Wrong.** My greps matched
+lowercase hex (`A[0-9a-f]{40}GC1`); the real filename is **UPPERCASE** —
+`ADA39A3EE5E6B4B0D3255BFEF95601890AFD80709GC1`.
+
+An open-ended, case-insensitive sweep of **every** `files/*.tmp` across all captures — derived from
+what is WRITTEN, not from what is NAMED, which is R704e's lesson applied properly:
+
+| file | temp-then-rename observations | guarded? |
+|---|---|---|
+| `fusion.registry` | **7,385** | ✅ (added R704e) |
+| `settings.lua` | 769 | ✅ |
+| **`ADA…GC1`** (extrastars/coins) | **368** | ✅ |
+| `highscores.lua` | 363 | ✅ |
+| `cacert.pem` | 325 | — not progress (CA bundle) |
+| `bi_data.lua` | 211 | ✅ |
+| `rcs_analog.pb` | 28 | — not progress (analytics) |
+
+⭐ **Every progress-bearing save goes through `rename`, and the guard covers all five.** The test now
+uses the byte-exact uppercase name instead of my lowercase reconstruction — the guard matched
+regardless (it keys on the leading `A` and the `GC1` suffix), but a test built on a reconstruction
+would not have caught it if it had not.
+
+📌 **THE TRANSFERABLE ERROR, and it is the third variant of one failure in this file:** cont. 806 —
+`head -8` on a discovery grep; cont. 815 — eyeballing a truncated list; here — a case-sensitive
+pattern. **Every time, an absence was "proved" by a search that could not have found the thing.**
+Open-ended and case-insensitive, then read the whole output.
 
 ✅ **R704f — END-TO-END VERIFIED, WHICH IS THE HALF THE UNIT TESTS COULD NOT REACH.** Unit tests
 prove the guard blocks the destructive write; they cannot prove the thing that would actually hurt
