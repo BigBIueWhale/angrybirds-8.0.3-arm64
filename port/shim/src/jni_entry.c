@@ -4673,9 +4673,39 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * Each flag pins ONE thread and leaves the other alone, so an A/B attributes the difference to
      * the thread rather than to "affinity" in general. */
     {   static __thread int _aff_done = 0;
+        static __thread unsigned _n_mix = 0, _n_gl = 0;
         if (!_aff_done && name) {
-            const int is_mix = strstr(name, "nativeMixData") != NULL;
-            const int is_gl  = (strstr(name, "nativeUpdate") || strstr(name, "nativeRender")) != 0;
+            /* R693: decide the thread's role on EVIDENCE, not on whichever JNI method it entered
+             * FIRST. Measured on the A56 (R691, `ABSHIM_AUDIOPRIO` build, pid 3271): tid 3420 emitted
+             * `[aff] audio` AND the `frame[...]` lines — the GL/render thread calls `nativeMixData`
+             * about 160 ms BEFORE its first render. With the old first-dispatch latch (`_aff_done` is
+             * `static __thread`) that tagged the RENDER thread as AUDIO for ever, so it never reached
+             * the `is_gl` branch and every flag below acted on the wrong thread:
+             *   AUDIOCORE  is_mix -> pin(fastest)  => pinned the RENDER thread TO the fast core,
+             *                                         while the record credited "the mixer moved".
+             *   BIGCORE    is_mix -> pin(not-fastest) => pinned the RENDER thread OFF the fast core,
+             *                                         the exact opposite of that flag's intent.
+             * So the dispatcher's own comment above ("Each flag pins ONE thread and leaves the other
+             * alone, so an A/B attributes the difference to the thread") was false on the device.
+             *
+             * Count dispatches instead and commit only when one role leads 2:1 with enough samples.
+             * A thread that genuinely does both is left ALONE: mis-pinning is worse than not pinning,
+             * and an unpinned thread is a null result rather than a wrong attribution. */
+            if (strstr(name, "nativeMixData")) _n_mix++;
+            else if (strstr(name, "nativeUpdate") || strstr(name, "nativeRender")) _n_gl++;
+            const unsigned _tot = _n_mix + _n_gl;
+            const int is_mix = (_tot >= 64u) && (_n_mix >= 2u * _n_gl);
+            const int is_gl  = (_tot >= 64u) && (_n_gl  >= 2u * _n_mix);
+            /* Latch on DECISION, not on action. Under AUDIOPRIO only the is_mix branch below sets
+             * _aff_done, so a thread decided `emulation` would otherwise re-log on EVERY later
+             * dispatch — an unbounded log flood on the hot path. This project has already lost 29
+             * minutes of runtime to exactly that (a shim that logged every fopen, 65,556 lines,
+             * GraphicsThread blocked in write() to logd while holding the BEL). Decide once. */
+            if (is_mix || is_gl) {
+                _aff_done = 1;
+                LOG("[aff] role decided: %s (mix=%u gl=%u) — evidence, not first-dispatch",
+                    is_mix ? "audio" : "emulation", _n_mix, _n_gl);
+            }
 #ifdef ABSHIM_BIGCORE
             if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 0); }
             if (is_mix) { _aff_done = 1; abshim_pin_self("audio", 1); }   /* never inherit the pin */
