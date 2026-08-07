@@ -376,6 +376,24 @@ an fps gain far more directly than relocating the mixer does.
 command settles it: run the audiocore arm and read which tids emit `[aff]`, then compare against the tids
 emitting `frame[...]`. `phone_sched_delay.sh` gives the corroborating half (run-delay, `schedstat` field 2).
 
+✅ **THE CLASSIFIER IS FIXED (R693, HEAD `7cfb17d`)** — roles are now decided on EVIDENCE (count dispatches,
+commit only when one role leads 2:1 with ≥64 samples, leave a genuinely mixed thread ALONE) instead of on
+whichever JNI method the thread entered first. Every build now logs its reasoning:
+
+```
+[aff] role decided: audio (mix=64 gl=0) — evidence, not first-dispatch
+```
+
+so a future run shows its own classification basis instead of requiring someone to cross-reference tids
+against `frame[...]` lines afterwards — which is how the defect was found, by accident.
+
+⛔ **THEREFORE BOTH RECORDED PINNING NUMBERS ARE STALE AND MUST BE RE-MEASURED BEFORE BEING QUOTED:**
+the `+13.3%` (audiocore) and the `+19.7%` (interleaved pinning) were BOTH taken through the broken
+classifier, so neither describes the thread its flag names. Audiocore's was additionally measured on
+`9cedfe3b368d9025`, a build that no longer exists. Fixed variants to use: audiocore `77171cde123487c8`,
+bigcore `c39075a372aff4c7`. The deliverable is UNAFFECTED (`af05dc37da3fdd59`, rebuilt and verified — the
+whole affinity block is compiled out of the shipped build).
+
 ~~`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.~~
 
 ⛔ **MEASURED 2026-08-07 (R692) AND IT IS A REGRESSION — DO NOT SHIP IT, AND DO NOT RE-RUN IT EXPECTING A WIN.**

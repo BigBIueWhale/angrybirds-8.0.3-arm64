@@ -5,6 +5,7 @@
  * handlers forward to the real per-thread env — the marshalling + handle-table
  * code is identical to the host-fake backend; only the leaf action differs. */
 #include "jni_entry.h"
+#include "aff_role.h"   /* thread-role rule, unit-tested on the host (R693) */
 #include "cpu.h"
 #include "loader.h"
 #include "dispatch.h"
@@ -18,7 +19,7 @@
 #endif
 #include "jni_argbuild.h"
 #include <unicorn/unicorn.h>
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO) || defined(ABSHIM_FASTCLUSTER)
 /* Raw syscall rather than the libc wrapper: cpu_set_t/CPU_SET need _GNU_SOURCE, and defining that
  * file-wide would change preprocessing for EVERY build including the shipped one. The affinity mask
  * is just a bitmask, so building it by hand keeps this experiment entirely inside its own #ifdef. */
@@ -4580,7 +4581,7 @@ static void il_dump(void){
 }
 #endif
 
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO) || defined(ABSHIM_FASTCLUSTER)
 /* R617: pin the CALLING thread to every core running at the machine's maximum clock, or widen it to
  * all cores. Shared by ABSHIM_BIGCORE (emulation thread) and ABSHIM_AUDIOCORE (mixer thread) so the
  * two experiments cannot drift apart in anything but WHICH thread they touch — that is the whole
@@ -4624,7 +4625,30 @@ static void abshim_pin_self(const char *who, int widen)
         return;
     }
     unsigned long mask = 0; int n = 0; long best = 0, f[64];
-    if (widen) {
+    if (widen == 2) {
+        /* R694: the FAST CLUSTER — every core above the device's SLOWEST tier, not just the single
+         * fastest core. On the A56 that is cpu4-7 (2.60 and 2.91 GHz) instead of cpu7 alone.
+         *
+         * Why this mode exists: pinning a lock holder to ONE core is why the pinning work was never
+         * shippable. Under the Global Emulator Lock a stalled holder stalls EVERYTHING, so if that
+         * single core is busy with another app the whole game waits behind it — a benign scheduling
+         * delay becomes a global stall. A cluster keeps the thread off the 1.95 GHz little cores
+         * (which is where the gain comes from) while leaving the scheduler somewhere to migrate. */
+        long worst = 0;
+        for (long i = 0; i < ncpu; i++) {
+            char pth[128]; f[i] = 0;
+            snprintf(pth, sizeof pth, "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", i);
+            FILE *fp = fopen(pth, "r");
+            if (fp) { if (fscanf(fp, "%ld", &f[i]) != 1) f[i] = 0; fclose(fp); }
+            if (f[i] > 0 && (worst == 0 || f[i] < worst)) worst = f[i];
+        }
+        if (worst <= 0) { LOG("[aff] %s: no readable cpufreq on any of %ld cores - not pinned", who, ncpu); return; }
+        for (long i = 0; i < ncpu; i++) if (f[i] > worst) { mask |= (1UL << i); n++; }
+        if (n <= 0 || n >= (int)ncpu) {   /* one frequency tier only: a cluster pin would mean nothing */
+            LOG("[aff] %s: single-tier topology (%ld cores) - not pinned", who, ncpu);
+            return;
+        }
+    } else if (widen) {
         mask = (ncpu >= 64) ? ~0UL : ((1UL << ncpu) - 1UL); n = (int)ncpu;
     } else {
         for (long i = 0; i < ncpu; i++) {
@@ -4649,7 +4673,8 @@ static void abshim_pin_self(const char *who, int widen)
     }
     long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(mask), &mask);
     LOG("[aff] %s -> %d/%ld core(s)%s (mask 0x%lx) %s",
-        who, n, ncpu, widen ? " (widened)" : " at max clock", mask, rc == 0 ? "ok" : "FAILED");
+        who, n, ncpu, (widen == 2) ? " on the fast cluster" : widen ? " (widened)" : " at max clock",
+        mask, rc == 0 ? "ok" : "FAILED");
 }
 #endif
 
@@ -4658,7 +4683,7 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
-#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO)
+#if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO) || defined(ABSHIM_FASTCLUSTER)
     /* WHICH thread gets the fast core is the entire experiment (R617).
      *
      * ABSHIM_BIGCORE pins the EMULATION thread. Measured: NOT ESTABLISHED (-3.6%, overlapping) once
@@ -4693,9 +4718,12 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * and an unpinned thread is a null result rather than a wrong attribution. */
             if (strstr(name, "nativeMixData")) _n_mix++;
             else if (strstr(name, "nativeUpdate") || strstr(name, "nativeRender")) _n_gl++;
-            const unsigned _tot = _n_mix + _n_gl;
-            const int is_mix = (_tot >= 64u) && (_n_mix >= 2u * _n_gl);
-            const int is_gl  = (_tot >= 64u) && (_n_gl  >= 2u * _n_mix);
+            /* The rule itself lives in aff_role.h so it can be unit-tested on the host with no arm64
+             * runtime (port/shim/test/aff_role_test.c). This extraction was proven behaviour-
+             * preserving against the inline form over all 90,601 counter combinations in 0..300. */
+            const int _role = abshim_role_decide(_n_mix, _n_gl);
+            const int is_mix = (_role == ABSHIM_ROLE_MIX);
+            const int is_gl  = (_role == ABSHIM_ROLE_GL);
             /* Latch on DECISION, not on action. Under AUDIOPRIO only the is_mix branch below sets
              * _aff_done, so a thread decided `emulation` would otherwise re-log on EVERY later
              * dispatch — an unbounded log flood on the hot path. This project has already lost 29
@@ -4715,8 +4743,24 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
             if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 1); } /* leave the engine free */
 #endif
 #ifdef ABSHIM_AUDIOPRIO
-            /* No affinity at all: only a priority hint on the mixer thread. */
+            /* No affinity at all: only a priority hint on the mixer thread.
+             * ⛔ MEASURED AND LOST: R692, an ESTABLISHED -4.2% (28.73 -> 27.52 median, DISJOINT).
+             * Under a coarse global lock, priority only changes WHO WINS the lock — it adds no
+             * throughput, so audio's gain is render's loss. Kept as the evidence for that rule. */
             if (is_mix) { _aff_done = 1; abshim_prio_self("audio", -16); }
+#endif
+#ifdef ABSHIM_FASTCLUSTER
+            /* R694: BOTH hot lock holders onto the fast cluster (cpu4-7 on the A56), neither onto a
+             * single core. The two thread names are confirmed by the kernel, not guessed:
+             * GraphicsThread (mix=1 gl=63) and AudioThread (mix=64 gl=0).
+             *
+             * Rationale from the two measurements that preceded it: pinning EITHER holder to the
+             * fastest core is worth roughly the same (~13%), because under the GEL a faster holder
+             * shortens its critical section and hands the lock back sooner. That is throughput, and
+             * it should compose across both holders. A cluster rather than one core is what makes it
+             * safe to ship: a contended single core stalls the lock and therefore the whole game. */
+            if (is_gl)  { _aff_done = 1; abshim_pin_self("emulation", 2); }
+            if (is_mix) { _aff_done = 1; abshim_pin_self("audio", 2); }
 #endif
         }
     }

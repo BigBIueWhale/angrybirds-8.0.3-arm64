@@ -49,6 +49,11 @@ run() {  # $1=name  $2...=extra srcs
   echo
 }
 
+# R693: the thread-role rule. Header-only, so no extra sources. It guards a defect that was MEASURED
+# on the phone — the GL/render thread dispatches nativeMixData once before its first render, and the
+# old first-dispatch latch therefore tagged it AUDIO for ever, pointing every affinity flag at the
+# wrong thread. If this test ever answers MIX for the (mix=1, gl=63) case, that defect is back.
+run aff_role
 run galloc       "$SRC/galloc.c"
 # galloc_check() vs a QUARANTINED heap. Production enables quarantine (cpu.c:69) but the test
 # above runs with it OFF, so this combination was never covered — including by the 450k-op

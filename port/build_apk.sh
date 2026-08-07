@@ -290,6 +290,14 @@ fi
 if [ "${ABSHIM_AUDIOPRIO:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOPRIO"; OUT_APK="angrybirds-8.0.3-arm64-audioprio.apk"
 fi
+# R694: ABSHIM_FASTCLUSTER — both hot lock holders (GraphicsThread and AudioThread, names confirmed by
+# the kernel) onto the fast CLUSTER (cpu4-7 on the A56) rather than either onto a single core. This is
+# the shippable shape of the pinning work: a single-core pin is what made AUDIOCORE unshippable, since
+# under the Global Emulator Lock a contended core stalls the lock holder and therefore the whole game.
+# Implies ABSHIM_AUDIO for the same reason AUDIOCORE does: no mixer, no AudioThread to place.
+if [ "${ABSHIM_FASTCLUSTER:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_FASTCLUSTER"; OUT_APK="angrybirds-8.0.3-arm64-fastcluster.apk"
+fi
 if [ "${ABSHIM_AUDIOCORE:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOCORE"; OUT_APK="angrybirds-8.0.3-arm64-audiocore.apk"
 fi
