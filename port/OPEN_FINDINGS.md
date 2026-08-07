@@ -44,6 +44,53 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R699 (cont. 812). THE GATE'S RECURRING "24 STALE CAPTURES" ADVISORY IS BENIGN — audited, and I got it wrong first by reading a truncated list
+
+**RESOLVED as a pointer, not a code change to the classifier.** Every full gate prints
+*"NOTE: 24 screenshot capture(s) predate the current build — regenerate them, or read them as
+historical."* Nothing said which reading was right, so it costs an investigation each time anyone
+takes it seriously. It did this turn.
+
+⚠️ **AND MY FIRST ANSWER WAS WRONG, IN THIS FILE'S OWN CHARACTERISTIC WAY.** I eyeballed the first
+screenful, saw only `x86shim-*` variants, and concluded "none is the deliverable". Extracted
+mechanically instead, **six of the twenty-four name `angrybirds-8.0.3-arm64.apk`** — the
+deliverable's own filename. **This is cont. 806's lesson repeating: a truncated listing is how you
+prove an absence that is not there.** Do not read a stale-capture list by eye.
+
+✅ **WHAT THE SIX ACTUALLY ARE, and why the count is guaranteed to be non-zero:** all six are
+`phone_install` rows with **distinct variant hashes** (`f4c2f5cf`, `7afedc95`, `a07306a6`,
+`6524b62b`, `bc444ee9`, `38244d02`), written by A/B and probe harnesses —
+`phone_nativemix_ab.sh`, `phone_load_ab.sh`, `luavmrun_probe`, `loadnil_verify`, `testset_verify`.
+**Those harnesses build a variant and install it under the deliverable's own output filename**, so
+the staleness check — which compares a capture's recorded hash against the current build of the
+same *filename* — must report them as stale. They are historical **by design**. The other eighteen
+are superseded x86 diagnostic variants (`gprof`, `brprof`, `trunc`, `luatime`, `onehook`, …).
+
+✅ **NONE BACKS A LIVE CLAIM, checked rather than assumed.** Only two of the labels appear anywhere
+in the user-facing docs — `brprof` and `luatime`, both in `port/ONDEVICE.md:599-600`, which already
+describes them as *"experiment residue"* from *"a refuted optimisation"* and *"closed"*
+investigations. Meanwhile the deliverable `af05dc37` carries **31 provenance rows of its own**
+(install, verify, play, fps across scenes, wins, background/resume, persistence, network audit).
+
+🔁 **REDOING THE AUDIT IS THREE COMMANDS** — this is the part worth keeping, because the count will
+grow as more A/B arms are run:
+
+```bash
+# 1. the list, extracted mechanically (never by eye)
+bash port/validation/verify_claims.sh 2>&1 | sed -n '/\[STALE\]/,/^NOTE:/p'
+# 2. which APK each stale capture belongs to
+awk -F'\t' '$1=="phone_install"{print $2, $4}' reports/shots/provenance.tsv
+# 3. does the DELIVERABLE still have its own current evidence?
+awk -F'\t' '$2 ~ /^af05dc37/' reports/shots/provenance.tsv | wc -l    # expect ~31, not 0
+```
+
+📌 **DELIBERATELY NOT AUTOMATED.** The obvious "fix" is to teach the checker to classify A/B arms as
+historical and stop counting them. The only available signal is the label/script name, and this
+repo has already deleted one checker (`test_flagreach.sh`, cont. 797) for crying wolf: **a
+heuristic that mislabels a genuinely stale capture is worse than an advisory that makes you look.**
+The advisory now carries a pointer to this entry instead — the same R592 doctrine already applied
+to the PROOF advisory four lines above it in `verify_claims.sh`.
+
 ### R698 (cont. 811). ⭐ PREDICATION WAS A SELF-INFLICTED BLIND SPOT — 19% of the guest's instructions are conditional and the corpora tested NONE of them. 1,200,000 predicated cases, 0 divergences
 
 **RESOLVED.** R696/R697 built three corpora and every one of them hardcoded `cond = AL`. ARM

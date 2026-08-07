@@ -835,6 +835,19 @@ else
   if [ -n "$STALE" ]; then
     STALECNT=$(printf "%b" "$STALE" | grep -c "^ *-")
     printf "  [STALE] %s capture(s) are from builds that are no longer current:%b\n" "$STALECNT" "$STALE"
+    # R699: SAY WHERE THE ANSWER IS — the same doctrine the PROOF advisory above already follows.
+    # "Regenerate them" invites hours of re-running emulator playthroughs for builds that were
+    # DELIBERATELY different, which is what most of these are: A/B experiment arms (the A/B
+    # harnesses build a variant and install it under the deliverable's own filename, so their rows
+    # are guaranteed to read "stale") and superseded x86 diagnostic variants. Audited 2026-08-07,
+    # recorded in OPEN_FINDINGS R699: none backed a live claim, and the deliverable itself had 31
+    # current rows of its own. The advisory is kept because it WOULD matter if a capture backing a
+    # live deliverable claim ever went stale — it is not reclassified automatically, because a
+    # heuristic that mislabels one is worse than an advisory that makes you look.
+    printf "  [note ] most of these are historical BY DESIGN (A/B arms + superseded x86 diagnostic\n"
+    printf "          variants), not evidence needing regeneration. Before acting, check whether any\n"
+    printf "          backs a LIVE claim: see port/OPEN_FINDINGS.md R699 for the last audit and the\n"
+    printf "          three commands that redo it.\n"
     STALEMSG="$STALECNT screenshot capture(s) predate the current build"
   fi
 fi
@@ -1571,7 +1584,10 @@ fi
 [ "${CLEANUP_ORIG:-0}" = "1" ] && rm -f "$ORIG"
 echo
 if [ "$FAIL" = "0" ]; then
-  [ -n "$STALEMSG" ] && echo "NOTE: $STALEMSG — regenerate them, or read them as historical."
+  # R699: this summary line is the one most readers actually see — it is what the full gate
+  # surfaces. "Regenerate them" on its own reads as work owed; it is not. Carry the pointer here
+  # too, not only beside the detailed list a few hundred lines above.
+  [ -n "$STALEMSG" ] && echo "NOTE: $STALEMSG — mostly A/B arms and superseded x86 variants, historical BY DESIGN. See port/OPEN_FINDINGS.md R699 (audited: none backed a live claim) before regenerating anything."
   if [ "$SKIPPED" = "0" ]; then echo "ALL CHECKED CLAIMS HOLD"
   else
     [ "$SKIPPED" = "1" ] && W="check was" || W="checks were"

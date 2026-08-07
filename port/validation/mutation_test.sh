@@ -38,7 +38,11 @@ PASS=0; FAILED=0; SKIPPED=0
 
 # ---- THE TREE MUST NOT MOVE UNDER THIS RUN (R156) --------------------------------------------
 # case_run does `cp -al` of the LIVE repo for every case, so this suite reads the working tree
-# dozens of times over ~2.5 hours. Editing anything meanwhile silently invalidates it: on 2026-08-01
+# dozens of times over ~25-30 minutes (33 cases, MEASURED in R296). ⚠️ This file used to say
+# "~2.5 hours" and the refusal message below said "hours" — both untimed guesses, and
+# precommit.sh already carries R296's correction with the note that an inflated figure "is the
+# kind of number that makes a reader skip the run". Two places quoted the cost and only one was
+# fixed. Editing anything meanwhile silently invalidates the run: on 2026-08-01
 # a claim check was added to verify_claims.sh at 12:47 mid-run, and the suite then reported
 # `libm_gone *** NOT DETECTED ***` — a scary verdict about the project's central gate that was purely
 # an artifact of my own edit. The gate had caught it; the harness printed the proof three lines down.
@@ -47,9 +51,10 @@ PASS=0; FAILED=0; SKIPPED=0
 # more than the run, because it is believed.
 BASE_HEAD=$(git -c safe.directory='*' rev-parse HEAD 2>/dev/null)
 if [ -n "$(git -c safe.directory='*' status --porcelain 2>/dev/null)" ]; then
-    echo "  [FAIL] the working tree is DIRTY. This suite copies the live repo per case and runs for"
-    echo "         hours; an edit landing mid-run invalidates every case after it — and the failure"
-    echo "         looks like a real defect in the claim gate (R156). Commit or stash first:"
+    echo "  [FAIL] the working tree is DIRTY. This suite copies the live repo per case and takes"
+    echo "         ~25-30 min (33 cases, measured); an edit landing mid-run invalidates every case"
+    echo "         after it — and the failure looks like a real defect in the claim gate (R156)."
+    echo "         Commit or stash first:"
     git -c safe.directory='*' status --porcelain 2>/dev/null | head -5 | sed 's/^/           /'
     exit 1
 fi
