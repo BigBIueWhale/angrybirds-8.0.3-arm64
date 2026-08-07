@@ -268,6 +268,13 @@ fi
 # flag did not exist here at all: setting it compiled nothing AND still wrote the DELIVERABLE
 # filename, so a phone capture would have shown no evbo line and read as "the table is empty on
 # arm64 too" when the counter was never built in. Same silent no-op, same wrong-conclusion shape.
+# ABSHIM_BIGCORE=1 — pin the emulation thread to the fastest core cluster (R615). MEASUREMENT flag,
+# not a default: fps tracks big-core residency (r=+0.936 on the A56), but hard affinity can make the
+# thread wait on a busy core, concentrates heat, and is antisocial on the owner's phone. Its own
+# artifact name so the deliverable is never touched by an experiment.
+if [ "${ABSHIM_BIGCORE:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BIGCORE"; OUT_APK="angrybirds-8.0.3-arm64-bigcore.apk"
+fi
 if [ "${ABSHIM_TABLEHW:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_TABLEHW"; OUT_APK="angrybirds-8.0.3-arm64-tblhw.apk"
 fi

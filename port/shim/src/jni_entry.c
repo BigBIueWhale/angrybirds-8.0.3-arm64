@@ -18,6 +18,13 @@
 #endif
 #include "jni_argbuild.h"
 #include <unicorn/unicorn.h>
+#ifdef ABSHIM_BIGCORE
+/* Raw syscall rather than the libc wrapper: cpu_set_t/CPU_SET need _GNU_SOURCE, and defining that
+ * file-wide would change preprocessing for EVERY build including the shipped one. The affinity mask
+ * is just a bitmask, so building it by hand keeps this experiment entirely inside its own #ifdef. */
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -4575,6 +4582,60 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     jvalue ret; memset(&ret,0,sizeof ret);
     if(!G.ready) return ret;
     g_cur_native = name;                                        /* DIAG watchdog: which native entry is executing */
+#ifdef ABSHIM_BIGCORE
+    /* ---- ABSHIM_BIGCORE: pin the emulation thread to the FASTEST core cluster -------------------
+     *
+     * WHY. R615 measured, on the A56, that frame rate tracks WHICH CORE this thread is on:
+     * Pearson r(BIG-core residency, fps) = +0.936 over 21 intervals; intervals >=90% on the big core
+     * ran a median 29.66 fps against 21.68 for the rest. The device is big.LITTLE (4x1.95 GHz,
+     * 3x2.60 GHz, 1x2.91 GHz) and the scheduler moved the thread off the big core ~15% of the time.
+     *
+     * The causal direction is not assumed: Android boosts a HEAVILY LOADED thread onto a big core,
+     * so if placement merely FOLLOWED frame cost, expensive (low-fps) intervals would show MORE big
+     * residency and the correlation would be NEGATIVE. It is +0.936, so placement drives fps.
+     *
+     * One guest CPU carries the whole engine (this thread holds 77% of the app's CPU ticks), so
+     * there is nothing to parallelise -- the only lever is WHERE that one thread runs.
+     *
+     * THE TOPOLOGY IS READ, NOT ASSUMED. Hardcoding "cpu7" would be correct on this SoC and wrong
+     * on the next one; core numbering is not ordered by speed on all devices. This reads each CPU's
+     * cpuinfo_max_freq and keeps every core at the maximum, so it degrades to a no-op on a
+     * homogeneous device rather than pinning to an arbitrary core.
+     *
+     * DELIBERATELY NOT DEFAULT. Hard affinity is a trade, not a free win: it can make the thread
+     * WAIT for a busy core, it concentrates heat, and it is antisocial on a phone the owner is
+     * using for other things. This flag exists to MEASURE the size of the effect; shipping it is a
+     * separate decision that needs the A/B first.
+     */
+    {   static __thread int _aff_done = 0;
+        if (!_aff_done && name && (strstr(name, "nativeUpdate") || strstr(name, "nativeRender"))) {
+            _aff_done = 1;                                   /* attempt once per thread, win or lose */
+            long ncpu = sysconf(_SC_NPROCESSORS_CONF);
+            if (ncpu > 0 && ncpu <= 64) {
+                long best = 0, f[64];
+                for (long i = 0; i < ncpu; i++) {
+                    char pth[128]; f[i] = 0;
+                    snprintf(pth, sizeof pth,
+                             "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", i);
+                    FILE *fp = fopen(pth, "r");
+                    if (fp) { if (fscanf(fp, "%ld", &f[i]) != 1) f[i] = 0; fclose(fp); }
+                    if (f[i] > best) best = f[i];
+                }
+                if (best > 0) {
+                    unsigned long mask = 0; int n = 0;
+                    for (long i = 0; i < ncpu; i++) if (f[i] == best) { mask |= (1UL << i); n++; }
+                    if (n > 0 && n < (int)ncpu) {   /* no-op on a homogeneous device */
+                        long rc = syscall(__NR_sched_setaffinity, 0, (unsigned)sizeof(mask), &mask);
+                        LOG("[bigcore] pinned to %d/%ld core(s) at %ld kHz (mask 0x%lx) -> %s",
+                            n, ncpu, best, mask, rc == 0 ? "ok" : "FAILED (left as-is)");
+                    } else {
+                        LOG("[bigcore] homogeneous topology (%ld cores) - no pinning applied", ncpu);
+                    }
+                }
+            }
+        }
+    }
+#endif
 #ifdef ABSHIM_INPUTLAT
     if(name && strstr(name,"nativeInput") && !strstr(name,"nativeInputAxis")){
         il_t0 = il_now(); il_pending = 1;
