@@ -68,10 +68,50 @@ quarantine held=13,204 KB  peak=144,683 KB  (qcount=131072/131072)  WAF-leaked=1
 | "held high-water to **~25MB**" | **144,683 KB = 141 MB** | **5.6× low** |
 
 ⛔ **CONSEQUENCE: DOUBLING TO 262144 IS NOT THE FREE MOVE THE COMMENT IMPLIED.** At 141 MB held for
-the current N, doubling plausibly approaches **~280 MB**, taking peak use from 221 MB toward
-**~360 MB of 512 MB** — and this was a SHORT tutorial run, *before* the permanent WAF leak
-(~1300 events/hour, R588) has had a long session to accumulate. Headroom is real (291 MB spare
-here) but **not generous**, and the honest next step is a LONG-session measurement, not a widening.
+the current N, doubling plausibly approaches **~280 MB**. Headroom is real but **not generous**, and
+the honest next step is a LONG-session measurement, not a widening.
+
+## ✅ THE LONG SESSION WAS RUN, AND IT SETTLES IT: **DO NOT WIDEN THE QUARANTINE**
+
+`emu_soak.sh`, **30 minutes of play** on `x86shim-mirror-heaphw`, `DONE (FAIL=0)`, frames advancing
+in every sample, `h_fatal=0`. Final:
+
+```
+used=281,630 KB  peak=291,089 KB  cap=524,288 KB (56%)  quarantine held=70,251 peak=144,739  WAF-leaked=12 KB
+```
+
+**The arena PLATEAUS.** Per-minute peak: 215,584 → 240,911 → 257,803 → 269,276 (front-loaded content
+loading, +25/+17/+11 MB) then decaying to **~+1 MB/min** (279,308 → 281,823 → 283,356 → 284,290 →
+291,089 over the tail). The soak's own independent check agrees: *"Lower ceiling, so not a leak."*
+
+⭐ **AND THE WAF LEAK IS A NON-ISSUE FOR MEMORY — 12 KB IN 30 MINUTES.** R588 measured ~1300
+events/hour and I had carried that forward as if it were a meaningful heap consumer; it is not,
+because each leaked block is a tiny `_Rep`. **That corrects my own framing in R704 above**, where I
+warned the leak would erode the budget over a long session. It does not.
+
+**THE ARITHMETIC THAT DECIDES IT:**
+
+| | |
+|---|---|
+| peak used today | **284 MB** of 512 MB (56%) — headroom **228 MB** |
+| quarantine peak held | **141 MB** (stable; does not grow with time) |
+| **if `QUARANTINE_N` doubled** | **~426 MB (83%)** — headroom **86 MB** |
+| at the measured ~1 MB/min tail | **~86 minutes to exhaustion** |
+| established soak bar | **75 minutes** (R539: 143,401 frames) |
+
+⛔ **So doubling would leave roughly ONE known-good soak's worth of margin before heap exhaustion —
+i.e. it would trade a lost-stars bug for a crash-mid-session bug.** That is a strictly worse failure
+for the owner. **DO NOT DO IT** on the strength of "bigger = fewer stale reads": the reduction in the
+1-in-6 failure rate is unquantified, and the memory cost now is.
+
+📌 A 1.5× rise (196608, ~+70 MB → ~354 MB peak, ~158 min margin) is the only variant that is even
+arguable, and it still halves the margin for an unmeasured benefit. **The save guard (R703) — which
+makes the failure non-destructive rather than less frequent — is the better trade and it is already
+built.** Reopen this only with a measured failure-rate-vs-N curve.
+
+*(Nominal address space would allow a larger arena — `RG_HEAP` `0x50000000`+512 MB ends at
+`RG_HEAPGUARD 0x70000000`, with `RG_STACK` at `0x80000000` — but re-laying-out the memory map of a
+device-verified deliverable is a far larger risk than the bug it would serve.)*
 
 📌 The ring is genuinely saturated (`qcount=131072/131072`), so evictions — and therefore the
 non-deterministic stale reads the quarantine exists to suppress — are actively happening in a normal
