@@ -356,6 +356,36 @@ bash port/validation/phone_audio_check.sh
 > revision to your device — the gap `RELEASE_NOTES.md` currently discloses — and (5) and (6) are the
 > only two open questions that hardware can answer.
 
+
+## QUEUED EXPERIMENT (not part of the session above): does the mixer thread's core placement ship?
+
+`ABSHIM_AUDIOCORE` is an **established +13.3%** — A 27.51/28.90/29.04 vs B 31.63/32.73/34.03, ranges
+DISJOINT, arms alternating in one session. It is **not shipped**, because it pins the mixer thread to
+the single fastest core, and that trade (heat on one core, waiting when that core is busy, antisocial
+on a phone in daily use) has not been paid for with measurements.
+
+`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.
+
+Run when the phone is genuinely free — screen idle, not mid-use. Both arms alternate inside one
+session, which is not optional: unpinned medians of the same build in the same verified scene ranged
+**25.85–29.21 in one night**, so arms measured hours apart are worthless (a +26% claim was withdrawn
+for exactly that).
+
+```
+bash port/validation/phone_nativemix_ab.sh 3 150 out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audiocore.apk
+bash port/validation/phone_nativemix_ab.sh 3 150 out/angrybirds-8.0.3-arm64.apk out/angrybirds-8.0.3-arm64-audioprio.apk
+```
+
+**Read the `[aff]` line in logcat FIRST, before any fps number.** `setpriority(-16)` can be refused
+for an unprivileged thread; the helper reports `FAILED (rlimit? left as-is)` and prints the ACTUAL
+resulting priority when that happens. If it failed, the prioritised arm is a no-op and its fps is the
+baseline's — that must not be written up as "priority does not help".
+
+Still outstanding before either could ship, and none of it should run on a phone in use:
+a multi-hour **thermal** soak · a **contended-device** test · an **underrun check under load**
+(idle showed none: AudioFlinger 34 → 34) · and the mechanism confirmed (the mixer is believed to move
+from a 2.60 GHz mid core to the 2.91 GHz core, 1.12x — close to the measured 13.3%, but NOT verified).
+
 ## Before you install: check you have the file this repo built
 
 The APK is distributed through a **public** repository, so confirm the bytes before trusting them.
