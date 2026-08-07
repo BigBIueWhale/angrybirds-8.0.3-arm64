@@ -168,12 +168,34 @@ REDUNDANT RE-OPENS** (`GROUNDS_THEME_GROUND_1_1.sheet.json` ×4, `loadlist.json`
 `defines.sh`, `uniforms.sh`, `varyings.sh` **×20 each**, i.e. re-read once per shader variant.
 
 ⚠️ **DO NOT CONVERT 40% OF OPENS INTO 40% OF SECONDS — that is exactly R119's lesson** (the load
-shares were wrong and the decision was right only because it rested on a stopwatch, not a share). A
-repeated open of a small JSON costs far less than a first open of a big `.7z` stream. **The time
-saving is UNMEASURED.** ⚠️ **And note a shim-side asset cache may not capture it: the repeat cost
-that matters is the GUEST-side decrypt+parse, which re-runs regardless of whether the host re-reads
-the file.** What is established is that the redundancy is real, large by count, and concentrated in
-the exact burst the owner feels. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+shares were wrong and the decision was right only because it rested on a stopwatch, not a share).
+
+✅ **SO I TIMED IT, AND IT CUT MY OWN LEAD IN HALF.** Attributing each inter-open gap to the open
+that precedes it (approximate — the gap contains whatever else happened in between — but it is the
+best estimator these logs support, and it reproduces exactly across two independent captures):
+
+| burst | repeats as % of OPENS | repeats as % of TIME | median gap: first vs repeat |
+|---|---|---|---|
+| boot 637 | 17.3% | **5.6%** (0.23 s of 4.11 s) | 3.0 ms vs 0.0 ms |
+| boot 630 | 3.3% | 3.2% | 2.0 ms vs 8.0 ms |
+| **scene transition 157** | **43.6%** | **20.4%** (0.71 s of 3.47 s) | **16.0 ms vs 2.0 ms** |
+
+⭐ **REPEAT OPENS ARE ~8× CHEAPER THAN FIRST OPENS (2 ms vs 16 ms median).** Two consequences, and
+the second is the important one:
+
+1. **The prize is ~0.71 s of a 3.47 s transition (20%), not 40%.** Worth having — it would take a
+   ~4 s dead zone to a bit over 3 s — but it is not transformative, and at BOOT it is worth only
+   0.23 s so it is not worth chasing there at all.
+2. ⭐ **MY WORRY THAT A CACHE COULD NOT HELP IS LARGELY REFUTED BY THE SAME NUMBER.** I argued the
+   repeat cost is guest-side decrypt+parse that re-runs regardless. If that were true, repeats would
+   cost the same as firsts. They cost **an eighth**, so the engine is already caching the decoded
+   result and the repeat open is nearly free. ⇒ The remaining **2.76 s is 88 GENUINELY-NEEDED FIRST
+   opens at ~16 ms each**, which is the structural cost, and the decode side of that is already
+   harvested (PNGFAST/ZFAST/ADLERFAST ship; nothing left above ~10% of load time).
+
+**HONEST NET: the transition burst is dominated by first-time loading that has to happen. The
+redundancy is real and worth ~20%, and that is the whole of the available win here unless the engine
+can be made to keep a group it is about to need again.** The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
