@@ -122,8 +122,12 @@ int main(void){
 
     /* ---- 5. the currency blob (extrastars/coins) is covered too -------------------------------- */
     char gc1[640], gc1t[640];
-    snprintf(gc1 ,sizeof gc1 ,"%s/Ada39a3ee5e6b4b0d3255bfef95601890afd80709GC1",DIR);
-    snprintf(gc1t,sizeof gc1t,"%s/Ada39a3ee5e6b4b0d3255bfef95601890afd80709GC1.tmp",DIR);
+    /* R704g: the REAL observed filename is UPPERCASE hex. My first version of this test used a
+     * lowercase reconstruction, and the same lowercase assumption in my capture greps made me
+     * report "the GC1 blob appears ZERO times in any capture" -- wrong: it appears 368 times and
+     * DOES use temp-then-rename. Use the byte-exact name seen on disk, not a reconstruction. */
+    snprintf(gc1 ,sizeof gc1 ,"%s/ADA39A3EE5E6B4B0D3255BFEF95601890AFD80709GC1",DIR);
+    snprintf(gc1t,sizeof gc1t,"%s/ADA39A3EE5E6B4B0D3255BFEF95601890AFD80709GC1.tmp",DIR);
     mkfile(gc1,160); mkfile(gc1t,16);
     r = call_rename(gc1t,gc1);
     CK(r==0 && fsize(gc1)==160,
