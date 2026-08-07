@@ -84,11 +84,28 @@ ZOOM OUT.** Every other level zooms; this one does not. The specific defect beyo
 yet described. Likely level 1-44 if pages hold 21 levels, **but that mapping must be verified, not
 assumed**.
 
-**(3) 🟠 HUGE LATENCY SWITCHING PAGES inside one episode's level selector.** Context that is already
-measured and may explain it without a new defect: the Mighty League hub runs **13.2 fps** against
-26.5 in gameplay, for the structural reason that the guest is ONE emulated CPU doing ~2x the work
-per frame. Whether the selector is that same cost or a specific hotspot (per-swipe thumbnail
-reload, synchronous asset decrypt, texture upload storm) is open.
+**(3) 🔴 A ~4-5 SECOND DEAD ZONE OF TOTAL INPUT UNRESPONSIVENESS AFTER *ANY* UI OPERATION.**
+⚠️ **THE OWNER CORRECTED MY FIRST READING OF THIS AND THE CORRECTION MATTERS — I had filed it as
+"latency/slow menus" and pointed the investigation at frame rate, which is the wrong metric
+entirely.** In their words: *"it's not that there's low latency… you can scroll very quickly. But
+every time you switch page — you click that arrow or swipe — it then takes four to five seconds
+until it responds to anything else on the screen you press. There's a sort of dead zone of complete
+unresponsiveness after pretty much any UI operation."*
+
+So rendering and scrolling are FINE. This is a **blocking stall**, not a frame-rate problem, and the
+known "hub runs at 13.2 fps" finding does **not** explain it. Candidates:
+* something holding the **Global Emulator Lock** for seconds (the shim runs ONE guest CPU and
+  threads take turns), e.g. a synchronous decrypt/decompress/texture-upload of a page of thumbnails;
+* input events dropped rather than queued while the guest is busy (`nativeInput`/`nativeInputAxis`);
+* ⭐ **a TIMEOUT rather than throughput — a suspiciously round 4-5 s is the shape of a wait, not of
+  work.** Anything left over from DE-PHONE-HOMING that still *blocks* before returning empty would
+  produce exactly this, and must be explicitly checked or excluded.
+
+🔗 **THIS MAY SHARE A ROOT CAUSE WITH (1).** If a UI transition blocks for seconds while data loads,
+a star total painted before the load completes would read **0** and populate later — which is
+exactly "every once in a while I see that I have 36 stars". A third hypothesis for (1) is therefore:
+the data is intact and loads correctly, but the UI reads it too early and the load is slow enough to
+be visible.
 
 **(4) 🟡 NO AIM / TARGET LINE.** The owner compares against Angry Birds 2, which shows a live aim
 line while dragging. **Unverified hypothesis:** AB Classic never had a pre-launch aim line — it
