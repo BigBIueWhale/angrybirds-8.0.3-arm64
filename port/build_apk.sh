@@ -101,6 +101,16 @@ fi
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"; OUT_APK="angrybirds-8.0.3-arm64-slowcall.apk"
 fi
+# ABSHIM_OPENER=1 — the DEAD-ZONE caller attribution (R704p). The owner reports 4-5 s of complete
+# unresponsiveness after ANY UI operation in the level selector. R704i measured that returning to an
+# already-visited screen re-loads 84.6% of its assets; R704n then found that the LR at the
+# AAsset_open bridge is a SINGLE choke point (1,485 of 1,485 opens) and so cannot say WHO re-loads.
+# Ghidra resolved that choke point to FUN_006cfe14 @ engine+0x6cfe14 with five call sites, so this
+# hooks the function ENTRY (where LR really is the caller) and cross-tabs call site x fresh/re-load,
+# and times each burst in ms so the finding can be checked against the owner's "four to five seconds".
+if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_OPENER"; OUT_APK="angrybirds-8.0.3-arm64-opener.apk"
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for

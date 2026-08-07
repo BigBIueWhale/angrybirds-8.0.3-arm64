@@ -22,4 +22,12 @@ int libc_try(cpu_t *c, const char *name, mcur *cur);
  * shim runs in the app process so guest paths are accessible). Returns 1 if handled. */
 int file_try(cpu_t *c, const char *name, mcur *cur);
 
+#ifdef ABSHIM_OPENER
+/* R704p: record LR at the ENTRY of the asset-open function Ghidra named (FUN_006cfe14 @ 0x6cfe14),
+ * where LR is genuinely the caller. Called from the UC_HOOK_CODE installed in JNI_OnLoad; consumed
+ * by the next AAssetManager_open. See the long comment in bridge_asset.c for why the LR read at the
+ * bridge itself could not answer this. */
+void opener_entry_note(uint32_t lr);
+#endif
+
 #endif /* ABSHIM_BRIDGE_H */

@@ -202,6 +202,51 @@ static uint64_t f_fread(cpu_t*c,mcur*u){ uint32_t p=W(c,u),size=W(c,u),n=W(c,u),
     size_t total=(size_t)size*n, done=0; uint8_t buf[8192];
     while(total){ size_t k=total<sizeof buf?total:sizeof buf; size_t got=fread(buf,1,k,h); if(got){ gwr(c,p+(uint32_t)done,buf,(uint32_t)got); done+=got; } if(got<k) break; total-=k; }
     return (uint32_t)(done/size); }
+#ifdef ABSHIM_LUALOG
+/* ---- R704r: MAKE THE GAME'S OWN SCRIPTS AUDIBLE, ON *EVERY* WRITE PATH -------------------------
+ *
+ * R704k found the right defect and fixed one sixth of it. Its diagnosis stands: a write to the
+ * guest's `stdout` — a static `__sF` stream inside the guest's own libc, never registered in the
+ * side table — misses `hf_of()` and is dropped INSIDE the bridge, so redirecting the host's fd 1
+ * cannot help; the bytes never reach the host. But it patched only `f_fwrite`, and the bridge
+ * discards an unknown stream in SIX places, each with its own idiom:
+ *
+ *     f_fwrite    if(!h) ... return n            <- the one R704k fixed
+ *     f_fputs     if(!h) return 0
+ *     f_fputc     h ? fputc(ch,h) : ch
+ *     f_putc      h ? putc(ch,h)  : ch
+ *     f_fprintf   if(h && hl) fwrite(...)
+ *     f_vfprintf  if(h && n)  { ... }
+ *
+ * So the R704q run was measured with the instrument still 5/6 deaf, and its zero `[guest-stdio]`
+ * lines said nothing about whether the game prints — exactly the "absence from an instrument that
+ * was never shown to speak" trap this project keeps re-learning. Fixed here for all six.
+ *
+ * Character-at-a-time paths (fputc/putc) are LINE-BUFFERED rather than logged per byte: a
+ * per-character logcat line would turn one printed message into hundreds of entries and, on a hot
+ * path, cost more than the run is worth (unbounded logging once cost this project 29 minutes).
+ */
+static void lualog_flush_line(void);
+static char  g_ll_buf[1024];
+static size_t g_ll_len;
+static void lualog_flush_line(void){
+    if(!g_ll_len) return;
+    g_ll_buf[g_ll_len]=0; flog("[guest-stdio] %s", g_ll_buf); g_ll_len=0;
+}
+static void lualog_emit(const char *b, size_t n){
+    for(size_t i=0;i<n;i++){
+        char ch=b[i];
+        if(ch=='\n'||ch=='\r'){ lualog_flush_line(); continue; }
+        if(g_ll_len+1>=sizeof g_ll_buf) lualog_flush_line();
+        g_ll_buf[g_ll_len++]=ch;
+    }
+}
+/* read `n` bytes of GUEST memory at `p` and emit them */
+static void lualog_bytes(cpu_t*c,uint32_t p,size_t n){
+    while(n){ char b[2048]; size_t k=n<sizeof b?n:sizeof b;
+              grd(c,p,b,(uint32_t)k); lualog_emit(b,k); p+=(uint32_t)k; n-=k; }
+}
+#endif
 static uint64_t f_fwrite(cpu_t*c,mcur*u){ uint32_t p=W(c,u),size=W(c,u),n=W(c,u),gf=W(c,u); FILE*h=hf_of(gf); if(!size) return 0;
     if(!h){
 #ifdef ABSHIM_LUALOG
@@ -214,10 +259,7 @@ static uint64_t f_fwrite(cpu_t*c,mcur*u){ uint32_t p=W(c,u),size=W(c,u),n=W(c,u)
          * Under the flag, re-emit those bytes to logcat instead of dropping them, so the game's own
          * scripts can be heard. Off by default: the deliverable keeps the discard, and keeps its
          * bytes. */
-        size_t tot=(size_t)size*n; if(tot>4000) tot=4000;
-        if(tot){ char b[4096]; grd(c,p,b,(uint32_t)tot); b[tot]=0;
-                 for(size_t i=0;i<tot;i++) if(b[i]=='\n'||b[i]=='\r') b[i]=' ';
-                 flog("[guest-stdio] %s", b); }
+        lualog_bytes(c,p,(size_t)size*n);
 #endif
         return n;   /* unknown FILE* (stdio stream via __sF): pretend success, so the engine sees no write error */
     }
@@ -230,10 +272,24 @@ static uint64_t f_feof(cpu_t*c,mcur*u){ uint32_t gf=W(c,u); FILE*h=hf_of(gf); re
 static uint64_t f_ferror(cpu_t*c,mcur*u){ uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?ferror(h):0); }  /* unknown stream: no error */
 static uint64_t f_fflush(cpu_t*c,mcur*u){ uint32_t gf=W(c,u); FILE*h=hf_of(gf); if(!gf) return (uint32_t)fflush(NULL); return (uint32_t)(h?fflush(h):0); }
 static uint64_t f_fgets(cpu_t*c,mcur*u){ uint32_t p=W(c,u); int n=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf); if(!h||n<=0) return 0; char buf[4096]; if(n>(int)sizeof buf)n=sizeof buf; if(!fgets(buf,n,h)) return 0; gwr(c,p,buf,(uint32_t)strlen(buf)+1); return p; }
-static uint64_t f_fputc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?fputc(ch,h):ch); }
-static uint64_t f_fputs(cpu_t*c,mcur*u){ uint32_t s=W(c,u),gf=W(c,u); FILE*h=hf_of(gf); if(!h) return 0; char b[8192]; gstr(c,s,b,sizeof b); return (uint32_t)fputs(b,h); }
+static uint64_t f_fputc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf);
+#ifdef ABSHIM_LUALOG
+    if(!h){ char one=(char)ch; lualog_emit(&one,1); return (uint32_t)ch; }   /* R704r */
+#endif
+    return (uint32_t)(h?fputc(ch,h):ch); }
+static uint64_t f_fputs(cpu_t*c,mcur*u){ uint32_t s=W(c,u),gf=W(c,u); FILE*h=hf_of(gf);
+    if(!h){
+#ifdef ABSHIM_LUALOG
+        char b[8192]; gstr(c,s,b,sizeof b); lualog_emit(b,strlen(b));   /* R704r */
+#endif
+        return 0; }
+    char b[8192]; gstr(c,s,b,sizeof b); return (uint32_t)fputs(b,h); }
 static uint64_t f_fgetc(cpu_t*c,mcur*u){ uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?fgetc(h):-1); }
-static uint64_t f_putc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?putc(ch,h):ch); }
+static uint64_t f_putc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf);
+#ifdef ABSHIM_LUALOG
+    if(!h){ char one=(char)ch; lualog_emit(&one,1); return (uint32_t)ch; }   /* R704r */
+#endif
+    return (uint32_t)(h?putc(ch,h):ch); }
 static uint64_t f_puts(cpu_t*c,mcur*u){ uint32_t s=W(c,u); char b[8192]; gstr(c,s,b,sizeof b); return (uint32_t)fputs(b,stdout); }
 static uint64_t f_ungetc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?ungetc(ch,h):-1); }
 static uint64_t f_setvbuf(cpu_t*c,mcur*u){ (void)c;(void)W(c,u);(void)W(c,u);(void)W(c,u);(void)W(c,u); return 0; }
@@ -298,11 +354,21 @@ static uint64_t f_rename(cpu_t*c,mcur*u){ uint32_t a=W(c,u),b=W(c,u); char pa[10
 static uint64_t f_tmpfile(cpu_t*c,mcur*u){ (void)u; FILE*h=tmpfile(); return h?mk_gfile(c,h):0; }
 static uint64_t f_mkstemp(cpu_t*c,mcur*u){ uint32_t p=W(c,u); char t[1024]; gstr(c,p,t,sizeof t); int fd=mkstemp(t); if(fd>=0) gwr(c,p,t,(uint32_t)strlen(t)+1); return (uint32_t)fd; }
 static uint64_t f_perror(cpu_t*c,mcur*u){ (void)c;(void)W(c,u); return 0; }
-static uint64_t f_fprintf(cpu_t*c,mcur*u){ uint32_t gf=W(c,u),fmt=W(c,u); FILE*h=hf_of(gf); char hb[4096]; uint32_t hl=0; uint32_t n=fmt_to_host(&c->mem,hb,sizeof hb,fmt,*u,&hl); if(h&&hl) fwrite(hb,1,hl,h); return n; }
+static uint64_t f_fprintf(cpu_t*c,mcur*u){ uint32_t gf=W(c,u),fmt=W(c,u); FILE*h=hf_of(gf); char hb[4096]; uint32_t hl=0; uint32_t n=fmt_to_host(&c->mem,hb,sizeof hb,fmt,*u,&hl);
+    if(h&&hl) fwrite(hb,1,hl,h);
+#ifdef ABSHIM_LUALOG
+    else if(hl) lualog_emit(hb,hl);   /* R704r */
+#endif
+    return n; }
 /* v-variants walk a guest va_list */
 static uint32_t g_vscratch=0;
 static uint32_t vscratch(cpu_t*c){ if(!g_vscratch) g_vscratch=galloc_malloc(c->heap,8192); return g_vscratch; }
-static uint64_t f_vfprintf(cpu_t*c,mcur*u){ uint32_t gf=W(c,u),fmt=W(c,u),va=W(c,u); FILE*h=hf_of(gf); uint32_t sc=vscratch(c); if(!sc) return 0; uint32_t n=fmt_to_guest_va(&c->mem,sc,8192,fmt,va); if(h&&n){ char hb[8192]; uint32_t k=n<sizeof hb?n:sizeof hb; grd(c,sc,hb,k); fwrite(hb,1,k,h); } return n; }
+static uint64_t f_vfprintf(cpu_t*c,mcur*u){ uint32_t gf=W(c,u),fmt=W(c,u),va=W(c,u); FILE*h=hf_of(gf); uint32_t sc=vscratch(c); if(!sc) return 0; uint32_t n=fmt_to_guest_va(&c->mem,sc,8192,fmt,va);
+    if(h&&n){ char hb[8192]; uint32_t k=n<sizeof hb?n:sizeof hb; grd(c,sc,hb,k); fwrite(hb,1,k,h); }
+#ifdef ABSHIM_LUALOG
+    else if(n) lualog_bytes(c,sc,n<8192u?n:8192u);   /* R704r */
+#endif
+    return n; }
 static uint64_t f_vprintf(cpu_t*c,mcur*u){ uint32_t fmt=W(c,u),va=W(c,u); uint32_t sc=vscratch(c); if(!sc) return 0; return fmt_to_guest_va(&c->mem,sc,8192,fmt,va); }
 static uint64_t f_vsprintf(cpu_t*c,mcur*u){ uint32_t out=W(c,u),fmt=W(c,u),va=W(c,u); return fmt_to_guest_va(&c->mem,out,0x7fffffffu,fmt,va); }
 

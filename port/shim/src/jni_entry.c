@@ -18,6 +18,23 @@
 #include "idivcode.h"
 #endif
 #include "jni_argbuild.h"
+#ifdef ABSHIM_OPENER
+#include "bridge.h"     /* opener_entry_note() — R704p */
+/* Declared here, at file scope, and NOT next to g_nativemix: that declaration sits inside
+ * `#ifdef ABSHIM_NATIVEMIX`, so placing these beside it silently made the probe depend on an
+ * unrelated flag and the build failed with "undeclared identifier g_opener". */
+static uc_hook g_opener;
+/* Fires at FUN_006cfe14's entry. At an ENTRY, LR is the return address in the CALLER — which is
+ * exactly what the LR read at the AAsset_open bridge could not give (there it is always the one
+ * internal call site, engine+0x6d0600). This only records it; the fresh/re-load classification
+ * happens in bridge_asset.c, where the asset path is known. */
+static void opener_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr; (void)size; (void)ud;
+    uint32_t lr=0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    opener_entry_note(lr);
+}
+#endif
 #include <unicorn/unicorn.h>
 #if defined(ABSHIM_BIGCORE) || defined(ABSHIM_AUDIOCORE) || defined(ABSHIM_AUDIOPRIO) || defined(ABSHIM_FASTCLUSTER)
 /* Raw syscall rather than the libc wrapper: cpu_set_t/CPU_SET need _GNU_SOURCE, and defining that
@@ -5926,6 +5943,25 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[nativemix] uc_hook_add FAILED — the guest loop will run as usual");
         else
             LOG("[nativemix] armed at engine+0x646a10 (per-channel mix loop)");
+    }
+#endif
+#ifdef ABSHIM_OPENER
+    /* R704s: the asset-open API's ENTRY, so LR names the CALLER.
+     *
+     * NOT Ghidra's answer. R704p armed this at 0x6cfe14 on Ghidra's `getFunctionContaining()` and it
+     * NEVER FIRED across 1,464 opens, because 0x6cfe14 is not a function entry at all — its first
+     * instruction is `ldr r4,[pc,#0x174]`. 0x6d0f70 comes from a call graph decoded straight from
+     * the ARM branch encoding, and it is confirmed two independent ways: it begins
+     * `push {r4,r5,r6,r7,lr}`, and 22 `bl` sites in 19 functions target it exactly.
+     *
+     * If it still fails to fire, every open reports as UNATTRIBUTED rather than being attributed to
+     * a stale bucket — that control is what caught the 0x6cfe14 mistake instead of dressing it up as
+     * a clean single-caller finding. */
+    {   uint64_t a = (uint64_t)(RG_ENGINE + 0x6d0f70u);
+        if(uc_hook_add(G.cpu.uc,&g_opener,UC_HOOK_CODE,(void*)opener_cb,0,a,a))
+            LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
+        else
+            LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
     }
 #endif
 #if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)

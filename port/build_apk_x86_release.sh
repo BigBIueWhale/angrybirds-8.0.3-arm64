@@ -130,6 +130,14 @@ if [ "${ABSHIM_ASSETLR:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_ASSETLR"
   echo "   !! DIAGNOSTIC BUILD: resolver caller trace ENABLED"
 fi
+# R704p: ASSETLR's answer was a single choke point (1,485/1,485 opens returned to engine+0x6d0600),
+# which cannot separate "loading new content" from "re-loading what we already had". Ghidra resolved
+# that address to FUN_006cfe14 @ engine+0x6cfe14 (5 call sites), so this hooks the function ENTRY,
+# where LR is the real caller, and cross-tabs call site x fresh/re-load, timing each burst in ms.
+if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_OPENER"
+  echo "   !! DIAGNOSTIC BUILD: asset-open caller attribution ENABLED"
+fi
 # (R81) The c-ares hosts-file short-circuit is now unconditional in every build, so there is no flag
 # here any more. The control arm for it is any build from before commit R81.
 # ABSHIM_NATIVEMIX=1 runs the mixer's per-channel loop natively (R233/R234).
@@ -676,6 +684,17 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-lualog.apk"
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_ASSETLR:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-assetlr.apk"
+# R704p. Named BELOW the plain ABSHIM_MIRROR assignment (R573) so the combined build gets its own
+# artifact instead of clobbering the mirror one — R704b did exactly that clobber and had to be repaired.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_OPENER:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-opener.apk"
+# R704q: OPENER + LUALOG together. The two answer different halves of the same question and the run
+# is only worth doing once: OPENER says WHICH caller re-loads and how long the burst lasts, LUALOG
+# makes the GAME'S OWN prints audible for the first time (R704k re-emits unknown-FILE* fwrite to
+# logcat, but `[guest-stdio]` has NEVER appeared in any capture, so that instrument is still unproven).
+# Listed last so it wins over both single-flag names.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_OPENER:-0}" = 1 ] && [ "${ABSHIM_LUALOG:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-opener-lualog.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"

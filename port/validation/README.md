@@ -737,6 +737,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/emu_hgetfast_ab.sh` | does native luaH_get actually make the game faster? Measured, both arms, N runs. |
 | `port/validation/emu_maxrun_sweep.sh` | does the native Lua VM's frame rate still respond to RUN LENGTH?. |
 | `port/validation/emu_nativemix_ab.sh` | does the NATIVE MIXER actually raise the gameplay frame rate? Alternating A/B. |
+| `port/validation/emu_opener.sh` | WHICH caller re-loads the assets behind the owner's 4-5 s dead zone, and does the game's own Lua print anything? Runs the `ABSHIM_OPENER` + `ABSHIM_LUALOG` mirror build, cross-tabs every asset open by call site × fresh/re-load with an UNATTRIBUTED control, and times each burst in ms (R704p–R704s). |
 | `port/validation/emu_progression.sh` | how many DISTINCT levels can it actually get through?. |
 | `port/validation/emu_reboot_persist.sh` | do saves survive a DEVICE reboot, and does the app still start afterwards?. |
 | `port/validation/emu_rotate.sh` | does it survive the screen being rotated mid-game?. |

@@ -676,6 +676,241 @@ Poached Eggs while tapping, produces the deciding evidence: the prediction is a 
 `nativeUpdate total≈2000–5000 ms belwait=0 body≈same` alongside `nativeInput total≈same
 belwait≈same body≈0`.
 
+### 🔧 R704p — GHIDRA NAMED THE CHOKE POINT. It is ONE function with FIVE call sites
+
+`analyzeHeadless` on the shipped `libengine32.so`, via `getFunctionContaining()`:
+
+* **`0x6d0600` and `0x6d08c8` are both inside ONE function** — entry **`0x6cfe14`**, 3,324 bytes.
+  That is why `ABSHIM_ASSETLR` saw a single LR for all 1,485 opens: it was reading an *internal*
+  call site, not a caller.
+* That function has exactly **five call sites in three functions**: `0x12994c` and `0x1299fc` in
+  `FUN_00128f30`; `0x6d0d54` in `FUN_006d0d2c`; `0x6d0e74` and `0x6d0ee8` in `FUN_006d0dcc`.
+
+⚠️ **The `.dynsym` "evidence" for naming this region is NOT usable and I am not resting anything on
+it.** The nearest preceding exported symbol is an `io::VirtualFileSystem::Scheme` map instantiation
+at `0x6bd3e0` — but the next exported symbol is 0x12a34 further on, so the whole neighbourhood is
+unsymbolised and locality in a C++ binary is a TU-ordering hint, not an identification. A literal-pool
+scan of the function body yielded one string (`'rOffset'`) that is very likely a false positive.
+
+`ABSHIM_OPENER` (new) hooks **`engine+0x6cfe14`**, where LR genuinely is the caller, cross-tabs
+call site × fresh/re-load, and **times each burst in ms** — the last one matters because the owner's
+report is a *duration*, and a 1,485-open burst finishing in 200 ms would refute this whole line.
+It counts UNATTRIBUTED opens separately, so a hook that failed to arm reports as such instead of
+looking like a tidy one-caller result.
+
+### ⭐ R704q — THE LUA CORPUS IS DECRYPTED OFFLINE, AND THE CHURN IS **ROVIO'S OWN CODE**. R704o's "UNDETERMINED" IS SETTLED
+
+R704o said this could only be settled by reading `level_selection.lua`, and wrote it off: *"which are
+AES encrypted (see the crypto note under (4): key assembled at runtime, offline recovery a dead
+end)."* ❌ **That was stale within the same document** — the note at (4) had *already* recorded both
+recovered keys. It is now done fully offline, and the pipeline is worth writing down because two of
+its three steps have a trap:
+
+```
+AES-256-CBC, key USCaPQpA4TSNVxMI1v9SK9UC0yZuAnb2, ALL-ZERO IV, PKCS#7
+  -> \x89LZMA\r\n\x1a\n        <- NINE bytes of magic, not ten
+  -> LZMA-alone (props+dictsize+usize at offset 9)
+  -> \x1bLuaQ  Lua 5.1, FOUR-BYTE lua_Number
+```
+Counting the magic as 10 bytes makes every file fail as "Corrupt input data" and reads exactly like a
+wrong key. And stock `unluac`/`luadec` assume an 8-byte double, so they mis-walk the constant table
+on this build; the undumper used here reads the header's own size fields. **808 of 809 scripts
+decrypt** (`options.lua` alone is not in this format), reproducing the count in the note at (4).
+
+**THE MECHANISM, READ DIRECTLY OUT OF `ui_components/MenuManager.lua`** — the only caller of
+`getRequirements` in all 808 scripts:
+
+```lua
+function MenuManager:exitMenu(page)                    -- main#10, lines 124-130
+    if not gamelua.useDynamicAssets then return end
+    if page then
+        gamelua.dynamic.delayrelease(gamelua.dynamic.getRequirements(page))
+        self.delayedReleases = gamelua.dynamic.getRequirements(page)
+    end
+end
+
+function MenuManager:enterMenu(page)                   -- main#9, lines 109-122
+    if not gamelua.useDynamicAssets then return end
+    if page then
+        if not page.usePreviousRequirements then
+            page:prepareForDynamicAssets()
+            gamelua.dynamic.load(gamelua.dynamic.getRequirements(page))
+        else
+            if self.delayedReleases then gamelua.dynamic.load(self.delayedReleases) end
+        end
+        self.delayedReleases = nil                     -- <== dropped, NOT cancelled
+    end
+end
+```
+
+⭐ **`usePreviousRequirements` is the ONLY thing in the engine that cancels a pending release** — and
+it is set by **3 scripts out of 808**: `menus/shop/shop.lua`, `menus/shop/ShopModernMain.lua`,
+`subsystems/RovioAccount/RovioAccount.lua`. Every other page takes the other branch, where the
+release queued by `exitMenu` is simply forgotten and the same groups are loaded again.
+
+And the level selector re-declares its requirements on *every* entry
+(`menus/level_selection.lua` main#7, lines 57-59):
+
+```lua
+function LevelSelectionRoot:prepareForDynamicAssets()
+    dynamic.setRequirements(self, { 'LevelSelectionRoot', settingsWrapper:getCurrentMainMenuTheme() })
+end                                        -- setRequirements() then appends 'common'
+```
+
+`dynamic/default.lua` expands `LevelSelectionRoot` to **8 groups** — `POWERUP_SCHOOL, INGAME_BIRDS,
+MENU, BACKGROUNDS, LEVELSELECTION, ML_MAIN_MENU, ML_POPUPS, DAILY_CHALLENGE` — plus a theme group
+plus `common`'s 7. **So a return to the level selector releases and re-loads ~16 asset groups it
+already had.** That is R704i's 84.6% re-load, in Rovio's own source.
+
+✅ **THIS ANSWERS R704o's EXPLICITLY UNDETERMINED QUESTION: the churn is Rovio's own behaviour, not
+provoked by the port.** The port makes it *hurt* far more (one emulated guest CPU behind one lock),
+but the release/reload is in the shipped game logic.
+
+⛔ **WHAT THIS DOES *NOT* YET SHOW, AND I AM NOT CLAIMING IT.** The owner's specific gesture — the
+page arrows *inside* Poached Eggs — is **not** a `MenuManager` transition. `level_selection.lua`
+paginates with a `ScrollFrame` (`createPage`, `SCROLL_LEFT`/`SCROLL_RIGHT`, `scroll_to_next_page`,
+`getCurrentLevelSelectionPage`) and it is the one asset-touching menu that never calls
+`releaseAssets`. So the above explains the *measured* return-to-a-visited-screen burst; whether the
+page arrows share the path is still open. It is also the reason `ABSHIM_OPENER` was still worth
+building rather than declaring victory on a read of the scripts.
+
+⚠️ **AND THE OBVIOUS FIX IS NOT A ONE-LINER, WHICH IS WHY IT IS NOT SHIPPED HERE.** Copying
+ShopModernMain's idiom (`self.usePreviousRequirements = true` beside `self.name` in `init`) would
+make `enterMenu` load `self.delayedReleases` — *the previous page's* requirement set — instead of the
+level selector's own. Entering level select from the main menu would then never load `BACKGROUNDS`,
+`LEVELSELECTION` or `POWERUP_SCHOOL` at all. The flag is only safe when the incoming and outgoing
+requirement sets match, which is exactly the paging case and exactly *not* the entry case. A correct
+fix has to be conditional, and it needs the native semantics of `dynamic.load` vs `dynamic.delayrelease`
+(both registered from C++ via `createDynamicHandler`/`addreq`) pinned down first.
+
+📌 **A FIFTH INSTANCE OF THE RECURRING META-ERROR, CAUGHT THIS TIME BY ITS CONTROL.** The corpus
+search for `getRequirements` first returned *nothing* — because `grep -r` suppresses matches in
+binary files without `-a`, and compiled Lua is binary. A positive control on a string I had already
+extracted by hand (`createDynamicHandler`) failed too, which is what exposed it. Same shape as R704g's
+case-sensitive grep and R704k's discarded `print`: **the control is what made the difference between
+a finding and a fifth false absence.**
+
+### ❌ R704r — THE ENTRY HOOK IS **FALSIFIED**, AND ITS OWN CONTROL IS WHAT SAID SO
+
+First run of `ABSHIM_OPENER` on the x86 mirror (API 34, 4 forced menu transitions, 1,464 asset
+opens):
+
+```
+[opener] armed at engine+0x6cfe14 (Ghidra: FUN_006cfe14, 3324 bytes, 5 call sites)
+[opener] BURST END: 637 opens in 1583 ms
+[opener] BURST END: 630 opens in 3600 ms
+[opener] after burst: 1267 opens | 0 fresh 0 re-load | UNATTRIBUTED 1267
+```
+
+**The hook armed and then never fired once.** Had the UNATTRIBUTED counter not been built in, this
+would have printed a tidy, entirely fictitious "0% re-load".
+
+🔍 **Ghidra had already said why, in output I read past.** `getFunctionContaining(0x6d05c0)` returned
+**nothing** — yet 0x6d05c0 lies between the reported entry (0x6cfe14) and the two call sites that
+function supposedly contains. **A function whose body has a hole in it has bounds that are a guess.**
+0x6cfe14 is simply not an entry execution passes through on the way to the open.
+
+➡️ **My first repair assumed Ghidra's *references* were still trustworthy even though its *bounds*
+were not — and R704s shows they were not either.** Superseded; see below.
+
+📉 **And the burst timings already constrain the answer, independent of attribution:** 637 opens in
+**1.58 s** and 630 in **3.60 s**. Both are boot bursts on an emulator, but they sit squarely in the
+range the owner describes, and they re-confirm R704e's finding that duration tracks work rather than
+any fixed timeout.
+
+### ❌ R704r(b) — AND THE `[guest-stdio]` SILENCE MEANT NOTHING: R704k FIXED **ONE OF SIX** WRITE PATHS
+
+The same run produced **zero** `[guest-stdio]` lines. That is not evidence that the game prints
+nothing, because the instrument was 5/6 deaf. R704k's diagnosis was right — a write to the guest's
+`stdout` (a static `__sF` stream in the guest's own libc, never in the side table) misses `hf_of()`
+and is dropped *inside* the bridge, so redirecting host fd 1 cannot help — but it patched only
+`f_fwrite`. The bridge discards an unknown stream in **six** places, each with a different idiom:
+
+| handler | discard |
+|---|---|
+| `f_fwrite` | `if(!h) … return n` ← the one R704k fixed |
+| `f_fputs` | `if(!h) return 0` |
+| `f_fputc` | `h ? fputc(ch,h) : ch` |
+| `f_putc` | `h ? putc(ch,h) : ch` |
+| `f_fprintf` | `if(h && hl) fwrite(…)` |
+| `f_vfprintf` | `if(h && n) { … }` |
+
+All six now route to logcat under `ABSHIM_LUALOG`, through one shared line-buffering emitter
+(`lualog_emit`) — character-at-a-time paths are buffered to a newline rather than logged per byte,
+because a per-character logcat line on a hot path is how this project once lost 29 minutes of
+runtime. **Verifying the flag was even compiled in needed care of its own:** grepping the build log
+for `-DABSHIM_LUALOG` found nothing, but grepping it for `-DABSHIM_OPENER` also found nothing while
+the opener probe was demonstrably running — the log does not echo compiler flags. The check that
+actually decides it is whether the string is in the shipped `.so`, and both were.
+
+## ⭐⭐ R704s — **THE RE-LOADER IS NAMED.** One call site does 61% of all re-loads. `UNATTRIBUTED 0`
+
+**GHIDRA WAS WRONG IN BOTH DIRECTIONS, AND A HAND-DECODED CALL GRAPH REPLACED IT.** Two independent
+checks it never ran:
+
+* `0x6cfe14`, its claimed function entry, begins **`ldr r4, [pc, #0x174]`** — mid-body, not a
+  prologue. (The R704r run had already said so: a hook there never fired in 1,464 opens.)
+* `0x6d0d54`, offered as a *call to* `0x6cfe14`, decodes as **`blx #0x8590f0`**. The instruction does
+  not branch anywhere near the address Ghidra attributed to it.
+
+The replacement decodes ARM branches directly — every 4-byte aligned word in `.text`
+[0x37e40, 0x965280), branch class `(w>>25)&7 == 5`, BL when bit 24 is set, BLX(imm) when
+`cond == 0xF`: **187,092 direct calls to 17,682 distinct callees.** ⚠️ *A first attempt used
+capstone's `disasm` generator and reported **16** calls in an 11 MB binary — it stops at the first
+undecodable word. Fixed-width ARM should be decoded word-by-word, not streamed.*
+
+Every entry is then confirmed by its own prologue rather than trusted:
+
+```
+0x6d04d0   push {r4,r5,r6,r7,r8,sb,sl,fp,lr}   contains the AAsset_open at 0x6d05fc
+   <- exactly ONE call site (0x6d0fd4), so it discriminates nothing
+0x6d0f70   push {r4,r5,r6,r7,lr}               <- 22 call sites in 19 functions  ← hook here
+```
+
+**RESULT, x86 mirror, 1,267 opens, `UNATTRIBUTED 0` — every open attributed:**
+
+| return address | fresh | re-load | % re-load |
+|---|---|---|---|
+| **`engine+0x5bf290`** | **9** | **90** | **91%** ⭐ |
+| `engine+0x5bfce8` | 16 | 17 | 52% |
+| `engine+0x5fa910` | 0 | 6 | 100% (small) |
+| `engine+0x131440` | 480 | 15 | 3% |
+| `engine+0x1287b8` | 464 | 1 | 0.2% |
+| `engine+0x5af87c` | 63 | 5 | 7% |
+
+⭐ **`0x5bf290` does 90 of the 147 re-loads (61%) while doing 9 fresh opens.** It is not a loader that
+happens to repeat; it is almost purely a re-loader. The contrast is the point: `0x131440` and
+`0x1287b8` open ~950 assets between them at 3% and 0.2% re-load, which is honest first-load work.
+
+🔍 **AND IT IS THE SPRITE LOADER.** The only string reachable from that call site is
+**`Sprite "{0}" not loaded while loading {1}`**.
+
+🔗 **THIS JOINS UP WITH R704q.** `dynamic.load(requirements)` is native; it resolves requirement keys
+to asset groups and loads their sprites. Because `MenuManager:enterMenu` drops `self.delayedReleases`
+without cancelling the release `exitMenu` queued, the sprites are released and this loader re-opens
+them. Lua says *why* the release happens; this says *who* pays for it.
+
+⚠️ **HONEST LIMITS OF THIS RUN.** (a) Both bursts are BOOT bursts (637 opens / 1.56 s, 630 / 2.73 s) —
+the four forced taps did not produce separately-reported transition bursts, so the 91% figure is
+measured during startup, not during the owner's page-switch. (b) Emulator, not the A56. The
+*attribution* is a property of the code path and should carry; the *durations* are not the owner's
+device. (c) `0x5beeec`, the apparent owner of the call site, does not start with a prologue, so the
+containing function's identity is still not pinned — only the call site is.
+
+### 🔇 R704s(b) — with all six write paths fixed, `[guest-stdio]` is STILL silent, and that now means something
+
+R704r(b) patched `fwrite`, `fputs`, `fputc`, `putc`, `fprintf` and `vfprintf`; the rebuilt `.so` was
+confirmed in use (APK `777e5da9` → `4d1484ad` → `280178ee`, and the new `ret engine+0x%x` format
+string is present while the old `site engine+0x%x` is gone). Zero `[guest-stdio]` lines across 1,464
+asset opens.
+
+Since the instrument is now demonstrably wired on every bridged write path, the remaining reading is
+that **the engine's Lua does not reach the shim's libc bridge at all** — most likely `libengine32.so`
+carries its own statically-linked stdio, so `print` never resolves to a bridged symbol. ⛔ **Still not
+proven, and still not licence to read anything into the requirements warning's absence.** The next
+check is cheap and offline: look for a `write`/`writev` **syscall** path out of the guest rather than
+a named-function one.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

@@ -61,6 +61,170 @@ static void     abuf_put (uint32_t tok, uint32_t gbuf){
 static uint32_t abuf_take(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok){ uint32_t g=g_abuf[i].gbuf; g_abuf[i]=g_abuf[--g_nabuf]; return g; } return 0; }
 
 static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for getBuffer correlation */
+#ifdef ABSHIM_OPENER
+/* ---- R704p: WHICH CALLER drives the re-load burst behind the owner's 4-5 s dead zone -----------
+ *
+ * WHY A SECOND ASSET PROBE, WHEN ABSHIM_ASSETLR ALREADY EXISTS
+ * -----------------------------------------------------------
+ * ASSETLR asked "who opens this?" by reading LR at the AAsset_open bridge, and the answer was
+ * useless in a specific, instructive way: 1,485 of 1,485 opens returned to the SAME address,
+ * engine+0x6d0600. One choke point cannot separate "fetching new content" from "re-fetching what we
+ * already had". R704o then tried to unwind past it by scanning the guest stack for words landing in
+ * .text; that produced chains but could not prove which entries were real return addresses.
+ *
+ * Ghidra settles it statically instead of guessing (this is what the owner's brief bought ab-ghidra
+ * for). analyzeHeadless on the shipped libengine32.so reports:
+ *
+ *     0x6d0600 and 0x6d08c8 are BOTH inside FUN_006cfe14 — entry 0x6cfe14, 3,324 bytes
+ *     FUN_006cfe14 has exactly FIVE call sites, in THREE functions:
+ *         0x12994c, 0x1299fc   in FUN_00128f30   (far away — a different subsystem)
+ *         0x6d0d54             in FUN_006d0d2c   (adjacent thin wrapper)
+ *         0x6d0e74, 0x6d0ee8   in FUN_006d0dcc   (adjacent thin wrapper)
+ *
+ * So hooking the function's ENTRY, where LR genuinely is the caller, buckets every open into one of
+ * five named sites. That is the distinction ASSETLR could not draw.
+ *
+ * THE CONTROL THAT MAKES A RESULT MEAN ANYTHING
+ * ---------------------------------------------
+ * `g_op_lr` is CONSUMED (zeroed) by each open, and opens that arrive with no entry recorded are
+ * counted separately as UNATTRIBUTED. Without that, an entry hook that never fired would silently
+ * report every open under one stale bucket and look like a clean finding. This project has made the
+ * same class of mistake four times — concluding from an instrument that could not have spoken — so
+ * the probe reports its own coverage before it reports anything else.
+ *
+ * BURST TIMING IS PART OF THE MEASUREMENT, NOT A BONUS
+ * ----------------------------------------------------
+ * The owner's report is a DURATION ("four to five seconds"). A burst of re-loads is only the cause
+ * if the burst actually lasts that long, so each burst (opens separated by <250 ms) is timed and
+ * reported in ms. A 1,485-open burst that completes in 200 ms would REFUTE this whole line.
+ */
+#include <time.h>
+static uint32_t g_op_lr;                 /* LR captured at FUN_006cfe14's entry; consumed per open */
+#define OPN_SITES 32
+/* ---- R704s: GHIDRA WAS WRONG HERE; THESE COME FROM A CALL GRAPH THAT VALIDATES ITSELF ----------
+ *
+ * Ghidra reported the open as living in a function entered at 0x6cfe14 with five call sites. Both
+ * halves are false, and each is falsified by a check the tool did not run:
+ *
+ *   * 0x6cfe14 is NOT a function entry. Its first instruction is `ldr r4, [pc, #0x174]` — mid-body.
+ *     The real entry has a textbook prologue. (And the R704r device run agreed in advance: a hook
+ *     armed at 0x6cfe14 never fired across 1,464 asset opens.)
+ *   * 0x6d0d54, offered as a "call to 0x6cfe14", actually decodes as `blx #0x8590f0`. Ghidra's
+ *     reference is to an address the instruction does not branch to.
+ *
+ * Replaced with a call graph decoded directly from the ARM encoding — every 4-byte aligned word in
+ * .text [0x37e40, 0x965280), branch class `(w>>25)&7 == 5`, BL when bit 24 is set and BLX(imm) when
+ * cond==0xF. 187,092 direct calls to 17,682 distinct callees. (A first attempt used capstone's
+ * `disasm` generator, which STOPS at the first undecodable word and so reported 16 calls in an 11 MB
+ * binary — decoding fixed-width ARM by hand is both complete and faster.)
+ *
+ * That gives the chain, and each entry is confirmed by its prologue rather than assumed:
+ *     0x6d04d0  `push {r4,r5,r6,r7,r8,sb,sl,fp,lr}`  contains the AAsset_open at 0x6d05fc
+ *       <- ONE call site, 0x6d0fd4, inside
+ *     0x6d0f70  `push {r4,r5,r6,r7,lr}`              <- 22 call sites in 19 distinct functions
+ *
+ * 0x6d0f70 is therefore the real asset-open API and the level at which attribution discriminates;
+ * 0x6d04d0 below it is a single-caller helper and would answer nothing. The hook goes on 0x6d0f70's
+ * ENTRY (jni_entry.c), where LR is one of the 22 return addresses below.
+ */
+#define OPN_NRET 22
+static const uint32_t OPN_RET[OPN_NRET] = {
+    0x91a94u,  0xcfc14u,  0xcfcd8u,  0x110b6cu, 0x1287b8u, 0x13016cu,
+    0x130254u, 0x131440u, 0x131a14u, 0x259cd4u, 0x26ee70u, 0x26f500u,
+    0x2b6b64u, 0x5af87cu, 0x5b95ecu, 0x5bf290u, 0x5bfce8u, 0x5f9d2cu,
+    0x5fa910u, 0x678e98u, 0x6cf2d4u, 0x6cf920u
+};
+static struct { uint32_t site; unsigned long fresh, again; } g_opn[OPN_SITES];
+static int g_nopn;
+static unsigned long g_opn_unattr;       /* opens with NO entry hook seen — the coverage control */
+/* seen-path set: FNV-1a over the path, open addressing. 4096 slots >> the ~1,500 distinct assets. */
+#define OPN_SEEN 4096u
+static uint32_t g_seen[OPN_SEEN];
+static double opn_now_ms(void){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (double)ts.tv_sec*1000.0 + (double)ts.tv_nsec/1e6;
+}
+static int opn_seen_mark(const char *p){    /* returns 1 if this path was already seen */
+    uint32_t h=2166136261u; for(const unsigned char*q=(const unsigned char*)p;*q;q++){ h^=*q; h*=16777619u; }
+    if(!h) h=1;
+    for(uint32_t i=0;i<OPN_SEEN;i++){
+        uint32_t s=(h+i)&(OPN_SEEN-1u);
+        if(g_seen[s]==h) return 1;
+        if(!g_seen[s]){ g_seen[s]=h; return 0; }
+    }
+    return 0;   /* full: report as fresh rather than invent a re-load */
+}
+void opener_entry_note(uint32_t lr){ g_op_lr = lr; }   /* called from the UC_HOOK_CODE at 0x6cfe14 */
+static void opn_report(const char *why){
+    static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+    if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+    if(!rl) return;
+    unsigned long tf=0,ta=0;
+    for(int i=0;i<g_nopn;i++){ tf+=g_opn[i].fresh; ta+=g_opn[i].again; }
+    unsigned long tot=tf+ta+g_opn_unattr;
+    rl(4,"abshim","[opener] %s: %lu opens | %lu fresh %lu re-load (%lu%% re-load) | UNATTRIBUTED %lu",
+       why, tot, tf, ta, tot?(ta*100ul)/(tf+ta?tf+ta:1ul):0ul, g_opn_unattr);
+    for(int i=0;i<g_nopn;i++){
+        int known=0; for(int k=0;k<OPN_NRET;k++) if(OPN_RET[k]==g_opn[i].site) known=1;
+        rl(4,"abshim","[opener]   ret engine+0x%x%s: fresh %lu  re-load %lu",
+           (unsigned)g_opn[i].site, known?"":" (NOT one of Ghidra's 5 call sites)",
+           g_opn[i].fresh, g_opn[i].again);
+    }
+}
+/* ---- R704r: ATTRIBUTE BY KNOWN RETURN ADDRESS, NOT BY GHIDRA'S FUNCTION BOUNDS -----------------
+ *
+ * The R704q run falsified the entry-hook approach, and the control is what showed it: the hook
+ * ARMED at engine+0x6cfe14 and then never fired once across 1,464 asset opens — 1,267 of 1,267
+ * tallied opens came back UNATTRIBUTED. Ghidra's own output had already hinted at why and I read
+ * past it: `getFunctionContaining(0x6d05c0)` returned NOTHING, even though 0x6d05c0 sits between
+ * that function's entry (0x6cfe14) and the two call sites it supposedly contains. A function whose
+ * body has a hole in it is a function whose BOUNDS are a guess, and 0x6cfe14 is evidently not an
+ * entry that execution passes through on the way to the open.
+ *
+ * But the CALL SITES are a different kind of Ghidra output. They come from the reference manager —
+ * actual resolved CALL references — not from the block-following heuristic that produces bounds. So
+ * attribution now looks for what a `bl` actually leaves behind: the RETURN ADDRESS (site+4) sitting
+ * in the guest stack. Five specific 32-bit constants make the search essentially false-positive
+ * free, which is exactly what R704o's open-ended ".text-looking word" scan could not claim.
+ *
+ * UNATTRIBUTED is retained and still means what it says: none of the five was found. If that stays
+ * at 100%, the answer is that these five call sites are not on the path, and the probe says so
+ * rather than inventing a caller.
+ */
+static void opn_tally(cpu_t *c, const char *path){
+    static double last_ms=0, burst_start=0; static unsigned long burst_n=0;
+    double now = opn_now_ms();
+    if(last_ms && now-last_ms > 250.0 && burst_n){    /* previous burst ended */
+        static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+        if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+        if(rl) rl(4,"abshim","[opener] BURST END: %lu opens in %.0f ms", burst_n, last_ms-burst_start);
+        opn_report("after burst");
+        burst_n=0;
+    }
+    if(!burst_n) burst_start=now;
+    burst_n++; last_ms=now;
+
+    int again = opn_seen_mark(path);
+    uint32_t rel = 0;
+
+    uint32_t lr = g_op_lr; g_op_lr = 0;               /* CONSUME: a stale LR must not be reused */
+    if(lr) rel = (lr>=RG_ENGINE)? lr-RG_ENGINE : lr;  /* entry hook fired (it did not in R704q) */
+    else {
+        /* Targeted stack scan for one of the five known return addresses. 1 KB is well past the
+         * frame depth the open sits at, and the loop stops at the FIRST hit — the innermost of the
+         * five, i.e. the nearest real caller. */
+        uint32_t sp=0; uc_reg_read(c->uc,UC_ARM_REG_SP,&sp);
+        for(unsigned o=0; o<1024u && !rel; o+=4u){
+            uint32_t w=0; if(uc_mem_read(c->uc,sp+o,&w,4)!=UC_ERR_OK) break;
+            uint32_t a=(w & ~1u); a = (a>=RG_ENGINE)? a-RG_ENGINE : 0xffffffffu;
+            for(int k=0;k<OPN_NRET;k++) if(a==OPN_RET[k]){ rel=a; break; }
+        }
+    }
+    if(!rel){ g_opn_unattr++; return; }
+    for(int i=0;i<g_nopn;i++) if(g_opn[i].site==rel){ if(again) g_opn[i].again++; else g_opn[i].fresh++; return; }
+    if(g_nopn<OPN_SITES){ g_opn[g_nopn].site=rel; g_opn[g_nopn].fresh=!again; g_opn[g_nopn].again=!!again; g_nopn++; }
+}
+#endif
 #ifdef ABSHIM_MDCTPROBE
 /* R111: lets a diagnostic probe ask WHICH asset was open when a hot block ran, which is what
  * distinguishes "this cluster is audio decode" from "this cluster runs at load".
@@ -317,6 +481,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
 #endif
         void*as=(op&&mgr)? op(mgr,path,(int)mode):0;
         snprintf(g_last_asset,sizeof g_last_asset,"%s",path);   /* DIAG: for getBuffer correlation */
+#ifdef ABSHIM_OPENER
+        opn_tally(c,path);   /* R704p/R704r: bucket this open by Ghidra call site, fresh vs re-load */
+#endif
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: log asset opens to logcat */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl(as?4:6,"abshim","[AAsset_open] '%s' -> %s",path,as?"ok":"FAIL(->IOException)"); }
