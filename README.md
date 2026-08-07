@@ -412,11 +412,18 @@ silicon and on Unicorn configured exactly as the shipped shim configures it:
 | floating point (VFP scalar: arithmetic, `VSQRT`, `VCMP(E)`, `VCVT`, f32 **and** f64) | 1,000,000 | 20 | 256,191 | **0** |
 | loads & stores (all addressing modes, writeback, `LDRD`/`STRD`, `LDM`/`STM` ×4) | 500,000 | 25 | 134,803 | **0** |
 | all three again, **conditionally executed** | 1,200,000 | 20×3 | — | **0** |
+| all four incl. **multi-instruction blocks** | 1,200,000 | 15×4 | — | **0** |
 
-**3,700,000 cases in total.** The last row exists because ARM predicates *every* instruction and
+**4,900,000 cases in total.** The fourth row exists because ARM predicates *every* instruction and
 the guest relies on it — 19.07% of the engine's instructions carry a condition other than "always"
 — while the first three sweeps had tested only the unconditional form. With random input flags,
-roughly half of those 1.2M cases execute and half correctly do nothing.
+roughly half of those cases execute and half correctly do nothing.
+
+The fifth row adds blocks of 2–16 instructions run as one unit. Testing one instruction at a time
+always leaves the condition flags *live*, so the emulator's ability to notice a flag computation is
+dead and skip it is never exercised; only a block can produce that. Each corpus also asserts that
+it actually reached the behaviour it exists to test — the block corpus initially contained that
+shape in only 6.7% of blocks, which measurement caught and a fix took to ~54%.
 
 The float half is the one that matters for a physics game: a divergence in NaN propagation,
 denormals or rounding would not crash anything, it would quietly make the simulation behave

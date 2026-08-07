@@ -28,15 +28,26 @@ COND_NAMES = ["eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc",
 AL = 14
 
 
-def apply_cond(rng, word, mnem):
+def apply_cond(rng, word, mnem, p_cond=None):
     """Return (word, mnemonic) with a random condition applied.
 
-    AL is one of fifteen outcomes, so most cases end up predicated -- deliberately heavier than
-    the guest's own 19%, because the point is to stress the path rather than to imitate the
-    workload. Input flags are randomised independently, so both the taken and the not-taken side
-    of each condition get exercised.
+    Default (p_cond=None): AL is one of fifteen outcomes, so ~93% of cases end up predicated --
+    deliberately heavier than the guest's own 19%, because the point is to stress the path rather
+    than imitate the workload. Input flags are randomised independently, so both the taken and the
+    not-taken side of each condition get exercised.
+
+    p_cond overrides that density, and the SEQUENCE corpus needs it to (R700). Measured: at the
+    default density only 6.7% of blocks contained a DEAD FLAG WRITE -- a flag-setter overwritten
+    by another flag-setter with no predicated instruction between them. That shape is the entire
+    reason the sequence corpus exists (it is what lets TCG prove a flag computation dead and
+    elide it), and near-universal predication SUPPRESSES it, because almost every flag write is
+    immediately consumed by the next predicate. Heavy predication and dead flag writes are in
+    direct tension; a sequence corpus has to vary the density to get both.
     """
-    c = rng.randint(0, AL)
+    if p_cond is None:
+        c = rng.randint(0, AL)
+    else:
+        c = rng.randrange(14) if rng.random() < p_cond else AL
     word = (word & 0x0FFFFFFF) | (c << 28)
     if c != AL:
         parts = mnem.split(None, 1)

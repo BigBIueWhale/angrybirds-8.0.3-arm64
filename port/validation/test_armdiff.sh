@@ -2,11 +2,12 @@
 # test_armdiff.sh — the recorded silicon capture must still reconcile, and the comparator must
 # still be able to say it does not. @stage1
 #
-# @negcontrol: the RECORDED device bytes are corrupted three ways — a wrong register, a wrong
-#              CARRY flag, and a claim that a different instruction was executed — and each must
-#              be detected AND correctly classified. A differential that reports "0 mismatches"
-#              is worth exactly its ability to report one when it exists, so the clean run alone
-#              proves nothing and is not accepted as the test.
+# @negcontrol: the RECORDED device bytes are corrupted in every field the comparators can report —
+#              a wrong register, a wrong CARRY/INEXACT/Z flag, a wrong BYTE written to memory, a
+#              one-sided fault, and a claim that a different instruction ran (including one
+#              MID-BLOCK) — and each must be detected AND correctly classified. A differential
+#              that reports "0 mismatches" is worth exactly its ability to report one when it
+#              exists, so the clean run alone proves nothing and is not accepted as the test.
 #
 # WHY THIS EXISTS
 # ---------------
@@ -14,11 +15,20 @@
 # borrowed dev rig, not the target device, and it will go away. When it does, the CLAIM ("the
 # A32 semantics the shim relies on match real ARM silicon") must not decay into folklore.
 #
-# So one round is recorded under reports/shots/armdiff/ and re-checked here, offline, forever:
-#   corpus.bin    the inputs (14 GPRs + NZCVQ/GE + the instruction), 2000 cases
-#   dev.bin       what the PHONE produced — the irreplaceable half, it cannot be regenerated
-#   ref.bin       what Unicorn produced
-#   mnemonics.txt the decode, so a failure names an instruction and not just an index
+# So a round of EACH corpus is recorded under reports/shots/armdiff/ and re-checked here,
+# offline, forever. Per corpus: corpus.bin (the inputs), dev.bin (what the PHONE produced — the
+# irreplaceable half, it cannot be regenerated without that hardware), ref.bin (what Unicorn
+# produced) and mnemonics.txt (so a failure names an instruction, not just an index).
+#
+#   (unprefixed)  int — 14 GPRs + NZCVQ/GE, one instruction                          R696
+#   vfp_*         32 single regs + FPSCR + APSR, one scalar VFP instruction          R696/R698
+#   mem_*         + a 512-byte memory window compared byte for byte                  R697
+#   seq_*         blocks of 2-16 instructions run as one unit                        R700
+#
+# Each corpus also gets a NON-VACUITY assertion, because "ALL MATCH" is worthless if the corpus
+# never reached the behaviour it exists to test: predication must fire both ways, the float
+# corpus must produce NaNs and exception flags, the memory corpus must actually write memory,
+# and the sequence corpus must contain DEAD FLAG WRITES.
 #
 # WHAT THIS TEST IS, PRECISELY: a self-test of the comparator plus preservation of the evidence.
 # It does NOT re-run the experiment — that needs the phone. It DOES re-derive ref.bin and require
@@ -273,16 +283,109 @@ o=$(mcmp_run "$T/mflt.bin")
     && ok "NEGATIVE CONTROL: a fault on one side only is detected and classed as a fault disagreement" \
     || { bad "a one-sided fault was not detected/classified"; printf '%s\n' "$o" | head -8; }
 
+# ---- 5b. the SEQUENCE half ----------------------------------------------------------------------
+# R700. The other three corpora run ONE instruction and read the flags immediately, so the flags are
+# always live and TCG's dead-flag elimination never engages. This corpus runs blocks of 2-16
+# instructions as one unit, which is the only shape that reaches divergences depending on
+# instructions INTERACTING.
+for f in seq_corpus.bin seq_dev.bin seq_ref.bin seq_mnemonics.txt; do
+    [ -s "$C/$f" ] || { bad "$C/$f is missing or empty — the recorded sequence capture is gone"
+                        echo "ARMDIFF FAILURES: $fails"; exit 1; }
+done
+
+scmp_run(){ python3 "$I/compare_seq.py" "$C/seq_corpus.bin" "$1" "$C/seq_ref.bin" "$C/seq_mnemonics.txt" 2>&1; }
+
+sout=$(scmp_run "$C/seq_dev.bin")
+SNB=$(printf '%s' "$sout" | sed -n 's/^blocks  *: *\([0-9]*\).*/\1/p')
+if printf '%s' "$sout" | grep -q "^ALL MATCH"; then
+    ok "recorded sequence capture: $SNB blocks, silicon == Unicorn"
+else
+    bad "the recorded sequence capture no longer reconciles"; printf '%s\n' "$sout" | head -20
+fi
+
+# THE non-vacuity check that matters for THIS corpus. A block corpus whose flag writes are all
+# consumed by the very next predicate exercises nothing the single-instruction corpora do not
+# already cover — and that is exactly what happened at first: with R698's default predication
+# density only 6.7% of blocks contained a dead flag write. Varying the density per block took it
+# to ~54%. Assert it, or the corpus can silently regress to the degenerate shape.
+python3 - "$C" > "$T/seqstats" <<'PY'
+import struct, sys
+C = sys.argv[1]; KMAX = 16; NW = 16 + KMAX
+with open(f"{C}/seq_corpus.bin", "rb") as f:
+    magic, n = struct.unpack("<8sI", f.read(12))
+    cin = [struct.unpack(f"<{NW}I", f.read(NW * 4)) for _ in range(n)]
+fw = lambda x: ((x >> 26) & 3) == 0 and ((x >> 20) & 1) == 1   # data-proc/mul with S set
+pr = lambda x: (x >> 28) != 0xE                                 # predicated => a flag consumer
+dead_blocks = 0
+for c in cin:
+    k = c[15]; ins = [c[16 + j] for j in range(k)]
+    hit = False
+    for a in range(k):
+        if not fw(ins[a]):
+            continue
+        for b in range(a + 1, k):
+            if pr(ins[b]):
+                break
+            if fw(ins[b]):
+                hit = True
+                break
+        if hit:
+            break
+    dead_blocks += hit
+maxk = max(c[15] for c in cin)
+print(dead_blocks, n, maxk)
+PY
+read -r SDEAD SN SMAXK < "$T/seqstats"
+if [ "${SDEAD:-0}" -gt $((SN / 5)) ] && [ "${SMAXK:-0}" -ge 8 ]; then
+    ok "sequence capture reaches the shape it exists for: $SDEAD/$SN blocks contain a DEAD flag write (max block $SMAXK)"
+else
+    bad "the sequence capture barely contains dead flag writes ($SDEAD/$SN, max block $SMAXK)
+         — it would then be testing nothing the single-instruction corpora do not already cover"
+fi
+
+python3 - "$C" "$T" <<'PY'
+import sys, struct
+src, dst = sys.argv[1], sys.argv[2]
+NW = 16 + 16
+REC = NW * 4
+d = bytearray(open(f"{src}/seq_dev.bin", "rb").read())
+assert len(d) % REC == 0, f"seq_dev.bin is not a whole number of {REC}-byte records"
+b = bytearray(d); struct.pack_into("<I", b, 4 * REC + 6 * 4,
+                                   struct.unpack_from("<I", b, 4 * REC + 6 * 4)[0] ^ 1)
+open(f"{dst}/sreg.bin", "wb").write(b)        # wrong r6 after the block
+b = bytearray(d); struct.pack_into("<I", b, 13 * REC + 14 * 4,
+                                   struct.unpack_from("<I", b, 13 * REC + 14 * 4)[0] ^ (1 << 30))
+open(f"{dst}/sflag.bin", "wb").write(b)       # wrong Z at the end of the block
+b = bytearray(d); struct.pack_into("<I", b, 21 * REC + 17 * 4, 0xDEADC0DE)
+open(f"{dst}/sinsn.bin", "wb").write(b)       # claim a different 2nd instruction ran
+PY
+
+o=$(scmp_run "$T/sreg.bin")
+{ printf '%s' "$o" | grep -q "MISMATCHES       : 1" && printf '%s' "$o" | grep -q "'reg': 1"; } \
+    && ok "NEGATIVE CONTROL: a wrong register after a block is detected and classed as reg" \
+    || { bad "a wrong post-block register was not detected/classified"; printf '%s\n' "$o" | head -8; }
+
+o=$(scmp_run "$T/sflag.bin")
+{ printf '%s' "$o" | grep -q "MISMATCHES       : 1" && printf '%s' "$o" | grep -q "'cpsr': 1"; } \
+    && ok "NEGATIVE CONTROL: a wrong Z flag after a block is detected and classed as cpsr" \
+    || { bad "a wrong post-block flag was not detected/classified"; printf '%s\n' "$o" | head -8; }
+
+o=$(scmp_run "$T/sinsn.bin")
+printf '%s' "$o" | grep -q "INTEGRITY FAILURE" \
+    && ok "NEGATIVE CONTROL: a corrupted instruction MID-BLOCK aborts (not just the first word)" \
+    || { bad "the block integrity check did not fire on a corrupted mid-block word"; printf '%s\n' "$o" | head -8; }
+
 # ---- 6. re-derive the reference when Unicorn is available --------------------------------------
 # Not a SKIP: on a bare clone the vendored Unicorn is absent by design, and printing SKIP for a
 # deliberately-optional strengthening would make the gate's skip count mean two different things.
 U=port/shim/vendor/unicorn
 if [ -f "$U/lib/libunicorn.a" ] && command -v gcc >/dev/null 2>&1; then
-    for half in int vfp mem; do
+    for half in int vfp mem seq; do
         case $half in
             int) src=host_ref.c;  corp=corpus.bin;     want=ref.bin ;;
             vfp) src=vfp_ref.c;   corp=vfp_corpus.bin; want=vfp_ref.bin ;;
             mem) src=mem_ref.c;   corp=mem_corpus.bin; want=mem_ref.bin ;;
+            seq) src=seq_ref.c;   corp=seq_corpus.bin; want=seq_ref.bin ;;
         esac
         if gcc -O2 -o "$T/ref_$half" "$I/$src" -I"$U/include" "$U/lib/libunicorn.a" -lpthread -lm 2>"$T/cc.log"; then
             "$T/ref_$half" "$C/$corp" "$T/re_$half.bin" >/dev/null 2>&1

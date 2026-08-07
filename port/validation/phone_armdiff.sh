@@ -22,24 +22,31 @@
 # path on it (USB *and* wireless — see ONDEVICE.md), but `adb push` + exec from /data/local/tmp
 # works, and that is all this needs. No install, no root, no input injection.
 #
-# WHAT IT COMPARES
-# ----------------
-# For each case: 14 input GPRs (r0-r12, lr) + input NZCVQ/GE, one instruction, then the 14
-# output GPRs and output NZCVQ/GE. Identical inputs are driven into the phone's own AArch32
-# execution state and into Unicorn configured EXACTLY as port/shim/src/cpu.c:332 configures it
-# (UC_ARCH_ARM/UC_MODE_ARM, no cpu-model override -> Cortex-A15).
+# WHAT IT COMPARES — FOUR CORPORA
+# --------------------------------
+# Identical inputs are driven into the phone's own AArch32 execution state and into Unicorn
+# configured EXACTLY as port/shim/src/cpu.c:332 configures it (UC_ARCH_ARM/UC_MODE_ARM, no
+# cpu-model override -> Cortex-A15). All four apply PREDICATION (R698), because ARM predicates
+# every instruction and 19% of the guest's are conditional.
+#
+#   int  14 GPRs + NZCVQ/GE, one data-processing/multiply/saturating/bitfield/SIMD instruction
+#   vfp  32 single regs (aliasing d0-d15) + FPSCR + APSR, one scalar VFP instruction  (R696)
+#   mem  + a scratch page mapped at the SAME fixed address on both sides, and the 512-byte
+#        memory window compared byte for byte -- what the store actually wrote            (R697)
+#   seq  a BLOCK of 2-16 instructions run as one unit, so flags can be dead across the block
+#        and TCG's translation-block formation is actually exercised                      (R700)
 #
 # WHAT IT DOES NOT COVER — read this before quoting the result
 # ------------------------------------------------------------
-#   * loads, stores, branches: excluded by construction (random operands would fault, and the
-#     test would be measuring the harness);
-#   * VFP/NEON floating point: not covered here;
-#   * Thumb/Thumb-2: not covered (the corpus is A32 only);
+#   * branches: excluded by construction (a random target would run arbitrary code);
+#   * NEON / Advanced SIMD: not covered. MEASURED at 0.25% of the guest's instructions;
+#   * Thumb/Thumb-2: not covered. MEASURED at 4.0% of libengine32.so by code bytes, and that
+#     is the only payload that can execute (the shim's dlopen returns failure);
 #   * the shim's NATIVE SUBSTITUTIONS: this tests the interpreter they bypass, not them. They
 #     have their own differential (lockstep against the guest's own execution).
 #   * memory ordering, exceptions, and the emulator's memory subsystem.
 #
-# r13/r15 are never operands: SP must survive the instruction for the harness to save state,
+# r13/r15 are never operands: SP must survive the instruction(s) for the harness to save state,
 # and PC would make results depend on where the code happens to be laid out.
 #
 # USAGE
@@ -106,9 +113,10 @@ esac
 mkdir -p "$W"
 total=0
 
-# Two corpora, because integer and float state are different machines. The float half matters more
-# for THIS application: a divergence in NaN propagation or rounding would not crash a physics game,
-# it would quietly make it simulate differently.
+# Four corpora, because integer, float, memory and multi-instruction state are different machines.
+# The float half matters most for THIS application (a NaN/rounding divergence would not crash a
+# physics game, it would quietly make it simulate differently); the seq half reaches the one class
+# the other three structurally cannot, where instructions INTERACT.
 #   half   generator      device src   host src    comparator
 run_half(){
     local half="$1" r="$2" seed="$3" gen dsrc hsrc cmpr d out
@@ -116,6 +124,7 @@ run_half(){
         int) gen=gen_corpus.py; dsrc=dev_main.c; hsrc=host_ref.c; cmpr=compare.py ;;
         vfp) gen=gen_vfp.py;    dsrc=vfp_dev.c;  hsrc=vfp_ref.c;  cmpr=compare_vfp.py ;;
         mem) gen=gen_mem.py;    dsrc=mem_dev.c;  hsrc=mem_ref.c;  cmpr=compare_mem.py ;;
+        seq) gen=gen_seq.py;    dsrc=seq_dev.c;  hsrc=seq_ref.c;  cmpr=compare_seq.py ;;
     esac
     d="$W/${half}_r$r"; mkdir -p "$d"
 
@@ -148,6 +157,7 @@ for r in $(seq 1 "$ROUNDS"); do
     run_half int "$r" "$(printf '0x%X' $((0x51E0 + r * 7919)))"
     run_half vfp "$r" "$(printf '0x%X' $((0x9A00 + r * 4523)))"
     run_half mem "$r" "$(printf '0x%X' $((0x3C0D + r * 6151)))"
+    run_half seq "$r" "$(printf '0x%X' $((0x5E00 + r * 3253)))"
 done
 
 # Leave the device as we found it rather than accumulating files under /data/local/tmp.

@@ -44,6 +44,47 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The lesson generalises: in a section that mixes open and resolved, an alarming entry with no
 > forward pointer IS a defect, regardless of the underlying issue being fixed.**
 
+### R700 (cont. 813). ⭐ SINGLE-INSTRUCTION TESTING CANNOT REACH DEAD-FLAG ELIMINATION — a block corpus can. 1,200,000 more cases, 0 divergences
+
+**RESOLVED.** R696–R698 built three corpora and all of them run **one instruction and read the
+flags immediately**. That shape structurally excludes a nameable class of emulator bug, which is
+the only justification worth having for a fourth corpus:
+
+* Unicorn is QEMU/TCG underneath, and **TCG does not compute condition flags eagerly**. It builds
+  a **translation block** spanning many instructions and can **eliminate a flag computation it
+  proves dead** — one overwritten by a later instruction before anything reads it.
+* A single-instruction test always makes the flags **live** (the harness reads them straight
+  after), so dead-flag elimination never engages and the optimised path is never executed. One
+  instruction per block is also the degenerate case of block formation itself.
+
+✅ **`gen_seq.py` emits blocks of 2–16 instructions**, run as a **single `uc_emu_start` with
+count=K** — running them one call at a time would rebuild precisely the degenerate case the other
+corpora already cover. Integrity covers **all K words**, not just the first, so a differently-built
+tail cannot pass unnoticed. **RESULT: 1,200,000 cases across all four corpora (15 rounds × 20,000 ×
+4), 0 divergences.** Running total: **4,900,000**.
+
+⚠️⚠️ **THE FIRST VERSION OF THIS CORPUS LARGELY MISSED ITS OWN TARGET, AND ONLY MEASURING CAUGHT
+IT.** I built it, it passed 3,000 blocks, and it would have been written up as covering dead-flag
+elimination. Then I measured the shape: **only 6.7% of blocks contained a dead flag write.** The
+cause is a genuine tension I had not seen — **R698's predication makes ~93% of instructions
+conditional, so almost every flag write is immediately CONSUMED by the next predicate, which
+SUPPRESSES the very shape this corpus exists to create.** Heavy predication and dead flag writes
+pull in opposite directions. Fixed by **varying predication density per block** (0%–93%): dead-flag
+blocks went 6.7% → **54.4%** while ~56% of blocks still contain a predicated instruction, so both
+shapes are present. `test_armdiff.sh` now **asserts the dead-flag rate**, so the corpus cannot
+silently regress to the shape the other three already cover.
+
+📌 **THE GENERAL LESSON, and it applies to every corpus here: passing is not evidence of coverage.**
+A new corpus can be built, run clean, and be written up as testing something it never reached. The
+only defence is to measure the SHAPE of what was generated — not just the verdict — and to assert
+it. Every corpus in this instrument now carries such an assertion: predication must fire both ways,
+the float corpus must produce NaNs and exception flags, the memory corpus must actually write
+memory, and this one must contain dead flag writes.
+
+🧪 Controls, on the real recorded bytes as always: a wrong register after a block, a wrong Z flag
+after a block, and **a corrupted instruction MID-BLOCK** (not merely the first word) must each be
+detected and correctly classified.
+
 ### R699 (cont. 812). THE GATE'S RECURRING "24 STALE CAPTURES" ADVISORY IS BENIGN — audited, and I got it wrong first by reading a truncated list
 
 **RESOLVED as a pointer, not a code change to the classifier.** Every full gate prints

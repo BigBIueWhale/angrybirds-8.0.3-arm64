@@ -156,9 +156,31 @@ classified. `dev.bin` is the irreplaceable half: it cannot be regenerated withou
 | VFP (unconditional) | 1,000,000 | 20 | 256,191 | **0** |
 | load/store (unconditional) | 500,000 | 25 | 134,803 | **0** |
 | all three, **predicated** (R698) | 1,200,000 | 20×3 | — | **0** |
+| all four incl. **sequences** (R700) | 1,200,000 | 15×4 | — | **0** |
 
-**3,700,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
+**4,900,000 cases against real ARM silicon, zero divergences.** Plus a recorded capture of each
 corpus, re-checked offline with all its controls on every gate run.
+
+## Sequences (R700)
+
+The first three corpora all run **one instruction and read the flags immediately**, which cannot
+reach a specific, nameable class of bug. Unicorn is QEMU/TCG underneath, and TCG does not compute
+condition flags eagerly: it builds a **translation block** spanning many instructions and can
+**eliminate a flag computation it proves dead** — overwritten by a later instruction before
+anything reads it. A single-instruction test always makes the flags live, so that optimisation
+never engages and one-instruction blocks are the degenerate case of block formation.
+
+`gen_seq.py` emits blocks of **2–16 instructions** run as a single `uc_emu_start` with count=K
+(running them one call at a time would rebuild exactly the degenerate case). Same comparison as
+the integer corpus, plus integrity over **all K words** of each block.
+
+⚠️ **The first version of this corpus largely missed its own target, and measuring caught it.**
+At R698's default predication density (~93%) only **6.7%** of blocks contained a dead flag write,
+because almost every flag write was consumed by the very next predicate. Heavy predication and
+dead flag writes are in direct tension. Predication density is now **varied per block** (0% to
+93%), which takes it to **~54%** while still leaving ~56% of blocks containing a predicated
+instruction. `test_armdiff.sh` asserts the dead-flag-write rate, so the corpus cannot silently
+regress to the shape the other three already cover.
 
 ## Conditional execution (R698)
 
