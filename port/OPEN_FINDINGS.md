@@ -74,15 +74,101 @@ coins**.
 > reads 0, do the individual levels still show their per-level star ratings and do episodes stay
 > unlocked? If yes → display/aggregation. If the level grid is blank too → real data loss.
 >
-> ✅ Ruled out this turn: the Android lifecycle IS wired — `nativePause` is not one of the five
+> ✅ Ruled out: the Android lifecycle IS wired — `nativePause` is not one of the five
 > methods `jni_entry.c` names, but it IS one of the 72 generated thunks
 > (`jni_thunks.gen.c:95`) and is forwarded to the guest via `shim_call`. I had assumed it was
 > missing and checked before writing it up.
+>
+> 🚨🚨 **URGENT, AND THE MOST IMPORTANT LINE IN THIS FILE FOR THE OWNER: WHEN THE STARS READ 0, DO
+> NOT PLAY. FORCE-STOP AND RELAUNCH.** `MuseumLevelFlow.levelEnded()` saves `highscores.lua` **and**
+> `settings.lua` **UNCONDITIONALLY ON EVERY LEVEL END — WIN *AND* LOSS**. (Pause saves only
+> `settings.lua`; there is no timer autosave.) So if the highscores table is empty in memory and the
+> owner plays even one level and *loses*, the whole file is rewritten from that empty table and the
+> progress is destroyed for good. Relaunching costs nothing; playing can be terminal.
+>
+> ⚠️ **"AGGREGATED, THEREFORE SAFE" WAS TOO BROAD — THERE ARE THREE DIFFERENT THINGS CALLED STARS:**
+> | | what | computed | stored |
+> |---|---|---|---|
+> | **A** | episode `x/y` on episode buttons | `Statistics.calculateEpisodeStars()`, **aggregated** from `highscores` + shipped `starTable` | nowhere |
+> | **B** | `StarBank` (adventure mode) | stored scalar | `settings.starBank.stars` |
+> | **C** | **`extrastars` — HUD currency, sits directly beside `coins`** | **stored scalar** | `files/A<SHA1("")>GC1` |
+>
+> **"0 stars and 2 coins" reads like the HUD pair, i.e. (C) — and (C) is STORED, so the
+> aggregation argument does not protect it.** That ambiguity is load-bearing and cannot be settled
+> from here.
+>
+> ⭐ **THE STRONGEST EVIDENCE, AND IT IS DAMNING FOR "IT'S ONLY A DISPLAY BUG": SAME BYTES ON DISK,
+> DIFFERENT LOAD OUTCOME.** In one continuous capture (`phone_fps_warm_w1_log.txt`), pid 18934 at
+> 02:10:19 throws `P11lua_longjmp` + `lua::LuaException` **inside the state load**, while pid 20921
+> at 02:44:55 is clean — with **zero** `.tmp` writes to any save file in between, so the bytes did
+> not change. **1 of 6 distinct A56 boots.** The load path is genuinely NON-DETERMINISTIC, and
+> `galloc.c:40-59` names the cause in its own words ("fewer **non-deterministic** stale-read
+> failures").
+>
+> ⛔ **AND MY "THE UI PAINTS BEFORE THE LOAD COMPLETES" HYPOTHESIS IS REFUTED.** The saves are read
+> exactly **once per pid, inside `nativeInit`, in 38 ms, 2.2 s BEFORE frame[1]**, and are never
+> re-read on level-select. There is no network and no sleep on that path. So it is not a race with
+> a slow load, and it is **not** the same root cause as the 4-5 s dead zone (3).
+>
+> ✅ The writer is safe: all 27 file imports bridged, temp-then-`rename`, and a guard at `0x1109b0`
+> writes **nothing** if the named global is nil or not a table. *(Nuance: the sync flag inits to 0,
+> so there is normally no `fsync` before `rename` — a power cut can lose new content, never corrupt
+> old.)*
+>
+> 🔍 **A 16-BYTE ENCRYPTED FILE IS PROVABLY AN EMPTY TABLE** (AES-CBC of `""` is exactly one PKCS#7
+> block) — so the 16-byte `highscores.lua` recorded in R373 and `savefile_probe.txt` was genuinely
+> **empty on disk**, not merely small.
+>
+> 🎯 **THE NEXT EXPERIMENT IS NOW ONE PHOTOGRAPH, AND IT COSTS NOTHING: a screenshot of the
+> EPISODE-SELECT screen while the total reads 0.** If the episode buttons still show `36/189`-style
+> counts → it is **(C) `extrastars`**, the GC1 currency blob, and `highscores.lua` is intact. If they
+> show `0/189` → it is **(A)**, `highscores.lua` failed to load, and **the next level end destroys
+> it**. That splits the two surviving hypotheses and decides whether this is urgent.
+> *(Follow-up needing a device: `adb logcat -s abshim` across ~6 relaunches, correlating the
+> `lua_longjmp`+`LuaException` pair against the on-screen number. Note `run-as` will NOT work for
+> pulling the saves — the release manifest is not debuggable — so reading them needs root or a
+> diagnostic build.)*
 
-**(2) 🔴 POACHED EGGS, THIRD PAGE, LEVEL 2 — "a very serious bug", and the ONLY level that will not
-ZOOM OUT.** Every other level zooms; this one does not. The specific defect beyond the zoom is not
-yet described. Likely level 1-44 if pages hold 21 levels, **but that mapping must be verified, not
-assumed**.
+**(2) ✅ POACHED EGGS PAGE 3 LEVEL 2 WON'T ZOOM OUT — CLOSED. It is a ~15-YEAR-OLD ROVIO AUTHORING
+BUG, faithfully reproduced.**
+
+**The level is `1_PoachedEggs/Level77.lua` — NOT Level44.** My "likely 1-44" guess was wrong: the
+file number is a *global* level ID, and display order comes from `episodes.lua` (decrypted), which
+sets `per_page_level_numbering = true` and builds page 3 as `Level43, Level77, Level28, …`.
+
+**What differs.** Every level defines two cameras: `castleCameraData` (the zoomed-out overview,
+whose rect *is* the view — `sx == screenWidth/(right-left)` holds exactly across all 1082 levels)
+and `birdCameraData` (the gameplay camera, whose rect is the **pan/zoom boundary** and is normally
+much wider — median `W_bird/W_castle` = **1.72** iphone / **1.65** ipad).
+
+**Level77 is the only episode-page level where the two rectangles are IDENTICAL** — ratio
+**1.00000 in both profiles** (left 209.303, right 1495.020, top −819.810, bottom 37.334, sx
+0.373333). Zero pan/zoom headroom, so pinch-out has nothing to zoom out to. Game-wide only three
+levels have `bird == castle` in *any* profile, and Level77 is the only one degenerate in **both**
+and the only one on an episode page — which matches "the first and only" exactly. *(The clamp
+expression inside the engine was not read from disassembly; that step is inference. The data
+correlation is exact and unique across 1082 levels.)*
+
+**NOT A PORT DEFECT — and proven against a 2010 build.** `Level77.lua` is byte-identical between the
+deliverable and Rovio's input APK (sha256 `59a29290a995e2ce…`); all 1082 level scripts and
+`classes.dex` are identical. Decisively, **the same defect is present in Angry Birds 1.4.2 (Nov
+2010)**, where `pack3/Level77.lua` is *unencrypted* and already has `birdCameraData ==
+castleCameraData`, while Level43 and Level28 in the same pack have the normal wider rect. The shim
+is not involved: `jni_thunks.gen.c:40` forwards Rovio's original 4-argument
+`nativeInput(action, x, y, pointerId)` with the pointer index intact, and a single-touch bridge
+would break pinch on *every* level, not one.
+
+*Minor, flagged as probably not "the serious bug":* Level77's slingshot (`birdZeroPosX = 194.70`)
+sits 14.6 units left of its camera rect (209.30), which with zero pan headroom may clip it at the
+screen edge — but 7 levels game-wide share that trait, several worse.
+
+🔑 **BOTH AES-256-CBC KEYS ARE NOW RECOVERED, which supersedes the "key is assembled at runtime, use
+the runtime dump" conclusion under (4):** assets `USCaPQpA4TSNVxMI1v9SK9UC0yZuAnb2` @ `0x726f8`,
+saves `44iUY5aTrlaYoet9lapRlaK1Ehlec5i0` @ `0x728b8`. **808/809 scripts decrypted and decompiled;
+all 1082 level scripts dumped.** ⚠️ **AND A CORRECTION TO THIS REPO'S OWN COMMENT:** `jni_entry.c`
+:5377 calls `engine+0x7cc104` `lua_load(L, reader, data, name)`; it is actually
+**`luaY_parser`/`luaU_undump(L, ZIO*, Mbuffer*, name)`**, so the decrypted buffer is `[r1+4]` with
+length `[r1+0]`. Also note this build uses **4-byte `lua_Number`**.
 
 **(3) 🔴 A ~4-5 SECOND DEAD ZONE OF TOTAL INPUT UNRESPONSIVENESS AFTER *ANY* UI OPERATION.**
 ⚠️ **THE OWNER CORRECTED MY FIRST READING OF THIS AND THE CORRECTION MATTERS — I had filed it as
