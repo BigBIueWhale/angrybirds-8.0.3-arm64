@@ -325,6 +325,14 @@ PYEOF
   # R326: poll must tell the TRUTH about live fds (the guest polls real pipes) while keeping the
   # de-phone-home answer for dead ones. Verified to DISCRIMINATE: against the old unconditional stub
   # the two truth cases fail and both control cases still pass.
+  # R703: the owner's own bug. An EMPTY save must never replace a non-empty one, because the state
+  # load is non-deterministic and the engine saves unconditionally on EVERY level end, win or loss.
+  # The controls matter more than the case: a guard that refused every rename would also "pass".
+  echo "== savguard (device: an empty save cannot overwrite a real one) =="
+  cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -DABSHIM_SAVGUARD -I"$SRC" -I"$UNI/include" "$HERE/test_savguard.c" $DEV_SRCS \
+     "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_savguard"
+  "$OUT/test_savguard"
+  echo
   echo "== pollreal (device: poll is honest about live fds, silent about dead) =="
   cc -Wall -Wextra -O2 -DRTLD_DEFAULT=0 -I"$SRC" -I"$UNI/include" "$HERE/test_pollreal.c" $DEV_SRCS \
      "$UNI/lib/libunicorn.a" -lpthread -lm -o "$OUT/test_pollreal"

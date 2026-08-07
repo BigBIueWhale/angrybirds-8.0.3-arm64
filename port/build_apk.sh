@@ -85,6 +85,13 @@ fi
 # measurement that separates R63's two candidate explanations for the multi-second input spikes on the
 # A56: "input waited for a lock someone else held" versus "this call was genuinely slow". Separately
 # named, so the shipped APK stays byte-identical.
+# ABSHIM_SAVGUARD=1 — the SAVE-PROTECTION variant (R703). Release configuration plus a guard that
+# refuses to let a 16-byte (provably EMPTY) save replace a larger one. Fixes the owner's star loss
+# non-destructively; a separate artifact because the documented deliverable's device evidence does
+# not transfer to a new hash. Promote to default once it has been run on the A56.
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SAVGUARD"; OUT_APK="angrybirds-8.0.3-arm64-savguard.apk"
+fi
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"; OUT_APK="angrybirds-8.0.3-arm64-slowcall.apk"
 fi

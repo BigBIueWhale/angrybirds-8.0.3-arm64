@@ -221,7 +221,57 @@ static uint64_t f_puts(cpu_t*c,mcur*u){ uint32_t s=W(c,u); char b[8192]; gstr(c,
 static uint64_t f_ungetc(cpu_t*c,mcur*u){ int ch=(int)W(c,u); uint32_t gf=W(c,u); FILE*h=hf_of(gf); return (uint32_t)(h?ungetc(ch,h):-1); }
 static uint64_t f_setvbuf(cpu_t*c,mcur*u){ (void)c;(void)W(c,u);(void)W(c,u);(void)W(c,u);(void)W(c,u); return 0; }
 static uint64_t f_remove(cpu_t*c,mcur*u){ uint32_t p=W(c,u); char path[1024]; gstr(c,p,path,sizeof path); return (uint32_t)remove(path); }
+/* ---- SAVE GUARD (R703): an EMPTY save must never replace a NON-EMPTY one --------------------
+ * WHY THIS EXISTS. The owner lost 36 stars: the counter reads 0 after a restart and only
+ * occasionally reads 36. Measured cause (OPEN_FINDINGS R702): the state load is NON-DETERMINISTIC —
+ * the SAME bytes on disk loaded cleanly on one boot and threw `lua_longjmp` + `lua::LuaException`
+ * inside the load on another, 1 of 6 distinct A56 boots, with ZERO writes in between. galloc.c:40-59
+ * names the mechanism in its own words ("fewer NON-DETERMINISTIC stale-read failures").
+ *
+ * A failed load on its own is recoverable — relaunch and it probably works. What makes it TERMINAL
+ * is the writer: `MuseumLevelFlow.levelEnded()` saves highscores.lua AND settings.lua
+ * UNCONDITIONALLY ON EVERY LEVEL END, WIN OR LOSS. So once the in-memory table is empty, finishing
+ * or even LOSING one level rewrites the file from that empty table and the progress is gone for
+ * good. The engine's own guard at 0x1109b0 only refuses when the global is nil or not a table — an
+ * EMPTY TABLE is still a table, so it writes.
+ *
+ * WHY IT IS SAFE TO DO THIS IN THE BRIDGE: THE SIGNATURE IS EXACT, NOT HEURISTIC. These saves are
+ * AES-256-CBC with PKCS#7 and no per-file IV, so the ciphertext of an EMPTY table is exactly ONE
+ * BLOCK — 16 bytes. A 16-byte save is provably empty (independently corroborated: the 16-byte
+ * highscores.lua recorded in R373). "A <=16-byte file about to replace a larger one" is therefore
+ * precisely the data-destroying event and nothing else.
+ *
+ * THIS DOES NOT FIX THE NON-DETERMINISTIC LOAD. It makes the consequence non-destructive, which is
+ * the difference between "relaunch and carry on" and "your stars are gone". A deliberate progress
+ * reset would also be refused; that is the right trade, and clearing app data still works.
+ * The rename is reported as SUCCESS on purpose — the engine must not see a save error.
+ *
+ * BEHIND A FLAG, DELIBERATELY. This is a byte-changing change and this repo's rule is that such
+ * a flag gets its OWN artifact name: the documented deliverable af05dc37 carries ~31 provenance
+ * rows of real device evidence (143,401 frames, wins, fps, the network audit), and a rebuilt hash
+ * inherits NONE of it. So the fix ships as -savguard.apk for the owner to test, and becomes the
+ * default only once it has been run on the A56. Making it default now would silently convert every
+ * one of those device claims into a claim about an artifact no phone has ever run. */
+#ifdef ABSHIM_SAVGUARD
+static int sg_is_save(const char*p){
+    const char*b=strrchr(p,'/'); b=b?b+1:p; size_t n=strlen(b);
+    if(!strcmp(b,"highscores.lua")||!strcmp(b,"settings.lua")||!strcmp(b,"bi_data.lua")) return 1;
+    return (b[0]=='A' && n>3 && !strcmp(b+n-3,"GC1"));   /* the extrastars/coins currency blob */
+}
+static long sg_size(const char*p){ struct stat st; return stat(p,&st)==0?(long)st.st_size:-1L; }
+static uint64_t f_rename(cpu_t*c,mcur*u){ uint32_t a=W(c,u),b=W(c,u); char pa[1024],pb[1024]; gstr(c,a,pa,sizeof pa); gstr(c,b,pb,sizeof pb);
+    if(sg_is_save(pb)){
+        long ns=sg_size(pa), os=sg_size(pb);
+        if(ns>=0 && ns<=16 && os>16){
+            flog("[savguard] REFUSED: '%s' would be replaced by a %ld-byte (EMPTY) save; kept %ld bytes", pb, ns, os);
+            unlink(pa);                       /* drop the temp so it cannot accumulate */
+            return 0;                         /* report SUCCESS: a save error must not reach the engine */
+        }
+    }
+    return (uint32_t)rename(pa,pb); }
+#else
 static uint64_t f_rename(cpu_t*c,mcur*u){ uint32_t a=W(c,u),b=W(c,u); char pa[1024],pb[1024]; gstr(c,a,pa,sizeof pa); gstr(c,b,pb,sizeof pb); return (uint32_t)rename(pa,pb); }
+#endif
 static uint64_t f_tmpfile(cpu_t*c,mcur*u){ (void)u; FILE*h=tmpfile(); return h?mk_gfile(c,h):0; }
 static uint64_t f_mkstemp(cpu_t*c,mcur*u){ uint32_t p=W(c,u); char t[1024]; gstr(c,p,t,sizeof t); int fd=mkstemp(t); if(fd>=0) gwr(c,p,t,(uint32_t)strlen(t)+1); return (uint32_t)fd; }
 static uint64_t f_perror(cpu_t*c,mcur*u){ (void)c;(void)W(c,u); return 0; }
