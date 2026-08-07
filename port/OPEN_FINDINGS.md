@@ -633,11 +633,34 @@ So the engine funnels all asset opens through ONE wrapper. The immediate return 
 process already had" — they are the same function. A useful negative: it rules out the cheap version
 of this probe rather than leaving it untried.
 
-📌 **What would actually discriminate:** one more stack frame — the wrapper's own caller, read off
-the guest stack at the open. That is real work (no frame pointer guaranteed; needs either a scan of
-the guest stack for plausible return addresses, or a hook at `0x6d0600`'s entry recording its
-caller). **Worth doing only if the dead zone is being fixed for real**, since `0x6d0600` is also the
-single choke point any future asset-retention experiment would hook. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+📌 **What would actually discriminate:** one more stack frame — the wrapper's own caller.
+
+### ➖ R704o — TRIED THE STACK SCAN FOR IT. **THE CHEAP APPROACHES ARE NOW EXHAUSTED.**
+
+Scanned the guest stack at each open for words landing in engine `.text`
+(`[0x37e40, 0x965280)`, from the shipped `libengine32.so` section headers), 40 opens sampled:
+
+| frequency | recovered text frames |
+|---|---|
+| 25 | `0x6d05c0` — inside the SAME wrapper region as `0x6d0600` |
+| **12** | **nothing recovered at all** |
+| 3 | `0x707938` `0x6d08c8` — one genuinely different caller |
+
+⇒ **30% of samples recover no frame, and most hits are the wrapper itself.** A raw stack scan cannot
+unwind this reliably — unsurprising for optimised ARM code with no guaranteed frame pointer.
+
+⚠️ **The first version of this probe was worse and the fix is worth recording:** it filtered on the
+whole 128 MB engine window, so it accepted **data** pointers — `0xaecc44` (in `.data`) appeared in
+every single chain and looked like a caller. **A return address that is not in `.text` is not a
+return address.** Now filtered properly.
+
+🛑 **HONEST STOPPING POINT.** Between R704i–R704o the dead zone has been narrowed a long way — it is
+avoidable (84.6% re-load), not a timeout, not de-phone-homing, not thumbnails, not the Lua asset
+layer, not perceived RAM, not memory pressure — but the remaining step is **real reverse
+engineering**: recover `0x6d0600`'s function bounds and prologue in Ghidra, hook its ENTRY (where LR
+*is* the caller), and compare caller distributions between a fresh-load burst and a re-load burst.
+`ab-ghidra` exists for exactly this. **That is a substantial piece of work and should be started
+deliberately, not as another cheap probe.** The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES

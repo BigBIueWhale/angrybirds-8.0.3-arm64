@@ -331,7 +331,31 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
           static int (*rl2)(int,const char*,const char*,...)=0; static int t2=0;
           if(!t2){t2=1; rl2=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl2) rl2(4,"abshim","[asset-lr] engine+0x%x '%s'",
-                      (unsigned)(lr>=RG_ENGINE?lr-RG_ENGINE:lr), path); }
+                      (unsigned)(lr>=RG_ENGINE?lr-RG_ENGINE:lr), path);
+          /* R704o: the immediate LR is a SINGLE choke point (1,485 of 1,485 opens return to
+           * engine+0x6d0600), so it cannot separate "loading new content" from "re-loading what we
+           * already had". Recover the caller CHAIN instead by scanning the guest stack for words
+           * that land in engine text — the same idiom dispatch.c already uses for HEAP-PINPOINT.
+           * Capped hard: only the first 40 opens, only the first 6 hits each, so this cannot flood
+           * logd (unbounded logging on a hot path once cost this project 29 minutes of runtime). */
+          static int nsc=0;
+          if(rl2 && nsc<40){ nsc++;
+              uint32_t sp=0; uc_reg_read(c->uc,UC_ARM_REG_SP,&sp);
+              char chain[256]; int cl=0, hits=0;
+              for(unsigned o=0; o<512u && hits<6; o+=4u){
+                  uint32_t w=0; if(uc_mem_read(c->uc,sp+o,&w,4)!=UC_ERR_OK) break;
+                  uint32_t a=w & ~1u;
+                  /* .text only: [0x37e40, 0x965280) from the shipped libengine32.so section
+                   * headers. The first version filtered on the whole 128 MB engine window and so
+                   * accepted DATA pointers -- 0xaecc44 appeared in every chain and is in .data.
+                   * A return address that is not in .text is not a return address. */
+                  uint32_t rel = (a>=RG_ENGINE) ? (a-RG_ENGINE) : 0xffffffffu;
+                  if(rel>=0x37e40u && rel<0x965280u){
+                      cl+=snprintf(chain+cl,(size_t)(sizeof chain-(size_t)cl)," +0x%x",(unsigned)rel);
+                      hits++; }
+              }
+              if(hits) rl2(4,"abshim","[asset-chain]%s | %s", chain, path);
+          } }
 #endif
         { uint32_t tok = as? ht_new_ref(J->ht,HK_GLOBAL,as):0;
 #ifdef ABSHIM_SKIP_AUDIO_DECODE
