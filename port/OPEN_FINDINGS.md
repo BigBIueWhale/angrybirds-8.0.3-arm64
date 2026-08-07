@@ -105,7 +105,60 @@ known "hub runs at 13.2 fps" finding does **not** explain it. Candidates:
 a star total painted before the load completes would read **0** and populate later — which is
 exactly "every once in a while I see that I have 36 stars". A third hypothesis for (1) is therefore:
 the data is intact and loads correctly, but the UI reads it too early and the load is slow enough to
-be visible.
+be visible. *(Still speculative — no evidence yet ties the two.)*
+
+✅ **CAUSE FOUND, FROM THE SHIPPED BUILD'S OWN LOGS — no new device run needed.** Every UI operation
+that changes screen triggers a **synchronous asset load-group reload inside one JNI native call**,
+and every Java→guest entry serialises on one mutex, so input cannot start until it returns.
+
+⛔ **MY "SUSPICIOUSLY ROUND 4-5 s ⇒ TIMEOUT" HYPOTHESIS IS REFUTED, and it was a good lesson in not
+trusting the shape of a number.** The duration is **proportional to the work**, not fixed —
+39 bursts across 4 logs, Pearson **r = 0.805**:
+
+| asset opens in burst | duration |
+|---|---|
+| 9 | 0.50–0.94 s |
+| 23–26 | 1.03–1.18 s |
+| 52 | 2.54–2.63 s |
+| 146–178 | 3.21–4.89 s |
+| 630–637 (boot) | 4.01–6.59 s |
+
+Scene transitions (52–178 opens) land at **2.5–4.9 s** — the owner's "four to five seconds". It is
+throughput. Corroborated: bridge-call rate during a transition is **147,272/s** vs 101,475/s in
+steady gameplay — the guest is **saturated, not parked** — and `poll`/`nanosleep` never appear in the
+per-symbol counters at all. No retry accumulation, no resolver spin, nothing to do with
+de-phone-homing.
+
+🔒 **WHY IT IS A DEAD ZONE RATHER THAN A SLOWDOWN, from the code:** `shim_call` takes the BEL at
+`jni_entry.c:4894` and releases it at `:5150`, with the whole guest run (`sched_enter`) inside; and
+`jni_thunks.gen.c:40-46` routes `nativeInput` through `shim_call` too. So a tap **cannot start**
+until the in-flight `nativeUpdate` returns. Input is **delayed on a mutex, not dropped** — which is
+exactly "it responds *after* 4–5 s".
+
+❌ Refuted with evidence: per-swipe thumbnail reload (**there are no per-level thumbnails** — tiles
+come from 6 shared atlases), per-tile level scripts (5 `data/levels/` opens in a 4-hour session),
+runtime text rasterization (fonts are pre-baked `.pvr`/KA3D atlases), and the GL bridge (~0.6–0.9%
+of wall).
+
+⭐ **THE ONE NON-STRUCTURAL LEAD, AND IT IS THE VALUABLE ONE: the engine re-loads IDENTICAL atlas
+sets over and over in a single process** — `loadlist.json` ×48, `BUTTONS.compo.json` ×32,
+`INGAME_BIRDS_1.stream.7z` ×27, `THEME_01.compo.json` ×24. If it is unloading a group it immediately
+needs again, **killing that churn removes the burst outright**, which is worth far more than any
+decode speedup. The decode side itself is diffuse and already harvested (a 178-open burst is 143
+encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
+priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
+port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
+encrypted (see the crypto note under (4): key assembled at runtime, offline recovery a dead end).
+
+🎯 **TWO GAPS, AND ONE EXISTING BUILD CLOSES BOTH.** Not yet confirmed that a *level-select page
+switch specifically* triggers a burst (no captured session ever entered the Poached Eggs selector;
+the A56 is not attached and the emulator route is blocked by tutorial rails, R380/R381); and the
+shipped frame marker fires only every **300 frames**, so a hard freeze cannot be separated from a
+~1.5 fps crawl. **`out/angrybirds-8.0.3-arm64-slowcall.apk` already exists** and prints any
+`shim_call` over 120 ms split into **belwait vs body**. One run on the A56, switching pages in
+Poached Eggs while tapping, produces the deciding evidence: the prediction is a paired
+`nativeUpdate total≈2000–5000 ms belwait=0 body≈same` alongside `nativeInput total≈same
+belwait≈same body≈0`.
 
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
