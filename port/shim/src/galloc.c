@@ -79,6 +79,19 @@ struct galloc {
     uint32_t qr_lr[QUARANTINE_N]; /* WAF-DETECTOR: engine-rel free-site (guest LR) for each held block */
     uint32_t qn;             /* active quarantine depth (0 = disabled; immediate free) */
     uint32_t qhead, qcount;  /* ring head index + occupancy */
+#ifdef ABSHIM_HEAPHW
+    /* R704: the measurement that MUST exist before QUARANTINE_N is touched. galloc.c:56 says a
+     * bigger quarantine means fewer non-deterministic stale-read failures -- which is the root
+     * cause of the owner's star loss (R702) -- but doubling it also doubles held memory, and
+     * NOTHING here has ever reported peak heap use. Sizing that change against the 256 MB
+     * NOMINAL rather than the real peak is exactly the share-instead-of-stopwatch error this
+     * repo keeps punishing. Note the WAF path LEAKS blocks permanently (~1300/hour, R588), so
+     * consumption GROWS: the quarantine's budget and the leak's budget are the same budget. */
+    uint32_t hw_used;        /* peak (top - lo): total arena consumed, incl. quarantine AND leaks */
+    uint32_t q_bytes;        /* bytes currently HELD in quarantine */
+    uint32_t hw_qbytes;      /* peak of the above */
+    uint32_t leak_bytes;     /* bytes leaked by the WAF path (never reclaimed) */
+#endif
 };
 
 /* --- host hash-set of quarantined user ptrs (linear probing; key 0 = empty) --- */
@@ -324,6 +337,9 @@ void galloc_free(galloc*a, uint32_t p){
         uint32_t slot=(a->qhead + a->qcount) % qn;
         a->qr[slot] = p; a->qr_can[slot]=gl_can(a,p); a->qr_lr[slot]=g_gl_free_lr;   /* WAF snapshot */
         a->qcount++; qh_ins(a, p);
+#ifdef ABSHIM_HEAPHW
+        a->q_bytes += SZ(a,c); if(a->q_bytes > a->hw_qbytes) a->hw_qbytes = a->q_bytes;
+#endif
         return;
     }
     uint32_t oldest = a->qr[a->qhead];                 /* ring full: evict the oldest, enqueue p */
@@ -360,8 +376,47 @@ void galloc_free(galloc*a, uint32_t p){
      *
      * So: the leak is bounded, it is LINEAR, and the reason is that the blocks are TINY rather than
      * FEW — measured on the x86 mirror under an API 36 emulator, NOT on the A56. */
+#ifdef ABSHIM_HEAPHW
+    void galloc_hw_report(galloc*a, const char*when);
+    {   uint32_t osz = SZ(a, CHK(oldest));
+        if(a->q_bytes >= osz) a->q_bytes -= osz; else a->q_bytes = 0;
+        a->q_bytes += SZ(a,c); if(a->q_bytes > a->hw_qbytes) a->hw_qbytes = a->q_bytes;
+        if(waf) a->leak_bytes += osz;      /* WAF blocks are kept CINUSE forever, by design */
+        /* Self-contained periodic report: no other translation unit has to be touched, and a
+         * fixed stride keeps it off the hot path. Evictions only happen once the ring is full,
+         * so this cannot fire during early boot when the numbers are meaningless. */
+        { static unsigned long ev=0; if((++ev % 4096UL)==0UL) galloc_hw_report(a,"periodic"); }
+    }
+#endif
     if (!waf) galloc_free_real(a, oldest);
 }
+
+#ifdef ABSHIM_HEAPHW
+#include <dlfcn.h>
+#include <stdio.h>
+/* R704: report the numbers that decide whether QUARANTINE_N can be doubled. Peak USED is the one
+ * that matters -- it already includes the quarantine and the permanent WAF leak, so it is the
+ * real budget rather than the 256 MB nominal. Diagnostic only: compiled out of the deliverable. */
+void galloc_hw_report(galloc*a, const char*when){
+    if(!a) return;
+    uint32_t used = a->top - a->lo, cap = a->hi - a->lo;
+    if(used > a->hw_used) a->hw_used = used;
+#if defined(__ANDROID__)
+    {   static int(*rl)(int,const char*,const char*,...)=0; static int t=0;
+        if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print");}
+        if(rl) rl(4,"abshim","[heaphw] %s used=%u KB peak=%u KB cap=%u KB (%u%% of cap) | quarantine held=%u KB peak=%u KB (qcount=%u/%u) | WAF-leaked=%u KB",
+                  when?when:"", used>>10, a->hw_used>>10, cap>>10,
+                  cap? (unsigned)((uint64_t)a->hw_used*100u/cap) : 0u,
+                  a->q_bytes>>10, a->hw_qbytes>>10, a->qcount, a->qn, a->leak_bytes>>10);
+    }
+#else
+    fprintf(stderr,"[heaphw] %s used=%u KB peak=%u KB cap=%u KB (%u%% of cap) | quarantine held=%u KB peak=%u KB (qcount=%u/%u) | WAF-leaked=%u KB\n",
+            when?when:"", used>>10, a->hw_used>>10, cap>>10,
+            cap? (unsigned)((uint64_t)a->hw_used*100u/cap) : 0u,
+            a->q_bytes>>10, a->hw_qbytes>>10, a->qcount, a->qn, a->leak_bytes>>10);
+#endif
+}
+#endif
 /* Drain all held blocks (real-free them) — restores immediate-reclamation semantics for leak/coalesce checks. */
 void galloc_flush(galloc*a){
     while (a->qcount){                                 /* qcount>0 implies qn>0 (only enqueued when qn>0) */

@@ -89,6 +89,12 @@ fi
 # refuses to let a 16-byte (provably EMPTY) save replace a larger one. Fixes the owner's star loss
 # non-destructively; a separate artifact because the documented deliverable's device evidence does
 # not transfer to a new hash. Promote to default once it has been run on the A56.
+# ABSHIM_HEAPHW=1 — the HEAP-BUDGET diagnostic (R704). Reports peak arena use, quarantine held
+# bytes and WAF-leaked bytes. It exists because QUARANTINE_N cannot be raised (the lever on the
+# star-loss root cause) without knowing the REAL peak rather than the 256 MB nominal.
+if [ "${ABSHIM_HEAPHW:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HEAPHW"; OUT_APK="angrybirds-8.0.3-arm64-heaphw.apk"
+fi
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SAVGUARD"; OUT_APK="angrybirds-8.0.3-arm64-savguard.apk"
 fi
