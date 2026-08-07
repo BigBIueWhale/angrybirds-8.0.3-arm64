@@ -554,6 +554,21 @@ static uint64_t h_pagesz (dispatch_t*d,mcur*c){ (void)d;(void)c; return 4096; } 
  * a worker pool to 4096. Report a modest CPU count (the GEL serialises guest threads anyway),
  * the standard CLK_TCK, and a sane page/phys/fd budget. */
 static uint64_t h_sysconf(dispatch_t*d,mcur*c){ (void)d; uint32_t name=W(d,c);
+#ifdef ABSHIM_HEAPHW
+    /* R704m: does the engine ever ASK how much memory the device has? It matters because we answer
+     * _SC_PHYS_PAGES with 262144 = ~1 GiB while the A56 has 8 GB, and an engine that sizes its asset
+     * cache from that figure would evict hard -- which is a candidate cause of the measured 84.6%
+     * re-load on a return-to-a-visited-screen transition (R704i). This cannot be seen in the open
+     * logs because sysconf is not a file open, so it is logged here, once per distinct name. */
+    { static uint32_t seen[16]; static int ns=0; int fresh=1;
+      for(int i=0;i<ns;i++) if(seen[i]==name) { fresh=0; break; }
+      if(fresh && ns<16){ seen[ns++]=name;
+        static int(*rl)(int,const char*,const char*,...)=0; static int t=0;
+        if(!t){ t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print"); }
+        if(rl) rl(4,"abshim","[sysconf] guest asked for _SC name=0x%x%s", name,
+                  name==0x62u?"  <-- _SC_PHYS_PAGES (we answer ~1 GiB)":"");
+      } }
+#endif
     switch(name){
     case 0x27u: case 0x28u: return 4096;      /* _SC_PAGESIZE / _SC_PAGE_SIZE */
     case 0x60u: case 0x61u: return 4;         /* _SC_NPROCESSORS_CONF / _ONLN */

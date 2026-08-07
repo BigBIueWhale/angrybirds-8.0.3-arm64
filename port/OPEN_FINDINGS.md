@@ -593,7 +593,35 @@ releaseAssets 0           loadImages 0        releaseImages 0
 ⇒ **The requirements mechanism is real and NATIVE-BACKED; the Lua wrappers are dead surface.** So
 "do level-select pages declare their asset requirements, and does that drive release?" is still a
 live question — it just has to be answered in the engine's C++, not in Lua. **Neither confirmed nor
-refuted; the locus has moved.** The decode side itself is diffuse and already harvested (a 178-open burst is 143
+refuted; the locus has moved.**
+
+### ❌ R704m — "THE ENGINE THINKS IT IS ON A 1 GB PHONE" IS **REFUTED**, and this absence *is* evidence
+
+A strong-looking candidate for the eviction: `dispatch.c:561` answers `_SC_PHYS_PAGES` with
+**262144 pages = ~1 GiB**, while the A56 has 8 GB. An engine sizing its asset cache from that would
+evict hard — and it would have been a **one-line fix**.
+
+Probed it properly (log every distinct `_SC_` name the guest asks for, under `ABSHIM_HEAPHW`,
+full playthrough `DONE FAIL=0`):
+
+```
+[sysconf] guest asked for _SC name=0x60      <- _SC_NPROCESSORS_CONF, and that is the ONLY one
+```
+
+**`_SC_PHYS_PAGES` (0x62) is never queried.** The ~1 GiB figure we report is never read, so it
+cannot be causing anything. Corroborating: the guest also **never opens `/proc/meminfo`** (0 opens
+across all captures) despite the engine binary containing `meminfo` and `MemTotal` strings — that
+code path exists but does not run.
+
+⭐ **AND THIS IS THE ONE ABSENCE TODAY THAT COUNTS AS EVIDENCE, which is worth spelling out after
+four failures of the same kind** (cont. 806 `head -8`; cont. 815 truncated listing; R704g
+case-sensitive grep; R704k unobservable `print`). The difference is a **built-in positive control**:
+the same probe, in the same run, DID capture `0x60`. An instrument that demonstrably fires on one
+input and stays silent on another is measuring; an instrument that is silent on everything is just
+broken. **Absence is only evidence when the instrument has been shown to speak.**
+
+⇒ The reload churn is not driven by perceived device memory. Remaining locus for R704i's 84.6%: the
+native `createDynamicHandler` machinery. The decode side itself is diffuse and already harvested (a 178-open burst is 143
 encrypted JSON + 17 Lua + 9 PNG + 7 LZMA; PNGFAST/ZFAST/ADLERFAST already ship; LZMA ~12% of load,
 priced and declined; Lua 44–46%). ⚠️ **Whether the churn is Rovio's own behaviour or provoked by the
 port is UNDETERMINED** — settling it needs `loadgroups.lua`/`level_selection.lua`, which are AES
