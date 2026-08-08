@@ -29,12 +29,20 @@ resolve_adb() {
              "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
         [ -n "$c" ] && [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
     done
-    # Anything shaped like an SDK under that tree, INCLUDING dotted/retired copies. Newest first, so a
-    # live SDK is preferred over a retirement leftover when both are present (they were, on 08-08).
-    for c in $(ls -dt "$HOME"/Desktop/rustdesk_fork/online/*android-sdk*/platform-tools/adb \
-                      "$HOME"/Desktop/rustdesk_fork/online/.*android-sdk*/platform-tools/adb \
-                      2>/dev/null); do
-        [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+    # Anything shaped like an SDK under that tree, INCLUDING dotted/retired copies.
+    #
+    # Pure bash globbing and the `-nt` builtin, deliberately: an earlier version shelled out to
+    # `ls -dt` for the newest-first ordering, which made the resolver depend on PATH — the very thing
+    # it exists to stop depending on. Its own test caught that by running it with PATH=/nonexistent.
+    local best="" g
+    shopt -s nullglob
+    for g in "$HOME"/Desktop/rustdesk_fork/online/*android-sdk*/platform-tools/adb \
+             "$HOME"/Desktop/rustdesk_fork/online/.*android-sdk*/platform-tools/adb; do
+        [ -x "$g" ] || continue
+        # newest wins, so a live SDK beats a retirement leftover when both exist (they did, on 08-08)
+        if [ -z "$best" ] || [ "$g" -nt "$best" ]; then best="$g"; fi
     done
+    shopt -u nullglob
+    [ -n "$best" ] && { printf '%s\n' "$best"; return 0; }
     return 1
 }

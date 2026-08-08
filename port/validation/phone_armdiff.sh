@@ -59,6 +59,10 @@ N="${2:-50000}"
 # No build-host paths in a tracked file: this repo is public and the claim gate refuses them,
 # rightly — the recipe has to work on someone else's machine. Point ABSHIM_ADB / ANDROID_NDK at
 # your own copies (the same convention every other phone_*.sh here uses for adb).
+# R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
+# `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ABSHIM_ADB:-adb}"
 DEV="${ARMDIFF_SERIAL:-}"
 NDK="${ANDROID_NDK:-}"

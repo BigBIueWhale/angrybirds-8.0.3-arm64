@@ -22,6 +22,10 @@
 # R669c: NO build-host paths in tracked files (the claim gate refuses them, rightly -- they do
 # not exist on anyone else's machine). adb is not on PATH on the usual host, so pass it in:
 #   ABSHIM_ADB=/path/to/platform-tools/adb bash port/validation/phone_luavm_level_ab.sh
+# R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
+# `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ABSHIM_ADB:-adb}"
 S="${ABSHIM_OUTDIR:-$(mktemp -d)}"
 cd "$(cd "$(dirname "$0")/../.." && pwd)" || exit 1

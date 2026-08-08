@@ -1396,8 +1396,32 @@ reproducing it at the previous HEAD, then watching it go 6-passed/0-failed with 
 
 **FIX:** `port/validation/lib_adb.sh` → `resolve_adb()` — ABSHIM_ADB, then PATH, then the canonical
 path, then a **newest-first glob over `*android-sdk*` including dotted/retired copies** (newest
-first so a live SDK wins over a retirement leftover when both exist, as they now do). Wired into
-`phone_deadzone.sh` and into all 8 hardcoded lists; all 21 phone harnesses parse. Verified in both
+first so a live SDK wins over a retirement leftover when both exist, as they now do).
+
+⚠️ **THE FIRST PASS OF THIS FIX WAS INCOMPLETE AND THE WRITE-UP OVERSTATED IT.** It wired
+`phone_deadzone.sh` and the 8 hardcoded lists and left **7 harnesses still fragile** — the finding
+named 9 in the dangerous group and only one of them was actually fixed. Completed in a second pass:
+**all 21 phone harnesses now resolve adb** (12 via `lib_adb.sh`, 9 via the inline glob), each
+verified to parse, with `phone_latency.sh` and `phone_session.sh --dry-run` both reaching
+`device: 21091116UG (API 33)` from a bare environment where they previously stopped.
+
+🛡️ **AND IT IS NOW GUARDED — `test_adbresolve.sh` (@stage1), which clears R654's bar because the
+defect it catches was observed, not imagined.** Six checks, and deliberately
+**environment-independent** (the bug WAS an environment change; a check needing the real SDK would
+fail on a clean clone and teach the next reader to ignore it):
+
+* plants a fake adb under a **retired-style directory** in a temp `HOME` and requires `resolve_adb`
+  to find it — the exact R709 case;
+* **negative control:** it must FAIL when no adb exists anywhere;
+* a **live** SDK must win over a retired leftover when both are present;
+* static scan by SHAPE, not filename, so a new harness is covered the day it is added;
+* asserts it scanned >10 harnesses, so a vacuous pass is impossible;
+* **negative control:** a planted harness using the bare idiom is detected.
+
+*Its first run FAILED, and correctly: `resolve_adb` shelled out to `ls -dt` for the newest-first
+ordering, so running it with `PATH=/nonexistent` broke it — **the resolver depended on PATH, the very
+thing it exists to stop depending on.** Rewritten with bash globbing and the `-nt` builtin, no
+external commands. The guard earned its keep before it was even committed.* Verified in both
 worlds: normal resolution, and with the canonical directory unavailable, where the glob finds the
 retired copy. `phone_session.sh --dry-run` from a bare environment now prints the adb path and
 `device: 21091116UG (API 33)` instead of stopping.

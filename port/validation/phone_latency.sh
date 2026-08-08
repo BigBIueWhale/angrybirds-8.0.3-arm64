@@ -39,6 +39,10 @@ say(){ echo "$@" | tee -a "$LOG"; }
 # Android SDK under the owner's home), so the documented command `bash port/validation/phone_latency.sh 8`
 # could not run as written even with the phone plugged in. Prepending the directory keeps every bare
 # `adb` call in this script working unchanged, which is the smallest fix that removes the trap.
+# R709: ABSHIM_ADB alone still required the operator to know the path, and that path is renamed in
+# and out of existence on this box by unrelated tooling. lib_adb.sh globs for it.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+if command -v resolve_adb >/dev/null 2>&1 && _ra="$(resolve_adb)"; then PATH="$(dirname "$_ra"):$PATH"; fi
 if [ -n "${ABSHIM_ADB:-}" ] && [ -x "${ABSHIM_ADB}" ]; then PATH="$(dirname "${ABSHIM_ADB}"):$PATH"; fi
 command -v adb >/dev/null || { say "  [FAIL] no adb — set ABSHIM_ADB=/path/to/adb or put it on PATH"; exit 1; }
 [ -n "$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')" ] || { say "  [FAIL] $PKG is not running"; exit 1; }

@@ -36,6 +36,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 # R598: accept ABSHIM_ADB too. Every other phone_* script uses that name; this one took $ADB only, so
 # a user following the documented convention would hit "adb not on PATH" on a box where adb exists
 # but is not on PATH. $ADB still wins if both are set, so nothing that worked before changes.
+# R709: resolve adb rather than trusting PATH — see lib_adb.sh.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ADB:-${ABSHIM_ADB:-adb}}"
 
 # R598b: FAIL FAST WITH NO DEVICE. There was no device check at all: with the phone unplugged this

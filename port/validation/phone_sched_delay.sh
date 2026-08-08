@@ -19,6 +19,10 @@
 # The app must already be RUNNING and in a level; this samples, it does not drive the game.
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+# R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
+# `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ABSHIM_ADB:-adb}"
 SECS="${1:-60}"
 RX="${2:-}"

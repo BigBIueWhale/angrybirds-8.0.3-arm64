@@ -28,7 +28,11 @@ PKG=com.rovio.angrybirds
 say(){ echo "$@"; }
 
 if ! command -v adb >/dev/null 2>&1; then
-  for cand in "${ABSHIM_ADB:-}" "$HOME/Android/Sdk/platform-tools/adb" "$HOME/android-sdk/platform-tools/adb"; do
+  # R709: lib_adb.sh also globs *android-sdk* (incl. retired copies) — this box's SDK is renamed
+  # in and out of existence by unrelated tooling, and none of the three candidates below survive it.
+  . "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+  command -v resolve_adb >/dev/null 2>&1 && _ra="$(resolve_adb)" || _ra=""
+  for cand in "$_ra" "${ABSHIM_ADB:-}" "$HOME/Android/Sdk/platform-tools/adb" "$HOME/android-sdk/platform-tools/adb"; do
     [ -n "$cand" ] && [ -x "$cand" ] && { PATH="$(dirname "$cand"):$PATH"; export PATH; break; }
   done
 fi

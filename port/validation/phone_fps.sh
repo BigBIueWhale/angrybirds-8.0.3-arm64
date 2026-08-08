@@ -36,6 +36,10 @@
 # it saves, and only then trust the number.
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+# R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
+# `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ABSHIM_ADB:-adb}"
 PKG=com.rovio.angrybirds
 SECS="${1:-120}"
