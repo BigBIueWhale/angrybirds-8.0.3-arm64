@@ -214,7 +214,24 @@ else
     elif [ "$NIN" = 0 ]; then
         say "  [INFO] no asset entries found to compare — content NOT CHECKED"
     else
+        # R710: NAME them. "2 asset(s) differ" is unactionable — a reader cannot tell a corrupted
+        # build from a deliberately patched one, and this project now ships BOTH: the deliverable,
+        # whose contract is that content is untouched, and the owner's fix builds, which change
+        # exactly the assets carrying their bug fixes. A verifier that reads only the APK cannot know
+        # which is intended, and should not guess; what it CAN do is say precisely what changed so
+        # the reader can match it against the documented fix list. Listing beats adjudicating.
         bad "$DIFF asset(s) differ from the original — the game content was modified"
+        # Restrict to names present in the ORIGINAL, i.e. genuine MODIFICATIONS. Without that filter
+        # the list also picks up ADDITIONS (assets/data/script_paths.json, added by every build) and
+        # prints 4 names under a count of 3 — a discrepancy that would make a reader distrust the
+        # count rather than the build.
+        comm -3 <(printf '%s\n' "$CRC_IN"  | awk '{print $3" "$1" "$2}' | sort) \
+                <(printf '%s\n' "$CRC_OUT" | awk '{print $3" "$1" "$2}' | sort) \
+          | awk '{print $1}' | sort -u \
+          | grep -Fxf <(printf '%s\n' "$CRC_IN" | awk '{print $3}' | sort -u) \
+          | head -12 | sed 's/^/           /'
+        say "           (a FIX build changes assets ON PURPOSE — see port/OPEN_FINDINGS.md R705/R707."
+        say "            The DELIVERABLE angrybirds-8.0.3-arm64.apk must show ZERO here.)"
     fi
     rm -rf "$O" "$N"
     if [ "$match" -ge 3 ]; then

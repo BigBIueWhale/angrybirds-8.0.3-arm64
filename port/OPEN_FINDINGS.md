@@ -1428,6 +1428,44 @@ retired copy. `phone_session.sh --dry-run` from a bare environment now prints th
 
 $HOME-relative throughout, so the claim gate's ban on build-host paths in tracked files still holds.
 
+## 🔍 R710 — RAN THE OWNER'S OWN VERIFIER ON THE BUILDS I GAVE THEM. It fails them, correctly
+
+`port/verify_apk.sh` is the first command this project tells anyone to run — it reads only the APK
+and trusts nothing in the repo. It had never been pointed at the FIX builds.
+
+| build | result |
+|---|---|
+| `angrybirds-8.0.3-arm64.apk` (the deliverable) | all **4,364** original assets identical in size AND CRC-32 — **0 failures** |
+| `…-userfix.apk` | **FAIL** — *2 assets differ from the original* |
+| `…-userfix-open.apk` | **FAIL** — *3 assets differ from the original* |
+
+⭐ **The check is RIGHT and the builds are fine.** Its contract is that the deliverable carries
+Rovio's content byte-for-byte; the fix builds change content deliberately — that is what a fix to a
+Lua asset IS. Both statements are true at once, and the owner needed to be told, because running the
+tool this project recommends on the build this project handed them prints *"the game content was
+modified"*.
+
+⚠️ **BUT THE MESSAGE WAS UNACTIONABLE:** `2 asset(s) differ` with no names cannot distinguish a
+corrupted build from a deliberately patched one. It now NAMES them, and the names are exactly the
+documented fixes:
+
+```
+  [FAIL] 3 asset(s) differ from the original — the game content was modified
+           assets/data/levels/1_PoachedEggs/Level77.lua          <- R705 camera
+           assets/data/scripts/dynamic/default.lua                <- R704u keepAssetsInMemory
+           assets/data/scripts/menus/level_selection_layouts.lua  <- R707 level gate
+           (a FIX build changes assets ON PURPOSE … the DELIVERABLE must show ZERO here.)
+```
+
+It **lists** rather than **adjudicates**: no allowlist is read from the repo, because the whole point
+of this tool is that it trusts nothing in the repo. A reader matches the names against the fix list
+themselves.
+
+⚠️ *First cut printed FOUR names under a count of THREE — it also caught `assets/data/script_paths.json`,
+which is an ADDITION present in every build, not a modification. A count that disagrees with its own
+list makes a reader distrust the count rather than the build. Filtered to entries present in the
+original, so names and count now agree exactly.*
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
