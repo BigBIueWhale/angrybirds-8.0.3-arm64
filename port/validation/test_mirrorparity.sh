@@ -141,6 +141,45 @@ else
     bad "control: a CORRECT mirror was misparsed (MG=[$MG]) — the check would over-fire"
 fi
 
+# ---- R713: the SECOND dimension — ASSET patches, not just shim flags ------------------------------
+# The flag derivation above cannot see these. The fix builds patch game ASSETS (a Lua script, a level,
+# a menu layout), and the x86 mirror must apply the SAME patch to the SAME file or every proxy
+# measurement is taken on different CONTENT — R614's defect in a place R614 could not look.
+#
+# Verified once by building both and hashing: all three patched assets are byte-identical across the
+# ABIs. That is a measurement, not a guarantee, and it costs two full builds to repeat. This checks
+# the cheap invariant that would have to break first: both scripts must invoke the same patch tool
+# against the same asset path.
+echo
+echo "== asset patches: the product and the mirror must patch the SAME files =="
+asset_patches(){      # $1 = build script -> "tool asset" pairs, normalised
+    grep -oE 'port/tools/(gen_keepassets|patch_level_camera|patch_levelgate)\.py|assets/data/[A-Za-z0-9_./-]+\.lua' "$1" 2>/dev/null \
+      | sed 's|.*/tools/|TOOL:|; s|.*assets/data/|ASSET:|' | sort -u
+}
+PP=$(asset_patches port/build_apk.sh)
+MP=$(asset_patches port/build_apk_x86_release.sh)
+NP=$(printf '%s\n' "$PP" | grep -c '^TOOL:')
+if [ "${NP:-0}" -lt 3 ]; then
+    bad "expected 3 asset-patch tools in build_apk.sh, found ${NP:-0} — this check would be vacuous"
+else
+    ok "$NP asset-patch tool(s) found in the product build — the scan is not vacuous"
+    DIFFP=$(comm -3 <(printf '%s\n' "$PP") <(printf '%s\n' "$MP"))
+    [ -z "$DIFFP" ] \
+      && ok "the product and the mirror patch the same assets with the same tools" \
+      || bad "asset-patch DIVERGENCE between build_apk.sh and build_apk_x86_release.sh — a proxy
+         measurement would be taken on different CONTENT:
+$(printf '%s\n' "$DIFFP" | sed 's/^/           /')"
+fi
+# NEGATIVE CONTROL, using the same function the real check uses.
+TMPD=$(mktemp -d)
+printf 'python3 /work/port/tools/gen_keepassets.py "$WORK/assets/data/scripts/a.lua" x\n' > "$TMPD/p.sh"
+printf 'python3 /work/port/tools/gen_keepassets.py "$WORK/assets/data/scripts/b.lua" x\n' > "$TMPD/m.sh"
+CTL=$(comm -3 <(asset_patches "$TMPD/p.sh") <(asset_patches "$TMPD/m.sh"))
+rm -rf "$TMPD"
+[ -n "$CTL" ] \
+  && ok "NEGATIVE CONTROL: a mirror patching a DIFFERENT asset is reported" \
+  || bad "NEGATIVE CONTROL FAILED: asset divergence is invisible to this check"
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL MIRRORPARITY CASES HOLD" || echo "MIRRORPARITY FAILURES: $fails"
 exit "$fails"

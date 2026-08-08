@@ -1548,6 +1548,43 @@ described in a log. **5 documented hashes now verified**, and a single altered c
 POINTED AT, not whether it passes.** Three for three — `verify_apk.sh` (R710), reproduction (R711),
 documented hashes (R712) — each a good check aimed only at the flagship.
 
+## ✅ R713 — A FOURTH APPLICATION, AND THIS TIME THE ANSWER WAS "ALREADY FINE". Proxy content parity
+
+Same method, applied to the thing every emulator number in R704t–R708 rests on: **was the x86 mirror
+running the same content as the arm64 build the owner installs?** R614 is the precedent — `ABSHIM_MIRROR`
+once silently stopped mirroring the product, and *"any proxy MAGNITUDE taken before that fix was
+measured on the wrong program."*
+
+**First, `test_mirrorparity.sh` is correctly scoped and does NOT cover this.** It derives the
+product's **default-ON** features from `${ABSHIM_X:-1}`; the asset patches are opt-in
+(`${ABSHIM_KEEPASSETS:-0}`), so they are rightly outside its remit. Not a hole in that check — a
+dimension it was never asked about.
+
+**Measured directly.** Built the x86 mirror with the owner's full flag set and hashed the three
+patched assets against the arm64 artifact:
+
+| patched asset | arm64 | x86 mirror |
+|---|---|---|
+| `scripts/dynamic/default.lua` | `80b27ec1` | `80b27ec1` |
+| `levels/1_PoachedEggs/Level77.lua` | `5a463179` | `5a463179` |
+| `scripts/menus/level_selection_layouts.lua` | `d5b57b41` | `d5b57b41` |
+
+⭐ **Byte-identical. So every measurement reported from the mirror — the 1,099 → 635 re-load drop, the
+142→94 burst, the 26-opens paging result, the unlocked-grid capture — was taken on exactly the
+content the owner installs.** A negative result, and the one worth having.
+
+🛡️ **GUARDED, cheaply.** Re-hashing costs two full builds, so the gate instead checks the invariant
+that would have to break first: **both build scripts must invoke the same patch tool against the same
+asset path.** Added to `test_mirrorparity.sh` — its natural home, rather than a new file — with the
+scan's own "3 tools found, not vacuous" assertion and a negative control built from the same function
+the real check uses. Proved able to fail: pointing the mirror at `Level43.lua` instead of `Level77.lua`
+is reported by name.
+
+📊 **FOUR APPLICATIONS OF THE METHOD, THREE DEFECTS AND ONE CLEAN BILL** — `verify_apk.sh` (R710,
+defect), reproducibility (R711, defect), documented hashes (R712, defect), proxy content parity
+(R713, already sound). **A method that only ever finds problems is not being applied honestly; this
+one reports when the answer is "fine".**
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
