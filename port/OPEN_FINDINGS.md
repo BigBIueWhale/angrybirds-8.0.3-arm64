@@ -1779,6 +1779,39 @@ design to save one command.
 ✅ `test_phonesession.sh` still passes 6/0: the section sits ALONGSIDE the documented six rather than
 altering the list it derives from.
 
+## ❌ R720 — "PAGE SWITCHING WRITES THE SAVE" — a good candidate for the page-arrow stall, and it is WRONG
+
+The page-arrow dead zone is the last open defect and it does not reproduce here, so the remaining
+work offline is eliminating candidates rather than hunting. This one looked strong:
+
+`settings.lua` contains **`currentLevelSelectionPages = { packTutorial = 1 }`** — the game persists
+which page you were on, per pack. If a page switch wrote that to disk, the write would go through
+AES-256-CBC encryption and the shim's temp-then-rename file bridge, on a real filesystem rather than
+an emulator's — a mechanism that could plausibly cost seconds on the owner's device while costing
+nothing here. It would also explain why profile size matters and why the emulator, with a 1,552-byte
+`settings.lua` and no progress, never shows it.
+
+**Read the function instead of theorising** (`settingsWrapper:setCurrentLevelSelectionPage`,
+main#156):
+
+```lua
+function settingsWrapper:setCurrentLevelSelectionPage(episode, page)
+    if not g_episodes[episode].pages[page].do_not_restore_view_to_this_page then
+        settingsWrapper:getCurrentLevelSelectionPages()['pack'..episode] = page
+    end
+end
+```
+
+⛔ **It sets an in-memory table entry and nothing else.** No save call, no encryption, no rename. The
+`settings` table is persisted on other events (level end, pause), not on a page switch. **Candidate
+eliminated.**
+
+📌 **WHAT THAT LEAVES for the page arrows**, now that asset loading (R704v, R708 — ~5 opens a page on
+both a locked and an unlocked grid) and save-writing (here) are both out: something that is not the
+asset path and not the save path — input delivery, the JVM side, rendering, or a device/profile
+property with no counterpart here. `[slowcall]`'s BEL-wait-vs-body split is the measurement that
+separates those, and it needs the owner's hardware (R719, Phase 2.2).
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
