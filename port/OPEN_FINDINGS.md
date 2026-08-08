@@ -1053,6 +1053,67 @@ roughly halved; their page-arrow stall is NOT reproduced here and remains unexpl
 `44iUY5aTrlaYoet9lapRlaK1Ehlec5i0` plus `lua_corpus.py`'s encrypt/decrypt. A seeded profile with
 Poached Eggs unlocked would settle the caveat above directly.
 
+## ⭐ R704w — **SAVE SEEDING WORKS.** A blocker this project has carried since R136ar is gone
+
+R136ar closed level-coverage work with "seeding progress is blocked by an encrypted save", and that
+has shaped what could be tested ever since (coverage stuck at 6 tutorial levels; 27 of 28 episode
+directories never loaded). **It is no longer true, and the proof is the game's own behaviour.**
+
+**THE SAVE CONTAINER — simpler than the asset one, and the difference matters:**
+
+```
+AES-256-CBC, key 44iUY5aTrlaYoet9lapRlaK1Ehlec5i0, all-zero IV, PKCS#7  ->  PLAIN LUA SOURCE
+```
+
+**No LZMA wrapper** — that is assets only. A save is a Lua chunk assigning globals; the stock
+`highscores.lua` is literally `openGoldenEggLevels = { LevelGE_7 = {…} }`. This also confirms R703's
+premise from a second direction: an empty table encrypts to exactly one 16-byte block. All four save
+files decrypt to readable text, including the currency blob, which is **JSON with a SHA1 `checksum`
+field**: `{"Inventory":[{"coins":0},…,{"extrastars":0}],"checksum":"ED402E…"}`.
+
+**THE UNLOCK PREDICATE**, from `settingsWrapper:isLevelOpen` (main#141):
+
+```lua
+settings['lastOpenLevelLP'..episode] >= level.index_in_episode          -- or
+level.index_in_episode == 1 and not level.starsRequired                 -- or
+not level.starsRequired and highscores[findPreviousLevel(level).name].completed  -- or
+highscores[level.name].completed
+```
+
+`port/tools/seed_progress.py` uses the last clause (it needs no episode key — the real save spells
+those `lastOpenLevelLPTutorial` / `lastOpenLevelLPMLEXTRA`, so Poached Eggs' would be a guess) and
+emits all 63 Poached Eggs levels at score 100000 with `completed = true`.
+
+✅ **THE GAME READ IT.** Planted before first launch, the file came back **5,984 → 8,256 bytes**,
+rewritten in the engine's own formatting, carrying all 63 entries (`completed = true` ×63) and
+adding `LevelGE_7` / `LevelGE_RED`. **Seeding is a working capability now, not a hypothesis.**
+
+⛔ **BUT IT DOES NOT UNLOCK THE GRID, AND THE REASON IS THE THING THE OWNER COMPLAINED ABOUT.** The
+Poached Eggs grid still reads **⭐ 0/189** with every tile but the first padlocked, each padlock
+labelled with the stars it wants (2, 4, …). 63 levels × 3 = 189, so that counter is **stars, not
+completions** — and the UI gates on stars *independently of* `isLevelOpen`. Stars are derived, not
+stored: `level_utils` counts a level when `starTable[name].goldScore <= highscores[name].score`, and
+`starTable` is a separate global. **So a seeded score alone earns nothing.** This is precisely the
+owner's *"I won the episode but didn't get enough stars… the whole pay-to-win is unbearable"*.
+
+📌 **WHERE TO RESUME:** find what populates `starTable` and either seed it or seed the derived total.
+That is the last step between here and arbitrary level coverage.
+
+⚠️ **AND AN INFRASTRUCTURE TRAP THAT COST A RUN:** `seed_progress.py` executed *inside* an `ab-emu-*`
+image dies at `import pathlib` — **"No module named 'ntpath'"**; those images have an incomplete
+Python stdlib (the same reason `lib_camera.sh` cannot use PIL). The push then failed on a missing
+file and the run measured the EMPTY profile while looking like a seeded one. The seed is now built
+by the caller (in `ab-port`) into `reports/shots/seed_highscores.bin` and only PUSHED by the harness,
+which treats a missing seed as a hard failure rather than a quiet fallback.
+
+🔁 **AND THE ORIGINAL QUESTION, ANSWERED AS FAR AS IT CAN BE:** R704v's caveat was that its cheap
+paging (~5 opens per page turn vs 142 for a screen re-entry) was measured on an empty profile.
+Seeding could not remove that caveat because the tiles stay locked — but the structural argument
+stands independently: a page draws 21 tiles from the shared `LEVELSELECTION` atlas group whether
+they are padlocks or level numbers, and R704 already established there are **no per-level
+thumbnails, only 6 shared atlases**. A 28× swing from lock state is not plausible. **The page arrows
+remain not-the-re-load-burst.**
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
