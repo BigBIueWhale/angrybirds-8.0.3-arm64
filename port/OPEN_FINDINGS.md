@@ -2523,6 +2523,47 @@ device is what caught this and the ranking is what missed it.
 
 ⓘ Task #11 is reopened. It should not have been closed without looking at a neighbouring level.
 
+### 🔬 R729f — the defect is a DIFFERENT one from Level77's, and it affects **at least 43 levels**
+
+**First, the level identity, read from the engine rather than inferred.** The level files are NOT in
+display order, which is why any ranking by level number could never have found this. From
+`[AAsset_open]` while opening each tile on the A56:
+
+    Poached Eggs 3-1  ->  Level43.lua      (the BROKEN one)
+    Poached Eggs 3-2  ->  Level77.lua      (the one patch_level_camera.py fixes)
+
+**Second, the camera data, via the tool's own register-tracking reader (63/63 Poached Eggs levels
+read, against 53/63 for the regex attempt R729e threw away):**
+
+| | bird camera | castle camera |
+|---|---|---|
+| **Level43 (3-1)** | left −659.81, **right 1805.35** | left 555.35, **right 2006.97** |
+| Level77 (3-2) | left 209.30, right 1495.02 | left 209.30, right 1495.02 |
+
+**These are two different defects.** Level77's is the one already documented: the slingshot sits
+outside its own camera (`birdZeroPosX 194.70 < left 209.30`). **Level43's is that the BIRD camera does
+not reach as far as the CASTLE camera** — `bird.right 1805.35 < castle.right 2006.97`, short by
+**201.6**. From the slingshot you physically cannot frame the structures, which is precisely the
+right-edge cut-off photographed on the device.
+
+⇒ **`bird` bounds failing to cover `castle` bounds is the predicate that matches the owner's
+symptom**, and `patch_level_camera.py` never tested for it. Scanning with it:
+
+    read 109 level files, 43 have a bird camera that cannot cover the castle
+    worst: Level79 (short 395.1), MightyHoax P2_108 (327.3), Level28 (325.1), Level53 (265.1) …
+    Level43 is 13th at 201.6 — present, as it must be
+    affected episodes include 1_PoachedEggs, 2_MightyHoax, 4_BigSetup, packTalkweb_1_1
+
+⚠️ **43 IS A FLOOR, NOT A TOTAL, AND THE COVERAGE IS POOR: only 109 of 1082 level files were read.**
+973 were skipped — they either fail to expose `birdCameraData`/`castleCameraData` as globals the
+reader recognises, or are not levels at all. **Quoting "43 levels" as the size of the problem would
+repeat exactly the mistake this entry exists to correct.** The next step is to find out what the 973
+are before patching anything: a fix rolled out on 10% coverage is another single-level fix wearing a
+bigger number.
+
+📌 And whatever is patched must be verified the way this was found — **a screenshot of the level on
+the device**, not a ratio.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
