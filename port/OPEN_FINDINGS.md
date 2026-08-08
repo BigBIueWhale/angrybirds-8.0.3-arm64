@@ -1850,6 +1850,53 @@ where the owner would read it; corrected in place.
 should be MEASURED, not assumed from which one sounds more modern.** A flagship phone intuitively
 beats an emulator; here a KVM-accelerated x86 host beats an ARM64 handset running the same guest.
 
+## ⭐⭐⭐ R722 — **THE DEAD ZONE IS REPRODUCED ON THE EMULATOR.** I had been measuring the wrong quantity all along
+
+Every previous attempt counted **asset opens**. That only ever ruled out the asset path — it never
+measured the stall. `ABSHIM_SLOWCALL` times individual `shim_call`s over 120 ms and splits each into
+**BEL-wait vs body**. Pointed at the episodes route, it found the thing immediately:
+
+```
+[slowcall] nativeUpdate  total=4896ms belwait=0ms    body=4896ms  (THIS call was slow)
+[slowcall] nativeMixData total=2502ms belwait=2501ms body=1ms     (WAITED for the BEL)
+```
+
+⭐ **A single `nativeUpdate` of 4,896 ms — against the owner's "four to five seconds" — and it is
+BODY time, not lock contention.** Audio sits behind it for 2.5 s waiting on the Global Emulator
+Lock, and input queues the same way. That is precisely *"complete unresponsiveness after any UI
+operation"*: one guest call runs long, and because there is one guest CPU behind one lock,
+everything else stops.
+
+⚠️ **THE METHOD FAILURE IS THE HEADLINE.** R704v/R708 concluded "paging is not the dead zone" from
+~5 asset opens per page turn. That inference was sound about ASSETS and silently assumed assets were
+the only way to spend time. **A page turn can cost seconds of Lua and GL work with zero opens** —
+and the instrument that could see it (`[slowcall]`) has existed in this repo since R63 and had never
+been pointed at this gesture on the emulator, only proposed for the phone.
+
+*A false start on the way: I first tried to find stalls in `frame[...]` markers. They fire every
+**300 frames** ≈ 6.4 s here, so the analysis reported "71 gaps over 3 s" — which is just the marker
+spacing. Too coarse by an order of magnitude to see a 4-5 s stall, exactly as R704o's note warned.*
+
+**A/B AGAINST THE FIX — and it separates TWO different stalls:**
+
+| | worst | 2nd-5th worst | stalls >2 s | audio BEL-wait |
+|---|---|---|---|---|
+| unfixed | 4,896 ms | 2349, 2095, 2071, 1975 | **4** | 2,501 ms |
+| **fixed** (keepAssets) | 4,905 ms | **1215, 1136, 938, 728** | **1** | 2,545 ms |
+
+* **The RECURRING stalls are roughly halved** — second-worst 2,349 → 1,215 ms, and stalls over 2 s
+  drop from 4 to 1. That is the menu-transition dead zone the fix targets, and it moves.
+* ⛔ **A SINGLE ~4.9 s STALL SURVIVES IN BOTH ARMS.** Same magnitude, same count. It is almost
+  certainly a one-off scene/level load rather than a menu transition, and **`keepAssetsInMemory` does
+  not touch it.** The owner may still meet one ~5 s pause; the repeated ones should roughly halve.
+
+⛔ **n=1 per arm.** The direction is consistent with everything else measured (opens 2,361 → 1,966;
+bursts 142 → 94) but the magnitudes are one sample each.
+
+📌 **NEW OPEN ITEM, and it is now the sharpest lead in the project:** identify what that single
+~4.9 s `nativeUpdate` is doing. It is body time in the guest, so it is reachable by the existing
+profiling flags — no hardware required.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
