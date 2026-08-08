@@ -321,6 +321,33 @@ while read -r digest name; do
 done <<EOF
 $(grep -rhoE '^[0-9a-f]{64}  [A-Za-z0-9._-]+\.apk' --include='*.md' . 2>/dev/null | sort -u)
 EOF
+# R712: the block above only sees a FULL 64-char `sha256sum` line. Hashes written INLINE IN PROSE —
+# `out/foo.apk` = `4c11b2ba1a215e34` — were invisible to it, and that is the form this project
+# actually uses when handing an artifact to the owner. Three were live and unchecked, including both
+# builds the owner was told to install. Same shape as R710/R711: the check existed, and was not
+# pointed at what was handed over. Prefix comparison, since the prose form is truncated.
+#
+# ⛔ OPEN_FINDINGS.md is EXCLUDED, and that is not a loophole. It is a historical log whose entries
+# describe what was true WHEN WRITTEN — R703 records the save variant as db93b164…, which R704e then
+# superseded with a62bf2c8…, and both statements are correct as history. Holding a changelog to
+# present-tense truth would force rewriting the past on every rebuild, which is the opposite of what
+# it is for. Current-state docs (README, REPRODUCE, ONDEVICE) ARE held to it — so an artifact the
+# owner is told to install must carry a hash that is true right now.
+while read -r line; do
+    [ -n "$line" ] || continue
+    nm=$(printf '%s' "$line" | sed 's/`//g; s/ =.*//; s|^out/||')
+    dg=$(printf '%s' "$line" | sed 's/.*= *`//; s/`//')
+    [ -n "$nm" ] && [ -n "$dg" ] || continue
+    if [ ! -f "out/$nm" ]; then HASHSKIP=$((HASHSKIP+1)); continue; fi
+    actual=$(sha256sum "out/$nm" 2>/dev/null | cut -d' ' -f1)
+    case "$actual" in
+        "$dg"*) HASHOK=$((HASHOK+1)) ;;
+        *) HASHBAD="$HASHBAD\n           - $nm: docs say ${dg}…, artifact is ${actual:0:${#dg}}…" ;;
+    esac
+done <<EOF
+$(grep -rhoE '`?(out/)?[A-Za-z0-9._-]+\.apk`? = `[0-9a-f]{12,64}`' --include='*.md' \
+     --exclude='OPEN_FINDINGS.md' . 2>/dev/null | sort -u)
+EOF
 if [ -n "$HASHBAD" ]; then
     bad "documented SHA-256 does not match the artifact:$(printf "$HASHBAD")"
 elif [ "$HASHOK" -gt 0 ]; then

@@ -1509,6 +1509,45 @@ defect takes it from 0 failures to 1.
 actually handed to the owner are not. R710 found it for `verify_apk.sh`, R711 for reproducibility.
 Worth assuming there is a third.
 
+## 🎯 R712 — THE THIRD ONE, FOUND BY LOOKING FOR IT. Documented hashes in PROSE were never checked
+
+R711 ended by predicting a third instance of *"a check exists, and is not pointed at what we hand
+over."* Went looking, and it was there.
+
+`verify_claims.sh` already has a claim called **"every SHA-256 printed in the docs matches the
+artifact"**, built after a real incident: on 2026-07-28 a variant's documented hash read
+`19605324d475b342e718…` while the build produced `196053244e92ac8c902f…` — same first eight hex
+characters, hand-transcribed tail. Anyone verifying that download would have concluded their file
+was corrupt.
+
+⭐ **But it only matches a full 64-character `sha256sum` line.** Every hash this project actually
+gives the owner is written INLINE IN PROSE and truncated —
+`` `out/angrybirds-8.0.3-arm64-userfix.apk` = `4c11b2ba1a215e34` `` — and **that form was invisible
+to it.** Three were live and unchecked, including *both builds the owner was told to install*.
+
+**Extended to the inline form** (prefix comparison, since the prose form is truncated). It caught a
+mismatch on its first run: `angrybirds-8.0.3-arm64-savguard.apk` documented as `db93b164…` while the
+artifact is `a62bf2c8…`.
+
+⛔ **AND THAT ONE IS NOT A DEFECT — which is the interesting part.** R703 recorded `db93b164…`;
+R704e superseded it with `a62bf2c8…`. Both are correct *as history*. `OPEN_FINDINGS.md` is a
+changelog whose entries describe what was true when written, and holding a changelog to present-tense
+truth would mean rewriting the past on every rebuild — the opposite of what it is for. So it is
+excluded, and the **current-state** docs (README, REPRODUCE, ONDEVICE) are held to the standard
+instead: an artifact the owner is told to install must carry a hash that is true *now*.
+
+📄 To make that real rather than nominal, `port/ONDEVICE.md` now carries a **Fix builds** section with
+the current hashes — so the three artifacts handed over are covered by the gate rather than only
+described in a log. **5 documented hashes now verified**, and a single altered character is caught:
+
+```
+[FAIL] - angrybirds-8.0.3-arm64-userfix.apk: docs say 4c11b2ba1a215e35…, artifact is 4c11b2ba1a215e34…
+```
+
+🧠 **THE PREDICTION WAS RIGHT, AND THE METHOD IS THE POINT: when a check exists, ask what it is
+POINTED AT, not whether it passes.** Three for three — `verify_apk.sh` (R710), reproduction (R711),
+documented hashes (R712) — each a good check aimed only at the flagship.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

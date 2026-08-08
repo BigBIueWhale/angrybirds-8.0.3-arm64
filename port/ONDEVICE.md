@@ -1532,3 +1532,18 @@ DIAGNOSTIC (`ABSHIM_AUDIO=0` → `…-arm64-silent.apk`) if you would rather hav
 `adb logcat -s abshim > boot.txt` from a fresh launch (or `adb logcat abshim:V Framework:V '*:S'`
 to also catch the engine's own abort reason). The last few lines localize any remaining issue to a
 single bridge or GPU driver message — every failure mode above is designed to name itself.
+
+## Fix builds (current hashes — checked by `verify_claims.sh`)
+
+These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports the patched assets
+by name — that is expected and is listed there. Install with adb's replace-in-place flag; never
+uninstall, which wipes saves.
+
+- `out/angrybirds-8.0.3-arm64-userfix.apk` = `4c11b2ba1a215e34` — star loss (R703), menu dead zone
+  (R704u), Level77 camera (R705). Rovio's level progression is left intact.
+- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `75a8895f04d7e38f` — the same three, plus every
+  level in the selector unlocked (R707).
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `f46b0399d6ff2b0f` — userfix plus the `[opener]`
+  and `[slowcall]` probes, for `phone_deadzone.sh`. Diagnostic only.
+
+Both fix builds reproduce byte-for-byte from a bare clone offline (R711).
