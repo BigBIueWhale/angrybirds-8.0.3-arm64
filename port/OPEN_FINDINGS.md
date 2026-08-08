@@ -1335,6 +1335,39 @@ in the PARENT's constant table when sub-protos carry their own; and the verifier
 after the patch had deliberately destroyed the shape it matches on, reporting failure for a patch
 that had applied correctly. **A verifier must not depend on the property being removed.***
 
+## ✅ R708 — R704v's LAST CAVEAT IS CLOSED: paging costs the same on an **UNLOCKED** grid
+
+R704v measured the owner's literal gesture — the page arrows inside Poached Eggs — at ~5 asset opens
+per turn against 142 for a screen re-entry, and concluded the page arrows are **not** the re-load
+burst. One hole remained, and it was the honest one: **that grid was empty.** 0/189, every tile but
+the first padlocked, while the owner's phone has real progress. A page of unlocked tiles carrying
+numbers and stars might plausibly cost more than a page of padlocks.
+
+R707 made the test possible for the first time. With `ABSHIM_OPENLEVELS=1` the same route reaches a
+grid of **21 numbered, unlocked tiles** (`opener_12a_grid_early.png`), and all five page captures
+differ, so the pages really turn:
+
+| grid | five page turns |
+|---|---|
+| padlocked (0/189, one tile open) | 26 opens / **490 ms** |
+| **unlocked (21 numbered tiles)** | 26 opens / **511 ms** |
+
+⭐ **Identical within noise. Lock state does not change what paging costs**, which is what the
+structural argument predicted (a page draws its tiles from the shared `LEVELSELECTION` atlas either
+way, and R704 already established there are no per-level thumbnails — only 6 shared atlases). The
+caveat is now measured rather than argued.
+
+⇒ **The owner's page-arrow stall is not asset loading on ANY profile.** Everything reproducible here
+says paging is ~100 ms a turn. The remaining candidates are all off this box: their device, their
+save state, or something outside the asset path entirely — which is what `phone_deadzone.sh` and
+`angrybirds-8.0.3-arm64-deadzone-diag.apk` (`f46b0399d6ff2b0f`) exist to capture, `[slowcall]`'s
+BEL-wait-vs-body split being the measurement that would name it.
+
+⚠️ *A route bug worth keeping: `dismiss_system_dialogs` works by TAPPING, and on an unlocked grid a
+stray tap ENTERS A LEVEL. That is why R707's first +10 s capture was a level intro card while its
++3 s one showed the grid. A helper that is harmless on a locked screen is destructive on an unlocked
+one.*
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

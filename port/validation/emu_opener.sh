@@ -260,7 +260,10 @@ else
   # any later tap can leave it; both are kept because which one is the grid is itself information.
   sleep 3;  shot 12a_grid_early
   sleep 7
-  dismiss_system_dialogs >/dev/null 2>&1
+  # ⚠️ NO dismiss_system_dialogs HERE. It works by TAPPING, and on a grid whose tiles are unlocked
+  # (R707) a stray tap enters a level — which is exactly why the +10 s capture of the first R707 run
+  # came back as a level intro card while the +3 s one showed the grid. Dismissal already ran after
+  # the preceding taps; repeating it here destroys the very screen this section measures.
   shot 12_levelgrid
   say "    level-grid capture: $(stat -c %s "$OUT/opener_12_levelgrid.png" 2>/dev/null) bytes"
 
