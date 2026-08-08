@@ -2388,6 +2388,39 @@ the menu over a 240 s idle window, no crashes.
 📌 Phone left on the clean all-fixes build **`75a8895f04d7e38f`** (zoom + keepAssets + save guard +
 open levels, no probes) — verified by decoding the APK, not by filename.
 
+### 🎯 R729b — the ~3.2 s level entry is ONE LUA INSTRUCTION, and it is located
+
+The 137 re-opens are attributed on the A56 to `engine+0x5bf290` (**90 re-loads**), `engine+0x5af87c`
+(25), `engine+0x5bfce8` (17) and `engine+0x5fa910` (6) — a different call-site set from the
+`engine+0x130254` that R704t fixed, which is why `keepAssetsInMemory` does not touch it.
+
+The engine's asset-lifetime API sits in one string blob next to `keepAssetsInMemory`:
+`releaseInGame`, `releaseAssetGroup`, `delayrelease`, `selectAssetProfile`, `cacheProfiles`,
+`maxmemory`, `queueAssets`, `loadAssets`. Scanning all **809** scripts, `releaseInGame` appears in
+exactly **one**: `dynamicassets.lua`. Disassembled, on the way out of a level:
+
+```
+[31] GETTABLE  R2 <- dynamic['releaseAssetGroup'] ; LOADK 'ingameMasks' ; LOADBOOL A=4 B=1 ; CALL
+[36] GETTABLE  R2 <- dynamic['releaseInGame']     ; LOADBOOL A=3 B=1    ; CALL      <-- true
+[40] GETTABLE  R2 <- dynamic['delayrelease']      ; {'ingame_birds', dynamic.latestTheme} ; CALL
+```
+
+and the other site, guarded by `startedFromEditor`, calls `releaseInGame(**false**)` — so **both
+polarities are already used by Rovio's own code**, which is the same situation as
+`keepAssetsInMemory` (enabled only on the editor path) that R704t exploited.
+
+⇒ **The candidate fix is flipping `LOADBOOL A=3 B=1` to `B=0` at that one instruction** — the same
+one-instruction shape as `patch_levelgate.py`, matched by surrounding-opcode signature rather than
+by index. `delayrelease({'ingame_birds', latestTheme})` on the next line is the mechanism R704t
+already named and is a second candidate.
+
+⛔ **DO NOT SHIP IT ON THAT REASONING ALONE.** Retaining in-game assets buys latency with memory, and
+that is exactly the trade **R704d REJECTED** for `QUARANTINE_N` (a dead zone swapped for a mid-session
+OOM is not a fix). `keepAssetsInMemory` was only allowed to ship because R704u measured its heap cost
+over a 20-minute soak and found none. **The bar here is the same: measure the heap, on the A56, over
+a real session, before this is offered to the owner.** The measurement is now cheap — `install -r`,
+the 6-cycle level↔selector workload above, and the `[opener]`/`[slowcall]` pair.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
