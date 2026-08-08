@@ -2564,6 +2564,86 @@ bigger number.
 📌 And whatever is patched must be verified the way this was found — **a screenshot of the level on
 the device**, not a ratio.
 
+### 🧪 R729g — "IS THIS YOUR PORT'S FAULT?" — the owner's question, answered where it can be and DESIGNED where it cannot
+
+The owner asked whether these defects are caused by my changes or have always been there, raised the
+phone's **aspect ratio** as a candidate, and said explicitly they do not want a patch without the
+cause. Both halves deserve an answer, and only one is currently proven.
+
+**HALF ONE — PROVEN. The level DATA is Rovio's, untouched.** `Level43.lua` compared across three
+artifacts by SHA-256 of the raw encrypted asset:
+
+| | Level43 | Level77 |
+|---|---|---|
+| **Rovio's original `com.rovio.angrybirds@8.0.3.apk`** | `52dd1ab39bcc` | `59a29290a995` |
+| my deliverable `af05dc37…` | `52dd1ab39bcc` | `59a29290a995` |
+| build on the phone `75a8895f…` | `52dd1ab39bcc` | `5a463179b43b` ← my patch |
+
+**Level43 is byte-identical in all three.** Its `bird.right 1805.35 < castle.right 2006.97` is Rovio's
+own data. The pipeline demonstrably did not create it. (Note the earlier version of this comparison
+read the "original" from `out/…-arm64.apk`, which is MY build, not Rovio's — a control that is
+actually the treatment. Corrected here against `apks/com.rovio.angrybirds@8.0.3.apk`.)
+
+**HALF TWO — NOT PROVEN, and it is the half the owner actually asked about.** Identical data does not
+mean identical rendering. The port could still turn benign bounds into a visible clip through the
+viewport: aspect-ratio fit, `glViewport`, or the resolution the engine is told it has. The A56 is
+**2340×1080 ≈ 19.5:9**; this game predates such displays, and if the engine fits by width, an
+ultra-tall panel crops elsewhere than Rovio ever tested. **"The data is unmodified" is not an answer
+to "does your port render it correctly."**
+
+📌 **THE CONTROL THAT SETTLES IT, and it is available: `com.rovio.angrybirds@8.0.3.apk` SHIPS AN x86
+ABI.** Rovio's unmodified 8.0.3 can therefore be run on the x86 emulator with **none of my code**:
+
+1. **Arm A — Rovio's original, unmodified**, x86 emulator, AVD forced to the A56's 2340×1080.
+2. **Arm B — my x86 mirror**, same AVD, same level.
+3. Open Poached Eggs 3-1 in both and compare framing.
+
+  * both clip ⇒ Rovio's defect, my port is faithful, and a patch is an *improvement* not a fix;
+  * only B clips ⇒ **a real porting bug in viewport/aspect handling**, and patching level data would
+    be papering over it — exactly what the owner said they do not want;
+  * neither clips at that aspect but the A56 does ⇒ the defect is aspect-dependent, which is the
+    owner's hypothesis, and then the fix belongs in the viewport, not in 43 level files.
+
+⚠️ **BLOCKER TO SOLVE FIRST:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
+opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
+itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
+43 levels** — that would be committing to "it's the data" before the alternative was tested.
+
+### 📐 R729h — STANDING DIRECTIVE FROM THE OWNER: **every fix is a CLASS, not an instance**
+
+> *"whatever you fixed in the performance improvements and other fixes you have made, if you can scan
+> and find other such similar occurrences that can also be fixed — including correctness adherence —
+> that should be searched for as well, later. Especially things where you fixed performance by orders
+> of magnitude in a **specific** area."*
+
+This is queued work ("later"), not an interrupt — but it is now a **rule for how fixes are closed**,
+and R729e is the proof it was needed: a camera fix shipped for one level while ≥43 share the defect,
+and the task was marked complete. **A fix is not done when the reported instance stops reproducing;
+it is done when the class has been swept.**
+
+The backlog, each entry being *the fix* → *the sweep it implies*:
+
+| fix already made | the class to sweep |
+|---|---|
+| `patch_level_camera.py` — Level77 camera bounds | **≥43 levels** already found (R729f), coverage only 109/1082 — finish the reader first |
+| `keepAssetsInMemory(true)` — selector re-loads 142→1 | level ENTRY still re-opens **137 assets every time** (R729); other screens never checked at all |
+| `patch_levelgate.py` — levels unlocked | **episodes are still padlocked** — the same gating one level up, seen on the A56 |
+| `ABSHIM_NATIVEFRAME` — mixer frame loop | the other per-frame guest loops have never been enumerated |
+| `ABSHIM_ADLERFAST` / PNG Paeth un-filter | other hot byte-loops in the decode path (inflate, unfilter variants) |
+| `ABSHIM_LUAVM_FAST` — `luaV_execute` loop head | **the Lua CALL path, 18.3% of all guest work** (R726), which it does not touch |
+| network strip — 11 permissions neutralised | already swept and gate-enforced; the model for what "swept" means |
+
+⚠️ **The orders-of-magnitude cases are the owner's stated priority, and they are also the ones most
+likely to have untouched siblings** — a native substitution is written against one hot loop found in
+one profile, and the profile only ever covered one workload. R725 is the precedent: every profile in
+this repo was gameplay until a menu transition was profiled for the first time and the answer was
+different (58.3% Lua).
+
+📌 **Method, so the sweep does not repeat R729e's failure: the sweep predicate must be validated
+against a KNOWN case before its output is believed.** R729e's regex scan returned 0 hits on a defect
+whose canonical example was in the input. A sweep that cannot find the thing that motivated it is
+measuring nothing, and its "0 other occurrences" reads exactly like a clean bill of health.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
