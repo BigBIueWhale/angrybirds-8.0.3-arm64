@@ -1533,6 +1533,51 @@ DIAGNOSTIC (`ABSHIM_AUDIO=0` → `…-arm64-silent.apk`) if you would rather hav
 to also catch the engine's own abort reason). The last few lines localize any remaining issue to a
 single bridge or GPU driver message — every failure mode above is designed to name itself.
 
+## When the phone appears: what is actually still blocked, in priority order
+
+Everything else in this document verifies the DELIVERABLE. This section exists because two things
+are blocked on hardware and nothing else in the project can unblock them — and a phone window is
+scarce enough that the order matters.
+
+**Phase 1 — the deliverable, unchanged.** `bash port/validation/phone_session.sh` (six steps, or
+`--short` for the subset). This is the existing, documented flow; nothing here changes it.
+
+**Phase 2 — THE TWO THINGS ONLY HARDWARE CAN ANSWER.** Both need a NON-deliverable build, so do
+Phase 1 first and let it restore the deliverable before starting.
+
+1. **Do the three fixes behave on real hardware?** Everything behavioural about them is the x86
+   mirror — whose *content* is byte-identical to the arm64 build (R713), but which is not the ABI
+   the owner runs. R714 established emulation cannot supply arm64 execution here, and R716 that the
+   Xiaomi refuses to install at all. So this is genuinely first-time evidence.
+   ```bash
+   ADB=$(. port/validation/lib_adb.sh; resolve_adb)          # the SDK path moves; resolve it
+   "$ADB" install -r out/angrybirds-8.0.3-arm64-userfix.apk  # or -userfix-open; NEVER uninstall
+   ```
+   Then: launch, play a level to the end, force-stop, relaunch. **What to look for** — stars still
+   present after the relaunch (R703), no multi-second freeze on menu changes (R704u), and Poached
+   Eggs page 3 tile 2 zooms out (R705).
+
+2. **Capture the page-arrow dead zone.** This is the one open defect. It does NOT reproduce here on
+   either a locked or an unlocked grid (R704v, R708), so the evidence has to come from the owner's
+   device and profile.
+   ```bash
+   docker run --rm --network none -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 \
+     -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENER=1 -e ABSHIM_SLOWCALL=1 \
+     -v "$PWD":/work ab-port bash /work/port/build_apk.sh     # -> …-deadzone-diag.apk
+   "$ADB" install -r out/angrybirds-8.0.3-arm64-deadzone-diag.apk
+   # launch, open Poached Eggs, then:
+   bash port/validation/phone_deadzone.sh 90 pages            # page while it captures
+   ```
+   It verifies the probes are actually in the installed APK before reading anything as evidence, and
+   reports `[opener]` burst sizes/durations plus `[slowcall]`'s **BEL-wait vs body** split. That split
+   is the discriminator: BEL-wait ≈ total means input waited on a lock someone else held; body ≈
+   total means the call was genuinely slow. Those are different bugs with different fixes, and
+   neither has ever been tested on this gesture.
+
+⚠️ **Afterwards, put the deliverable back if that is what the owner wants to keep running:**
+`"$ADB" install -r out/angrybirds-8.0.3-arm64.apk`. Never `adb uninstall` — it wipes saves and stars,
+which is the very thing R703 exists to protect.
+
 ## Fix builds (current hashes — checked by `verify_claims.sh`)
 
 These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports the patched assets

@@ -1748,6 +1748,37 @@ That is the honest end of the dead-zone line for menu transitions: root-caused i
 (R704q), attributed to a call site (R704s), fixed (R704u), reproduced on demand (R704t), free of
 memory cost over a long session (R717), and now shown to persist (R718).
 
+## 📱 R719 — SEQUENCED THE DEVICE WINDOW, rather than adding machinery that cannot be tested
+
+Two things are blocked on hardware and nothing offline can unblock them. A phone window is scarce —
+this project has repeatedly had one appear and vanish — so the useful work is making sure the window
+is spent in the right order, not building more.
+
+**Considered adding a `phone_fixcheck.sh` and rejected it.** It could not be exercised end-to-end
+here (no A56; the Xiaomi refuses to install, R716), and untestable machinery is exactly what R654 and
+the ~1-defect-per-new-guard base rate warn against. Nor does it belong inside `phone_session.sh`:
+that orchestrator's contract is the DELIVERABLE, it restores the deliverable on every exit path, and
+the fix work needs a different build plus operator interaction. Folding it in would muddy a good
+design to save one command.
+
+**What was written instead** — a priority section in `port/ONDEVICE.md`:
+
+* **Phase 1** — the existing six-step session, unchanged.
+* **Phase 2.1** — *do the three fixes behave on real hardware?* Everything behavioural about them is
+  the x86 mirror, whose CONTENT is byte-identical (R713) but which is not the ABI the owner runs.
+  With R714 (emulation cannot supply arm64 execution) and R716 (the Xiaomi will not install), this is
+  genuinely first-time evidence. Names what to look for per fix: stars surviving a relaunch (R703),
+  no multi-second freeze on menu changes (R704u), Poached Eggs page 3 tile 2 zooming out (R705).
+* **Phase 2.2** — *capture the page-arrow dead zone*, the one open defect, with the exact build
+  command, the capture command, and how to read `[slowcall]`'s BEL-wait-vs-body split (the
+  discriminator between "input waited on a lock" and "the call was genuinely slow" — different bugs,
+  different fixes, never tested on this gesture).
+* The adb line uses `resolve_adb` rather than a literal path, because that path moves (R709).
+* Ends with restoring the deliverable, and the standing never-`adb uninstall` rule.
+
+✅ `test_phonesession.sh` still passes 6/0: the section sits ALONGSIDE the documented six rather than
+altering the list it derives from.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
