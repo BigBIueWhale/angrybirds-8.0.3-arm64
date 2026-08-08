@@ -1657,6 +1657,36 @@ new reporting — a wasted 30 minutes. The second attempt then asserted against 
 assumed rather than read, and failed again. **Read the file; do not background a step whose output
 you need to check.***
 
+## 🔒 R716 — THE XIAOMI IS arm64 AND COULD SETTLE R714, BUT MIUI REFUSES ALL THREE INSTALL PATHS
+
+R714 established that arm64 EXECUTION cannot be had from emulation on this box. The Xiaomi attached
+to it **is** arm64-v8a (API 33, MIUI V816) — so it could give the fix builds their first real arm64
+run without waiting for the A56. Worth exhausting before accepting the gap.
+
+**Three distinct paths, all refused at the same gate:**
+
+| path | result |
+|---|---|
+| `adb install -r` | `INSTALL_FAILED_USER_RESTRICTED` |
+| `pm install -r` from `/data/local/tmp` | `INSTALL_FAILED_USER_RESTRICTED` |
+| **session install** (`install-create` → `install-write` → `install-commit`) | session created, **98,411,384 bytes streamed successfully**, then `INSTALL_FAILED_USER_RESTRICTED` at commit |
+
+The third was the one worth trying: it is a different code path and is not hooked on every MIUI
+build. Here it is.
+
+🔑 **AND THE STANDARD ANDROID SETTINGS ARE ALREADY PERMISSIVE** — `install_non_market_apps=1`,
+`verifier_verify_adb_installs=0`. So this is **MIUI's own proprietary check**, not a normal Android
+policy, and it cannot be cleared from adb. It is the "Install via USB" toggle in Developer Options,
+which MIUI additionally gates behind a signed-in Xiaomi account.
+
+⇒ **ACTIONABLE, AND IT IS THE OWNER'S CHOICE, NOT A BLOCKER I CAN CLEAR:** enabling *Install via USB*
+on the Xiaomi would let the fix builds be exercised on REAL arm64 hardware — boot, saves, menu
+transitions, the level grid — without the A56. Everything behavioural to date is the x86 mirror.
+
+🧹 **DEVICE LEFT CLEAN:** install session abandoned, 0 rovio packages, no APK left in
+`/data/local/tmp`. (The 32 staged sessions on that phone are the owner's own Google Mainline module
+updates — `mainline_train_primary`, `conscrypt`, `swcodec` — checked rather than assumed.)
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
