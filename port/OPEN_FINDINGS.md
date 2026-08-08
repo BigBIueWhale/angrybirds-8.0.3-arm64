@@ -2117,6 +2117,71 @@ layout already confirmed above. That would turn "58.3% is in the Lua core" into 
 `level_selection_layouts.lua:NNN`" — which is the form a targeted script patch can act on, exactly
 as `keepAssetsInMemory` acted on the asset burst.
 
+---
+
+## 🎯 R726 (cont. 847) — IT IS LUA'S **CALL PATH**, NOT ITS OPCODE LOOP: `luaD_precall`+`luaD_poscall` = **18.3% of all guest work**
+
+R725 said "58.3% is the Lua core, and the profile is flat so there is no one function to fix". The
+second half was **wrong at the granularity I looked at**. Flat *per basic block* is not flat *per
+function*: a big function is spread across many blocks, and ranking blocks hides it. Aggregating by
+function makes it obvious.
+
+**Two symbols identified structurally, the same way `luaD_poscall` was:**
+
+* **`engine+0x7c8348` = `luaD_precall(L, func, nresults)`** — `ldr r3,[r1,#4]` reads `func->tt`
+  (TValue is `{value@0, tt@4}`), then **`cmp r3,#6`**, and `LUA_TFUNCTION` **is 6** in Lua 5.1; the
+  not-a-function branch calls the `tryfuncTM` helper and re-tests `#6` after it; and it stashes
+  `func - L->stack` (`ldr r7,[r4,#0x20]` = `L->stack`, `rsb r7,r7,r5`) as the ptrdiff `luaD_precall`
+  keeps across a possible stack reallocation. That combination is not ambiguous.
+* **`engine+0x7d1604` = `luaV_execute(L, nexeccalls)`** — loads `L->ci` and `vpush {d8}` for
+  `lua_Number` math. **Independently corroborated: this is the exact address the repo's own
+  `ABSHIM_LUPROF` already arms, labelled "lua interpreter".** Two sessions, two methods, same
+  address.
+
+**The split, re-measured on an independent run** (117.2 G block-bytes vs R725's 116.2 G — and the
+headline **replicated at 58.3% exactly**):
+
+| | share of ALL emulated guest work |
+|---|---|
+| **`luaD_precall` + `luaD_poscall` (one 4 KB page, `0x7c8xxx`)** | **18.3%** |
+| `luaV_execute` region (`0x7d1xxx-0x7d2xxx`) | 10.6% |
+| `lua_load` / rest of `ldo` (`0x7ccxxx`) | 5.5% |
+| all Lua core (`0x7c0000-0x7dffff`) | 58.3% |
+
+**Lua's function-call machinery costs ~1.7x the interpreter loop itself.** That fits what a menu
+transition *is* — building UI out of thousands of short Lua calls — and it independently explains
+R725's GC null: the cost is call setup and teardown, not allocation.
+
+### Why this is the actionable one
+
+**`ABSHIM_LUAVM_FAST` — the native Lua interpreter that ALREADY SHIPS and is ON by default in the
+deliverable — accelerates `luaV_execute`'s LOOP HEAD. It does not touch `luaD_precall`/`luaD_poscall`
+at all.** So the largest single item in the profile is the one piece of Lua the existing native
+substitution deliberately left emulated.
+
+⚠️ **PARITY CHECKED BEFORE ANY OF THIS WAS BELIEVED**, because `build_apk_x86_release.sh` **defaults
+`LUAVM_FAST` OFF** while the product has it ON — R300 lost a measurement to exactly that, and R614
+lost more. `ABSHIM_MIRROR=1` sets `-DABSHIM_LUAVM_FAST`, and all three builds printed *"MIRROR:
+building the PRODUCT's configuration (native Lua VM …)"*. **So 18.3% is what remains AFTER the
+existing acceleration, on the product configuration — not a number from a slower proxy.**
+
+### The bar this has to clear before anything is written
+
+The repo's own history is the argument for caution, not against the target: R521, R510/R511, R535
+and R540 all removed emulated work and **moved no frames**, and R541 bounded the whole native-VM
+hook path at 2.76% of wall time. **A native `luaD_precall`/`luaD_poscall` is a much bigger surface
+than a mixer loop** — it reallocates stacks, runs `__call` metamethods, and handles varargs and C
+functions. So: `VERIFY` first, in lockstep against the guest's own execution, exactly as
+`ABSHIM_LUAVM_VERIFY`, `ABSHIM_HGETVERIFY` and `ABSHIM_ADLERVERIFY` each did before their `FAST`
+counterpart was allowed to exist. **And the 2.76% hook bound applies to interception overhead, so a
+substitution at CALL granularity must be priced against it before it is built** — that is the R541
+gate, and it is the reason the GC idea died cheaply instead of expensively.
+
+ⓘ **Evidence committed** as `reports/profiles/r726_transition_gprof.tsv` (596 blocks, aggregated).
+Not the 4 MB raw capture — and not nothing, because R725's raw capture **was lost** by being left in
+`reports/shots/opener_abshim.txt`, which every later emulator run overwrites. That is why the
+re-measurement above had to be run at all.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
