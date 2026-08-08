@@ -4089,6 +4089,45 @@ static void lu_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
           g_lu_calls, g_lu_ns/1000000ull, w/1000000ull, w ? (g_lu_ns*100ull/w) : 0ull); } }
 #endif
 
+/* ---- ABSHIM_CALLCOST: PRICE the call-path interception BEFORE building a substitution ----------
+ * R727, and it exists to satisfy the R541 gate rather than to speed anything up.
+ *
+ * R726 measured Lua's call path -- luaD_precall (engine+0x7c8348) + luaD_poscall (engine+0x7c800c)
+ * -- at 18.3% of ALL emulated guest work, the largest single item in the transition profile and the
+ * one piece ABSHIM_LUAVM_FAST leaves emulated. The obvious next move is a native substitution.
+ *
+ * The obvious next move is also how R382/R410 wasted their effort: ABSHIM_NATIVEMIX intercepted the
+ * mixer's per-channel loop and **interception cost 97.8% of what it replaced**, because the body was
+ * too small to amortise a hook. NATIVEFRAME only paid by moving to a body ~2047x larger.
+ *
+ * The call path's body is SMALL: 18.3% of 117.2 G block-bytes spread over 85.5M invocations is
+ * ~250 bytes, i.e. ~63 ARM instructions per call. That is the NATIVEMIX shape, not the NATIVEFRAME
+ * shape. So this measures the hook cost at exactly that granularity before a line of substitution
+ * is written.
+ *
+ * ⚠️ DELIBERATELY COUNT-ONLY. A real substitution must also read guest registers, walk guest memory
+ * and write results back; this does none of that. **Its cost is therefore a LOWER BOUND on
+ * interception.** That asymmetry is the point: if even the lower bound is a large fraction of the
+ * body, the gate fails conclusively and nothing needs to be built to find out.
+ *
+ * Read-only: two counters and a periodic log. No guest state, no control flow. */
+#ifdef ABSHIM_CALLCOST
+static unsigned long long g_cc_pre, g_cc_pos, g_cc_w0;
+static uc_hook g_cc_h1, g_cc_h2;
+static unsigned long long cc_now(void)
+{ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+  return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+static void cc_pre_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; g_cc_pre++; if (!g_cc_w0) g_cc_w0 = cc_now(); }
+static void cc_pos_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{ (void)uc;(void)a;(void)z;(void)u; g_cc_pos++;
+  /* Logged off poscall so the two counters are printed together and the volume stays low. */
+  if ((g_cc_pos % 2000000ull) == 1ull) {
+      unsigned long long w = g_cc_w0 ? (cc_now() - g_cc_w0) : 0ull;
+      LOG("[callcost] luaD_precall=%llu luaD_poscall=%llu wall=%llu ms",
+          g_cc_pre, g_cc_pos, w/1000000ull); } }
+#endif
+
 #ifdef ABSHIM_LZPROF
 static unsigned long long g_lz_ns, g_lz_calls, g_lz_t0, g_lz_w0;
 static int g_lz_in;
@@ -5994,6 +6033,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_lu_x,UC_HOOK_CODE,(void*)lu_exit_cb, 0,x,x))
             LOGE("[luprof] uc_hook_add FAILED — no lua timing");
         else LOG("[luprof] armed at engine+0x7d1604 (lua interpreter, MEASUREMENT ONLY)");
+    }
+#endif
+#ifdef ABSHIM_CALLCOST
+    {   uint64_t pre = (uint64_t)(RG_ENGINE + 0x7c8348u);   /* luaD_precall  (R726) */
+        uint64_t pos = (uint64_t)(RG_ENGINE + 0x7c800cu);   /* luaD_poscall  (R726) */
+        if(uc_hook_add(G.cpu.uc,&g_cc_h1,UC_HOOK_CODE,(void*)cc_pre_cb,0,pre,pre)
+        || uc_hook_add(G.cpu.uc,&g_cc_h2,UC_HOOK_CODE,(void*)cc_pos_cb,0,pos,pos))
+            LOGE("[callcost] uc_hook_add FAILED — no call-path pricing");
+        else LOG("[callcost] armed at engine+0x7c8348/0x7c800c (COUNT ONLY = lower bound on interception)");
     }
 #endif
 #ifdef ABSHIM_LZPROF

@@ -2182,6 +2182,67 @@ Not the 4 MB raw capture — and not nothing, because R725's raw capture **was l
 `reports/shots/opener_abshim.txt`, which every later emulator run overwrites. That is why the
 re-measurement above had to be run at all.
 
+---
+
+## ⚖️ R727 (cont. 848) — THE R541 GATE ON A NATIVE `luaD_precall`: interception is CHEAP, but **the harness cannot measure the payoff**
+
+R726 named a native substitution for Lua's call path as the lever and set the bar: price the
+interception first, because R382/R410's `NATIVEMIX` intercepted the mixer's per-channel loop and
+**cost 97.8% of what it replaced**. `ABSHIM_CALLCOST` is that pricing — a **count-only** hook at
+`luaD_precall` and `luaD_poscall`. Count-only is deliberate: a real substitution must also read guest
+registers, walk guest memory and write results back, so **this is a LOWER BOUND on interception**,
+and a lower bound that already failed would have killed the idea for free.
+
+### Result 1 — the call counts are confirmed by a second, independent method
+
+| | `luaD_precall` | `luaD_poscall` |
+|---|---|---|
+| derived in R726 (block bytes ÷ entry-block size) | 43,580,355 | 41,890,074 |
+| **counted directly here** | **45,772,354** | **44,000,001** |
+
+Within ~5%. R726's arithmetic — dividing a block's byte total by the byte length of that basic block
+— is sound, and 18.3% of guest work really is spread over ~86-90M calls at **~63 ARM instructions
+each**.
+
+### Result 2 — 89.8M interceptions cost nothing this rig can see
+
+Fixed-work metric (wall seconds to render frames 301..N, so route sleeps do not dominate), **three
+runs per arm**:
+
+| | ms/frame | mean |
+|---|---|---|
+| no hook | 21.698, 21.774, 22.631 | 22.034 |
+| **89.8M count-only hooks** | 22.077, 21.872, 21.978 | **21.976** |
+
+**Delta −0.27%, inside a within-arm spread of 4.23%.** The hooked arm is nominally *faster*, which is
+noise stating plainly that the effect is unresolvable. ⇒ **`NATIVEMIX`'s failure mode does not apply
+here. The gate does NOT fail, and the idea survives.**
+
+⚠️ **AN EARLIER VERSION OF THIS ENTRY WOULD HAVE SAID "146 ns per interception".** One run of each arm
+gave a 2.78% frame-count drop, and dividing that by 89.8M yields a confident-looking figure. It was
+**an artifact**: three replicates of one *identical* build span 21601/21601/22201 frames — a 2.78%
+band, the same size as the "effect", with the counter quantised to 300. The number was noise with a
+unit attached. Replicates are the only reason it is not in this file as a fact.
+
+### Result 3 — the finding that actually matters, and it is about the instrument
+
+The same 4.2% floor that hides the hook cost would hide the *benefit*. A native `luaD_precall` that
+recovered even a third of the call path's 18.3% would land at ~6% — **barely one spread away from
+noise on this rig.** So building it first and measuring after would produce an unfalsifiable result,
+which is precisely how R521/R510/R511/R535/R540 each burned a change that "removed emulated work and
+moved no frames".
+
+📌 **The unblocking move is a better metric, and the data for it already exists.** `GPROF` block-bytes
+count *emulated instructions*, not wall time, so they are content-deterministic: the two independent
+profile runs totalled **116.2 G and 117.2 G — 0.9% apart, versus 4.2% for frame timing.** A
+substitution's effect should therefore be measured as **the reduction in emulated block-bytes**,
+where a 6% change is ~7 sigma rather than noise, and only then confirmed on fps.
+
+⇒ **Order of work for whoever picks this up: (1) `VERIFY` a native `luaD_precall`/`luaD_poscall` in
+lockstep against the guest's own execution, as `LUAVM_VERIFY`/`HGETVERIFY`/`ADLERVERIFY` each did;
+(2) measure it in BLOCK-BYTES, not fps; (3) only then ask whether frames moved.** Step 2 is the one
+this repo has never done and the reason five prior optimisations were unfalsifiable.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
