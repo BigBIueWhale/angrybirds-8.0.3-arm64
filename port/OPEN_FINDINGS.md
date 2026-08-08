@@ -1897,6 +1897,44 @@ bursts 142 → 94) but the magnitudes are one sample each.
 ~4.9 s `nativeUpdate` is doing. It is body time in the guest, so it is reachable by the existing
 profiling flags — no hardware required.
 
+## 🔍 R723 — THE SURVIVING ~4.9 s STALL IS **SHADER COMPILATION ON A SOFTWARE RASTERISER** — very likely an emulator artifact
+
+R722 left one stall unexplained: a `nativeUpdate` of ~4.9 s present in BOTH arms, untouched by the
+fix. Task #13 was to identify it. The log immediately before it says what it is:
+
+```
+15:05:55.571  [AAsset_open] 'data/shaders/gles2/commons/defines.sh'      -> ok
+15:05:55.571  [AAsset_open] 'data/shaders/gles2/commons/attributes.sh'   -> ok
+15:05:55.571  [AAsset_open] 'data/shaders/gles2/commons/uniforms.sh'     -> ok
+15:05:55.571  [AAsset_open] 'data/shaders/gles2/commons/functions_vs.sh' -> ok
+15:05:55.573  [AAsset_open] 'data/shaders/gles2/pixelShaders/pp.ps'      -> ok
+…
+15:05:57.765  [updpath] nativeUpdate: 178 real frames, 178 skipped
+>>>           [slowcall] nativeUpdate total=4905ms belwait=0ms body=4905ms
+```
+
+⭐ **GLES2 shader sources, then a 4.9 s call.** All **264** shader loads in the whole run fall inside
+a single minute — one burst, i.e. compile-everything-once, not per-transition.
+
+🖥️ **AND THE DECISIVE CONTEXT: this emulator runs `-gpu swiftshader_indirect` — a SOFTWARE
+RASTERISER.** Shader compilation on a software GL stack costs seconds; on the A56's real GPU it
+costs tens of milliseconds. **So the one stall the fix does NOT remove is very likely an artifact of
+the test environment rather than anything the owner experiences.**
+
+⇒ **THIS REFINES R722 IN THE OWNER'S FAVOUR.** The stalls that map to their report are the
+**RECURRING** ones — and those are exactly what the fix halves (2nd-worst 2,349 → 1,215 ms; stalls
+over 2 s from 4 to 1). The 4.9 s outlier is one-off, correlates with a one-off software-GL shader
+compile, and should not be expected on hardware.
+
+⛔ **STRONGLY INDICATED, NOT PROVEN.** The evidence is temporal correlation plus a well-understood
+mechanism, not a controlled comparison. **The test that would settle it:** a warm second launch,
+where shaders are already compiled — if the ~4.9 s stall vanishes, it is compile cost; if it
+recurs, it is not. That is one emulator run and needs no hardware. ⓘ A GPU-mode A/B is *not*
+available: this box is headless, so `-gpu host` has nothing to talk to.
+
+📌 Task #13 stays open until that warm-start run is done, but the interpretation to carry forward is:
+**recurring stalls = real and halved; the 4.9 s one = probably my renderer, not their phone.**
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
