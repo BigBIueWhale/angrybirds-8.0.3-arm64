@@ -1286,6 +1286,50 @@ that is worth doing only after establishing **which predicate actually draws the
 `isLevelOpen` may not be it. Do not assume, as I did, that the field feeding the displayed number is
 the field gating the lock.
 
+## 🔎 R707 — THE PADLOCK PREDICATE IS FOUND (R706's resume point). Patch built, **NOT SHIPPED** — unverified
+
+R706's resume note said: *establish WHICH predicate actually draws the padlock, do not assume.* Done.
+
+**IT IS `level.starsRequired` TRUTHINESS, in `closeBasicLevel`** (`menus/level_selection_layouts.lua`,
+main#2, lines 56-151):
+
+```
+GETTABLE R4 <- R1['starsRequired']
+TEST     R4                      -- truthy?
+JMP      -> 89                   -- falsy: skip the icon entirely
+... ui.Image:new{name='lockIcon'}:setImage('LS_LEVEL_BG_LOCK') ...
+```
+
+⭐ **So R706 was structurally RIGHT and lost to one word of Lua semantics** — that field is the gate;
+`0` simply is not falsy. Making it falsy needs the entries ABSENT from a `SETLIST`-built array, which
+operand editing cannot express.
+
+**One level up is the switch the caller uses** (`LSGridLayout:isLevelOpen`, main#8):
+`return level.unlocked or settingsWrapper:isLevelOpen(level)` — returning `true` routes every tile to
+`onOpenLevelEntry` → `openBasicLevel` instead of `closeBasicLevel`, so no padlock is constructed at
+all and the tile is playable. `port/tools/patch_levelgate.py` does that in **two instructions**,
+matching the target **by SHAPE** (1 param, 9 instructions, opens `GETTABLE R0['unlocked']`) rather
+than by index, so a layout that differs is refused instead of mis-patched. Verified: exactly
+instructions [0] and [1] of sub-proto #8 change, main code identical, 31 protos and 24 constants
+unchanged.
+
+⛔ **NOT SHIPPED, AND THAT IS THE POINT.** The emulator run boots (frame[601]) but the route entered a
+level rather than displaying the grid, so **whether the tiles actually unlock is UNOBSERVED**.
+Shipping it now would repeat R706 exactly: a well-verified patch to an unverified hypothesis. It is
+wired only into the x86 test path (`ABSHIM_OPENLEVELS=1`), never into `build_apk.sh`, so no
+user-facing artifact can contain it.
+
+📌 **TO FINISH IT:** one run whose route STOPS on the Poached Eggs grid (the current one taps through
+to a level because unlocked tiles are tappable), comparing the capture against the padlocked
+baseline. ⓘ Note also that **episode** gating is a SEPARATE predicate — `isEpisodeOpen`, "unlock this
+episode after unlocking the last level of the previous" — which this patch does not touch and which
+still showed "Episode Locked" in the same run.
+
+🐛 *Two self-inflicted bugs, both caught by their own checks: the shape matcher looked `unlocked` up
+in the PARENT's constant table when sub-protos carry their own; and the verifier re-ran that matcher
+after the patch had deliberately destroyed the shape it matches on, reporting failure for a patch
+that had applied correctly. **A verifier must not depend on the property being removed.***
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

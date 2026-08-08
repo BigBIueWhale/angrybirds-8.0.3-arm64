@@ -712,6 +712,8 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # so this combination is the only way to exercise what was handed over.
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_SAVGUARD:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-savguard-keepassets.apk"
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_OPENLEVELS:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-openlevels.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"
@@ -892,6 +894,14 @@ if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
   python3 /work/port/tools/patch_level_camera.py \
       /work/work803/assets/data/levels/1_PoachedEggs/Level77.lua \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" || exit 1
+fi
+# R707: ABSHIM_OPENLEVELS=1 — open every level in the selector, at the predicate that decides it
+# (LSGridLayout:isLevelOpen). Unlike R706 this was verified against the padlock's ACTUAL test first.
+if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
+  echo "   R707: opening the level gate"
+  python3 /work/port/tools/patch_levelgate.py \
+      /work/work803/assets/data/scripts/menus/level_selection_layouts.lua \
+      "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" || exit 1
 fi
 if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
   echo "   !! EXPERIMENT: keepAssetsInMemory(true) — replacing dynamic/default.lua"
