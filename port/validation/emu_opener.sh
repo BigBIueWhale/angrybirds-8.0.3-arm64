@@ -177,7 +177,11 @@ if [ "$ROUTE" = "league" ]; then
   adb shell input tap 383 272 >/dev/null 2>&1; sleep 8    # dismiss card -> level starts
   dismiss_system_dialogs >/dev/null 2>&1
   shot 02_level
-  for round in 1 2 3 4 5; do
+  # R718: rounds are parameterised so PERSISTENCE can be tested. Five rounds shows the fix works;
+  # it cannot show whether it KEEPS working, and the owner plays for longer than five screen
+  # changes. ABSHIM_OPENER_ROUNDS=20 walks the same transition twenty times so the per-transition
+  # burst can be watched for creep back toward the unfixed 142.
+  for round in $(seq 1 "${ABSHIM_OPENER_ROUNDS:-5}"); do
     say "  -- round $round: pause -> list --"
     adb shell input tap 19 20 >/dev/null 2>&1;  sleep 5   # pause overlay
     dismiss_system_dialogs >/dev/null 2>&1

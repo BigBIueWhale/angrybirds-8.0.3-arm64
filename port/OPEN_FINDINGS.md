@@ -1715,6 +1715,39 @@ withdrawn.
 window it was taken in. The fix is good and the risk is genuinely closed — but it took the soak to
 say so, and the earlier sentence said more than the data did.
 
+## ✅ R718 — DOES THE DEAD-ZONE FIX *KEEP* WORKING? **18 CONSECUTIVE TRANSITIONS, ALL 94 OPENS.** No decay
+
+R717's lesson applied to the other half: its COST was validated over a long session, its BENEFIT
+never was. Five transitions show the fix works; they cannot show it keeps working, and the owner
+plays for longer than five screen changes. If retention decayed, their freezes would simply return
+mid-session.
+
+⚠️ **THE FIRST ATTEMPT AT THIS WAS AIMED WRONG AND I NEARLY BELIEVED IT.** I bucketed the 20-minute
+soak's asset opens by frame window and got a tidy verdict — *"first half 954 opens, second half 0,
+STEADY (no decay)"*. It is worthless: **all 954 opens sit in the first 5,000 frames because the soak
+is repetitive GAMEPLAY after startup and never touches a menu transition.** A workload that never
+exercises the thing cannot report on it — the same error this file has logged five times, arriving
+this time dressed as a pass rather than an absence.
+
+**Re-aimed at the right workload:** `ABSHIM_OPENER_ROUNDS=20` walks the same screen transition twenty
+times on the fixed build.
+
+```
+ 94 opens in  583 ms      94 in 613     94 in 623     94 in 604
+ 94 opens in  822 ms      94 in 959     94 in 693     94 in 626
+ 94 opens in  600 ms      94 in 621     94 in 600     94 in 609
+ 94 opens in  832 ms      94 in 1074    94 in 644     94 in 701
+                                        94 in 615     94 in 588
+```
+
+⭐ **Eighteen consecutive re-entries, every one EXACTLY 94 opens, every one sub-1.1 s — against the
+unfixed 142 opens / 1.8-2.1 s that was equally invariant.** The fix does not decay, does not drift,
+and does not creep back. **~3x faster per transition, sustained.**
+
+That is the honest end of the dead-zone line for menu transitions: root-caused in Rovio's own Lua
+(R704q), attributed to a call site (R704s), fixed (R704u), reproduced on demand (R704t), free of
+memory cost over a long session (R717), and now shown to persist (R718).
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
