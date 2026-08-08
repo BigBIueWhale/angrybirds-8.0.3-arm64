@@ -1160,6 +1160,47 @@ grid still reads ⭐0/189. So the star total is not simply "score vs threshold, 
 something else (an empty `starTable` at episode-select time, a stored total, or a name mismatch
 between the episode's level list and the highscore keys) is in the way. **Not guessed at further.**
 
+## 🎯 R704z — THE PAGE-ARROW STALL DOES NOT REPRODUCE HERE. Handing the capture to the hardware that has it
+
+**The index-unlock route was tried and missed.** `isLevelOpen`'s first clause bypasses the star gate
+entirely — `settings['lastOpenLevelLP'..episode] >= index` — so eight candidate spellings were seeded
+into a REAL `settings.lua` at once (an unrecognised settings key is inert, so guessing one per run
+would cost a run per guess): `1`, `PoachedEggs`, `1_PoachedEggs`, `EP1`, `Ep1`, `pack1`,
+`packPoachedEggs`, `01`. **None took** — the selector still reads Poached Eggs `Score 0, 0/189`.
+`episodes.lua` names only nine episodes as string keys (`Tutorial`, `MLEXTRA`, `FARM`, `DINO`, `G`,
+`MOVIE`, `Talkweb`, `EagleDemo`, `RMFDemo`); the NUMBERED episodes are not among them, so the
+spelling is not recoverable from that table.
+
+⚠️ *One capture in that run looked like success and was not: `opener_12_levelgrid.png` came back as a
+level INTRO CARD rather than the grid. Not because anything unlocked — because the "Episode Locked"
+popup was dismissed a step earlier than in the previous run, so the next scripted tap reached a live
+tile. A changed screenshot is not a changed state.*
+
+🛑 **STOPPING THE ARCHAEOLOGY, AND SAYING WHY.** Three iterations have now gone into reproducing the
+owner's page-arrow stall on the emulator, and the emulator plainly does not have it: five page turns
+cost **26 opens / ~0.49 s**, about 100 ms a turn, with no stall to explain. Worse, the A56 is
+**faster** than this emulator — so a stall there and not here is the wrong way round for any pure
+throughput story, which is itself evidence that the cause is not asset loading.
+
+📱 **SO THE EVIDENCE HAS TO COME FROM THE PHONE, AND THAT IS NOW ONE COMMAND.**
+`port/validation/phone_deadzone.sh` + `out/angrybirds-8.0.3-arm64-deadzone-diag.apk`
+(`f46b0399d6ff2b0f` — the owner's exact build plus two probes). It collects the pair that
+discriminates:
+
+* `[opener]` — per-burst opens **and duration**, cross-tabbed by call site. Emulator reference: a
+  page turn is ~5 opens; a screen re-entry is 142 in ~1.9 s.
+* `[slowcall]` — any `shim_call` over 120 ms split into **BEL-wait vs body**. That split separates
+  "input waited on a lock someone else held" from "this call was genuinely slow" — R63 raised it and
+  it has never been tested on this gesture.
+
+The script asserts the installed APK actually contains the probe strings before reading anything as
+evidence, and skips cleanly (reporting it) when no device is attached. ⚠️ *Two self-inflicted bugs
+worth recording: `grep "[slowcall]"` is a CHARACTER CLASS matching almost every line — it must be
+`grep -F` — and `test_freshguard.sh` correctly flagged the script for containing the token
+`install -r` in a COMMENT. The guard greps the whole file on purpose; a guard evadable by moving an
+install into a here-doc would be worthless, so the comment was reworded rather than the guard
+loosened.*
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

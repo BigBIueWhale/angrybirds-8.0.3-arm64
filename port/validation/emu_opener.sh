@@ -95,6 +95,20 @@ if [ "${ABSHIM_OPENER_SEED:-0}" = 1 ]; then
   adb push /tmp/seed_highscores.lua "/data/data/$PKG/files/highscores.lua" 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
   adb shell "chown $UID_LINE:$UID_LINE /data/data/$PKG/files/highscores.lua" >/dev/null 2>&1
   say "  planted as uid $UID_LINE: $(adb shell "wc -c < /data/data/$PKG/files/highscores.lua" 2>/dev/null | tr -d '\r') bytes"
+  # settings.lua too, if a seed was built. highscores alone does NOT unlock the grid: the UI gates on
+  # STARS, which are derived (starTable[name].goldScore vs score) and stayed at 0/189 even with every
+  # threshold beaten (R704y). `isLevelOpen`'s FIRST clause unlocks by INDEX and skips stars entirely,
+  # which is what this seeds — with several candidate spellings of the episode key at once, since an
+  # unrecognised settings key is inert and guessing one per run costs a run per guess.
+  SEEDSET=/work/reports/shots/seed_settings.bin
+  if [ -s "$SEEDSET" ]; then
+    cp "$SEEDSET" /tmp/seed_settings.lua
+    adb push /tmp/seed_settings.lua "/data/data/$PKG/files/settings.lua" 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
+    adb shell "chown $UID_LINE:$UID_LINE /data/data/$PKG/files/settings.lua" >/dev/null 2>&1
+    say "  settings planted: $(adb shell "wc -c < /data/data/$PKG/files/settings.lua" 2>/dev/null | tr -d '\r') bytes"
+  else
+    say "  (no settings seed at $SEEDSET — unlocking by index will NOT be exercised)"
+  fi
 fi
 
 adb logcat -c >/dev/null 2>&1

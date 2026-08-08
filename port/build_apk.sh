@@ -122,6 +122,14 @@ fi
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-savguard-keepassets.apk"
 fi
+# THE DIAGNOSTIC TWIN of the owner's build (R704z): everything they already have, plus the two probes
+# that can name the PAGE-ARROW dead zone — which R704v showed is NOT the asset re-load burst and which
+# the emulator does not reproduce at all. Named last so it never overwrites the build they run.
+# Paired with port/validation/phone_deadzone.sh, which is one command once the A56 is attached.
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] \
+   && [ "${ABSHIM_OPENER:-0}" = 1 ] && [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-deadzone-diag.apk"
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for

@@ -54,7 +54,46 @@ def decrypt_save(blob: bytes, key=KEY_SAVES) -> bytes:
     pad = d[-1] if d else 0
     return d[:-pad] if 1 <= pad <= 16 else d
 
+def seed_settings(stock: Path, out: Path, last_index: int) -> int:
+    """Append `lastOpenLevelLP<Episode> = N` to a REAL settings.lua, preserving everything else.
+
+    WHY SEVERAL SPELLINGS AT ONCE, WHICH LOOKS SLOPPY AND IS NOT
+    ------------------------------------------------------------
+    `isLevelOpen`'s FIRST clause unlocks by index and bypasses the star gate entirely:
+        settings['lastOpenLevelLP'..level.episode] >= level.index_in_episode
+    It needs `level.episode`. A real save shows two spellings — `lastOpenLevelLPTutorial` and
+    `lastOpenLevelLPMLEXTRA` — matching the named keys in `episodes.lua` (`Tutorial`, `MLEXTRA`,
+    `FARM`, `DINO`, `G`, …). But the NUMBERED episodes are not among those nine keys, so Poached
+    Eggs' spelling is not recoverable from that table without more static work.
+
+    An unknown settings key is inert — the game reads the one it wants and ignores the rest — so
+    writing every plausible spelling costs one run and settles it, where guessing one at a time
+    costs a run per guess. The log then says which spelling took by whether the grid unlocked.
+
+    The stock file is EXTENDED rather than replaced: settings.lua carries ~40 keys of real state
+    (installation ids, theme, tutorial flags), and substituting a hand-written one would change many
+    variables at once and make any result unreadable.
+    """
+    plain = decrypt_save(stock.read_bytes())
+    cands = ["1", "PoachedEggs", "1_PoachedEggs", "EP1", "Ep1", "pack1", "packPoachedEggs", "01"]
+    add = ["", "-- seeded by port/tools/seed_progress.py (R704z): unlock by index, bypassing stars"]
+    for c in cands:
+        add.append(f"lastOpenLevelLP{c} = {last_index}")
+    text = plain + ("\n".join(add) + "\n").encode()
+    blob = encrypt_save(text)
+    if decrypt_save(blob) != text:
+        print("ROUND-TRIP FAILED on settings — refusing to write"); return 1
+    out.write_bytes(blob)
+    print(f"  settings: {len(plain)} B + {len(cands)} candidate key(s) -> {len(text)} B plain, "
+          f"{len(blob)} B encrypted; round-trip verified")
+    print(f"  candidates: {', '.join('lastOpenLevelLP'+c for c in cands)}")
+    return 0
+
 def main():
+    if sys.argv[1] == "--settings":
+        # seed_progress.py --settings <stock-settings.lua> <out> [last_index]
+        return seed_settings(Path(sys.argv[2]), Path(sys.argv[3]),
+                             int(sys.argv[4]) if len(sys.argv) > 4 else 99)
     levels_dir, out = Path(sys.argv[1]), Path(sys.argv[2])
     score = int(sys.argv[3]) if len(sys.argv) > 3 else 100000
     names = sorted((f.stem for f in levels_dir.glob("*.lua")),
