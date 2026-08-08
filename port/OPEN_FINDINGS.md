@@ -2486,6 +2486,43 @@ on their build to catch it.
 `android:debuggable`. The save cannot be read off the device that way; a future attempt needs a
 manifest flag or a shim-side dump.
 
+---
+
+### 🔴 R729e — TASK #11 IS **NOT** CLOSED. The zoom fix covered ONE level; its neighbour has the same defect
+
+The owner said the way to see it is to compare **level 1 and level 2 of Poached Eggs page 3**. Done,
+on the A56, same build (`75a8895f04d7e38f`), same run, back to back:
+
+* **3-1 — BROKEN.** The camera is clamped in: only the slingshot mound is framed and the pig
+  structure is cut off at the right edge, with slivers of blocks visible past the boundary.
+* **3-2 — CORRECT.** Whole level visible, slingshot to the right-hand pole. Identity confirmed from
+  the pause overlay reading `3-2`, not from tile position.
+
+`patch_level_camera.py` fixes `Level77`, which is **3-2**. So the patch fixed the level the owner
+named and **left the identical defect on the one next to it**, and this record marked task #11
+completed on that basis.
+
+⛔ **THE ERROR WAS THE SELECTION, NOT THE PATCH.** `patch_level_camera.py`'s header says Level77 is
+*"the ONLY one at ratio 1.000"* among *"Poached Eggs levels whose camera tables parse"*. The device
+says otherwise. A single-level fix was derived from a ranking, and the ranking was trusted instead of
+being checked against the thing it was ranking — visible framing on hardware.
+
+⚠️ **AND MY FIRST ATTEMPT TO FIND THE OTHERS WAS ALSO WRONG, so no scan result is quoted here.** A
+regex reader over the disassembly for `birdZeroPosX < left` returned **0 affected levels while reading
+only 53 of 63** — but Level77 itself is known to be `left=209.30, birdZeroPosX=194.70`, i.e. it MUST
+have matched. **A scan that cannot find the one case already proven is measuring nothing.** It is the
+trap this file already records: *"text-regex readers expecting inline RK constants parsed 10 of 63
+levels; only bytecode decoding WITH register tracking reached 32."* I reached for the failed method
+again.
+
+📌 **The correct next step is mechanical, not exploratory:** reuse `patch_level_camera.py`'s own
+verified camera reader (it already reads a table's outer `left` back for round-trip checking) across
+all 63 Poached Eggs levels and all other episodes, list every level where the slingshot falls outside
+its camera, patch **all** of them, and **verify on the device by screenshot per level** — because the
+device is what caught this and the ranking is what missed it.
+
+ⓘ Task #11 is reopened. It should not have been closed without looking at a neighbouring level.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
