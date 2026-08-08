@@ -1812,6 +1812,44 @@ asset path and not the save path — input delivery, the JVM side, rendering, or
 property with no counterpart here. `[slowcall]`'s BEL-wait-vs-body split is the measurement that
 separates those, and it needs the owner's hardware (R719, Phase 2.2).
 
+## ⭐⭐ R721 — A LOAD-BEARING CLAIM WAS BACKWARDS. Correcting it BRIDGES the emulator to the owner's "four to five seconds"
+
+I had written, and built reasoning on, *"the A56 is FASTER than this emulator, so a stall there and
+not here is the wrong way round for a throughput explanation."* **It is backwards.**
+
+| | sustained frame rate |
+|---|---|
+| x86 emulator (20-min soak, minute 1 → 20, 43,800 frames) | **38.4 fps** |
+| A56, live level (scene-verified) | 26.5 fps |
+| A56, hub / menu (scene-verified) | 13.2 fps |
+
+⭐ **The emulator is 1.45x-2.9x FASTER than the device.** Emulator timings are a LOWER BOUND for the
+A56 and must be scaled UP, not treated as a ceiling.
+
+**AND SCALING THE MENU-TRANSITION BURST LANDS EXACTLY ON THE OWNER'S REPORT:**
+
+| | measured here | scaled to A56 (1.45x) | scaled at hub rate (2.9x) |
+|---|---|---|---|
+| **unfixed** transition (142 opens) | 1.9 s | 2.8 s | **5.5 s** |
+| **fixed** transition (94 opens) | 0.7 s | 1.0 s | 2.0 s |
+
+The owner said **"four to five seconds"**. The unfixed prediction brackets it — and the level
+selector is a hub-like menu, i.e. the slow end of that range. ⭐ **This is the first quantitative
+bridge between the emulator work and what they actually felt: it corroborates that the
+menu-transition burst IS the dead zone they reported, and predicts the fix takes it to ~1-2 s.**
+
+⛔ **IT IS A MODEL, NOT A DEVICE MEASUREMENT.** Linear scaling by frame rate, from two measured
+endpoints. It does not replace R719's Phase 2 capture and must not be quoted as an on-device number.
+
+✅ **The page-arrow conclusion SURVIVES the correction** — a page turn is ~0.1 s here, so ~0.15-0.3 s
+there against a reported 4-5 s. It stands by a factor of ~15x, rather than by the argument I had
+been making, which was wrong. The bad reasoning was also written into `phone_deadzone.sh`'s header,
+where the owner would read it; corrected in place.
+
+🧠 **The lesson is not "check your arithmetic" — it is that a comparative claim about two systems
+should be MEASURED, not assumed from which one sounds more modern.** A flagship phone intuitively
+beats an emulator; here a KVM-accelerated x86 host beats an ARM64 handset running the same guest.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

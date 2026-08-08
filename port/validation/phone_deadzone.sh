@@ -18,9 +18,13 @@
 #     progress. R704w/R704y tried to seed it and got as far as proving the save loads — the grid
 #     still gates on STARS, which are derived from a `starTable` no script assigns, and eight
 #     candidate spellings of `lastOpenLevelLP<episode>` all missed. Not closed.
-#   * HARDWARE. The A56 is FASTER than this emulator, so a stall there and not here is the wrong way
-#     round for a pure throughput explanation — which is itself a hint that the cause is not asset
-#     loading.
+#   * HARDWARE. ⛔ THIS BULLET USED TO SAY "the A56 is FASTER than this emulator, so a stall there and
+#     not here is the wrong way round" — that is BACKWARDS and was corrected by measurement (R721).
+#     The x86 emulator sustains 38.4 fps over a 20-minute soak; the A56 is 26.5 fps in a live level
+#     and 13.2 in the hub. **The emulator is 1.45x-2.9x FASTER.** So emulator timings must be SCALED
+#     UP for the device, not treated as an upper bound. Even scaled, a page turn is ~0.15-0.3 s
+#     there against the owner's reported 4-5 s, so the conclusion that paging is not the asset burst
+#     survives — by a factor of ~15x rather than by the wrong argument.
 #
 # So the evidence has to come from the phone. This script makes that ONE COMMAND while the owner
 # pages through Poached Eggs, and it collects the two things that discriminate:
