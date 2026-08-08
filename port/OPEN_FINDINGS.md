@@ -985,7 +985,7 @@ being recommended. A second A/B, `ABSHIM_HEAPHW` on both arms over the same rout
 | WAF-leaked | 2 KB | 1 KB |
 | total opens | 2,361 | 1,966 |
 
-⭐ **It costs no memory; it SAVES 16 MB.** Counter-intuitive only until you see why: the
+⭐ **It costs no memory.** ⛔ *(This originally read "it SAVES 16 MB" — WITHDRAWN by R717: that was a 5-minute route catching the fix build mid-warmup. Over a 20-minute soak both converge to the same ~284 MB peak. No cost, but no saving.)* Counter-intuitive only until you see why: the
 release/reload churn was itself filling the quarantine, so removing the churn removes the memory it
 was holding in flight. The baseline arm also reproduces R704d's 284 MB / 141 MB exactly, and its
 2,361 opens match the earlier opener run to the unit — the same numbers from independently built
@@ -1686,6 +1686,34 @@ transitions, the level grid — without the A56. Everything behavioural to date 
 🧹 **DEVICE LEFT CLEAN:** install session abandoned, 0 rovio packages, no APK left in
 `/data/local/tmp`. (The 32 staged sessions on that phone are the owner's own Google Mainline module
 updates — `mainline_train_primary`, `conscrypt`, `swcodec` — checked rather than assumed.)
+
+## ✅ R717 — THE OOM RISK IN `keepAssetsInMemory` IS REFUTED BY A LONG SOAK. And my "saves 16 MB" was overstated
+
+R704u shipped `keepAssetsInMemory(true)` on a heap A/B measured over a **~5-minute** route, and I
+wrote that it *"costs no memory, it SAVES 16 MB"*. R704d's whole reason for rejecting the
+`QUARANTINE_N` widening was a LONG-run risk — trading a dead zone for a mid-session OOM — and a
+five-minute route cannot speak to that. The claim outran its evidence.
+
+**20-minute soak, keepAssetsInMemory active, 6,655 heap samples, 48,301 frames:**
+
+| | peak arena | quarantine peak | WAF leak | h_fatal |
+|---|---|---|---|---|
+| baseline (R704d, 30 min, stock) | 284 MB — **56%** of 512 MB | 141 MB | 12 KB / 30 min | — |
+| **keepAssets (20 min)** | **284.4 MB — 55%** | 144.7 MB | **8 KB / 20 min** | **0** |
+
+⭐ **Retention does NOT accumulate.** Peak lands where stock lands, the quarantine peak matches, the
+WAF leak is the same order, and the soak passed `FAIL=0` with frames advancing in every sample.
+`emu_soak.sh` separately reports RSS ending at a LOWER ceiling than historical runs. **The OOM
+concern is closed by measurement rather than by argument.**
+
+⛔ **AND THE CORRECTION: "saves 16 MB" WAS A WARMUP ARTIFACT.** The short route caught the fix build
+mid-warmup at 267.8 MB against the baseline's 283.7 MB; over twenty minutes they converge to the same
+peak. **The honest claim is "no memory cost over a long session", not a saving.** The 16 MB is
+withdrawn.
+
+🧠 The pattern is the same one this file keeps recording: a real measurement, generalised past the
+window it was taken in. The fix is good and the risk is genuinely closed — but it took the soak to
+say so, and the earlier sentence said more than the data did.
 
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
