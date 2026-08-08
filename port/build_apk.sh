@@ -122,6 +122,10 @@ fi
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-savguard-keepassets.apk"
 fi
+# ALL THREE OF THE OWNER'S BUGS IN ONE APK: stars (R703), menu dead zone (R704u), Level77 zoom (R705).
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-userfix.apk"
+fi
 # THE DIAGNOSTIC TWIN of the owner's build (R704z): everything they already have, plus the two probes
 # that can name the PAGE-ARROW dead zone — which R704v showed is NOT the asset re-load burst and which
 # the emulator does not reproduce at all. Named last so it never overwrites the build they run.
@@ -694,6 +698,21 @@ if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/dynamic/default.lua" \
     || { echo "   [FAIL] re-encryption/round-trip failed"; exit 1; }
   echo "   replaced assets/data/scripts/dynamic/default.lua ($(wc -c < "$WORK/assets/data/scripts/dynamic/default.lua") bytes)"
+fi
+# R705: ABSHIM_ZOOMFIX=1 — the owner's "very serious bug" on Poached Eggs page 3 level 2 (= Level77,
+# confirmed from the episode's OWN 3x21 page ordering, not a numeric sort). That level's bird and
+# castle camera rects are IDENTICAL, so pinch has no range to move through, and its slingshot sits
+# at x=194.70 against a camera left edge of 209.30 — i.e. OUTSIDE its own view by 14.61 units. Of the
+# 32 of 63 Poached Eggs levels whose camera tables parse, it is the ONLY one at ratio 1.000 (next
+# tightest 1.135, median 1.84) and the ONLY one with a negative slingshot margin (others +141..+869).
+# The patch appends one constant and repoints TWO operands so only the BIRD rect moves; every other
+# byte of the level — all the geometry — is left alone, and the tool verifies that by re-reading.
+if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
+  echo "   R705: zoom fix — Level77 bird camera rect"
+  python3 /work/port/tools/patch_level_camera.py \
+      /work/work803/assets/data/levels/1_PoachedEggs/Level77.lua \
+      "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
+    || { echo "   [FAIL] camera patch refused — not shipping a half-patched level"; exit 1; }
 fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json

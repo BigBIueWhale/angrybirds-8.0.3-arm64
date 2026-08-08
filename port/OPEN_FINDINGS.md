@@ -1201,6 +1201,59 @@ worth recording: `grep "[slowcall]"` is a CHARACTER CLASS matching almost every 
 install into a here-doc would be worthless, so the comment was reworded rather than the guard
 loosened.*
 
+## ⭐⭐ R705 — THE OWNER'S "VERY SERIOUS BUG" IS REAL, QUANTIFIED, AND **FIXED**. It was never a port defect
+
+⚠️ **AND THE EARLIER CLOSURE WAS TOO QUICK.** This was filed as "closed — present in AB 1.4.2 (2010)",
+i.e. Rovio's own behaviour. That is true and it is not a reason to leave it: the owner is playing
+THIS build, the data is wrong, and it is fixable.
+
+**FIRST, THE LEVEL IS NOW IDENTIFIED FROM THE AUTHORITATIVE SOURCE.** Poached Eggs has exactly
+**3 pages of 21** (`layout_params rows=3 cols=7`, `per_page_level_numbering = true`, so tile numbers
+restart per page). The per-page order in `episodes.lua` is **NOT numeric** — page 1 begins
+`Level1, Level57, Level53, Level3, Level6, Level2, …`. Page 3 tile 2 is **`Level77`**. *(A numeric
+sort gives `Level53`, so the previous identification was right for a reason it did not state.)*
+
+**TWO MEASURED DEFECTS IN `1_PoachedEggs/Level77.lua`, ONE SHARED CAUSE:**
+
+| | Level77 | every other level measured |
+|---|---|---|
+| bird/castle camera width ratio | **1.000** (no zoom range at all) | 1.135 – 2.910, median 1.84 |
+| slingshot margin (`birdZeroPosX` − `left`) | **−14.61** (bird spawns OUTSIDE its own camera) | +141 … +869 |
+
+Of the **32 of 63** Poached Eggs levels whose camera tables parse, Level77 is the only one in either
+column — which matches the owner's own words exactly: *"the first and only [level] that is not
+zoom-outable"*. The cause is one shared constant: `k[9] = 209.303`, referenced **four times** by the
+castle table, the bird table and their `iphone` sub-tables.
+
+⚠️ *Getting those numbers needed REGISTER TRACKING, twice over. A text-regex reader expecting inline
+constants parsed 10 of 63; walking fixed-size windows parsed 7; only decoding the bytecode with
+register state reached 32. This is the same trap `starLimits.lua` set — **values are `LOADK`ed into
+registers, so an RK-only reader silently sees an empty table.***
+
+**THE FIX IS SURGERY, NOT A REWRITE** (`port/tools/patch_level_camera.py`). Regenerating the level as
+source would mean serialising `world`, `joints` and `chains` with no Lua compiler here to check the
+result, and a silently wrong level is worse than an unzoomable one. Instead: **append one constant,
+repoint two operands.** The constant table holds 214 entries and RK reaches 256+index up to 511, so
+index 214 is addressable inline. Only the BIRD writes move (pc=417 outer, pc=429 iphone); castle
+keeps 209.303.
+
+**Verified by re-reading the patched chunk, not by trusting the writer:**
+```
+instructions differing: [417, 429]   <- exactly the two intended
+existing constants changed: []       <- append only; all geometry byte-identical
+bird left 209.303 -> -100.0 ; castle unchanged 209.303
+zoom ratio 1.000 -> 1.24 (inside the observed 1.135-2.91)
+slingshot margin -14.61 -> +294.70 (inside the observed +141..+869)
+```
+
+✅ **And the game still runs with the patched level:** the x86 mirror of the full three-fix build
+passes `emu_save_test.sh` — `DONE (FAIL=0)`, 46 files written, both saves survive a relaunch,
+125/125 constructors, frame[601], h_fatal 0.
+
+📦 **`out/angrybirds-8.0.3-arm64-userfix.apk` = `4c11b2ba1a215e34`** — all three of the owner's bugs
+in one APK (stars R703, menu dead zone R704u, Level77 zoom R705), each confirmed by reading the
+artifact rather than the build log. ⚠️ Still not device-verified: arm64 cannot execute here.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
