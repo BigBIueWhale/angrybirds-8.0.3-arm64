@@ -1466,6 +1466,49 @@ which is an ADDITION present in every build, not a modification. A count that di
 list makes a reader distrust the count rather than the build. Filtered to entries present in the
 original, so names and count now agree exactly.*
 
+## 🔴 R711 — **BOTH BUILDS I GAVE THE OWNER WERE UNREPRODUCIBLE.** Found by applying R710's own lesson
+
+R710 ended with: *run the project's assessment tools against the artifacts you hand over, not just
+the flagship one.* Applied to the reproduction claim, and it found a live defect.
+
+`clean_clone_repro.sh` proves the DELIVERABLE rebuilds byte-for-byte from a bare clone. It has never
+touched the fix builds. So the hashes quoted to the owner — `4c11b2ba1a215e34` and
+`75a8895f04d7e38f` — **could not be checked by anyone but me.**
+
+**Tested it: they did not build in a clone at all.**
+
+```
+FileNotFoundError: '/work/work803/assets/data/scripts/dynamic/default.lua'
+   [FAIL] generator refused — refusing to build a half-patched APK
+```
+
+⭐ **`work803/` is an EXTRACTED CONVENIENCE COPY that exists in a working tree and NOT in a bare
+clone**, and all three asset-patch steps read their input from it. Locally: fine. In a clone: dead.
+The generators' own refuse-rather-than-half-patch guards turned it into a clean failure instead of a
+corrupt APK — that part worked exactly as intended.
+
+**FIX:** read from **`$WORK`**, the build's own staging tree, which holds the freshly unzipped
+original and exists everywhere. Read-then-write of the same path is safe because each tool reads
+fully before writing.
+
+**VERIFIED BOTH WAYS, which matters because a path change that altered bytes would be a different
+bug:**
+
+| | local rebuild | bare clone, offline |
+|---|---|---|
+| `…-userfix.apk` | `4c11b2ba1a215e34` unchanged | **`4c11b2ba1a215e34` — reproduces** |
+| `…-userfix-open.apk` | `75a8895f04d7e38f` unchanged | **`75a8895f04d7e38f` — reproduces** |
+
+🛡️ **GUARDED — `test_fixbuildinputs.sh` (@stage1):** no build step may take an INPUT from `work803/`;
+every asset-patch invocation must read `$WORK/assets`; plus a negative control that a planted
+`work803/` line IS caught, and a second that a COMMENT mentioning `work803/` is NOT — without which
+the note explaining this very rule would trip its own guard. Proved able to fail: reintroducing the
+defect takes it from 0 failures to 1.
+
+🧠 **THE PATTERN, TWICE NOW:** the flagship artifact is verified to a high standard and the things
+actually handed to the owner are not. R710 found it for `verify_apk.sh`, R711 for reproducibility.
+Worth assuming there is a third.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

@@ -892,7 +892,7 @@ for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp 
 if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
   echo "   R705: zoom fix — Level77 bird camera rect"
   python3 /work/port/tools/patch_level_camera.py \
-      /work/work803/assets/data/levels/1_PoachedEggs/Level77.lua \
+      "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" || exit 1
 fi
 # R707: ABSHIM_OPENLEVELS=1 — open every level in the selector, at the predicate that decides it
@@ -900,13 +900,18 @@ fi
 if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
   echo "   R707: opening the level gate"
   python3 /work/port/tools/patch_levelgate.py \
-      /work/work803/assets/data/scripts/menus/level_selection_layouts.lua \
+      "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" || exit 1
 fi
 if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
+  # R711: read the ORIGINAL from the build's own staging tree ($WORK), not from work803/.
+  # work803/ is an extracted convenience copy that exists in a working tree and NOT in a bare
+  # clone, so reading it made every fix build UNREPRODUCIBLE — `FileNotFoundError` in the clone
+  # while succeeding here. $WORK holds the freshly unzipped original, so it is both correct and
+  # present everywhere. Read-then-write of the same path is safe: each tool reads fully first.
   echo "   !! EXPERIMENT: keepAssetsInMemory(true) — replacing dynamic/default.lua"
   python3 /work/port/tools/gen_keepassets.py \
-      /work/work803/assets/data/scripts/dynamic/default.lua /tmp/ka_default.lua \
+      "$WORK/assets/data/scripts/dynamic/default.lua" /tmp/ka_default.lua \
     || { echo "   [FAIL] generator refused — not building a half-patched APK"; exit 1; }
   python3 /work/port/tools/lua_corpus.py encrypt /tmp/ka_default.lua "$WORK/assets/data/scripts/dynamic/default.lua" \
     || { echo "   [FAIL] re-encryption/round-trip failed"; exit 1; }
