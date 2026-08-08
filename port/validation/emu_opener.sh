@@ -334,6 +334,21 @@ else
 fi
 
 say ""
+say "== frame progression (same taps, same sleeps => comparable across builds) =="
+# R715: the route is fixed taps and fixed sleeps, so wall-clock matches across arms and the frame
+# delta is a like-for-like performance figure. Added because the fix builds change how assets are
+# RETAINED and nobody had checked whether that costs frame rate — the owner asked for performance
+# explicitly, and "peak heap went down" does not answer that question.
+FF=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | grep -oE '[0-9]+' | head -1)
+FL=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | grep -oE '[0-9]+' | tail -1)
+NMARK=$(grep -acE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null)
+if [ -n "$FF" ] && [ -n "$FL" ] && [ "${FL:-0}" -gt "${FF:-0}" ] 2>/dev/null; then
+  say "  first frame[$FF] last frame[$FL] delta $((FL-FF)) frames over $NMARK marker(s)"
+else
+  say "  no usable frame markers ($NMARK) — nothing to compare"
+fi
+
+say ""
 say "== asset opens seen at all (sanity) =="
 say "  AAsset_open lines: $(grep -ac 'AAsset_open' "$ABLOG")"
 say "DONE"

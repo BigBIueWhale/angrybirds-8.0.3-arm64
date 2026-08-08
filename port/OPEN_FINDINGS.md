@@ -1628,6 +1628,35 @@ each. **Not papered over — verified stable rather than assumed** — but the n
 gate under heavy load should know that check is load-sensitive, and that a single red from it is
 worth repeating before believing.
 
+## ✅ R715 — DO THE FIXES COST PERFORMANCE? **NO REGRESSION DETECTED.** Nobody had asked
+
+The owner's brief names performance explicitly, and `keepAssetsInMemory(true)` RETAINS assets — a
+change that could plausibly cost frame rate. Across R704u–R714 that was never measured. *"Peak heap
+went down 16 MB"* answers a different question.
+
+The `emu_opener.sh` route is fixed taps and fixed sleeps, so wall-clock matches between arms and the
+frame delta is like-for-like. Same route, x86 mirror, one run each:
+
+| arm | frames rendered | asset opens |
+|---|---|---|
+| baseline (deliverable configuration) | 16,500 | 2,361 |
+| **savguard + keepassets** | **17,100** | **1,966** |
+
+⭐ **No regression: the fix build rendered 3.6% MORE frames while doing 17% less asset work.** The
+opens figure reproduces R704t to the unit across independently built APKs and separate runs, which
+is what makes the pair trustworthy.
+
+⛔ **THE +3.6% IS NOT A SPEEDUP CLAIM AND MUST NOT BE QUOTED AS ONE.** n=1 per arm, on an emulator,
+against a project that has measured **1.10-1.73x spread between runs of the SAME build in the SAME
+scene**. 3.6% sits far inside that. **What the measurement supports is the absence of a regression —
+which is the question that was actually asked, and it now has an answer instead of an argument.**
+
+⚠️ *Two process notes from getting here. The first attempt backgrounded the edit-and-run in one
+command, so the Python assertion that the edit applied FAILED UNSEEN and both arms ran without the
+new reporting — a wasted 30 minutes. The second attempt then asserted against an anchor string I had
+assumed rather than read, and failed again. **Read the file; do not background a step whose output
+you need to check.***
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
