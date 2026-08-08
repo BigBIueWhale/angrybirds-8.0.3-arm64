@@ -1254,6 +1254,38 @@ passes `emu_save_test.sh` — `DONE (FAIL=0)`, 46 files written, both saves surv
 in one APK (stars R703, menu dead zone R704u, Level77 zoom R705), each confirmed by reading the
 artifact rather than the build log. ⚠️ Still not device-verified: arm64 cannot execute here.
 
+## ❌ R706 — TRIED TO REMOVE THE STAR GATE. **FAILED**, and the reason is one word of Lua semantics
+
+The owner's report ended with the one complaint nothing in this project addresses: *"I can't
+continue given I won episode but didn't get enough stars, the whole pay to win is just making the
+game really unbearable."* Not a defect — Rovio's monetisation, in a game whose store no longer
+exists, on their own offline phone.
+
+R704y had already failed to defeat it from the SAVE side. The gate is also plain DATA, though: each
+episode page carries a `stars_required` array, and `settingsWrapper:isLevelOpen` short-circuits to
+OPEN on `not level.starsRequired`. So: zero the arrays.
+
+**The patch itself worked exactly as designed and is verified:** 684 requirement slots zeroed across
+44 episode pages, **680 instructions changed and nothing else** — zero constants touched, all 1,510
+string constants (every level name, theme and layout) byte-identical, both round-trips clean.
+
+⛔ **AND IT ACHIEVES NOTHING, BECAUSE IN LUA `0` IS TRUTHY.** Only `nil` and `false` are falsy, so
+`not level.starsRequired` is exactly as false at 0 as it was at 2. Confirmed on the emulator: after
+the patch the padlocks **lost their star NUMBERS and stayed padlocked** (grid still 0/135). A change
+that alters what the padlocks *say* without altering what they *do* is worse than shipping nothing —
+it looks like a fix.
+
+🔥 **SO IT IS BACKED OUT.** The build wiring is removed from both scripts, both artifacts deleted,
+and the tool kept with the failure stated in its own header, because the machinery (surgical
+bytecode patching, verified by re-reading) is correct and reusable even though the hypothesis was
+wrong. `angrybirds-8.0.3-arm64-userfix.apk` rebuilds to `4c11b2ba1a215e34` unchanged.
+
+📌 **IF ANYONE RESUMES THIS:** making the branch reachable needs the entries *absent* (`nil`), which
+a `SETLIST`-built array cannot express by editing operands — the array would have to be rebuilt. And
+that is worth doing only after establishing **which predicate actually draws the padlock**, since
+`isLevelOpen` may not be it. Do not assume, as I did, that the field feeding the displayed number is
+the field gating the lock.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

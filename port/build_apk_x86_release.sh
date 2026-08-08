@@ -886,6 +886,13 @@ for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp 
 # Done here rather than in the shim because it needs no shim change at all: the engine's loader is
 # the stock Lua 5.1 `lua_load` dispatch (engine+0x7cc104 does `cmp ip,#0x1b`), so it COMPILES SOURCE,
 # and the replacement is just an asset re-encrypted with the same AES+LZMA container.
+# R705/R706 mirrored so the owner's builds can actually be exercised (arm64 cannot run on this box).
+if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
+  echo "   R705: zoom fix — Level77 bird camera rect"
+  python3 /work/port/tools/patch_level_camera.py \
+      /work/work803/assets/data/levels/1_PoachedEggs/Level77.lua \
+      "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" || exit 1
+fi
 if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
   echo "   !! EXPERIMENT: keepAssetsInMemory(true) — replacing dynamic/default.lua"
   python3 /work/port/tools/gen_keepassets.py \
