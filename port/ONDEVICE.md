@@ -1588,7 +1588,10 @@ uninstall, which wipes saves.
   (R704u), Level77 camera (R705). Rovio's level progression is left intact.
 - `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `75a8895f04d7e38f` — the same three, plus every
   level in the selector unlocked (R707).
-- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `f46b0399d6ff2b0f` — userfix plus the `[opener]`
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `c9c60f65342b3ec9` (R729: **rehashed** — the
+  old pin `f46b0399…` did not match what the recipe above builds, and the recipe is the thing anyone
+  can re-run; `ABSHIM_OPENLEVELS` now gets its own `-openlevels` suffix so it can no longer overwrite
+  this artifact) — userfix plus the `[opener]`
   and `[slowcall]` probes, for `phone_deadzone.sh`. Diagnostic only.
 
 Both fix builds reproduce byte-for-byte from a bare clone offline (R711).

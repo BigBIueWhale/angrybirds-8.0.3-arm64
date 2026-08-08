@@ -140,6 +140,17 @@ if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] \
    && [ "${ABSHIM_OPENER:-0}" = 1 ] && [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-deadzone-diag.apk"
 fi
+# R729: ABSHIM_OPENLEVELS changes bytes (it rewrites level_selection_layouts.lua) but was named by
+# NO rule here, so a diagnostic build WITH it overwrote `-deadzone-diag.apk` — whose hash the docs
+# pin — and the claim gate caught it as "docs say f46b0399…, artifact is b8b945c5…". Fourth instance
+# of this collision in one session; same remedy as the x86 script, a trailing suffix after every
+# other naming rule.
+if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *openlevels*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
+    esac
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for

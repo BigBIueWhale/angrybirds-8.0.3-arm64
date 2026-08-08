@@ -4128,6 +4128,105 @@ static void cc_pos_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
           g_cc_pre, g_cc_pos, w/1000000ull); } }
 #endif
 
+/* ---- ABSHIM_LUAWHO: WHICH Lua function is being called 45 million times? ----------------------
+ * R728. R726 put 18.3% of all emulated guest work in Lua's call path and R727 counted the calls:
+ * ~45.8M luaD_precall in one 20-transition route, i.e. **~2,100 Lua calls per rendered frame in a
+ * MENU**. That is a suspicious number. The asset burst R704t fixed looked exactly like this before
+ * it was attributed — a large redundant cost hiding inside a plausible-sounding subsystem — and the
+ * fix there was one line of Lua, not a native substitution.
+ *
+ * So before anything is rewritten in C, ask which Lua functions those calls ARE. Nothing outside
+ * the emulator can answer: the engine statically links Lua 5.1 STRIPPED (no lua_* in .dynsym). From
+ * inside it is a pointer walk, and every offset below is either confirmed by disassembly (R726) or
+ * checked at runtime by this probe.
+ *
+ *   luaD_precall(L, func, nresults)   r1 = func : StkId (TValue*)
+ *   TValue   { Value value @0; int tt @4 }            -- 4-byte lua_Number build, so 8 bytes
+ *   tt == 6 (LUA_TFUNCTION)                           -- the `cmp r3,#6` at engine+0x7c8368
+ *   Closure  { next@0, tt@4, marked@5, isC@6, nupvalues@7, gclist@8, env@0xc, p@0x10 }
+ *   Proto    { ..., source@0x20, ..., linedefined@0x3c }
+ *   TString  { next@0, tt@4, marked@5, reserved@6, hash@8, len@0xc, chars@0x10 }
+ *
+ * ⚠️ SELF-VALIDATING, because a pointer walk on wrong offsets returns plausible-looking garbage
+ * rather than an error, and this repo's signature failure is a silent instrument reported as a
+ * result. Every sample is classified: OK only if the source string is non-empty and printable;
+ * otherwise counted as `bad`. **If `bad` is not ~0 the offsets are wrong and the histogram below
+ * must not be read.** The counts are printed alongside the histogram, not hidden.
+ *
+ * Sampled 1-in-64: reading ~5 guest words plus a string on every one of 45M calls would cost far
+ * more than it measures. Read-only -- no guest writes, no control flow.  MEASUREMENT ONLY. */
+#ifdef ABSHIM_LUAWHO
+#define LW_SLOTS 512
+#define LW_NAMELEN 72
+static struct { char key[LW_NAMELEN]; unsigned long long n; } g_lw[LW_SLOTS];
+static unsigned long long g_lw_seen, g_lw_samp, g_lw_ok, g_lw_bad, g_lw_c, g_lw_notfn, g_lw_full;
+static uc_hook g_lw_h;
+static uint32_t lw_rd32(uint32_t a){ uint32_t v=0; if(uc_mem_read(G.cpu.uc,a,&v,4)!=UC_ERR_OK) return 0; return v; }
+static uint8_t  lw_rd8 (uint32_t a){ uint8_t  v=0; if(uc_mem_read(G.cpu.uc,a,&v,1)!=UC_ERR_OK) return 0; return v; }
+static void lw_bump(const char *k)
+{   unsigned h=5381; const char *q=k; while(*q) h=h*33u+(unsigned char)*q++;
+    for(int i=0;i<LW_SLOTS;i++){
+        unsigned slot=(h+i)&(LW_SLOTS-1);
+        if(!g_lw[slot].key[0]){ snprintf(g_lw[slot].key,LW_NAMELEN,"%s",k); g_lw[slot].n=1; return; }
+        if(!strcmp(g_lw[slot].key,k)){ g_lw[slot].n++; return; } }
+    g_lw_full++;   /* table saturated -- reported, never silently dropped */ }
+static void lw_dump(void)
+{   LOG("[luawho] sampled=%llu of %llu calls | ok=%llu bad=%llu cfunc=%llu notfn=%llu tablefull=%llu",
+        g_lw_samp,g_lw_seen,g_lw_ok,g_lw_bad,g_lw_c,g_lw_notfn,g_lw_full);
+    if (g_lw_bad > g_lw_ok/8)
+        LOG("[luawho] ⚠ bad is not ~0 -- the struct offsets are WRONG and the list below is garbage");
+    for(int r=0;r<20;r++){
+        int best=-1; unsigned long long bn=0;
+        for(int i=0;i<LW_SLOTS;i++) if(g_lw[i].key[0]&&g_lw[i].n>bn){bn=g_lw[i].n;best=i;}
+        if(best<0) break;
+        /* denominator is ok+cfunc: both kinds are in the same histogram, so dividing by ok alone
+         * would have reported C entries at >100% and Lua entries at an inflated share. */
+        unsigned long long den = g_lw_ok + g_lw_c;
+        LOG("[luawho] #%02d %-56s %llu (%llu%%)", r+1, g_lw[best].key, bn,
+            den? bn*100ull/den : 0ull);
+        g_lw[best].n = 0;  /* consumed: this dump is one-shot by design */ } }
+static void lw_tick(void);
+static void lw_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{   (void)a;(void)z;(void)u;
+    if ((++g_lw_seen & 63ull) != 1ull) return;
+    g_lw_samp++; lw_tick();
+    uint32_t func=0; uc_reg_read(uc, UC_ARM_REG_R1, &func);
+    if(!func){ g_lw_notfn++; return; }
+    if(lw_rd32(func+4) != 6u){ g_lw_notfn++; return; }        /* not LUA_TFUNCTION */
+    uint32_t cl = lw_rd32(func);
+    if(!cl){ g_lw_bad++; return; }
+    if(lw_rd8(cl+6)){
+        /* R728: 85.1% of all Lua calls land here — the engine's own C bindings, not Lua closures.
+         * A CClosure has no Proto, so there is no script:line to read; what it does have is the
+         * function pointer at +0x10. Histogram THAT: it names the hot native binding by address,
+         * which the hand-decoded call graph can then resolve. Reported relative to the engine base
+         * so the numbers are comparable with every other address in this repo. */
+        g_lw_c++;
+        uint32_t fn = lw_rd32(cl+0x10);
+        char ck[LW_NAMELEN];
+        snprintf(ck,sizeof ck,"C engine+0x%07x", (unsigned)(fn - (uint32_t)RG_ENGINE));
+        lw_bump(ck);
+        return; }
+    uint32_t proto = lw_rd32(cl+0x10);
+    if(!proto){ g_lw_bad++; return; }
+    uint32_t src = lw_rd32(proto+0x20);
+    uint32_t line= lw_rd32(proto+0x3c);
+    if(!src){ g_lw_bad++; return; }
+    char nm[LW_NAMELEN]; rd_str(src+0x10, nm, 56);
+    int okstr = nm[0] != 0;
+    for(int i=0; nm[i] && okstr; i++) if((unsigned char)nm[i] < 0x20 || (unsigned char)nm[i] > 0x7e) okstr = 0;
+    if(!okstr){ g_lw_bad++; return; }
+    g_lw_ok++;
+    char key[LW_NAMELEN]; snprintf(key,sizeof key,"%s:%u",nm,(unsigned)line);
+    lw_bump(key);
+}
+/* R728 fix: the dump used to trigger on g_lw_ok, i.e. on SUCCESSFUL walks — so a probe whose offsets
+ * were wrong printed the "armed" line and then NOTHING, which is indistinguishable from a route that
+ * never ran Lua. The self-validation counters were inside the branch they were meant to validate.
+ * Trigger on SAMPLES TAKEN instead, so a broken walk reports itself loudly. */
+static void lw_tick(void){ if ((g_lw_samp % 120000ull) == 1ull && g_lw_samp > 1ull) lw_dump(); }
+#endif
+
 #ifdef ABSHIM_LZPROF
 static unsigned long long g_lz_ns, g_lz_calls, g_lz_t0, g_lz_w0;
 static int g_lz_in;
@@ -6033,6 +6132,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_lu_x,UC_HOOK_CODE,(void*)lu_exit_cb, 0,x,x))
             LOGE("[luprof] uc_hook_add FAILED — no lua timing");
         else LOG("[luprof] armed at engine+0x7d1604 (lua interpreter, MEASUREMENT ONLY)");
+    }
+#endif
+#ifdef ABSHIM_LUAWHO
+    {   uint64_t pre = (uint64_t)(RG_ENGINE + 0x7c8348u);   /* luaD_precall (R726) */
+        if(uc_hook_add(G.cpu.uc,&g_lw_h,UC_HOOK_CODE,(void*)lw_cb,0,pre,pre))
+            LOGE("[luawho] uc_hook_add FAILED — no Lua attribution");
+        else LOG("[luawho] armed at engine+0x7c8348 (1-in-64 sample, MEASUREMENT ONLY)");
     }
 #endif
 #ifdef ABSHIM_CALLCOST

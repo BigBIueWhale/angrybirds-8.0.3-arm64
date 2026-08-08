@@ -1184,7 +1184,7 @@ throughput story, which is itself evidence that the cause is not asset loading.
 
 📱 **SO THE EVIDENCE HAS TO COME FROM THE PHONE, AND THAT IS NOW ONE COMMAND.**
 `port/validation/phone_deadzone.sh` + `out/angrybirds-8.0.3-arm64-deadzone-diag.apk`
-(`f46b0399d6ff2b0f` — the owner's exact build plus two probes). It collects the pair that
+(`c9c60f65342b3ec9` — the owner's exact build plus two probes). It collects the pair that
 discriminates:
 
 * `[opener]` — per-burst opens **and duration**, cross-tabbed by call site. Emulator reference: a
@@ -1360,7 +1360,7 @@ caveat is now measured rather than argued.
 ⇒ **The owner's page-arrow stall is not asset loading on ANY profile.** Everything reproducible here
 says paging is ~100 ms a turn. The remaining candidates are all off this box: their device, their
 save state, or something outside the asset path entirely — which is what `phone_deadzone.sh` and
-`angrybirds-8.0.3-arm64-deadzone-diag.apk` (`f46b0399d6ff2b0f`) exist to capture, `[slowcall]`'s
+`angrybirds-8.0.3-arm64-deadzone-diag.apk` (`c9c60f65342b3ec9`) exist to capture, `[slowcall]`'s
 BEL-wait-vs-body split being the measurement that would name it.
 
 ⚠️ *A route bug worth keeping: `dismiss_system_dialogs` works by TAPPING, and on an unlocked grid a
@@ -2242,6 +2242,151 @@ where a 6% change is ~7 sigma rather than noise, and only then confirmed on fps.
 lockstep against the guest's own execution, as `LUAVM_VERIFY`/`HGETVERIFY`/`ADLERVERIFY` each did;
 (2) measure it in BLOCK-BYTES, not fps; (3) only then ask whether frames moved.** Step 2 is the one
 this repo has never done and the reason five prior optimisations were unfalsifiable.
+
+---
+
+## 🧭 R728 (cont. 849) — **85% of Lua calls are into C, and `ipairs` alone is 8% of them.** The lever is Lua source, not a native VM
+
+Before rewriting `luaD_precall` in C, R728 asked the cheaper question: **what are those 46 million
+calls?** `ABSHIM_LUAWHO` answers it by walking, at each sampled `luaD_precall`,
+`r1 → TValue → Closure → Proto → source/linedefined`, using the layout R726 confirmed.
+
+**WHERE THIS WAS MEASURED:** the **x86 mirror** (`ABSHIM_MIRROR`, i.e. the PRODUCT configuration
+including the native Lua VM) under the API-34 **emulator** on this box — not the A56 **phone**, which
+was not attached. Counts of guest calls are properties of the game's own code and carry over; any
+wall-clock or **fps** figure does not, per R721.
+
+**Self-validating, and it needed to be:** a pointer walk on wrong offsets returns plausible garbage,
+not an error. Every sample is classified and the counters are printed beside the histogram:
+
+    sampled=720,001 of 46,080,001 calls | ok=97,409  bad=0  cfunc=622,591  notfn=0  tablefull=0
+
+`bad=0` ⇒ the offsets are right.
+
+### Finding 1 — the calls are overwhelmingly Lua→C, not Lua→Lua
+
+**622,591 of 720,001 samples = 86.5% are C functions**, which have no `Proto` at all. Only 13.5% are
+Lua closures. So "Lua is 58% of guest work" was never really about interpreting Lua bytecode — it is
+dominated by **traffic across the Lua↔C boundary**, each crossing paying `luaD_precall` + the C body
++ `luaD_poscall`, all emulated.
+
+### Finding 2 — the single hottest call target in the whole game is `ipairs`
+
+Histogramming the C targets by function pointer (`CClosure+0x10`), relative to the engine base:
+
+| rank | target | share of ALL Lua calls |
+|---|---|---|
+| **#01** | **`engine+0x7c95bc` = `ipairsaux`** | **8%** |
+| #02 | `engine+0x7c9578` (same `luaL_checktype(L,1,LUA_TTABLE)` family — `next`/`pairs`) | 3% |
+| #03 | `engine+0x7c4d30` | <1% |
+| #06 | `=?:130` — the hottest *Lua* closure | <1% |
+
+**`0x7c95bc` is Lua 5.1's `ipairsaux`, identified from its own code, not guessed:**
+
+```
+mov r1,#2 ; bl luaL_checkint(L, 2)          -> i
+mov r2,#5 ; bl luaL_checktype(L, 1, #5)     LUA_TTABLE == 5
+add r5,r5,#1                                 i++   /* next value */
+bl lua_pushinteger(L, i)
+bl lua_rawgeti(L, 1, i)
+```
+
+That is `ipairsaux` line for line. `LUA_TTABLE==5` is also mutually consistent with the
+`LUA_TFUNCTION==6` test that identified `luaD_precall` in R726 — two independent finds agreeing on
+the same type numbering.
+
+⚠️ #02 is **not** pinned. It starts with the same `luaL_checktype(L,1,LUA_TTABLE)` so it is in the
+`next`/`pairs` family, but the following `movw/movt r1,#0xffffd8ed` (-10003) does not match
+`luaB_next`'s `lua_settop(L,2)`. **Recorded as unidentified rather than labelled on a hunch.**
+
+### Why this changes the plan
+
+In Lua 5.1, `for i,v in ipairs(t) do` calls `ipairsaux` **once per iteration**, and every one of
+those iterations pays a full emulated C-call crossing. Rewriting such a loop as
+`for i=1,#t do local v=t[i] end` removes the crossing entirely and replaces it with a handful of VM
+opcodes.
+
+⇒ **This is a SOURCE-level lever, in the same family as `keepAssetsInMemory`** — Rovio doing
+something ordinary that happens to be expensive *under emulation specifically* — and the corpus
+tooling to act on it already exists (809 scripts decrypt/patch/re-encrypt, and the engine's loader
+accepts plain source, so no bytecode emitter is needed).
+
+**It is also strictly cheaper and safer than the native `luaD_precall` R726/R727 were circling:** no
+lockstep VERIFY of stack reallocation, `__call` metamethods, varargs and C functions — just a loop
+rewrite whose before/after can be diffed as text.
+
+⛔ **NOT ATTEMPTED YET, DELIBERATELY.** Mass-rewriting `ipairs` across 809 scripts is a large blast
+radius, and `ipairs` and a numeric `for` are **not** semantically identical (`ipairs` stops at the
+first nil; `#t` on a table with holes is undefined). Any patch must be per-loop and justified, and
+it must be measured in **block-bytes** per R727 — not fps, which this rig cannot resolve below ~4%.
+
+📌 Next: find the hottest `ipairs` sites specifically (the probe can be extended to record the
+CALLER's `Proto`, giving script:line of the loop rather than of the iterator), patch only those, and
+measure the block-byte delta.
+
+ⓘ Also learned, the hard way: the first `LUAWHO` build printed its "armed" line and then **nothing**,
+because the dump was triggered on *successful* walks — the self-validation counters were gated behind
+the very thing they existed to validate. A broken walk would have been indistinguishable from a route
+that never ran Lua. It now triggers on **samples taken**.
+
+---
+
+## ✅ R729 (cont. 850) — **THE DEAD ZONE IS FIXED ON THE A56: 1.9 s → 0.14 s.** Measured on the owner's phone, A/B, and the fix had NEVER BEEN INSTALLED
+
+The A56 (`SM-A566B`, arm64-v8a, `R5GYC5E7KTJ`) was connected by the owner mid-session.
+
+### 🚨 First, the thing that matters most: they were running the UNFIXED build
+
+`pm path` + `sha256sum` on the installed APK: **`af05dc37da3fdd59`** — the flagship deliverable, which
+contains **none** of the four user-bug fixes. The `-userfix` artifacts had existed for many
+iterations and had **never been put on the phone.** So every symptom the owner reported was against
+a build with no fix in it, while this record discussed "the fix" as though they had it.
+
+⇒ **A fix that is not installed is not a fix.** Installing must be part of closing a user bug, not a
+follow-up. `install -r` preserved their save (Poached Eggs 107/189 stars, score 2,341,730).
+
+### The A/B, on their phone, same automated workload (6 level↔selector cycles)
+
+The workload matters: **page-arrow taps alone reproduce NOTHING** (0 slowcalls, 0 bursts, both arms).
+The dead zone lives on the **level↔selector** transition, which is where R704t root-caused it.
+
+| returning to the selector | control (no `keepAssets`) | **fix build** |
+|---|---|---|
+| `nativeUpdate` stall | **1890 / 1922 / 1990 / 1974 ms** | **137 ms** |
+| asset opens | 14 + 36 + 33 | **1** |
+
+**~1.9 s → 0.14 s, a 93% reduction, on silicon.** `belwait=0ms` on every stall in both arms, so this
+is guest work, not lock contention — the R722 attribution holds on hardware.
+
+### What is NOT fixed, stated plainly
+
+**Entering a level still costs ~3.2 s** (control ~3.5 s): `137 opens in ~1070 ms` **every single
+time, for the SAME level, six times in a row.** `keepAssetsInMemory` retains the *selector's* assets
+but not a *level's*. That is the next lever and it is a bigger one than anything in R725-R728 —
+same shape as R704t, one screen further in.
+
+### Corrections this session forced
+
+* **`phone_deadzone.sh`'s probe check is broken.** It runs `grep -c '[slowcall]'` against the APK on
+  the device, but the `.so` is DEFLATED inside the zip, so it reports `opener=NO` for a fully
+  instrumented build and prints "⚠️ THIS IS NOT A DIAGNOSTIC BUILD". Check the local artifact instead.
+* **I tested for the camera patch with `b'-100' in plain`** — `-100.0` is a 4-byte float constant in
+  bytecode and can never appear as ASCII. It reported "not patched" for a correctly patched build.
+  Decoding the constant table gives the truth: `userfix`/`userfix-open` carry the extra float
+  (119 vs 118), the deliverable and diagnostic builds do not.
+* **The first diagnostic build omitted `ABSHIM_ZOOMFIX`**, so the zoom bug could not have been tested
+  on it. Flags are not implied by intent.
+* **The first dead-zone sweep was invalid**: page 3 is the LAST page and its right arrow is inert, so
+  every trial after the first sat on page 3 reporting "neither tap took".
+
+### Confirmed working on hardware
+
+Level unlocking (no padlocks in Poached Eggs), the level the owner named loads and is fully visible
+(the pause overlay reads **"3-2"**, confirming Poached Eggs page 3 level 2), 48.7 fps sustained in
+the menu over a 240 s idle window, no crashes.
+
+📌 Phone left on the clean all-fixes build **`75a8895f04d7e38f`** (zoom + keepAssets + save guard +
+open levels, no probes) — verified by decoding the APK, not by filename.
 
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.

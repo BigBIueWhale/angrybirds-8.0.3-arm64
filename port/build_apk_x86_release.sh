@@ -332,6 +332,8 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; f
 # ABSHIM_CALLCOST=1 — R727: price interception at Lua CALL granularity before building a native
 # luaD_precall. Count-only, so its cost is a LOWER BOUND on a real substitution (see jni_entry.c).
 if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_CALLCOST"; fi
+# ABSHIM_LUAWHO=1 — R728: attribute Lua calls to SCRIPT:LINE by walking func->Closure->Proto->source.
+if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAWHO"; fi
 # ABSHIM_ADLERVERIFY / ABSHIM_ADLERFAST — R118: native zlib adler32 (11% of the post-WAVSUB load).
 # VERIFY first, exactly as R102/R107 did for the PNG un-filter: prove bit-identity over a real run
 # before anything is allowed to replace anything.
@@ -890,6 +892,7 @@ fi
 # R727: CALLCOST changes the shim binary, so it gets its own name — a trailing suffix, for the same
 # reason LUAGC does (an ordinary assignment loses to later rules and the A/B compares one file).
 if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callcost.apk"; fi
+if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luawho.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"
