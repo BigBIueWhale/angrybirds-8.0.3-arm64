@@ -1007,6 +1007,52 @@ here because the emulator is deterministic and the fresh-count identity is a str
 is not the device-A/B standard this project holds itself to); and 3 re-entry bursts in the patched
 arm against 4 in the baseline, because faster loads merge bursts under the probe's 250 ms gap rule.
 
+## ➖ R704v — POACHED EGGS IS REACHED AT LAST, AND **ITS PAGE ARROWS ARE CHEAP**. The owner's exact gesture is NOT the re-load burst
+
+This is the check R704t said was missing, and it does **not** confirm what I expected — which is why it
+is worth the space.
+
+**Reaching the classic episode selector took five emulator cycles, and each failure was a coordinate
+or a state assumption, not a probe defect:**
+
+| attempt | what happened | what it taught |
+|---|---|---|
+| 1 | all six captures byte-identical | **`KEYCODE_BACK` does not leave a level — it opens the PAUSE overlay.** The run spent its length tapping a paused level 0-1 |
+| 2 | landed back on the league screen | BACK does not leave the league screen either |
+| 3 | four taps of the league's own ← at (30,290) | did not leave it either |
+| 4 | main menu reached | only the league route's **five** pause→LIST→BACK rounds gets there; reuse the sequence that has evidence |
+| 5 | "Episode Locked" popup | the blind tile tap hit a **locked** episode; its tick is at (320,240) |
+
+⭐ **Then: `opener_11_episodes.png` is the CLASSIC EPISODE SELECTOR — a first for this project.**
+MIGHTY LEAGUE · TUTORIAL (0/45) · **POACHED EGGS (0/189)** · then padlocked episodes. Poached Eggs
+sits at (140,155), and its level grid (`opener_12_levelgrid.png`) shows 21 tiles with a single yellow
+`>` page arrow at the RIGHT EDGE, centre **(628,135)** — the previous run tapped (605,160), missed by
+~23 px, and moved nothing, which in a log is indistinguishable from "paging is free".
+
+**MEASURED, with the arrow actually hit (every capture differs, so the pages really turn):**
+
+| gesture | opens | duration |
+|---|---|---|
+| re-enter a screen (menu transition) | **142** | **1.8–2.1 s** |
+| **five page turns inside Poached Eggs** | **26 total** | **~0.49 s total** |
+
+⛔ **SO THE PAGE ARROWS ARE NOT THE RE-LOAD BURST, and `keepAssetsInMemory` should not be expected to
+fix them.** Paging costs ~5 opens per turn against 142 for a screen re-entry. R704q predicted exactly
+this from the scripts — paging is a `ScrollFrame` inside one menu, not a `MenuManager` transition —
+and the measurement now agrees with the reading instead of merely being consistent with it.
+
+⚠️ **THE ONE CAVEAT THAT COULD OVERTURN IT, STATED PLAINLY: THIS PROFILE IS EMPTY.** The grid reads
+**0/189 with every tile but the first padlocked**, while the owner's phone has real progress. A page
+of unlocked tiles carrying stars and scores may cost more than a page of padlocks. Against that,
+R704 already refuted per-page thumbnails (there are none — 6 shared atlases), so a 5× gap is
+unlikely to close. **The honest position: the owner's menu-transition stalls are explained and
+roughly halved; their page-arrow stall is NOT reproduced here and remains unexplained.**
+
+📌 **THE NEXT STEP IS NOW UNBLOCKED AND WAS NOT BEFORE.** Seeding progress was written off long ago
+("blocked by an encrypted save"), but this session recovered the pipeline: the SAVES key
+`44iUY5aTrlaYoet9lapRlaK1Ehlec5i0` plus `lua_corpus.py`'s encrypt/decrypt. A seeded profile with
+Poached Eggs unlocked would settle the caveat above directly.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
