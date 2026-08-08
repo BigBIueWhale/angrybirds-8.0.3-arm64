@@ -862,6 +862,28 @@ if [ -n "${ABSHIM_TARGETSDK:-}" ]; then
     X86R_APK="${X86R_APK%.apk}-tsdk${ABSHIM_TARGETSDK}.apk"
 fi
 
+# R725: ABSHIM_LUAGC changes bytes INSIDE dynamic/default.lua, so it must not share an artifact name
+# with the keepassets build it is an arm of (the R704u rule). Applied as a SUFFIX, after every other
+# naming rule, because as an ordinary assignment it LOST to the later SLOWCALL rule and both arms of
+# the A/B wrote one file — the second silently overwrote the first. The value is folded in, so
+# pause=400 and pause=1000 are distinct files too.
+if [ -n "${ABSHIM_LUAGC:-}" ]; then
+    X86R_APK="${X86R_APK%.apk}-luagc-$(printf '%s' "$ABSHIM_LUAGC" | tr -c 'a-zA-Z0-9' '-' | sed 's/-*$//').apk"
+fi
+
+# R725: ABSHIM_OPENLEVELS also changes bytes (it rewrites level_selection_layouts.lua), and only ONE
+# naming rule mentioned it — `MIRROR+OPENLEVELS`. Every other combination silently reused the name of
+# the build WITHOUT it. That is not hypothetical: profiling with MIRROR+GPROF+OPENLEVELS overwrote
+# `…-x86shim-gprof-mirror.apk`, which the VISUAL LEDGER pins by hash, and the gate caught it as
+# "rateepisode … whose BUILD is no longer current". Third instance of this collision in one session.
+# Suffixed only when the name does not already say openlevels, so the dedicated rule is not doubled.
+if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *openlevels*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
+    esac
+fi
+
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"
 rm -rf lib/armeabi-v7a lib/x86 lib/armeabi lib/arm64-v8a lib/x86_64
@@ -902,6 +924,14 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
   python3 /work/port/tools/patch_levelgate.py \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" || exit 1
+fi
+# R725: ABSHIM_LUAGC is emitted by gen_keepassets.py, which only RUNS under ABSHIM_KEEPASSETS. Set
+# alone it would produce a distinctly-NAMED apk containing no GC change at all, and the A/B would
+# compare two identical builds and report "GC makes no difference". Refuse instead of measuring a
+# silent instrument — this repo's signature error.
+if [ -n "${ABSHIM_LUAGC:-}" ] && [ "${ABSHIM_KEEPASSETS:-0}" != 1 ]; then
+  echo "   [FAIL] ABSHIM_LUAGC needs ABSHIM_KEEPASSETS=1 (the GC line is emitted by the regenerator);"
+  echo "          building anyway would yield a renamed apk with NO GC change in it."; exit 1
 fi
 if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
   # R711: read the ORIGINAL from the build's own staging tree ($WORK), not from work803/.

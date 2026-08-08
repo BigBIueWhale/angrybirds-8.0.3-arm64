@@ -1973,6 +1973,150 @@ overstate what these numbers support.
 120 ms in one route means the guest is doing real work per transition. That is Lua and scene setup —
 reachable by the existing profiling flags, no hardware needed.
 
+---
+
+## 🔬 R725 (cont. 846) — THE RESIDUAL DEAD ZONE IS **LUA INTERPRETATION**, not asset loading: 58.3% of emulated guest work
+
+R724 closed task #13 and named the next lever — *"83 `nativeUpdate` calls over 120 ms in one route
+means the guest is doing real work per transition. That is Lua and scene setup"* — but that was an
+**inference from a call count, not a measurement of what the guest executes.** `ABSHIM_GPROF` is the
+instrument that can say, because it hooks every Unicorn basic block and weights by block BYTES
+(~retired instructions) rather than block hits. It had never been pointed at a MENU TRANSITION;
+every prior profile in this repo is gameplay or level load.
+
+Built `ABSHIM_MIRROR=1 ABSHIM_GPROF=1 ABSHIM_OPENLEVELS=1` and ran the transition-heavy `episodes`
+route. **69 dumps, 116.2 G block-bytes.** Aggregated by 64 KB region:
+
+| region | share | |
+|---|---|---|
+| `engine+0x7c0000..0x7cffff` | **43.3%** | 50.35 G |
+| `engine+0x7d0000..0x7dffff` | **15.0%** | 17.39 G |
+| `engine+0x760000..0x76ffff` | 9.4% | 10.92 G |
+| `engine+0x650000..0x65ffff` | 4.1% | 4.76 G |
+
+**`0x7c0000..0x7dffff` = 58.3% of everything the guest executes**, and that region is the Lua 5.1
+core.
+
+**⚠️ THAT IDENTIFICATION IS STRUCTURAL, NOT ADDRESS PROXIMITY.** "It is near the known `lua_load` at
+`engine+0x7cc104`" would be exactly the reasoning that produced this project's worst errors, so it
+is not the evidence. The evidence is the disassembly of the hottest function in the region,
+`0x7c800c` (three of the top-20 blocks):
+
+```
+0x07c800c  push {r4..fp, lr}          ; + stack-protector load
+0x07c8038  ldr  r1, [r0, #0x14]       ; L->ci
+0x07c8044  sub  lr, r1, #0x18         ; L->ci--        <-- CallInfo is 0x18 = 24 bytes
+0x07c8054  str  lr, [r4, #0x14]       ; L->ci    = ...
+0x07c8058  str  ip, [r4, #0xc]        ; L->base  = ci->base
+0x07c805c  str  r3, [r4, #0x18]       ; L->savedpc = ...
+```
+
+Lua 5.1's `CallInfo` is `{base, func, top, savedpc, nresults, tailcalls}` = **exactly 24 bytes on
+32-bit**, and this is the call-return path restoring `base`/`top`/`savedpc` off it. That is Lua's
+`ldo.c`, identified by its own data layout. (It also re-confirms 32-bit Lua independently of the
+4-byte `lua_Number` finding.)
+
+**Individually the profile is FLAT** — the hottest single block is 2.77%, the hottest function ~4%.
+There is no one function to fix. The cost is the interpreter itself, spread over the whole core.
+
+**⚠️ LIMIT OF THIS METRIC, stated because it is easy to over-read.** GPROF weights by block BYTES,
+i.e. ~retired instructions — **not cycles and not wall time.** Memory-bound code costs more per byte
+than register code, so "58.3% of guest instructions" is not "58.3% of the stall". What it does
+support is the *ranking*, and the ranking is what was in question. The reason it transfers to the
+stall at all is R722: during these stalls `belwait=0` and the whole duration is call BODY, so the
+guest really is executing, not waiting on the emulator lock.
+
+ⓘ And the emulator's own dispatch overhead is already bounded and small — R541 measured the entire
+native-VM hook path at **2.76% of wall time**, with all zero-opcode entries worth at most 0.10%. So
+this 58.3% is the *guest's own work*, not emulation overhead standing in front of it. Those are the
+two candidate explanations for a slow interpreter and R541 already eliminated the second one.
+
+### What this rules out, which is the useful part
+
+* **More asset caching will not help.** Asset work is not in the top regions at all. `keepAssets`
+  already took what was there; a second round of the R704t trick has nothing left to take.
+* **It is not my own patch.** ⚠️ CHECKED, because it was a real risk: `gen_keepassets.py` emits
+  `dynamic/default.lua` as **plain Lua SOURCE**, which the engine must run through the parser. If
+  the profiled build had carried it, "Lua is hot" could have been self-inflicted. It did not — the
+  profiled build has KEEPASSETS **off** and carries Rovio's original 8,356-byte bytecode (decrypted
+  and checked, not assumed). The 58.3% is Rovio's own Lua.
+  * ⓘ Worth recording anyway: the **shipped** `-userfix` builds DO carry that file as 9,589 bytes of
+    source. One parse of 9.6 KB at startup, not a per-transition cost — but it is now a known fact
+    rather than an unexamined side effect of the fix.
+
+### The cheap lever this implies, and the trap in it
+
+Menu transitions allocate heavily, so Lua's **garbage collector** is the first-order suspect, and it
+is tunable from script alone — `collectgarbage("setpause"/"setstepmul")` — with no native change.
+`ABSHIM_LUAGC="pause=N,stepmul=N"` now exists for exactly this A/B.
+
+**It is a MEASUREMENT KNOB, NOT A SHIPPED DEFAULT.** Raising `setpause` buys collector time with
+memory, which is the same trade R704d **rejected** for `QUARANTINE_N`: a dead zone swapped for a
+mid-session OOM is not a fix. It ships only if it moves the stall *and* the heap holds.
+
+### Two build-plumbing defects this shook out, both silent, both caught by verifying
+
+1. **The A/B compared one file against itself.** `ABSHIM_LUAGC` was first added as an ordinary
+   `X86R_APK=` assignment — and **lost to the later `SLOWCALL` rule**, so both arms wrote
+   `…-x86shim-slowcall.apk` and the second silently overwrote the first. Now applied as a trailing
+   **suffix** next to the `tsdk` one, which is the pattern that survives later rules.
+2. **The baseline on disk was the GC arm.** Having clobbered it in (1), `…-slowcall.apk` still
+   contained `collectgarbage(...)`. Rebuilt. Both arms were then re-checked by *decrypting
+   `default.lua` out of each APK* and printing the GC lines — `gc=NONE` vs
+   `gc=['setpause 1000','setstepmul 400']` — rather than trusting the filenames.
+
+   ⇒ Neither would have produced an error. Both would have produced a clean, plausible "GC makes no
+   difference" that was really a file compared with itself. `ABSHIM_LUAGC` set *without*
+   `ABSHIM_KEEPASSETS` is now a hard build failure for the same reason: the GC line is emitted by
+   the regenerator, so alone it yields a renamed APK with no GC change in it.
+
+### ❌ THE GC LEVER IS A NULL. `pause=1000,stepmul=400`, 20 transitions, episodes route
+
+The suspicion was reasonable and it is wrong. **Three runs of the SAME baseline APK were measured
+first**, so the null is against a known noise band instead of against one number:
+
+| | base | rep2 | rep3 | **lua-GC** |
+|---|---|---|---|---|
+| slow calls >120 ms | 50 | 50 | 51 | 48 |
+| >1000 ms | 10 | 8 | 8 | 8 |
+| **worst (ms)** | 4915 | 4901 | 4848 | **4931** |
+| **2nd worst (ms)** | 2564 | 2518 | 2500 | **2595** |
+| total stalled (ms) | 29645 | 29287 | 29110 | 28553 |
+| median stall (ms) | 216 | 228 | 212 | 222 |
+
+* The baseline band is **tight** — total stalled spans 535 ms (1.8%), stall counts 50/50/51. So this
+  is a well-powered test and the null is a real null, not a shrug.
+* **Worst and second-worst are HIGHER under GC tuning than in any of the three baselines.** Those two
+  numbers *are* the owner's dead zone. On the metric that matters it is marginally worse.
+* Aggregate stalled time falls 2-4%, just outside the band. Real, and far too small to feel.
+
+⇒ **`ABSHIM_LUAGC` does not ship.** It stays as a diagnostic knob with this result attached, so the
+idea is not re-tried from scratch. Lua being 58.3% of guest work does **not** mean the collector is
+the problem; the interpreter is busy doing actual interpretation.
+
+### ⚠️ A caution R724's numbers now need
+
+R724 reported **83** slow calls for "the same" route at 20 rounds; the three baselines here give
+50/51. That is **not** run-to-run noise — the band above rules that out. It is a BUILD difference:
+both were written to `out/angrybirds-8.0.3-x86shim-slowcall.apk`, but today's carries
+`ABSHIM_OPENLEVELS`, which changes what the route can reach. Same filename, different program.
+
+That is the *same* hazard as defect (1) above, and it means **stall counts must not be compared
+across sessions by filename.** R724's internal 5-vs-20 comparison is unaffected (one build, one
+session); its absolute counts are not comparable to anything measured later.
+
+### 📌 What is actually left
+
+Not asset loading (taken), not the collector (this entry), not emulator dispatch (R541 bounds it at
+2.76%). What remains is that **the guest executes a great deal of Lua per transition**, and cutting
+it needs to know *which* Lua — script and line, not ARM addresses.
+
+That instrument is buildable and nothing blocks it: `L->ci->func` → `Closure*` → `Proto*` →
+`TString *source` + `linedefined`, all readable from guest memory by the shim, with the `CallInfo`
+layout already confirmed above. That would turn "58.3% is in the Lua core" into "X% is in
+`level_selection_layouts.lua:NNN`" — which is the form a targeted script patch can act on, exactly
+as `keepAssetsInMemory` acted on the asset burst.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

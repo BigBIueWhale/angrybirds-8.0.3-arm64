@@ -25,6 +25,7 @@ every string constant in the original appears in the output before writing anyth
 The engine can compile source: its loader (engine+0x7cc104) is the stock Lua 5.1 `lua_load`
 dispatch, taking the undump path only when the first byte is 0x1b. So no bytecode emitter is needed.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -94,6 +95,39 @@ def emit(entries):
     L.append("-- gameplay never turns it on. The measured defect it targets: every return to the")
     L.append("-- level selector re-opens exactly 142 already-loaded assets in ~1.9-2.1 s.")
     L.append("dynamic.keepAssetsInMemory(true)")
+
+    # ---- R725: OPTIONAL Lua GC tuning, off unless ABSHIM_LUAGC is set --------------------------
+    # WHY THIS KNOB EXISTS. R724 left "what is the guest doing for the remaining ~1-1.4 s per menu
+    # transition?" open and named it as the next lever. R725 answered it with the GPROF guest
+    # profiler over the transition-heavy episodes route: 58.3% of ALL emulated block-bytes fall in
+    # engine+0x7c0000..0x7dffff, and that region is the Lua 5.1 core — confirmed structurally, not
+    # by address proximity: the hottest function there pops a 0x18-byte CallInfo (`sub lr,r1,#0x18`)
+    # and restores base/top/savedpc, and Lua 5.1's CallInfo is exactly 24 bytes on 32-bit; the
+    # already-known `lua_load` dispatch at engine+0x7cc104 sits in the same region.
+    #
+    # So the residual dead zone is LUA INTERPRETATION, not asset loading. Menu transitions build a
+    # lot of short-lived Lua objects, which makes the collector a first-order suspect — and Lua's
+    # GC is tunable from script with no native change at all.
+    #
+    # ⚠️ THIS IS A MEASUREMENT KNOB, NOT A SHIPPED DEFAULT. Raising `setpause` trades memory for
+    # collector time, which is the exact trade R704d REJECTED for QUARANTINE_N (a dead zone swapped
+    # for a mid-session OOM is not a fix). It ships only if it moves the stall AND the heap holds.
+    gc = os.environ.get("ABSHIM_LUAGC", "").strip()
+    if gc:
+        opts = {}
+        for part in gc.split(","):
+            if "=" not in part:
+                raise SystemExit(f"ABSHIM_LUAGC: expected key=value, got {part!r}")
+            k, v = part.split("=", 1)
+            k = k.strip()
+            if k not in ("pause", "stepmul"):
+                raise SystemExit(f"ABSHIM_LUAGC: unknown key {k!r} (pause, stepmul)")
+            opts[k] = int(v)
+        L.append("")
+        L.append("-- R725: Lua GC tuning (ABSHIM_LUAGC=%s). Diagnostic build; see gen_keepassets.py." % gc)
+        for k in ("pause", "stepmul"):
+            if k in opts:
+                L.append('collectgarbage("set%s", %d)' % (k, opts[k]))
     return "\n".join(L) + "\n"
 
 
