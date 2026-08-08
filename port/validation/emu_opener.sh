@@ -253,7 +253,13 @@ else
   # previous run hit a LOCKED tile and raised an "Episode Locked" popup, whose tick sits at ~(320,240)
   # — dismiss it first, or every later tap lands on the popup instead of the game.
   adb shell input tap 320 240 >/dev/null 2>&1; sleep 4      # dismiss "Episode Locked" if present
-  adb shell input tap 140 155 >/dev/null 2>&1; sleep 10     # POACHED EGGS — the owner's episode
+  adb shell input tap 140 155 >/dev/null 2>&1               # POACHED EGGS — the owner's episode
+  # CAPTURE EARLY AS WELL AS LATE. With the level gate open (R707) the grid's tiles are tappable,
+  # and the single +10 s capture came back as a LEVEL INTRO CARD rather than the grid — so the one
+  # screen the run existed to photograph was the one it missed. A +3 s shot catches the grid before
+  # any later tap can leave it; both are kept because which one is the grid is itself information.
+  sleep 3;  shot 12a_grid_early
+  sleep 7
   dismiss_system_dialogs >/dev/null 2>&1
   shot 12_levelgrid
   say "    level-grid capture: $(stat -c %s "$OUT/opener_12_levelgrid.png" 2>/dev/null) bytes"

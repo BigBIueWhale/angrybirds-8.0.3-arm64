@@ -126,6 +126,12 @@ fi
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
     OUT_APK="angrybirds-8.0.3-arm64-userfix.apk"
 fi
+# The same three fixes PLUS every level unlocked. Named last so it never overwrites the build that
+# keeps Rovio's progression intact; the owner should be able to pick either.
+if [ "${ABSHIM_SAVGUARD:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] \
+   && [ "${ABSHIM_ZOOMFIX:-0}" = 1 ] && [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
+    OUT_APK="angrybirds-8.0.3-arm64-userfix-open.apk"
+fi
 # THE DIAGNOSTIC TWIN of the owner's build (R704z): everything they already have, plus the two probes
 # that can name the PAGE-ARROW dead zone — which R704v showed is NOT the asset re-load burst and which
 # the emulator does not reproduce at all. Named last so it never overwrites the build they run.
@@ -713,6 +719,20 @@ if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
       /work/work803/assets/data/levels/1_PoachedEggs/Level77.lua \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
     || { echo "   [FAIL] camera patch refused — not shipping a half-patched level"; exit 1; }
+fi
+# R707: ABSHIM_OPENLEVELS=1 — open every level in the selector. VERIFIED BEFORE SHIPPING, unlike
+# R706: the padlock is drawn iff `level.starsRequired` is truthy (closeBasicLevel), and the switch
+# the caller uses is LSGridLayout:isLevelOpen = `level.unlocked or settingsWrapper:isLevelOpen(...)`.
+# Forcing that true routes every tile to openBasicLevel, so no padlock is built and the tile plays.
+# Confirmed on the emulator: the Poached Eggs grid renders all 21 tiles NUMBERED with NO PADLOCKS,
+# against a baseline of one open tile and 20 locks. Two instructions, matched by shape not index.
+# ⚠️ Changes progression, so it is a SEPARATE artifact — keeping Rovio's gating is the owner's call.
+if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
+  echo "   R707: opening the level gate"
+  python3 /work/port/tools/patch_levelgate.py \
+      /work/work803/assets/data/scripts/menus/level_selection_layouts.lua \
+      "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
+    || { echo "   [FAIL] level-gate patch refused"; exit 1; }
 fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json

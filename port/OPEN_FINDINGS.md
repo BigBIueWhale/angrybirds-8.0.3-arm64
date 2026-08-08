@@ -1313,17 +1313,22 @@ than by index, so a layout that differs is refused instead of mis-patched. Verif
 instructions [0] and [1] of sub-proto #8 change, main code identical, 31 protos and 24 constants
 unchanged.
 
-⛔ **NOT SHIPPED, AND THAT IS THE POINT.** The emulator run boots (frame[601]) but the route entered a
-level rather than displaying the grid, so **whether the tiles actually unlock is UNOBSERVED**.
-Shipping it now would repeat R706 exactly: a well-verified patch to an unverified hypothesis. It is
-wired only into the x86 test path (`ABSHIM_OPENLEVELS=1`), never into `build_apk.sh`, so no
-user-facing artifact can contain it.
+✅ **AND NOW IT IS VERIFIED, WHICH IS WHY IT SHIPS.** The first run boots but the route tapped
+*through* to a level instead of displaying the grid — the one screen it existed to photograph was the
+one it missed, precisely because unlocked tiles are tappable. Adding a **+3 s capture** alongside the
++10 s one caught it:
 
-📌 **TO FINISH IT:** one run whose route STOPS on the Poached Eggs grid (the current one taps through
-to a level because unlocked tiles are tappable), comparing the capture against the padlocked
-baseline. ⓘ Note also that **episode** gating is a SEPARATE predicate — `isEpisodeOpen`, "unlock this
-episode after unlocking the last level of the previous" — which this patch does not touch and which
-still showed "Episode Locked" in the same run.
+> `opener_12a_grid_early.png` — the Poached Eggs grid with **all 21 tiles numbered 1-21 and NO
+> PADLOCKS**, against a baseline of one open tile and twenty locks carrying star requirements.
+
+**That is the hypothesis confirmed before shipping**, which is the whole difference from R706.
+📦 **`out/angrybirds-8.0.3-arm64-userfix-open.apk` = `75a8895f04d7e38f`** — the three fixes plus this,
+all four re-confirmed by reading the artifact. It is a SEPARATE artifact: `…-userfix.apk`
+(`4c11b2ba1a215e34`) still keeps Rovio's progression, because which one to play is the owner's call.
+
+ⓘ **EPISODE gating is a different predicate** — `isEpisodeOpen`, *"unlock this episode after
+unlocking the last level of the previous"* — untouched by this patch and still shown in the same run.
+With every level of an episode now openable, that gate should fall naturally on completion.
 
 🐛 *Two self-inflicted bugs, both caught by their own checks: the shape matcher looked `unlocked` up
 in the PARENT's constant table when sub-protos carry their own; and the verifier re-ran that matcher
