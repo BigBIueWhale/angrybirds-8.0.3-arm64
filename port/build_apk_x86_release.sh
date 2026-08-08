@@ -705,6 +705,13 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # that is one arm of the A/B.
 [ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_HEAPHW:-0}" = 1 ] \
     && X86R_APK="angrybirds-8.0.3-x86shim-mirror-keepassets-heaphw.apk"
+# R704x: the MIRROR OF WHAT THE OWNER WAS ACTUALLY GIVEN. The arm64 build shipped to them is
+# SAVGUARD + KEEPASSETS together, and until now those two had only ever been run SEPARATELY — the
+# save guard refuses small writes, the asset patch replaces the script that drives asset groups, and
+# "each half worked alone" is not evidence that the pair does. arm64 cannot be executed on this box,
+# so this combination is the only way to exercise what was handed over.
+[ "${ABSHIM_MIRROR:-0}" = 1 ] && [ "${ABSHIM_KEEPASSETS:-0}" = 1 ] && [ "${ABSHIM_SAVGUARD:-0}" = 1 ] \
+    && X86R_APK="angrybirds-8.0.3-x86shim-mirror-savguard-keepassets.apk"
 [ "${ABSHIM_LVMCOST:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-lvmcost.apk"
 [ "${ABSHIM_BRCOST:-0}" = 1 ]               && X86R_APK="angrybirds-8.0.3-x86shim-brcost.apk"
 [ "${ABSHIM_PCMVERIFY:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-pcmverify.apk"

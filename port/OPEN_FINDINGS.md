@@ -1114,6 +1114,52 @@ they are padlocks or level numbers, and R704 already established there are **no 
 thumbnails, only 6 shared atlases**. A 28× swing from lock state is not plausible. **The page arrows
 remain not-the-re-load-burst.**
 
+## ✅ R704x — THE COMBINATION THE OWNER WAS ACTUALLY GIVEN IS NOW EXERCISED, NOT JUST ITS HALVES
+
+`angrybirds-8.0.3-arm64-savguard-keepassets.apk` pairs the save guard with the regenerated
+`dynamic/default.lua`, and until now those two had **only ever been run separately** — one refuses
+small writes, the other replaces the script that drives asset groups. "Each half worked alone" is not
+evidence that the pair does, and arm64 cannot be executed on this box, so the x86 mirror of the same
+pairing is the only way to exercise what was handed over.
+
+Built as `angrybirds-8.0.3-x86shim-mirror-savguard-keepassets.apk`, verified to carry **both**
+changes by reading the artifact (the guard's symbols in the shim; `keepAssetsInMemory(true)` in the
+decrypted `default.lua`), then run through `emu_save_test.sh`:
+
+```
+DONE (FAIL=0)
+  first launch wrote 40 private files
+  settings.lua survived the relaunch (1552 B) · highscores.lua survived (272 B)
+  125/125 constructors on the second launch · frame[601] · h_fatal 0 · 32 read-backs
+```
+
+⭐ **So the guard still lets legitimate saves through while the asset patch is active, and the game
+still boots, renders and reloads its own state.** The re-load reduction itself is not re-measured
+here and does not need to be: `ABSHIM_SAVGUARD` only touches `f_rename`, which cannot affect asset
+opens, and the reduction was measured in isolation at 1,099 → 635.
+
+⚠️ **Still not device-verified.** This is the mirror, not the A56.
+
+## ➖ R704y — THE STAR GATE: located precisely, NOT defeated
+
+Chasing R704w's resume point got as far as naming the mechanism and no further, which is worth
+recording so the next attempt starts here rather than repeating it.
+
+* **`starLimits.lua` is the thresholds data**, and it does something unusual: it sets **one global
+  per level** (`_G['Level1'] = {silverScore=30000, goldScore=32000, eagleScore=17000,
+  rovioScore=33000}`), not entries in a table. 1,057 levels carry thresholds; 155 are named
+  `LevelNN`. Extracting them needs REGISTER tracking — the values are `LOADK`ed into registers
+  first, so an RK-only reader returns `None` for every field and looks like an empty file.
+* **`starTable` is never assigned by any of the 808 scripts** — only read. It is therefore
+  populated natively or via a `loadLuaFileToObject`-style environment load.
+* `level_utils` counts a level when `starTable[name].goldScore <= highscores[name].score`.
+
+⛔ **AND THE OBVIOUS EXPLANATION IS REFUTED: the seeded score is NOT too low.** Level1's `goldScore`
+is **32,000** against a seeded **100,000**, and 108 of the 155 `LevelNN` thresholds sit below it. The
+grid still reads ⭐0/189. So the star total is not simply "score vs threshold, recomputed on view" —
+something else (an empty `starTable` at episode-select time, a stored total, or a name mismatch
+between the episode's level list and the highscore keys) is in the way. **Not guessed at further.**
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
