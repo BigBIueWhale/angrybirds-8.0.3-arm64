@@ -151,6 +151,13 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# R729b: own name, trailing suffix -- the rule this session had to learn four times.
+if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *keepingame*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-keepingame.apk" ;;
+    esac
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for
@@ -749,6 +756,18 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
     || { echo "   [FAIL] level-gate patch refused"; exit 1; }
+fi
+# R729b: ABSHIM_KEEPINGAME=1 stops the engine discarding in-game assets on level exit
+# (dynamicassets.lua calls dynamic.releaseInGame(true) there), which is why re-entering the SAME
+# level on the A56 still re-opens 137 assets and costs ~3.2 s even with keepAssetsInMemory on.
+# ⚠️ MEASUREMENT VARIANT. It trades memory for latency -- the trade R704d rejected for QUARANTINE_N --
+# so it stays out of the owner's build until the heap is measured on the device (the R704u bar).
+if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
+  echo "   R729b: keeping in-game assets across level exit"
+  python3 /work/port/tools/patch_ingameassets.py \
+      "$WORK/assets/data/scripts/dynamicassets.lua" \
+      "$WORK/assets/data/scripts/dynamicassets.lua" \
+    || { echo "   [FAIL] in-game asset patch refused"; exit 1; }
 fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json

@@ -888,6 +888,21 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *keepingame*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-keepingame.apk" ;;
+    esac
+fi
+# R729b/R729c: kept in PARITY with build_apk.sh so the proxy is the same program (R614). The patch
+# itself is REFUTED — it crashed the game on the A56 with UC_ERR_INSN_INVALID — and is gated off.
+if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
+  echo "   R729b: keeping in-game assets across level exit (REFUTED — crashes; measurement only)"
+  python3 /work/port/tools/patch_ingameassets.py \
+      "$WORK/assets/data/scripts/dynamicassets.lua" \
+      "$WORK/assets/data/scripts/dynamicassets.lua" \
+    || { echo "   [FAIL] in-game asset patch refused"; exit 1; }
+fi
 
 # R727: CALLCOST changes the shim binary, so it gets its own name — a trailing suffix, for the same
 # reason LUAGC does (an ordinary assignment loses to later rules and the A/B compares one file).

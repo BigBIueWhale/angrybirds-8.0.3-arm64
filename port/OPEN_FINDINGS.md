@@ -2421,6 +2421,41 @@ over a 20-minute soak and found none. **The bar here is the same: measure the he
 a real session, before this is offered to the owner.** The measurement is now cheap — `install -r`,
 the 6-cycle level↔selector workload above, and the `[opener]`/`[slowcall]` pair.
 
+### ❌ R729c — IT WAS BUILT, IT WAS MEASURED, AND IT **CRASHES THE GAME**. `ABSHIM_KEEPINGAME` does not ship
+
+`patch_ingameassets.py` was written (signature-matched, refuses unless it finds exactly 2 sites with
+exactly 1 passing `true`, verifies by re-reading), wired as `ABSHIM_KEEPINGAME=1`, built as its own
+artifact, installed on the A56, and run against the same 6-cycle workload.
+
+**It killed the app partway through the second cycle:**
+
+```
+[FAULT] e=10(Invalid instruction (UC_ERR_INSN_INVALID)) pc=engine+0xa5e644 sp=0x8f7fe7b0 lr=+0x12cdf4
+shim_call Java_…_nativeUpdate emu=Invalid instruction
+call[11] Java_…_nativeDeinit
+```
+
+**`engine+0xa5e644` is PAST THE END OF `.text` (`[0x37e40, 0x965280)`)** — the guest branched into
+non-code. That is corrupted state, not a missing feature and not an emulator gap.
+
+⇒ **`dynamic.releaseInGame(true)` is not merely a cache eviction; the engine depends on it.** Skipping
+it leaves stale handles that a later frame dereferences. The two polarities being "both used by
+Rovio's own code" was true and still misled me: the `false` site is guarded by `startedFromEditor`,
+an entirely different lifecycle where the in-game teardown never runs.
+
+⚠️ **AND THE MEMORY QUESTION WAS NEVER REACHED.** I predicted the risk as an OOM, gated on a heap
+measurement, and then the run died of something else entirely before any heap number existed — the
+`dumpsys meminfo` field parse silently produced empty strings for all six cycles and I did not
+notice until the app turned out to be dead. **A gate aimed at the wrong failure mode is not a gate.**
+
+📌 What survives: the *attribution* (R729b's call sites and the located instruction) is unaffected —
+level entry really does re-open 137 assets because the engine discards them. What is refuted is the
+one-instruction remedy. Anything further here has to keep the release and make the RE-LOAD cheaper
+(the assets are re-read from the APK every time), not skip the release.
+
+ⓘ The owner's phone was restored to `75a8895f04d7e38f` immediately, verified by hashing the installed
+APK — not by assuming the install worked.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
