@@ -1585,6 +1585,49 @@ defect), reproducibility (R711, defect), documented hashes (R712, defect), proxy
 (R713, already sound). **A method that only ever finds problems is not being applied honestly; this
 one reports when the answer is "fine".**
 
+## ➖ R714 — RE-TESTED "arm64 EXECUTION IS CLOSED". **IT HELD.** The DO-NOT entry is not stale
+
+Having found several "closed" claims to be stale this session — R704o's *"offline Lua recovery is a
+dead end"* (it is not), and the Level77 zoom filed as *"original Rovio behaviour, closed"* (fixable,
+R705) — the arm64-execution closure deserved the same scepticism rather than deference. **The fix
+builds have never executed on arm64 ANYWHERE**, which is the largest remaining gap in what the owner
+was handed, so it was worth the compute to check.
+
+**Ran it properly.** Extracted `qemu-system-aarch64` from `ab-qemu-probe`, applied
+`patch_emulator_arm64.py` (the `-soundhw` → `-pidfile` token patch, 7 bytes, sha256 verified), and
+launched `arm64_real_run.sh` with `ABSHIM_APK` pointed at `…-userfix-open.apk`.
+
+**Result after 100 minutes of TCG:**
+
+```
+~6000s: init lines 61930, log 78397 lines
+  [FAIL] never reached boot_completed
+  kernel markers: 2   init lines: 61931
+  (that is how far it got — not a verdict on the APK, which never got to run)
+```
+
+The record's successful-boot reference is ~20,268 init lines; this passed **three times** that
+without `boot_completed`, i.e. userspace is looping rather than progressing. ⭐ **So the closure is
+REAL and R159/R159b stands. The harness deserves credit for saying "that is how far it got" instead
+of dressing a timeout as a result.**
+
+**WHAT THIS COSTS AND WHAT IT BUYS.** ~100 minutes of compute for a negative. It buys: the DO-NOT
+entry is now re-validated with fresh evidence rather than inherited, and the honest statement to the
+owner is that **their fix builds have arm64 evidence only from static audit (ELF is AArch64,
+16 KB-aligned, links libm) plus the qemu-user engine load and 125 constructors — not from execution.**
+Everything behavioural is the x86 mirror, whose content is byte-identical (R713).
+
+⛔ **DO NOT RETRY THIS.** Four sessions of blockers were already solved to get this far and the wall
+is behind them. The only real arm64 execution available is the owner's A56.
+
+⚠️ **A SIDE-EFFECT WORTH KNOWING: the run made an unrelated gate check fail transiently.**
+`test_readerleak.sh`'s BEHAVIOURAL half spawns a stand-in process and polls for the trap to reap it;
+with a 100-minute TCG emulator still winding down, the reap outran the poll window and it reported
+*"the reader survived the script that spawned it"*. Re-run three times immediately after: 0 failures
+each. **Not papered over — verified stable rather than assumed** — but the next person to run the
+gate under heavy load should know that check is load-sensitive, and that a single red from it is
+worth repeating before believing.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
