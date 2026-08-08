@@ -1935,6 +1935,44 @@ available: this box is headless, so `-gpu host` has nothing to talk to.
 📌 Task #13 stays open until that warm-start run is done, but the interpretation to carry forward is:
 **recurring stalls = real and halved; the 4.9 s one = probably my renderer, not their phone.**
 
+## ✅ R724 — TASK #13 CLOSED: the big stall is **ONE-OFF AT STARTUP**, proven by scaling the workload 4x
+
+R723 indicated the ~4.9 s stall was shader compilation but called it *"strongly indicated, not
+proven"*, and named a warm-restart test. **That test would not have discriminated** — GL shader
+caches survive process death either way. The question that actually decides it for the owner is
+*"does it recur per UI operation?"*, and that is settled by scaling the workload:
+
+| | 5 transitions | **20 transitions** |
+|---|---|---|
+| shader-source loads in the run | 264 | **264 — IDENTICAL** |
+| `nativeUpdate` stalls > 2,000 ms | 1 | **1 — IDENTICAL** |
+| worst stall | 4,905 ms | 5,070 ms |
+| next worst | 1,215 ms | 1,408 ms |
+| stalls > 120 ms | 28 | 83 (scales with work, as expected) |
+
+⭐ **Quadrupling the transitions changed NOTHING about either the shader count or the big-stall
+count, while the ordinary stall count scaled 3x as it should.** Shader compilation happens once, the
+multi-second stall happens once, and **neither is per-transition.** Task #13 closed: it is a
+**one-off startup cost**, and R723's software-rasteriser attribution stands as the mechanism.
+
+**WHAT THE OWNER SHOULD ACTUALLY EXPECT, stated without flattery:**
+
+* **One startup pause.** On this software rasteriser it is ~5 s; on the A56's real GPU shader
+  compilation is far cheaper, so it should be much smaller — but that part is inference, not
+  measurement (R723).
+* **Per-transition stalls, fixed build: worst 1,408 ms, and only 3 of 83 exceed 1 s.** Scaled to the
+  A56 by R721's 1.45x-2.9x, that is roughly **2-4 s worst case, ~1.5-2.9 s typical**.
+* **Unfixed, the same measurement gave 2,349 ms second-worst and four stalls over 2 s** — roughly
+  **3.4-6.8 s** scaled, which is where their "four to five seconds" came from.
+
+⇒ **The fix roughly halves it and does not eliminate it.** They should notice a clear improvement
+and may still meet pauses of a second or two on menu changes. Saying it is "fixed" outright would
+overstate what these numbers support.
+
+📌 **The remaining lever is now visible and is NOT asset loading:** 83 `nativeUpdate` calls over
+120 ms in one route means the guest is doing real work per transition. That is Lua and scene setup —
+reachable by the existing profiling flags, no hardware needed.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
