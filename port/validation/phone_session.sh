@@ -52,7 +52,9 @@ ADB=""
 # tracked file from naming a build-host path, because a clean clone on another machine would then
 # carry this box's layout as if it were universal.
 for c in "${ABSHIM_ADB:-}" "$(command -v adb 2>/dev/null)" "$HOME/Android/Sdk/platform-tools/adb" \
-         "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
+         "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb" \
+         $(ls -dt "$HOME"/Desktop/rustdesk_fork/online/*android-sdk*/platform-tools/adb \
+                  "$HOME"/Desktop/rustdesk_fork/online/.*android-sdk*/platform-tools/adb 2>/dev/null); do
     [ -n "$c" ] && [ -x "$c" ] && { ADB="$c"; break; }
 done
 if [ -z "$ADB" ]; then

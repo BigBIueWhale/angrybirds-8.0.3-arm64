@@ -39,7 +39,9 @@ say(){ printf '%s\n' "$*" | tee -a "$LOG"; }
 
 ADB=""
 for c in "${ABSHIM_ADB:-}" "$(command -v adb 2>/dev/null)" \
-         "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
+         "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb" \
+         $(ls -dt "$HOME"/Desktop/rustdesk_fork/online/*android-sdk*/platform-tools/adb \
+                  "$HOME"/Desktop/rustdesk_fork/online/.*android-sdk*/platform-tools/adb 2>/dev/null); do
     [ -n "$c" ] && [ -x "$c" ] && { ADB="$c"; break; }
 done
 [ -n "$ADB" ] || { say "FATAL: no adb"; exit 1; }

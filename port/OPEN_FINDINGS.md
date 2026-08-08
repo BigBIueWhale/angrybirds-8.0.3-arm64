@@ -1368,6 +1368,42 @@ stray tap ENTERS A LEVEL. That is why R707's first +10 s capture was a level int
 +3 s one showed the grid. A helper that is harmless on a locked screen is destructive on an unlocked
 one.*
 
+## 🔧 R709 — EVERY PHONE HARNESS COULD SILENTLY SKIP. The SDK moved, and 17 scripts had no way to notice
+
+Found by chasing a gate failure that looked like a repo defect and was not.
+
+**WHAT HAPPENED.** The box's own rustdesk tooling renamed the Android SDK mid-session —
+`online/android-sdk/` → `online/.rustdesk-retired-android-sdk-<digits>-legacy-resolver/`. The path
+worked at the start of an iteration and was gone by the end. ⚠️ **And then it CAME BACK, with the
+retired copy left alongside it** — so the durable fact is not the new name (a first draft of this
+note recorded exactly that, wrongly) but that **the location is volatile and must be resolved, never
+trusted.**
+
+**WHY IT MATTERED MORE THAN IT LOOKED.** Both failure modes are silent:
+
+| shape | count | behaviour when the SDK moves |
+|---|---|---|
+| hardcoded candidate list ending at `…/android-sdk/platform-tools/adb` | 8 | stops finding adb |
+| `ADB="${ABSHIM_ADB:-adb}"` | 9 | resolves to the literal string `adb`, not on PATH here ⇒ **`[SKIP] no device attached` WITH A DEVICE ATTACHED** |
+
+That second row is the dangerous one: a harness reporting "no device" while the phone sits there is
+indistinguishable, in a log, from an honest skip. `phone_deadzone.sh` — the one script that exists
+for the owner's unexplained page-arrow stall — was in it.
+
+**THE VISIBLE SYMPTOM WAS MISLEADING:** `test_phonesession.sh` failed the offline gate with *"the dry
+run planned nothing"*, which reads like a broken script. Proved otherwise by stashing every edit and
+reproducing it at the previous HEAD, then watching it go 6-passed/0-failed with `ABSHIM_ADB` set.
+
+**FIX:** `port/validation/lib_adb.sh` → `resolve_adb()` — ABSHIM_ADB, then PATH, then the canonical
+path, then a **newest-first glob over `*android-sdk*` including dotted/retired copies** (newest
+first so a live SDK wins over a retirement leftover when both exist, as they now do). Wired into
+`phone_deadzone.sh` and into all 8 hardcoded lists; all 21 phone harnesses parse. Verified in both
+worlds: normal resolution, and with the canonical directory unavailable, where the glob finds the
+retired copy. `phone_session.sh --dry-run` from a bare environment now prints the adb path and
+`device: 21091116UG (API 33)` instead of stopping.
+
+$HOME-relative throughout, so the claim gate's ban on build-host paths in tracked files still holds.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 

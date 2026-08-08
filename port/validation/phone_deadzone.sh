@@ -45,7 +45,13 @@
 #     guard that can be evaded by moving an install into a here-doc would be worthless. Rewording a
 #     comment is the cheap side of that trade; loosening the guard is not.
 set +e
-ADB="${ABSHIM_ADB:-adb}"
+# Resolve adb rather than hoping it is on PATH. `${ABSHIM_ADB:-adb}` resolves to the literal string
+# `adb`, which is NOT on PATH on this box, so the [SKIP] below would fire with a phone attached —
+# reporting "no device" while the device sits there. The SDK also MOVED mid-session on 2026-08-08
+# (rustdesk tooling renamed it), so a hardcoded path is not enough either; lib_adb.sh globs for it.
+. "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+if command -v resolve_adb >/dev/null 2>&1; then ADB="$(resolve_adb)"; fi
+ADB="${ADB:-${ABSHIM_ADB:-adb}}"
 PKG=com.rovio.angrybirds
 SECS="${1:-90}"
 LABEL="${2:-pages}"

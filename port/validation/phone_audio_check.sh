@@ -67,7 +67,9 @@ say "  [ OK ] every phone-path variant is fresh against the shim source"
 
 if ! command -v adb >/dev/null 2>&1; then
   for c in "${ABSHIM_ADB:-}" "$HOME/Android/Sdk/platform-tools/adb" \
-           "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb"; do
+           "$HOME/Desktop/rustdesk_fork/online/android-sdk/platform-tools/adb" \
+         $(ls -dt "$HOME"/Desktop/rustdesk_fork/online/*android-sdk*/platform-tools/adb \
+                  "$HOME"/Desktop/rustdesk_fork/online/.*android-sdk*/platform-tools/adb 2>/dev/null); do
     [ -n "$c" ] && [ -x "$c" ] && { PATH="$(dirname "$c"):$PATH"; export PATH; break; }
   done
 fi
