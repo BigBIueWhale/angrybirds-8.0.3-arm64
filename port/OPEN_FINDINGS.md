@@ -2456,6 +2456,36 @@ one-instruction remedy. Anything further here has to keep the release and make t
 ⓘ The owner's phone was restored to `75a8895f04d7e38f` immediately, verified by hashing the installed
 APK — not by assuming the install worked.
 
+### 🔍 R729d — TASK #10 (stars reset): **NOT REPRODUCED on the fixed build**, and the "0" is a different counter
+
+The owner reported stars resetting to zero, occasionally showing 36. On the A56, on
+`75a8895f04d7e38f`, force-stopped and relaunched **twice**:
+
+| | restart 1 | restart 2 |
+|---|---|---|
+| Poached Eggs progress | **107/189** | **107/189** |
+| feathers | 0/63 | 0/63 |
+
+**Stable. No reset.** Per-level stars also render correctly on page 1.
+
+**The `0` the owner saw is very likely a different counter.** The top-bar star sits immediately beside
+the gem and coin counters — it is the **currency row**, not the progress total, and 0 is the expected
+balance with no purchases. Progress lives on the episode card (107/189) and the grid corner.
+
+⚠️ **This is NOT "the bug is fixed", and the distinction matters:** they reported it against
+`af05dc37`, which had **no save guard at all**. Two restarts on a build that *does* have one cannot
+separate "the guard fixed it" from "it was always the currency counter" from "it is intermittent and
+did not fire today". What can be said: **it does not reproduce in 2/2 restarts on the build they now
+have**, and the counter they described reading 0 is one that is *supposed* to read 0.
+
+📌 To close it properly the owner has to say WHICH number they watched. Top-bar star ⇒ no bug.
+107/189 dropping to 0 ⇒ a save-load failure, and the save guard plus `[savguard]` logging is already
+on their build to catch it.
+
+ⓘ `run-as` is refused on this package (`not debuggable`) — the APK is debug-**signed**, not
+`android:debuggable`. The save cannot be read off the device that way; a future attempt needs a
+manifest flag or a shim-side dump.
+
 **(4) ✅ NO AIM / TARGET LINE — CLOSED, NOT A PORT DEFECT.** Both halves of the hypothesis are now
 confirmed with evidence.
 
