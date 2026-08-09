@@ -5323,6 +5323,43 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### ✅ R744 — **THE INSTRUMENT IS WRITTEN AND COMMITTED — and it finds a 35-LEVEL POPULATION the old sweep hid**
+
+`port/tools/scan_ipad_cameras.py`. Reads the **`ipad` sub-table** the engine actually consults
+(R729r), tracks **nested** tables, **aliases rather than copies** so assign-then-populate is followed,
+and walks every proto recursively.
+
+**It reproduces R729s exactly, which is what makes the new number believable:**
+
+    self-check  Level43 bird=(-805.74, 2179.24)  castle=(None, None)      [ OK ]
+    self-check  Level77 bird=(96.67, 1552.24)    castle=(96.67, 1552.24)  [ OK ]
+
+    1082 level files
+      bird+castle ipad both readable : 521     <- R729s reported 521
+      BIRD ipad only, castle absent  : 35      <- NEW: the Level43 shape
+      no bird ipad recovered         : 526
+
+    AFFECTED of the 521 readable: 2
+        siege/SLevel3.lua                    short-right= 224.7
+        MightyLeagueLevels/Level2000_45.lua  short-right= 145.3
+
+Those are **R729s's exact two levels**. An instrument that reproduces the prior result on the prior
+population, and *then* reports something new, is one whose new number can be trusted.
+
+⭐ **THE NEW RESULT: 35 levels have `Level43`'s shape** — a bird `ipad` camera and **no castle `ipad`
+at all**. Every one was invisible to the sweep that answered "2", because that sweep could only
+compare levels where both cameras were readable. `1_PoachedEggs/Level36.lua` is among them, alongside
+`15_SurfnTurf`, `16_BadPiggies`, `17_MightyFeathers` and `19_FlockFavorites` entries.
+
+⇒ **"2 affected" was never wrong — it was answering a narrower question than anyone reading it would
+assume.** The honest line is now printed by the tool itself: *2 affected of 521 readable, 35 of the
+Level43 shape, 526 unrecovered.* The tool **refuses to print any corpus total** unless both known
+cases come back with R729s's values.
+
+📌 Next: the 35 are a CANDIDATE set, not a defect list. `Level43` is photographed mis-framed on the
+A56 (R740) and shares this shape — but "no castle ipad" has not been *shown* to cause mis-framing;
+that link is the next thing to establish, not assume. Do not patch 35 levels on a shape.
+
 ### 🚨 R743 — **R729s's CORRECTED CAMERA SWEEP IS UNREPRODUCIBLE: its reader was never committed**
 
 R742 said the real test needs the `ipad` **sub-table** contents. R729s already ran exactly that sweep
