@@ -4170,6 +4170,49 @@ static void cc_pos_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 #ifdef ABSHIM_LVMPRED
 static unsigned long long g_lp_seen,g_lp_elig,g_lp_cfunc,g_lp_vararg,g_lp_grow,g_lp_notfn;
 static unsigned long long g_lp_celig,g_lp_cgrow;   /* R733b: the C-case census */
+/* R733g: PREDICT-AND-CHECK for the C path, the last thing R727's gate asks for before FAST.
+ * Reading the code (R733e) collapsed R733's design: both points are FIXED ADDRESSES, so there is no
+ * per-call return-address hook to install and tear down.
+ *   engine+0x7c84dc  entry of the C branch   -> capture L, L->ci, L->top and PREDICT
+ *   engine+0x7c8530  after all nine stores, BEFORE `blx r3` -> CHECK against the real state
+ * Predictions are computed from MEMORY only (r4 = L is the sole register read, and it is the same
+ * `mov r4,r0` from the prologue) — no guessing at what r5/r8/fp hold mid-function, which is how a
+ * predictor quietly starts measuring its own assumptions.
+ * Reports predicted/checked/mismatched TOGETHER: "0 mismatched" out of 0 predictions is the null a
+ * silent probe always prints (R731b, R731f). */
+#ifdef ABSHIM_LVMPRED
+static uint32_t lp_rd32(uint32_t);   /* defined below; forward-declared so this block can sit
+                                       * beside the counters it reports rather than far from them */
+static uint32_t g_pv_L, g_pv_ci, g_pv_top; static int g_pv_armed;
+static unsigned long long g_pv_pred,g_pv_chk,g_pv_bad;
+static uc_hook g_pv_h1,g_pv_h2;
+static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{   (void)a;(void)z;(void)u;
+    uint32_t L=0; uc_reg_read(uc, UC_ARM_REG_R4, &L);
+    if(!L){ g_pv_armed=0; return; }
+    g_pv_L=L; g_pv_ci=lp_rd32(L+0x14); g_pv_top=lp_rd32(L+8);
+    g_pv_armed = g_pv_ci ? 1 : 0;
+    if(g_pv_armed) g_pv_pred++; }
+static void pv_check_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{   (void)uc;(void)a;(void)z;(void)u;
+    if(!g_pv_armed) return;
+    g_pv_armed=0; g_pv_chk++;
+    uint32_t ci  = lp_rd32(g_pv_L+0x14);          /* actual L->ci after the stores   */
+    uint32_t base= lp_rd32(g_pv_L+0xc);           /* actual L->base                  */
+    uint32_t want_ci = g_pv_ci + 0x18;            /* predicted: ci++                 */
+    uint32_t bad = 0;
+    if(ci != want_ci)                       bad |= 1;
+    else {
+        if(lp_rd32(ci)      != base)        bad |= 2;   /* ci->base == L->base       */
+        if(lp_rd32(ci+8)    != g_pv_top+0x320u) bad |= 4;/* ci->top == old top + 800 */
+        if(lp_rd32(ci+4)+8u != base)        bad |= 8;   /* base == ci->func + 1 TValue */
+    }
+    if(bad){ g_pv_bad++;
+        if(g_pv_bad<=8) LOG("[lvmpred] MISMATCH mask=0x%x ci=%08x want=%08x base=%08x", bad, ci, want_ci, base); }
+    if((g_pv_chk % 2000000ull)==1ull)
+        LOG("[lvmpred] VERIFY predicted=%llu checked=%llu MISMATCHED=%llu (0 is only meaningful if checked>0)",
+            g_pv_pred,g_pv_chk,g_pv_bad); }
+#endif
 static uc_hook g_lp_h;
 static uint32_t lp_rd32(uint32_t a){ uint32_t v=0; if(uc_mem_read(G.cpu.uc,a,&v,4)!=UC_ERR_OK) return 0; return v; }
 static uint8_t  lp_rd8 (uint32_t a){ uint8_t  v=0; if(uc_mem_read(G.cpu.uc,a,&v,1)!=UC_ERR_OK) return 0; return v; }
@@ -6230,6 +6273,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         if(uc_hook_add(G.cpu.uc,&g_lp_h,UC_HOOK_CODE,(void*)lp_cb,0,pre,pre))
             LOGE("[lvmpred] uc_hook_add FAILED — no eligibility census");
         else LOG("[lvmpred] armed at engine+0x7c8348 (R733 step 2: how many calls could a native path take?)");
+        uint64_t ce = (uint64_t)(RG_ENGINE + 0x7c84dcu);   /* C branch entry  (R733e) */
+        uint64_t cv = (uint64_t)(RG_ENGINE + 0x7c8530u);   /* after the stores, before blx */
+        if(uc_hook_add(G.cpu.uc,&g_pv_h1,UC_HOOK_CODE,(void*)pv_entry_cb,0,ce,ce)
+        || uc_hook_add(G.cpu.uc,&g_pv_h2,UC_HOOK_CODE,(void*)pv_check_cb,0,cv,cv))
+            LOGE("[lvmpred] VERIFY hooks FAILED — predict/check not armed");
+        else LOG("[lvmpred] VERIFY armed at 0x7c84dc -> 0x7c8530 (R733g predict-and-check, C path)");
     }
 #endif
 #ifdef ABSHIM_LUAWHO

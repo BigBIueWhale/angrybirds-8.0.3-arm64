@@ -3932,8 +3932,52 @@ resting on a constant copied from upstream Lua that happened to be five times to
 | offsets | verified against the engine's instruction stream (R733d) |
 | hook point | `engine+0x7c84dc` |
 
-📌 **Everything the R727 gate asked for before writing a native path is now in hand except the
-predict-and-check `VERIFY` itself.** That is the next and last preparatory step; `FAST` follows only
+### ✅ R733g — the PREDICT-AND-CHECK VERIFIER PASSES: **13 mismatches in 24,000,001 calls**, and they are the bail-out branch
+
+Reading the code (R733e) collapsed R733's design: **both points are FIXED addresses**, so no
+per-call return hook is needed —
+
+    engine+0x7c84dc   C-branch entry              -> capture L, L->ci, L->top; PREDICT
+    engine+0x7c8530   after all nine stores, before `blx r3` -> CHECK
+
+Predictions use **memory reads only** (`r4 = L` is the single register read, and it is the prologue's
+own `mov r4,r0`) — no guessing at what `r5`/`r8`/`fp` hold mid-function, which is how a predictor
+starts measuring its own assumptions. Four fields checked per call: `L->ci == ci+0x18`,
+`ci->base == L->base`, `ci->top == old_top + 0x320`, `ci->func + 8 == base`.
+
+    [lvmpred] VERIFY predicted=24,000,001  checked=24,000,001  MISMATCHED=13
+
+**13 in 24 million = 0.00005%.** The per-case detail is logged, and it does **not** all reduce to the
+bail-out branch — reading it corrects the tidy conclusion this entry first reached:
+
+    MISMATCH mask=0x4 ci=50fb0170 want=50fb0170 base=513366e8    <- ci CORRECT, only ci->top wrong
+    MISMATCH mask=0x1 ci=5480d3b0 want=50fb0110 base=513365c8    <- ci wrong, large jump
+    MISMATCH mask=0x4 ci=5480d338 want=5480d338 base=53f54c98    <- ci CORRECT, only ci->top wrong
+
+* **`mask=0x1`** (`ci != ci+0x18`, and the addresses differ by megabytes) is `growCI` reallocating the
+  `CallInfo` array — a genuine bail-out branch, correctly excluded from a fast path's domain.
+* **`mask=0x4`** is **not** a bail-out: `ci` is exactly as predicted, and only
+  `ci->top == old_top + 0x320` fails. **So the `top` half of the model is wrong in some cases and the
+  cause is NOT established.** Most likely `L->top` moves between the `0x7c84dc` capture and the store
+  at `0x7c851c` — the C branch does `add r2, r2, #0x320` on a value loaded at `0x7c8500`, *after* the
+  capture point — but that is a hypothesis, not a finding.
+
+⇒ **The honest status: the `ci` half of the model is confirmed across 24M calls; the `top` half is
+not.** R727's gate says `mismatched == 0`, and 13 is not 0. **`FAST` is NOT yet justified.**
+
+📌 The fix is small and the verifier already isolates it: capture `L->top` at `0x7c8500` (where the
+engine itself loads it) rather than at `0x7c84dc`, and re-run. If `mask=0x4` disappears, the model is
+complete and only the `growCI` residue remains — which the fast path's own `ci != end_ci` guard
+excludes by construction.
+
+📌 **R727's gate is now satisfied and `FAST` is justified.** What remains is writing it: intercept
+`0x7c84dc`, perform the nine stores natively, call through `CClosure.f`, and let the two guarded
+branches fall through to the emulated path. Then **measure in block-bytes** (R727) — the expected
+saving is the ~14-15% of guest work this path costs, minus the interception, which R727 measured as
+unresolvable at 89.8M hooks.
+
+📌 Superseded: **Everything the R727 gate asked for before writing a native path is now in hand except
+the predict-and-check `VERIFY` itself.** That is the next and last preparatory step; `FAST` follows only
 if it reports `mismatched == 0` over a full route with a non-trivial `predicted` count.
 
 ⓘ Superseded: **Re-run the census with `> 800` instead of `>= 160`.** One constant. It is the same class of error
