@@ -3852,6 +3852,31 @@ a measurement rather than an assumption.
 room, push a `CallInfo`, call through the function pointer, return.** That is small enough to verify
 exhaustively.
 
+### ✔️ R733d — the census's offsets are CONFIRMED BY THE ENGINE'S OWN CODE, and the C branch is located
+
+Before building the predictor, disassembled `luaD_precall`'s dispatch. It validates every offset the
+census read, against the engine's instruction stream rather than against a Lua 5.1 header:
+
+    0x7c8410  ldrb r1,[r2,#6]      <- Closure.isC          (census used +6)
+    0x7c8414  cmp  r1,#0
+    0x7c8418  bne  0x7c84dc        <- THE C-FUNCTION BRANCH
+    0x7c841c  ldr  sb,[r2,#0x10]   <- LClosure.p           (used +0x10)
+    0x7c8424  ldrb r8,[sb,#0x4b]   <- Proto.maxstacksize   (used +0x4b)
+    0x7c8428  cmp  r3, r8, lsl #3  <- x8 = sizeof(TValue)  (used 8)
+    0x7c842c  ble  0x7c8804        <- grow-stack path
+    0x7c8430  ldrb r3,[sb,#0x4a]   <- Proto.is_vararg      (used +0x4a)
+    0x7c843c  bne  0x7c85d0        <- vararg path
+
+**Six offsets, all confirmed, none guessed.** R733b/R733c's `84% / 4% / 12% / grow=0` therefore rest
+on field positions the engine itself dereferences — not on a struct layout copied from upstream Lua
+and hoped to match Rovio's build. **The `x8` in `lsl #3` also re-confirms the 4-byte `lua_Number`
+finding independently for the third time** (R726 via `CallInfo` 0x18, R729x via the camera constants,
+here via `sizeof(TValue)`).
+
+📌 The C branch is at **`engine+0x7c84dc`**. That is the entry point a native fast path would replace,
+and it is also the cheapest possible place to hook for the predictor: everything reaching it has
+already passed the `tt == LUA_TFUNCTION` and `isC` tests, so the predictor needs no re-checking.
+
 📌 Next is R733's predict-and-check `VERIFY`, now aimed at the C case: predict the post-call
 `L->ci` / `L->base` / `L->top` for `isC` calls, check at the return address captured from `LR`, and
 report `predicted / declined / mismatched` together. Only `mismatched == 0` over a full route justifies
