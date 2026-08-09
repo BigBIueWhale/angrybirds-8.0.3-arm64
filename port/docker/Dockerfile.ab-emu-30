@@ -1,0 +1,39 @@
+# Dockerfile.ab-emu-30 — the ONLY API level on which Rovio's original and this port can BOTH run.
+#
+# WHY THIS IMAGE EXISTS (R729m)
+# -----------------------------
+# The owner asked whether the defects I keep finding are mine or were always in the game. Answering
+# that needs Rovio's UNMODIFIED 8.0.3 and this port running side by side on the same screen — and
+# there was no API level on the box where both work:
+#
+#   Rovio's original : armeabi-v7a + 32-bit x86   -> needs an image that still runs 32-bit  (API <= 30)
+#   this port        : x86_64 only, newer target  -> needs                                   (API >= 26)
+#
+#   ab-emu-34 (android-34, x86_64)  -> refuses the original: INSTALL_FAILED_NO_MATCHING_ABIS
+#   abtest    (android-25, x86_64)  -> installs the port but it never reaches gameplay
+#   ab-emu31  (android-30)          -> arm64-v8a ONLY, and arm64 emulation on this host is closed
+#
+# API 30 x86_64 is the overlap: new enough for the port, old enough to still execute 32-bit x86.
+#
+# ⚠️ NOT BIT-REPRODUCIBLE, exactly like Dockerfile.ab-emu: sdkmanager fetches whatever revision is
+# current. That is acceptable here for the same reason — this image is a MEASUREMENT INSTRUMENT, not
+# a build input. The APK build remains byte-reproducible and offline; nothing this container fetches
+# reaches the deliverable. Runs are still executed with `--network none`.
+FROM ab-emu-34:latest
+
+# google_apis rather than default: the plain android-30 x86_64 image is not published for all
+# revisions, and google_apis is the one that reliably exists. No Play Store (that is google_apis
+# _playstore_), so nothing here phones home on behalf of the app under test.
+RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true
+RUN sdkmanager "system-images;android-30;google_apis;x86_64" >/dev/null 2>&1
+
+RUN echo no | avdmanager create avd -n abtest30 -k "system-images;android-30;google_apis;x86_64" \
+      --device pixel_xl >/dev/null 2>&1 || \
+    echo no | avdmanager create avd -n abtest30 -k "system-images;android-30;google_apis;x86_64" >/dev/null 2>&1
+
+# Fail the BUILD if the image or the AVD is missing, rather than discovering it mid-experiment: a
+# control arm that silently falls back to the wrong AVD is worse than no control arm.
+RUN test -d "$ANDROID_SDK_ROOT/system-images/android-30/google_apis/x86_64" \
+ && test -f /root/.android/avd/abtest30.ini \
+ && grep -q 'android-30' /root/.android/avd/abtest30.avd/config.ini \
+ && echo "ab-emu-30 OK: $(grep Pkg.Revision $ANDROID_SDK_ROOT/system-images/android-30/google_apis/x86_64/source.properties)"

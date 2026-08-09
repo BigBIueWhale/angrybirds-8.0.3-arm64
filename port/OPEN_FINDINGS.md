@@ -2816,6 +2816,45 @@ Rovio's `armeabi-v7a` and the arm64 deliverable — genuinely closer to the A56 
 but arm64 emulation on this box is closed (no KVM for the guest architecture), which is why the whole
 x86-mirror apparatus exists in the first place.
 
+### ✅ R729n — **THE CONTROL RAN. THE IN-GAME CAMERA MATCHES ROVIO'S.** The port is exonerated
+
+`port/docker/Dockerfile.ab-emu-30` (new) provides the one API level where **both** binaries run — API
+30 x86_64: new enough for the port, old enough to still execute Rovio's 32-bit x86. The build asserts
+its own image and AVD exist (`ab-emu-30 OK: Pkg.Revision=16`) rather than discovering it mid-run.
+
+Both arms, same AVD, same 1080×2340, level **1-1 — which is itself defective** by the R729f predicate
+(`bird.right` short of `castle.right` by 133.2 in Rovio's own APK):
+
+| | arm A (Rovio, unmodified) | arm B (my port) |
+|---|---|---|
+| identity | `[OK] installed bytes == the apk under test` | `[OK] installed bytes == the apk under test` |
+| orientation | `landscape after 1 poll(s): 2340x1080` | `landscape after 1 poll(s): 2340x1080` |
+
+    identical pixels     90.17%
+    pixels differing >16  7.60%
+    differing bbox       (0, 268, 2340, 711)
+    top edge   max 0     bottom edge max 0
+
+**The framing is the same.** Slingshot position, the three waiting birds, terrain, ground line, HUD
+and — decisively — the **visible extent of the world** are identical in both. The 7.60% sits in one
+horizontal band, and inspection of the two frames shows it is the **parallax background layer at a
+different scroll offset** (the stumps and foliage), i.e. animation state, not field of view. A camera
+or viewport difference would move the ground line and the top/bottom edges; both are at max diff 0.
+
+⇒ **THE PORT DOES NOT RENDER THE WORLD DIFFERENTLY FROM ROVIO'S OWN BINARY, IN GAMEPLAY.** Combined
+with R729g (the level data is byte-identical) and R729i (the menu viewport is 99.34% identical with
+all edges at 0), the owner's question is answered: **the camera defects are Rovio's, not the port's,
+and the aspect ratio is not implicated.**
+
+⚠️ **Scope, stated precisely:** one level, one frame, and 1-1's shortfall (133.2) is mild — this shows
+the two binaries frame the same world identically, not that a *badly* affected level (Level79, short
+395.1) is equally clipped in both. That would strengthen it further and is now cheap to run: the rig
+exists and both arms work on it.
+
+ⓘ The API-25 `[FAIL] installed apk differs from the file pushed` from R729m did **not** recur on API
+30 — both arms passed the byte check — which supports the "API 25 rewrites the APK on install"
+explanation rather than anything wrong with the artifact.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
