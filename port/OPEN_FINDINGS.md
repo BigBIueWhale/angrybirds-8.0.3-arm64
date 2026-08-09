@@ -4439,6 +4439,49 @@ would waving it away. The control is what settled it, and it retroactively rescu
 ⇒ **`ABSHIM_LVMFAST` reduces emulated guest work by ~3-4%.** Still not on silicon, still not shipped.
 
 
+### ✅ R733u — the fixed fast path VERIFIED: seven stores, route clean
+
+Rebuilt `MIRROR+OPENLEVELS+LVMFAST` with the `caller_ci->savedpc` store added
+(`3f6d05511f9d0600`, probe assertion green) and re-ran the league route:
+
+    [lvmfast] took 24,000,001 call(s) natively
+    last frame : frame[16501]          (route completed)
+    UC_ERR non-OK : none
+    fatal=1       : 0
+
+Same 24.0M calls served as before the fix — the extra store is done natively and costs the guest
+nothing, so **the −3.1% measurement is unaffected**: block-bytes count GUEST work, and the guest
+skipped that store in both builds (before the fix nobody performed it; now the shim does). What the
+fix adds is host work — one `uc_mem_read` + one `uc_mem_write` per call — which block-bytes cannot
+see and only an on-device fps run would surface.
+
+ⓘ **The fault check carries its positive control.** `grep -ao 'UC_ERR_[A-Z_]*'` returns `2 ×
+UC_ERR_OK` and nothing else, so the pattern demonstrably matches in this log and the absence of
+non-OK errors is a real absence. An empty grep whose pattern never matches anything is not evidence,
+which is the mistake this file has recorded twice already.
+
+⚠️ **What this run does NOT establish.** It shows the fixed build is not *broken*. It does not
+exercise the thing the fix repairs — a Lua error raised after a C call, whose traceback line number
+was the silent casualty. That needs a deliberately-thrown Lua error with the line compared against a
+non-LVMFAST arm, and it is not done.
+
+### 🔎 R733t — the four asset re-load call sites, NAMED (static)
+
+For task #15. Walking `reports/eng.dis` back from each recorded return address to the nearest
+`push {…, lr}` prologue. **All four call the same loader, `engine+0x6d0f70`:**
+
+| site | re-loads | enclosing function | offset |
+|---|---|---|---|
+| `0x5bf290` | 90 | **`engine+0x5beef0`** | +0x3a0 |
+| `0x5af87c` | 25 | `engine+0x5af844` | +0x38 |
+| `0x5bfce8` | 17 | `engine+0x5bfcb4` | +0x34 |
+| `0x5fa910` | 6 | `engine+0x5fa744` | +0x1cc |
+
+`0x5beef0` carries two thirds of the cost and is the one to decompile first; it and `0x5bfcb4` sit
+~3.5 KB apart and are plausibly one subsystem. ⚠️ The `_ZNSt8_Rb_tree…` text objdump prints beside
+`0x6d0f70` is a **nearest-preceding-export artifact of a stripped library, not the callee's name** —
+exactly the kind of label that becomes a false identification if quoted onward.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
