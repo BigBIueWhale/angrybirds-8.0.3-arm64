@@ -336,6 +336,9 @@ if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_CALLCOST"; f
 if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAWHO"; fi
 # ABSHIM_LVMPRED=1 — R733 step 2: census of how many luaD_precall calls a native fast path could take.
 if [ "${ABSHIM_LVMPRED:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LVMPRED"; fi
+# ABSHIM_LVMFAST=1 — R733n: the native luaD_precall C fast path. Implies LVMPRED (same hook, same
+# guards); verified by R733m at 0 mismatches over 18,000,001 calls before being written.
+if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LVMPRED -DABSHIM_LVMFAST"; fi
 # ABSHIM_ADLERVERIFY / ABSHIM_ADLERFAST — R118: native zlib adler32 (11% of the post-WAVSUB load).
 # VERIFY first, exactly as R102/R107 did for the PNG un-filter: prove bit-identity over a real run
 # before anything is allowed to replace anything.
@@ -569,7 +572,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # R731b: ASSERT EVERY REQUESTED PROBE IS ACTUALLY IN THE BINARY. `-DABSHIM_X` reaching the compiler is
 # not the same as its code surviving to the .so, and a probe that vanishes silently is worse than no
 # probe because its null result reads as evidence. Fail the BUILD, not the analysis.
-for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred; do
+for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -944,6 +947,7 @@ if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callcost.apk
 if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-assetro.apk"; fi
 if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luawho.apk"; fi
 if [ "${ABSHIM_LVMPRED:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmpred.apk"; fi
+if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmfast.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

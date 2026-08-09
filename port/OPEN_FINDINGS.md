@@ -4159,8 +4159,45 @@ read off the engine:
 | coverage | 83% of `luaD_precall` · **~11.4%** of total emulated guest work |
 | verified | **18,000,001 calls, 0 mismatches, 6 fields** |
 
-📌 Implement, then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames
-moved. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
+### 🚀 R733n — **IMPLEMENTED AND MEASURED: −6.9% of emulated guest work.** The first win this thread has produced
+
+`ABSHIM_LVMFAST` does the six stores natively at `engine+0x7c8374` behind the five verified guards and
+sets `PC = engine+0x7c8530`, skipping ~110 emulated instructions. The guest still executes `blx r3` —
+the C function is guest code and cannot be called from the shim.
+
+**Correctness first.** League route, x86 mirror under the API-34 emulator:
+
+    [lvmfast] took 24,000,001 call(s) natively
+    route completed, frame[16201]   (baseline reached frame[16500] — normal variation)
+    faults: none
+
+ⓘ A first pass grepped `FAULT|fatal=1|UC_ERR` and reported "3", **all three false positives** —
+`UC_ERR_OK` twice (success) and the word FAULT inside an explanatory log line. Checked before being
+reported, which is the only reason it is not in this entry as a defect.
+
+**Then the measurement R727 demanded — block-bytes, not fps:**
+
+    LVMFAST  : 84.6 G block-bytes
+    baseline : 90.8 G  (R731j, same route, same flags minus LVMFAST)
+    delta    : -6.9%
+
+**−6.9% of all emulated guest work.** R727 established that two independent `GPROF` runs agree to
+**0.9%**, so this is ~7 sigma — far outside the noise that made fps useless here.
+
+⚠️ **Honest against the prediction: R733j projected ~11.4% and the measurement is 6.9%.** The gap is
+not explained. Candidates, untested: this run served 24.0M native calls where the census counted 26M
+eligible; `GPROF`'s own per-block hook is in both arms and dilutes a ratio; and the ~110-instruction
+estimate came from address arithmetic, not from counting executed blocks. **The win is real and
+measured; the model that predicted its size is not yet validated, and saying so is the difference
+between a result and a story.**
+
+⚠️ **ONE RUN, NO REPLICATE.** Block-bytes are content-deterministic, which is why one run is
+informative here where three were needed for fps — but R725's GC null was only trustworthy because it
+had replicates, and this deserves the same before it is quoted as a shipped figure.
+
+📌 Next: replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
+be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
+deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
 `FAST` is enabled** — R733h's run
 verified the `0x7c84dc` entry, and R733k is the standing proof that an analysis does not transfer
 between entry points for free. — the guards it must evaluate natively are the same three, but it must

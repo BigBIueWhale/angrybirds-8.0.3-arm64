@@ -4186,6 +4186,7 @@ static uint32_t lp_rd32(uint32_t); static uint8_t lp_rd8(uint32_t);
                                        * beside the counters it reports rather than far from them */
 static uint32_t g_pv_L, g_pv_ci, g_pv_top; static int g_pv_armed;
 static unsigned long long g_pv_pred,g_pv_chk,g_pv_bad;
+static unsigned long long g_lvmfast_hits;   /* R733n: calls served by the native path */
 static uc_hook g_pv_h1,g_pv_h2,g_pv_h3;
 static uint32_t g_pv_func, g_pv_nres;
 static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
@@ -4215,7 +4216,35 @@ static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
      * engine loads it at 0x7c8500, AFTER here. Capture it there instead, from the same memory the
      * engine is about to read. */
     g_pv_L=L; g_pv_ci=ci0; g_pv_top=0;
-    g_pv_armed=1; g_pv_pred++; }
+    g_pv_armed=1; g_pv_pred++;
+#ifdef ABSHIM_LVMFAST
+    /* ---- THE FAST PATH -------------------------------------------------------------------------
+     * R733m verified this exact prediction 18,000,001 times with 0 mismatches, at this exact hook,
+     * behind these exact guards. So do the six stores natively and jump the guest past the ~110
+     * emulated instructions that would have produced them. The guest still executes `blx r3` and
+     * everything after it — the C function is guest code and cannot be called from here.
+     * Nothing is skipped that the epilogue needs: r4, r6 and the canary are all established before
+     * this point (R733l), which is why the hook is here and not at the function entry (R733k). */
+    {   uint32_t ci = ci0 + 0x18u;
+        uint32_t base = func + 8u;
+        uint32_t citop = top + 0x320u;
+        uc_mem_write(uc, ci + 4u,    &func,  4);      /* ci->func     */
+        uc_mem_write(uc, ci,         &base,  4);      /* ci->base     */
+        uc_mem_write(uc, ci + 8u,    &citop, 4);      /* ci->top      */
+        uc_mem_write(uc, ci + 0x10u, &nres,  4);      /* ci->nresults */
+        uc_mem_write(uc, L + 0x14u,  &ci,    4);      /* L->ci        */
+        uc_mem_write(uc, L + 0xcu,   &base,  4);      /* L->base      */
+        uint32_t pc = (uint32_t)(RG_ENGINE + 0x7c8530u);
+        uc_reg_write(uc, UC_ARM_REG_PC, &pc);
+        g_pv_armed = 0;                                /* the check hook must not fire: we ARE the
+                                                        * setup now, so there is nothing to compare */
+        g_lvmfast_hits++;
+        if((g_lvmfast_hits % 4000000ull)==1ull)
+            LOG("[lvmfast] took %llu call(s) natively (guards: tt==6, isC, stack>0x320, ci!=end_ci, no hook)",
+                g_lvmfast_hits);
+    }
+#endif
+    }
 static void pv_top_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)uc;(void)a;(void)z;(void)u;                 /* at 0x7c8500: `ldr r2,[r4,#8]` — fires BEFORE
                                                        * the load, so memory holds what it will read */
