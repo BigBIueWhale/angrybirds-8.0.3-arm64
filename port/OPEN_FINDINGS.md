@@ -3470,7 +3470,27 @@ carries unconditionally:
 **Macro defined, right file, right directory, code present and referenced, search working — and the
 code is not in the output.** Every ordinary explanation is eliminated by measurement.
 
-📌 **The diagnostic that ends this is `clang -E`:** preprocess `bridge_asset.c` with the exact
+### 🎯 R731e — `clang -E` settles it: **the preprocessor DOES take the branch.** The loss is at codegen/link
+
+    with    -DABSHIM_ASSETRO : preprocessed 210684 B · aro_check x6 · 'assetro' literal x2
+    without -DABSHIM_ASSETRO : aro_check x0
+
+**The code reaches the compiler.** So six earlier hypotheses were all correctly eliminated, and the
+remaining space is codegen/link: dead-stripping of the `static` functions and their string literals,
+`-ffunction-sections`/`--gc-sections`, or an object cached from before the edit.
+
+⚠️ **AND THE FIRST ATTEMPT AT THIS DIAGNOSTIC LIED, in the same way everything else in this thread
+did.** It used `NDK=${NDK:-/opt/android-ndk}` — a path that does not exist (the image has
+`/opt/android-ndk-r26d`) — so `$CC` was missing, output was **0 bytes**, and *stderr was suppressed
+with `2>/dev/null`*. It printed "aro_check in preprocessed output: 0", which reads exactly like the
+answer. **A zero from a command that never ran.** The fix was to print `rc` and the byte count beside
+the result, and to stop hiding stderr — the same lesson as R731b's silent probe, one layer down.
+
+📌 Next: `-c` compile the single file and `nm` the object. Symbol present in the `.o` but absent from
+the `.so` ⇒ link-time strip. Absent from the `.o` too ⇒ codegen dropped it, and the reason will be in
+`-Wunused-function` output that `-Wno-unused` is currently hiding.
+
+📌 Superseded: **The diagnostic that ends this is `clang -E`:** preprocess `bridge_asset.c` with the exact
 `CUTFLAG` and grep the *preprocessed* text for `aro_check`. Present ⇒ the compiler saw it and the
 loss is at codegen/link (dead-strip, section GC). Absent ⇒ the preprocessor did not take the branch,
 and the `#ifdef` is not seeing the macro for a reason none of the six checks above can reach. **One
