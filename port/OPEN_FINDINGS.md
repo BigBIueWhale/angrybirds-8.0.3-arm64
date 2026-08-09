@@ -2886,7 +2886,41 @@ all of them only capture fields set *before* the `SETGLOBAL`. **"43 affected" th
 ⓘ The tool is committed regardless, because the self-check is the part worth keeping: it refuses to
 print a corpus result at all unless Level77 and Level43 both come back with their known values.
 
-📌 The original plan stands, minus the disproved half: extend the reader to **assign-then-populate**,
+### 🎯 R729p — FOUND IT, AND IT CHANGES THE ANALYSIS: **the camera is PER-DEVICE-PROFILE**
+
+Stopped guessing and disassembled an unreadable level (`0_Tutorial/Tutorial_6_niko.lua`):
+
+    SETTABLE  R1[k['screenHeight']] <- 768.0
+    SETTABLE  R1[k['screenWidth']]  <- 1024.0
+    SETTABLE  R0[k['ipad']]         <- R1        <-- R1 is a SUB-TABLE, keyed by DEVICE
+    LOADK     R1 <- -399.84
+    SETTABLE  R0[k['px']]           <- R1
+    SETGLOBAL _G['birdCameraData']  <- R0
+
+**Not assign-then-populate at all.** `birdCameraData` is a table of **per-device-profile sub-tables**
+(`ipad`, and siblings) carrying `screenWidth`/`screenHeight` and their own bounds, plus a few
+top-level keys. Every reader so far captured only the TOP-LEVEL keys, so any level whose bounds live
+in a profile sub-table read as `{}` — that is the 958.
+
+⚠️ **THIS PUTS A CAVEAT ON R729f's NUMBERS, INCLUDING THE ONES QUOTED TO THE OWNER.** Level43's
+`bird.right 1805.35` vs `castle.right 2006.97` were read from the TOP level. If a device-profile
+sub-table overrides those bounds, **the values the A56 actually uses may not be the ones measured.**
+The 3-1 clipping was still SEEN on the device, so the defect is real — but its attribution to those
+particular numbers is now provisional.
+
+🔗 **And it partly vindicates the owner's aspect-ratio instinct.** They asked whether the phone's
+19.5:9 screen was implicated. R729i/R729n showed the port renders identically to Rovio's, so the
+*renderer* is not at fault — but the camera DATA is selected per device profile, keyed by screen
+dimensions (`1024x768` for `ipad` here). **Which profile a 1080x2340 phone resolves to is now a real
+question, and `selectAssetProfile` (seen beside `keepAssetsInMemory` in R729b) is the mechanism.**
+That is a different route to the same suspicion, and it was reached by disassembly rather than
+inference.
+
+📌 Next, in order: (1) enumerate the profile keys actually present across the corpus; (2) determine
+which profile the A56 resolves to at runtime — the shim can log `selectAssetProfile`; (3) re-run the
+sweep reading bounds from THAT profile; (4) only then count affected levels.
+
+📌 The original plan stands, minus the disproved half: extend the reader to **per-device sub-tables**,
 then **validate it against the known cases before believing the output** — Level77 (`bird left == castle
 left`) and Level43 (`bird.right` short by 201.6) must both still be found, and the count of readable
 files must go from 109 toward 1067. **A reader that reports more coverage but loses a known case has
