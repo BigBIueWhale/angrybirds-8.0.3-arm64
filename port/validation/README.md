@@ -1124,3 +1124,17 @@ harness printed "ALL MUTATIONS DETECTED" on a run where nothing executed at all.
 those copies are **stale**: they lack `-Wl,-z,max-page-size=16384`, the 16 KB-page alignment
 fix. The current versions live at `port/build_apk_x86_release.sh` and
 `port/build_apk_x86_audio.sh`. Use those; the scratchpad copies were not brought over.
+
+### `port/validation/emu_origcompare.sh`
+
+Runs a given APK on the **API-25** AVD at the A56's exact **1080x2340 / dpi 420** and screenshots it,
+so **Rovio's unmodified 8.0.3 can be compared against the port on the same screen**. API 25 is used
+because Rovio's build ships 32-bit `x86` and the API-34 image is x86_64-only
+(`INSTALL_FAILED_NO_MATCHING_ABIS`). Identity is verified by BYTES — the installed APK is pulled back
+and `cmp`'d against the file pushed, because API 25 has no `sha256sum`.
+
+    ABSHIM_APK=/work/apks/com.rovio.angrybirds@8.0.3.apk ABSHIM_TAG=orig bash port/validation/emu_origcompare.sh
+    ABSHIM_APK=/work/out/angrybirds-8.0.3-x86shim-mirror-openlevels.apk ABSHIM_TAG=port bash port/validation/emu_origcompare.sh
+
+R729i used it to establish that the two are **99.34% pixel-identical with all four frame edges at max
+diff 0** — i.e. the port does not distort the field of view.

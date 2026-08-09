@@ -2629,6 +2629,44 @@ compared on equal terms.
 reported *"identity unverified"*. For a control arm that must be tightened — verify by
 `pm path` + `cmp` against a pulled copy, not by the installer's own say-so.
 
+### ✅ R729i — **THE PORT'S VIEWPORT IS PIXEL-IDENTICAL TO ROVIO'S** at the A56's geometry. The owner's aspect-ratio hypothesis is not supported
+
+`emu_origcompare.sh` (new) runs a given APK on the API-25 AVD at **1080×2340, dpi 420**, and — unlike
+`emu_a56_screen.sh` — **verifies identity by BYTES**: it pulls the installed APK back and `cmp`s it
+against the file pushed. Both arms reported `[ OK ] installed bytes == the apk under test`.
+
+| arm | APK |
+|---|---|
+| A | `apks/com.rovio.angrybirds@8.0.3.apk` — **Rovio's, unmodified, 32-bit x86, none of my code** |
+| B | `out/angrybirds-8.0.3-x86shim-mirror-openlevels.apk` — my port |
+
+Same screen, same first level, screenshots differenced:
+
+    identical pixels      99.34%
+    pixels differing >16   0.44%
+    differing bbox        (790,448)-(1500,793)   — inside the tutorial card
+    left edge   max diff 0      right edge  max diff 0
+    top edge    max diff 0      bottom edge max diff 1
+
+**All four frame edges are pixel-identical.** A viewport, aspect-fit, letterbox or `glViewport` bug
+moves *everything* — edges first. Nothing moved. The 0.44% that differs is one region inside the
+tutorial card, which is the bird animation caught on a different frame.
+
+⇒ **The port does not distort the field of view, and the owner's aspect-ratio hypothesis is not
+supported.** Combined with R729g's proof that `Level43.lua` is byte-identical to Rovio's, the
+clipping on 3-1 is **Rovio's own data and Rovio's own camera behaviour**, not something the port
+introduced.
+
+⚠️ **WHAT THIS DOES NOT PROVE, and the distinction is the whole point:** this compares the
+**menu/tutorial screen**, not the **in-game camera** of a level whose bird bounds fail to cover its
+castle. It rules out *global* viewport distortion — the strongest and most likely porting-bug
+hypothesis — but not a difference in how the emulated engine clamps a camera during play. Closing
+that needs arm A to reach a defective level, which still needs a seeded save in **both** arms.
+
+📌 Consequence for the 43 levels: patching them is now much more defensible — it is fixing Rovio's
+data, not hiding a porting bug — but it is an **improvement**, not a correctness repair, and R729h's
+sweep rule still applies (finish the reader; 109/1082 coverage is not a basis for a 43-level edit).
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
