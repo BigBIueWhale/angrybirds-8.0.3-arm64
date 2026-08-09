@@ -5126,6 +5126,35 @@ construction, and the unlock lands exactly where the padlocks are drawn instead 
 speculatively at boot. `main_menu` would also work but runs before the player has asked for anything;
 `EpisodeButton` is per-button and would repeat the loop N times.
 
+### ⚠️ R738c — the `gen_keepassets` PRECEDENT DOES NOT GENERALISE, and the alternative is better
+
+Before writing the generator, measured both candidate targets:
+
+    dynamic/default.lua       766 main instrs,   0 nested protos   <- FLAT DATA TABLE
+    EpisodeScrollFrame.lua     95 main instrs,  30 nested protos   <- real code, 30 closures
+
+`gen_keepassets.py` can regenerate `default.lua` **as Lua source** only because it is a flat table:
+read the `t[key]={…}` pairs out of the bytecode and print them. `EpisodeScrollFrame` has **30
+closures**; reproducing it as source needs a **decompiler**, and this repo has only a *disassembler*
+(`lua_corpus.dis`). ⇒ **The R704u approach cannot be reused here.** Discovering that now is worth
+more than discovering it halfway through writing a generator that cannot work.
+
+**Three paths, and the third is the best:**
+1. **Bytecode insertion into `EpisodeScrollFrame`** — must add constants, insert a loop and fix every
+   jump target across 30 protos. Far beyond `patch_levelgate.py`'s one-instruction `LOADBOOL`.
+2. **Find a FLAT script (0 nested protos) that runs late enough** — possible, but the injection point
+   would then be chosen for its bytecode shape rather than for correctness. Wrong reason.
+3. ⭐ **SHIM-SIDE, via the engine's own `lua_load`.** `gen_keepassets.py` already establishes that
+   the loader at `engine+0x7cc104` is stock Lua 5.1 `lua_load` and **takes the undump path only when
+   the first byte is `0x1b`** — so it compiles SOURCE. The shim can hand it
+   `for _,id in _G.ipairs(g_episodeIds) do settingsWrapper:unlockEpisode(id) end` at a point where
+   both globals exist.
+
+⭐ **Path 3 has a property the others do not: IT MODIFIES NO GAME ASSET.** `verify_apk.sh` would still
+report **zero** asset differences, so this could ship in the DELIVERABLE rather than only in a
+`-userfix` variant — R733ah showed the fix build fails the asset-integrity check *by design* because
+it rewrites three files. A shim-side unlock keeps the faithful-port guarantee intact.
+
 📌 **Design for `ABSHIM_OPENEPISODES`, not implemented:** in `EpisodeScrollFrame.lua`, loop
 `g_episodeIds` calling `settingsWrapper:unlockEpisode(id)`, exactly as `gen_keepassets.py` adds one
 call to `dynamic/default.lua` (R704u). That precedent shipped only after R704u measured its heap over
