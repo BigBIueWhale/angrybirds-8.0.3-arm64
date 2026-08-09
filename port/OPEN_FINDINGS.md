@@ -4642,6 +4642,42 @@ is attached, and it is the only thing that can turn this from "very likely" into
 `0x5beeec` and its callees actually spend their emulated instructions on (`ABSHIM_GPROF` with a
 `--range` over `0x5beeec..0x5bfbdc`), because that is where the second is going.
 
+### 🎯 R733y — LEVEL ENTRY PROFILED AT LAST, and the resolver contributes **0.00%**
+
+An earlier entry left this open: *"the right next move is to profile a LEVEL ENTRY with
+`ABSHIM_GPROF`, which has still only ever been pointed at menu transitions and gameplay."* **It did
+not need a new run.** The league route enters levels, and today's `base3` capture (clean baseline,
+**x86 mirror under the API-34 emulator**) already contains the windows -- the level loads are the
+mid-route spikes at 5.0-5.7 G against a ~1.4 G steady state.
+
+    frame[5101]   5.65 G  | resolver 0.00%  LuaVM  9.46%  0x6f5xxx 9.83%  0x750-77a 37.28%
+    frame[12001]  5.05 G  | resolver 0.00%  LuaVM 13.86%  0x6f5xxx 7.50%  0x750-77a 31.35%
+
+⇒ **`0x5beeec` and its region account for 0.00% of emulated work in a level-entry window.** The
+dependency resolver that owns 90 of the 137 re-opens is *free*. **That kills the next step R733x
+proposed -- profiling the resolver -- before a run was spent on it**, and it retires the whole
+"asset re-load" framing for the LEVEL case: the re-opens are real, they are repeats, they are nearly
+free at the bridge, AND the code doing them is not where the time is either.
+
+⚠️ **WHAT THE HEAVY BLOCKS ARE IS NOT ESTABLISHED, AND I AM NOT NAMING THEM.** My script labelled
+`0x750000-0x77a000` "inflate-ish" and that is **a guess with nothing behind it**. Only the PNG range
+has support (`0x6f5280` is recorded as `png_avg`). Reporting a byte range under a subsystem name is
+the exact error this file records as *"a byte range is not a function"* -- one span was once called a
+single function at 10.05% when the disassembly showed two prologue/epilogue pairs inside it. What is
+solid: the heaviest blocks are `0x6f51b8`, `0x6f52d4`, `0x6f5070`, `0x769c44`, `0x76d0b0`,
+`0x769228`, `0x769818`, each 2-4% of the window, and Lua is only 9-14%.
+
+📌 Next, and cheap: `gprof_analyze.py --range ... --dis reports/eng.dis` over those specific block
+addresses, which prints each range WITH its denominator and refuses to attach a name to a span
+containing more than one function. Then the question "what actually costs 3.2 s on level entry" has
+an evidenced answer for the first time.
+
+ⓘ **Method note: this entry cost one grep.** R733x was written after spending a build and a 15-minute
+run re-deriving a refutation already in this file. Searching first surfaced R729b (the 3.2 s entry
+already root-caused to one Lua instruction), R729c (that fix built and crashed), the 266 ms
+byte-cache refutation, AND this open GPROF recommendation -- and then the data to answer it turned
+out to be sitting in a capture taken hours earlier.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
