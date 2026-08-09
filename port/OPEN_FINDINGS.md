@@ -4534,6 +4534,52 @@ arrows and warning marks **after a full 25-minute analysis pass**, and because t
 `-deleteProject` the analysed project was destroyed on exit and the pass had to be repeated. The
 project now lives on a mounted volume so `-process -noanalysis` re-runs cost seconds.
 
+### 🎯 R733w — IDENTIFIED: the dominant re-loader is a RECURSIVE DEPENDENCY RESOLVER, and the call graph closes
+
+Follow-up query against the persisted Ghidra project (`-process -noanalysis`, seconds rather than the
+25-minute import). `port/tools/ghidra_identify_fn.py`; output in
+`reports/ghidra_assetreload_identify.txt`.
+
+**`engine+0x5beeec` references exactly one string:**
+
+    'File {0} contains cyclic dependencies ({1}) which are not supported!'
+
+That is a dependency resolver — it loads a file, reads what that file depends on, and walks the graph,
+detecting cycles. **Named from evidence inside the function body, not from symbol locality**, which is
+the distinction that R704p got wrong and that this repo has paid for twice.
+
+**And the call graph closes on itself:**
+
+    0x5bfcb4  (site 3, 17 re-loads)  -- calls -->  0x5beeec  (site 1, 90 re-loads)
+                                     -- also calls 0x6d0f70 (the open API) directly
+    0x5beeec  is called by EXACTLY ONE function: 0x5bfcb4
+
+So these are not four independent callers: `0x5bfcb4` is the entry point ("load this resource and its
+dependencies") and `0x5beeec` is its recursive worker. **Together, 107 of the 137 re-opens per level
+entry are one subsystem.** `0x5bfcb4` is reached from `0x5bfe38` and `0x5c471c`; `0x5af844` (25) is a
+separate path with four callers and no strings of its own.
+
+### 💡 What this changes about the fix, and the candidate it points at
+
+R729c proved the engine cannot simply skip `releaseInGame(true)` — it crashes, because the release is
+real and later code depends on it. R733v proved the open API has no cache. Put with R733w, the
+picture is: **the engine deliberately frees these resources, then a dependency resolver faithfully
+re-walks the graph and re-opens every file.** Nothing in that chain is a bug, and nothing in it can be
+switched off from the guest side without breaking the thing that crashed.
+
+⇒ **The lever that remains is on OUR side of the boundary, not Rovio's.** The shim owns
+`AAsset_open`. A shim-level cache of *decompressed asset bytes* would let the engine keep releasing
+and re-creating its objects exactly as it does now — identical guest semantics, no Lua or bytecode
+patch, nothing for `releaseInGame` to trip over — while the re-open costs a memcpy instead of a zip
+inflate. At 137 opens in ~1070 ms that is ~7.8 ms per open, and inflate is the plausible bulk of it.
+
+⚠️ **This is a HYPOTHESIS with a named test, not a plan.** It requires, in order: (1) split the ~7.8 ms
+into open / inflate / getBuffer with the existing `ABSHIM_ASSETRO` timing probe, because if inflate is
+not the bulk then the cache buys nothing; (2) establish whether the ~90 paths are distinct files or
+repeats within one entry (`[opener]`'s fresh/again cross-tab answers this and no run to date has been
+built with it for a LEVEL entry); (3) a 20-minute heap soak before shipping — R704d rejected trading a
+dead zone for a mid-session OOM, and an asset-byte cache is exactly that trade if it is unbounded.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
