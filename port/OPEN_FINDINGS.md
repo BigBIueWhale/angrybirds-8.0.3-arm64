@@ -5387,6 +5387,31 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### 🧭 R746 — the tile→level mapping, DERIVED AND VALIDATED AGAINST THE PHONE
+
+`episodes.lua` carries the ordered level list (708 names). Poached Eggs' order around the two levels
+photographed in R741 is: `… Level90, Level96, `**`Level43`**`, `**`Level77`**`, Level28, Level29 …`
+
+**Pages are 21 tiles, so `page = idx//21 + 1`, `tile = idx%21 + 1`. Validated on both known points:**
+
+    Level43  index 42  ->  page 3 tile 1     the phone showed page 3 tile 1   [MATCH]
+    Level77  index 43  ->  page 3 tile 2     the phone showed page 3 tile 2   [MATCH]
+
+⭐ Two independent confirmations at once: the model predicts what the device did, **and** it shows
+`Level43`/`Level77` are ADJACENT IN STOCK DATA — which is why R745's correction was right and
+`ABSHIM_OPENLEVELS` never remapped anything.
+
+📌 **It also gives the next test its exact coordinates:** `Level36` — one of the 35 levels sharing
+`Level43`'s no-castle-`ipad` shape (R744) — is **index 26 → page 2, tile 6**. Opening it and seeing
+whether it is ALSO mis-framed is the causal test that R744 refused to assume.
+
+⚠️ **I did not complete it: three navigation attempts failed** because the app was still inside
+`Level77` and selector-coordinate taps did nothing. Rather than keep tapping blind on the owner's
+phone — the mistake that put a tap into their `screen_alive` settings earlier — the sequence is
+written down instead: from a running level, **pause (80,73) → level-select (234,480) → page-back
+(35,456) → tile 6 (1790,181)**, verifying `topResumedActivity` first and reading the level name from
+the LOG, never from the tile.
+
 ### ⛔ R742 — a proposed predicate for the `Level43` camera fix, and **MY TEST OF IT MEASURED THE WRONG THING**
 
 R741 left one job: widen `patch_level_camera.py`'s predicate so it covers `Level43`. R729s recorded
