@@ -3092,7 +3092,44 @@ exactly `farZoomLevel` being too tight, and it is governed by `rightBorder - lef
 `birdCameraData.right` (R729s killed that), and **not** by the 1024x768 constants (R729u killed
 that, and this formula uses the REAL `screenWidth`).
 
-📌 **The single remaining question, and it is now a narrow one: what sets `leftBorder` / `rightBorder`?**
+### 🧩 R729w — CHAIN CLOSED: the borders come from **the two snap points**, not the level extent
+
+`CameraLimitEnforcer` `CLE#1` (line 18-39):
+
+    snap1 = snapPoints[1]                 -- bird
+    snap2 = snapPoints[#snapPoints]       -- castle
+    e1 = cameraSystem:getScreenExtentsForPositionAndZoom(snap1.x, snap1.y, snap1.zoom)   -- nargs=4
+    e2 = cameraSystem:getScreenExtentsForPositionAndZoom(snap2.x, snap2.y, snap2.zoom)   -- nargs=4
+    leftBorder  = math.min(e1.left,  e2.left)  - 1
+    rightBorder = math.max(e1.right, e2.right) + 1
+
+**Note the argument count: 4, not 6.** `w` and `h` are nil, so the helper falls back to the **real**
+`screenWidth`/`screenHeight` — unlike `CameraSystem#44`, which passes the hardcoded `1024x768`. The
+two call sites disagree, and that asymmetry is in Rovio's code, not the port's.
+
+**So the full chain is:**
+
+    birdCameraData.ipad / castleCameraData.ipad   (px, py, sx)          [R729r: 'ipad' hardcoded]
+      -> #43 builds 2 snap points
+      -> #44 re-zooms each using an iPad-shaped 1024x768 rect           [R729t/u]
+      -> CLE#1 takes the union of the two views AT THE REAL SCREEN SIZE
+      -> farZoomLevel = screenWidth / (rightBorder - leftBorder)        [R729v]
+
+⇒ **THE ZOOM-OUT LIMIT IS THE UNION OF THE BIRD VIEW AND THE CASTLE VIEW — NOT THE LEVEL'S EXTENT.**
+If the castle snap point does not itself reach far enough right, no amount of zooming out will ever
+reveal what lies beyond it, because the limit is defined by the snap points rather than by the world.
+**That is a mechanism that matches the owner's report exactly**, and it is reached entirely from
+authored `px`/`py`/`sx` values plus the real screen size.
+
+⚠️ **AND IT MAKES ONE EARLIER OBSERVATION URGENT RATHER THAN INCIDENTAL.** R729s found
+`Level43 ipad: castle[None, None]` — the castle camera appears to have **no `ipad` sub-table**. In
+`#43` that would make `castleCameraData['ipad']` nil and the subsequent `GETTABLE ...['px']` an index
+of nil, which in Lua is an error — yet the level runs. **So either the sub-table exists and my reader
+missed it, or the engine tolerates it somewhere I have not read.** Both are checkable, and one of
+them is the answer. **Resolve that before anything else** — it is the only place where the observed
+level and the traced mechanism visibly disagree.
+
+📌 Superseded question (kept for the record): what sets `leftBorder` / `rightBorder`?
 `CameraLimitEnforcer` also carries `levelLimitMinX`, `levelLimitMaxX`, `setLevelLimits`,
 `initAdventureModeLevelLimits`. If those borders derive from the **level's own extent**, the limit is
 correct and something else is wrong; if they derive from a **camera table**, the aspect story returns
