@@ -171,7 +171,14 @@ fi
 #
 # Trailing suffix, after every other naming rule -- the collision this session hit four times.
 if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LVMFAST"
+    # BOTH macros. The fast path lives INSIDE `#ifdef ABSHIM_LVMPRED` (it reuses that block's entry
+    # hook and guards), so -DABSHIM_LVMFAST alone compiles the whole thing out. R733aa: the first
+    # version of this line defined only LVMFAST and produced `-lvmfast.apk` byte-identical to the
+    # deliverable — af05dc37da3fdd59 both ways, no `[lvmfast]` string in the .so. A FOURTH phantom
+    # artifact, after -audio (R276), -luavmfast (R285) and -pngfast (R298), and the most dangerous
+    # kind: it would have been installed on the A56 and measured as "the fast path does nothing".
+    # The x86 builder had this right all along (`CUTFLAG ... -DABSHIM_LVMPRED -DABSHIM_LVMFAST`).
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LVMPRED -DABSHIM_LVMFAST"
     case "$OUT_APK" in
         *lvmfast*) ;;
         *) OUT_APK="${OUT_APK%.apk}-lvmfast.apk" ;;

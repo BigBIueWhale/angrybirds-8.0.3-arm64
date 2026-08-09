@@ -4710,6 +4710,46 @@ have been the third time in one session I chased something already settled here 
 cache (refuted in bold, 266 ms) and profiling the resolver (0.00%). The grep cost seconds each time;
 the one time I skipped it cost a build and a 15-minute run.
 
+### 🚨 R733aa — the arm64 LVMFAST flag I committed as "now shippable" was **INERT**. A fourth phantom artifact
+
+R733n wired `ABSHIM_LVMFAST` into `build_apk.sh` and I reported that it "could ship". Building it for
+the first time today:
+
+    out/angrybirds-8.0.3-arm64-lvmfast.apk   af05dc37da3fdd59
+    out/angrybirds-8.0.3-arm64.apk           af05dc37da3fdd59      <- THE SAME FILE
+
+Byte-identical to the deliverable, and **no `[lvmfast]` string anywhere in the `.so`.** The flag
+renamed the output and changed nothing else.
+
+**Cause:** the fast path lives *inside* `#ifdef ABSHIM_LVMPRED` — it reuses that block's entry hook,
+its guards and its counters. The x86 builder had this right from the start
+(`CUTFLAG ... -DABSHIM_LVMPRED -DABSHIM_LVMFAST`); **the arm64 block I added defined only
+`-DABSHIM_LVMFAST`**, so the enclosing `#ifdef` was false and the entire fast path was compiled out.
+
+⇒ **This is the FOURTH phantom artifact in this project** — after `-audio.apk` (R276),
+`-luavmfast.apk` (R285) and `-pngfast.apk` (R298), all of which the build script's own comments
+describe. Those three came from a feature promoted to default while its variant flag stayed behind.
+**This one is worse: a flag that never enabled anything.** The other three were byte-identical to
+something that already contained the feature; this was byte-identical to a build that does not.
+
+⚠️ **What it would have cost, concretely.** The phone is the gate for shipping LVMFAST. When the A56
+reconnects, the plan was `install -r` this artifact and measure. It contains **none of the fast
+path**, so it would have produced a clean, believable "no change on silicon" — and the honest
+conclusion from that would have been *to drop a change that works*. A null result from an inert build
+is indistinguishable from a null result from a real one.
+
+**Fixed** (`-DABSHIM_LVMPRED -DABSHIM_LVMFAST`) and verified by the two checks that catch this class:
+
+    lvmfast arm64 : f58394455da55c2e     distinct from the deliverable
+    deliverable   : af05dc37da3fdd59     unchanged
+    [lvmfast] present in libAngryBirdsClassic.so [arm64-v8a]: 2 strings
+
+ⓘ **The x86 builder asserts probe presence at build time** (`[ OK ] probe [lvmfast] is present in the
+built .so`) and that assertion is why the mirror measurements were never at risk. **`build_apk.sh`
+has no such assertion**, which is exactly why this survived a commit that claimed shippability.
+📌 The real fix is not this one-line edit — it is porting that build-time probe assertion to
+`build_apk.sh`, so a flag that fails to change the binary fails the build instead of shipping.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
