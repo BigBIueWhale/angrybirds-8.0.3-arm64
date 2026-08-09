@@ -4875,6 +4875,38 @@ reading: `f4c2f5cf7a086577` was a build no current source produces, and its byte
 found a duplicate → R733ad's inverse check hit a compile error instead → R733ae fixed the cause and
 regenerated the artifact. **Each step was found by the previous step's check, not by inspection.**
 
+### ✅ R733af — both builders symmetric, and the x86 artifact sweep comes back CLEAN
+
+Two gaps remained after R733ae. Closed both.
+
+**1. The x86 sweep — the one that matters for every number I have quoted.** Hashed all **102**
+`out/angrybirds-8.0.3-x86shim*.apk`:
+
+    duplicate hashes among x86 builds: none -- all distinct
+
+⭐ **No phantom has ever contaminated a mirror measurement.** That is not a small point: every A/B in
+this session, including the `-3.1%`, was measured on that builder, and R614 is the precedent where
+`ABSHIM_MIRROR` had silently stopped mirroring the product and every proxy magnitude taken before the
+fix was measured on the wrong program. The sweep says this class did not recur there.
+
+**2. The inverse check was arm64-only.** Ported it back to `build_apk_x86_release.sh` for
+`NATIVEFRAME`, `ZFAST`, `ADLERFAST` — the builder that owns four OFF arms (`-nonativeframe`,
+`-nozfast`, `-noadlerfast`, `-noaudiodec`) whose entire purpose is to be the other side of an A/B.
+A comment forty lines above the new code already warned that without distinct naming *"the two arms
+of the comparison would be the same file"*; **naming them differently is not enough if the bytes are
+the same**, and nothing checked the bytes until now. Verified both ways:
+
+    ABSHIM_ZFAST=0 : exit 0, "[ OK ] ABSHIM_ZFAST=0: [zfast] is absent from the .so"
+    normal mirror  : exit 0, 0 FAIL lines
+
+ⓘ **I broke the script doing it.** The insertion left the original loop's `fi` dangling —
+`syntax error near unexpected token 'fi'` — and both test builds exited 2 before running anything.
+`bash -n` caught it in one second. Worth recording only because the two builds that "failed" first
+looked exactly like the gate working, and the exit code (2, not 1) was the tell that it was not.
+
+⇒ **Both builders now refuse to emit a phantom in either direction**: an enabling flag that never
+reached the binary, and a disabling flag that never left it.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before

@@ -592,6 +592,24 @@ for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL
         exit 1
     fi
 done
+
+# R733af: THE INVERSE, ported back from build_apk.sh (R733ad). The loop above proves an ENABLING flag
+# reached the binary; it says nothing about a DISABLING one, where correctness means the marker is
+# ABSENT. This builder has four such arms — `-nonativeframe`, `-nozfast`, `-noadlerfast`,
+# `-noaudiodec` — and they exist purely to be the OFF side of an A/B. An off-arm that still contains
+# the feature is a build compared against itself: R725 lost a GC result to exactly that, and the
+# comment 40 lines above this one already warns that without distinct naming "the two arms of the
+# comparison would be the same file". Naming them differently is not enough if the bytes are the same.
+for _p in NATIVEFRAME:nativeframe:0 ZFAST:zfast:0 ADLERFAST:adlerfast:0; do
+    _f=$(echo "$_p" | cut -d: -f1); _s=$(echo "$_p" | cut -d: -f2)
+    eval "_v=\${ABSHIM_$_f:-1}"; [ "$_v" = 0 ] || continue
+    if grep -q "\[$_s\]" /tmp/shim_x86.so 2>/dev/null; then
+        echo "   [FAIL] ABSHIM_$_f=0 asks for [$_s] OFF, but its marker IS STILL IN the .so"
+        echo "          This is the OFF arm of an A/B and it contains the feature under test."
+        exit 1
+    fi
+    echo "   [ OK ] ABSHIM_$_f=0: [$_s] is absent from the .so, as the off arm requires"
+done
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
 # that out by rebuilding the real APKs invalidated SEVEN proof images attributed to those exact
