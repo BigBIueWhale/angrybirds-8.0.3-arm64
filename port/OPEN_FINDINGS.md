@@ -4807,6 +4807,43 @@ requires rebuilding both, which I have not done**, so it stays open rather than 
 is PRESENT. It cannot catch a *disabling* flag (`ABSHIM_ADLERFAST=0`, `ABSHIM_NO_PNGFAST`), where
 correctness means a marker is absent. Those need the inverse check, and it is not written.
 
+### 🧨 R733ad — the inverse check, and it immediately found that **`ABSHIM_ADLERFAST=0` DOES NOT COMPILE**
+
+R733ac named a limit of the new gate: it proves an ENABLING flag reached the binary, but cannot catch
+a DISABLING flag, where correctness means the marker is ABSENT. Wrote that inverse check into
+`build_apk.sh` for `ADLERFAST`, `NATIVEFRAME`, `ZFAST` and `NO_PNGFAST` (all four have log markers,
+verified before relying on them). A control arm that silently still contains the feature it controls
+for is a build compared against itself — R725 lost a GC A/B to exactly that, and R733o lost a
+headline to a "baseline" that was really the fix arm.
+
+**Testing it against `-noadlerfast` did not reach the check. The build fails to COMPILE:**
+
+    jni_entry.c:4006:31: error: no member named 'redirect_pc' in 'struct gthread'
+        if (G.sch.cur) G.sch.cur->redirect_pc = lr;
+
+⇒ **`ABSHIM_ADLERFAST=0` is unbuildable at HEAD**, and this is pre-existing — it fails at compile,
+long before the link step my new code sits after.
+
+**This resolves R733ac's open duplicate, and not the way I guessed.** I offered "two artifacts from
+different eras" as the likely story and marked it unverified. The truth is sharper and worse:
+`out/angrybirds-8.0.3-arm64-noadlerfast.apk` (`f4c2f5cf7a086577`) is a **stale artifact the flag can
+no longer regenerate.** Its byte-identity with `-nativeframe.apk` is a fact about a file on disk, not
+about any build this tree can produce.
+
+⚠️ **The consequence: any A/B that cites `-noadlerfast.apk` is citing a build no current source
+produces.** That is the same defect class as R614 (`ABSHIM_MIRROR` had stopped mirroring the product,
+so every proxy magnitude before the fix was measured on the wrong program) and the same as the known
+`ZFAST`-not-buildable-on-x86 case. **The right fix is to repair the flag or delete the artifact** —
+leaving an unbuildable control arm on disk under a name that reads like a valid comparison is how it
+gets quoted.
+
+📌 Not fixed here, and deliberately not attempted at the end of a long session: `redirect_pc` is a
+scheduler field and guessing at it is how the `releaseInGame` patch earned its crash. Recorded so the
+next session starts from a named compile error rather than rediscovering it.
+
+ⓘ The default build is unaffected — `af05dc37da3fdd59` still reproduces byte-identically — because
+`ADLERFAST` defaults to 1 and the broken branch is only reachable by explicitly disabling it.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before

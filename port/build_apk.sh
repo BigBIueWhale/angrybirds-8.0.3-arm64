@@ -685,6 +685,27 @@ for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:l
         exit 1
     fi
 done
+
+# R733ad: THE INVERSE CHECK. The loop above only proves an ENABLING flag reached the binary. A
+# DISABLING flag is the mirror defect and it is the one that produced `-noadlerfast.apk`: for these,
+# correctness means the marker is ABSENT, and a control arm that silently still contains the feature
+# is a comparison of a build against itself. R725 lost a GC A/B to exactly that (one file compared
+# against itself) and R733o lost a headline to a baseline that was really the fix arm.
+# Each entry is VAR:marker:sense — sense 0 means "off when VAR=0" (default-on features), sense 1
+# means "off when VAR=1" (the ABSHIM_NO_* escape hatches).
+for _p in ADLERFAST:adlerfast:0 NATIVEFRAME:nativeframe:0 ZFAST:zfast:0 NO_PNGFAST:pngfast:1; do
+    _f=$(echo "$_p" | cut -d: -f1); _s=$(echo "$_p" | cut -d: -f2); _sense=$(echo "$_p" | cut -d: -f3)
+    if [ "$_sense" = 0 ]; then eval "_v=\${ABSHIM_$_f:-1}"; [ "$_v" = 0 ] || continue
+    else                       eval "_v=\${ABSHIM_$_f:-0}"; [ "$_v" = 1 ] || continue; fi
+    if grep -q "\[$_s\]" /tmp/shim.so 2>/dev/null; then
+        echo "   [FAIL] ABSHIM_$_f asks for [$_s] to be OFF, but its marker IS STILL IN the .so"
+        echo "          This artifact is named as a control arm and contains the feature it controls"
+        echo "          for. Measuring against it compares a build with itself. Refusing to build it."
+        exit 1
+    else
+        echo "   [ OK ] ABSHIM_$_f: [$_s] is absent from the .so, as the disabling flag requires"
+    fi
+done
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
 # that out by rebuilding the real APKs invalidated SEVEN proof images attributed to those exact
