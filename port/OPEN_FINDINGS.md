@@ -3965,10 +3965,39 @@ bail-out branch — reading it corrects the tidy conclusion this entry first rea
 ⇒ **The honest status: the `ci` half of the model is confirmed across 24M calls; the `top` half is
 not.** R727's gate says `mismatched == 0`, and 13 is not 0. **`FAST` is NOT yet justified.**
 
-📌 The fix is small and the verifier already isolates it: capture `L->top` at `0x7c8500` (where the
-engine itself loads it) rather than at `0x7c84dc`, and re-run. If `mask=0x4` disappears, the model is
-complete and only the `growCI` residue remains — which the fast path's own `ci != end_ci` guard
-excludes by construction.
+### ✅✅ R733h — MODEL COMPLETE: **5 mismatches in 26,000,001, all `growCI`.** R727's gate is satisfied
+
+Captured `L->top` at `engine+0x7c8500` — the engine's own `ldr r2,[r4,#8]`, where a `UC_HOOK_CODE`
+fires *before* the load, so memory holds exactly the value it is about to read — instead of at
+`0x7c84dc`:
+
+    before:  MISMATCHED = 13    (mask 0x1 and mask 0x4)
+    after:   MISMATCHED =  5    (mask 0x1 ONLY — zero 0x4)
+
+**The hypothesis was right: `L->top` moves between the C-branch entry and the store.** Capturing it
+where the engine reads it eliminated every `mask=0x4`.
+
+⇒ **All 5 remaining mismatches are `mask=0x1` — `growCI` reallocating the `CallInfo` array**, the one
+case where `ci = ci + 0x18` cannot hold. **5 in 26,000,001 = 0.00002%, all attributed, all inside the
+branch a fast path excludes by its own `ci != end_ci` guard** (the engine's own test at `0x7c84f8`).
+
+⇒ **R727's gate is SATISFIED.** `mismatched == 0` across the fast path's entire domain, with the
+residue fully explained rather than waved at — which is the distinction this gate exists to enforce,
+and which R733g's first write-up failed by asserting before reading the per-case detail.
+
+📋 **The native C fast path is now justified, and fully specified by measurement:**
+
+| | |
+|---|---|
+| intercept | `engine+0x7c84dc` |
+| guards (fall through to emulated) | `(stack_last - top) <= 0x320`, `ci == end_ci`, `hookmask & 1` |
+| do natively | `ci++`; `ci->func`, `ci->base`, `ci->top = top+0x320`, `ci->nresults`; `L->ci`, `L->base` |
+| then | call through `CClosure.f`, return its result |
+| coverage | **83%** of `luaD_precall` calls |
+| addressable | **~14-15%** of total emulated guest work |
+| model verified | 26,000,001 calls, 5 mismatches, all in the excluded branch |
+
+📌 Then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames moved.
 
 📌 **R727's gate is now satisfied and `FAST` is justified.** What remains is writing it: intercept
 `0x7c84dc`, perform the nine stores natively, call through `CClosure.f`, and let the two guarded

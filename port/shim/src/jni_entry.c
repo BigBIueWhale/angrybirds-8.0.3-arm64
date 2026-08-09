@@ -4185,14 +4185,22 @@ static uint32_t lp_rd32(uint32_t);   /* defined below; forward-declared so this 
                                        * beside the counters it reports rather than far from them */
 static uint32_t g_pv_L, g_pv_ci, g_pv_top; static int g_pv_armed;
 static unsigned long long g_pv_pred,g_pv_chk,g_pv_bad;
-static uc_hook g_pv_h1,g_pv_h2;
+static uc_hook g_pv_h1,g_pv_h2,g_pv_h3;
 static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)a;(void)z;(void)u;
     uint32_t L=0; uc_reg_read(uc, UC_ARM_REG_R4, &L);
     if(!L){ g_pv_armed=0; return; }
-    g_pv_L=L; g_pv_ci=lp_rd32(L+0x14); g_pv_top=lp_rd32(L+8);
+    /* R733g: capture `ci` here, but NOT `top`. mask=0x4 mismatches had `ci` exactly right and only
+     * `ci->top` wrong, because L->top can move between this point and the store at 0x7c851c — the
+     * engine loads it at 0x7c8500, AFTER here. Capture it there instead, from the same memory the
+     * engine is about to read. */
+    g_pv_L=L; g_pv_ci=lp_rd32(L+0x14); g_pv_top=0;
     g_pv_armed = g_pv_ci ? 1 : 0;
     if(g_pv_armed) g_pv_pred++; }
+static void pv_top_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{   (void)uc;(void)a;(void)z;(void)u;                 /* at 0x7c8500: `ldr r2,[r4,#8]` — fires BEFORE
+                                                       * the load, so memory holds what it will read */
+    if(g_pv_armed) g_pv_top = lp_rd32(g_pv_L+8); }
 static void pv_check_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)uc;(void)a;(void)z;(void)u;
     if(!g_pv_armed) return;
@@ -6275,7 +6283,9 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         else LOG("[lvmpred] armed at engine+0x7c8348 (R733 step 2: how many calls could a native path take?)");
         uint64_t ce = (uint64_t)(RG_ENGINE + 0x7c84dcu);   /* C branch entry  (R733e) */
         uint64_t cv = (uint64_t)(RG_ENGINE + 0x7c8530u);   /* after the stores, before blx */
+        uint64_t ct = (uint64_t)(RG_ENGINE + 0x7c8500u);   /* ldr r2,[r4,#8] — L->top, as the engine reads it */
         if(uc_hook_add(G.cpu.uc,&g_pv_h1,UC_HOOK_CODE,(void*)pv_entry_cb,0,ce,ce)
+        || uc_hook_add(G.cpu.uc,&g_pv_h3,UC_HOOK_CODE,(void*)pv_top_cb,0,ct,ct)
         || uc_hook_add(G.cpu.uc,&g_pv_h2,UC_HOOK_CODE,(void*)pv_check_cb,0,cv,cv))
             LOGE("[lvmpred] VERIFY hooks FAILED — predict/check not armed");
         else LOG("[lvmpred] VERIFY armed at 0x7c84dc -> 0x7c8530 (R733g predict-and-check, C path)");
