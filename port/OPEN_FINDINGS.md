@@ -5064,6 +5064,34 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
+### ✅ R735 — **ABSHIM_LVMFAST RUNS ON ARM64 SILICON.** First time off the mirror
+
+Every LVMFAST result until now came from the x86 mirror, and this project's standing rule is that
+nothing ships on mirror evidence (R614: `ABSHIM_MIRROR` had once silently stopped mirroring the
+product). Ran it on the owner's **SM-A566B**:
+
+    installed: f58394455da55c2e   (hash read BACK off the device, not assumed)
+    [lvmfast] took 1 call(s) natively (guards: tt==6, isC, stack>0x320, ci!=end_ci, no hook)
+    faults (non-OK UC_ERR): 0      frames: frame[2101] in ~75 s  (~28 fps)
+    restored:  75a8895f04d7e38f   (the owner's build, hash verified after)
+
+⇒ **The fast path arms and the guest runs clean on the real product architecture.** The guards hold
+on AArch64 exactly as on x86; `luaD_precall` is emulated ARM32 either way, so this is what should
+happen — but "should" was the whole reason to check.
+
+⚠️ **CORRECTNESS ONLY. This is NOT a performance result on silicon.** The `[lvmfast]` counter logs at
+`% 4000000`, so a 75-second launch shows only the first line; and the device fps harness reports
+**median 23.25 fps (min 17.80, max 24.94) with its own "UNRELIABLE MEDIAN: varies 1.40x, n=8"**
+warning. A 1.4x spread cannot resolve a 3% effect. **The mirror's −3.1% remains unconfirmed on
+hardware** and LVMFAST stays a variant flag, off by default.
+
+ⓘ `install -r` throughout, never `adb uninstall` — the owner's save (139/189, 3,184,130) is intact
+and was re-verified by installing their build back and reading the hash off the phone.
+
+ⓘ **`phone_fps.sh` skipped cleanly first** with "[SKIP] adb not found (set ABSHIM_ADB) — nothing
+measured", rather than reporting a number it did not take. That is the behaviour every probe in this
+file was eventually forced to learn.
+
 ### ⛔ R734e — **R734's HEADLINE IS WRONG AND I AM WITHDRAWING IT. The header star is a CURRENCY.**
 
 R734 (below) concluded: *"the header renders 0 while the real total is 167 ⇒ a DISPLAY DEFECT."*
