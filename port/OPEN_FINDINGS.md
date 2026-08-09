@@ -5174,6 +5174,18 @@ Two things checked rather than assumed, and **both of my guesses were wrong**:
   direct `bl` call sites** to it in the whole disassembly, so it is reached indirectly through a
   function pointer.
 
+⚠️ **R738g — SHARPEN THAT, BECAUSE "ZERO CALLERS" IS PARTLY MY SEARCH FAILING.** A follow-up scan for
+*any* textual reference to `0x7cc104` — branch, literal, anything — also returned **0**. That cannot
+mean nothing reaches it, since the function is plainly live. The explanation is **position-independent
+code**: an indirect call loads `target − pc` from a literal pool and does `add rX, pc` / `blx rX`, so
+the **absolute value never appears as text**. Direct `bl` targets *are* resolved by objdump — that is
+how R733t found the four asset call sites — so "no `bl` to it" is a real finding; "no references at
+all" is a limitation of grepping a disassembly, not a property of the binary.
+⇒ Keep the conclusion (**call it directly from the shim; the wrapper need not be found**) but not the
+reasoning that it is "reached indirectly through a function pointer" — that is *consistent with* the
+evidence, not *shown* by it. A caller search that cannot see PIC references must not be quoted as a
+caller count.
+
 ⇒ **The wrapper does not need to be found.** The shim knows the address and owns the guest CPU, so it
 can set up the AAPCS arguments and call `lua_load` itself: `r0=L, r1=reader, r2=data, r3=chunkname`.
 
