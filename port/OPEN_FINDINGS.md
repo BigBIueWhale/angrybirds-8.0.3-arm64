@@ -3340,10 +3340,36 @@ substitution, and this confirms the constraint rather than contradicting it.
 name, which is the same 4:3 assumption R729r/R729t found in the camera code, here in the art
 pipeline. Not pursued; recorded because it is the third independent place that number appears.
 
-📌 Next: substitute **within Poached Eggs** — `Level1.lua` -> `Level43.lua`. `Level1` is itself
-defective (R729l: short-right 133.2) and is what a fresh profile opens, so the episode context is
-identical and the substitution is one config line. If that also throws, the constraint is tighter
-than "same episode" and the honest move is to stop synthesising and ask the owner for one pinch.
+### ⛔ R730f — CORRECTION: the substitution I planned next **is not possible**. The source path is hardcoded
+
+Checked before running it, and the plan recorded one iteration ago was wrong:
+
+    static int lvlsub_is_target_path(const char *p){
+        return p && strstr(p, "Tutorial_red_niko.lua") != 0;
+    }
+
+**`levelsub` can only ever replace the TUTORIAL level.** Its *source* is a hardcoded string; only the
+*destination* is configurable. So "substitute `Level1.lua` -> `Level43.lua` within Poached Eggs,
+keeping the episode context identical" cannot be done with this mechanism — and R730e's conclusion
+that a Poached Eggs level throws in the tutorial slot means this route is closed as it stands.
+
+⇒ **The remaining options are honest ones, and neither is another synthesised gesture:**
+
+1. **Widen `lvlsub_is_target_path` to a configurable source** (one `strstr` against a second line of
+   the config file). Small, but it re-opens the navigation problem it was adopted to avoid: something
+   still has to make the game open a Poached Eggs level, and four iterations failed at exactly that.
+2. **Ask the owner for one pinch on their own phone**, with `[slowcall]`/`[opener]` logging running.
+   Their hands do in one second what R729y..R730f could not synthesise, **on the actual A56 rather
+   than an x86 proxy** — which is strictly better evidence than anything this rig can produce.
+
+📌 **Recommendation: option 2.** The zoom question is the last open item on the owner's original bug,
+every automated route to it has failed for a different reason, and the one measurement that settles
+it takes them a second. Option 1 is worth doing only if they are unavailable — and even then it
+produces proxy evidence for a question about their device.
+
+ⓘ Six iterations (R729y through R730f) went into synthesising one pinch. **The stopping rule this
+should have triggered earlier: when the instrument keeps failing in new ways and the user can
+produce the datum directly, ask.**
 
 📌 Superseded: (a) capture `logcat -b crash` and the last `abshim` lines around the death —
 if it is a guest FAULT the shim prints the PC, exactly as R729c's did; (b) if the tutorial slot is
