@@ -3208,7 +3208,44 @@ synthetic gesture was not accepted. Reporting it as the former would be the exac
 investigation has already made twice (R729s, R729u) — a mechanism-shaped number that turned out to
 measure the instrument.
 
-📌 Fix both before re-running: (a) **navigate by level identity, not by tap count** — verify the page
+### 🛑 R730 — both fixes implemented; the identity guard **REFUSED to measure**, and that is the right outcome
+
+Implemented R729z's two fixes in `emu_pinchzoom.sh`:
+
+* **(a) navigate by level identity** — after each tile tap, read the level name back from
+  `[AAsset_open]` and retry (pause → level-select → one page arrow) until the engine says
+  `Level43.lua`; fail loudly otherwise.
+* **(b) fuller contact descriptor** — `ABS_MT_PRESSURE` (58) and `ABS_MT_TOUCH_MAJOR` (48) added to
+  both contacts, plus a **single-finger drag positive control** run before the pinch, so a negative
+  pinch result cannot be confused with a dead transport.
+
+Result:
+
+    touchscreen: /dev/input/event9
+    attempt 1..6: opened <none>
+    [FAIL] could not reach Level43.lua (last: <none>). REFUSING to measure the wrong level.
+
+**The guard did exactly its job**: rather than pinching whatever happened to be on screen and
+reporting a percentage, it refused. Compare R729z, where the same harness silently measured Level96
+and produced a number that looked like an answer.
+
+⚠️ **But it also exposes a NEW failure, and it is a regression against the previous run:** R729z at
+least reached `Level96.lua`; this run opened **nothing at all**, six times. So the navigation broke,
+not merely mis-landed. Candidates, none yet tested:
+
+* the per-attempt `adb logcat -c` clears the buffer at a point where the level name has already been
+  emitted, so the grep looks in an empty window — **the instrument, not the game**;
+* the app never reached the episodes screen (the 80 s boot wait is not verified by anything — nothing
+  asserts the EPISODES tap landed);
+* the recovery path (pause → level-select → arrow) leaves the UI somewhere other than the grid, so
+  attempts 2-6 tap dead pixels.
+
+📌 **Fix the harness's own observability first: assert each navigation step reached the screen it
+expected (by pixel signature, as `deadzone_sweep.py` already does for the page indicator) instead of
+sleeping and hoping.** Every failure in this sub-thread — R729z's wrong level, this run's no level —
+has been the harness not knowing where it was.
+
+📌 Superseded (kept for the record): (a) navigate by level identity, not by tap count — verify the page
 from the indicator crop after each arrow and retry until `Level43.lua` is what opens; (b) send a
 fuller contact descriptor (`ABS_MT_TRACKING_ID` + `ABS_MT_POSITION_X/Y` + `ABS_MT_PRESSURE` +
 `ABS_MT_TOUCH_MAJOR`) and **prove the gesture registers at all with a positive control** — e.g. a

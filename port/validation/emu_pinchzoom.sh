@@ -51,13 +51,47 @@ adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >
 sleep "${ABSHIM_BOOTWAIT:-80}"
 adb shell input tap 755 790;  sleep 9       # EPISODES
 adb shell input tap 438 538;  sleep 11      # Poached Eggs
-adb shell input tap 2311 456; sleep 6       # -> page 2
-adb shell input tap 2311 456; sleep 6       # -> page 3
-adb shell input tap 232 178;  sleep 16      # page-3 tile 1
+
+# R729z fix (a): NAVIGATE BY LEVEL IDENTITY, NOT TAP COUNT. The previous run opened Level96 because a
+# page-arrow tap was swallowed (the R729 dead zone) and nothing checked. Retry until the ENGINE says
+# Level43.lua, and fail loudly rather than measuring whatever level happened to open.
+WANT="${ABSHIM_WANT_LEVEL:-Level43.lua}"
+LV=""
+for attempt in 1 2 3 4 5 6; do
+    adb logcat -c >/dev/null 2>&1
+    adb shell input tap 232 178; sleep 15                 # tile 1 of the current page
+    LV=$(adb logcat -d 2>/dev/null | grep -aoE "1_PoachedEggs/Level[0-9]+\.lua" | tail -1)
+    say "  attempt $attempt: opened ${LV:-<none>}"
+    case "$LV" in *"$WANT") break ;; esac
+    adb shell input keyevent 4; sleep 3                   # pause
+    adb shell input tap 222 468; sleep 9                  # back to the grid
+    adb shell input tap 2311 456; sleep 7                 # next page, one arrow at a time
+done
+case "$LV" in
+  *"$WANT") say "  [ OK ] $WANT is open — the measurement below is about the right level" ;;
+  *) say "  [FAIL] could not reach $WANT (last: ${LV:-<none>}). REFUSING to measure the wrong level."; exit 1 ;;
+esac
 adb exec-out screencap -p > "$OUT/pinch_before.png" 2>/dev/null
-# name the level from the ENGINE, never from tile position (R729f)
-LV=$(adb logcat -d 2>/dev/null | grep -aoE "1_PoachedEggs/Level[0-9]+\.lua" | tail -1)
-say "level opened: ${LV:-<not logged>}   (want Level43.lua)"
+
+# R729z fix (b) part 1: POSITIVE CONTROL. Before believing any negative pinch result, prove sendevent
+# reaches the game at all — a SINGLE-finger drag should PAN the camera. If this moves nothing, the
+# transport is broken and a "no zoom" result would be measuring the harness, not the game.
+adb shell "cat > /data/local/tmp/drag.sh" <<EOD
+#!/system/bin/sh
+D=$TS
+sendevent \$D 3 57 200; sendevent \$D 3 53 540; sendevent \$D 3 54 1600
+sendevent \$D 3 58 50;  sendevent \$D 3 48 12
+sendevent \$D 1 330 1;  sendevent \$D 0 0 0
+Y=1600; i=0
+while [ \$i -lt 20 ]; do
+  Y=\$((Y-55)); sendevent \$D 3 54 \$Y; sendevent \$D 3 53 540; sendevent \$D 0 0 0; i=\$((i+1))
+done
+sendevent \$D 3 57 -1; sendevent \$D 1 330 0; sendevent \$D 0 0 0
+EOD
+adb shell "chmod 755 /data/local/tmp/drag.sh && sh /data/local/tmp/drag.sh" 2>&1 | tail -1 | sed 's/^/  drag: /' | tee -a "$LOG"
+sleep 4
+adb exec-out screencap -p > "$OUT/pinch_control.png" 2>/dev/null
+say "  positive control captured (single-finger drag)"
 
 adb shell "cat > /data/local/tmp/pinch.sh" <<EOS
 #!/system/bin/sh
@@ -65,7 +99,9 @@ D=$TS
 S=47; T=57; PX=53; PY=54; BT=330
 X=540
 sendevent \$D 3 \$S 0; sendevent \$D 3 \$T 100; sendevent \$D 3 \$PX \$X; sendevent \$D 3 \$PY 400
+sendevent \$D 3 58 50; sendevent \$D 3 48 12
 sendevent \$D 3 \$S 1; sendevent \$D 3 \$T 101; sendevent \$D 3 \$PX \$X; sendevent \$D 3 \$PY 1940
+sendevent \$D 3 58 50; sendevent \$D 3 48 12
 sendevent \$D 1 \$BT 1; sendevent \$D 0 0 0
 A=400; B=1940; i=0
 while [ \$i -lt 24 ]; do
