@@ -4040,7 +4040,8 @@ block-bytes ÷ 4 = 22.7 G instructions):
 | **just after the prologue** | ~120 | **11.4%** |
 
 **2.0% is real but marginal** — resolvable in block-bytes (~0.9% floor) yet invisible in fps (~4%
-floor, R727). It would be a change the owner could not feel, which is the exact profile of the four
+floor, R727, measured on the **x86 mirror** under the **emulator**; the **A56 phone** has never
+resolved a change this small either). It would be a change the owner could not feel, which is the exact profile of the four
 opcode-level changes R521/R510/R511/R535/R540 that "moved no frames".
 
 ⇒ **The version worth building is the post-prologue intercept**, and R733i already identifies what it
@@ -4054,8 +4055,42 @@ that made R729c's `releaseInGame` patch branch into non-code.** The intercept mu
 push and stack adjustment** (i.e. at `0x7c8350`, the instruction following `sub sp,sp,#0x34`), with
 the frame intact and only `r4` to establish.
 
+### 🛑 R733k — R733i's liveness analysis was INCOMPLETE: the epilogue has a **STACK CANARY**, so `r6` is live too
+
+Read the prologue boundary and the epilogue before choosing the intercept:
+
+    0x7c8348  push {r4,r5,r6,r7,r8,sb,sl,fp,lr}
+    0x7c834c  sub  sp, sp, #0x34
+    0x7c8350  ldr  r6, [pc, #0x7c0]        <- canary REFERENCE pointer
+    ...       ldr  r6,[pc,r6] ; ldr r3,[r6] ; str r3,[sp,#0x2c]   <- canary STORED
+    ...
+    0x7c84c4  ldr  r2, [sp, #0x2c]         <- canary read back
+    0x7c84c8  ldr  r3, [r6]                <- compared against *r6
+    0x7c84d0  bne  0x7c89ec                <- __stack_chk_fail
+    0x7c84d8  pop  {r4..fp, pc}
+
+⇒ **`r6` and `[sp,#0x2c]` are live across the whole function.** R733i concluded "only `r0` and `r4`"
+— **true for the code after the `blx`, which is all it examined, and WRONG as a statement about the
+skip**, because the epilogue is reached afterwards and reads both.
+
+⛔ **So an intercept at `0x7c8350` — the point R733j proposed — would skip the canary setup and the
+function would abort in `__stack_chk_fail` on return.** That is not a subtle corruption; it is an
+immediate, loud failure, and it would have been the first thing a build produced.
+
+✅ **The correct intercept is AFTER the canary store**, around `0x7c8374`, where `r6` is loaded and
+`[sp,#0x2c]` is written. (All figures in this entry are instruction counts read off the **x86
+mirror**'s copy of the engine — the same binary the **A56 phone** carries as its emulated payload, so
+they are properties of Rovio's code rather than of either machine.) That still skips ~111 instructions (`0x7c8374` → `0x7c8530`), so
+**essentially the full 11.4% survives** — the correction costs about nine instructions of the win,
+not the win itself.
+
+ⓘ **The lesson is about the analysis, not the number: a reads-before-writes scan is only valid over
+the code path it actually covers.** R733i scanned forward from the `blx` and stopped before the
+epilogue, then stated its conclusion unqualified. **Every liveness claim needs its scope written next
+to it**, exactly as every measurement in this file needs its machine named.
+
 📌 So the remaining work is bounded and specific: redo R733i's reads-before-writes analysis for an
-intercept at **`0x7c8350`** — the guards it must evaluate natively are the same three, but it must
+intercept at **`0x7c8374`** (not `0x7c8350`), over the **whole** function including the epilogue — the guards it must evaluate natively are the same three, but it must
 also derive `funcoff` from `r1` rather than inherit it — then `VERIFY` at `0x7c8530` exactly as
 R733h did, and only then `FAST`.
 
