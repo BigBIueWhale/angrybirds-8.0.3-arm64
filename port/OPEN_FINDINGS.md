@@ -8,6 +8,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+> ### 📍 STATE AS OF 2026-08-10 — READ THIS BEFORE PLANNING ANYTHING
+>
+> **Deliverable `af05dc37da3fdd59`** — reproducible byte-for-byte from a bare clone, offline; no live
+> INTERNET; SDK auto-init opted out with readers verified in dex; `validate_all.sh` green 6/6, 0
+> skipped. **The owner's phone (SM-A566B) runs `75a8895f04d7e38f`** (`-userfix-open.apk`), save intact
+> at 139/189 stars / score 3,184,130 measured on that phone.
+>
+> **The four owner bugs:** ✅ selector dead zone fixed (1,890→137 ms, on the A56). ✅ stars — the save
+> is safe; the header ⭐ is the `extrastars` CURRENCY, not the star total (R734e withdrew the
+> "display defect" claim). 🔧 episode gating — mechanism fully known (R737) and the fix is Rovio's own
+> `settingsWrapper:unlockEpisode` (**R738**, designed, NOT built). ❓ Poached Eggs 3-1 zoom — needs one
+> PINCH BY A HUMAN; `sendevent` is denied on this production device and `adb input` has no pinch verb.
+>
+> **`ABSHIM_LVMFAST` DOES NOT SHIP** (R736): correct and −3.1% on the mirror, but a single-variable
+> A/B on the A56 gave 24.9 s vs 25.0 s — no benefit, where the instrument could have resolved 0.77 s.
+>
+> **THE ONE NAMED NEXT STEP:** implement `ABSHIM_OPENEPISODES` per R738 — loop `g_episodeIds` calling
+> `settingsWrapper:unlockEpisode(id)` from a startup script, same shape as `gen_keepassets.py`. It is
+> idempotent, patches no predicate, and needs a 20-minute heap soak plus a save check on the A56.
+
 > ### ⚠️ WHAT IS ACTUALLY STILL OPEN (added 2026-08-06, cont. 724)
 >
 > **This section's heading no longer describes its contents.** The file's own preamble defines it as
