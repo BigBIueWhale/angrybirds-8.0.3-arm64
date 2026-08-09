@@ -5323,6 +5323,33 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### 🚨 R743 — **R729s's CORRECTED CAMERA SWEEP IS UNREPRODUCIBLE: its reader was never committed**
+
+R742 said the real test needs the `ipad` **sub-table** contents. R729s already ran exactly that sweep
+— *"1082 levels · 521 READABLE from the ipad sub-table (was 109 from top-level) · AFFECTED: 2"* — so
+the reader existed. **It is not in the repository.** The only tool mentioning `ipad` is
+`scan_level_cameras.py`, and all four mentions are inside the REFUTED banner added today; its code
+still reads **top-level** keys.
+
+⇒ **The number that REPLACED the withdrawn "43 affected levels" — the corrected "2" — cannot be
+re-derived from anything committed.** It was produced ad hoc and the instrument was thrown away. By
+this file's own standard that makes "2 affected" a claim of the same kind it exists to prevent: a
+measurement whose instrument no longer exists (cf. R733ad, where `-noadlerfast.apk` turned out to be
+a build no current source could regenerate).
+
+⭐ **And the skipped set is exactly where the owner's bug lives.** 1082 − 521 = **561 levels were
+NOT READABLE** by that sweep, and `Level43` is one of them — R729s reports its castle camera as
+`[None, None]`, i.e. unreadable, which is *why* it did not appear among the 2. **A sweep that skips
+half the corpus and reports a total of 2 invites exactly the reading that 2 is the answer.**
+
+📌 The job is therefore larger than R742 implied, and now precisely stated:
+1. **Write and COMMIT** an `ipad` sub-table reader (the missing instrument).
+2. Make it self-validating in the `scan_level_cameras.py` style — refuse to print a corpus total
+   unless `Level43` returns `bird[-805.74, 2179.24] castle[None,None]` and `Level77` returns
+   `bird[96.67, 1552.24] castle[96.67, 1552.24]`.
+3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
+   is an honest line; "2 affected" is not.
+
 ### ⛔ R742 — a proposed predicate for the `Level43` camera fix, and **MY TEST OF IT MEASURED THE WRONG THING**
 
 R741 left one job: widen `patch_level_camera.py`'s predicate so it covers `Level43`. R729s recorded
