@@ -5323,6 +5323,41 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### ⛔ R742 — a proposed predicate for the `Level43` camera fix, and **MY TEST OF IT MEASURED THE WRONG THING**
+
+R741 left one job: widen `patch_level_camera.py`'s predicate so it covers `Level43`. R729s recorded
+what actually differs in the field the engine reads:
+
+    Level43 ipad:  bird[-805.74, 2179.24]   castle[None, None]
+    Level77 ipad:  bird[96.67, 1552.24]     castle[96.67, 1552.24]
+
+so I proposed a **structural** predicate — *"the castle camera has no usable `ipad` values while the
+bird camera does"* — which is attractive because it needs no numeric threshold and the withdrawn
+numeric one (R729s) is exactly what got this wrong before.
+
+**Then I tested it by scanning all 1,082 level files, and the scan answered a different question:**
+
+    levels scanned       1082
+    both cameras present 1067
+    BIRD ONLY (no castle)   0     <- would have been the Level43 shape
+    neither / no ipad      15
+
+**It checked whether the STRING `castleCameraData` appears.** It does, in all 1,067. R729s's
+`castle[None, None]` means the castle's **`ipad` SUB-TABLE had no recoverable left/right values** —
+not that the global is missing. ⇒ **The predicate is neither confirmed nor refuted; the scan simply
+did not test it.** Reporting "0 affected" here would have repeated R729s's "43 affected levels"
+almost exactly: a corpus sweep with a plausible predicate reading the wrong field.
+
+📌 The real test still to run: recover each level's `birdCameraData.ipad` and `castleCameraData.ipad`
+**sub-table contents** (not the global names) and count levels where the castle's are absent or
+narrower than the bird's. `scan_level_cameras.py` is REFUTED for this (R729s — it reads top-level
+keys) but its **self-validation pattern** is the part to keep: refuse to print a corpus total unless
+`Level43` and `Level77` come back with the values above.
+
+ⓘ Third time today a search failed by looking at the wrong token or field — after `NOADLERFAST`
+(R733ac) and the `MISMATCH` substring count (R733p). The pattern is stable enough to name: **when a
+sweep returns a clean number, check that the thing it matched is the thing in question.**
+
 ### 🎯 R741 — **3-1 vs 3-2 DONE ON THE A56 — and the "good" one is the level ZOOMFIX ALREADY PATCHES**
 
 Exited via the pause menu's level-select (BACK only toggles the overlay — R740). Both levels named by
