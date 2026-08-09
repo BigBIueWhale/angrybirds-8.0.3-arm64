@@ -5442,8 +5442,15 @@ screen, on the owner's phone. Two readings follow and they point the same way:
 * the camera fix **works** — the patched level frames correctly at 19.5:9;
 * **`Level43` has the same class of defect and is NOT patched.**
 
-⚠️ **Why tile 2 is Level77 and not Level44:** this build carries `ABSHIM_OPENLEVELS`, which rewrites
-`level_selection_layouts.lua` — **the tile→level mapping is not stock.** Anyone repeating this must
+⚠️ **Why tile 2 is Level77 and not Level44 — ⛔ MY EXPLANATION WAS WRONG (R745).** I wrote that
+`ABSHIM_OPENLEVELS`'s rewrite of `level_selection_layouts.lua` had remapped tiles. **It cannot have:**
+reading that file out of the owner's own `-userfix-open.apk` and dumping every string constant gives
+**ZERO level names** — it carries tile GEOMETRY, not level identities. Those come from `g_episodes`.
+So the mapping tile2→`Level77` is most likely **stock**, and `1_PoachedEggs/` genuinely contains a
+`Level77.lua` (both files are in that directory). The OBSERVATION stands — both names were read from
+the engine's log, not inferred — but the reason I gave for it was invented.
+**The instruction it produced is still right, for a better reason:** read the level name from the log,
+because tile numbers do not correspond to file numbers *in stock data either*.** Anyone repeating this must
 read the level name from the log, never from the tile number. (Had I trusted the tile, I would have
 reported "3-2 = Level44".)
 
