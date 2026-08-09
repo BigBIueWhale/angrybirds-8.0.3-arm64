@@ -3791,11 +3791,47 @@ be checked"*.
   automatically for any tag added to the assertion list (R731c);
 * the prediction code must sit **before** the return path, not after it (R731f: `-O2` deletes
   unreachable statics *and their string literals*, which cost six iterations to diagnose);
-* **measure the eventual win in block-bytes, not fps** (R727: fps cannot resolve below ~4% here,
-  established with three replicates).
+* **measure the eventual win in block-bytes, not fps** (R727: on the **x86 mirror** rig under the
+  **emulator**, fps cannot resolve below ~4%, established with three replicates; the **A56 phone**
+  has never been used to resolve a change this small).
 
-📌 Only once `mismatched == 0` over a full route with a non-trivial `predicted` count does writing
-the `FAST` path become justified — exactly the order `LUAVM_VERIFY`→`LUAVM_FAST`,
+### 🔄 R733b — CENSUS FIRST, AND IT RE-SCOPES THE LEVER: the simple Lua case is **4%**; **84% are C calls**
+
+Implemented R733 step 2 alone — `ABSHIM_LVMPRED`, an eligibility census, before any predictor or
+comparator. Measured on the **x86 mirror** (the PRODUCT configuration, native Lua VM on) under the
+API-34 **emulator**, league route — not the A56 **phone**. Call counts are properties of the game's
+own code and carry across; no wall-clock or **fps** figure is claimed here. Over 32M `luaD_precall`
+calls:
+
+    seen = 32,000,001
+    ELIGIBLE (Lua closure, non-vararg, no stack growth) = 1,328,883   =  4%
+    declined:  cfunc 26,902,424 (84%)   vararg 3,768,694 (12%)   grow 0   notfn 0
+
+⇒ **A native fast path scoped to the "simple Lua closure" case would cover 4% of calls.** Against the
+call path's own 16.6-18.3% share that is **~0.7-0.8% of total guest work** — below what this rig can
+resolve (R727: ~4% floor) and below R541's 2.76% bound on the whole hook path. **As scoped in R727 and
+R733, the lever is dead.**
+
+⭐ **But the census does not kill it — it RE-AIMS it. 84% of calls are C functions**, and in
+`luaD_precall` the C path is the *simpler* one: no `Proto`, no vararg adjustment, no bytecode entry —
+check the stack, push a `CallInfo`, call the C function, return. **The fast path should target the C
+case, not the Lua case.** That is the opposite of what R727/R733 assumed, and only the census showed
+it.
+
+ⓘ **`grow=0` across 32M calls** is worth keeping too: stack growth never happened on this route, so a
+fast path may treat it as a bail-out branch rather than implementing reallocation — which removes the
+single most dangerous piece of surface R727 listed.
+
+⚠️ And a caution the numbers themselves raise: **`vararg` is 12%, four times the eligible Lua share.**
+Any "simple Lua closure" fast path would decline more often than it fires. The C-function path has no
+such competitor.
+
+📌 Revised order: re-run this census with the eligibility test rewritten for the **C case** (isC set,
+stack sufficient) to confirm the 84% is genuinely uniform rather than concentrated in a few call
+sites; then R733's predict-and-check `VERIFY` against *that* case; then `FAST`.
+
+📌 Superseded: Only once `mismatched == 0` over a full route with a non-trivial `predicted` count does
+writing the `FAST` path become justified — exactly the order `LUAVM_VERIFY`→`LUAVM_FAST`,
 `HGETVERIFY`→`HGETFAST` and `ADLERVERIFY`→`ADLERFAST` each followed.
 
 ⓘ **This is the fifth candidate this thread has eliminated, and the first eliminated by READING THE

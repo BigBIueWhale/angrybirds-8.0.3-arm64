@@ -4155,6 +4155,52 @@ static void cc_pos_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  *
  * Sampled 1-in-64: reading ~5 guest words plus a string on every one of 45M calls would cost far
  * more than it measures. Read-only -- no guest writes, no control flow.  MEASUREMENT ONLY. */
+/* ---- ABSHIM_LVMPRED: what FRACTION of luaD_precall calls could a native fast path even handle? ---
+ * R733 step 2, and it is the gate before any of the rest. A native luaD_precall would implement the
+ * SIMPLE case and fall back to the emulated one otherwise; if the simple case is rare the lever dies
+ * here, without writing a predictor or a comparator.
+ *
+ * "Simple" = the callee is a Lua closure (tt==LUA_TFUNCTION and Closure.isC==0) whose Proto is not
+ * vararg, and the call needs no stack growth. Everything else is DECLINED and counted.
+ *
+ * ⚠️ R728 already showed 86.5% of calls are C FUNCTIONS, so a large declined share is EXPECTED — the
+ * number that matters is what remains, and whether it is worth a native path at all. Reporting
+ * declined beside eligible is the whole point: "eligible" alone would look like a result.
+ * Offsets from R726. Read-only. MEASUREMENT ONLY. */
+#ifdef ABSHIM_LVMPRED
+static unsigned long long g_lp_seen,g_lp_elig,g_lp_cfunc,g_lp_vararg,g_lp_grow,g_lp_notfn;
+static uc_hook g_lp_h;
+static uint32_t lp_rd32(uint32_t a){ uint32_t v=0; if(uc_mem_read(G.cpu.uc,a,&v,4)!=UC_ERR_OK) return 0; return v; }
+static uint8_t  lp_rd8 (uint32_t a){ uint8_t  v=0; if(uc_mem_read(G.cpu.uc,a,&v,1)!=UC_ERR_OK) return 0; return v; }
+static void lp_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{   (void)a;(void)z;(void)u;
+    g_lp_seen++;
+    uint32_t L=0, func=0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &L);
+    uc_reg_read(uc, UC_ARM_REG_R1, &func);
+    if(L && func && lp_rd32(func+4)==6u){
+        uint32_t cl = lp_rd32(func);
+        if(!cl)                     g_lp_notfn++;
+        else if(lp_rd8(cl+6))       g_lp_cfunc++;            /* Closure.isC */
+        else {
+            uint32_t pr = lp_rd32(cl+0x10);                  /* LClosure.p */
+            if(!pr) g_lp_notfn++;
+            else if(lp_rd8(pr+0x4a)) g_lp_vararg++;          /* Proto.is_vararg */
+            else {
+                /* stack growth needed? top + maxstacksize past stack_last (0x1c) */
+                uint32_t top=lp_rd32(L+8), last=lp_rd32(L+0x1c);
+                uint32_t need=(uint32_t)lp_rd8(pr+0x4b)*8u;   /* maxstacksize, TValue=8B */
+                if(last && top+need > last) g_lp_grow++; else g_lp_elig++;
+            }
+        }
+    } else g_lp_notfn++;
+    /* LOG(), not the asym() pattern: asym is file-local to bridge_asset.c and is not visible here.
+     * The rest of jni_entry.c logs through LOG for exactly this reason. */
+    if((g_lp_seen % 2000000ull)==1ull){
+        LOG("[lvmpred] seen=%llu ELIGIBLE=%llu (%llu%%) | declined: cfunc=%llu vararg=%llu grow=%llu notfn=%llu",
+            g_lp_seen,g_lp_elig, g_lp_seen? g_lp_elig*100ull/g_lp_seen:0ull,
+            g_lp_cfunc,g_lp_vararg,g_lp_grow,g_lp_notfn); } }
+#endif
 #ifdef ABSHIM_LUAWHO
 #define LW_SLOTS 512
 #define LW_NAMELEN 72
@@ -6163,6 +6209,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_lu_x,UC_HOOK_CODE,(void*)lu_exit_cb, 0,x,x))
             LOGE("[luprof] uc_hook_add FAILED — no lua timing");
         else LOG("[luprof] armed at engine+0x7d1604 (lua interpreter, MEASUREMENT ONLY)");
+    }
+#endif
+#ifdef ABSHIM_LVMPRED
+    {   uint64_t pre = (uint64_t)(RG_ENGINE + 0x7c8348u);   /* luaD_precall (R726) */
+        if(uc_hook_add(G.cpu.uc,&g_lp_h,UC_HOOK_CODE,(void*)lp_cb,0,pre,pre))
+            LOGE("[lvmpred] uc_hook_add FAILED — no eligibility census");
+        else LOG("[lvmpred] armed at engine+0x7c8348 (R733 step 2: how many calls could a native path take?)");
     }
 #endif
 #ifdef ABSHIM_LUAWHO
