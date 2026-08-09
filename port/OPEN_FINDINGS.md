@@ -5405,7 +5405,28 @@ photographed in R741 is: `… Level90, Level96, `**`Level43`**`, `**`Level77`**`
 `Level43`'s no-castle-`ipad` shape (R744) — is **index 26 → page 2, tile 6**. Opening it and seeing
 whether it is ALSO mis-framed is the causal test that R744 refused to assume.
 
-⚠️ **I did not complete it: three navigation attempts failed** because the app was still inside
+### ✅ R747 — the mapping is now validated on a THIRD point, and it corrected a navigation assumption
+
+Force-stopped the app for a deterministic start, navigated EPISODES → Poached Eggs → forward → tile 6,
+expecting `Level36` (page 2 tile 6). **Got `Level18`.** That looked like the model failing. It is not:
+
+    Level18  index 47  ->  page 3 tile 6
+
+**I was on page 3, not page 2.** The selector **reopens on the LAST VISITED page**, and page 3's
+forward arrow is **inert** because page 3 is last — which R740 had already recorded and I did not
+apply. So the forward tap did nothing and tile 6 of page 3 gave exactly what the model predicts.
+
+⇒ **Three validated points now**: `Level43`→p3t1, `Level77`→p3t2, `Level18`→p3t6. The first two were
+adjacent indices and therefore weak evidence — they could not distinguish a page boundary. **`Level18`
+at tile 6 is the first point that actually tests the arithmetic**, and R746's claim of "validated" was
+overstated until now.
+
+📌 Reaching `Level36` needs page-**BACK** from page 3, not forward. A further attempt still returned no
+level, so the route from inside a running level remains unreliable; the reliable prefix is
+**force-stop → relaunch → EPISODES (758,791) → Poached Eggs (439,527)**, which lands on the last
+visited page.
+
+⚠️ **Earlier note, superseded in part — three navigation attempts failed** because the app was still inside
 `Level77` and selector-coordinate taps did nothing. Rather than keep tapping blind on the owner's
 phone — the mistake that put a tap into their `screen_alive` settings earlier — the sequence is
 written down instead: from a running level, **pause (80,73) → level-select (234,480) → page-back
