@@ -4571,7 +4571,15 @@ switched off from the guest side without breaking the thing that crashed.
 `AAsset_open`. A shim-level cache of *decompressed asset bytes* would let the engine keep releasing
 and re-creating its objects exactly as it does now — identical guest semantics, no Lua or bytecode
 patch, nothing for `releaseInGame` to trip over — while the re-open costs a memcpy instead of a zip
-inflate. At 137 opens in ~1070 ms that is ~7.8 ms per open, and inflate is the plausible bulk of it.
+inflate. At 137 opens in ~1070 ms **measured on the A56** (R729 -- the phone, not the mirror) that
+is ~7.8 ms per open, and inflate is the plausible bulk of it.
+
+🛑 **THIS SUBSECTION WAS ALREADY REFUTED WHEN I WROTE IT. SEE R733x.** An earlier entry in this
+same file measured the platform asset time at **266 ms across a whole 6-round route** and states
+outright: *"A path-keyed byte cache is the WRONG FIX ... the ~1070 ms is spent AFTER the bytes
+arrive -- the guest's own parsing, texture upload and Lua -- which no byte cache touches."* It even
+carries the 10x scale caveat for the phone. I proposed this without checking, and paid a build and
+a run to re-derive it. The paragraph is kept, struck, because deleting it would hide the mistake.
 
 ⚠️ **This is a HYPOTHESIS with a named test, not a plan.** It requires, in order: (1) split the ~7.8 ms
 into open / inflate / getBuffer with the existing `ABSHIM_ASSETRO` timing probe, because if inflate is
@@ -4579,6 +4587,60 @@ not the bulk then the cache buys nothing; (2) establish whether the ~90 paths ar
 repeats within one entry (`[opener]`'s fresh/again cross-tab answers this and no run to date has been
 built with it for a LEVEL entry); (3) a 20-minute heap soak before shipping — R704d rejected trading a
 dead zone for a mid-session OOM, and an asset-byte cache is exactly that trade if it is unbounded.
+
+### ⛔ R733x — **MY SHIM-CACHE HYPOTHESIS IS REFUTED -- AND THIS FILE HAD ALREADY REFUTED IT**
+
+🛑 **THE PROCESS FAILURE FIRST, BECAUSE IT MATTERS MORE THAN THE RESULT.** Before proposing the cache
+in R733w I did not search this file for prior work on it. It was there: an entry measuring **266 ms of
+platform asset time across an entire 6-round route**, concluding in bold that *a path-keyed byte cache
+is the WRONG FIX*, naming the guest's parsing/texture-upload/Lua as where the ~1070 ms actually goes,
+and pre-empting the scale objection with a 10x margin. **A build and a 15-minute run were spent
+re-deriving a closed question.** The measurements below are real and they sharpen the earlier entry --
+12 us/open is a tighter bound than 266 ms/route, and the fresh/again split is new -- but the
+CONCLUSION is not mine and was not new, and reporting it as a discovery would have been false.
+
+R733w proposed a shim-level cache of decompressed asset bytes and named two tests that had to pass
+first. Both ran in one build (`MIRROR+OPENLEVELS+OPENER+ASSETRO`, league route, both probes asserted
+present at build time).
+
+**Test 1 -- where does the time go? IT IS NOT IN THE BRIDGE.** Measured on the **x86 mirror under the
+API-34 emulator** (`ab-emu-34`), NOT on the phone:
+
+    [assetro] open 1362 calls 16 ms | getBuffer 897 calls 36 ms
+
+**~12 microseconds per open**, ~40 us per getBuffer, ~52 ms across 2,259 bridge calls. R729 measured
+137 opens costing ~1070 ms on the A56 -- about **7.8 ms each**. Whatever those 7.8 ms are, they are
+not `AAsset_open` and not `getBuffer`. ⇒ **a cache of decompressed bytes would save essentially
+nothing**, because the bytes are not what is expensive. The hypothesis is dead and cost one run.
+
+**Test 2 -- are the ~90 opens distinct files or repeats? REPEATS, overwhelmingly.** Same run, same
+machine (**x86 mirror, API-34 emulator**):
+
+    [opener] ret engine+0x5bf290 : fresh 9    re-load 90      <- the dependency resolver, 91% repeats
+    [opener] ret engine+0x5fa910 : fresh 0    re-load 6
+    [opener] ret engine+0x130254 : fresh 54   re-load 13
+    [opener] ret engine+0x5af87c : fresh 63   re-load 5
+    [opener] ret engine+0x131440 : fresh 480  re-load 15      <- first-load traffic, mostly fresh
+    [opener] ret engine+0x1287b8 : fresh 464  re-load 1
+
+So the resolver really does re-open the same files, which is what made a cache plausible. It is just
+that re-opening them is nearly free.
+
+⇒ **THE COST IS GUEST-SIDE, NOT I/O.** The engine frees the resources (R729c: it must), then
+`0x5beeec` re-walks the dependency graph and re-builds every object **in emulated ARM code**. That is
+emulation cost, and it is the same category as R733's `luaD_precall` work -- not an asset problem at
+all. The whole "asset re-load" framing, which this file has carried since R704i, points at the wrong
+layer for the LEVEL case.
+
+⚠️ **The honest limit on this.** The 7.8 ms/open figure is from the **A56**; these numbers are the
+**x86 mirror under an emulator**, and R614's lesson is that the mirror is not the product. What is
+established is that *on this rig* the bridge is not where the time goes, and that the repeats are
+real. Confirming the split on the phone needs this same build run there -- one command once the A56
+is attached, and it is the only thing that can turn this from "very likely" into measured.
+
+📌 Next, and it is a different question from the one this task started with: profile what
+`0x5beeec` and its callees actually spend their emulated instructions on (`ABSHIM_GPROF` with a
+`--range` over `0x5beeec..0x5bfbdc`), because that is where the second is going.
 
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
