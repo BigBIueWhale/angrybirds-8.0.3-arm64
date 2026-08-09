@@ -4131,8 +4131,37 @@ both are live.
     coverage 83% of luaD_precall · ~11.4% of total emulated guest work
     model verified over 26,000,001 calls, 5 mismatches, all growCI (excluded by the ci != end_ci guard)
 
+### 🏁 R733m — **VERIFY PASSES OUTRIGHT AT `0x7c8374`: 0 mismatches in 18,000,001 calls.** R727's gate is met without an asterisk
+
+Moved the predictor to the real intercept and had it evaluate **the fast path's own guards** — a
+prediction for a call the fast path would decline proves nothing about the fast path, so the verifier
+only arms when all five pass. With `func` and `nresults` live in `r5`/`fp` there, it checks **six**
+stores instead of the four R733h could manage from `0x7c84dc`:
+
+    L->ci == ci+0x18 · ci->base == L->base · ci->top == top+0x320
+    ci->func+8 == base · ci->func == r5 · ci->nresults == fp
+
+    [lvmpred] VERIFY predicted=18,000,001  checked=18,000,001  MISMATCHED=0
+
+**Zero.** Not "zero within the domain with a residue" as R733h had it — the `growCI` cases that made up
+that residue are now excluded by the `ci != end_ci` guard itself, which is exactly what the fast path
+will do. **R727's gate is satisfied without qualification.**
+
+⇒ **The native C fast path is justified, specified, and verified.** Every element of it is measured or
+read off the engine:
+
+| | |
+|---|---|
+| hook | `engine+0x7c8374` (the dispatch; zero register setup) |
+| guards | `tt==6`, `isC`, `(stack_last-top) > 0x320`, `ci != end_ci`, `!(hookmask&1)` |
+| stores | `ci+=0x18`; `func`, `base`, `top`, `nresults`, `L->ci`, `L->base` |
+| resume | `PC = engine+0x7c8530` — guest runs `blx r3` and everything after |
+| coverage | 83% of `luaD_precall` · **~11.4%** of total emulated guest work |
+| verified | **18,000,001 calls, 0 mismatches, 6 fields** |
+
 📌 Implement, then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames
-moved. **`VERIFY` must be re-run for the `0x7c8374` entry before `FAST` is enabled** — R733h's run
+moved. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
+`FAST` is enabled** — R733h's run
 verified the `0x7c84dc` entry, and R733k is the standing proof that an analysis does not transfer
 between entry points for free. — the guards it must evaluate natively are the same three, but it must
 also derive `funcoff` from `r1` rather than inherit it — then `VERIFY` at `0x7c8530` exactly as

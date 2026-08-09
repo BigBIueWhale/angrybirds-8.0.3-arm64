@@ -4181,22 +4181,41 @@ static unsigned long long g_lp_celig,g_lp_cgrow;   /* R733b: the C-case census *
  * Reports predicted/checked/mismatched TOGETHER: "0 mismatched" out of 0 predictions is the null a
  * silent probe always prints (R731b, R731f). */
 #ifdef ABSHIM_LVMPRED
-static uint32_t lp_rd32(uint32_t);   /* defined below; forward-declared so this block can sit
+static uint32_t lp_rd32(uint32_t); static uint8_t lp_rd8(uint32_t);
+                                     /* defined below; forward-declared so this block can sit
                                        * beside the counters it reports rather than far from them */
 static uint32_t g_pv_L, g_pv_ci, g_pv_top; static int g_pv_armed;
 static unsigned long long g_pv_pred,g_pv_chk,g_pv_bad;
 static uc_hook g_pv_h1,g_pv_h2,g_pv_h3;
+static uint32_t g_pv_func, g_pv_nres;
 static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)a;(void)z;(void)u;
-    uint32_t L=0; uc_reg_read(uc, UC_ARM_REG_R4, &L);
-    if(!L){ g_pv_armed=0; return; }
+    /* R733l: hooked at 0x7c8374, the dispatch itself. Everything is live here — r4=L, r5=func,
+     * fp=nresults, r6=&canary, canary stored, frame pushed — so the fast path would need no register
+     * setup, and the predictor can check all SIX stores instead of the four R733h managed from
+     * 0x7c84dc. Guards are evaluated exactly as the fast path would: if any fails we do not arm,
+     * because a prediction for a call the fast path would decline proves nothing about it. */
+    uint32_t L=0,func=0,nres=0;
+    uc_reg_read(uc, UC_ARM_REG_R4, &L);
+    uc_reg_read(uc, UC_ARM_REG_R5, &func);
+    uc_reg_read(uc, UC_ARM_REG_FP, &nres);
+    g_pv_armed=0;
+    if(!L || !func) return;
+    if(lp_rd32(func+4) != 6u) return;                 /* tt == LUA_TFUNCTION */
+    uint32_t cl = lp_rd32(func); if(!cl) return;
+    if(!lp_rd8(cl+6)) return;                          /* isC only */
+    uint32_t top=lp_rd32(L+8), last=lp_rd32(L+0x1c);
+    if(!last || (last-top) <= 0x320u) return;          /* the engine's own margin */
+    uint32_t ci0=lp_rd32(L+0x14), endci=lp_rd32(L+0x24);
+    if(!ci0 || ci0==endci) return;                     /* growCI would fire */
+    if(lp_rd8(L+0x38) & 1u) return;                    /* call hook set */
+    g_pv_func=func; g_pv_nres=nres;
     /* R733g: capture `ci` here, but NOT `top`. mask=0x4 mismatches had `ci` exactly right and only
      * `ci->top` wrong, because L->top can move between this point and the store at 0x7c851c — the
      * engine loads it at 0x7c8500, AFTER here. Capture it there instead, from the same memory the
      * engine is about to read. */
-    g_pv_L=L; g_pv_ci=lp_rd32(L+0x14); g_pv_top=0;
-    g_pv_armed = g_pv_ci ? 1 : 0;
-    if(g_pv_armed) g_pv_pred++; }
+    g_pv_L=L; g_pv_ci=ci0; g_pv_top=0;
+    g_pv_armed=1; g_pv_pred++; }
 static void pv_top_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)uc;(void)a;(void)z;(void)u;                 /* at 0x7c8500: `ldr r2,[r4,#8]` — fires BEFORE
                                                        * the load, so memory holds what it will read */
@@ -4214,6 +4233,8 @@ static void pv_check_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
         if(lp_rd32(ci)      != base)        bad |= 2;   /* ci->base == L->base       */
         if(lp_rd32(ci+8)    != g_pv_top+0x320u) bad |= 4;/* ci->top == old top + 800 */
         if(lp_rd32(ci+4)+8u != base)        bad |= 8;   /* base == ci->func + 1 TValue */
+        if(lp_rd32(ci+4)    != g_pv_func)   bad |= 16;  /* ci->func == the r5 we read  */
+        if(lp_rd32(ci+0x10) != g_pv_nres)   bad |= 32;  /* ci->nresults == the fp we read */
     }
     if(bad){ g_pv_bad++;
         if(g_pv_bad<=8) LOG("[lvmpred] MISMATCH mask=0x%x ci=%08x want=%08x base=%08x", bad, ci, want_ci, base); }
@@ -6281,7 +6302,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         if(uc_hook_add(G.cpu.uc,&g_lp_h,UC_HOOK_CODE,(void*)lp_cb,0,pre,pre))
             LOGE("[lvmpred] uc_hook_add FAILED — no eligibility census");
         else LOG("[lvmpred] armed at engine+0x7c8348 (R733 step 2: how many calls could a native path take?)");
-        uint64_t ce = (uint64_t)(RG_ENGINE + 0x7c84dcu);   /* C branch entry  (R733e) */
+        uint64_t ce = (uint64_t)(RG_ENGINE + 0x7c8374u);   /* R733l: the dispatch, everything live */
         uint64_t cv = (uint64_t)(RG_ENGINE + 0x7c8530u);   /* after the stores, before blx */
         uint64_t ct = (uint64_t)(RG_ENGINE + 0x7c8500u);   /* ldr r2,[r4,#8] — L->top, as the engine reads it */
         if(uc_hook_add(G.cpu.uc,&g_pv_h1,UC_HOOK_CODE,(void*)pv_entry_cb,0,ce,ce)
