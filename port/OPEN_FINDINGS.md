@@ -4938,6 +4938,42 @@ which contains none of them):
 3. Only then the LVMFAST question, with **`-lvmfast.apk` `f58394455da55c2e`** — the build that
    genuinely contains the fast path, as opposed to the inert one R733aa caught.
 
+### ✅ R733ah — the OWNER'S build independently verified too, not just the deliverable
+
+`verify_apk.sh` had only ever been run here against `angrybirds-8.0.3-arm64.apk`. The build actually
+recommended for the A56 is `-userfix-open.apk`, which **modifies game assets** — so its network
+neutralisation was never independently confirmed. Ran the verifier against it
+(`A="${1:-...}"`, so it does honour the argument; checked, because a tool that silently ignores its
+argument would have re-verified the deliverable and looked like a pass).
+
+    identity : out/angrybirds-8.0.3-arm64-userfix-open.apk  75a8895f04d7e38f
+    [ OK ] no live INTERNET permission
+    [ OK ] no unmangled network permission of any kind remains
+    [ OK ] the injected SDK opt-out flags are present
+    [ OK ] 3 of 3 original payloads are BYTE-IDENTICAL in the shipped APK
+    signature: d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4
+    APK VERIFY FAILURES: 1
+
+**The one failure is by design and the verifier says so in its own message:**
+
+    [FAIL] 3 asset(s) differ from the original — the game content was modified
+             assets/data/levels/1_PoachedEggs/Level77.lua
+             assets/data/scripts/dynamic/default.lua
+             assets/data/scripts/menus/level_selection_layouts.lua
+             (a FIX build changes assets ON PURPOSE — see R705/R707.
+              The DELIVERABLE angrybirds-8.0.3-arm64.apk must show ZERO here.)
+
+⭐ **This is a stronger result than a bare pass.** Of **4,364** asset entries, exactly **three**
+differ, and they are exactly the three the fixes target — Level77 zoom (R705), `keepAssetsInMemory`
+(R704u), and the unlock layout (R729). **No unintended asset drift**, which is the thing an
+asset-rewriting build could plausibly get wrong and which nothing else checks.
+
+ⓘ Note `ABSHIM_SAVGUARD` (the stars fix) does not appear in that list: it is a shim-side change, not
+an asset rewrite. Its absence here is correct, not a missing fix.
+
+⇒ Both APKs are now independently verified against the file itself: the deliverable must show zero
+asset differences and does; the fix build must show exactly its three and does.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
