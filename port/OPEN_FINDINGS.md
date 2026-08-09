@@ -5387,6 +5387,42 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### ⛔ R749 — **MY PREDICATE IS NOT SPECIFIC. A level OUTSIDE the 35 is mis-framed too — and that points at R729t**
+
+Went looking for the negative control R748 was missing — a level WITHOUT the shape, to check it frames
+correctly. Navigation landed on `Level52` instead. That turned out to be the more useful result.
+
+    Level52 ipad  bird=(None, None)  castle=(None, None)   -> the 526 UNREADABLE bucket, NOT the 35
+
+**And it is mis-framed exactly like the other two:** slingshot and birds at the left, empty ground and
+plants across the middle, only two grey posts clipped at the right edge. Screenshot:
+`reports/shots/device_20260809/Level52_different_population_also_misframed.png`.
+
+⇒ **"No castle `ipad`" is NOT a specific predictor.** Three mis-framed levels now — `Level43`,
+`Level36`, `Level52` — drawn from **two different populations**. R748's "2 of 2" looked strong; the
+third case shows the predicate was selecting levels from a defect that is **wider than the predicate**.
+
+⭐ **THE HYPOTHESIS THAT FITS ALL FOUR OBSERVATIONS IS R729t, NOT MINE.** The only correctly-framed
+level seen all session is `Level77` — **the one `ABSHIM_ZOOMFIX` patched**. R729t found
+`CameraSystem.lua` hardcodes **`1024.0, 768.0`** into the zoom computation: a **4:3 assumption applied
+to a 2.167 screen**. That predicts *most* levels frame badly on this phone and that per-level patches
+fix them one at a time — which is exactly the pattern observed.
+
+⇒ **The per-level camera patch may be treating symptoms.** The 35-level candidate set is not the
+defect boundary; the boundary may be "every level whose authored extents the 1024x768 conversion
+mis-maps". **`patch_level_camera.py` scales badly against that** — the fix would belong in the
+hardcoded constants, or in the shim, not in N level files.
+
+⚠️ **Still missing, and now the single most valuable measurement: A NEGATIVE CONTROL.** Not one
+unpatched, correctly-framed level has been observed. Until one is, "the port mis-frames nearly
+everything at 19.5:9" is fully consistent with the evidence — and that is a much bigger claim than
+anything recorded so far. `Level1` (page 1 tile 1, both cameras readable, bird covers castle) is the
+candidate; the navigation simply has not landed on it yet.
+
+ⓘ My inline classifier printed "SHAPE population" for `Level52` because it tested `castle` before
+`bird` and both were `None`. The COMMITTED tool checks bird first and classifies it correctly — the
+throwaway copy is what was wrong. Same family as R742: the sweep matched, but not the thing asked for.
+
 ### 🎯 R748 — **THE PREDICATE PREDICTED A SECOND MIS-FRAMED LEVEL, AND THE PHONE CONFIRMED IT**
 
 R744 found 35 levels sharing `Level43`'s shape — bird `ipad` camera present, castle `ipad` absent —
