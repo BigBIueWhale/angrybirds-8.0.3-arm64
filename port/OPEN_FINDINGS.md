@@ -5323,6 +5323,29 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### ✅ R739 — **#10 CLOSED. One screenshot shows BOTH star displays at once, and both are correct**
+
+Poached Eggs level selector on the owner's **SM-A566B**, page 1, running `75a8895f04d7e38f`.
+Screenshot: `reports/shots/device_20260809/levelselect_star0_currency_AND_139of189_total.png`.
+
+**Two star readouts are visible SIMULTANEOUSLY:**
+
+    top-right    ⭐ 0        — next to gem 0 (+) and coin 0 (+)   = the `extrastars` CURRENCY
+    bottom-right ⭐ 139/189  —                                     = the real collected-star TOTAL
+
+⇒ **There is no display defect. Both numbers are correct; they are different quantities.** R734e
+inferred this from `IngameCurrencyFrame.lua` (`name='extrastars'`, `hidePlus=true`); this is the same
+conclusion reached independently from the pixels, with both values on screen at the same time. **#10
+is closed: the owner was reading the currency counter.**
+
+⭐ **The screenshot also settles the port's most basic promise**: levels 1-21 all present and
+unlocked, each with its real per-level rating (2-3 stars), the page-forward arrow live, and the total
+matching the episode card. **The game works and the owner's progress is all there.**
+
+ⓘ Note what this does NOT say: the seven padlocked EPISODES (R734) are unaffected and remain a real
+limitation — `settingsWrapper:isEpisodeOpen` (R737), fix designed at R738. Levels within an open
+episode were never the problem.
+
 ### ⛔ R734e — **R734's HEADLINE IS WRONG AND I AM WITHDRAWING IT. The header star is a CURRENCY.**
 
 R734 (below) concluded: *"the header renders 0 while the real total is 167 ⇒ a DISPLAY DEFECT."*
