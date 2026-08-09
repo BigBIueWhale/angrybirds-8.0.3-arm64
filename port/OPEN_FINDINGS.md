@@ -3367,6 +3367,39 @@ every automated route to it has failed for a different reason, and the one measu
 it takes them a second. Option 1 is worth doing only if they are unavailable — and even then it
 produces proxy evidence for a question about their device.
 
+### 🧊 R731 — the surviving route for level entry: cache asset bytes **by PATH**, and the check that must come first
+
+Device work is parked (phone disconnected), so back to the largest remaining user-visible cost:
+**level entry re-reads 137 assets every time, for the SAME level, ~3.2 s on the A56** (R729).
+R729c refuted skipping the release — the engine depends on it and the guest branched into non-code.
+What is left is *"keep the release, make the RE-LOAD cheaper"*.
+
+**What exists today.** `bridge_asset.c` already has an `abuf` cache, but it is keyed by **token**
+(the `AAsset` handle) and dropped on `AAsset_close`:
+
+    static uint32_t abuf_find(uint32_t tok){ ... }        /* AAsset_getBuffer is idempotent */
+
+That is *per-open* idempotency. **Nothing survives a close**, so a re-open of the same path re-reads
+and re-inflates from the APK — which is exactly the 137 opens in ~1070 ms.
+
+**The shape of the fix:** a bounded, LRU'd cache keyed by **asset PATH**, so a re-open returns bytes
+already decompressed. Unlike the refuted `releaseInGame` patch this changes **no engine semantics** —
+the engine still opens, closes and re-creates its own objects; only the byte source changes. The
+stale-handle failure mode that crashed R729c cannot arise.
+
+⛔ **THE CHECK THAT MUST COME FIRST, and it is not optional: does the guest ever WRITE into the buffer
+returned by `AAsset_getBuffer`?** If it mutates in place, handing a second opener the same cached
+copy corrupts it — silently, and probably not at the moment of the write. **A path-keyed cache is
+only safe if the buffer is read-only to the guest.** That is checkable: mark the cached page
+read-only after the first `getBuffer` and see whether the guest faults (Unicorn reports the write PC,
+exactly as R729c's fault did), or hash each buffer at `AAsset_close` against its contents at
+`getBuffer` and report any that differ.
+
+📌 Order: (1) prove read-only with one of those two probes; (2) only then implement the path cache
+with a byte budget; (3) measure in **block-bytes and `[opener]` counts**, not fps (R727: fps cannot
+resolve below ~4% on this rig); (4) watch the heap, because this is the same memory-for-latency trade
+R704d rejected and R704u only cleared for `keepAssetsInMemory` after a 20-minute soak.
+
 ⓘ Six iterations (R729y through R730f) went into synthesising one pinch. **The stopping rule this
 should have triggered earlier: when the instrument keeps failing in new ways and the user can
 produce the datum directly, ask.**
