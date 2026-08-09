@@ -1,0 +1,86 @@
+#!/bin/bash
+# emu_pinchzoom.sh — can the player ZOOM OUT far enough to see the castle? The one question this
+# whole camera investigation rests on, and the one it never actually asked.
+#
+#   ABSHIM_APK=<apk> bash port/validation/emu_pinchzoom.sh
+#
+# WHY THIS EXISTS
+# ---------------
+# Every screenshot taken of Poached Eggs 3-1 was the level's OPENING framing. R729u then showed that
+# opening at the bird snap point with the castle off to the right is NORMAL Angry Birds framing, and
+# R729x showed the traced zoom chain should already reach ~172 world units PAST the castle's right
+# edge. So the entire premise — "not zoom-outable" — has never been tested; it was assumed from a
+# static frame.
+#
+# R729y tried to test it on the owner's A56 and could not: `sendevent` is Permission denied on a
+# production device, `adb input` has no pinch verb, `monkey` only fires random gestures.
+#
+# The emulator has root, so `sendevent` works. `ABSHIM_OPENLEVELS` unlocks the level gate so page 3
+# is reachable on a fresh profile with no save seeding. R729n established that this mirror frames
+# gameplay identically to Rovio's own binary (ground line and all four edges at max diff 0), so a
+# framing result here transfers — ⚠️ but it IS a proxy for the owner's silicon and is labelled one.
+#
+# ⚠️ MT PROTOCOL B, and the touch space is PORTRAIT even when the game renders LANDSCAPE. Raw events
+# therefore run along touch-Y, which is the screen's long axis. `input tap` hides this; `sendevent`
+# does not.
+set +e
+APK="${ABSHIM_APK:?set ABSHIM_APK}"
+AVD="${ABSHIM_AVD:-abtest30}"; W=1080; H=2340; DPI=420
+OUT=/work/reports/shots; mkdir -p "$OUT"
+LOG="$OUT/pinchzoom.txt"; : >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+
+emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
+    -gpu swiftshader_indirect -skin "${W}x${H}" >/tmp/emu_pz.log 2>&1 &
+adb wait-for-device >/dev/null 2>&1
+for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ] && break; sleep 5; done
+adb root >/dev/null 2>&1; sleep 4; adb wait-for-device >/dev/null 2>&1
+adb shell wm size "${W}x${H}" >/dev/null 2>&1; adb shell wm density "$DPI" >/dev/null 2>&1
+say "screen: $(adb shell wm size|tr -d '\r') / uid=$(adb shell whoami|tr -d '\r')"
+
+cp "$APK" /tmp/ut.apk
+timeout 300 adb install -r /tmp/ut.apk 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
+
+# --- find the touchscreen rather than hardcoding it: the node differs between emulator and phone --
+TS=$(adb shell 'getevent -pl 2>/dev/null' | awk '/^add device/{d=$4} /ABS_MT_POSITION_X/{print d; exit}' | tr -d '\r')
+say "touchscreen: ${TS:-<none found>}"
+[ -n "$TS" ] || { say "[FAIL] no multi-touch device — a pinch cannot be synthesised"; exit 1; }
+
+adb logcat -c >/dev/null 2>&1
+adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep "${ABSHIM_BOOTWAIT:-80}"
+adb shell input tap 755 790;  sleep 9       # EPISODES
+adb shell input tap 438 538;  sleep 11      # Poached Eggs
+adb shell input tap 2311 456; sleep 6       # -> page 2
+adb shell input tap 2311 456; sleep 6       # -> page 3
+adb shell input tap 232 178;  sleep 16      # page-3 tile 1
+adb exec-out screencap -p > "$OUT/pinch_before.png" 2>/dev/null
+# name the level from the ENGINE, never from tile position (R729f)
+LV=$(adb logcat -d 2>/dev/null | grep -aoE "1_PoachedEggs/Level[0-9]+\.lua" | tail -1)
+say "level opened: ${LV:-<not logged>}   (want Level43.lua)"
+
+adb shell "cat > /data/local/tmp/pinch.sh" <<EOS
+#!/system/bin/sh
+D=$TS
+S=47; T=57; PX=53; PY=54; BT=330
+X=540
+sendevent \$D 3 \$S 0; sendevent \$D 3 \$T 100; sendevent \$D 3 \$PX \$X; sendevent \$D 3 \$PY 400
+sendevent \$D 3 \$S 1; sendevent \$D 3 \$T 101; sendevent \$D 3 \$PX \$X; sendevent \$D 3 \$PY 1940
+sendevent \$D 1 \$BT 1; sendevent \$D 0 0 0
+A=400; B=1940; i=0
+while [ \$i -lt 24 ]; do
+  A=\$((A+32)); B=\$((B-32))
+  sendevent \$D 3 \$S 0; sendevent \$D 3 \$PY \$A
+  sendevent \$D 3 \$S 1; sendevent \$D 3 \$PY \$B
+  sendevent \$D 0 0 0
+  i=\$((i+1))
+done
+sendevent \$D 3 \$S 0; sendevent \$D 3 \$T -1
+sendevent \$D 3 \$S 1; sendevent \$D 3 \$T -1
+sendevent \$D 1 \$BT 0; sendevent \$D 0 0 0
+EOS
+adb shell "chmod 755 /data/local/tmp/pinch.sh && sh /data/local/tmp/pinch.sh" 2>&1 | tail -2 | sed 's/^/  /' | tee -a "$LOG"
+sleep 5
+adb exec-out screencap -p > "$OUT/pinch_after.png" 2>/dev/null
+say "captured pinch_before.png / pinch_after.png"
+say "DONE"

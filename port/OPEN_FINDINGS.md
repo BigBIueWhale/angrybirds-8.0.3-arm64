@@ -3180,8 +3180,39 @@ level gate**, so Poached Eggs page 3 is reachable on a *fresh* profile with no s
 R729n already established that this mirror frames gameplay identically to Rovio's own binary, so a
 zoom result obtained there transfers.
 
-📌 Next: on `ab-emu-30` at 1080x2340, install the openlevels mirror, open **3-1** (confirm by
-`[AAsset_open]` naming `Level43.lua`), pinch out via `sendevent`, and compare frames. Castle appears
+### 🟠 R729z — the pinch harness RAN as root; the experiment is INVALID on two counts
+
+`port/validation/emu_pinchzoom.sh` (new) boots `ab-emu-30` at 1080x2340, roots it, installs the
+openlevels mirror, **auto-detects the touchscreen** (`getevent -pl` → first node exposing
+`ABS_MT_POSITION_X`, rather than hardcoding a path that differs between emulator and phone),
+navigates to page 3, and drives a protocol-B pinch. It ran clean:
+
+    screen: 1080x2340 / uid=root
+    touchscreen: /dev/input/event9
+    level opened: 1_PoachedEggs/Level96.lua   (want Level43.lua)
+    view changed: 0.41%  ->  NO ZOOM
+
+**Two independent failures, and neither conclusion may be drawn:**
+
+1. **WRONG LEVEL.** The engine logged `Level96.lua`, not `Level43.lua`. The two page-arrow taps did
+   not land as intended — most likely one was **swallowed by the very dead zone measured in R729**
+   (two taps 156 ms apart, second ignored). The harness sleeps 6 s between them, which R729's own
+   sweep showed is usually enough, but "usually" is not a guarantee and **the level name is the only
+   thing that proves it, which is exactly why it is logged.**
+2. **NO ZOOM.** 0.41% change. `sendevent` executed as root with **no permission error**, so the
+   events were emitted and the game ignored them. Protocol-B details are the suspect: `ABS_MT_PRESSURE`
+   / `ABS_MT_TOUCH_MAJOR` are never sent, and some input stacks discard contacts without them.
+
+⇒ **"NO ZOOM" here is NOT evidence that the game cannot zoom out.** It is evidence that this
+synthetic gesture was not accepted. Reporting it as the former would be the exact error this
+investigation has already made twice (R729s, R729u) — a mechanism-shaped number that turned out to
+measure the instrument.
+
+📌 Fix both before re-running: (a) **navigate by level identity, not by tap count** — verify the page
+from the indicator crop after each arrow and retry until `Level43.lua` is what opens; (b) send a
+fuller contact descriptor (`ABS_MT_TRACKING_ID` + `ABS_MT_POSITION_X/Y` + `ABS_MT_PRESSURE` +
+`ABS_MT_TOUCH_MAJOR`) and **prove the gesture registers at all with a positive control** — e.g. a
+synthetic two-finger pinch on a screen known to zoom — before trusting a negative result on 3-1. Castle appears
 ⇒ no zoom bug, the report is about default framing. Castle does not appear ⇒ the limit is real and
 comparable against the **2179.2** computed in R729x.
 
