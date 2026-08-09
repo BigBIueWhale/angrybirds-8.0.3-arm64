@@ -3632,7 +3632,42 @@ change behaviour wherever a table is sparse, and nothing here knows which are. *
 per-loop and justified** — which is the same conclusion R729h reached for the camera sweep, arrived at
 independently.
 
-📌 Cheapest honest next step: extend `ABSHIM_LUAWHO` to record the **CALLER's** `Proto` (script:line)
+### 🎯 R732b — DONE, AND IT NAMES TWO LOOPS: **`ui/Frame.lua` lines 267 and 284 are ~7% of every Lua call in the game**
+
+Extended `ABSHIM_LUAWHO` to walk the **caller** at `luaD_precall` (`L->ci` before the new frame is
+pushed; offsets all from R726). Ran on the league route — `sampled=480001 of 30720001 calls, ok=79953,
+**bad=0**`:
+
+    CALLER ?:100   22249  (4%)
+    CALLER ?:267   21777  (4%)
+    CALLER ?:89    18370  (3%)
+    CALLER ?:284   17883  (3%)
+
+**Four caller functions ≈ 14% of all Lua calls.** Rovio strips chunk names to `?`, so the probe yields
+`linedefined` only — matched back offline against the decoded corpus:
+
+| caller | candidates corpus-wide | using an iterator | resolves to |
+|---|---|---|---|
+| `?:267` | 10 | **1** | **`ui/Frame.lua`** (14 instrs, `ipairs`) |
+| `?:284` | 8 | **1** | **`ui/Frame.lua`** (46 instrs, `ipairs`) |
+| `?:100` | 21 | 3 | ambiguous (TrajectoryRenderer / GiftBoxIntroPopup / LuaAssetAnimation) |
+| `?:89` | 29 | 4 | ambiguous (soundboard / RovioAnalytics / ContextMenu / AssetDownloadSystem) |
+
+⭐ **`ui/Frame.lua` is the base UI frame class every widget inherits from — including the
+`GridFrame`/`SmartScrollFrame` that R732 identified as the level selector's own components.** Two
+`ipairs` loops in it account for **~7% of every Lua call in the game**, and they sit directly on the
+transition path the owner reported as a dead zone.
+
+⚠️ **The identification is STRONG BUT NOT PROOF.** 267 and 284 are unique *among functions that use an
+iterator*, but 10 and 8 functions respectively share those `linedefined` values corpus-wide. **A
+sampled `Proto*` address logged once would settle it outright** — cheaper than any patch, and it
+should be done before touching `Frame.lua`.
+
+📌 Then the question is what those two loops iterate. If they walk a frame's children every update,
+the fix may not be `ipairs` at all but *how often they run* — which would be a far better fix than a
+loop rewrite, and is exactly the kind of thing R704t found for assets.
+
+📌 Superseded: extend `ABSHIM_LUAWHO` to record the **CALLER's** `Proto` (script:line)
 rather than the callee's, so the 8% is attributed to *which loops* rather than to `ipairsaux`. Then a
 handful of named loops can be examined instead of 183 files. The layout needed is already confirmed
 (R726: `CallInfo` 0x18, `Proto.source` +0x20, `linedefined` +0x3c).

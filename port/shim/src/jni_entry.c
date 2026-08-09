@@ -4185,6 +4185,30 @@ static void lw_dump(void)
         LOG("[luawho] #%02d %-56s %llu (%llu%%)", r+1, g_lw[best].key, bn,
             den? bn*100ull/den : 0ull);
         g_lw[best].n = 0;  /* consumed: this dump is one-shot by design */ } }
+/* R732: WHO IS CALLING? R728 attributed calls to the CALLEE and found `ipairsaux` at 8% of every Lua
+ * call in the game — true, and not actionable: it names Lua's iterator, not the loop paying for it.
+ * At luaD_precall the CALLER is the currently-executing frame, `L->ci`, before the new one is pushed.
+ * Offsets all confirmed in R726: lua_State.ci @0x14, CallInfo.func @+4, Closure.p @0x10 (isC @+6),
+ * Proto.source @0x20, Proto.linedefined @0x3c, TString chars @0x10.
+ * ⚠️ Rovio strips chunk names to "?", so this yields `?:<linedefined>` — enough to DISCRIMINATE loops
+ * and rank them, not enough to name the file. Matching a linedefined back to a script is an offline
+ * job against the decoded corpus, and is deliberately not attempted in the hot path. */
+static void lw_caller(uc_engine *uc)
+{   uint32_t L=0; uc_reg_read(uc, UC_ARM_REG_R0, &L);
+    if(!L) return;
+    uint32_t ci = lw_rd32(L+0x14);        if(!ci) return;
+    uint32_t fn = lw_rd32(ci+4);          if(!fn) return;   /* CallInfo.func : StkId */
+    if(lw_rd32(fn+4) != 6u) return;                          /* not LUA_TFUNCTION */
+    uint32_t cl = lw_rd32(fn);            if(!cl) return;
+    if(lw_rd8(cl+6)) return;                                 /* caller is a C function: no Proto */
+    uint32_t pr = lw_rd32(cl+0x10);       if(!pr) return;
+    uint32_t src= lw_rd32(pr+0x20);
+    uint32_t ln = lw_rd32(pr+0x3c);
+    char nm[40]; nm[0]=0;
+    if(src) rd_str(src+0x10, nm, 24);
+    char key[LW_NAMELEN];
+    snprintf(key,sizeof key,"CALLER %s:%u", nm[0]?nm:"?", (unsigned)ln);
+    lw_bump(key); }
 static void lw_tick(void);
 static void lw_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)a;(void)z;(void)u;
@@ -4206,6 +4230,7 @@ static void lw_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
         char ck[LW_NAMELEN];
         snprintf(ck,sizeof ck,"C engine+0x%07x", (unsigned)(fn - (uint32_t)RG_ENGINE));
         lw_bump(ck);
+        lw_caller(uc);   /* R732: ipairsaux is 8% of ALL calls — the useful question is WHICH LOOP */
         return; }
     uint32_t proto = lw_rd32(cl+0x10);
     if(!proto){ g_lw_bad++; return; }
@@ -4219,6 +4244,7 @@ static void lw_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     g_lw_ok++;
     char key[LW_NAMELEN]; snprintf(key,sizeof key,"%s:%u",nm,(unsigned)line);
     lw_bump(key);
+    lw_caller(uc);   /* R732: and WHO called it — see below */
 }
 /* R728 fix: the dump used to trigger on g_lw_ok, i.e. on SUCCESSFUL walks — so a probe whose offsets
  * were wrong printed the "armed" line and then NOTHING, which is indistinguishable from a route that
