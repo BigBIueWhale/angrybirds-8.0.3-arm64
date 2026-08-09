@@ -2611,10 +2611,23 @@ ABI.** Rovio's unmodified 8.0.3 can therefore be run on the x86 emulator with **
     Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]
 
 Rovio's 8.0.3 ships **`armeabi-v7a` + 32-bit `x86`**, and the API-34 system image is **x86_64-only**;
-32-bit x86 was dropped. ⇒ **The control arm needs an OLDER image that still runs 32-bit x86**
-(API ≤ 30), not the existing `ab-emu-34`. That is a new container, and it is the cheapest remaining
-route to answering the owner's question — every other way of testing "is it my port or Rovio's?"
-requires running code that is mine.
+32-bit x86 was dropped. ⇒ **The control arm needs an OLDER image that still runs 32-bit x86.**
+
+✅ **UNBLOCKED WITHOUT BUILDING ANYTHING — the image was already on the box.** `ab-emu-34` also
+contains **`android-25`** with an `abtest` AVD. API 25 (Android 7.1) still runs 32-bit x86 apps; the
+drop happened much later. Re-run with `ABSHIM_AVD=abtest`:
+
+    [ OK ] density is 420, so the phone resource bucket is the one being exercised
+    [ OK ] the device really is at the A56's resolution        (1080x2340)
+    install: reported Success
+
+**Rovio's unmodified 8.0.3 now runs at the A56's exact geometry with none of my code in it.** That is
+the control arm, and it is the first time in this project that the original and the port can be
+compared on equal terms.
+
+ⓘ Honest caveat the harness itself raised: API 25 has no `sha256sum`, so it staged by size and
+reported *"identity unverified"*. For a control arm that must be tightened — verify by
+`pm path` + `cmp` against a pulled copy, not by the installer's own say-so.
 
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
