@@ -4844,6 +4844,37 @@ next session starts from a named compile error rather than rediscovering it.
 ⓘ The default build is unaffected — `af05dc37da3fdd59` still reproduces byte-identically — because
 `ADLERFAST` defaults to 1 and the broken branch is only reachable by explicitly disabling it.
 
+### ✅ R733ae — FIXED: `redirect_pc` was conditioned on a subset of its own users. The control arm builds again
+
+R733ad recorded the compile error and deliberately stopped, on the grounds that `redirect_pc` is a
+scheduler field. Reading it (rather than guessing at it) showed it is not a design question at all:
+
+    #if defined(ABSHIM_NATIVEMIX) || defined(ABSHIM_ADLERFAST)
+        uint32_t   redirect_pc;
+    #endif
+
+**The field has three users and the guard names two features.** `jni_entry.c:4006` sits inside
+`#if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)`, and `sched.c`'s `run_loop` consumes it
+unconditionally. So `ABSHIM_ADLERFAST=0` deleted the field out from under ZFAST.
+
+Made it **unconditional** — a 4-byte field conditioned on a subset of the code that references it
+buys nothing and cost a control arm. Verified on all three axes:
+
+    ABSHIM_ADLERFAST=0 : build exit=0   (was: error, no member named 'redirect_pc')
+                         [ OK ] ABSHIM_ADLERFAST: [adlerfast] is absent from the .so
+    -noadlerfast.apk   : 5f4ec1b8600e1939   -- the STALE file was f4c2f5cf7a086577
+    deliverable        : af05dc37da3fdd59   -- UNCHANGED (ADLERFAST is on there, so the field
+                                               already existed; no layout change)
+
+⭐ **The regenerated artifact differs from the stale one**, which retroactively proves R733ad's
+reading: `f4c2f5cf7a086577` was a build no current source produces, and its byte-identity with
+`-nativeframe.apk` described two dead files rather than a live equivalence. R733ac's guess
+("different eras") was directionally right and specifically wrong, and only the rebuild settled it.
+
+⇒ The chain closes: R733aa found a phantom → R733ab gated enabling flags → R733ac swept the disk and
+found a duplicate → R733ad's inverse check hit a compile error instead → R733ae fixed the cause and
+regenerated the artifact. **Each step was found by the previous step's check, not by inspection.**
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before

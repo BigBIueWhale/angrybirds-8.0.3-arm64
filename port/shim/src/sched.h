@@ -112,14 +112,21 @@ typedef struct gthread {
      * push on inject, and when the routine returns to RG_RET, pop to complete that once
      * (mark done + wake waiters) and resume its caller (once_ret) with r0=0. */
     uint32_t   once_inject_pc;
-#if defined(ABSHIM_NATIVEMIX) || defined(ABSHIM_ADLERFAST)
     /* R235: a native substitution produced the effect of some guest code and wants the gthread to
      * resume PAST it. It must go through the SCHEDULER, not cpu_run: the mixer runs on the audio
      * thread, whose guest execution is driven by run_loop here, so a cpu_run-only redirect is never
      * consumed and the UC_HOOK_CODE callback re-fires at the same address forever (measured as an
-     * ANR, R234). Same shape as once_inject_pc above: set it, uc_emu_stop, run_loop moves resume_pc. */
+     * ANR, R234). Same shape as once_inject_pc above: set it, uc_emu_stop, run_loop moves resume_pc.
+     *
+     * R733ae: UNCONDITIONAL. This was `#if defined(ABSHIM_NATIVEMIX) || defined(ABSHIM_ADLERFAST)`,
+     * but the field is used by THREE call sites and one of them is ZFAST code
+     * (jni_entry.c:4006, inside `#if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)`), plus
+     * sched.c's run_loop. So `ABSHIM_ADLERFAST=0` deleted the field while ZFAST still referenced it
+     * and the build died with "no member named 'redirect_pc' in 'struct gthread'" -- which is why
+     * `-noadlerfast.apk` on disk is a stale artifact no current source can regenerate (R733ad).
+     * Conditioning a 4-byte field on a subset of its users buys nothing and cost a control arm.
+     * The default build is unaffected: ADLERFAST is on there, so the field already existed. */
     uint32_t   redirect_pc;
-#endif
     void      *once_obj[8];
     uint32_t   once_ret[8];
     int        once_depth;
