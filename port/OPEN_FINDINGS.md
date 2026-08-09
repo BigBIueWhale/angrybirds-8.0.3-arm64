@@ -4029,6 +4029,40 @@ executes.
 register-liveness analysis above was done for the `0x7c84dc` entry only** and would have to be
 redone. **Do not assume the entry intercept is safe on the strength of this one.**
 
+### 📏 R733j — SIZED BOTH INTERCEPTS: the safe one is worth **2.0%**, the real one **11.4%**
+
+Before writing either, priced them against the measured route (26M calls × 83% eligible, 90.8 G
+block-bytes ÷ 4 = 22.7 G instructions):
+
+| intercept | instructions skipped/call | share of total guest work |
+|---|---|---|
+| **`0x7c84dc`** (after the `isC` test — the one R733i proved safe) | 21 | **2.0%** |
+| **just after the prologue** | ~120 | **11.4%** |
+
+**2.0% is real but marginal** — resolvable in block-bytes (~0.9% floor) yet invisible in fps (~4%
+floor, R727). It would be a change the owner could not feel, which is the exact profile of the four
+opcode-level changes R521/R510/R511/R535/R540 that "moved no frames".
+
+⇒ **The version worth building is the post-prologue intercept**, and R733i already identifies what it
+needs: only `r4 = L` must be set (from `r0` at entry), because `r0` comes from the `blx` the guest
+still runs.
+
+⛔ **BUT NOT AT THE FUNCTION ENTRY `0x7c8348` ITSELF.** The prologue does
+`push {r4..fp,lr}` / `sub sp,sp,#0x34`, and the epilogue at `0x7c84c4` pops it. **Skipping the
+prologue would pop a frame that was never pushed — stack corruption, and exactly the class of failure
+that made R729c's `releaseInGame` patch branch into non-code.** The intercept must land **after the
+push and stack adjustment** (i.e. at `0x7c8350`, the instruction following `sub sp,sp,#0x34`), with
+the frame intact and only `r4` to establish.
+
+📌 So the remaining work is bounded and specific: redo R733i's reads-before-writes analysis for an
+intercept at **`0x7c8350`** — the guards it must evaluate natively are the same three, but it must
+also derive `funcoff` from `r1` rather than inherit it — then `VERIFY` at `0x7c8530` exactly as
+R733h did, and only then `FAST`.
+
+ⓘ **This is the ninth time this thread has priced something before building it, and the second time
+the pricing changed the design rather than the go/no-go.** A 2.0% win that cannot be felt was one
+implementation away from looking like success.
+
 📌 Then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames moved.
 
 📌 **R727's gate is now satisfied and `FAST` is justified.** What remains is writing it: intercept
