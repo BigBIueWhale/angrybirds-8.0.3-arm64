@@ -5387,6 +5387,35 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### 🎯 R748 — **THE PREDICATE PREDICTED A SECOND MIS-FRAMED LEVEL, AND THE PHONE CONFIRMED IT**
+
+R744 found 35 levels sharing `Level43`'s shape — bird `ipad` camera present, castle `ipad` absent —
+and explicitly refused to call them defective: *"shared shape is not demonstrated cause; do not patch
+35 levels on a shape."* This is that test.
+
+**`Level36` was chosen from the 35-list by structure alone, BEFORE looking at it.** Reached
+deterministically (force-stop → relaunch → EPISODES → Poached Eggs → page-BACK → tile 6) and named by
+the engine's log: `Level36.lua`. Screenshot:
+`reports/shots/device_20260809/Level36_same_shape_also_misframed.png`.
+
+**It is mis-framed exactly like `Level43`:** slingshot and two waiting birds on the left mound, then
+**empty landscape** — hills, plants — across the whole middle and right. No pigs, no structures, the
+target off-screen.
+
+⇒ **2 of 2. The structural predicate has now made a prediction and had it confirmed on hardware**,
+which is a different epistemic status from the shape-matching that produced the withdrawn "43
+affected levels" (R729s): that was a post-hoc count, this was chosen first and checked after.
+
+⚠️ **What this is NOT:** it is not 35 of 35, and both cases are Poached Eggs levels. Two confirmed
+members of a 35-level set justify **testing more**, not patching all of them. The honest statement is
+*"the predicate has predictive power on the two cases tried"*, and the cheap next step is three or
+four more from the list — `15_SurfnTurf/LevelS002`, `16_BadPiggies/Level750`,
+`19_FlockFavorites/FlockFavorites17` — in other episodes, to see whether it generalises beyond
+Poached Eggs.
+
+ⓘ The tile→level model is now **4 for 4** (`Level43` p3t1, `Level77` p3t2, `Level18` p3t6,
+`Level36` p2t6) and the reliable route is recorded in R747.
+
 ### 🧭 R746 — the tile→level mapping, DERIVED AND VALIDATED AGAINST THE PHONE
 
 `episodes.lua` carries the ordered level list (708 names). Poached Eggs' order around the two levels
