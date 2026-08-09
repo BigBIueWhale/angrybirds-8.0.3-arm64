@@ -5142,8 +5142,16 @@ more than discovering it halfway through writing a generator that cannot work.
 **Three paths, and the third is the best:**
 1. **Bytecode insertion into `EpisodeScrollFrame`** — must add constants, insert a loop and fix every
    jump target across 30 protos. Far beyond `patch_levelgate.py`'s one-instruction `LOADBOOL`.
-2. **Find a FLAT script (0 nested protos) that runs late enough** — possible, but the injection point
-   would then be chosen for its bytecode shape rather than for correctness. Wrong reason.
+2. ~~**Find a FLAT script (0 nested protos) that runs late enough**~~ — ⛔ **CLOSED BY MEASUREMENT
+   (R738f).** All seven candidates carry nested protos, so every one needs a decompiler:
+
+       gamelogic 786 instrs / 308 protos   menu_flow 9 / 4     EpisodeButton 79 / 24
+       EpisodeScrollFrame 95 / 30          QAPopup 60 / 27     main_menu 221 / 78
+       Statistics 56 / 18
+
+   `dynamic/default.lua`'s **zero** nested protos was the special case that made `gen_keepassets.py`
+   possible (R704u), and nothing on the episode path shares it. This is not "wrong reason" — it is
+   **not available at all**.
 3. ⭐ **SHIM-SIDE, via the engine's own `lua_load`.** `gen_keepassets.py` already establishes that
    the loader at `engine+0x7cc104` is stock Lua 5.1 `lua_load` and **takes the undump path only when
    the first byte is `0x1b`** — so it compiles SOURCE. The shim can hand it
