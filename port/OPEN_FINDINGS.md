@@ -2667,6 +2667,40 @@ that needs arm A to reach a defective level, which still needs a seeded save in 
 data, not hiding a porting bug — but it is an **improvement**, not a correctness repair, and R729h's
 sweep rule still applies (finish the reader; 109/1082 coverage is not a basis for a 43-level edit).
 
+### 🔓 R729j — the IN-GAME half is now unblocked too: the API-25 AVD gives **root**
+
+The one thing standing between R729i and the complete answer was reaching a *defective* level in the
+control arm: a fresh profile has 0 stars, so Poached Eggs page 3 is locked, and completing ~43 levels
+by automation is not a plan. Checked rather than assumed:
+
+    restarting adbd as root
+    whoami: root
+    /data/data                      (accessible)
+
+**`adb root` succeeds on the API-25 AVD**, so the app's private save directory can be written
+directly. Two ways to make the arms identical, and the second is strictly better:
+
+1. seed `highscores.lua` / `settings.lua` with `seed_progress.py` (the save is AES → plain Lua, key
+   known) and push it into both arms; or
+2. **run arm A, then COPY ITS ENTIRE `/data/data/com.rovio.angrybirds` INTO ARM B.** No seeding logic
+   is involved at all, so the save cannot be the variable — the two arms then differ in exactly one
+   thing, the binary, which is the whole point of a control.
+
+⇒ **Nothing now blocks the decisive test.** Bring up the API-25 AVD at 1080×2340, install arm A,
+unlock progress once, snapshot the data dir, and replay it into both arms; open `Level43.lua` (3-1,
+identified from `[AAsset_open]`, never from tile position) in each and difference the frames exactly
+as R729i did for the menu.
+
+* frames match ⇒ the in-game camera clamp is Rovio's too, R729i extends to gameplay, and patching the
+  43 levels is a clean improvement to Rovio's data;
+* frames differ ⇒ the emulated engine clamps cameras differently from the real one, which is a
+  genuine porting defect, and **the 43-level patch would be hiding it** — the outcome the owner
+  specifically said they do not want.
+
+ⓘ Note this also retires a long-standing constraint: `run-as` is refused on the phone
+(`not debuggable`, R729d), but the *emulator* gives root, so save-format questions that were blocked
+on the device are answerable here.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
