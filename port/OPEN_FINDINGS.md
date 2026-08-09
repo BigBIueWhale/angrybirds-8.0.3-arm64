@@ -2793,6 +2793,29 @@ check fails is not a control arm, and silently ignoring it would defeat the poin
 📌 Next: bring up an **API 26–30 x86_64** image (it must still accept 32-bit x86 payloads), confirm
 BOTH arms reach landscape gameplay on it, and only then difference the frames.
 
+**Surveyed every emulator container on the box first, because the last two unblocks came from images
+that were already here:**
+
+| container | system images | ABI |
+|---|---|---|
+| `ab-emu-34` | android-25, android-34 | x86_64 |
+| `ab-emu` | android-25 | x86_64 |
+| `ab-emu-gms` | android-25, android-34 | x86_64 |
+| `ab-emu31` | **android-30** | **arm64-v8a only** |
+
+**Nothing on the box satisfies the overlap.** The only API-30 image is arm64-v8a, and arm64 emulator
+execution on this host is already recorded as structurally closed — so it cannot serve as arm B
+either, quite apart from arm A.
+
+⇒ **The control now requires DOWNLOADING an API 26–30 x86_64 system image** (`system-images;android-30;
+google_apis;x86_64` or similar) into a new container. That is a network fetch at *build* time, which
+this project already does for the NDK and tooling; the run itself stays `--network none`.
+
+ⓘ An ARM route was considered and rejected: `ab-emu31`'s android-30 arm64 image would run **both**
+Rovio's `armeabi-v7a` and the arm64 deliverable — genuinely closer to the A56 than any x86 proxy —
+but arm64 emulation on this box is closed (no KVM for the guest architecture), which is why the whole
+x86-mirror apparatus exists in the first place.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
