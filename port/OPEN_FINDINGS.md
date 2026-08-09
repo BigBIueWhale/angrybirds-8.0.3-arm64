@@ -3546,6 +3546,30 @@ no-op-entry work, R725 killed the GC lever, this kills the asset cache) — **ea
 built.** The read-only proof of R731f is not wasted: it stands as a fact about the engine, and it
 cost one probe rather than an implementation.
 
+### 🎲 R731i — the same harness, run twice, gave two different outcomes. **The rig is non-deterministic**
+
+With the logcat capture in place, re-ran the identical command:
+
+    run 1: landscape after 1 poll(s): 2340x1080 · level shot 882241 B · 0 gprofd (logcat not captured)
+    run 2: [FAIL] never reached landscape (1080x2340) · logcat: 0 abshim line(s)
+
+**Same build, same harness, same arguments — reached gameplay once and not at all the second time.**
+So `emu_ingamecompare.sh` is not reliable, and R729n's successful comparison was partly luck. That
+does not retract R729n (its captures were verified landscape, byte-identical installs, and the frame
+diff stands) but it does mean **this harness cannot be trusted to produce a run on demand**, which is
+why four earlier iterations kept failing in different places.
+
+✅ **The fix from R731h worked, though — as a fix to VISIBILITY:** `logcat: 0 abshim line(s)` is now
+printed. Previously this exact run produced a screenshot and silence, and the emptiness was invisible.
+**The harness now says when it has nothing, which is the difference between a failed run and a false
+one.**
+
+📌 The honest read: **the level-entry profile needs a workload that does not depend on menu
+navigation at all.** Everything that has worked reliably on this rig — `emu_opener.sh`'s episodes
+route, the `[opener]`/`[slowcall]`/`assetro` measurements — drives the game through its OWN scripted
+route rather than synthetic taps. `emu_opener.sh` already enters levels on some routes; **checking
+whether one of its existing routes covers a level entry is cheaper than repairing this harness.**
+
 📌 **Where the level-entry time actually is, and the next question:** not asset I/O. The candidates
 are the same ones R726 already ranked for menu transitions — Lua (58.3% of guest work, call path
 18.3%) and scene setup. **The right next move is to profile a LEVEL ENTRY with `ABSHIM_GPROF`, which
