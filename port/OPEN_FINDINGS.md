@@ -5150,6 +5150,18 @@ more than discovering it halfway through writing a generator that cannot work.
    `for _,id in _G.ipairs(g_episodeIds) do settingsWrapper:unlockEpisode(id) end` at a point where
    both globals exist.
 
+**Path 3 is FEASIBLE with machinery the shim already has.** `sched.c` implements guest-call injection
+for `pthread_once`: `sched_once` sets `g->once_inject_pc = routine` (carrying the Thumb LSB) and
+`uc_emu_stop`s; `run_loop` then *"(re)start[s] the routine with LR=RG_RET"* (sched.h:110, sched.c:402-
+406). That is precisely the "call a guest function and come back" primitive an injected Lua chunk
+needs — it does not have to be invented.
+
+⚠️ **The remaining unknown, and it is NOT resolved: WHICH guest entry point to call.** Stock
+`lua_load` takes a **reader callback**, which is awkward to drive from the shim; a
+`luaL_loadbuffer`/`luaL_dostring`-shaped helper would be far easier and the engine very likely has
+one, but **it has not been located**. That is the first job next session, before any C is written —
+and it is a search of the same kind that found `0x6d0f70` by prologue rather than by symbol.
+
 ⭐ **Path 3 has a property the others do not: IT MODIFIES NO GAME ASSET.** `verify_apk.sh` would still
 report **zero** asset differences, so this could ship in the DELIVERABLE rather than only in a
 `-userfix` variant — R733ah showed the fix build fails the asset-integrity check *by design* because
