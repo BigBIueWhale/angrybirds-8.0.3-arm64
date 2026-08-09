@@ -61,10 +61,14 @@ fi
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep "${ABSHIM_BOOTWAIT:-75}"
-adb shell input tap 755 790;  sleep 9     # EPISODES   (phone-mapped coords; same resolution)
-adb shell input tap 438 538;  sleep 11    # Poached Eggs
+# R729l: page 3 needs 107 stars and a fresh profile has none, so the seeded-save route was a detour.
+# **Level1.lua is ITSELF defective** (bird.right short of castle.right by 133.2, measured in Rovio's
+# own APK) and level 1-1 is reachable with NO progress at all. Both arms start from an identical
+# empty profile, so tapping the same tile opens the same level and the binary is the only difference.
+# That removes the seed from the experiment entirely rather than trying to make it harmless.
+adb shell input tap 1439 831; sleep 6     # dismiss the tutorial card (the check button)
+adb shell input tap 1439 831; sleep 6     # it can take two: card, then "play"
 adb exec-out screencap -p > "$OUT/ingame_${TAG}_grid.png" 2>/dev/null
-adb shell input tap 232 178;  sleep 16    # page-3 tile 1  -> Level43 when progress exists
 adb exec-out screencap -p > "$OUT/ingame_${TAG}_level.png" 2>/dev/null
 say "  level shot: ingame_${TAG}_level.png ($(stat -c%s "$OUT/ingame_${TAG}_level.png" 2>/dev/null) bytes)"
 # name the level from the engine, never from tile position (R729f)

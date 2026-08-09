@@ -2729,6 +2729,38 @@ landed on the overlay. Two gaps, both concrete:
 be applied to arm B as "the shared save" and both arms would sit on the tutorial — a comparison of
 two identical wrong things, which is exactly the shape of failure this file keeps recording. Deleted.
 
+### 🟡 R729l — the seeding detour was unnecessary, and the first in-game comparison is INVALID (orientation, not rendering)
+
+**The detour first.** Page 3 needs 107 stars, so R729j/k went after a seeded save. That was
+unnecessary: measured in **Rovio's own APK**, `Level1.lua` is itself defective —
+`bird.right` short of `castle.right` by **133.2** — and 1-1 is reachable with **no progress at all**.
+Early Poached Eggs levels by the same predicate:
+
+    Level1  short-right 133.2  DEFECTIVE      Level3  -108.1  no
+    Level2  short-right  65.9  DEFECTIVE      Level4     0.0  no
+    Level6  short-right  85.5  DEFECTIVE      Level8   259.3  DEFECTIVE
+
+Both arms start from an identical **empty** profile, so tapping the same tile opens the same level and
+the binary is the only difference. **That removes the seed from the experiment rather than trying to
+make it harmless** — strictly better, and it was available the whole time.
+
+**Now the failure.** Ran both arms and differenced:
+
+    sizes: (2340,1080) vs (1080,2340)
+    identical pixels 0.00% · differing >16 99.97%
+
+⛔ **THIS IS NOT A RESULT.** The two captures have **different orientations** — arm A landscape, arm B
+portrait. The port's screenshot was taken before the app rotated into gameplay, so the difference is
+a transposed image, not a rendering discrepancy. **Reported as invalid rather than as "the port
+differs from the original", which is exactly what these numbers would look like to a reader who did
+not check the image dimensions.**
+
+📌 Fix before re-running: **assert both captures are landscape and gate the diff on it** — a
+comparison whose two inputs are not the same shape must refuse to produce a percentage. Then wait on
+a *state* (orientation landscape, or a pixel signature of the in-game HUD) instead of a fixed
+`sleep`, because the two binaries do not take the same time to reach gameplay and a fixed wait is
+what produced this.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
