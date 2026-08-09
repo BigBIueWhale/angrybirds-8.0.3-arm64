@@ -3826,7 +3826,38 @@ single most dangerous piece of surface R727 listed.
 Any "simple Lua closure" fast path would decline more often than it fires. The C-function path has no
 such competitor.
 
-📌 Revised order: re-run this census with the eligibility test rewritten for the **C case** (isC set,
+### ✅ R733c — THE C CASE IS **84% ELIGIBLE AND NEEDS NO STACK GROWTH**. The lever is real and correctly aimed
+
+Re-ran the census with the eligibility test written for the C path (x86 mirror, API-34 emulator,
+league route):
+
+    seen = 32,000,001
+    C-elig    = 26,890,670   84%      C-needgrow = 0
+    LUA-elig  =  1,323,990    4%
+    vararg    =  3,785,341   12%      grow = 0   notfn = 0
+
+⇒ **84% of every `luaD_precall` is a C call a fast path could take**, and against the call path's own
+16.6-18.3% share that is **~14-15% of total emulated guest work** — comfortably above this rig's ~4%
+resolution floor (R727) and R541's 2.76% bound on the whole hook path. **Unlike the 4% Lua scoping,
+this is a lever big enough to see.**
+
+⭐ **`C-needgrow = 0` across 32 million calls.** Not one C call needed room beyond `LUA_MINSTACK`. So
+the fast path needs **no stack-reallocation logic at all** — just a bail-out branch that, on this
+evidence, never fires. That removes the single most dangerous item on R727's surface list, and it is
+a measurement rather than an assumption.
+
+📌 **What remains of R727's surface, now that the census has cut it down:** `__call` metamethods
+(only reachable when `tt != LUA_TFUNCTION`, already counted as `notfn = 0` here) and varargs (Lua-only,
+12%, and outside the C path entirely). **The C fast path's real surface is: check `isC`, check stack
+room, push a `CallInfo`, call through the function pointer, return.** That is small enough to verify
+exhaustively.
+
+📌 Next is R733's predict-and-check `VERIFY`, now aimed at the C case: predict the post-call
+`L->ci` / `L->base` / `L->top` for `isC` calls, check at the return address captured from `LR`, and
+report `predicted / declined / mismatched` together. Only `mismatched == 0` over a full route justifies
+writing `FAST`.
+
+ⓘ Superseded: re-run this census with the eligibility test rewritten for the **C case** (isC set,
 stack sufficient) to confirm the 84% is genuinely uniform rather than concentrated in a few call
 sites; then R733's predict-and-check `VERIFY` against *that* case; then `FAST`.
 

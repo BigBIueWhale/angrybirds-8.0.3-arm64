@@ -4169,6 +4169,7 @@ static void cc_pos_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  * Offsets from R726. Read-only. MEASUREMENT ONLY. */
 #ifdef ABSHIM_LVMPRED
 static unsigned long long g_lp_seen,g_lp_elig,g_lp_cfunc,g_lp_vararg,g_lp_grow,g_lp_notfn;
+static unsigned long long g_lp_celig,g_lp_cgrow;   /* R733b: the C-case census */
 static uc_hook g_lp_h;
 static uint32_t lp_rd32(uint32_t a){ uint32_t v=0; if(uc_mem_read(G.cpu.uc,a,&v,4)!=UC_ERR_OK) return 0; return v; }
 static uint8_t  lp_rd8 (uint32_t a){ uint8_t  v=0; if(uc_mem_read(G.cpu.uc,a,&v,1)!=UC_ERR_OK) return 0; return v; }
@@ -4181,7 +4182,14 @@ static void lp_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     if(L && func && lp_rd32(func+4)==6u){
         uint32_t cl = lp_rd32(func);
         if(!cl)                     g_lp_notfn++;
-        else if(lp_rd8(cl+6))       g_lp_cfunc++;            /* Closure.isC */
+        else if(lp_rd8(cl+6)){                                /* Closure.isC */
+            /* R733b: the C case is 84% and is the SIMPLER path in luaD_precall — no Proto, no vararg
+             * adjustment, no bytecode entry. Its only precondition is stack room for LUA_MINSTACK
+             * (20 TValues = 160 B on this 4-byte-lua_Number build). Count how many satisfy it, so
+             * "84% are C calls" becomes "N% are C calls a fast path could actually take". */
+            uint32_t top=lp_rd32(L+8), last=lp_rd32(L+0x1c);
+            if(last && top+160u <= last) g_lp_celig++; else g_lp_cgrow++;
+            g_lp_cfunc++; }
         else {
             uint32_t pr = lp_rd32(cl+0x10);                  /* LClosure.p */
             if(!pr) g_lp_notfn++;
@@ -4197,9 +4205,10 @@ static void lp_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     /* LOG(), not the asym() pattern: asym is file-local to bridge_asset.c and is not visible here.
      * The rest of jni_entry.c logs through LOG for exactly this reason. */
     if((g_lp_seen % 2000000ull)==1ull){
-        LOG("[lvmpred] seen=%llu ELIGIBLE=%llu (%llu%%) | declined: cfunc=%llu vararg=%llu grow=%llu notfn=%llu",
-            g_lp_seen,g_lp_elig, g_lp_seen? g_lp_elig*100ull/g_lp_seen:0ull,
-            g_lp_cfunc,g_lp_vararg,g_lp_grow,g_lp_notfn); } }
+        LOG("[lvmpred] seen=%llu | LUA-elig=%llu (%llu%%) | C-elig=%llu (%llu%%) C-needgrow=%llu | vararg=%llu grow=%llu notfn=%llu",
+            g_lp_seen, g_lp_elig, g_lp_seen? g_lp_elig*100ull/g_lp_seen:0ull,
+            g_lp_celig, g_lp_seen? g_lp_celig*100ull/g_lp_seen:0ull, g_lp_cgrow,
+            g_lp_vararg,g_lp_grow,g_lp_notfn); } }
 #endif
 #ifdef ABSHIM_LUAWHO
 #define LW_SLOTS 512
