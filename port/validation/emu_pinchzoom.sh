@@ -61,6 +61,18 @@ step(){ # step <label> <settle-seconds>
         "asset-log=$(adb logcat -d 2>/dev/null | grep -ac 'AAsset_open')"
 }
 step boot 2
+# R730b: A FRESH PROFILE BOOTS INTO LEVEL 1-1 BEHIND A TUTORIAL CARD, not to the main menu. Every
+# earlier run tapped EPISODES at that card and moved nothing (asset-log frozen at 1464 across three
+# steps). Dismiss it, then BACK out to the menu, and only then navigate.
+adb shell input tap 1439 831; sleep 5      # tutorial card: the check button
+adb shell input tap 1439 831; sleep 5      # a second card can follow
+adb shell input keyevent 4;   sleep 4      # leave the level -> pause or menu
+adb shell input tap 222 468;  step exitlevel 8   # pause menu -> level select
+adb shell input keyevent 4;   sleep 4            # -> main menu
+# R730c: one BACK too many opens "Are you sure you want to quit?", which swallows every later tap and
+# leaves the asset counter frozen exactly as a dead UI would. Cancel it unconditionally — tapping the
+# X on a screen without the dialog is harmless, whereas leaving it up silently kills the whole run.
+adb shell input tap 656 631;  step tomenu 5      # cancel any quit dialog
 adb shell input tap 755 790;  step episodes 9
 adb shell input tap 438 538;  step poached 11
 
