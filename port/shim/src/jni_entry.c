@@ -4187,8 +4187,13 @@ static void lp_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
              * adjustment, no bytecode entry. Its only precondition is stack room for LUA_MINSTACK
              * (20 TValues = 160 B on this 4-byte-lua_Number build). Count how many satisfy it, so
              * "84% are C calls" becomes "N% are C calls a fast path could actually take". */
+            /* R733e: the engine's own test is `(stack_last - top) > 0x320` — 800 bytes = 100
+             * TValues, read straight off `cmp r3,#0x320` at engine+0x7c84e0. An earlier version of
+             * this line used 160 (LUA_MINSTACK 20 x 8), FIVE TIMES TOO SMALL, which made
+             * `C-needgrow = 0` unearned: a call with 200 bytes spare counted as eligible while the
+             * engine sent it to grow. Use the engine's constant, not upstream Lua's. */
             uint32_t top=lp_rd32(L+8), last=lp_rd32(L+0x1c);
-            if(last && top+160u <= last) g_lp_celig++; else g_lp_cgrow++;
+            if(last && (last - top) > 0x320u) g_lp_celig++; else g_lp_cgrow++;
             g_lp_cfunc++; }
         else {
             uint32_t pr = lp_rd32(cl+0x10);                  /* LClosure.p */

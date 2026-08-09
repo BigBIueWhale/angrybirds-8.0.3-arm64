@@ -3906,7 +3906,37 @@ the census would have counted a call with 200 bytes spare as eligible when the e
 below it, and the difference matters: if a large fraction actually needs growth, the fast path must
 implement reallocation after all — the surface R733c believed it had eliminated.
 
-📌 **Re-run the census with `> 800` instead of `>= 160`.** One constant. It is the same class of error
+### ✅ R733f — re-measured with the ENGINE'S constant: **83% eligible, 10 growth cases in 30 million**
+
+Changed the census to the engine's own test — `(stack_last - top) > 0x320`, read off
+`cmp r3,#0x320` at `engine+0x7c84e0` — instead of upstream Lua's `LUA_MINSTACK`:
+
+    before (160-byte test):  C-elig 84%   C-needgrow = 0      <- unearned
+    after  (engine's 800):   C-elig 83%   C-needgrow = 10     <- measured
+
+**The conclusion survives the correction, with honest numbers.** 10 growth cases in 30,000,001 calls
+is **0.00003%**, so a native C fast path still needs only a *bail-out* branch for stack growth rather
+than an implementation of it — but that is now **earned by the engine's own threshold** instead of
+resting on a constant copied from upstream Lua that happened to be five times too small.
+
+⇒ **Final shape of the last remaining lever, every figure measured:**
+
+| | |
+|---|---|
+| eligible share | **83%** of `luaD_precall` calls |
+| addressable work | **~14-15%** of total emulated guest work |
+| stack growth | **10 in 30,000,001** — bail-out branch, not an implementation |
+| varargs | Lua-only, outside this path |
+| `__call` metamethods | unreachable here (`notfn = 0`) |
+| surface | 9 stores + 1 indirect call + 2 bail-outs (R733e) |
+| offsets | verified against the engine's instruction stream (R733d) |
+| hook point | `engine+0x7c84dc` |
+
+📌 **Everything the R727 gate asked for before writing a native path is now in hand except the
+predict-and-check `VERIFY` itself.** That is the next and last preparatory step; `FAST` follows only
+if it reports `mismatched == 0` over a full route with a non-trivial `predicted` count.
+
+ⓘ Superseded: **Re-run the census with `> 800` instead of `>= 160`.** One constant. It is the same class of error
 as R729s (a predicate read against the wrong field) and it was caught the same way — by reading the
 code the number was supposed to describe, rather than by trusting the number.
 
