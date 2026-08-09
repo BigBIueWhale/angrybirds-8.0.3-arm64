@@ -3759,6 +3759,45 @@ CROSSING cheaper, not to skip the traversal** — which lands back on the native
 of R726/R727, now with a concrete reason why it is the only remaining option rather than one of
 several.
 
+### 🧭 R733 — the VERIFY design for a native `luaD_precall`, written down because the obvious shape does not work
+
+Task #14 is the last lever. Its gate (R727) demands lockstep `VERIFY` first, and that is **not** the
+usual "run both and diff" — **`luaD_precall` MUTATES the state you would compare against**, so a
+native copy cannot be run beside the emulated one. The pattern that fits is the one
+`ABSHIM_LUAVM_VERIFY` already uses and whose `#error` says so out loud: *"VERIFY predicts and must
+be checked"*.
+
+**Concrete shape, using only offsets already confirmed (R726):**
+
+1. **Hook `luaD_precall` ENTRY** (`engine+0x7c8348`). Read `r0=L`, `r1=func`, `r2=nresults`.
+   Snapshot `L->ci`(0x14), `L->base`(0xc), `L->top`(8), `L->savedpc`(0x18), `L->stack`(0x20),
+   `L->stacksize`(0x2c), and `func->tt`(+4).
+2. **PREDICT** what a native implementation would produce for the *simple* case only —
+   `ttisfunction && !isC && !is_vararg && no stack growth needed`: the new `CallInfo` at `ci+0x18`
+   with `base`/`func`/`top`/`nresults`, and the new `L->base`/`L->top`/`L->savedpc`.
+   **Predict nothing in any other case** and count it as `declined`; a native fast path that only
+   handles the common shape is the whole point, and R728 already says **86.5% of calls are C
+   functions**, so the declined fraction must be reported, not assumed small.
+3. **Hook the RETURN** — the entry snapshot holds `LR`, so a one-shot `UC_HOOK_CODE` at that address
+   fires exactly when `luaD_precall` returns. Compare every predicted field against the guest's
+   actual state. Any mismatch: log `[lvmverify] MISMATCH field=… want=… got=…` and increment a
+   counter.
+4. **Ship nothing on a green run alone.** Report `predicted / declined / mismatched` together, for
+   the same reason R731f's probe prints `checked` beside `mutated`: **"0 mismatches" out of 0
+   predictions is the null every silent instrument produces.**
+
+⚠️ **The three traps this project has already paid for, applied here in advance:**
+* the probe must **assert its own presence in the built `.so`** — the build now does this
+  automatically for any tag added to the assertion list (R731c);
+* the prediction code must sit **before** the return path, not after it (R731f: `-O2` deletes
+  unreachable statics *and their string literals*, which cost six iterations to diagnose);
+* **measure the eventual win in block-bytes, not fps** (R727: fps cannot resolve below ~4% here,
+  established with three replicates).
+
+📌 Only once `mismatched == 0` over a full route with a non-trivial `predicted` count does writing
+the `FAST` path become justified — exactly the order `LUAVM_VERIFY`→`LUAVM_FAST`,
+`HGETVERIFY`→`HGETFAST` and `ADLERVERIFY`→`ADLERFAST` each followed.
+
 ⓘ **This is the fifth candidate this thread has eliminated, and the first eliminated by READING THE
 CODE rather than measuring it.** The counters said "per-frame, unchanging, 15%" and every reading of
 that was compatible with redundancy; the disassembly took ten lines and showed it is not.
