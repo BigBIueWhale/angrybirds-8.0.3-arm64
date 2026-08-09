@@ -36,7 +36,9 @@ source "$(dirname "$0")/lib_provenance.sh"
 source "$(dirname "$0")/lib_selfhash.sh"
 source "$(dirname "$0")/lib_wincheck.sh"
 
-APK=/work/out/angrybirds-8.0.3-x86shim-shaders.apk     # the dumps build: needed for [tex-dim]
+# R729g: overridable, because the aspect-ratio question the owner raised needs ROVIO'S UNMODIFIED
+# x86 build run at this same geometry as the control arm. Default unchanged.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-shaders.apk}"     # dumps build: needed for [tex-dim]
 source "$(dirname "$0")/lib_evidence.sh"
 OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/a56screen.txt"; preserve_evidence "$LOG"; : >"$LOG"
 ABLOG="$OUT/a56screen_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"

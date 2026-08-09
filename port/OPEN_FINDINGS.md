@@ -2604,7 +2604,19 @@ ABI.** Rovio's unmodified 8.0.3 can therefore be run on the x86 emulator with **
   * neither clips at that aspect but the A56 does ⇒ the defect is aspect-dependent, which is the
     owner's hypothesis, and then the fix belongs in the viewport, not in 43 level files.
 
-⚠️ **BLOCKER TO SOLVE FIRST:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
+⚠️ **BLOCKER 1, FOUND BY TRYING IT: the control will not install on the API-34 emulator.**
+`emu_a56_screen.sh` (made `ABSHIM_APK`-overridable for this) brought the AVD up at the A56's exact
+1080×2340 — *"the device really is at the A56's resolution"* — and then the package manager refused:
+
+    Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]
+
+Rovio's 8.0.3 ships **`armeabi-v7a` + 32-bit `x86`**, and the API-34 system image is **x86_64-only**;
+32-bit x86 was dropped. ⇒ **The control arm needs an OLDER image that still runs 32-bit x86**
+(API ≤ 30), not the existing `ab-emu-34`. That is a new container, and it is the cheapest remaining
+route to answering the owner's question — every other way of testing "is it my port or Rovio's?"
+requires running code that is mine.
+
+⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
 43 levels** — that would be committing to "it's the data" before the alternative was tested.
