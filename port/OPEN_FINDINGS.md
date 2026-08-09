@@ -4907,6 +4907,37 @@ looked exactly like the gate working, and the exit code (2, not 1) was the tell 
 ⇒ **Both builders now refuse to emit a phantom in either direction**: an enabling flag that never
 reached the binary, and a disabling flag that never left it.
 
+### ✅ R733ag — the owner's build is UNAFFECTED by today's fixes, proven by rebuild
+
+Both source changes today land in code the shipped path touches: `caller_ci->savedpc` in the Lua
+fast path (R733r) and `redirect_pc` promoted to an unconditional struct field (R733ae). The second
+one is a **struct layout** change, which is exactly the kind of edit that can move bytes far from
+where it was made. The user-facing artifacts were built on 08-08, before either.
+
+Rebuilt the recommended build from current source:
+
+    userfix-open rebuilt : 75a8895f04d7e38f
+    recorded on 08-08    : 75a8895f04d7e38f      -> BYTE-IDENTICAL
+
+⇒ Both fixes are **provably inert for the default path**, for the reasons predicted but not assumed:
+`savedpc` sits inside `#ifdef ABSHIM_LVMPRED`, which is off; and `redirect_pc` already existed in the
+struct whenever `ADLERFAST` is defined, which it is by default — so removing its guard changed no
+layout any shipping build sees. **The artifact waiting for the A56 is still the artifact that was
+tested.**
+
+ⓘ Worth doing rather than reasoning about: "the macro is off so the bytes cannot change" is the same
+shape of argument that produced R733aa's phantom, where a flag that was *supposed* to change the
+bytes did not. The rebuild costs three minutes and replaces an argument with a hash.
+
+📌 Standing, for when the phone returns — in priority order, because R729's hardest lesson was that
+**a fix that is not installed is not a fix** (the owner was measured running `af05dc37da3fdd59`,
+which contains none of them):
+1. `install -r` **`-userfix-open.apk` `75a8895f04d7e38f`** — stars + dead zone + Level77 zoom + all
+   levels unlocked. NEVER `adb uninstall`: it wipes saves and stars.
+2. `#11` the 3-1 pinch, and `#10` which number the owner watched reset.
+3. Only then the LVMFAST question, with **`-lvmfast.apk` `f58394455da55c2e`** — the build that
+   genuinely contains the fast path, as opposed to the inert one R733aa caught.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
