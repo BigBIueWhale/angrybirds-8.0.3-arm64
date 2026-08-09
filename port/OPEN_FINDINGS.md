@@ -3074,6 +3074,31 @@ that they cannot **zoom out** to see both — so the thing to read is **the zoom
 points and not the level bounds. Neither of the two functions above imposes one; it is elsewhere in
 `CameraSystem`, and that is the next read.
 
+### 🔎 R729v — the zoom-out limit, traced to its terminal node: **`screenWidth / (rightBorder - leftBorder)`**
+
+Followed the chain rather than guessing: `CameraSystem:getZoomLevelLimits` is a one-line TAILCALL into
+`cameraLimitEnforcer:getZoomLevelLimits`, which in `camera/CameraLimitEnforcer.lua` (line 41-43) just
+returns two stored fields. Both are computed in the same initialiser:
+
+    closeZoomLevel = math.max(snapPoint1.zoom, snapPoint2.zoom)
+    farZoomLevel   = gamelua.screenWidth / (rightBorder - leftBorder)
+
+**So the zoom-OUT limit is WIDTH-FITTING**: the player may zoom out until the span
+`leftBorder..rightBorder` exactly fills the screen width, and no further. There is also a
+hardcoded fallback pair (`CLE#16`, line 284-287): `closeZoomLevel = 2.0`, `farZoomLevel = 0.05`.
+
+⇒ **This is the constraint the owner is hitting.** "Cannot zoom out far enough to see the castle" is
+exactly `farZoomLevel` being too tight, and it is governed by `rightBorder - leftBorder` — **not** by
+`birdCameraData.right` (R729s killed that), and **not** by the 1024x768 constants (R729u killed
+that, and this formula uses the REAL `screenWidth`).
+
+📌 **The single remaining question, and it is now a narrow one: what sets `leftBorder` / `rightBorder`?**
+`CameraLimitEnforcer` also carries `levelLimitMinX`, `levelLimitMaxX`, `setLevelLimits`,
+`initAdventureModeLevelLimits`. If those borders derive from the **level's own extent**, the limit is
+correct and something else is wrong; if they derive from a **camera table**, the aspect story returns
+by a route neither R729s nor R729u could see. **Read `setLevelLimits` and the `initialize…Limits`
+pair next — that is the end of the chain.**
+
 ⚠️ Two candidate mechanisms have now been refuted by reading the code that follows them (R729s the
 data predicate, R729u this one). **Both were refuted before anything was patched**, which is the
 system working — but it is also the second time a "found it" was premature, so the zoom-limit lead
