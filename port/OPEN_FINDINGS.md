@@ -4678,6 +4678,38 @@ already root-caused to one Lua instruction), R729c (that fix built and crashed),
 byte-cache refutation, AND this open GPROF recommendation -- and then the data to answer it turned
 out to be sitting in a capture taken hours earlier.
 
+### 🧭 R733z — the level-entry blocks NAMED from the record, and both leads were already priced
+
+R733y refused to name the heavy blocks without evidence. The evidence was in this file, and one grep
+found it:
+
+* `0x769818` is a **range decoder** (R-entry at line ~7973/8174: *"2.53% ... range decoder"*), with
+  `0x768ea0`, `0x768f70`, `0x769c44`, `0x76a950` in the same region -- i.e. the **LZMA** decoder.
+* `0x6f51b8` / `0x6f52d4` are *"adjacent, the same **PNG-filter** region"*.
+
+So a level entry is dominated by **asset decode in guest code** -- LZMA plus PNG -- not by asset I/O
+(12 us/open, R733x), not by the dependency resolver (0.00%, R733y), and not by Lua (9-14%).
+
+**And BOTH are already-worked ground, which is why this entry proposes nothing:**
+
+* **PNG already has a shipped native accelerator.** `ABSHIM_PNGFAST` is in the deliverable, earned on
+  the A56 (113/114/116 s to first gameplay against 119/128/132 s baseline, every sample beating every
+  baseline sample). What `0x6f5xxx` still costs is what remains *after* that.
+* **LZMA was already priced and cut down.** Line 664: *"PNGFAST/ZFAST/ADLERFAST already ship; LZMA
+  ~12% of load"* -- and R463 found **LZMA came back a quarter of its apparent size**. A native LZMA
+  insert is therefore not the obvious win the raw 31-37% window share makes it look like.
+
+⇒ **No new lever is claimed here.** The honest position: level entry's cost is concentrated in two
+decoders that have each already been measured, one of which is already accelerated in the shipped
+build. Anything further needs `gprof_analyze.py --range --dis` to split those spans function-by-
+function *with denominators*, because the window share (31-37%) and the run share are different
+numbers and this file has twice recorded someone confusing them.
+
+ⓘ **Third search-first save in a row.** Proposing a native LZMA decoder off the window share would
+have been the third time in one session I chased something already settled here -- after the byte
+cache (refuted in bold, 266 ms) and profiling the resolver (0.00%). The grep cost seconds each time;
+the one time I skipped it cost a build and a 15-minute run.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
