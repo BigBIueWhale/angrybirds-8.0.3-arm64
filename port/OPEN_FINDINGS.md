@@ -3686,7 +3686,36 @@ leave the larger share untouched. **The honest target is "why does the UI compon
 many Lua calls", not "ipairs is slow"** — and R732's 183-script `ipairs` sweep would have been the
 wrong sweep.
 
-📌 Next, and it is the same question R704t answered for assets: **are these calls REDUNDANT?**
+### 🔁 R732d — **THEY ARE PER-FRAME.** ~279 UI-component Lua calls EVERY frame, whether anything changed or not
+
+Answered from the run already in hand, no new measurement needed — correlate total calls against
+frames rendered:
+
+    total luaD_precall calls : 30,720,001
+    frames rendered          :     16,500
+    -> Lua calls PER FRAME   :      1,862
+    -> UI-component share (15%) ->    279 UI calls per frame
+
+**1,862 Lua calls per rendered frame, sustained over 16,500 frames**, of which ~279 are the five UI
+components R732c named. At the A56's ~26 fps that is roughly **7,300 UI-component Lua calls per
+second**, each paying a full emulated `luaD_precall` crossing.
+
+⇒ **The UI component stack is re-walked every frame regardless of whether anything changed.** If the
+work were per-change the *average* would be far lower, because the overwhelming majority of frames
+change nothing — a static level-selector screen still costs 279 calls/frame.
+
+⇒ **So the fix shape is FREQUENCY, not the loop body** — the same shape as R704t (142 redundant
+asset re-opens → 1) and the opposite of the `ipairs` rewrite R732 was heading toward. A `Frame` that
+only re-walks its children when something is dirty would remove most of 15% of all Lua calls without
+touching a single loop.
+
+⚠️ **Inferred from the AVERAGE, not from a within-frame trace.** 1,862 calls/frame over 16,500 frames
+is compelling but it is a ratio; it does not prove the calls are evenly distributed rather than
+bursting at transitions. **The discriminating measurement is cheap and should precede any patch:**
+bucket the caller counts by frame index (the probe already logs both) and check whether the UI
+callers are flat across frames or spiked at screen changes. Flat ⇒ per-frame, confirmed outright.
+
+📌 Superseded framing: **are these calls REDUNDANT?**
 `Frame`/`Image`/`SlicedImage` are the base classes every widget inherits from, so a per-update walk of
 every frame's children would produce exactly this profile. If the calls are per-frame rather than
 per-change, the fix is *frequency*, not the loop body — which is a far larger and safer win than any
