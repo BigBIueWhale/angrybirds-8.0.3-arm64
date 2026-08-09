@@ -3726,7 +3726,44 @@ windows would differ sharply. They do not.
 ⇒ **R732d is confirmed outright: the UI component stack does steady per-frame work, ~279 of those
 calls per frame, whether or not anything changed.** The inference is now a measurement.
 
-⇒ **The lever is therefore dirty-flagging, and it is the last one standing.** Every other candidate
+### ⚠️ R732f — READ THE LOOPS: they are the **scene-graph update and draw traversals**. Dirty-flagging `draw` is NOT viable
+
+Disassembled the two `ui/Frame.lua` functions the probe named:
+
+    Frame#267 (14 instrs, 3 params)  = Frame:update(...)
+        for _, child in ipairs(self.children) do
+            if child.active then child:update(a, b) end
+        end
+
+    Frame#284 (46 instrs, 8 params)  = Frame:draw(x, y, sx, sy, rot, method)
+        x,y = x or 0, y or 0 ; sx,sy = sx or 1, sy or 1 ; rot = rot or 0
+        method = method or 'draw'
+        for _, child in ipairs(self.children) do ... recurse ...
+
+**These are the classic scene-graph traversals — one update walk and one draw walk over the widget
+tree, per frame.** That is not redundant recomputation; it is what a retained-mode UI over an
+immediate-mode renderer must do.
+
+⇒ **This substantially weakens R732e's dirty-flag framing, and the correction matters:**
+
+* **`draw` CANNOT be skipped.** The GL renderer is immediate-mode — nothing persists between frames,
+  so a frame that skips the draw walk renders an empty screen, not a stale one. Dirty-flagging it is
+  not "risky", it is wrong.
+* **`update` could in principle be skipped for inactive subtrees** — the loop already tests
+  `child.active` — but that test is *already there*, so Rovio is already doing the cheap version. The
+  cost is the traversal itself, not missing guards.
+
+⇒ **The 279 calls/frame are structural, not waste.** The honest restatement: **a Lua scene-graph
+traversal costs ~279 emulated `luaD_precall` crossings per frame, and the fix is to make the
+CROSSING cheaper, not to skip the traversal** — which lands back on the native `luaD_precall` lever
+of R726/R727, now with a concrete reason why it is the only remaining option rather than one of
+several.
+
+ⓘ **This is the fifth candidate this thread has eliminated, and the first eliminated by READING THE
+CODE rather than measuring it.** The counters said "per-frame, unchanging, 15%" and every reading of
+that was compatible with redundancy; the disassembly took ten lines and showed it is not.
+
+⇒ Superseded: **The lever is therefore dirty-flagging, and it is the last one standing.** Every other candidate
 this thread produced has been eliminated by measurement — the GC (R725), the `releaseInGame` patch
 (R729c, crashed), the asset cache (R731g, 266 ms ceiling), the `ipairs` rewrite (R732c, two of the
 five callers use no iterator). **This one has a measured size (~15% of all Lua calls), a named
