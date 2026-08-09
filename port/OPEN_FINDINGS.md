@@ -5118,7 +5118,15 @@ i.e.
   **IDEMPOTENT**: the `TEST` at [5] means an already-progressed episode is left untouched, so the
   owner's 139/189 cannot be overwritten.
 
-📌 **Design for `ABSHIM_OPENEPISODES`, not implemented:** patch a startup script to loop
+📌 **INJECTION POINT CHOSEN: `EpisodeScrollFrame.lua`.** Scanning all 809 scripts for ones where BOTH
+`g_episodeIds` and `settingsWrapper` are already referenced gives exactly seven: `gamelogic`,
+`menu_flow`, `EpisodeButton`, `EpisodeScrollFrame`, `QAPopup`, `main_menu`, `Statistics`.
+`EpisodeScrollFrame` is the one that BUILDS THE EPISODE LIST — both globals are live there by
+construction, and the unlock lands exactly where the padlocks are drawn instead of firing
+speculatively at boot. `main_menu` would also work but runs before the player has asked for anything;
+`EpisodeButton` is per-button and would repeat the loop N times.
+
+📌 **Design for `ABSHIM_OPENEPISODES`, not implemented:** in `EpisodeScrollFrame.lua`, loop
 `g_episodeIds` calling `settingsWrapper:unlockEpisode(id)`, exactly as `gen_keepassets.py` adds one
 call to `dynamic/default.lua` (R704u). That precedent shipped only after R704u measured its heap over
 a 20-minute soak; this one must clear the same bar, plus a save check — install on the **A56 (SM-A566B)**, confirm the
