@@ -4482,6 +4482,58 @@ For task #15. Walking `reports/eng.dis` back from each recorded return address t
 `0x6d0f70` is a **nearest-preceding-export artifact of a stripped library, not the callee's name** —
 exactly the kind of label that becomes a false identification if quoted onward.
 
+### 🔬 R733v — DECOMPILED the asset re-load path. The open API has NO CACHE, and 4 of 5 boundaries cross-check
+
+`ab-ghidra` (11.1.2 headless) over the shipped ARM32 `libAngryBirdsClassic.so`, 16,728 functions
+resolved, image base 0x10000. Full output in `reports/ghidra_assetreload_sites.txt`;
+`port/tools/ghidra_decompile_sites.py` reproduces it.
+
+**Every Ghidra boundary is cross-checked against R733t's independent prologue scan**, because R704p
+named a "function entry" at `0x6cfe14` from symbol locality that is actually mid-body — a hook armed
+there never fired across 1,464 opens.
+
+| target | ghidra entry | size | cross-check |
+|---|---|---|---|
+| `0x5beef0` (90 re-loads) | `0x5beeec` | 3216 B | ⚠️ **DISAGREES by 4 bytes** |
+| `0x5af844` (25) | `0x5af844` | 504 B | AGREES |
+| `0x5bfcb4` (17) | `0x5bfcb4` | 312 B | AGREES |
+| `0x5fa744` (6) | `0x5fa744` | 8236 B | AGREES |
+| `0x6d0f70` (open API) | `0x6d0f70` | 140 B | AGREES |
+
+The one disagreement is one instruction: my "nearest preceding `push {…,lr}`" heuristic starts the
+dominant caller at `0x5beef0`; Ghidra starts it at `0x5beeec`. Same function, and the flow-derived
+boundary is the one to trust — but it is recorded rather than smoothed over, since a 4-byte error in
+a *different* case is exactly how R704p's hook came to be armed on a non-entry.
+
+**THE FINDING: `0x6d0f70` IS A CONSTRUCTOR WITH NO CACHE.** 140 bytes, and all it does is:
+
+    FUN_006c1ad4(param_1, &local_20);      // resolve/lookup, error path if local_20 != 0
+    *param_1 = <vtable>;
+    pvVar1 = operator_new(0x2c);           // a fresh 44-byte object, every call
+    FUN_006e04d0(pvVar1, param_2);         // the helper bridge_asset.c places AAsset_open inside
+    param_1[4] = pvVar1;
+
+⇒ **the open is unconditional.** There is no "already loaded?" test at this level, so the 137
+re-opens per level entry cannot be suppressed here — any cache has to live in the callers or in the
+asset manager above them. That rules out the cheapest imaginable fix and says where to look instead.
+
+The dominant caller (`0x5beeec`, 3216 B, ~90 of the 137) builds a path with `std::string` operations
+— COW refcount decrements and `operator_delete` inline — and then calls the constructor **with no
+cache check anywhere adjacent to it**.
+
+⚠️ NOT YET KNOWN, and not to be guessed: what `0x5beeec` *is*, whether the ~90 paths it opens are
+distinct or repeats, and whether the asset manager above it already holds them. Those decide whether
+a caller-level cache is even the right shape, and the heap must be measured over a 20-minute soak
+before anything ships (R704d rejected trading a dead zone for a mid-session OOM).
+
+ⓘ **Two tooling costs paid, and fixed structurally rather than remembered.** (1) `--network none`
+leaves the container unable to resolve its own hostname and Ghidra's log4j init dies on it —
+`--hostname` + `--add-host` fixes it with the isolation intact. (2) Ghidra runs Jython 2.7, which
+rejects any non-ASCII byte without an encoding declaration; the first script died on the repo's usual
+arrows and warning marks **after a full 25-minute analysis pass**, and because that run passed
+`-deleteProject` the analysed project was destroyed on exit and the pass had to be repeated. The
+project now lives on a mounted volume so `-process -noanalysis` re-runs cost seconds.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
