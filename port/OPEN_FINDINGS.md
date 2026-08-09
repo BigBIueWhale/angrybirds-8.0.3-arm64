@@ -4919,6 +4919,14 @@ Rebuilt the recommended build from current source:
     userfix-open rebuilt : 75a8895f04d7e38f
     recorded on 08-08    : 75a8895f04d7e38f      -> BYTE-IDENTICAL
 
+🛑 **R733aj CORRECTS THE METHOD BELOW. The conclusion survives; the way I reached it does not.**
+The build with those four flags does **not** write `-userfix-open.apk` — it wrote
+`-userfix-open-openlevels.apk`. I then hashed `-userfix-open.apk`, **a stale file the build had not
+touched**, and reported "byte-identical" as confirmation. The bytes really are `75a8895f04d7e38f`
+either way, so the claim is true — but it was true by luck, and the check as performed could not have
+detected a change. Right answer, wrong reason, which is the failure I flagged in the paired-window
+median hours earlier and then committed here myself.
+
 ⇒ Both fixes are **provably inert for the default path**, for the reasons predicted but not assumed:
 `savedpc` sits inside `#ifdef ABSHIM_LVMPRED`, which is off; and `redirect_pc` already existed in the
 struct whenever `ADLERFAST` is defined, which it is by default — so removing its guard changed no
@@ -4997,6 +5005,37 @@ TRACKED content, and the edit was uncommitted — so the clone ran the OLD scrip
 the new step instead of accepting `BYTE-IDENTICAL` as proof the new code ran. **A green result from a
 harness that never executed the change is the same shape as R733aa's phantom**: the thing under test
 was not in the thing that was tested.
+
+### 🚨 R733aj — the documented install filename WAS NEVER PRODUCED by the current build script
+
+Deleting the artifact before re-running `reproduce.sh` (rather than assuming the rebuild overwrote
+it) exposed this: the file the docs, `reproduce.sh` and all of today's guidance name —
+`out/angrybirds-8.0.3-arm64-userfix-open.apk` — **is not what the build writes.**
+
+    OUT_APK="angrybirds-8.0.3-arm64-userfix-open.apk"     # the SAVGUARD+KEEPASSETS+ZOOMFIX+OPENLEVELS rule
+    ...
+    case "$OUT_APK" in *openlevels*) ;; *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;; esac
+
+`-userfix-open.apk` does not match `*openlevels*`, so the trailing rule appended a **second** suffix:
+the build actually produced **`-userfix-open-openlevels.apk`**. The `-userfix-open.apk` on disk was a
+**stale leftover** from before that rule (R729) — which is why nobody noticed, and why my R733ag
+"verification" hashed a file no build had written.
+
+⚠️ **A reader following the install command in `reproduce.sh` would get "No such file".** That is the
+whole point of the user-facing path, and it was broken for every reader.
+
+**Fixed** — `*openlevels*|*-open.apk` in the guard — and verified with the regression check the fix
+could plausibly break:
+
+    produced : out/angrybirds-8.0.3-arm64-userfix-open.apk   75a8895f04d7e38f   (the documented name)
+    OPENLEVELS alone still yields -openlevels.apk            [ OK ] no regression
+    deliverable                                              af05dc37da3fdd59   unchanged
+
+ⓘ **What actually found this: `rm` before rebuild.** Every earlier check read a hash after a build
+and compared it to a recorded value — which passes identically whether the build wrote the file or
+left yesterday's copy sitting there. Deleting the artifact first turns "the hash matches" into "the
+build produced this". **That is now the third defect today whose tell was an artifact nobody
+regenerated**, after R733aa's phantom and R733ad's unbuildable control arm.
 
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped

@@ -147,7 +147,14 @@ fi
 # other naming rule.
 if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
     case "$OUT_APK" in
-        *openlevels*) ;;
+        # R733aj: `*-open.apk` too. The SAVGUARD+KEEPASSETS+ZOOMFIX+OPENLEVELS rule above already
+        # names its output `-userfix-open.apk`, which does NOT match `*openlevels*` — so this
+        # appended a second suffix and the build wrote `-userfix-open-openlevels.apk`. Every
+        # reference in the docs, in reproduce.sh and in this session's guidance says
+        # `-userfix-open.apk`, and that file existed on disk only as a STALE leftover from before
+        # this rule was added. Same bytes (75a8895f04d7e38f), wrong name, and a reader following the
+        # documented install command would hit "No such file".
+        *openlevels*|*-open.apk) ;;
         *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
     esac
 fi
