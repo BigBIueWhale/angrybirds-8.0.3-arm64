@@ -5064,6 +5064,45 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
+### 🎯 R737 — **WHY THE OWNER'S EPISODES ARE STILL LOCKED: the gate reads SAVE STATE, not layout data**
+
+R734 photographed seven episodes padlocked on a build advertised as "all levels unlocked". R734d
+found the gate is `settingsWrapper:isEpisodeOpen()`. This is its body — `main#140`, lines 1214-1220:
+
+    [ 0] EQ        A=0 B=1 C=256          -- if episode == <const>
+    [ 2] LOADBOOL  A=2 B=1                --     return TRUE
+    [ 3] RETURN
+    [ 4] SELF      R2 <- R0[k['isLevelOpen']]
+    [ 5] GETGLOBAL R4 <- _G['g_episodes']
+    [ 6..10]                              --   g_episodes[episode].pages[1].levels[1]
+    [11] TAILCALL                         -- return self:isLevelOpen(firstLevel)
+
+⇒ **An episode is open IFF ITS FIRST LEVEL IS OPEN.** And `isLevelOpen` (`main#141`) reads
+
+    [ 3] GETGLOBAL R3 <- _G['settings']
+    [ 4] LOADK     R4 <- 'lastOpenLevelLP'
+
+⇒ **`settings.lastOpenLevelLP[episode]` — a SAVED SETTING.**
+
+⭐ **That is the whole explanation.** `ABSHIM_OPENLEVELS` rewrites `level_selection_layouts.lua`,
+which is **layout data**; the gate consults **save state**. The two never meet, so the flag unlocks
+levels within an already-open episode and cannot open an episode. **The claim "every level unlocked"
+was not just loosely worded — the mechanism makes it impossible for that flag to do it.**
+
+📌 **Two candidate fixes, neither attempted, and the choice matters:**
+1. **Seed `settings.lastOpenLevelLP`** — data-only, no code patched, and it is what the game itself
+   writes when you progress. Closest to "as if you had played there".
+2. **Patch `isEpisodeOpen`/`isLevelOpen` to return true** — a one-instruction `LOADBOOL`, the same
+   shape as `patch_levelgate.py`, but it makes every episode open including any the save has no state
+   for, and `EpisodeButton` also consults `canUnlock`/`starsRequired` for its UI.
+
+⚠️ **Not attempted here on purpose.** R729c is the precedent: a coherent one-instruction story about
+`releaseInGame` produced a build that branched past the end of `.text`. Option 1 touches no code and
+should be tried first, and either way it needs the heap-and-save soak the owner's other fixes got.
+
+ⓘ Device state left clean: the owner is on `75a8895f04d7e38f`, menu renders, 2101 frames in 70 s,
+**0 faults**, save intact at 139/189 and 3,184,130.
+
 ### ⛔ R736 — **LVMFAST BUYS NOTHING ON SILICON. Single-variable A/B on the A56. It does not ship**
 
 `af05dc37da3fdd59` (deliverable) vs `f58394455da55c2e` (the same build **+ the LVMFAST flag only** —
