@@ -158,6 +158,25 @@ if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-keepingame.apk" ;;
     esac
 fi
+# ABSHIM_LVMFAST — R733n. The native `luaD_precall` fast path: the shim performs the six stores that
+# set up a C-function call frame directly at engine+0x7c8374 (behind five verified guards) and jumps
+# the guest to engine+0x7c8530, skipping ~110 emulated instructions per call. Measured -6.9% of ALL
+# emulated guest work on the x86 mirror, 24.0M calls served natively over one league route.
+#
+# ⚠️ IT IS A VARIANT, NOT A DEFAULT, AND MUST STAY ONE UNTIL THE A56 SAYS OTHERWISE. The measurement
+# is from the x86 mirror under an emulator; R614's whole lesson is that the mirror can drift from the
+# product, and every performance change this project shipped was earned on silicon (PNGFAST: 113/114/
+# 116 s vs 119/128/132 s on the phone). Nothing here is in the deliverable: with the flag off the
+# build is byte-identical to af05dc37da3fdd59.
+#
+# Trailing suffix, after every other naming rule -- the collision this session hit four times.
+if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LVMFAST"
+    case "$OUT_APK" in
+        *lvmfast*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-lvmfast.apk" ;;
+    esac
+fi
 # ABSHIM_PNGFAST — RETIRED AS A VARIANT (R298). The native PNG Paeth un-filter IS IN THE DELIVERABLE:
 # jni_entry.c makes both ABSHIM_PNGFAST and ABSHIM_PNGVERIFY implied by ABSHIM_RELEASE, and the
 # shipped shim carries both of its log strings. The on-device A/B this comment was waiting for

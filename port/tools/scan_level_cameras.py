@@ -27,6 +27,23 @@ That last part is the whole point. R729e's scan returned "0 affected levels" on 
 the canonical example, and "0 occurrences" reads exactly like a clean bill of health. A sweep that
 cannot find the case that motivated it is measuring nothing.
 
+🛑 STATUS: **REFUTED BY R729s. THIS TOOL READS A FIELD THE ENGINE NEVER CONSULTS.**
+
+R729r proved `CameraSystem.lua` reads the camera bounds out of the **`ipad` sub-table**, not the
+top-level keys this walker recovers. Re-running the same predicate against `ipad` gives **2** affected
+levels, not 43 — and `Level43.lua`, the level actually photographed as clipped on the A56, **is not
+one of them**: its `ipad` bird camera reaches 2179.24, *wider* than the castle bound quoted here, and
+its castle camera has no `ipad` sub-table at all.
+
+**So the self-check below now enforces a WITHDRAWN predicate**: it validates that the reader still
+reproduces the two numbers R729s refuted. Passing it means the reader is faithfully reading the wrong
+field. The tool is left on disk because its self-validation *pattern* is worth keeping and because
+someone will otherwise re-derive the same walker — but **nothing it prints is evidence about camera
+framing**, and the real mechanism is R729t: `1024.0 x 768.0` hardcoded into the zoom computation.
+
+⚠️ HISTORICAL NOTE BELOW — the coverage problem it describes was real, but moot once the field was
+wrong anyway.
+
 ⚠️ STATUS: THE COVERAGE FIX DID NOT WORK. Recursion into nested protos and SETLIST tracking were the
 hypothesised gap; adding both changed readable coverage by ZERO (still 109 of 1067 that declare a
 camera). So the remaining 958 build their camera some other way. The most likely shape, and the one

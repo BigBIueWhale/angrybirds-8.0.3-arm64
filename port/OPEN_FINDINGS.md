@@ -4195,7 +4195,122 @@ between a result and a story.**
 informative here where three were needed for fps — but R725's GC null was only trustworthy because it
 had replicates, and this deserves the same before it is quoted as a shipped figure.
 
-📌 Next: replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
+### ⛔ R733o — **THE −6.9% IS WITHDRAWN. THE BASELINE ARM DISAGREES WITH ITSELF BY 46%.**
+
+R733n shipped a headline off ONE run per arm and said so in its own text: *"ONE RUN, NO REPLICATE …
+this deserves the same before it is quoted as a shipped figure."* The replicate was run. It refutes it.
+
+Identical APK (`a3a5fd1cbe27…`, provenance verified on-device), identical harness, identical route:
+
+| arm | block-bytes | frames | per frame |
+|---|---|---|---|
+| baseline run 1 (R731j) | 90.8 G | 16,500 | 5.50 M |
+| **baseline run 2** | **132.2 G** | 16,201 | **8.16 M** |
+| LVMFAST run 1 (R733n) | 84.6 G | 16,201 | 5.22 M |
+
+**The baseline arm spans 90.8 → 132.2 G, +45.6%.** The claimed LVMFAST effect was −6.9%. It is
+inside the noise by a factor of six. Normalising per frame does not rescue it — 5.50 vs 8.16 M/frame
+is still 48% apart, so this is not route *length*, it is route *content*.
+
+**Why the noise is structural, and why I should have known.** This record already contains the cause,
+written down earlier in this same thread: *"Harness non-determinism: same harness, same args, reached
+gameplay once and failed the next time."* A tap-driven route on fixed sleeps lands in different
+screens on different runs, and different screens do different work. Absolute block-byte totals over
+such a route cannot support a single-digit-percent A/B. **R727's "two GPROF runs agree to 0.9%" does
+not generalise to this route, and I quoted it as though it did.**
+
+**The distribution says the same thing.** The excess is not one stall that could be excluded — median
+interval 2.2 G, the top 5 of 55 intervals are only 18.8% of the run. The whole run did more work.
+
+**The "unexplained gap" of R733n dissolves too, and in a way that indicts the method rather than the
+model.** 24.0M native calls × ~110 skipped instructions × 4 bytes = **10.6 G** of avoidable work.
+Against a 90.8 G baseline that is 11.6%; against the 132.2 G replicate it is 8.0%. The prediction was
+never a fixed 11.4% — **it moves with whichever baseline you pick.** A "gap between prediction and
+measurement" computed against an unstable denominator was never a real discrepancy to explain.
+
+⚠️ **MY OWN CONTAMINATION, STATED PLAINLY.** I wrote that I would keep the host quiet because a
+tap-driven route can be perturbed by CPU load — and then, during baseline run 2, ran a full scan of
+the 132 MB `reports/eng.dis`. That is a real methodological error. It is **not** a sufficient
+explanation (host load makes a guest execute *fewer* instructions per wall-second, so it should push
+the total DOWN, and this run went UP), but the run is contaminated and cannot be used to argue
+anything except that the spread is too large to measure through.
+
+**WHAT SURVIVES.** The `[lvmfast]` hit count is a direct count, not a rate: **24,000,001 calls were
+served natively**, the route completed, and no faults occurred. The fast path *does* what it says.
+**What is unknown is whether it makes the game faster at all.** Those are different claims and R733n
+merged them.
+
+### 🔧 R733o-b — the fixed-work instrument was ALREADY IN THE DATA, unread for 700 iterations
+
+I began writing an `ABSHIM_FIXEDWORK` probe to anchor counting on an engine event. It was unnecessary.
+`gprof_dump()` is called from the **300-frame heartbeat** (`jni_entry.c:5387`) and stamps every dump
+with the frame number:
+
+    [gprofd] frame[3301]: interval = 2204183424 emulated bytes since the last dump
+
+So each interval is already *the emulated work of exactly 300 frames, tagged with WHICH 300*.
+Comparing `frame[N]` against `frame[N]` is a paired comparison over a fixed frame budget. The run
+total — the thing every A/B in this file has used — throws that anchor away and sums over whatever
+screens the run happened to visit.
+
+`port/validation/gprof_pairwindow.py` does the paired comparison, and **refuses to quote a median
+when the windows disagree** (spread > 0.20 exits non-zero): once two runs diverge, equal frame
+numbers describe different screens, and averaging across that is exactly how R733o happened.
+Self-test on one capture against itself: 55 windows, ratio 1.000/1.000/1.000, spread 0.000.
+
+### 🔍 R733o-c — a correctness gap in LVMFAST that no A/B could have found
+
+`pv_entry_cb` reads `top` at the hook and the fast path writes `ci->top = top + 0x320` from it. But
+the comment three lines above it (R733g) says that value **can move** before the engine's own store,
+which is precisely why the *verifier* was changed to capture `top` late, at `0x7c8500`. The fast path
+jumps to `0x7c8530` and never reaches `0x7c8500`, so `pv_top_cb` never fires. **R733m's
+"18,000,001 predictions, 0 mismatches" therefore validated a quantity the fast path does not use.**
+A wrong `ci->top` does not fault; it silently mis-sizes a C call frame.
+
+`ABSHIM_LVMPRED` now carries the missing control, `[lvmtop]`, reporting early-vs-late with BOTH
+counters so "0 moved" cannot be confused with "the probe never ran".
+
+**A falsifiable prediction, not just an open worry:** the only thing that can move `L->top` between
+those two points is `luaD_checkstack` triggering a stack realloc, and the guard `(last-top) > 0x320`
+prevents exactly that. R733g's original `mask=0x4` mismatches are best explained by the era when this
+threshold was wrong at **160 bytes** instead of 0x320 — too small to stop `checkstack`, so the stack
+moved. ⇒ **`[lvmtop]` should report MOVED=0 with same>0. If it reports otherwise, LVMFAST is unsound
+and the guard is insufficient.**
+
+### ✅ R733o-d — RE-MEASURED ON THE PAIRED INSTRUMENT: **−3.2%**, and this one is supported
+
+`base2` vs `fast2`, same pair of runs, compared window-by-window instead of total-vs-total. The two
+runs track each other exactly until frame 4801 and diverge after it (a level load lands one window
+later in `fast2`), so only the pre-divergence region is comparable — and the tool exits non-zero
+rather than averaging across the rest.
+
+    steady state, frames 601-4501, 14 paired windows
+      median  0.9679  ->  -3.2%
+      mean    0.9642   sd 0.0106      range  -6.5% .. -2.3%
+      14/14 windows below 1.0         sign test p = 0.00012
+
+**sd 1.1% across paired windows, against 46% across run totals.** That is the whole argument for the
+instrument. The effect is **half** the withdrawn figure, and it rests on 14 independent observations
+agreeing in sign rather than on one subtraction of two noisy sums.
+
+⚠️ **WHAT THIS DOES NOT SHOW.** (1) One pair of runs; the 14 windows are paired observations within
+it, not independent replicates of it. (2) Only frames 1-4800 (~30% of the route) are comparable.
+(3) **The comparable region is the LIGHT phase** — ~5 M/frame, against ~10 M/frame in the later
+windows. Whether gameplay benefits more is unmeasured: windows 11701-13201 run 0.935/0.920/0.933/
+0.914/0.823, which *suggests* a larger effect where more Lua runs, but those sit past the divergence
+and alignment there is not established. Do not quote them.
+
+ⓘ The big load spikes land one window later in `fast2` for three of five events (4801->5101,
+6301->6601, 9001->9301) and identically for the rest — consistent with slightly more frames rendered
+per unit time, but **300 frames is exactly the dump resolution**, so this is at the instrument's
+limit and is not an fps measurement.
+
+📌 The shipped deliverable is untouched by all of this: `af05dc37da3fdd59`, and `ABSHIM_LVMFAST` is a
+variant flag that is off by default. It is now wired into `build_apk.sh` so it *could* ship — which
+it must not, until it is measured on an instrument that works and verified on the A56.
+
+
+📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
 `FAST` is enabled** — R733h's run

@@ -4186,6 +4186,14 @@ static uint32_t lp_rd32(uint32_t); static uint8_t lp_rd8(uint32_t);
                                        * beside the counters it reports rather than far from them */
 static uint32_t g_pv_L, g_pv_ci, g_pv_top; static int g_pv_armed;
 static unsigned long long g_pv_pred,g_pv_chk,g_pv_bad;
+/* R733p: THE CONTROL R733m NEVER RAN. The verifier checks `ci->top == LATE top + 0x320`, capturing
+ * top at 0x7c8500 because R733g caught L->top MOVING between the entry hook and the store. But the
+ * fast path (ABSHIM_LVMFAST) computes ci->top from the top it read at the ENTRY hook, and it jumps
+ * straight to 0x7c8530 — so pv_top_cb never fires and the late value is never involved. "0 mismatches"
+ * therefore validated a quantity the fast path does not use. If early != late even once under these
+ * guards, the fast path installs a wrong ci->top: no fault, no crash, just a mis-sized C call frame.
+ * These two counters are that missing comparison. Meaningful only in an LVMPRED build WITHOUT LVMFAST. */
+static uint32_t g_pv_topearly; static unsigned long long g_pv_topmoved, g_pv_topsame;
 static unsigned long long g_lvmfast_hits;   /* R733n: calls served by the native path */
 static uc_hook g_pv_h1,g_pv_h2,g_pv_h3;
 static uint32_t g_pv_func, g_pv_nres;
@@ -4216,6 +4224,7 @@ static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
      * engine loads it at 0x7c8500, AFTER here. Capture it there instead, from the same memory the
      * engine is about to read. */
     g_pv_L=L; g_pv_ci=ci0; g_pv_top=0;
+    g_pv_topearly=top;                                 /* R733p: what the FAST PATH would use */
     g_pv_armed=1; g_pv_pred++;
 #ifdef ABSHIM_LVMFAST
     /* ---- THE FAST PATH -------------------------------------------------------------------------
@@ -4248,7 +4257,14 @@ static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 static void pv_top_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)uc;(void)a;(void)z;(void)u;                 /* at 0x7c8500: `ldr r2,[r4,#8]` — fires BEFORE
                                                        * the load, so memory holds what it will read */
-    if(g_pv_armed) g_pv_top = lp_rd32(g_pv_L+8); }
+    if(g_pv_armed){ g_pv_top = lp_rd32(g_pv_L+8);
+        /* R733p: the comparison that decides whether ABSHIM_LVMFAST is sound. */
+        if(g_pv_top != g_pv_topearly){ g_pv_topmoved++;
+            if(g_pv_topmoved<=8)
+                LOG("[lvmtop] L->top MOVED between 0x7c8374 and 0x7c8500: early=%08x late=%08x delta=%d"
+                    " -- ABSHIM_LVMFAST would write ci->top from the EARLY value and be WRONG here",
+                    g_pv_topearly, g_pv_top, (int)(g_pv_top-g_pv_topearly));
+        } else g_pv_topsame++; } }
 static void pv_check_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 {   (void)uc;(void)a;(void)z;(void)u;
     if(!g_pv_armed) return;
@@ -4267,9 +4283,13 @@ static void pv_check_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     }
     if(bad){ g_pv_bad++;
         if(g_pv_bad<=8) LOG("[lvmpred] MISMATCH mask=0x%x ci=%08x want=%08x base=%08x", bad, ci, want_ci, base); }
-    if((g_pv_chk % 2000000ull)==1ull)
+    if((g_pv_chk % 2000000ull)==1ull){
         LOG("[lvmpred] VERIFY predicted=%llu checked=%llu MISMATCHED=%llu (0 is only meaningful if checked>0)",
-            g_pv_pred,g_pv_chk,g_pv_bad); }
+            g_pv_pred,g_pv_chk,g_pv_bad);
+        /* R733p: reported TOGETHER with its denominator. topsame=0 means the probe never ran, which
+         * is a different statement from "top never moved" -- the null a silent probe always prints. */
+        LOG("[lvmtop] early==late %llu time(s), MOVED %llu time(s) -- LVMFAST is sound only if MOVED=0"
+            " and same>0", g_pv_topsame, g_pv_topmoved); } }
 #endif
 static uc_hook g_lp_h;
 static uint32_t lp_rd32(uint32_t a){ uint32_t v=0; if(uc_mem_read(G.cpu.uc,a,&v,4)!=UC_ERR_OK) return 0; return v; }
