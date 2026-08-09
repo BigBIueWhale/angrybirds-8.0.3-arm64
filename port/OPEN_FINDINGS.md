@@ -4771,6 +4771,42 @@ binary" — the invalid-control mistake the x86 copy made first and this one inh
 `-luavmfast` R285, `-pngfast` R298) were byte-identical to a build that *contained* the feature;
 R733aa's was byte-identical to one that does not, and it was aimed at the owner's phone.
 
+### 🔎 R733ac — swept every arm64 artifact for phantoms: the user-facing ones are CLEAN
+
+Having closed the phantom class in both builders (R733ab), the obvious question was whether any
+artifact already on disk is one. Hashed all 56 `out/angrybirds-8.0.3-arm64*.apk` and looked for two
+names sharing one hash.
+
+**Exactly one duplicate pair, and it is not user-facing:**
+
+    f4c2f5cf7a086577 : arm64-nativeframe.apk   arm64-noadlerfast.apk
+
+⭐ **Every artifact I would hand the owner is distinct**: the deliverable `af05dc37da3fdd59`,
+`-userfix` `4c11b2ba1a215e34`, `-userfix-open` `75a8895f04d7e38f`, `-savguard-keepassets`
+`487c6b18e3cd6d60`. No user-facing phantom exists.
+
+⚠️ **AND I NEARLY RECORDED A FALSE FINDING HERE.** I grepped `NOADLERFAST`, got a single hit that
+sets `OUT_APK` and nothing else, and concluded "renames and changes nothing — a fifth phantom." That
+was wrong: the flag is **`ABSHIM_ADLERFAST=0`**, not `ABSHIM_NOADLERFAST`, and the block is correctly
+wired —
+
+    if [ "${ABSHIM_ADLERFAST:-1}" = 1 ]; then AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ADLERFAST"
+    else OUT_APK="…-noadlerfast.apk"; fi
+
+so setting it to 0 omits the `-D` and genuinely disables the feature. **I searched for the wrong token
+and read a conclusion into the single hit it returned** — the same shape as the invalid-control and
+wrong-field errors this file already records: a search that cannot find the thing is not evidence the
+thing is absent.
+
+**The likely explanation, stated as unverified:** the two files are from different eras —
+`-nativeframe.apk` built when `NATIVEFRAME` was a variant and `ADLERFAST` did not yet exist, so both
+reduce to the same configuration. That is stale files on disk, not a live defect. **Confirming it
+requires rebuilding both, which I have not done**, so it stays open rather than explained away.
+
+ⓘ **A limit of R733ab worth naming:** the new assertion checks that a requested flag's marker string
+is PRESENT. It cannot catch a *disabling* flag (`ABSHIM_ADLERFAST=0`, `ABSHIM_NO_PNGFAST`), where
+correctness means a marker is absent. Those need the inverse check, and it is not written.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
