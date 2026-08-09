@@ -2946,7 +2946,51 @@ log it. Until that is read from a running game, "it falls back to `ipad`" is the
 reading of the data, **not a measurement** — and this thread has already produced three plausible
 readings that were wrong.
 
-📌 Remaining, in order: (2) log `selectAssetProfile` on the A56 to learn the resolved profile;
+### 🔴 R729r — **THE PROFILE IS HARDCODED TO `ipad`.** The A56 runs 4:3 camera bounds on a 19.5:9 screen
+
+Step 2 needed no device probe — the answer is static. `camera/CameraSystem.lua`, the one consumer of
+the camera tables, function `CameraSystem#43` (line 345-369):
+
+    GETGLOBAL  R1 <- _G['objects']
+    GETTABLE   R1 <- R1[k['birdCameraData']]
+    GETTABLE   R1 <- R1[k['ipad']]            <-- LITERAL 'ipad', not a variable
+    GETGLOBAL  R2 <- _G['objects']
+    GETTABLE   R2 <- R2[k['castleCameraData']]
+    GETTABLE   R2 <- R2[k['ipad']]            <-- LITERAL 'ipad'
+
+**There is no runtime device selection for the camera.** `k['ipad']` is a constant index, so every
+device — the A56 included — gets the **iPad 1024x768 (4:3)** camera envelope. The `iphone` sub-tables
+(931 levels) and `android` sub-tables (16) are dead for this code path.
+
+⇒ **The owner's aspect-ratio hypothesis is CONFIRMED, and it is Rovio's, not the port's:**
+
+* the renderer is faithful — R729i (menu, 99.34%, edges 0) and R729n (gameplay, ground line and
+  top/bottom edges at max diff 0) compared against Rovio's own unmodified binary;
+* the data is untouched — R729g, `Level43.lua` byte-identical across all three artifacts;
+* and the game **hardcodes a 4:3 camera envelope** onto a **2.167 screen, ~1.6x wider**.
+
+That is why "the bird camera cannot reach the castle" appears at all, and why it appears on some
+levels and not others: it depends on how much slack each level's iPad-authored bounds happened to
+have. Nothing about the port causes it, and nothing about the port could have prevented it.
+
+📌 **What this makes the fix.** Not "patch 43 levels" — that was chasing symptoms of a single
+hardcoded index. Two principled options, in increasing order of invasiveness:
+
+1. **Widen the `ipad` bounds per level** to cover the castle envelope (what `patch_level_camera.py`
+   does for Level77, now with a reason rather than a ranking). Data-only, per level, verifiable by
+   screenshot.
+2. **Make `CameraSystem.lua` pick a profile** — the sub-tables exist, and 16 levels even ship an
+   `android` one. Two `GETTABLE` operands, but it changes behaviour for every level at once and the
+   alternative profiles are 3:2, still not 19.5:9.
+
+⚠️ Option 2 is tempting and probably wrong: `iphone` at 1136x640 is 1.775, still far from 2.167, so
+switching the index trades one mismatch for a smaller one rather than fixing it. **Widening bounds is
+the only option that actually matches the screen the owner has.**
+
+📌 Remaining: re-run the sweep reading bounds from the **`ipad`** sub-table (now known to be the one
+that matters), count affected levels, and verify per level by screenshot.
+
+📌 Superseded (kept for the record): (2) log `selectAssetProfile` on the A56 to learn the resolved profile;
 (3) re-run the sweep reading bounds from THAT profile; (4) only then count affected levels — and note
 the count will be computed against a profile that was never designed for this screen, so "affected"
 may turn out to be closer to "most of them" than to 43.
