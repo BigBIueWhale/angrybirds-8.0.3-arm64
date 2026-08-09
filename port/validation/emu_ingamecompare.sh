@@ -97,4 +97,10 @@ if [ ! -f /work/reports/shots/shared_save.tar ]; then
     adb pull /data/local/tmp/s.tar /work/reports/shots/shared_save.tar >/dev/null 2>&1
     say "  captured this arm's save to shared_save.tar for the other arm"
 fi
+# R731h: DUMP LOGCAT. This harness reached gameplay correctly and captured ZERO profiler lines,
+# because it only ever recorded its own `say` output — the probes write to logcat and nothing was
+# reading it. A harness that runs a diagnostic build and then discards the diagnostic is a null
+# result generator.
+adb logcat -d -s abshim -v time > "$OUT/ingame_${TAG}_logcat.txt" 2>/dev/null
+say "  logcat: $(grep -ac abshim "$OUT/ingame_${TAG}_logcat.txt" 2>/dev/null) abshim line(s) -> ingame_${TAG}_logcat.txt"
 say "DONE $TAG"

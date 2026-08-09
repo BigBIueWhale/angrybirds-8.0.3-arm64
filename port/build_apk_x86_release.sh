@@ -567,7 +567,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # R731b: ASSERT EVERY REQUESTED PROBE IS ACTUALLY IN THE BINARY. `-DABSHIM_X` reaching the compiler is
 # not the same as its code surviving to the .so, and a probe that vanishes silently is worse than no
 # probe because its null result reads as evidence. Fail the BUILD, not the analysis.
-for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall; do
+for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
