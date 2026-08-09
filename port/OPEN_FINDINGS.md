@@ -3041,9 +3041,43 @@ each authored snap point into a world extent before a zoom is chosen for the rea
 every device.** The A56's actual geometry enters only through `screenHeight` in the vertical
 adjustment at [18-24]; the horizontal coverage comes entirely from the iPad-shaped extent.
 
-⚠️ **NOT YET THE PROOF, and after R729s I am not going to overreach again.** Whether this *clips* 3-1
-depends on what `getScreenExtentsForPositionAndZoom` and `getZoomScaleForCoverage` actually compute —
-whether the coverage fit is by width or by height. If it fits by WIDTH, horizontal coverage is
+### ❌✅ R729u — READ THEM. **The fit is BY WIDTH, so R729t's mechanism is REFUTED — and it yields a real number anyway**
+
+    getZoomScaleForCoverage(self, coverage):
+        return screenWidth / coverage                       -- fits BY WIDTH
+
+    getScreenExtentsForPositionAndZoom(self, x, y, zoom, w, h):
+        w = w or screenWidth ; h = h or screenHeight
+        left/right  = x -/+ (w * 0.5 / zoom)
+        top/bottom  = y -/+ (h * 0.5 / zoom)
+
+So `#44` computes the world rect an **iPad** would show at the authored zoom, then picks a zoom that
+makes the **real** screen show **the same world WIDTH**.
+
+⇒ **HORIZONTAL COVERAGE IS PRESERVED ACROSS ASPECT RATIOS.** The A56 sees exactly the world width an
+iPad sees. **R729t predicted the wrong axis: the 4:3 hardcoding squeezes VERTICALLY, and the symptom
+photographed on 3-1 is a RIGHT-EDGE cut. The candidate is refuted, on the same grounds as R729s.**
+
+**But the vertical consequence is real and quantifiable:**
+
+    A56 zoom = 2.285x the iPad zoom (to match world width)
+    world height visible:  iPad 768/z   A56 473/z   = 62% of what the iPad shows
+
+**On a 19.5:9 screen this camera shows only ~62% of the world height Rovio authored for.** That is a
+genuine, previously unrecorded consequence of the hardcoded `1024x768` — it is simply not the defect
+the owner reported.
+
+📌 **And it re-frames the 3-1 symptom.** `#43` builds exactly TWO snap points: #1 from
+`birdCameraData` (`px`,`py`,`sx`) and #2 from `castleCameraData`. Sitting at the BIRD snap point with
+the castle off to the right is **normal Angry Birds framing**, not a bug. What the owner reports is
+that they cannot **zoom out** to see both — so the thing to read is **the zoom LIMIT**, not the snap
+points and not the level bounds. Neither of the two functions above imposes one; it is elsewhere in
+`CameraSystem`, and that is the next read.
+
+⚠️ Two candidate mechanisms have now been refuted by reading the code that follows them (R729s the
+data predicate, R729u this one). **Both were refuted before anything was patched**, which is the
+system working — but it is also the second time a "found it" was premature, so the zoom-limit lead
+gets read to the end before it is described as a cause. If it fits by WIDTH, horizontal coverage is
 preserved and the crop would be vertical, which is **not** the symptom photographed. **Those two
 functions are the next thing to read, and they decide it.** Naming a hardcoded constant is not the
 same as showing it produces the observed frame.
