@@ -4747,8 +4747,29 @@ is indistinguishable from a null result from a real one.
 ⓘ **The x86 builder asserts probe presence at build time** (`[ OK ] probe [lvmfast] is present in the
 built .so`) and that assertion is why the mirror measurements were never at risk. **`build_apk.sh`
 has no such assertion**, which is exactly why this survived a commit that claimed shippability.
-📌 The real fix is not this one-line edit — it is porting that build-time probe assertion to
-`build_apk.sh`, so a flag that fails to change the binary fails the build instead of shipping.
+### ✅ R733ab — the class is closed: `build_apk.sh` now fails the build when a flag does not reach the binary
+
+The one-line macro fix in R733aa repairs one instance. This is the fix for the class. Ported the x86
+builder's R731b assertion to `build_apk.sh`, covering `OPENER`, `SLOWCALL`, `GPROF`, `LVMPRED`,
+`LVMFAST`, `SHADERDUMP`, `INPUTLAT`: if the flag is requested and its marker string is absent from
+the linked `.so`, the build **exits 1** instead of emitting a renamed copy of something else.
+
+**Proven in both directions, because a gate never shown to fail is not a gate** — the same standard
+`precommit.sh` applies to its own claim gate:
+
+    correct wiring : [ OK ] flag ABSHIM_LVMFAST reached the .so (marker [lvmfast] present)
+    broken wiring  : build exit=1, [FAIL] ABSHIM_LVMFAST was requested but [lvmfast] is NOT in the .so
+                     diag: grep positive control 'abshim' present? 25
+    deliverable    : af05dc37da3fdd59 (unchanged)
+
+I reverted my own R733aa fix to produce the negative control, confirmed the build refused, and
+restored it. The positive control (`abshim`, the log tag every probe carries unconditionally) is in
+the failure diagnostic so that "marker absent" can never be confused with "grep cannot read this
+binary" — the invalid-control mistake the x86 copy made first and this one inherits the fix for.
+
+⇒ **Both builders now refuse to produce a phantom.** The three historical ones (`-audio` R276,
+`-luavmfast` R285, `-pngfast` R298) were byte-identical to a build that *contained* the feature;
+R733aa's was byte-identical to one that does not, and it was aimed at the owner's phone.
 
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped

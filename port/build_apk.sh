@@ -656,6 +656,35 @@ SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl \
   -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim.so
+
+# R733aa: ASSERT EVERY REQUESTED FLAG ACTUALLY REACHED THE BINARY. Ported from
+# build_apk_x86_release.sh, which has had it since R731b -- and whose absence HERE is why an inert
+# `ABSHIM_LVMFAST` shipped as "now shippable": the flag renamed the artifact, the code stayed behind
+# `#ifdef ABSHIM_LVMPRED`, and `-lvmfast.apk` came out byte-identical to the deliverable. That is the
+# fourth phantom artifact in this project (-audio R276, -luavmfast R285, -pngfast R298) and the first
+# where the variant contained LESS than the file it matched. On the arm64 path the cost is not a
+# wasted analysis, it is an APK installed on the owner's phone that measures "no change" because it
+# contains no change. Fail the BUILD.
+for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
+          SHADERDUMP:shaderdump INPUTLAT:inputlat; do
+    _f=${_p%%:*}; _s=${_p##*:}
+    eval "_on=\${ABSHIM_$_f:-0}"
+    [ "$_on" = 1 ] || continue
+    if grep -q "\[$_s\]" /tmp/shim.so 2>/dev/null; then
+        echo "   [ OK ] flag ABSHIM_$_f reached the .so (marker [$_s] present)"
+    else
+        echo "   [FAIL] ABSHIM_$_f was requested but [$_s] is NOT in the built .so"
+        echo "          A renamed artifact with none of the feature in it is worse than no artifact:"
+        echo "          it installs, it runs, and it measures 'no change' indistinguishably from a"
+        echo "          real null. Refusing to build it."
+        echo "          diag: unbracketed '$_s' present? $(grep -c "$_s" /tmp/shim.so 2>/dev/null)"
+        # POSITIVE CONTROL: 'abshim' is the log tag every probe uses and is unconditionally present.
+        # If this is 0 too, the grep cannot see strings in this binary and the [FAIL] is about the
+        # instrument, not the flag (the x86 copy learned this the hard way with an invalid control).
+        echo "          diag: grep positive control 'abshim' present? $(grep -c 'abshim' /tmp/shim.so 2>/dev/null)"
+        exit 1
+    fi
+done
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
 # that out by rebuilding the real APKs invalidated SEVEN proof images attributed to those exact
