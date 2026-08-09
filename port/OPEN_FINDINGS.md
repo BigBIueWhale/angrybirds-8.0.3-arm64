@@ -3263,6 +3263,37 @@ and only then run EPISODES → Poached Eggs → pages** — the sequence `emu_in
 uses. Keep the `step()` assertions; they converted three iterations of "it did not work" into one
 run that said where.
 
+### ⏸️ R730c — quit-dialog blocker fixed, navigation now moves, level still does not open. **Stopping the harness iteration here.**
+
+Fixed the blocker R730b's instrumentation exposed: one BACK too many opened *"Are you sure you want
+to quit?"* over the main menu, and a modal swallows every later tap — indistinguishable from a dead
+UI in the counter. Cancelling it unconditionally (tap 656,631) is now part of the sequence.
+
+    nav[boot]:      asset-log=1464   shot=408878B
+    nav[exitlevel]: asset-log=1519   shot=738928B     <- tutorial dismissed, engine active
+    nav[tomenu]:    asset-log=1519   shot=738950B
+    nav[episodes]:  asset-log=1519   shot=1324001B    <- screen CHANGED (3.2x larger frame)
+    nav[poached]:   asset-log=1519   shot=1335667B
+    attempt 1..6: opened <none>   [FAIL] REFUSING to measure the wrong level
+
+**Navigation is now moving** — the frame size triples at the EPISODES step, so that tap lands. But no
+`1_PoachedEggs/LevelNN.lua` is ever logged, so the tile tap at (232,178) is not opening a level;
+most likely the screen reached is the episode CARD list rather than the level grid, and the
+coordinates were taken from the phone where the app had progress and different state.
+
+⏸️ **DELIBERATE STOP.** Four consecutive iterations (R729z, R730, R730b, R730c) have gone into harness
+plumbing without advancing the owner's question, and each fix revealed one more screen the harness
+did not know it was on. **That is a sign the approach is wrong, not that it needs a fifth patch:**
+scripted blind navigation through a game's menus is being re-derived tap by tap, and the level
+identity check — the one part that works — keeps correctly refusing to let a bad run become a number.
+
+📌 **Better routes, either of which skips the navigation problem entirely:**
+1. **`ABSHIM_LEVELSUB`** already exists and substitutes one level file for another at
+   `AAssetManager_open`. Point `Level1.lua` (which the fresh profile opens *automatically*, behind the
+   tutorial) at `Level43.lua` — **no navigation at all**, and both arms load the same bytes.
+2. Ask the owner to perform the pinch on their own phone while `phone_deadzone.sh`-style logging
+   runs. Their hands do in one second what four iterations of `sendevent` plumbing have not.
+
 ⓘ Method note worth keeping: the diagnostic that resolved this was **a counter that should have
 changed and did not** (`asset-log=1464` three times). Screenshots alone had been available since
 R729i and nobody read them as evidence of *not moving*.
