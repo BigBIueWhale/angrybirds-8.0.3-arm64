@@ -5064,6 +5064,51 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
+### 💡 R738 — **THE EPISODE UNLOCK ALREADY EXISTS IN ROVIO'S OWN CODE: `settingsWrapper:unlockEpisode`**
+
+R737 offered two fixes and I preferred neither confidently. There is a third and it is plainly better,
+because Rovio wrote it. `main#143`, lines 1254-1258:
+
+    [0] GETGLOBAL R2 <- _G['settings']
+    [1] LOADK     R3 <- 'lastOpenLevelLP'
+    [2] MOVE      R4 <- episode
+    [3] CONCAT    R3 <- 'lastOpenLevelLP' .. episode
+    [4] GETTABLE  R2 <- settings[R3]
+    [5] TEST / [6] JMP -> 11            -- if already set, do nothing
+    [7] SELF      R2 <- R0[k['setLastOpenLevel']]
+    [9] LOADK     R5 <- 1.0
+    [10] CALL     self:setLastOpenLevel(episode, 1)
+
+i.e.
+
+    function settingsWrapper:unlockEpisode(episode)
+        if not settings['lastOpenLevelLP' .. episode] then
+            self:setLastOpenLevel(episode, 1)
+        end
+    end
+
+⭐ **This is exactly the gate's own input.** R737 established `isEpisodeOpen -> isLevelOpen(firstLevel)
+-> settings['lastOpenLevelLP'..episode]`. `unlockEpisode` sets that key through the game's own setter.
+
+**Why it beats both earlier options:**
+* vs. *seed the save directly* — needs no root and no file surgery on the owner's save; the game
+  writes its own state in its own format.
+* vs. *force `isEpisodeOpen` to return true* — **no predicate is patched**, so `canUnlock`,
+  `starsRequired` and every other consumer keep working on real state instead of a lie. And it is
+  **IDEMPOTENT**: the `TEST` at [5] means an already-progressed episode is left untouched, so the
+  owner's 139/189 cannot be overwritten.
+
+📌 **Design for `ABSHIM_OPENEPISODES`, not implemented:** patch a startup script to loop
+`g_episodeIds` calling `settingsWrapper:unlockEpisode(id)`, exactly as `gen_keepassets.py` adds one
+call to `dynamic/default.lua` (R704u). That precedent shipped only after R704u measured its heap over
+a 20-minute soak; this one must clear the same bar, plus a save check — install on the **A56 (SM-A566B)**, confirm the
+save measured there (139/189 stars, score 3,184,130) survives, and confirm episodes open. Every
+number in this entry is from that phone; nothing here is a mirror or emulator figure.
+
+⚠️ Deliberately NOT built in this session: it is a patch-build-install-soak cycle and starting it
+without finishing it is how R733aa's inert build and R733ad's unbuildable arm reached a commit.
+**The design is recorded so the next session starts from a named function, not a search.**
+
 ### 🎯 R737 — **WHY THE OWNER'S EPISODES ARE STILL LOCKED: the gate reads SAVE STATE, not layout data**
 
 R734 photographed seven episodes padlocked on a build advertised as "all levels unlocked". R734d
