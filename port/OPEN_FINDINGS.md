@@ -2874,8 +2874,20 @@ yields `{}` and is silently counted as unreadable.
 ⇒ **"43 affected levels" was measured on a 10% sample**, and R729f's own warning that it was a floor
 was right for the wrong reason. The true figure is unknown and could be ~10x larger.
 
-📌 The fix is bounded and mechanical: extend the reader to `SETLIST` and to nested protos, then
-**validate it against the known cases before believing the output** — Level77 (`bird left == castle
+❌ **TRIED IT; IT DID NOT WORK.** `port/tools/scan_level_cameras.py` (new) walks **every proto
+recursively** and tracks `SETLIST`, and **readable coverage changed by exactly zero — still 109**.
+The self-check passes (Level77 at 209.303, Level43 short by 201.6), so the reader is not broken; the
+hypothesis about *why* 958 levels are unreadable was simply wrong. The most likely remaining shape is
+**assign-then-populate**: `birdCameraData = {}` emits `SETGLOBAL` at once and the fields arrive later
+via `GETGLOBAL` + `SETTABLE`, which no version of this walker associates back to the global because
+all of them only capture fields set *before* the `SETGLOBAL`. **"43 affected" therefore remains a
+~10% sample and must not be quoted as a total.**
+
+ⓘ The tool is committed regardless, because the self-check is the part worth keeping: it refuses to
+print a corpus result at all unless Level77 and Level43 both come back with their known values.
+
+📌 The original plan stands, minus the disproved half: extend the reader to **assign-then-populate**,
+then **validate it against the known cases before believing the output** — Level77 (`bird left == castle
 left`) and Level43 (`bird.right` short by 201.6) must both still be found, and the count of readable
 files must go from 109 toward 1067. **A reader that reports more coverage but loses a known case has
 regressed, not improved** — which is exactly the trap R729e fell into.
