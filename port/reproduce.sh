@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."                                  # -> apk-binary-analysis
 
-echo "== 0/3 prepare inputs: decompress the sovereign 8.0.3 APK + extract its 32-bit engine =="
+echo "== 0/4 prepare inputs: decompress the sovereign 8.0.3 APK + extract its 32-bit engine =="
 # Delegated to prepare_inputs.sh rather than repeated here. This step used to be a hand-rolled copy
 # of that function, which meant the authentic-input sha256 was hardcoded in TWO places: if the input
 # were ever re-pinned, one could be updated and the other left behind, and the build would still
@@ -14,14 +14,14 @@ echo "== 0/3 prepare inputs: decompress the sovereign 8.0.3 APK + extract its 32
 prepare_inputs || exit 1
 echo "        input APK authenticity: OK (sha256-gated in prepare_inputs.sh)"
 
-echo "== 1/3 build ab-port image (NDK r26d + Unicorn 2.1.4; ~15-20 min the first time) =="
+echo "== 1/4 build ab-port image (NDK r26d + Unicorn 2.1.4; ~15-20 min the first time) =="
 echo "        (this is the ONLY step that touches the network — outbound fetches, no ports)"
 docker build -t ab-port -f port/docker/Dockerfile.ab-port .
 
-echo "== 2/3 convert: 32-bit 8.0.3 APK -> arm64-v8a (de-phone-homed) — OFFLINE (--network none) =="
+echo "== 2/4 convert: 32-bit 8.0.3 APK -> arm64-v8a (de-phone-homed) — OFFLINE (--network none) =="
 docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/build_apk.sh
 
-echo "== 3/3 verify the artifact against every DOCUMENTED claim — OFFLINE =="
+echo "== 3/4 verify the artifact against every DOCUMENTED claim — OFFLINE =="
 # This used to check only the signature and 4-byte alignment. Everything else the docs assert -
 # that Rovio's engine/libjs/libadcolony/classes.dex are byte-for-byte unmodified, that the shim is
 # 16 KB-page aligned, that libm is linked, that no network permission or socket capability exists,
@@ -41,11 +41,34 @@ echo "== 3/3 verify the artifact against every DOCUMENTED claim — OFFLINE =="
 docker run --rm --network none -v "$PWD":/work -w /work ab-port bash port/validation/verify_claims.sh
 
 echo
+# R733ai: ALSO BUILD THE FIX VARIANT. Until now this script produced only the faithful port and then
+# said "Install: …-arm64.apk" — the build with NONE of the four reported bugs fixed. R729 measured the
+# owner running exactly that APK on their A56 while this record discussed "the fix" as though they had
+# it, and concluded: A FIX THAT IS NOT INSTALLED IS NOT A FIX. A reproduce script that can only
+# produce the unfixed build reproduces that mistake for every future reader.
+# Same container, same offline flags; adds ~3 min to a run whose first step is a 15-20 min image build.
+echo
+echo "== 4/4 build the FIX variant (same source, offline) =="
+docker run --rm --network none -v "$PWD":/work \
+    -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 \
+    ab-port bash /work/port/build_apk.sh >/dev/null
+echo "   -> out/angrybirds-8.0.3-arm64-userfix-open.apk"
+echo "      stars (R703) + selector dead zone 1890ms->137ms on the A56 (R704u/R729)"
+echo "      + Level77 zoom (R705) + every level unlocked (R729)"
+echo "      It changes exactly 3 of 4364 game assets, on purpose; verify_apk.sh reports that as a"
+echo "      FAILURE for this build BY DESIGN — only the faithful port must show zero (R733ah)."
+
 echo "DONE -> out/angrybirds-8.0.3-arm64.apk"
 echo
 echo "To run the rest of the offline validation (host suite + the same tests on AArch64, the"
 echo "phone's own ABI, + this claim check again):   bash port/validate_all.sh"
 echo "The emulator play/win tests are separate - they need /dev/kvm and their screenshots have to"
 echo "be looked at rather than scored. See port/validation/README.md."
-echo "Install: adb install -r out/angrybirds-8.0.3-arm64.apk"
+echo
+echo "WHICH ONE TO INSTALL:"
+echo "  to PLAY          adb install -r out/angrybirds-8.0.3-arm64-userfix-open.apk"
+echo "                   (the four reported bugs fixed; 3 game assets deliberately changed)"
+echo "  the FAITHFUL port adb install -r out/angrybirds-8.0.3-arm64.apk"
+echo "                   (byte-identical game content; none of the fixes)"
+echo "  ALWAYS 'install -r'. NEVER 'adb uninstall' — it wipes saves and stars."
 echo "Debug:   adb logcat -s abshim"

@@ -4974,6 +4974,30 @@ an asset rewrite. Its absence here is correct, not a missing fix.
 ⇒ Both APKs are now independently verified against the file itself: the deliverable must show zero
 asset differences and does; the fix build must show exactly its three and does.
 
+### 🔧 R733ai — `reproduce.sh` could only produce the UNFIXED build, and told the reader to install it
+
+The user-facing command ended with:
+
+    Install: adb install -r out/angrybirds-8.0.3-arm64.apk
+
+That is the faithful port — **none of the four reported bugs fixed**. R729 measured the owner running
+exactly that APK on the A56 while this record discussed "the fix" as though they had it, and drew the
+conclusion in bold: **a fix that is not installed is not a fix.** A reproduce script that can only
+build the unfixed artifact, and then names it as the thing to install, reproduces that failure for
+every future reader — including the next session of mine.
+
+Added step 4/4: the same container, the same `--network none`, four env flags, ~3 minutes on top of a
+run whose first step is a 15-20 minute image build. And replaced the closing line with an explicit
+choice — play build vs faithful port, plus `install -r` / never `adb uninstall`, which is the
+instruction that protects the owner's saves and stars.
+
+ⓘ **The clean-clone check silently did not exercise it at first.** `clean_clone_repro.sh` clones
+TRACKED content, and the edit was uncommitted — so the clone ran the OLD script, passed, and the
+`4/4` line was simply absent from its log. I only noticed because I grepped the clone's output for
+the new step instead of accepting `BYTE-IDENTICAL` as proof the new code ran. **A green result from a
+harness that never executed the change is the same shape as R733aa's phantom**: the thing under test
+was not in the thing that was tested.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
