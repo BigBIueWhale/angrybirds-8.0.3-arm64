@@ -5088,7 +5088,42 @@ Ham 'Em High and Mine and Dine are ALL STILL PADLOCKED** in the screenshot. `ABS
 rewrites `level_selection_layouts.lua`, which governs LEVELS WITHIN an episode — it does not unlock
 EPISODES. The claim was too broad and the screenshot refutes it.
 
-### 🔗 R734b — HYPOTHESIS (not a finding): #10 and the progression complaint may be ONE defect
+### ⛔ R734d — **R734b IS REFUTED. The two bugs are NOT the same defect.** Settled statically, before any patch
+
+The hypothesis below said: if the episode-unlock gate reads the same star total the header renders as
+0, one counter defect would hold every episode locked. **`EpisodeButton.lua` says otherwise.**
+
+`starsRequired` is referenced at **exactly one instruction**, and it is a LABEL, not a gate:
+
+    [ 4] SELF      R3 <- R2; R2 <- R2[k['setText']]
+    [ 6] GETTABLE  R4 <- R4[k['tostring']]
+    [14] GETTABLE  R5 <- R5[k['starsRequired']]
+    [15] CALL      R4..            -- tostring(starsRequired)
+    [16] CALL      R2..            -- :setText(...)
+
+The actual decision is a **persisted settings flag**:
+
+    main#3:
+    [1] SELF      R2 <- settingsWrapper[k['isEpisodeOpen']]
+    [3] CALL      R2..  nargs=2    -- settingsWrapper:isEpisodeOpen(self.episode)
+    [4] SETTABLE  R0[k['canUnlock']] <- false
+       ... loop over g_episodeIds ...
+    [16] SETTABLE R0[k['canUnlock']] <- true
+
+⇒ **No star total is compared anywhere in the lock decision.** Fixing the header counter would NOT
+unlock a single episode. #10 (a display defect) and the star-gated-progression complaint are two
+separate problems, and reporting them as one would have been wrong.
+
+📌 What this DOES give us: episode locking is `settingsWrapper:isEpisodeOpen(episode)`, a settings
+flag — a different surface from `ABSHIM_OPENLEVELS`, which rewrites `level_selection_layouts.lua`.
+That is why the owner's build unlocks levels but not episodes (R734), and it names where an episode
+unlock would have to act.
+
+ⓘ **Cost of settling it: two disassembly reads.** The hypothesis was plausible, tidy, and explained
+two user reports at once — which is exactly the profile of the `releaseInGame` story that produced a
+build branching past the end of `.text` (R729c). Checking was cheaper than being wrong.
+
+### 🔗 R734b — HYPOTHESIS (REFUTED BY R734d ABOVE; kept so the reasoning is visible)
 
 If the episode-unlock gate reads the same star total the header renders as **0**, then a counter
 defect would hold every episode locked no matter how many stars are earned — which is exactly the
