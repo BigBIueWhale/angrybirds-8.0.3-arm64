@@ -1138,3 +1138,13 @@ and `cmp`'d against the file pushed, because API 25 has no `sha256sum`.
 
 R729i used it to establish that the two are **99.34% pixel-identical with all four frame edges at max
 diff 0** — i.e. the port does not distort the field of view.
+
+### `port/validation/emu_ingamecompare.sh`
+
+The in-game half of the R729i control: opens the SAME level in Rovio's unmodified binary and in the
+port, at the A56's 1080x2340, and screenshots both. Roots the API-25 AVD to share one save between
+the arms so the binary is the only difference. **Not yet conclusive** — see R729k: it needs a seeded
+profile that genuinely unlocks page 3, and arm A must be identified from the pause overlay because
+Rovio's binary emits no `[AAsset_open]` log.
+
+    ABSHIM_APK=<apk> ABSHIM_TAG=<orig|port> bash port/validation/emu_ingamecompare.sh

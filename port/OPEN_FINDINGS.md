@@ -2701,6 +2701,34 @@ as R729i did for the menu.
 (`not debuggable`, R729d), but the *emulator* gives root, so save-format questions that were blocked
 on the device are answerable here.
 
+### 🚧 R729k — the in-game harness exists and RUNS; two concrete gaps remain before it answers anything
+
+`port/validation/emu_ingamecompare.sh` (new) boots the API-25 AVD at 1080×2340, roots it, installs an
+arm, verifies identity by bytes, applies a shared save if one exists, opens Poached Eggs and taps
+page-3 tile 1, screenshots, and snapshots the data dir for the other arm. Arm A ran end-to-end:
+
+    screen: 1080x2340 / density 420 / uid=root
+    [ OK ] installed bytes == the apk under test
+    NO shared_save.tar — this arm runs on a FRESH profile and page 3 will be LOCKED
+
+**It did exactly what it said, and the result is not yet usable.** The screenshot shows Rovio's
+original still on the **tutorial card** for level 1-1: with 0 stars there is no page 3, so the taps
+landed on the overlay. Two gaps, both concrete:
+
+1. **A seeded save is required after all.** The "copy arm A's data dir into arm B" trick makes the two
+   arms *identical*, but it cannot *create* progress — R729j overstated it by treating "the arms can
+   be made identical" as "the blocker is gone". They are different problems: `seed_progress.py` must
+   produce a profile that actually unlocks page 3, and that has never been verified to work end to
+   end (R704w/R704y got as far as proving the save loads while the grid still gated on stars).
+2. **Arm A cannot self-identify its level.** `[AAsset_open]` is *my shim's* log; Rovio's binary emits
+   nothing. Level identity in the control arm has to come from the **pause overlay** (which reads
+   `3-1`/`3-2`, R729e) — i.e. from a screenshot, not a log. The harness currently greps the log for
+   both arms, which will silently find nothing for arm A.
+
+⚠️ The run also wrote a `shared_save.tar` captured from the **empty** profile. Left in place it would
+be applied to arm B as "the shared save" and both arms would sit on the tutorial — a comparison of
+two identical wrong things, which is exactly the shape of failure this file keeps recording. Deleted.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across

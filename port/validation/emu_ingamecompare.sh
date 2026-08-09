@@ -1,0 +1,78 @@
+#!/bin/bash
+# emu_ingamecompare.sh — the IN-GAME half of the control: does the emulated engine clamp a level
+# camera the same way Rovio's own binary does?
+#
+#   ABSHIM_APK=<apk> ABSHIM_TAG=<orig|port> bash port/validation/emu_ingamecompare.sh
+#
+# WHY
+# ---
+# R729i proved the port's VIEWPORT is pixel-identical to Rovio's (99.34%, all four frame edges at max
+# diff 0) — but on the MENU. The owner's question is about a level whose bird camera cannot cover its
+# castle (Level43 = Poached Eggs 3-1, R729f). Menu framing does not answer that: the clamp happens in
+# gameplay. This opens the SAME level in both binaries at the SAME geometry and screenshots it.
+#
+# WHY THE SAVE IS SEEDED, AND WHY THAT IS NOT A CONFOUND
+# -----------------------------------------------------
+# 3-1 sits on page 3 and a fresh profile has 0 stars, so it is locked. `adb root` works on the API-25
+# AVD (R729j), so progress is written directly into the app's private dir. **The identical save is
+# used for BOTH arms** — the arms differ in exactly one thing, the binary. A save that unlocks levels
+# cannot change how a camera is clamped; and if it somehow did, it would do so equally in both.
+#
+# ⚠️ The emulator runs at the A56's real 1080x2340, so the tap coordinates below are the ones mapped
+# on the phone itself. They are NOT guesses at a scaled layout.
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+APK="${ABSHIM_APK:?set ABSHIM_APK}"; TAG="${ABSHIM_TAG:?set ABSHIM_TAG}"
+AVD="${ABSHIM_AVD:-abtest}"; W=1080; H=2340; DPI=420
+OUT=/work/reports/shots; mkdir -p "$OUT"
+LOG="$OUT/ingame_${TAG}.txt"; : >"$LOG"
+say(){ echo "$@" | tee -a "$LOG"; }
+
+say "== $TAG: $(basename "$APK") in-game camera at ${W}x${H} =="
+emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
+    -gpu swiftshader_indirect -skin "${W}x${H}" >/tmp/emu_ig_$TAG.log 2>&1 &
+adb wait-for-device >/dev/null 2>&1
+for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ] && break; sleep 5; done
+adb root >/dev/null 2>&1; sleep 4; adb wait-for-device >/dev/null 2>&1
+adb shell wm size "${W}x${H}" >/dev/null 2>&1; adb shell wm density "$DPI" >/dev/null 2>&1
+say "  screen: $(adb shell wm size|tr -d '\r') / $(adb shell wm density|tr -d '\r') / uid=$(adb shell whoami|tr -d '\r')"
+
+cp "$APK" /tmp/ut.apk
+timeout 300 adb install -r /tmp/ut.apk 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
+P=$(adb shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+adb pull "$P" /tmp/inst_$TAG.apk >/dev/null 2>&1
+cmp -s /tmp/ut.apk /tmp/inst_$TAG.apk \
+  && say "  [ OK ] installed bytes == the apk under test" \
+  || say "  [FAIL] installed apk differs from the file pushed"
+
+# --- first launch creates the private dir, then the shared save goes in ---------------------------
+adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 60
+adb shell am force-stop com.rovio.angrybirds; sleep 3
+if [ -f /work/reports/shots/shared_save.tar ]; then
+    adb push /work/reports/shots/shared_save.tar /data/local/tmp/s.tar >/dev/null 2>&1
+    adb shell "cd /data/data/com.rovio.angrybirds && tar xf /data/local/tmp/s.tar" 2>&1 | sed 's/^/  /'
+    adb shell "chown -R $(adb shell stat -c %U /data/data/com.rovio.angrybirds | tr -d '\r'):$(adb shell stat -c %G /data/data/com.rovio.angrybirds | tr -d '\r') /data/data/com.rovio.angrybirds" >/dev/null 2>&1
+    say "  seeded save applied (shared between arms)"
+else
+    say "  NO shared_save.tar — this arm runs on a FRESH profile and page 3 will be LOCKED"
+fi
+
+adb logcat -c >/dev/null 2>&1
+adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep "${ABSHIM_BOOTWAIT:-75}"
+adb shell input tap 755 790;  sleep 9     # EPISODES   (phone-mapped coords; same resolution)
+adb shell input tap 438 538;  sleep 11    # Poached Eggs
+adb exec-out screencap -p > "$OUT/ingame_${TAG}_grid.png" 2>/dev/null
+adb shell input tap 232 178;  sleep 16    # page-3 tile 1  -> Level43 when progress exists
+adb exec-out screencap -p > "$OUT/ingame_${TAG}_level.png" 2>/dev/null
+say "  level shot: ingame_${TAG}_level.png ($(stat -c%s "$OUT/ingame_${TAG}_level.png" 2>/dev/null) bytes)"
+# name the level from the engine, never from tile position (R729f)
+adb logcat -d 2>/dev/null | grep -aoE "1_PoachedEggs/Level[0-9]+\.lua" | sort -u | tail -3 | sed 's/^/    opened: /' | tee -a "$LOG"
+# snapshot this arm's data dir so the OTHER arm can replay the identical state
+if [ ! -f /work/reports/shots/shared_save.tar ]; then
+    adb shell "cd /data/data/com.rovio.angrybirds && tar cf /data/local/tmp/s.tar files shared_prefs 2>/dev/null"
+    adb pull /data/local/tmp/s.tar /work/reports/shots/shared_save.tar >/dev/null 2>&1
+    say "  captured this arm's save to shared_save.tar for the other arm"
+fi
+say "DONE $TAG"
