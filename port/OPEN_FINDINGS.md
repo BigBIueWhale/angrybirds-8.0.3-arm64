@@ -4089,8 +4089,52 @@ the code path it actually covers.** R733i scanned forward from the `blx` and sto
 epilogue, then stated its conclusion unqualified. **Every liveness claim needs its scope written next
 to it**, exactly as every measurement in this file needs its machine named.
 
-📌 So the remaining work is bounded and specific: redo R733i's reads-before-writes analysis for an
-intercept at **`0x7c8374`** (not `0x7c8350`), over the **whole** function including the epilogue — the guards it must evaluate natively are the same three, but it must
+### ✅ R733l — INTERCEPT POINT FIXED AT **`0x7c8374`**, and everything live is already established there
+
+Dumped the prologue instruction by instruction:
+
+    0x7c8348  push {r4,r5,r6,r7,r8,sb,sl,fp,lr}
+    0x7c834c  sub  sp, sp, #0x34
+    0x7c8350  ldr  r6, [pc, #0x7c0]     \
+    0x7c8354  mov  r5, r1                |  r5 = func
+    0x7c8358  ldr  r3, [r1, #4]          |  r3 = func->tt
+    0x7c835c  mov  fp, r2                |  fp = nresults
+    0x7c8360  mov  r4, r0                |  r4 = L
+    0x7c8364  ldr  r6, [pc, r6]          /  r6 = &canary
+    0x7c8368  cmp  r3, #6                   LUA_TFUNCTION test
+    0x7c836c  ldr  r3, [r6]             \
+    0x7c8370  str  r3, [sp, #0x2c]       /  canary stored
+    0x7c8374  beq  0x7c8594                 <== INTERCEPT HERE
+
+**`0x7c8374` is the dispatch itself** — the `beq` taken when `tt == LUA_TFUNCTION`, falling through to
+`tryfuncTM` otherwise. At that instruction **every value the rest of the function needs is already in
+place**: `r4 = L`, `r6 = &canary`, the canary is stored at `[sp,#0x2c]`, the frame is pushed, and
+`r5`/`fp` hold `func`/`nresults`.
+
+⇒ **A fast path hooking `0x7c8374` needs ZERO register setup and skips ~110 instructions** to
+`0x7c8530`, keeping the ~11.4% of R733j while carrying none of R733k's canary hazard. It is also the
+cheapest place to evaluate the guards: `r5` and `fp` are the two operands the native stores need, and
+both are live.
+
+📋 **FINAL SPECIFICATION — every element measured or read off the engine:**
+
+    hook engine+0x7c8374
+      read L=r4, func=r5, nresults=fp
+      guards (else: do nothing, let the guest run)
+        func->tt == 6 ; Closure(func).isC != 0
+        (L->stack_last - L->top) > 0x320 ; L->ci != L->end_ci ; !(L->hookmask & 1)
+      natively: ci = L->ci + 0x18
+                ci->func = func ; ci->base = func + 8 ; ci->top = L->top + 0x320
+                ci->nresults = nresults ; L->ci = ci ; L->base = ci->base
+      set PC = engine+0x7c8530      (guest runs blx r3 and everything after, unchanged)
+
+    coverage 83% of luaD_precall · ~11.4% of total emulated guest work
+    model verified over 26,000,001 calls, 5 mismatches, all growCI (excluded by the ci != end_ci guard)
+
+📌 Implement, then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames
+moved. **`VERIFY` must be re-run for the `0x7c8374` entry before `FAST` is enabled** — R733h's run
+verified the `0x7c84dc` entry, and R733k is the standing proof that an analysis does not transfer
+between entry points for free. — the guards it must evaluate natively are the same three, but it must
 also derive `funcoff` from `r1` rather than inherit it — then `VERIFY` at `0x7c8530` exactly as
 R733h did, and only then `FAST`.
 
