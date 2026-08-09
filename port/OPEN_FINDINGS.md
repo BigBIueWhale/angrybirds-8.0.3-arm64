@@ -3658,7 +3658,41 @@ pushed; offsets all from R726). Ran on the league route — `sampled=480001 of 3
 `ipairs` loops in it account for **~7% of every Lua call in the game**, and they sit directly on the
 transition path the owner reported as a dead zone.
 
-⚠️ **The identification is STRONG BUT NOT PROOF.** 267 and 284 are unique *among functions that use an
+### ✅ R732c — SETTLED, AND IT IS BIGGER THAN `ipairs`: **the top five callers are ALL UI COMPONENTS, ~15% of every Lua call**
+
+Added the caller's **code length** (`Proto.sizecode`, +0x2c) to the probe key — one extra read, and it
+makes `linedefined` near-unique so the identification stops resting on the "only one candidate uses an
+iterator" heuristic. Re-ran, then matched `(linedefined, sizecode)` across the corpus:
+
+| caller key | resolves to | iterator | share of ALL Lua calls |
+|---|---|---|---|
+| `?:100/224c` | `ui_components/Image.lua` | — | **4%** |
+| `?:267/14c` | **`ui/Frame.lua`** | `ipairs` | **4%** |
+| `?:89/398c` | `ui_components/SlicedImage.lua` | — | **3%** |
+| `?:284/46c` | **`ui/Frame.lua`** | `ipairs` | **3%** |
+| `?:147/170c` | `league/ui/LeagueModernBackground.lua` | `ipairs` | 1% |
+
+**Every one resolves UNIQUELY** — and `267/14c` / `284/46c` land on `ui/Frame.lua` with the same
+instruction counts R732b derived independently, so that identification is now confirmed twice by
+different means.
+
+⭐ **ALL FIVE ARE UI COMPONENTS — `Image`, `SlicedImage`, `Frame` (twice) and a league background —
+together ~15% of every Lua call in the game.** The Lua call load is dominated by **the UI component
+stack**, not by gameplay, physics or level logic.
+
+⚠️ **AND THIS CORRECTS R728/R732's FRAMING.** Two of the five (`Image`, `SlicedImage`) use **no
+iterator at all**, so `ipairs` is *part* of the cost, not the cause. Rewriting `ipairs` loops would
+leave the larger share untouched. **The honest target is "why does the UI component stack make this
+many Lua calls", not "ipairs is slow"** — and R732's 183-script `ipairs` sweep would have been the
+wrong sweep.
+
+📌 Next, and it is the same question R704t answered for assets: **are these calls REDUNDANT?**
+`Frame`/`Image`/`SlicedImage` are the base classes every widget inherits from, so a per-update walk of
+every frame's children would produce exactly this profile. If the calls are per-frame rather than
+per-change, the fix is *frequency*, not the loop body — which is a far larger and safer win than any
+rewrite, and is precisely the shape that took the selector burst from 142 opens to 1.
+
+⚠️ Superseded caveat (now resolved by the code-length match): **The identification is STRONG BUT NOT PROOF.** 267 and 284 are unique *among functions that use an
 iterator*, but 10 and 8 functions respectively share those `linedefined` values corpus-wide. **A
 sampled `Proto*` address logged once would settle it outright** — cheaper than any patch, and it
 should be done before touching `Frame.lua`.

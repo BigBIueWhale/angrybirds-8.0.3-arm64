@@ -4204,10 +4204,15 @@ static void lw_caller(uc_engine *uc)
     uint32_t pr = lw_rd32(cl+0x10);       if(!pr) return;
     uint32_t src= lw_rd32(pr+0x20);
     uint32_t ln = lw_rd32(pr+0x3c);
+    /* R732b: `linedefined` ALONE is ambiguous — 10 and 8 corpus functions share the two hot values,
+     * and the match only resolved because just one of each used an iterator. `sizecode` (Proto+0x2c)
+     * costs one more read and makes the pair near-unique, so the identification stops depending on
+     * a heuristic. */
+    uint32_t nc = lw_rd32(pr+0x2c);
     char nm[40]; nm[0]=0;
     if(src) rd_str(src+0x10, nm, 24);
     char key[LW_NAMELEN];
-    snprintf(key,sizeof key,"CALLER %s:%u", nm[0]?nm:"?", (unsigned)ln);
+    snprintf(key,sizeof key,"CALLER %s:%u/%uc", nm[0]?nm:"?", (unsigned)ln, (unsigned)nc);
     lw_bump(key); }
 static void lw_tick(void);
 static void lw_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
