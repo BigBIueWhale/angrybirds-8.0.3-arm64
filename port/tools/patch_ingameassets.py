@@ -23,6 +23,28 @@ so the assets are deliberately discarded and must be re-read on the next entry.
 Rovio's own code — exactly the situation `keepAssetsInMemory` was in (editor-path only) before R704t
 used it. So this is a one-instruction change: `LOADBOOL A=n B=1` -> `B=0`.
 
+🛑 R733q — **THE GUARD POLARITY ABOVE IS BACKWARDS, AND THE ANALOGY IT SUPPORTS IS WRONG.**
+Disassembled with `lua_corpus.dis()` (which respects per-opcode RK semantics), `main#11` reads:
+
+    [0] GETGLOBAL  R2 <- _G['startedFromEditor']
+    [1] TEST       A=2 C=1
+    [2] JMP        -> 7
+    [3] GETGLOBAL  R2 <- _G['dynamic']
+    [4] GETTABLE   R2 <- R2[k['releaseInGame']]
+    [5] LOADBOOL   A=3 B=0            <- false
+    [6] CALL       R2..  nargs=1
+
+Lua 5.1's `OP_TEST` takes the following `JMP` when `l_isfalse(ra) != C`. With `C=1`, a **truthy**
+`startedFromEditor` jumps to 7 and SKIPS the call. So `releaseInGame(false)` is the **normal-play**
+path and the editor is what skips it — the exact opposite of the sentence above.
+
+Why it matters: the justification for the patch was "`keepAssetsInMemory` was editor-path only too, so
+promoting an editor polarity to normal play is a known-good move." That analogy does not hold here.
+`false` is ALREADY what normal play does on the theme-load path, so the two sites are not two
+polarities of one switch being tried in a new context — they are one function used differently at
+load and at exit. Which is consistent with the crash (R729c): the exit call is not the same operation
+with the flag flipped, and skipping it left handles a later frame dereferenced.
+
 ⚠️ THIS BUYS LATENCY WITH MEMORY, which is the trade R704d REJECTED for `QUARANTINE_N` (a dead zone
 swapped for a mid-session OOM is not a fix). `keepAssetsInMemory` was only allowed to ship because
 R704u measured its heap cost over a 20-minute soak and found none. **The same bar applies here: this

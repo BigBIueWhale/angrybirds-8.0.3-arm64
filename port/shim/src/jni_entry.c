@@ -4237,6 +4237,25 @@ static void pv_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     {   uint32_t ci = ci0 + 0x18u;
         uint32_t base = func + 8u;
         uint32_t citop = top + 0x320u;
+        /* R733r: THE SEVENTH STORE. The engine's real path is NOT the linear span 0x7c8374..0x7c8530
+         * -- the `beq` AT the hook is taken (proved by [lvmtop]: L->top is unchanged, and every path
+         * that stays linear runs `str r12,[r4,#8]` at 0x7c83f0, i.e. top += 8). It goes
+         * 0x7c8374 -> 0x7c8594 -> back to 0x7c83fc, and on the way through executes
+         *
+         *     7c8404  ldr r1, [r4, #0x18]   ; L->savedpc
+         *     7c8408  ldr r8, [r4, #0x14]   ; L->ci   -- the CALLER's ci, before the ++
+         *     7c840c  str r1, [r8, #0xc]    ; caller_ci->savedpc = L->savedpc
+         *
+         * which is stock Lua 5.1's `L->ci->savedpc = L->savedpc;` at the top of luaD_precall.
+         * ⚠️ EVERY FIELD THE VERIFIER CHECKS BELONGS TO THE **NEW** CallInfo, so 24,000,001
+         * predictions with 0 mismatches could never have caught this: it writes the OLD one.
+         * It does not corrupt control flow -- luaV_execute keeps `pc` in a local and ignores
+         * L->savedpc on the C-return path -- but luaD_poscall restores L->savedpc FROM this field,
+         * and that is what luaG_traceexec / lua_getinfo read to attribute a line. Omitting it gives
+         * silently wrong line numbers in Lua errors raised after any C call. */
+        uint32_t spc = 0;
+        uc_mem_read(uc, L + 0x18u, &spc, 4);
+        uc_mem_write(uc, ci0 + 0xcu, &spc, 4);        /* caller_ci->savedpc */
         uc_mem_write(uc, ci + 4u,    &func,  4);      /* ci->func     */
         uc_mem_write(uc, ci,         &base,  4);      /* ci->base     */
         uc_mem_write(uc, ci + 8u,    &citop, 4);      /* ci->top      */

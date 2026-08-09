@@ -4310,6 +4310,135 @@ variant flag that is off by default. It is now wired into `build_apk.sh` so it *
 it must not, until it is measured on an instrument that works and verified on the A56.
 
 
+### ✅ R733p — **LVMFAST IS CORRECT. The `ci->top` gap is closed by measurement, and the prediction was made first**
+
+R733o-c found that `ABSHIM_LVMFAST` writes `ci->top` from the `top` read at the entry hook, while the
+verifier that blessed it captures `top` *late*, at `0x7c8500` — a point the fast path jumps over. So
+R733m's "18,000,001 predictions, 0 mismatches" had validated a quantity the fast path never uses. A
+wrong `ci->top` does not fault; it mis-sizes a C call frame, so no route completion could have caught it.
+
+**The prediction, recorded before the run:** `MOVED=0, same>0` — because the only thing able to move
+`L->top` between those two points is a `luaD_checkstack` stack realloc, and the guard
+`(last-top) > 0x320` forecloses it. R733g's original `mask=0x4` mismatches date from when that
+threshold was wrong at **160 bytes**, too small to stop `checkstack`.
+
+**The result**, `MIRROR+OPENLEVELS+LVMPRED` (no LVMFAST, so the late hook actually fires), league route:
+
+    [lvmtop]  early==late 24,000,001 time(s), MOVED 0 time(s)
+    [lvmpred] VERIFY predicted=24,000,001 checked=24,000,001 MISMATCHED=0
+    route completed, frame[16501]
+
+Both counters are reported together on purpose: `same>0` proves the probe ran, so `MOVED=0` is a
+measurement and not the silence of an unarmed instrument — the null this project has now printed
+five times by accident and once, here, on purpose.
+
+ⓘ **A grep said "125 MISMATCH" and all 125 were false positives** — other probes printing their own
+`MISMATCH=0` zero-reports. `grep -c 'MISMATCH mask='`, the string an actual mismatch would emit, is
+**0**. Checked before being reported, which is the only reason it is not in this entry as a defect.
+Second time this exact shape has appeared (R733n's "faults: 3"); a count of a substring is not a
+count of an event.
+
+⇒ **The three LVMFAST questions now have three separate answers, and they must not be merged again:**
+
+| question | answer |
+|---|---|
+| Does it do what it claims? | **Yes** — 24.0M calls served natively, no faults, route completes |
+| Is it correct? | **Yes, measured** — 24M guarded calls, `MOVED=0`, `MISMATCHED=0` |
+| Does it make the game faster? | **Unsettled** — −6.9% withdrawn (R733o); −3.2% on a baseline I contaminated |
+
+### 🛑 R733q — `patch_ingameassets.py` had the guard polarity BACKWARDS, and the analogy it rested on is void
+
+Disassembling `dynamicassets.lua` with `lua_corpus.dis()` — which respects per-opcode RK semantics —
+`main#11` reads:
+
+    [0] GETGLOBAL R2 <- _G['startedFromEditor']
+    [1] TEST      A=2 C=1
+    [2] JMP       -> 7
+    [3..6] dynamic.releaseInGame(false)
+
+Lua 5.1's `OP_TEST` takes the following `JMP` when `l_isfalse(ra) != C`; with `C=1` a **truthy**
+`startedFromEditor` jumps to 7 and skips the call. So **`releaseInGame(false)` is the NORMAL-PLAY
+path** and the editor is what skips it — the reverse of what the tool's header says.
+
+The patch's justification was that `keepAssetsInMemory` had also been "editor-path only" before R704t
+promoted it, so promoting this polarity too was a known-good move. **That analogy is void**: `false`
+is already what normal play does at theme-load, so these are not two polarities of one switch, they
+are one function used differently at load and at exit. Which fits the crash (R729c) far better than
+the original story did — the exit call is not the load call with a flag flipped.
+
+⚠️ I reached this by first writing an ad-hoc operand annotator that stamped `k='releaseInGame'` onto
+`TFORLOOP` instructions whose `C` is a result count. **That output was discarded, not published** —
+but the correct reader (`lua_corpus.dis()`) already existed and I should have used it. Same family as
+`b'-100' in plain` for a float constant and "a byte range is not a function": decoding an operand
+without respecting what the opcode says it means.
+
+
+### 🔬 R733r — **LVMFAST WAS MISSING A STORE. Found by walking the REAL path, after 24M verified predictions said it was fine**
+
+R733o-c closed the `ci->top` question and I asked the next one: the fast path replicates **six** stores
+and the verifier checks those same six — so what would catch a **seventh store the engine makes that
+the fast path omits and the verifier does not check**? Two `CallInfo` fields go unwritten: `savedpc`
+(0xc) and `tailcalls` (0x14).
+
+**First attempt was wrong, and the way it was wrong matters.** I extracted `0x7c8374..0x7c8530`
+linearly — 112 instructions, 22 stores — and started sorting them by branch. That framing is invalid:
+the instruction **at** the hook is `beq 0x7c8594`, and for guarded calls it is **TAKEN**. Proof is
+already in hand — every path that stays linear executes `str r12,[r4,#8]` at `0x7c83f0`, i.e.
+`L->top += 8`, and `[lvmtop]` measured L->top **unchanged** across 24,000,001 calls. The real path is
+
+    0x7c8374 --beq--> 0x7c8594 (ldr L->stack, L->top, L->stack_last) --b--> 0x7c83fc
+
+landing *after* those stores. So "~110 emulated instructions skipped" was never established either;
+it was address arithmetic over a span the guest does not walk.
+
+**On that real path sits the seventh store:**
+
+    7c8404  ldr r1, [r4, #0x18]   ; L->savedpc
+    7c8408  ldr r8, [r4, #0x14]   ; L->ci  -- the CALLER's ci, before the ++
+    7c840c  str r1, [r8, #0xc]    ; caller_ci->savedpc = L->savedpc
+
+stock Lua 5.1's `L->ci->savedpc = L->savedpc;` at the top of `luaD_precall`. The C path
+(`0x7c84dc..0x7c8530`) then contains exactly the six the fast path does. **Seven executed, six
+replicated.**
+
+⚠️ **Why 24,000,001 predictions with 0 mismatches could never have caught it: every field the
+verifier checks belongs to the NEW CallInfo. This one writes the OLD one.** A verifier is only as
+good as the set of things it thought to look at, and "0 mismatches" reads like proof of correctness
+when it is proof about a list.
+
+**Impact, stated precisely rather than dramatically.** It does not corrupt execution:
+`luaV_execute` keeps `pc` in a local and, on the `PCRC` (C function) return, does not reload from
+`L->savedpc`. But `luaD_poscall` restores `L->savedpc` from this field, and that is what
+`luaG_traceexec` / `lua_getinfo` read to attribute a source line. ⇒ **silently wrong line numbers in
+Lua errors raised after any C call** — no crash, no fault, invisible to every route-completion test
+this project runs. Fixed: the fast path now performs the store.
+
+ⓘ **The same disassembly independently confirms all five guards**, which had been read off the
+instruction stream once before: `cmp r3, #800` (the 0x320 stack margin), `cmp r8, [r4,#0x24]`
+(`ci == end_ci`), `ldrb r3,[r4,#0x38]` + `tst r3,#1` (hookmask), `add r2, r2, #800` (`ci->top =
+L->top + 800`), and the `tt == 6` / `isC` tests upstream.
+
+### 📊 R733s — the clean baseline, and a correction to R733o's own diagnosis
+
+    base2 (contaminated) 132.2 G  |  base3 (clean) 132.0 G   -> agree to 0.15%
+    fast2 126.4 G  vs base3       -> -4.2% by run total
+    paired steady state (601-4501, 14 windows) -> -3.1%, 14/14 below 1.0, [0.957..0.974]
+    contamination control: base2/base3 = +0.1% median
+
+**R733o said "the baseline arm disagrees with itself by 46%". True as written, but the axis was
+wrong:** `base2` and `base3` — same arm, same session — agree to **0.15%**. The 90.8 G came from
+R731j in an EARLIER session. The instability is **cross-session, not run-to-run**, which is a
+different defect with a different remedy (never compare against a total banked in another session).
+
+**And my contamination worry was unfounded — measured, not argued.** The 132 MB `eng.dis` scan moved
+the baseline by **+0.1%**. The mechanism I proposed for why it might matter (fixed-timestep physics
+running extra catch-up substeps under load) is **refuted**: block-bytes count guest instructions, not
+wall-clock. Raising the flag was right; discarding the result over it would have been wrong, and so
+would waving it away. The control is what settled it, and it retroactively rescues `base2`.
+
+⇒ **`ABSHIM_LVMFAST` reduces emulated guest work by ~3-4%.** Still not on silicon, still not shipped.
+
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
