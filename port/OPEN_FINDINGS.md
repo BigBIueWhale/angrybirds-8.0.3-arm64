@@ -3158,7 +3158,38 @@ is the *zoom-out limit* at all — the screenshot was taken at whatever zoom the
 been in this investigation since R729e and every subsequent step has assumed the initial framing was
 the limit.**
 
-📌 Next, and it is a measurement not a read: perform a real pinch-zoom-out on the A56 via `sendevent`
+### 🚧 R729y — the pinch cannot be driven on the PHONE (`sendevent`: Permission denied) — but the emulator route is already unblocked
+
+Tried it. Located the touchscreen (`/dev/input/event4`, `sec_touchscreen`, MT protocol B,
+`ABS_MT_SLOT` max 9, X range 0-1079 — note the touch space is **portrait** even though the game
+renders landscape, so raw events need rotation handling that `input tap` does for free). Wrote a
+proper protocol-B pinch (two slots, tracking IDs, `BTN_TOUCH`, incremental `ABS_MT_POSITION_Y`
+convergence, clean lift) and ran it on 3-1:
+
+    sendevent: /dev/input/event4: Permission denied
+    changed pixels >16: 0.16%  -> NO CHANGE
+
+**The A56 is a production device**, so the shell user cannot write to `/dev/input/*`. `adb input` has
+no pinch verb, and `monkey` only produces random gestures. **So the owner's literal gesture cannot be
+reproduced on the owner's phone by this harness at all** — a limitation that has silently shaped this
+entire investigation and is only now written down.
+
+✅ **The way round is already built and proven.** The API-30 emulator (`ab-emu-30`, R729n) has **root**
+— `sendevent` works there — and `out/angrybirds-8.0.3-x86shim-mirror-openlevels.apk` **unlocks the
+level gate**, so Poached Eggs page 3 is reachable on a *fresh* profile with no save seeding. And
+R729n already established that this mirror frames gameplay identically to Rovio's own binary, so a
+zoom result obtained there transfers.
+
+📌 Next: on `ab-emu-30` at 1080x2340, install the openlevels mirror, open **3-1** (confirm by
+`[AAsset_open]` naming `Level43.lua`), pinch out via `sendevent`, and compare frames. Castle appears
+⇒ no zoom bug, the report is about default framing. Castle does not appear ⇒ the limit is real and
+comparable against the **2179.2** computed in R729x.
+
+⚠️ Note what this costs: the answer will come from the x86 mirror rather than the owner's silicon.
+R729n makes that defensible for *framing* specifically, and nothing else in this question depends on
+the CPU — but it is a proxy, and it should be labelled one.
+
+📌 Superseded (kept for the record): perform a real pinch-zoom-out on the A56 via `sendevent`
 multi-touch (or `monkey` gestures) on 3-1, and see whether the castle comes into view. If it does,
 there is no zoom bug at all and the report is about the *default* framing; if it does not, the limit
 is real and can be compared against the 2179.2 computed here.
