@@ -5387,6 +5387,33 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### ⚠️ R751 — CHECKING MY OWN CONCLUSION: the captures show START framing, NOT reachability
+
+R740/R750 call four levels "mis-framed" from their opening frame. **That inference is weaker than I
+wrote it.** In stock Angry Birds it is normal for a level to open near the slingshot and for the
+player to pan/zoom toward the castle. Every capture in R750's table is the **start-of-level camera**;
+none tests where the camera can be *moved to*.
+
+**The one level that shows its whole level is `Level77` — which is PATCHED.** So it cannot define what
+unpatched-and-correct looks like, and I used it as if it could.
+
+⇒ **What R750 actually establishes, stated precisely:** four unpatched levels from three different
+`ipad` populations all OPEN with the target off-screen, and per-level `ipad` bounds do not predict
+which do. That still kills the per-level predicate (R744/R748) and still favours R729t's global
+`1024.0 x 768.0` explanation — a global mis-mapping would shift every level's opening camera, which is
+what is observed. **But "the port mis-frames everything" and "these levels open at the slingshot as
+Rovio intended, and the bug is that you cannot zoom out" both fit these five captures.**
+
+⭐ **The owner's own words discriminate between them, and I drifted away from testing them.** The
+report was *"not zoom-outable"* — a claim about REACH, not about the opening frame. R740 said the
+pinch had become "second-order"; that was wrong. **The pinch is the measurement that separates the two
+hypotheses**, and `sendevent` is denied on this production device, so it remains human-only.
+
+📌 Cheapest discriminator that does NOT need a human: drag-to-pan via `input swipe` (a single-pointer
+gesture, unlike pinch) on `Level43`. If panning right reveals the castle, the opening frame is not the
+defect and the zoom limit is. If panning cannot reach it, the world extent itself is clamped. **Not
+attempted here.**
+
 ### 🚨 R750 — **THE NEGATIVE CONTROL FAILED. THE CAMERA DEFECT IS GLOBAL, NOT PER-LEVEL.** Four levels, three populations
 
 R749 named the missing measurement: an unpatched, correctly-framed level. Sampled a tile, read the
