@@ -5323,6 +5323,32 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### 📸 R740 — **POACHED EGGS 3-1 PHOTOGRAPHED ON THE A56: the target is OFF-SCREEN at default framing**
+
+Navigated by taps only — no pinch needed, because the **default framing already shows it**. Level
+identity is from the engine's own log, not from tile position: **`Level43.lua`** (R729f's level).
+Screenshot: `reports/shots/device_20260809/poachedeggs_3_1_Level43_default_framing.png`.
+
+**What the frame contains:** slingshot with the bird at the left on its mound, two waiting birds, and
+then **empty desert** — sky, dunes, cacti, rocks — across the whole middle and right. The target
+structure is **off the right edge**; only a sliver of a stone/wood stack is clipped at x≈1950/2000.
+**The player cannot see what they are shooting at.**
+
+⇒ **The owner's report is REPRODUCED and is not a misreading.** It is also reproduced *without* the
+pinch that R729 said was required: if the level opens with the castle outside the viewport, the
+zoom-out limit is a second-order question — the framing is already wrong before the player touches
+anything.
+
+⚠️ **THE 3-1 vs 3-2 COMPARISON IS NOT DONE, AND I NEARLY REPORTED ONE THAT WAS FALSE.** Two `keyevent 4`
+presses opened and then dismissed the pause overlay instead of leaving the level, so the follow-up tap
+landed *inside* Level43. The resulting capture is **pixel-identical to the 3-1 one and its logcat
+names no level at all** — identity there proves nothing, because it is the same level twice. The
+comparison needs exiting via the pause menu's level-select button, not the BACK key.
+
+📌 Still open for #11, now much narrower: (a) the 3-2 capture, for the owner's own A/B; (b) whether
+pinch can recover the castle, which only a human can perform (`sendevent` is denied on this production
+device). But (a) and (b) now sit on top of a photographed default-framing defect rather than under it.
+
 ### ✅ R739 — **#10 CLOSED. One screenshot shows BOTH star displays at once, and both are correct**
 
 Poached Eggs level selector on the owner's **SM-A566B**, page 1, running `75a8895f04d7e38f`.
