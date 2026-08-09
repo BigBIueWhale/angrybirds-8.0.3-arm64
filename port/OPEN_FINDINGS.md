@@ -3021,7 +3021,39 @@ read.
 the count was wrong every time, and the level that motivated it was never in the set. Had the sweep
 rule not been in force, the repo would now contain 43 edits justified by a field the engine ignores.
 
-📌 **Open again, and honestly:** what actually clips 3-1? Candidates, none tested — the castle camera
+### 🎯 R729t — the 4:3 assumption is in the CODE, not just the profile key: `1024.0, 768.0` hardcoded into the zoom computation
+
+Followed up candidate (c) — the one already visible in a disassembly I had read and not pursued.
+`CameraSystem#44` (line 372-378) runs over every snap point built by `#43`:
+
+    [ 9] LOADK  R11 <- 1024.0
+    [10] LOADK  R12 <- 768.0
+    [11] CALL   self:getScreenExtentsForPositionAndZoom(x, y, zoom, 1024.0, 768.0)
+    [12] CALL   self:getZoomScaleForCoverage(extents.right - extents.left)
+    [17] SETTABLE snapPoint['zoom'] <- <result>
+    [18..24] snapPoint.y = extents.bottom - (screenHeight * k / snapPoint.zoom)
+
+**So there are TWO hardcoded 4:3 assumptions, not one.** R729r found the profile *key* is fixed at
+`ipad`; this is the *screen geometry itself* — `1024.0 x 768.0` as literal constants — used to convert
+each authored snap point into a world extent before a zoom is chosen for the real display.
+
+⇒ **The camera's notion of "how much world should be visible" is derived from a 1024x768 screen on
+every device.** The A56's actual geometry enters only through `screenHeight` in the vertical
+adjustment at [18-24]; the horizontal coverage comes entirely from the iPad-shaped extent.
+
+⚠️ **NOT YET THE PROOF, and after R729s I am not going to overreach again.** Whether this *clips* 3-1
+depends on what `getScreenExtentsForPositionAndZoom` and `getZoomScaleForCoverage` actually compute —
+whether the coverage fit is by width or by height. If it fits by WIDTH, horizontal coverage is
+preserved and the crop would be vertical, which is **not** the symptom photographed. **Those two
+functions are the next thing to read, and they decide it.** Naming a hardcoded constant is not the
+same as showing it produces the observed frame.
+
+ⓘ What makes this candidate stronger than the withdrawn one: it is in the **code path the engine
+provably executes** (`#43` → `#44`, reached from the hardcoded `ipad` index), it explains why the
+defect is aspect-dependent, and it needs no per-level data predicate at all — which is the part
+R729s destroyed.
+
+📌 Superseded (kept for the record): what actually clips 3-1? Candidates, none tested — the castle camera
 falling back to top-level when its `ipad` sub-table is absent (Level43 is exactly that shape); the
 4:3→19.5:9 fit cropping horizontally regardless of bounds; or a `snapPoints`/zoom limit
 (`CameraSystem#43` builds `snapPoints` from `px`/`py`/`sx`, not from `left`/`right` at all — which the
