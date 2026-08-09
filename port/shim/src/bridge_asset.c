@@ -643,10 +643,13 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: getBuffer length -> pin empty (len=0) assets */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl((len>0&&g)?4:6,"abshim","[AAsset_getBuffer] '%s' len=%lld buf=%s g=0x%x%s",g_last_asset,(long long)len,buf?"ok":"NULL",g,(len>0&&!g)?" <<< GALLOC-FAIL(null data ptr!)":((len>0)?"":" <<< EMPTY")); }
-        set_r0(c,g); return 1;
 #ifdef ABSHIM_ASSETRO
+        /* MUST precede the return. An earlier version of this call sat AFTER `return 1;` — dead code,
+         * silently deleted by -O2 along with both static helpers and their string literals, which is
+         * why the probe was absent from a binary built with -DABSHIM_ASSETRO (R731b..R731e). */
         aro_note(c, at, g, (uint32_t)(len>0?len:0), g_last_asset);
 #endif
+        set_r0(c,g); return 1;
     }
     if(!strcmp(name,"AAsset_getLength64")||!strcmp(name,"AAsset_getLength")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at);

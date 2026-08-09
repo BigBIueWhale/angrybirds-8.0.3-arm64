@@ -3486,7 +3486,43 @@ with `2>/dev/null`*. It printed "aro_check in preprocessed output: 0", which rea
 answer. **A zero from a command that never ran.** The fix was to print `rc` and the byte count beside
 the result, and to stop hiding stderr — the same lesson as R731b's silent probe, one layer down.
 
-📌 Next: `-c` compile the single file and `nm` the object. Symbol present in the `.o` but absent from
+### ✅ R731f — CAUSE FOUND (mine), FIXED, AND THE QUESTION ANSWERED: **the asset buffer is READ-ONLY to the guest**
+
+`nm` on the object settled the layer: **0 `aro_` symbols, 0 `assetro` literal, no warnings** (hidden by
+`-Wno-unused`). Reading the call site showed why:
+
+    set_r0(c,g); return 1;
+    #ifdef ABSHIM_ASSETRO
+            aro_note(c, at, g, …);        <-- AFTER the return. DEAD CODE.
+    #endif
+
+**My own insertion landed after the `return`.** `-O2` deleted the unreachable call, and with it both
+`static` helpers and their string literals — which is exactly why a binary built *with*
+`-DABSHIM_ASSETRO` contained no trace of it. Six eliminated hypotheses, and the cause was a
+mis-computed string offset in the edit that added the probe.
+
+Moved before the return; the build's own assertion now passes:
+
+    [ OK ] probe [assetro] is present in the built .so
+
+**And the measurement it existed for:**
+
+    [assetro] checked=1921  mutated=0  skipped=0
+
+**1921 asset buffers hashed at `AAsset_getBuffer` and re-hashed at `AAsset_close`, zero mutations.**
+⇒ **The guest does not write into the buffer, so the path-keyed cache of R731 is SAFE to build** —
+the precondition is cleared.
+
+⚠️ **Two limits, stated because they bound the claim:** the hash covers the **first 64 KB** of each
+buffer (`aro_hash` caps `len`), so a mutation only beyond 64 KB in a larger asset would be missed;
+and this is the **x86 mirror**, though nothing about guest writes is architecture-specific and R729n
+established the mirror runs the same program.
+
+📌 Next: build the path-keyed LRU cache with a byte budget, measure in **block-bytes and `[opener]`
+counts** (R727: fps cannot resolve below ~4% here), and watch the heap — the same memory-for-latency
+trade R704d rejected and R704u only cleared after a soak.
+
+📌 Superseded: `-c` compile the single file and `nm` the object. Symbol present in the `.o` but absent from
 the `.so` ⇒ link-time strip. Absent from the `.o` too ⇒ codegen dropped it, and the reason will be in
 `-Wunused-function` output that `-Wno-unused` is currently hiding.
 
