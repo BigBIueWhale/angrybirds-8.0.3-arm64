@@ -3417,8 +3417,42 @@ after `ABSHIM_LEVELSUB` which demonstrably *does* reach `bridge_asset.c` (R730d'
 so "CUTFLAG does not apply to that file" is ruled out. Remaining candidates, untested: the compile
 command consumes `CUTFLAG` before line 435; or a stale object file was reused.
 
-📌 **Next, and it is one command before anything else: `grep` the built `.so` for the probe string as
-part of the BUILD, not after the run.** Every probe in this repo should assert its own presence at
+### 🧱 R731c — BUILT THE GUARD: the build now **refuses to ship a silent probe**. The ASSETRO cause is still unfound
+
+Two things added to `build_apk_x86_release.sh`:
+
+* **`echo "   CUTFLAG: …"`** — the build now prints the macros it compiles with. A probe was built,
+  named, run and reported "0 mutated" while absent from the binary, and *nothing in the build output
+  could have revealed it*.
+* **A probe-presence assertion after the link**: for each of `ASSETRO / CALLCOST / LUAWHO / OPENER /
+  SLOWCALL`, if the flag was requested, the built `.so` must contain the probe's log tag or the
+  **BUILD FAILS**. Not the analysis — the build.
+
+It works, and it immediately failed on the thing it was written for:
+
+    CUTFLAG:  … -DABSHIM_ASSETRO …
+    [FAIL] ABSHIM_ASSETRO was requested but [assetro] is NOT in the built .so — refusing to ship a silent probe
+
+⚠️ **The ASSETRO cause remains UNIDENTIFIED, and four hypotheses are now eliminated by measurement:**
+
+| hypothesis | verdict |
+|---|---|
+| flag set after the compile line | ✗ — flag at 435, `$CC` at 560 |
+| call sites did not land | ✗ — `aro_note` at 648, `aro_check` at 666, both guarded |
+| `-DABSHIM_ASSETRO` never reached the compiler | ✗ — **it is in the echoed `CUTFLAG`** |
+| the block is nested in a false `#ifdef` | ✗ — only `#ifdef ABSHIM_TABLEHW` closes at line 6 |
+| `bridge_asset.c` not compiled | ✗ — `bridge_asset` is in `MODS` |
+
+So the macro is defined, the file is compiled, the code is reachable, and the string is still absent.
+**Next candidate, untested: the emitted string is not the literal being searched for** — the probe's
+tag is only ever inside `rl(...)` format strings, and if the log helper resolution differs the
+compiler may fold them; or the `.so` inspected is not the one packaged. Both are one command each.
+
+⇒ **The guard matters more than the probe.** Whatever the cause, this class of failure — an
+instrument that reports a clean null because it was never there — can no longer reach a measurement,
+because the build stops first.
+
+📌 Superseded: **`grep` the built `.so` for the probe string as part of the BUILD, not after the run.** Every probe in this repo should assert its own presence at
 build time — `emu_origcompare.sh` already verifies an APK by bytes, and `Dockerfile.ab-emu-30`
 asserts its own image exists. A probe that can vanish silently is worse than no probe, because its
 null result looks like evidence.

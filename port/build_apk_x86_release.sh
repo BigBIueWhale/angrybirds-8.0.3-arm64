@@ -557,8 +557,27 @@ if [ "${ABSHIM_PNGFAST:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_PNGVERIFY -DABSHIM_PNGFAST"
   echo "   !! EXPERIMENT BUILD: PNG un-filter computed NATIVELY, emulated body skipped"
 fi
+# R731b: ECHO THE FLAGS. A probe was built, named `-assetro`, run, and reported "0 mutated" while its
+# code was NOT in the binary — and the build printed nothing that would have shown it. A null result
+# from an absent instrument looks exactly like a clean result.
+echo "   CUTFLAG: ${CUTFLAG:-<none>}"
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
   -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
+
+# R731b: ASSERT EVERY REQUESTED PROBE IS ACTUALLY IN THE BINARY. `-DABSHIM_X` reaching the compiler is
+# not the same as its code surviving to the .so, and a probe that vanishes silently is worse than no
+# probe because its null result reads as evidence. Fail the BUILD, not the analysis.
+for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall; do
+    _f=${_p%%:*}; _s=${_p##*:}
+    eval "_on=\${ABSHIM_$_f:-0}"
+    [ "$_on" = 1 ] || continue
+    if grep -q "\[$_s\]" "/tmp/shim_x86.so" 2>/dev/null; then
+        echo "   [ OK ] probe [$_s] is present in the built .so"
+    else
+        echo "   [FAIL] ABSHIM_$_f was requested but [$_s] is NOT in the built .so — refusing to ship a silent probe"
+        exit 1
+    fi
+done
 # ABSHIM_LINKCHECK=1 — answer "does this script still link?" WITHOUT touching out/.
 # R121: four scripts had been producing shims with undefined symbols since R110, and finding
 # that out by rebuilding the real APKs invalidated SEVEN proof images attributed to those exact
