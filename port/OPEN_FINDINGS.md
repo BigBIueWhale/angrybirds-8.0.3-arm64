@@ -3564,7 +3564,35 @@ printed. Previously this exact run produced a screenshot and silence, and the em
 **The harness now says when it has nothing, which is the difference between a failed run and a false
 one.**
 
-📌 The honest read: **the level-entry profile needs a workload that does not depend on menu
+### ✅ R731j — LEVEL ENTRY IS **LUA-DOMINATED TOO**, on the reliable harness. R731g's question is closed
+
+`emu_opener.sh` already has a route that enters levels — its own comment at line 205 says *"BACK DOES
+NOT LEAVE A LEVEL — it opens the PAUSE OVERLAY"*, i.e. the `league` route is inside levels. That is
+the harness every reliable measurement in this repo uses, so no repair of the flaky one was needed.
+
+Profiled `MIRROR+GPROF+OPENLEVELS` over `ROUTE=league`: **56 dumps, 90.8 G block-bytes, 11256 gprof
+lines.**
+
+| region | **league (enters levels)** | episodes (menu transitions, R726) |
+|---|---|---|
+| `engine+0x7c0000` | **38.7%** | 43.3% |
+| `engine+0x7d0000` | **14.2%** | 15.0% |
+| **Lua core total** | **52.9%** | **58.3%** |
+| `0x760000` | 11.4% | 9.4% |
+
+**Two structurally different workloads — menu transitions and level entries — and Lua is the majority
+of emulated guest work in both.** 52.9% vs 58.3% is the same answer, not a coincidence of one route.
+
+⇒ **R731g's question is closed: level-entry time is not asset I/O (266 ms/route, R731g) and not the
+platform — it is the same Lua cost R726 found, and the same call path (`luaD_precall`/`luaD_poscall`,
+18.3%) that `LUAVM_FAST` does not touch.** The two user-visible costs the owner reported — the
+selector freeze and the ~3.2 s level entry — have the same underlying cause.
+
+📌 That makes the Lua call path the single remaining performance lever with evidence behind it, and
+R727 already set its gate: **VERIFY in lockstep first, measure in block-bytes not fps.** Nothing else
+in the profile is above ~11%.
+
+ⓘ Superseded read: **the level-entry profile needs a workload that does not depend on menu
 navigation at all.** Everything that has worked reliably on this rig — `emu_opener.sh`'s episodes
 route, the `[opener]`/`[slowcall]`/`assetro` measurements — drives the game through its OWN scripted
 route rather than synthetic taps. `emu_opener.sh` already enters levels on some routes; **checking
