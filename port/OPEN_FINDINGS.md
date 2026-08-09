@@ -5064,6 +5064,40 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
+### ⛔ R736 — **LVMFAST BUYS NOTHING ON SILICON. Single-variable A/B on the A56. It does not ship**
+
+`af05dc37da3fdd59` (deliverable) vs `f58394455da55c2e` (the same build **+ the LVMFAST flag only** —
+a true single-variable pair, which the userfix builds are not). Both installed with `install -r`,
+each hash read back off the device, three launches each, on the owner's **SM-A566B**:
+
+    baseline af05dc37 : median 24.9 s   samples 24.6, 24.9, 25.1
+    LVMFAST  f5839445 : median 25.0 s   samples 24.9, 25.0, 25.2
+
+⇒ **No benefit; 0.1 s SLOWER, ranges overlapping.**
+
+**And this instrument COULD have seen the predicted effect** — that is what makes it a result rather
+than a shrug. If the mirror's −3.1% applied here it would be **~0.77 s**, larger than either sample
+spread (0.5 s and 0.3 s). The effect is absent, not merely unresolved. Contrast the fps harness,
+which self-reported `UNRELIABLE MEDIAN: varies 1.40x, n=8` and genuinely could not have resolved 3%.
+
+**Why, and it follows from R733y measured hours earlier:** load and level-entry windows are dominated
+by **PNG and LZMA decode**, with **Lua only 9-14%** of the window. `LVMFAST` accelerates
+`luaD_precall`; in a decode-bound phase there is almost nothing for it to bite on. The −3.1% was
+measured over a **mixed league route** (menus + gameplay), and it does not transfer to load.
+
+⇒ **DECISION: `ABSHIM_LVMFAST` DOES NOT SHIP.** It stays a variant flag, off by default, and the
+deliverable is unchanged. It is *correct* (R733p, R733r, R735) and it *does* reduce emulated guest
+work on a mixed route (R733s, −3.1%) — but on the owner's phone, in the phase that was measured, that
+buys **zero** user-visible time. Shipping it would add a code path with an unreplicated benefit.
+
+📌 What would still be worth measuring, and is NOT done: a **gameplay-phase** A/B, where Lua's share
+is highest. `phone_load_ab.sh` measures `frame[1]->frame[601]`, i.e. startup. If LVMFAST pays
+anywhere on hardware it is in sustained play, not load — but the fps harness cannot resolve 3%, so
+that needs an instrument this project does not yet have.
+
+ⓘ The owner's build was restored immediately (`75a8895f04d7e38f`, hash verified). `install -r`
+throughout; their save was never at risk.
+
 ### ✅ R735 — **ABSHIM_LVMFAST RUNS ON ARM64 SILICON.** First time off the mirror
 
 Every LVMFAST result until now came from the x86 mirror, and this project's standing rule is that
