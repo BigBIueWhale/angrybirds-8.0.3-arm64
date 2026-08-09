@@ -575,6 +575,15 @@ for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL
         echo "   [ OK ] probe [$_s] is present in the built .so"
     else
         echo "   [FAIL] ABSHIM_$_f was requested but [$_s] is NOT in the built .so — refusing to ship a silent probe"
+        # R731c left two candidates untested; report the evidence for both instead of a bare refusal.
+        echo "          diag: unbracketed '$_s' present? $(grep -c "$_s" /tmp/shim_x86.so 2>/dev/null)"
+        echo "          diag: .so size $(stat -c%s /tmp/shim_x86.so 2>/dev/null) bytes, mtime $(stat -c%y /tmp/shim_x86.so 2>/dev/null)"
+        # POSITIVE CONTROL for the grep itself: "abshim" is the log tag EVERY probe uses and is
+        # unconditionally present. If this is also 0 the search cannot see strings in the binary and
+        # the [FAIL] above is about the instrument, not the probe. (The first version of this line
+        # used [opener], which is only present when ABSHIM_OPENER is requested — it was not, so it
+        # proved nothing: a control that is absent for an unrelated reason is not a control.)
+        echo "          diag: grep positive control 'abshim' present? $(grep -c 'abshim' /tmp/shim_x86.so 2>/dev/null)"
         exit 1
     fi
 done

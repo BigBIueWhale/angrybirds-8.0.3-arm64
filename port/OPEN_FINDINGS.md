@@ -3444,7 +3444,44 @@ It works, and it immediately failed on the thing it was written for:
 | `bridge_asset.c` not compiled | ✗ — `bridge_asset` is in `MODS` |
 
 So the macro is defined, the file is compiled, the code is reachable, and the string is still absent.
-**Next candidate, untested: the emitted string is not the literal being searched for** — the probe's
+### 🧩 R731d — grep is proven able to see the binary; the string is genuinely absent. **Six hypotheses eliminated, contradiction stands**
+
+Added a **positive control for the search itself** (the first attempt used `[opener]`, which is only
+present when `ABSHIM_OPENER` is requested — it was not, so it proved nothing: *a control that is
+absent for an unrelated reason is not a control*). With `abshim`, which every probe's log line
+carries unconditionally:
+
+    [FAIL] ABSHIM_ASSETRO was requested but [assetro] is NOT in the built .so
+      diag: unbracketed 'assetro' present?          0
+      diag: grep positive control 'abshim' present? 25      <- the search WORKS
+      diag: .so size 8964536 bytes, mtime <this build>      <- freshly linked
+
+**So the search can see strings in that binary, and `assetro` is genuinely not among them.** Yet:
+
+| checked | result |
+|---|---|
+| `-DABSHIM_ASSETRO` in the echoed `CUTFLAG` | ✅ present |
+| `bridge_asset` in `MODS` | ✅ present |
+| `S=/work/port/shim/src` — the mounted dir | ✅ the dir holding the edit |
+| `ABSHIM_ASSETRO` occurrences in that file | ✅ 4 |
+| enclosing false `#ifdef` | ✅ none |
+| call sites `aro_note` / `aro_check` | ✅ both, guarded |
+
+**Macro defined, right file, right directory, code present and referenced, search working — and the
+code is not in the output.** Every ordinary explanation is eliminated by measurement.
+
+📌 **The diagnostic that ends this is `clang -E`:** preprocess `bridge_asset.c` with the exact
+`CUTFLAG` and grep the *preprocessed* text for `aro_check`. Present ⇒ the compiler saw it and the
+loss is at codegen/link (dead-strip, section GC). Absent ⇒ the preprocessor did not take the branch,
+and the `#ifdef` is not seeing the macro for a reason none of the six checks above can reach. **One
+command, and it partitions the remaining space cleanly** — which is what should have been reached for
+after the third eliminated hypothesis rather than the sixth.
+
+ⓘ **The guard is doing its job throughout: none of this could have become a measurement.** The build
+has refused every time, which is the difference between an unexplained puzzle and a false result in
+the record.
+
+📌 Superseded: **the emitted string is not the literal being searched for** — the probe's
 tag is only ever inside `rl(...)` format strings, and if the log helper resolution differs the
 compiler may fold them; or the `.so` inspected is not the one packaged. Both are one command each.
 
