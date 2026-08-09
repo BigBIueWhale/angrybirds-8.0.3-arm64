@@ -3121,6 +3121,48 @@ reveal what lies beyond it, because the limit is defined by the snap points rath
 **That is a mechanism that matches the owner's report exactly**, and it is reached entirely from
 authored `px`/`py`/`sx` values plus the real screen size.
 
+### ✔️ R729x — the disagreement is RESOLVED (my reader was right), and the traced chain still does not explain Level43
+
+Dumped how `Level43.lua` actually builds `castleCameraData`:
+
+    NEWTABLE                                   -- the ipad sub-table
+    SETTABLE R1['sy'] <- 0.62572902
+    SETTABLE R1['sx'] <- 0.62572902
+    SETTABLE R1['px'] <- 1360.98999
+    SETTABLE R1['py'] <- -603.45099
+    SETTABLE R1['screenHeight'] <- 768.0
+    SETTABLE R1['screenWidth']  <- 1024.0
+    SETTABLE R0['ipad'] <- R1                  -- NO left, NO right
+    SETTABLE R0['right'] <- 2006.96997         -- those live at TOP LEVEL / in `iphone`
+    SETGLOBAL castleCameraData <- R0
+
+**`castleCameraData.ipad` genuinely has no `left`/`right` — and that is harmless**, because `#43`
+reads only `px`, `py`, `sx` from it. No nil index, no Lua error. **The reader was correct and the
+worry was unfounded**; the `[None, None]` in R729s was an accurate reading of the data, not a bug.
+
+**But running the chain on Level43's real numbers refuses to produce the symptom:**
+
+    castle snap: px=1361.0  sx=0.6257
+    #44 iPad extents: left=542.7  right=2179.2   (width 1636.5)
+    authored castle right = 2006.97
+    -> the union's right border reaches 2179.2, i.e. +172.3 BEYOND the castle bound
+
+So at full zoom-out the camera should already show ~172 world units *past* the castle's own right
+edge. **The traced mechanism does not explain the clipping photographed on 3-1.**
+
+⇒ **Status, stated plainly: the chain is fully traced and internally consistent, and it does not
+account for the observation.** Every quantitative candidate has now been eliminated by its own
+numbers (R729s, R729u, and this). What remains unexamined is whether the framing seen on the device
+is the *zoom-out limit* at all — the screenshot was taken at whatever zoom the level opened with, and
+**no zoom-out gesture was ever performed on the phone**, because `input` cannot pinch. **That gap has
+been in this investigation since R729e and every subsequent step has assumed the initial framing was
+the limit.**
+
+📌 Next, and it is a measurement not a read: perform a real pinch-zoom-out on the A56 via `sendevent`
+multi-touch (or `monkey` gestures) on 3-1, and see whether the castle comes into view. If it does,
+there is no zoom bug at all and the report is about the *default* framing; if it does not, the limit
+is real and can be compared against the 2179.2 computed here.
+
 ⚠️ **AND IT MAKES ONE EARLIER OBSERVATION URGENT RATHER THAN INCIDENTAL.** R729s found
 `Level43 ipad: castle[None, None]` — the castle camera appears to have **no `ipad` sub-table**. In
 `#43` that would make `castleCameraData['ipad']` nil and the subsequent `GETTABLE ...['px']` an index
