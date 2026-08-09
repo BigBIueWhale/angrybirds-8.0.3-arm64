@@ -3588,6 +3588,20 @@ platform — it is the same Lua cost R726 found, and the same call path (`luaD_p
 18.3%) that `LUAVM_FAST` does not touch.** The two user-visible costs the owner reported — the
 selector freeze and the ~3.2 s level entry — have the same underlying cause.
 
+**And the call path holds across both workloads**, which is what makes it a lever rather than a
+route artefact:
+
+| | **league (enters levels)** | episodes (menu transitions) |
+|---|---|---|
+| **`luaD_precall`+`luaD_poscall` (`0x7c8xxx`)** | **16.6%** | **18.3%** |
+| `luaV_execute` (`0x7d1-2xxx`) | 10.0% | 10.6% |
+| `lua_load`/rest of `ldo` (`0x7ccxxx`) | 4.6% | 5.5% |
+| **all Lua core** | **52.9%** | **58.3%** |
+
+**16.6% and 18.3% — the same item, measured on two workloads that share no navigation, no screens and
+no assets.** It is the largest identifiable single item in both, and in both it is ~1.7x the
+interpreter loop. Every other region is under 11%.
+
 📌 That makes the Lua call path the single remaining performance lever with evidence behind it, and
 R727 already set its gate: **VERIFY in lockstep first, measure in block-bytes not fps.** Nothing else
 in the profile is above ~11%.
