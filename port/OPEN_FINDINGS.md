@@ -2916,7 +2916,42 @@ question, and `selectAssetProfile` (seen beside `keepAssetsInMemory` in R729b) i
 That is a different route to the same suspicion, and it was reached by disassembly rather than
 inference.
 
-📌 Next, in order: (1) enumerate the profile keys actually present across the corpus; (2) determine
+### 📐 R729q — ENUMERATED: **only 16 of 1082 levels have an `android` camera profile.** Nothing here was authored for 19.5:9
+
+Step 1 done. Reading the camera table's **nested sub-tables** (a table stored into another table now
+keeps its contents — the fix all three earlier readers were missing):
+
+    1082 levels · 116 with TOP-LEVEL bounds · 1067 with DEVICE SUB-TABLES
+
+| profile key | levels providing it | screen dimensions authored |
+|---|---|---|
+| `ipad` | **1067** | 1024x768 (**4:3**) |
+| `iphone` | 931 | 480x320, 960x640, 1136x640, 1680x1024 (**3:2 / 16:9**) |
+| **`android`** | **16** | 1024x600 |
+| `roku` | 2 | — |
+
+**Only 16 levels out of 1082 carry an `android` profile.** For the other 1051 the engine must fall
+back to `ipad` or `iphone` — camera bounds authored for **4:3 or 3:2**. The A56 is **2340x1080 =
+19.5:9 (2.167)**, roughly **1.6x wider** than the widest profile in the file.
+
+⇒ **This is the owner's aspect-ratio hypothesis, arriving at the DATA layer instead of the renderer.**
+R729i/R729n proved the renderer is faithful — the port draws exactly what Rovio's binary draws. But
+what it is drawing is a camera envelope authored for a 4:3 tablet, on a screen far wider than any
+profile in the game. A camera whose bounds assume 4:3 will not frame the same world on 19.5:9, and
+"the bird camera cannot reach the castle" is exactly the shape that mismatch would take.
+
+⚠️ **NOT YET PROVEN, and the distinction matters after R729p:** which profile the A56 *actually*
+resolves to at runtime is still unmeasured. `selectAssetProfile` is the mechanism and the shim can
+log it. Until that is read from a running game, "it falls back to `ipad`" is the most plausible
+reading of the data, **not a measurement** — and this thread has already produced three plausible
+readings that were wrong.
+
+📌 Remaining, in order: (2) log `selectAssetProfile` on the A56 to learn the resolved profile;
+(3) re-run the sweep reading bounds from THAT profile; (4) only then count affected levels — and note
+the count will be computed against a profile that was never designed for this screen, so "affected"
+may turn out to be closer to "most of them" than to 43.
+
+📌 Superseded ordering (kept for the record): (1) enumerate the profile keys actually present across the corpus; (2) determine
 which profile the A56 resolves to at runtime — the shim can log `selectAssetProfile`; (3) re-run the
 sweep reading bounds from THAT profile; (4) only then count affected levels.
 
