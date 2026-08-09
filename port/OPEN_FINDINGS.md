@@ -5156,7 +5156,31 @@ for `pthread_once`: `sched_once` sets `g->once_inject_pc = routine` (carrying th
 406). That is precisely the "call a guest function and come back" primitive an injected Lua chunk
 needs — it does not have to be invented.
 
-⚠️ **The remaining unknown, and it is NOT resolved: WHICH guest entry point to call.** Stock
+### 🔎 R738e — `lua_load` IS a real entry with ZERO direct callers. That changes the plan for the better
+
+Two things checked rather than assumed, and **both of my guesses were wrong**:
+
+* I suspected `engine+0x7cc104` was mid-function (the R704p trap, where `0x6cfe14` turned out not to
+  be an entry). **It is a genuine entry** — `push {r4, r5, r6, r7, lr}` sits at exactly `+0x0`.
+* I expected to find a `luaL_loadbuffer`-shaped wrapper by looking at its callers. **There are ZERO
+  direct `bl` call sites** to it in the whole disassembly, so it is reached indirectly through a
+  function pointer.
+
+⇒ **The wrapper does not need to be found.** The shim knows the address and owns the guest CPU, so it
+can set up the AAPCS arguments and call `lua_load` itself: `r0=L, r1=reader, r2=data, r3=chunkname`.
+
+📌 **The one genuinely remaining piece: the READER CALLBACK.** `lua_load` pulls the chunk through a
+reader that guest code calls, so the reader must be a **guest-callable address**. The shim already
+generates guest thunks — `jni_thunks.gen.c`, *"regenerated 72 thunks"* on every build — and that is
+the candidate mechanism: one thunk that hands back a buffer of source once and then NULL. Combined
+with `once_inject_pc` (R738d) for the call itself, every piece exists; none of it is written.
+
+⚠️ **Not a plan yet, and deliberately so.** Two of today's defects reached commits as confident,
+half-finished work. What is recorded here is: the entry address is verified, the call primitive
+exists, and the reader is the single unknown — which is a much smaller question than the one this
+line asked an hour ago.
+
+⚠️ **Superseded — the "which entry point" question below is ANSWERED by R738e above:** Stock
 `lua_load` takes a **reader callback**, which is awkward to drive from the shim; a
 `luaL_loadbuffer`/`luaL_dostring`-shaped helper would be far easier and the engine very likely has
 one, but **it has not been located**. That is the first job next session, before any C is written —
