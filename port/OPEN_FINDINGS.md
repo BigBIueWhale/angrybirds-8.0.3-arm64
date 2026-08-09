@@ -5037,6 +5037,33 @@ left yesterday's copy sitting there. Deleting the artifact first turns "the hash
 build produced this". **That is now the third defect today whose tell was an artifact nobody
 regenerated**, after R733aa's phantom and R733ad's unbuildable control arm.
 
+### 🔍 R733ak — swept for other double-suffix collisions: **one real, already fixed; the sweep's own output was 75% false positives**
+
+R733aj was a name that already implied a feature but did not contain the guard's literal token. There
+are three trailing-suffix rules (`openlevels`, `keepingame`, `lvmfast`), so the question is whether
+any other `OUT_APK` name has the same shape.
+
+A substring heuristic returned four hits. **Three are false positives and the heuristic is the
+reason:**
+
+    -keepassets.apk        "contains 'kee' but not 'keepingame'"   <- FALSE: different features.
+    -savguard-keepassets   "contains 'kee' but not 'keepingame'"   <- FALSE: same.
+    -opener.apk            "contains 'ope' but not 'openlevels'"   <- FALSE: OPENER is a probe,
+                                                                      OPENLEVELS is an asset rewrite.
+                                                                      -opener-openlevels.apk is the
+                                                                      CORRECT name for that combo.
+    -userfix-open.apk      "contains 'ope' but not 'openlevels'"   <- THE REAL ONE (R733aj, fixed)
+
+⇒ **One genuine case, already fixed.** The right predicate is not "shares a prefix with the token" —
+it is *"this name already means the trailing feature is ON"*, which is true only of `-userfix-open`,
+because the `SAVGUARD+KEEPASSETS+ZOOMFIX+OPENLEVELS` rule bakes OPENLEVELS into the name it chooses.
+
+ⓘ **Recorded because the sweep is the kind that reads as four findings.** Four lines of plausible
+output, one of them real. Quoting the count would have manufactured three defects that do not exist —
+the same shape as the withdrawn "43 affected levels" (R729s), which came from a scan whose predicate
+looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
+filtering has to happen before the number is stated, not after someone asks.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
