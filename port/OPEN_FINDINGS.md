@@ -3240,9 +3240,36 @@ not merely mis-landed. Candidates, none yet tested:
 * the recovery path (pause → level-select → arrow) leaves the UI somewhere other than the grid, so
   attempts 2-6 tap dead pixels.
 
-📌 **Fix the harness's own observability first: assert each navigation step reached the screen it
-expected (by pixel signature, as `deadzone_sweep.py` already does for the page indicator) instead of
-sleeping and hoping.** Every failure in this sub-thread — R729z's wrong level, this run's no level —
+### ✅ R730b — observability added, and it named the cause in one run: **the fresh profile boots INTO level 1-1 behind a tutorial card**
+
+Added a `step()` helper that, after every navigation action, records the app pid, a screenshot, and
+the cumulative `AAsset_open` count. One run was enough:
+
+    nav[boot]:     pid=4734  shot=411239B  asset-log=1464
+    nav[episodes]: pid=4734  shot=408923B  asset-log=1464
+    nav[poached]:  pid=4734  shot=412587B  asset-log=1464
+
+**The app is alive and the asset counter never moves** — so the taps produced no engine activity at
+all. The screenshot says why: the game is sitting on the **tutorial card for level 1-1**. A fresh
+profile does not boot to the main menu; it boots straight *into* a level behind a modal overlay, and
+every EPISODES / Poached Eggs tap was landing on that card.
+
+⇒ **Neither R729z's wrong level nor R730's no level was a navigation timing problem.** The harness
+began from a screen it had never verified, and `emu_origcompare.sh` had already photographed that
+exact tutorial card back in R729i without the implication being drawn.
+
+📌 Fix, now specific: **dismiss the tutorial (tap the ✓ at 1439,831), then BACK out to the main menu,
+and only then run EPISODES → Poached Eggs → pages** — the sequence `emu_ingamecompare.sh` already
+uses. Keep the `step()` assertions; they converted three iterations of "it did not work" into one
+run that said where.
+
+ⓘ Method note worth keeping: the diagnostic that resolved this was **a counter that should have
+changed and did not** (`asset-log=1464` three times). Screenshots alone had been available since
+R729i and nobody read them as evidence of *not moving*.
+
+📌 Superseded: fix the harness's own observability first — assert each navigation step reached the
+screen it expected (by pixel signature, as `deadzone_sweep.py` already does for the page indicator)
+instead of sleeping and hoping. Every failure in this sub-thread — R729z's wrong level, this run's no level —
 has been the harness not knowing where it was.
 
 📌 Superseded (kept for the record): (a) navigate by level identity, not by tap count — verify the page

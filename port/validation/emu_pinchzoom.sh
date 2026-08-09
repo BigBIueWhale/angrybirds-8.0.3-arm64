@@ -49,8 +49,20 @@ say "touchscreen: ${TS:-<none found>}"
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep "${ABSHIM_BOOTWAIT:-80}"
-adb shell input tap 755 790;  sleep 9       # EPISODES
-adb shell input tap 438 538;  sleep 11      # Poached Eggs
+# R730: ASSERT WHERE WE ARE instead of sleeping and hoping. Every failure in this sub-thread was the
+# harness not knowing what screen it was on: R729z pinched Level96 believing it was Level43, R730
+# opened nothing six times and could not say why. A screenshot plus a liveness check after each step
+# costs one second and turns "it did not work" into "it stopped HERE".
+step(){ # step <label> <settle-seconds>
+    sleep "$2"
+    adb exec-out screencap -p > "$OUT/nav_$1.png" 2>/dev/null
+    say "  nav[$1]: pid=$(adb shell pidof com.rovio.angrybirds | tr -d '\r')" \
+        "shot=$(stat -c%s "$OUT/nav_$1.png" 2>/dev/null)B" \
+        "asset-log=$(adb logcat -d 2>/dev/null | grep -ac 'AAsset_open')"
+}
+step boot 2
+adb shell input tap 755 790;  step episodes 9
+adb shell input tap 438 538;  step poached 11
 
 # R729z fix (a): NAVIGATE BY LEVEL IDENTITY, NOT TAP COUNT. The previous run opened Level96 because a
 # page-arrow tap was swallowed (the R729 dead zone) and nothing checked. Retry until the ENGINE says
