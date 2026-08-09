@@ -3997,6 +3997,38 @@ and which R733g's first write-up failed by asserting before reading the per-case
 | addressable | **~14-15%** of total emulated guest work |
 | model verified | 26,000,001 calls, 5 mismatches, all in the excluded branch |
 
+### 🔒 R733i — the last unknown closed: only **`r0` and `r4`** are live across the skip, and `r4` is already correct
+
+A native path cannot call `CClosure.f` itself — that function is **guest ARM32 code**, so the
+emulator must run it. The fast path therefore does the *setup* natively and **advances the guest PC**
+past the emulated setup, landing on `blx r3`. That only works if every register the post-call code
+reads is already right, so the code after `0x7c8544` was analysed for reads-before-writes:
+
+    0x7c8548  mov r3, r0        <- r0 : the C function's return value, set by blx itself
+    0x7c8558  ldr r1, [r4, #8]  <- r4 : L
+    (everything else is derived; the tail branches to the common epilogue at 0x7c84c4)
+
+**Only `r0` and `r4`.** And because the intercept point `0x7c84dc` is *after* `luaD_precall`'s
+prologue — the frame is pushed and `r4 = L` from `mov r4,r0` at `0x7c8360` — **`r4` is already
+correct and the skip needs ZERO register setup.** `r0` is produced by the `blx` the guest still
+executes.
+
+⇒ **The implementation is now fully determined and carries no register-liveness risk:**
+
+    at engine+0x7c84dc, if  (stack_last - top) > 0x320  &&  ci != end_ci  &&  !(hookmask & 1):
+        ci = ci + 0x18
+        ci->func = L->stack + funcoff ; ci->base = ci->func + 8 ; ci->top = L->top + 0x320
+        ci->nresults = <nresults> ; L->ci = ci ; L->base = ci->base
+        set PC = engine+0x7c8530          (the guest still runs blx r3 and everything after)
+    else: fall through, emulated, unchanged
+
+⚠️ **Honest note on the size of the win.** This skips the ~21 instructions between `0x7c84dc` and
+`0x7c8530`, **not** the whole 16.6-18.3% the call path costs — that figure covers `luaD_precall` and
+`luaD_poscall` in full, including the prologue before the intercept and the poscall after the return.
+**Intercepting at the function entry `0x7c8348` would skip ~122 instructions instead, but the
+register-liveness analysis above was done for the `0x7c84dc` entry only** and would have to be
+redone. **Do not assume the entry intercept is safe on the strength of this one.**
+
 📌 Then **measure in block-bytes** (R727), not fps, and only afterwards ask whether frames moved.
 
 📌 **R727's gate is now satisfied and `FAST` is justified.** What remains is writing it: intercept
