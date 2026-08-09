@@ -3606,6 +3606,37 @@ interpreter loop. Every other region is under 11%.
 R727 already set its gate: **VERIFY in lockstep first, measure in block-bytes not fps.** Nothing else
 in the profile is above ~11%.
 
+### 📐 R732 — sizing the SCRIPT-side half of the call path: **`ipairs` is in 23% of the corpus, and two of the heaviest users are the level selector's own widgets**
+
+R728 found `ipairsaux` — the `ipairs` iterator — is **8% of every Lua call in the game**, because Lua
+5.1 calls it once per loop iteration and each call pays a full emulated C-crossing. That is a
+*script-side* lever on the same cost the native-`luaD_precall` idea attacks from the *engine* side, so
+it was worth sizing before either is chosen.
+
+    808 scripts decoded
+      reference 'ipairs' : 183 scripts (23%)
+      reference 'pairs'  : 116 scripts
+      heaviest: gamelogic.lua 28 · league/LeagueModern.lua 16 · settingsWrapper.lua 12 ·
+                editor/editor.lua 10 · ui_components/GridFrame.lua 10 ·
+                league/ui/LeagueModernView.lua 9 · level_effects.lua 9 ·
+                ui_components/SmartScrollFrame.lua 9
+
+⭐ **`ui_components/GridFrame.lua` and `ui_components/SmartScrollFrame.lua` are the grid and scroll
+widgets — the level selector itself**, which is precisely the screen whose transition the owner
+reported as a dead zone and which R704t/R729 measured. The `ipairs` cost lands on the user-visible
+path, not somewhere incidental.
+
+⚠️ **BUT `ipairs` → numeric `for` IS NOT A SAFE MECHANICAL REWRITE.** `ipairs` stops at the first nil;
+`#t` on a table with holes is undefined in Lua 5.1. A blanket transformation across 183 scripts would
+change behaviour wherever a table is sparse, and nothing here knows which are. **Any rewrite must be
+per-loop and justified** — which is the same conclusion R729h reached for the camera sweep, arrived at
+independently.
+
+📌 Cheapest honest next step: extend `ABSHIM_LUAWHO` to record the **CALLER's** `Proto` (script:line)
+rather than the callee's, so the 8% is attributed to *which loops* rather than to `ipairsaux`. Then a
+handful of named loops can be examined instead of 183 files. The layout needed is already confirmed
+(R726: `CallInfo` 0x18, `Proto.source` +0x20, `linedefined` +0x3c).
+
 ⓘ Superseded read: **the level-entry profile needs a workload that does not depend on menu
 navigation at all.** Everything that has worked reliably on this rig — `emu_opener.sh`'s episodes
 route, the `[opener]`/`[slowcall]`/`assetro` measurements — drives the game through its OWN scripted
