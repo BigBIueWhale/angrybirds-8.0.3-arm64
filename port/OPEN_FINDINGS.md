@@ -5387,6 +5387,45 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### 🚨 R750 — **THE NEGATIVE CONTROL FAILED. THE CAMERA DEFECT IS GLOBAL, NOT PER-LEVEL.** Four levels, three populations
+
+R749 named the missing measurement: an unpatched, correctly-framed level. Sampled a tile, read the
+level from the log, and **classified it BEFORE looking at the screenshot** —
+
+    Level53 ipad  bird=(-1310.32, 1387.65)  castle=(-138.97, 1387.65)
+      both readable, short-right = 0.0  ->  CLEAN CONTROL  ->  PREDICTION: correctly framed
+
+**It is mis-framed.** Slingshot and three birds at the left; grass and empty ground across the middle
+and right; one small mound at the edge. No pigs, no structures.
+`reports/shots/device_20260809/Level53_CLEAN_CONTROL_also_misframed.png`
+
+| level | population | framing |
+|---|---|---|
+| `Level43` | the 35 (no castle ipad) | **mis-framed** |
+| `Level36` | the 35 | **mis-framed** |
+| `Level52` | the 526 unreadable | **mis-framed** |
+| `Level53` | **clean control — bird covers castle** | **mis-framed** |
+| `Level77` | **ZOOMFIX-patched** | correct |
+
+⇒ **PER-LEVEL CAMERA DATA DOES NOT DETERMINE FRAMING.** All three populations mis-frame; the single
+correctly-framed level is the one that was **patched**. A predicate built on `ipad` bounds cannot
+explain this, and mine (R744/R748) is dead — killed by the control it was missing.
+
+⭐ **R729t IS THE ANSWER: `CameraSystem.lua` hardcodes `1024.0, 768.0` into the zoom computation.** A
+4:3 conversion applied to the A56's **2.167** screen mis-maps *every* level's authored extents. That
+predicts exactly the table above, including why per-level patches appear to "work" — they compensate
+for the global error one level at a time.
+
+⇒ **DO NOT EXTEND `patch_level_camera.py`.** Patching N level files treats N symptoms of one bug and
+the record has now spent four findings (R744-R749) heading that way. **The fix belongs in the
+`1024.0/768.0` constants**, or in a shim-side correction — one change that fixes every level at once,
+including the ~1,000 nobody has looked at.
+
+⚠️ Honest limits: five levels, all Poached Eggs; `Level77` is patched so it is not a clean positive
+control for "unpatched levels can frame correctly" — no such level has been seen at all. That is the
+remaining question, and it is now *"does ANY unpatched level frame correctly on this screen?"*, which
+is a far more pointed one than the predicate hunt it replaces.
+
 ### ⛔ R749 — **MY PREDICATE IS NOT SPECIFIC. A level OUTSIDE the 35 is mis-framed too — and that points at R729t**
 
 Went looking for the negative control R748 was missing — a level WITHOUT the shape, to check it frames
