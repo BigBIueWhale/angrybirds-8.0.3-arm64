@@ -3287,7 +3287,35 @@ did not know it was on. **That is a sign the approach is wrong, not that it need
 scripted blind navigation through a game's menus is being re-derived tap by tap, and the level
 identity check — the one part that works — keeps correctly refusing to let a bad run become a number.
 
-📌 **Better routes, either of which skips the navigation problem entirely:**
+### 💥 R730d — `LEVELSUB` retires the navigation problem in one step, and the app **dies loading Level43 into the tutorial slot**
+
+Wired `ABSHIM_LEVELSUB_TARGET` into `emu_pinchzoom.sh`: write the target path to
+`/data/local/tmp/abshim_levelsub.txt`, relaunch, and the shim redirects the tutorial level open. A
+fresh profile opens the tutorial by itself, so **the level under test loads with zero taps** — the
+whole class of failure from R729z..R730c is gone.
+
+    levelsub -> data/levels/1_PoachedEggs/Level43.lua
+    [levelsub] 'data/levels/0_Tutorial/Tutorial_red_niko.lua' -> 'data/levels/1_PoachedEggs/Level43.lua'
+    [ OK ] the engine opened the substituted level
+    nav[subload]: pid=            shot=584700B   asset-log=1326
+    control (1-finger drag): 0.0     pinch (2-finger out): 0.0
+
+**The substitution fired and was confirmed. Then the app died** — `pid=` is empty. Both 0.0% readings
+are the process being gone, not the gesture being ignored, and the harness printed the pid beside
+them so that cannot be misread (contrast R729z, where "NO ZOOM" looked like a result).
+
+⇒ **Loading `Level43.lua` into the tutorial slot kills the process.** Plausibly the tutorial context
+does not provide state a Poached Eggs level needs — the `[levelsub]` mechanism was built for
+same-shape substitutions and this is the first cross-episode one. **Not yet diagnosed; no crash log
+was captured this run, which is the first thing to add.**
+
+📌 Next, cheapest first: (a) capture `logcat -b crash` and the last `abshim` lines around the death —
+if it is a guest FAULT the shim prints the PC, exactly as R729c's did; (b) if the tutorial slot is
+too different, substitute a **Poached Eggs level into another Poached Eggs level** instead
+(`Level1.lua` -> `Level43.lua`), which keeps the episode context identical and is the same one-line
+config change.
+
+📌 Superseded (kept for the record): **Better routes, either of which skips the navigation problem entirely:**
 1. **`ABSHIM_LEVELSUB`** already exists and substitutes one level file for another at
    `AAssetManager_open`. Point `Level1.lua` (which the fresh profile opens *automatically*, behind the
    tutorial) at `Level43.lua` — **no navigation at all**, and both arms load the same bytes.

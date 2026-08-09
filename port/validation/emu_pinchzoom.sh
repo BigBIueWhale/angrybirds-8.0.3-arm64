@@ -60,6 +60,29 @@ step(){ # step <label> <settle-seconds>
         "shot=$(stat -c%s "$OUT/nav_$1.png" 2>/dev/null)B" \
         "asset-log=$(adb logcat -d 2>/dev/null | grep -ac 'AAsset_open')"
 }
+# R730d: ABSHIM_LEVELSUB_TARGET skips menu navigation ENTIRELY. The shim redirects the TUTORIAL
+# level open to whatever path /data/local/tmp/abshim_levelsub.txt names, and a fresh profile opens
+# the tutorial level BY ITSELF. So the level under test loads with zero taps — which retires four
+# iterations (R729z..R730c) of blind menu navigation, every one of which failed on a screen the
+# harness did not know it was on. Requires a build with ABSHIM_LEVELSUB=1.
+if [ -n "${ABSHIM_LEVELSUB_TARGET:-}" ]; then
+    adb shell "echo '$ABSHIM_LEVELSUB_TARGET' > /data/local/tmp/abshim_levelsub.txt"
+    say "levelsub -> $(adb shell cat /data/local/tmp/abshim_levelsub.txt | tr -d '\r')"
+    adb shell am force-stop com.rovio.angrybirds; sleep 3
+    adb logcat -c >/dev/null 2>&1
+    adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    step subload "${ABSHIM_BOOTWAIT:-80}"
+    SUB=$(adb logcat -d 2>/dev/null | grep -a "\[levelsub\]" | tail -1)
+    say "  ${SUB:-[levelsub] NOT LOGGED — the substitution did not fire}"
+    case "$SUB" in
+      *"${ABSHIM_LEVELSUB_TARGET##*/}"*) say "  [ OK ] the engine opened the substituted level" ;;
+      *) say "  [FAIL] substitution not confirmed — refusing to measure"; exit 1 ;;
+    esac
+    adb shell input tap 1439 831; sleep 5      # dismiss the tutorial card over it
+    adb shell input tap 1439 831; sleep 5
+    adb exec-out screencap -p > "$OUT/pinch_before.png" 2>/dev/null
+    LV="$ABSHIM_LEVELSUB_TARGET"
+else
 step boot 2
 # R730b: A FRESH PROFILE BOOTS INTO LEVEL 1-1 BEHIND A TUTORIAL CARD, not to the main menu. Every
 # earlier run tapped EPISODES at that card and moved nothing (asset-log frozen at 1464 across three
@@ -96,6 +119,7 @@ case "$LV" in
   *) say "  [FAIL] could not reach $WANT (last: ${LV:-<none>}). REFUSING to measure the wrong level."; exit 1 ;;
 esac
 adb exec-out screencap -p > "$OUT/pinch_before.png" 2>/dev/null
+fi
 
 # R729z fix (b) part 1: POSITIVE CONTROL. Before believing any negative pinch result, prove sendevent
 # reaches the game at all — a SINGLE-finger drag should PAN the camera. If this moves nothing, the
