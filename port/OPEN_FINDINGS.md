@@ -2987,8 +2987,45 @@ hardcoded index. Two principled options, in increasing order of invasiveness:
 switching the index trades one mismatch for a smaller one rather than fixing it. **Widening bounds is
 the only option that actually matches the screen the owner has.**
 
-📌 Remaining: re-run the sweep reading bounds from the **`ipad`** sub-table (now known to be the one
-that matters), count affected levels, and verify per level by screenshot.
+### ❌ R729s — RAN IT, AND IT **REFUTES MY OWN PREDICATE**. "43 affected levels" is withdrawn
+
+Re-ran the sweep against the `ipad` sub-table — the field R729r proved the engine actually reads:
+
+    1082 levels · 521 READABLE from the ipad sub-table   (was 109 from top-level)
+    AFFECTED (bird cannot cover castle): 2   — siege/SLevel3.lua, MightyLeagueLevels/Level2000_45.lua
+
+**Not 43. Two. And `Level43.lua` — the level photographed as visibly clipped on the A56 — is not one
+of them:**
+
+    Level43 ipad:  bird[-805.74, 2179.24]   castle[None, None]
+    Level77 ipad:  bird[ 96.67, 1552.24]    castle[96.67, 1552.24]
+
+Level43's bird camera at the `ipad` profile reaches **2179.24**, *wider* than the 2006.97 castle
+bound I quoted — and its castle camera **has no `ipad` sub-table at all**. It does not qualify under
+the predicate, in the direction opposite to the one claimed.
+
+⇒ **`bird.right < castle.right` DOES NOT EXPLAIN THE OBSERVED DEFECT.** Every number in R729f and
+every count derived from it was read from the **top-level** keys, which R729r showed the engine never
+consults for the camera. **"43 affected levels" is withdrawn.** It described a field the game does not
+read.
+
+**What survives, and what does not:**
+
+* ✅ The clipping on 3-1 is REAL — photographed on the A56, side by side with a correct 3-2.
+* ✅ The renderer is faithful (R729i, R729n) and the data is Rovio's (R729g). Those are unaffected.
+* ✅ `CameraSystem.lua` hardcodes `k['ipad']` (R729r) — a 4:3 envelope on a 2.167 screen. Still true,
+  still the most likely mechanism.
+* ❌ The specific predicate, the 43-level list, and the "worst offenders" ranking are all withdrawn.
+
+⚠️ **AND THIS IS WHY THE PATCH WAS HELD.** Four iterations of this thread asked to patch 43 levels;
+the count was wrong every time, and the level that motivated it was never in the set. Had the sweep
+rule not been in force, the repo would now contain 43 edits justified by a field the engine ignores.
+
+📌 **Open again, and honestly:** what actually clips 3-1? Candidates, none tested — the castle camera
+falling back to top-level when its `ipad` sub-table is absent (Level43 is exactly that shape); the
+4:3→19.5:9 fit cropping horizontally regardless of bounds; or a `snapPoints`/zoom limit
+(`CameraSystem#43` builds `snapPoints` from `px`/`py`/`sx`, not from `left`/`right` at all — which the
+disassembly showed and I did not follow up).
 
 📌 Superseded (kept for the record): (2) log `selectAssetProfile` on the A56 to learn the resolved profile;
 (3) re-run the sweep reading bounds from THAT profile; (4) only then count affected levels — and note
