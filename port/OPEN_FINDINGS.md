@@ -5064,7 +5064,45 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
-### 🎯 R734 — **#10 SOLVED ON THE A56: the stars are NOT lost. The HUD COUNTER is wrong.** Photographed
+### ⛔ R734e — **R734's HEADLINE IS WRONG AND I AM WITHDRAWING IT. The header star is a CURRENCY.**
+
+R734 (below) concluded: *"the header renders 0 while the real total is 167 ⇒ a DISPLAY DEFECT."*
+**That inference is unsupported.** `IngameCurrencyFrame.lua` builds the header's three items and the
+star is one of them:
+
+    [127] GETGLOBAL R5 <- _G['IngameCurrencyItem']
+    [128] SELF      R6 <- R5; R5 <- R5[k['new']]
+    [130] SETTABLE  R7[k['name']] <- k['extrastars']
+    [131] SETTABLE  R7[k['hidePlus']] <- k[True]
+
+The header ⭐ is **`extrastars`, a CURRENCY**, constructed exactly like `gemsItem` and `coinsItem`.
+It is NOT the collected-star total. ⇒ **`0` is very likely CORRECT** — the owner has no extrastars
+currency, no gems and no coins, and has never purchased any.
+
+⭐ **The screenshot corroborates this independently, and I looked straight past it:** gems and coins
+each render a blue **+** button and the star does not. That is `hidePlus=true` in the code above. The
+evidence for "currency" was in the image I used to argue "display defect".
+
+**What survives from R734, and it is the part that matters to the owner:** the save is intact and has
+grown — 107/189 → **139/189**, 2,341,730 → **3,184,130**. `ABSHIM_SAVGUARD` is holding. That is
+measured and stands.
+
+**What does NOT survive:** there is no demonstrated display defect, and #10 is not solved. The most
+likely explanation is that the owner is reading the extrastars currency counter and taking it for
+their star total. *"Occasionally showing 36"* is consistent with a currency that was earned and spent
+— but that is a guess and is NOT recorded as a finding.
+
+🛑 **THIS IS THE SECOND TIME IN ONE SESSION I REVERSED MYSELF ON THIS EXACT COUNTER.** I first told
+the owner it was probably the currency beside the gems; then the screenshot showed a star icon and I
+**withdrew the correct answer** in favour of the wrong one, because an icon looked like what I
+expected. Reading the code took two queries and would have settled it before either claim. An icon is
+not a schema.
+
+📌 Still open for #10: whether `extrastars` can legitimately reach 36 and return to 0 in normal play.
+Until that is known, the honest statement to the owner is "your stars are safe; the number you are
+watching is a different quantity" — not "solved".
+
+### 🎯 R734 — ⛔ HEADLINE WITHDRAWN BY R734e ABOVE. Device evidence below still stands
 
 Device session on the owner's **SM-A566B (API 36, arm64-v8a, R5GYC5E7KTJ)**, running
 `-userfix-open.apk` **75a8895f04d7e38f** (verified by `sha256sum` of the installed base.apk, not by
