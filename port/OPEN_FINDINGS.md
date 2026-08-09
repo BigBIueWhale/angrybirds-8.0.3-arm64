@@ -2855,6 +2855,31 @@ exists and both arms work on it.
 30 — both arms passed the byte check — which supports the "API 25 rewrites the APK on install"
 explanation rather than anything wrong with the artifact.
 
+### 🔧 R729o — the sweep's coverage problem is EXTRACTION, not detection: **1067 of 1082 levels do declare a camera**
+
+R729f reported "read 109 level files" and treated the other 973 as probably-not-levels. **That was
+wrong, and it understated the problem.** Counting which files actually `SETGLOBAL` the camera tables:
+
+    1082 level files
+    1067 set BOTH birdCameraData and castleCameraData
+      15 set neither — all `EggDefender_*.scripts.lua`, a different game mode
+         (globals: birdLimit, waves, filename, useRedBirdSpeciality)
+
+So **98.6% of levels declare a camera, and `cam_left()` recovers values from only 109 of them.** The
+gap is not "those files are not levels" — it is that the extractor handles one construction shape.
+`cam_left` walks `LOADK` / `NEWTABLE` / `SETTABLE` / `SETGLOBAL` in the **main proto's** instruction
+stream; a level whose table is built with a constructor (`SETLIST`), or inside a nested closure,
+yields `{}` and is silently counted as unreadable.
+
+⇒ **"43 affected levels" was measured on a 10% sample**, and R729f's own warning that it was a floor
+was right for the wrong reason. The true figure is unknown and could be ~10x larger.
+
+📌 The fix is bounded and mechanical: extend the reader to `SETLIST` and to nested protos, then
+**validate it against the known cases before believing the output** — Level77 (`bird left == castle
+left`) and Level43 (`bird.right` short by 201.6) must both still be found, and the count of readable
+files must go from 109 toward 1067. **A reader that reports more coverage but loses a known case has
+regressed, not improved** — which is exactly the trap R729e fell into.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
