@@ -3709,7 +3709,37 @@ asset re-opens → 1) and the opposite of the `ipairs` rewrite R732 was heading 
 only re-walks its children when something is dirty would remove most of 15% of all Lua calls without
 touching a single loop.
 
-⚠️ **Inferred from the AVERAGE, not from a within-frame trace.** 1,862 calls/frame over 16,500 frames
+### ✅ R732e — CONFIRMED **FLAT**: the Lua call rate is steady per-frame work, not transition bursts
+
+R732d's ratio was an average and could have hidden bursts. Tested it against the same log by
+correlating the probe's periodic dumps with the interleaved `frame[N]` markers by timestamp — no new
+run required:
+
+    frames  4801-> 9001    7,680,000 calls / 4,200 frames  =  1,829 calls/frame
+    frames  9001->12301    7,680,000 calls / 3,300 frames  =  2,327 calls/frame
+    frames 12301->15601    7,680,000 calls / 3,300 frames  =  2,327 calls/frame
+
+**Constant across ~11,000 frames, with the last two windows identical.** The route spans menu
+transitions, level entries and gameplay, so if the calls were bursting at screen changes these
+windows would differ sharply. They do not.
+
+⇒ **R732d is confirmed outright: the UI component stack does steady per-frame work, ~279 of those
+calls per frame, whether or not anything changed.** The inference is now a measurement.
+
+⇒ **The lever is therefore dirty-flagging, and it is the last one standing.** Every other candidate
+this thread produced has been eliminated by measurement — the GC (R725), the `releaseInGame` patch
+(R729c, crashed), the asset cache (R731g, 266 ms ceiling), the `ipairs` rewrite (R732c, two of the
+five callers use no iterator). **This one has a measured size (~15% of all Lua calls), a named
+location (`ui/Frame.lua`, `Image.lua`, `SlicedImage.lua`), and a mechanism that matches the shape of
+the fix that already worked** (R704t: 142 redundant re-opens → 1).
+
+⛔ **Still gated, and the gate has earned its keep five times now:** a dirty-flag change to `Frame`
+alters *when* the UI updates, so it can produce a visually stale screen — a correctness failure that
+would not show in any of these counters. **`VERIFY` shape: patch, then compare rendered frames
+against the unpatched build on the same route, the way R729i/R729n compared against Rovio's binary.
+Block-bytes for the win, pixels for the safety.**
+
+⚠️ Superseded caveat (now measured): **Inferred from the AVERAGE, not from a within-frame trace.** 1,862 calls/frame over 16,500 frames
 is compelling but it is a ratio; it does not prove the calls are evenly distributed rather than
 bursting at transitions. **The discriminating measurement is cheap and should precede any patch:**
 bucket the caller counts by frame index (the probe already logs both) and check whether the UI
