@@ -5323,6 +5323,40 @@ and was re-verified by installing their build back and reading the hash off the 
 measured", rather than reporting a number it did not take. That is the behaviour every probe in this
 file was eventually forced to learn.
 
+### 🎯 R741 — **3-1 vs 3-2 DONE ON THE A56 — and the "good" one is the level ZOOMFIX ALREADY PATCHES**
+
+Exited via the pause menu's level-select (BACK only toggles the overlay — R740). Both levels named by
+the engine's log, not by tile position:
+
+    tile 1 on page 3  ->  Level43.lua   slingshot left, then EMPTY DESERT; target OFF the right edge
+    tile 2 on page 3  ->  Level77.lua   whole level framed: slingshot, birds, pigs top AND bottom,
+                                        structures spanning the view
+
+`poachedeggs_3_1_Level43_default_framing.png` / `poachedeggs_3_2_Level77_default_framing.png`.
+
+⭐ **The owner's A/B is reproduced: adjacent tiles frame their levels completely differently.** That is
+what they told me to look at, and they were right.
+
+🔑 **THE PART THAT MATTERS: tile 2 is `Level77`, which is the level `ABSHIM_ZOOMFIX` ALREADY PATCHES
+(R705).** So this is not Rovio-vs-Rovio — it is **unfixed `Level43` vs FIXED `Level77`**, on one
+screen, on the owner's phone. Two readings follow and they point the same way:
+* the camera fix **works** — the patched level frames correctly at 19.5:9;
+* **`Level43` has the same class of defect and is NOT patched.**
+
+⚠️ **Why tile 2 is Level77 and not Level44:** this build carries `ABSHIM_OPENLEVELS`, which rewrites
+`level_selection_layouts.lua` — **the tile→level mapping is not stock.** Anyone repeating this must
+read the level name from the log, never from the tile number. (Had I trusted the tile, I would have
+reported "3-2 = Level44".)
+
+📌 **Next, and it is now a small, named job:** apply the R705 camera fix to `Level43` as well —
+`patch_level_camera.py` exists and fixed exactly one level on a predicate (`birdZeroPosX` outside
+`left`) that R729f showed does not describe `Level43`. So the patch tool is there; **the predicate is
+what needs widening**, and R729s withdrew the old one. Do not reuse the withdrawn `bird.right <
+castle.right` test — that is the field the engine does not read (R729r).
+
+ⓘ Still not done: whether pinch recovers the castle on `Level43`. It matters less now — the level
+opens mis-framed before any gesture — but only a human can perform it on this production device.
+
 ### 📸 R740 — **POACHED EGGS 3-1 PHOTOGRAPHED ON THE A56: the target is OFF-SCREEN at default framing**
 
 Navigated by taps only — no pinch needed, because the **default framing already shows it**. Level
