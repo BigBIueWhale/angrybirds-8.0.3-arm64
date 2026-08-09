@@ -47,6 +47,53 @@ static void *asym(const char *n){ void *p=dlsym(RTLD_DEFAULT,n); if(!p){ static 
  * table is 8 bytes per entry, so 4096 costs 32 KB to remove a cliff we were sitting on the edge of. */
 #define ASSET_BUF_MAX 4096
 static struct { uint32_t tok, gbuf; } g_abuf[ASSET_BUF_MAX]; static int g_nabuf;
+/* ---- ABSHIM_ASSETRO: is the asset buffer READ-ONLY to the guest? -------------------------------
+ * R731. Level entry re-reads 137 assets every time for the SAME level (~3.2 s on the A56), and the
+ * surviving fix is a cache keyed by PATH so a re-open returns already-decompressed bytes. That is
+ * only SAFE if the guest never writes into the buffer AAsset_getBuffer handed it — otherwise a
+ * second opener receives a mutated copy, silently, and not at the moment of the write.
+ *
+ * This answers it without touching Unicorn hooks: hash the buffer when getBuffer returns it, re-hash
+ * at AAsset_close, and report any that differ. A mismatch means the guest mutated the bytes and the
+ * path cache MUST NOT be built as designed.
+ *
+ * ⚠️ Deliberately reports BOTH counts. "0 mutated" is only meaningful beside a non-zero "checked" —
+ * a probe that hashed nothing would print the same reassuring zero. MEASUREMENT ONLY. */
+#ifdef ABSHIM_ASSETRO
+static struct { uint32_t tok; uint32_t h; uint32_t len; char path[120]; } g_aro[64];
+static int g_naro; static unsigned long long g_aro_checked, g_aro_mutated, g_aro_skipped;
+static uint32_t aro_hash(cpu_t *c, uint32_t g, uint32_t len){
+    uint32_t h=2166136261u; uint8_t b;
+    if(len>65536u) len=65536u;                 /* bounded: hashing megabytes per open would dominate */
+    for(uint32_t i=0;i<len;i++){ if(uc_mem_read(c->uc,g+i,&b,1)!=UC_ERR_OK) return 0; h=(h^b)*16777619u; }
+    return h;
+}
+static void aro_note(cpu_t *c, uint32_t tok, uint32_t g, uint32_t len, const char *path){
+    if(g_naro>=64){ g_aro_skipped++; return; }
+    g_aro[g_naro].tok=tok; g_aro[g_naro].h=aro_hash(c,g,len); g_aro[g_naro].len=len;
+    snprintf(g_aro[g_naro].path,sizeof g_aro[0].path,"%s",path?path:"?"); g_naro++;
+}
+static void aro_check(cpu_t *c, uint32_t tok, uint32_t g){
+    for(int i=0;i<g_naro;i++){
+        if(g_aro[i].tok!=tok) continue;
+        g_aro_checked++;
+        uint32_t h2 = g ? aro_hash(c,g,g_aro[i].len) : g_aro[i].h;
+        if(g && h2!=g_aro[i].h){
+            g_aro_mutated++;
+            static int (*rl)(int,const char*,const char*,...)=0; static int t=0;
+            if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+            if(rl) rl(6,"abshim","[assetro] MUTATED '%s' len=%u  %08x -> %08x",g_aro[i].path,g_aro[i].len,g_aro[i].h,h2);
+        }
+        if((g_aro_checked % 64ull)==1ull){
+            static int (*rl2)(int,const char*,const char*,...)=0; static int t2=0;
+            if(!t2){t2=1; rl2=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+            if(rl2) rl2(4,"abshim","[assetro] checked=%llu mutated=%llu skipped=%llu (0 mutated is only meaningful if checked>0)",
+                        g_aro_checked,g_aro_mutated,g_aro_skipped);
+        }
+        g_aro[i]=g_aro[--g_naro]; return;
+    }
+}
+#endif
 static uint32_t abuf_find(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok) return g_abuf[i].gbuf; return 0; }
 static unsigned long g_abuffull;   /* overflow must announce itself: silently it is a heap leak */
 static void     abuf_put (uint32_t tok, uint32_t gbuf){
@@ -597,6 +644,9 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl((len>0&&g)?4:6,"abshim","[AAsset_getBuffer] '%s' len=%lld buf=%s g=0x%x%s",g_last_asset,(long long)len,buf?"ok":"NULL",g,(len>0&&!g)?" <<< GALLOC-FAIL(null data ptr!)":((len>0)?"":" <<< EMPTY")); }
         set_r0(c,g); return 1;
+#ifdef ABSHIM_ASSETRO
+        aro_note(c, at, g, (uint32_t)(len>0?len:0), g_last_asset);
+#endif
     }
     if(!strcmp(name,"AAsset_getLength64")||!strcmp(name,"AAsset_getLength")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at);
@@ -611,7 +661,11 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
     }
     if(!strcmp(name,"AAsset_close")){
         uint32_t at=WA; void*as=ht_resolve(J->ht,at); RES(close_t,cl,"AAsset_close"); if(cl&&as)cl(as);
-        uint32_t g=abuf_take(at); if(g) galloc_free(c->asset_heap,g);   /* free the copied guest buffer (mirrors device unmap) */
+        uint32_t g=abuf_take(at);
+#ifdef ABSHIM_ASSETRO
+        aro_check(c, at, g);        /* re-hash BEFORE the free: after it the bytes are gone */
+#endif
+        if(g) galloc_free(c->asset_heap,g);   /* free the copied guest buffer (mirrors device unmap) */
 #ifdef ABSHIM_WAVSUB
         wav_unmark(at);            /* before ht_delete_ref: the token is about to be recyclable */
 #endif

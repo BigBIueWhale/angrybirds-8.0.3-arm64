@@ -3395,7 +3395,35 @@ read-only after the first `getBuffer` and see whether the guest faults (Unicorn 
 exactly as R729c's fault did), or hash each buffer at `AAsset_close` against its contents at
 `getBuffer` and report any that differ.
 
-📌 Order: (1) prove read-only with one of those two probes; (2) only then implement the path cache
+### 🔇 R731b — the read-only probe was **compiled out**, and "0 mutated" means nothing
+
+Implemented `ABSHIM_ASSETRO` (hash at `AAsset_getBuffer`, re-hash at `AAsset_close`, report
+mismatches), wired the flag, built `…-mirror-openlevels-assetro.apk`, ran the episodes route.
+
+    [assetro] lines in the run: 0
+    MUTATED lines: 0
+
+**And that is not a result.** Checking the binary rather than trusting the filename:
+
+    [assetro] string present in binary: False        <- the probe is NOT in the build
+    AAsset_getBuffer lines in the run: 1936          <- the route exercised the path 1936 times
+
+**The artifact got the `-assetro` suffix but the code was compiled out**, so the run measured a build
+with no probe in it. "0 mutated" is the reassuring zero a silent instrument always prints — the exact
+trap this file has recorded repeatedly, and it was caught only because the binary was checked.
+
+⚠️ **Cause not yet identified.** `-DABSHIM_ASSETRO` is appended to `CUTFLAG` at line 435, four lines
+after `ABSHIM_LEVELSUB` which demonstrably *does* reach `bridge_asset.c` (R730d's substitution fired),
+so "CUTFLAG does not apply to that file" is ruled out. Remaining candidates, untested: the compile
+command consumes `CUTFLAG` before line 435; or a stale object file was reused.
+
+📌 **Next, and it is one command before anything else: `grep` the built `.so` for the probe string as
+part of the BUILD, not after the run.** Every probe in this repo should assert its own presence at
+build time — `emu_origcompare.sh` already verifies an APK by bytes, and `Dockerfile.ab-emu-30`
+asserts its own image exists. A probe that can vanish silently is worse than no probe, because its
+null result looks like evidence.
+
+📌 Superseded ordering: (1) prove read-only with one of those two probes; (2) only then implement the path cache
 with a byte budget; (3) measure in **block-bytes and `[opener]` counts**, not fps (R727: fps cannot
 resolve below ~4% on this rig); (4) watch the heap, because this is the same memory-for-latency trade
 R704d rejected and R704u only cleared for `keepAssetsInMemory` after a 20-minute soak.

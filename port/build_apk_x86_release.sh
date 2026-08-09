@@ -429,6 +429,10 @@ if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSH
 # /data/local/tmp/abshim_levelsub.txt, so ONE build can exercise many of the 1082 level scripts that
 # have never executed here (R136aq). Diagnostic only; never in the shipped artifact.
 if [ "${ABSHIM_LEVELSUB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LEVELSUB"; fi
+# ABSHIM_ASSETRO=1 — R731: is the asset buffer READ-ONLY to the guest? The path-keyed cache that
+# would kill the 137-asset re-read on level entry is only safe if it is. Hash at getBuffer, re-hash
+# at close, report mismatches. MEASUREMENT ONLY.
+if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ASSETRO"; fi
 # ABSHIM_UBSAN=1 — build the shim with UndefinedBehaviorSanitizer.
 # WHY: R136af blocks shipping the native Lua VM because its arm64 build has never executed anywhere.
 # Float semantics were already proven bit-identical x86<->AArch64 (R136aa), so the remaining way the
@@ -907,6 +911,7 @@ fi
 # R727: CALLCOST changes the shim binary, so it gets its own name — a trailing suffix, for the same
 # reason LUAGC does (an ordinary assignment loses to later rules and the A/B compares one file).
 if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callcost.apk"; fi
+if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-assetro.apk"; fi
 if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luawho.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
