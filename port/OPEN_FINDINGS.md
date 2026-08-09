@@ -3873,6 +3873,47 @@ and hoped to match Rovio's build. **The `x8` in `lsl #3` also re-confirms the 4-
 finding independently for the third time** (R726 via `CallInfo` 0x18, R729x via the camera constants,
 here via `sizeof(TValue)`).
 
+### ⚠️ R733e — read the C branch: it is a COMPLETE model — and it **invalidates my own `C-needgrow = 0`**
+
+Disassembled `engine+0x7c84dc`. Every field the predictor needs is there, and every offset matches
+what the census used:
+
+    0x7c84dc  rsb  r3, ip, r3        ; available stack space
+    0x7c84e0  cmp  r3, #0x320        ; REQUIRES > 800 bytes = 100 TValues
+    0x7c84e4  ble  0x7c87d0          ; -> grow stack
+    0x7c84e8  ldr  r3,[r4,#0x24]     ; L->end_ci
+    0x7c84f0  addne r8, r8, #0x18    ; ci++            (CallInfo stride 0x18)
+    0x7c84f4  strne r8,[r4,#0x14]    ; L->ci = ci
+    0x7c84f8  beq  0x7c8850          ; -> growCI
+    0x7c8508  str  r5,[r8,#4]        ; ci->func        (+4)
+    0x7c8514  str  r5,[r8]           ; ci->base        (0)
+    0x7c8518  str  r5,[r4,#0xc]      ; L->base         (0xc)
+    0x7c851c  str  r2,[r8,#8]        ; ci->top = L->top + 800   (+8)
+    0x7c8520  str  fp,[r8,#0x10]     ; ci->nresults    (+0x10)
+    0x7c8524  ldrb r3,[r4,#0x38]     ; L->hookmask ; tst #1 (LUA_MASKCALL) -> hook path
+    0x7c8544  blx  r3                ; f(L)
+
+**That is a complete, exact model of the C path** — nine stores, one indirect call, two bail-out
+branches. Small enough to predict field-for-field, exactly as R733c hoped.
+
+🚨 **AND IT INVALIDATES `C-needgrow = 0`.** The engine requires **`> 0x320` (800 bytes = 100
+TValues)** of headroom; **R733c's census tested for 160 bytes** (`LUA_MINSTACK` = 20 × 8), a threshold
+five times too small. **So "not one of 32 million C calls needed stack growth" is not established** —
+the census would have counted a call with 200 bytes spare as eligible when the engine sends it to
+`0x7c87d0` to grow.
+
+⇒ **`C-elig = 84%` is an UPPER BOUND, not a measurement.** The true eligible share is somewhere at or
+below it, and the difference matters: if a large fraction actually needs growth, the fast path must
+implement reallocation after all — the surface R733c believed it had eliminated.
+
+📌 **Re-run the census with `> 800` instead of `>= 160`.** One constant. It is the same class of error
+as R729s (a predicate read against the wrong field) and it was caught the same way — by reading the
+code the number was supposed to describe, rather than by trusting the number.
+
+ⓘ Two hours of this thread have been spent measuring things that turned out to describe something
+other than what was claimed. **Each was caught before it reached a patch, and each was caught by
+reading the engine rather than by re-running the harness.**
+
 📌 The C branch is at **`engine+0x7c84dc`**. That is the entry point a native fast path would replace,
 and it is also the cheapest possible place to hook for the predictor: everything reaching it has
 already passed the `tt == LUA_TFUNCTION` and `isC` tests, so the predictor needs no re-checking.
