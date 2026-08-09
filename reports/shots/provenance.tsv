@@ -148,3 +148,5 @@ sysc	46c562d7998a63c08b0fdd95197b1d43b567cd749e325f7a4f8ff56a237c2366	angrybirds
 alr	acd324a2d6fc832ae6f71c8f575c36bc9fd2d9f19a26959c67dc2439d17a2c99	angrybirds-8.0.3-x86shim-mirror-assetlr.apk	emu_modern_playthrough.sh	abtest34	ced15f6cdfb40228
 chain	b8c4e8d2dc98fa356130b17b2f402be1d3b15836dcef945a45666d6767890696	angrybirds-8.0.3-x86shim-mirror-assetlr.apk	emu_modern_playthrough.sh	abtest34	7db9005d851691f0
 opener	61c02fff574fb935bac0f18d324e00617f4bc5245f851eb04bd462da7a235e44	angrybirds-8.0.3-x86shim-mirror-openlevels-assetro.apk	emu_opener.sh	abtest34	809bf6d3f2a96aea
+phone_play_userfix	75a8895f04d7e38fb81b08e079b091962ae4f237cbd6b46dece23f0f5b7af5bb	angrybirds-8.0.3-arm64-userfix-open.apk	phone_play.sh	device:SM-A566B/api36	20260809
+phone_verify_userfix	75a8895f04d7e38fb81b08e079b091962ae4f237cbd6b46dece23f0f5b7af5bb	angrybirds-8.0.3-arm64-userfix-open.apk	phone_verify_all.sh	device:SM-A566B/api36	20260809

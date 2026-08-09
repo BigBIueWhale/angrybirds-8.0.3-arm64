@@ -5064,6 +5064,90 @@ the same shape as the withdrawn "43 affected levels" (R729s), which came from a 
 looked right and read the wrong field. **A sweep's output is a candidate list, not a result**, and the
 filtering has to happen before the number is stated, not after someone asks.
 
+### 🎯 R734 — **#10 SOLVED ON THE A56: the stars are NOT lost. The HUD COUNTER is wrong.** Photographed
+
+Device session on the owner's **SM-A566B (API 36, arm64-v8a, R5GYC5E7KTJ)**, running
+`-userfix-open.apk` **75a8895f04d7e38f** (verified by `sha256sum` of the installed base.apk, not by
+assumption). Screenshot: `reports/shots/device_20260809/episodes_stars0_vs_139of189.png`.
+
+    Poached Eggs   Score 3,184,130   * 139/189   feather 0/63
+    Tutorial                         *  28/45
+    top-right HUD  * 0    gem 0    coin 0
+
+⭐ **THE SAVE IS INTACT AND HAS GROWN.** R729 measured 107/189 and score 2,341,730 on this phone;
+it is now **139/189 and 3,184,130**. `ABSHIM_SAVGUARD` is holding and no progress is being lost.
+
+⇒ **The owner's "stars reset to zero" is a DISPLAY DEFECT in the header counter, not data loss.**
+The header renders **0** while the real total is 139 + 28 = **167**. That also explains the
+"occasionally shows 36" detail — a counter that is wrong is free to be wrong by varying amounts. The
+distinction matters enormously to the owner: nothing they earned was ever gone.
+
+⛔ **AND IT CORRECTS A CLAIM I MADE REPEATEDLY THIS SESSION.** I described `-userfix-open.apk` as
+"every level unlocked". **Mighty Hoax, Flock Favorites, Danger Above, Short Fuse, The Big Setup,
+Ham 'Em High and Mine and Dine are ALL STILL PADLOCKED** in the screenshot. `ABSHIM_OPENLEVELS`
+rewrites `level_selection_layouts.lua`, which governs LEVELS WITHIN an episode — it does not unlock
+EPISODES. The claim was too broad and the screenshot refutes it.
+
+### 🔗 R734b — HYPOTHESIS (not a finding): #10 and the progression complaint may be ONE defect
+
+If the episode-unlock gate reads the same star total the header renders as **0**, then a counter
+defect would hold every episode locked no matter how many stars are earned — which is exactly the
+owner's fourth report, that star-gated progression is "unbearable".
+
+**Stated as a hypothesis because it is not measured.** What would settle it: find what feeds the
+header counter, and whether the episode gate consults that same value or counts stars directly from
+the save. If they share a source, one fix closes two user bugs. If they do not, this is a coincidence
+of two separate defects and must not be reported as one.
+
+⚠️ Do NOT patch on the strength of the pattern alone — that is the shape of `releaseInGame` (R729c),
+where a coherent story about two call sites produced a build that branched past the end of `.text`.
+
+### 🚨 R734c — MY DEVICE RUN EVICTED THE DELIVERABLE'S DEVICE PROVENANCE. The gate caught it
+
+`test_devclaim.sh` failed after the session: *"README.md asserts something about af05dc37… on
+hardware, but no provenance row names it."* Not a false alarm — the diff of `provenance.tsv` was
+
+    -phone_verify  af05dc37da3fdd59…  angrybirds-8.0.3-arm64.apk  phone_verify_all.sh  device:SM-A566B/api36
+    -phone_play    af05dc37da3fdd59…  angrybirds-8.0.3-arm64.apk  phone_play.sh        device:SM-A566B/api36
+    +phone_verify  75a8895f04d7e38f…  …-userfix-open.apk          phone_verify_all.sh  device:SM-A566B/api36
+    +phone_play    75a8895f04d7e38f…  …-userfix-open.apk          phone_play.sh        device:SM-A566B/api36
+
+Those two were **the ONLY rows carrying the deliverable's full sha together with `device:`** — the
+entire evidentiary basis for the README's device-verified claim. 29 other rows name `af05dc37`, none
+with `device:`.
+
+**This is the ledger working as designed, not corruption.** `record_build()` keeps ONE ROW PER LABEL
+so the file shows the LATEST capture. ⇒ **running any phone harness against a VARIANT silently
+evicts the deliverable's device provenance**, because the label is `(tag, harness)` and does not
+include the artifact.
+
+**Fixed without weakening the gate and without inventing currency:** restored the two `af05dc37` rows
+(true, and the record of a verification that really happened) and re-recorded today's run under
+`phone_play_userfix` / `phone_verify_userfix`, which collide with nothing. `ALL DEVCLAIM CASES HOLD`.
+📌 The underlying design issue stands: any future variant test through the same harness will do this
+again. The label should include the artifact.
+
+ⓘ **`test_docdigest.sh` also caught me**: rebuilding `luavmverify` for variant freshness left
+`port/ONDEVICE.md` documenting `262d718fb9e90edd…` while the artifact is `dfd83dad2b3aa76c…` — "that
+table is used to verify what is about to be installed on a phone." Updated.
+
+ⓘ **Session note: step 1 of `phone_session.sh` FAILED, and the harness predicted why.** "no level file
+was loaded — this run did not play anything… check for a modal dialog sitting over the menu (a
+'Welcome!' panel for the Mighty League is the known one)". That is exactly what the capture shows
+(`league_welcome_modal_blocked_play.png`). The game was healthy throughout — frames advanced
+5101 -> 14401 across 6 cycles, the surface changed in all 6 captures, one pid. Steps 4 and 5 failed
+downstream of it; steps 2, 3 and 6 passed, and step 6 measured the mixer BEATING real time.
+
+🛑 **MY OWN ERROR, RECORDED BECAUSE IT TOUCHED THE OWNER'S DEVICE.** I read a screenshot captured
+during the session, computed tap coordinates from it, and sent the tap minutes later **without
+re-checking what was in the foreground**. Angry Birds had exited; the foreground was the owner's own
+`in.snapcore.screen_alive` utility, and the tap landed in ITS settings UI. The mode still reads
+"Always" afterwards so it likely changed nothing, but I cannot prove it and did not tap again to
+"check", because more blind input is how that compounds. **Every subsequent tap in this session is
+guarded**: the script reads `topResumedActivity` and refuses unless it is `com.rovio.angrybirds/*`.
+Acting on stale state is the same failure this file spent all of R733aa-aj cataloguing in the build
+system; it is worse here because the target was not a build artifact.
+
 📌 Superseded next step (kept so the reasoning chain is readable): replicate; then measure **fps** on the same rig (6.9% is above the ~4% floor, so it may now
 be visible where every earlier candidate was not); then decide whether it ships — noting the shipped
 deliverable still carries **none** of this, and `af05dc37da3fdd59` is unchanged. ⓘ Superseded condition (now met): **`VERIFY` must be re-run for the `0x7c8374` entry before
