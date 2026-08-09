@@ -62,6 +62,13 @@ static struct { uint32_t tok, gbuf; } g_abuf[ASSET_BUF_MAX]; static int g_nabuf;
 #ifdef ABSHIM_ASSETRO
 static struct { uint32_t tok; uint32_t h; uint32_t len; char path[120]; } g_aro[64];
 static int g_naro; static unsigned long long g_aro_checked, g_aro_mutated, g_aro_skipped;
+/* R731g: WHERE does the ~1070 ms per re-load burst go — the platform open, or getBuffer (which is
+ * what actually decompresses)? The path-keyed cache can only skip the second, so if the cost is in
+ * the first the cache is the wrong fix. Two clocks, nothing else. */
+static unsigned long long g_aro_open_ns, g_aro_open_n, g_aro_gb_ns, g_aro_gb_n;
+#include <time.h>   /* clock_gettime: not pulled in by this TU's existing headers */
+static unsigned long long aro_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
 static uint32_t aro_hash(cpu_t *c, uint32_t g, uint32_t len){
     uint32_t h=2166136261u; uint8_t b;
     if(len>65536u) len=65536u;                 /* bounded: hashing megabytes per open would dominate */
@@ -87,8 +94,9 @@ static void aro_check(cpu_t *c, uint32_t tok, uint32_t g){
         if((g_aro_checked % 64ull)==1ull){
             static int (*rl2)(int,const char*,const char*,...)=0; static int t2=0;
             if(!t2){t2=1; rl2=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
-            if(rl2) rl2(4,"abshim","[assetro] checked=%llu mutated=%llu skipped=%llu (0 mutated is only meaningful if checked>0)",
-                        g_aro_checked,g_aro_mutated,g_aro_skipped);
+            if(rl2) rl2(4,"abshim","[assetro] checked=%llu mutated=%llu skipped=%llu | open %llu calls %llu ms | getBuffer %llu calls %llu ms",
+                        g_aro_checked,g_aro_mutated,g_aro_skipped,
+                        g_aro_open_n, g_aro_open_ns/1000000ull, g_aro_gb_n, g_aro_gb_ns/1000000ull);
         }
         g_aro[i]=g_aro[--g_naro]; return;
     }
@@ -526,7 +534,13 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
             }
         }
 #endif
+#ifdef ABSHIM_ASSETRO
+        unsigned long long _t0=aro_now();
+#endif
         void*as=(op&&mgr)? op(mgr,path,(int)mode):0;
+#ifdef ABSHIM_ASSETRO
+        g_aro_open_ns += aro_now()-_t0; g_aro_open_n++;
+#endif
         snprintf(g_last_asset,sizeof g_last_asset,"%s",path);   /* DIAG: for getBuffer correlation */
 #ifdef ABSHIM_OPENER
         opn_tally(c,path);   /* R704p/R704r: bucket this open by Ghidra call site, fresh vs re-load */
@@ -634,7 +648,13 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
         }
 #endif
         RES(getBuffer_t,gb,"AAsset_getBuffer"); RES(getLength64_t,gl,"AAsset_getLength64");
+#ifdef ABSHIM_ASSETRO
+        unsigned long long _g0=aro_now();
+#endif
         const void*buf=(gb&&as)?gb(as):0; int64_t len=(gl&&as)?gl(as):0;
+#ifdef ABSHIM_ASSETRO
+        g_aro_gb_ns += aro_now()-_g0; g_aro_gb_n++;   /* closes the clock opened before the RES() pair */
+#endif
         /* galloc len+1 and NUL-terminate: the engine treats text assets (config.json/assets.list/
          * *.lua) as C strings and over-reads past `len` if there's no terminator; the trailing
          * byte lands in uninitialised guest heap (benign zeros in a fresh process, GARBAGE in a

@@ -3518,8 +3518,41 @@ buffer (`aro_hash` caps `len`), so a mutation only beyond 64 KB in a larger asse
 and this is the **x86 mirror**, though nothing about guest writes is architecture-specific and R729n
 established the mirror runs the same program.
 
-📌 Next: build the path-keyed LRU cache with a byte budget, measure in **block-bytes and `[opener]`
-counts** (R727: fps cannot resolve below ~4% here), and watch the heap — the same memory-for-latency
+### ❌ R731g — MEASURED BEFORE BUILDING: **the path-keyed cache would not fix it.** The platform asset calls are not the cost
+
+The cache can only skip work done inside `AAssetManager_open` and `AAsset_getBuffer`. So those were
+timed before a line of it was written:
+
+    open       2386 calls    37 ms    (~0.015 ms each)
+    getBuffer  1921 calls   229 ms    (~0.12  ms each)
+    -------------------------------------------------
+    total platform asset time, WHOLE 6-round route:  266 ms
+
+**266 ms across an entire route** — against a level-entry burst of **~1070 ms for 137 opens** and a
+level entry costing **~3.2 s** (R729, on the A56). The platform calls are a small fraction of the
+very thing the cache was meant to remove.
+
+⇒ **A path-keyed byte cache is the WRONG FIX.** Its entire achievable saving is bounded by that
+266 ms, most of which is not even in the transitions. The ~1070 ms is spent *after* the bytes
+arrive — the guest's own parsing, texture upload and Lua — which no byte cache touches.
+
+⚠️ Scale caveat, stated: this is the x86 mirror and the A56's storage is slower. But the **ratio** is
+what decides it — `getBuffer` is 0.12 ms/call here; even **10x slower** on the phone is
+`137 x 1.2 ms = 164 ms` of a ~1070 ms burst, still a minority. The conclusion survives an order of
+magnitude.
+
+✅ **This is the R541 gate working exactly as intended, for the third time** (R541 killed the
+no-op-entry work, R725 killed the GC lever, this kills the asset cache) — **each before anything was
+built.** The read-only proof of R731f is not wasted: it stands as a fact about the engine, and it
+cost one probe rather than an implementation.
+
+📌 **Where the level-entry time actually is, and the next question:** not asset I/O. The candidates
+are the same ones R726 already ranked for menu transitions — Lua (58.3% of guest work, call path
+18.3%) and scene setup. **The right next move is to profile a LEVEL ENTRY with `ABSHIM_GPROF`, which
+has still only ever been pointed at menu transitions and gameplay.**
+
+📌 Superseded: build the path-keyed LRU cache with a byte budget, measure in block-bytes and
+`[opener]` counts, and watch the heap — the same memory-for-latency
 trade R704d rejected and R704u only cleared after a soak.
 
 📌 Superseded: `-c` compile the single file and `nm` the object. Symbol present in the `.o` but absent from
