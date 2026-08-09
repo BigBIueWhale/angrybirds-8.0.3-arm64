@@ -78,6 +78,15 @@ if [ -n "${ABSHIM_LEVELSUB_TARGET:-}" ]; then
       *"${ABSHIM_LEVELSUB_TARGET##*/}"*) say "  [ OK ] the engine opened the substituted level" ;;
       *) say "  [FAIL] substitution not confirmed — refusing to measure"; exit 1 ;;
     esac
+    # R730d: the app DIED after a confirmed substitution and no crash evidence was captured, so the
+    # cause was unknown for a whole iteration. Never let a dead process go unexplained again.
+    if [ -z "$(adb shell pidof com.rovio.angrybirds | tr -d '\r')" ]; then
+        say "  [DEAD] the process is gone after the substitution — capturing evidence:"
+        adb logcat -d -b crash 2>/dev/null | tail -12 | sed 's/^/     crash| /' | tee -a "$LOG"
+        adb logcat -d -s abshim 2>/dev/null | tail -12 | sed 's/^/     abshim| /' | tee -a "$LOG"
+        adb logcat -d 2>/dev/null | grep -aiE "fatal|signal|abort|died|FAULT" | tail -8 | sed 's/^/     sys| /' | tee -a "$LOG"
+        say "  [FAIL] cannot measure a gesture against a dead process"; exit 1
+    fi
     adb shell input tap 1439 831; sleep 5      # dismiss the tutorial card over it
     adb shell input tap 1439 831; sleep 5
     adb exec-out screencap -p > "$OUT/pinch_before.png" 2>/dev/null

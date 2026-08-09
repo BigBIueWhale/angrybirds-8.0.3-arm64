@@ -3309,7 +3309,43 @@ does not provide state a Poached Eggs level needs — the `[levelsub]` mechanism
 same-shape substitutions and this is the first cross-episode one. **Not yet diagnosed; no crash log
 was captured this run, which is the first thing to add.**
 
-📌 Next, cheapest first: (a) capture `logcat -b crash` and the last `abshim` lines around the death —
+### 🔬 R730e — the death is a **Lua exception from the game's own scripts**, not an emulator fault
+
+Added unconditional crash capture (the previous run left a dead process unexplained for a whole
+iteration). Re-ran:
+
+    [levelsub] 'data/levels/0_Tutorial/Tutorial_red_niko.lua' -> 'data/levels/1_PoachedEggs/Level43.lua'
+    [ OK ] the engine opened the substituted level
+    …
+    [AAsset_open] 'data/images/themes_android/THEME_01.compo.json' -> ok
+    THROW #14 type=P11lua_longjmp        (ti=engine+0xaad3e0) thrower=+0x7c7d28
+    THROW #15 type=N3lua12LuaExceptionE  (ti=engine+0xaa5a34) thrower=+0x3fbb4
+    [h_fatal] abort/exit @stub0x100000d8 caller=engine+0x1d9050 (the FAILING function)
+    shim_call nativeUpdate  emu=OK (UC_ERR_OK)  fatal=1
+    -> nativeDeinit
+
+**`emu=OK (UC_ERR_OK)` is the whole finding: the emulator executed the guest correctly.** What
+followed was a `lua::LuaException` raised by Rovio's own script logic, which then aborted. Contrast
+R729c, where the failed `releaseInGame` patch produced `UC_ERR_INSN_INVALID` at an address past the
+end of `.text` — a genuine execution fault. **These two failure signatures are distinguishable, and
+the shim reports which one happened.** That distinction is what keeps "the port broke it" separate
+from "the game refused it".
+
+⇒ **A Poached Eggs level cannot simply be loaded in the tutorial slot** — the scripts expect
+context the tutorial does not provide. The `levelsub` mechanism was built for same-shape
+substitution, and this confirms the constraint rather than contradicting it.
+
+ⓘ Also visible in the trace: the last assets loaded before the throw are `1024x768/HUD_INGAME_1`,
+`themes_android/THEME_01` and `1024x768/BUTTONS` — note **`1024x768`** as a literal asset-directory
+name, which is the same 4:3 assumption R729r/R729t found in the camera code, here in the art
+pipeline. Not pursued; recorded because it is the third independent place that number appears.
+
+📌 Next: substitute **within Poached Eggs** — `Level1.lua` -> `Level43.lua`. `Level1` is itself
+defective (R729l: short-right 133.2) and is what a fresh profile opens, so the episode context is
+identical and the substitution is one config line. If that also throws, the constraint is tighter
+than "same episode" and the honest move is to stop synthesising and ask the owner for one pinch.
+
+📌 Superseded: (a) capture `logcat -b crash` and the last `abshim` lines around the death —
 if it is a guest FAULT the shim prints the PC, exactly as R729c's did; (b) if the tutorial slot is
 too different, substitute a **Poached Eggs level into another Poached Eggs level** instead
 (`Level1.lua` -> `Level43.lua`), which keeps the episode context identical and is the same one-line
