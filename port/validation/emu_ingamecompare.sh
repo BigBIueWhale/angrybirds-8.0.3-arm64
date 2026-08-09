@@ -68,8 +68,26 @@ sleep "${ABSHIM_BOOTWAIT:-75}"
 # That removes the seed from the experiment entirely rather than trying to make it harmless.
 adb shell input tap 1439 831; sleep 6     # dismiss the tutorial card (the check button)
 adb shell input tap 1439 831; sleep 6     # it can take two: card, then "play"
-adb exec-out screencap -p > "$OUT/ingame_${TAG}_grid.png" 2>/dev/null
-adb exec-out screencap -p > "$OUT/ingame_${TAG}_level.png" 2>/dev/null
+
+# R729l: WAIT ON A STATE, NOT A CLOCK. The first attempt used a fixed sleep, captured the port arm
+# while it was still portrait, and produced "0.00% identical / 99.97% differing" — which is a
+# TRANSPOSED IMAGE, not a rendering difference, and reads exactly like a dramatic finding. The two
+# binaries do not reach gameplay in the same time, so poll until the frame is actually LANDSCAPE.
+png_w(){ od -An -tu4 -j16 -N4 --endian=big "$1" 2>/dev/null | tr -d ' '; }
+png_h(){ od -An -tu4 -j20 -N4 --endian=big "$1" 2>/dev/null | tr -d ' '; }
+SHOT="$OUT/ingame_${TAG}_level.png"
+for i in $(seq 1 40); do
+    adb exec-out screencap -p > "$SHOT" 2>/dev/null
+    w=$(png_w "$SHOT"); h=$(png_h "$SHOT")
+    [ -n "$w" ] && [ -n "$h" ] && [ "$w" -gt "$h" ] && { say "  landscape after ${i} poll(s): ${w}x${h}"; break; }
+    sleep 3
+done
+w=$(png_w "$SHOT"); h=$(png_h "$SHOT")
+if [ -z "$w" ] || [ -z "$h" ] || [ "$w" -le "$h" ]; then
+    say "  [FAIL] never reached landscape (${w}x${h}) — this arm produced NO comparable frame."
+    say "         Refusing to leave a portrait capture behind for a differ to compare against."
+    mv "$SHOT" "$OUT/ingame_${TAG}_level_PORTRAIT_UNUSABLE.png" 2>/dev/null
+fi
 say "  level shot: ingame_${TAG}_level.png ($(stat -c%s "$OUT/ingame_${TAG}_level.png" 2>/dev/null) bytes)"
 # name the level from the engine, never from tile position (R729f)
 adb logcat -d 2>/dev/null | grep -aoE "1_PoachedEggs/Level[0-9]+\.lua" | sort -u | tail -3 | sed 's/^/    opened: /' | tee -a "$LOG"

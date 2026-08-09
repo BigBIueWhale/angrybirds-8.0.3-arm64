@@ -2761,6 +2761,38 @@ a *state* (orientation landscape, or a pixel signature of the in-game HUD) inste
 `sleep`, because the two binaries do not take the same time to reach gameplay and a fixed wait is
 what produced this.
 
+### 🧱 R729m — the guard worked; and the control has a STRUCTURAL obstacle: no common runnable API level
+
+The fix from R729l was implemented — poll the PNG header until the frame is landscape, and if it
+never is, **move the capture aside as `_PORTRAIT_UNUSABLE` and refuse to leave it where a differ
+would find it**. Re-run:
+
+* **arm A (Rovio's original): `landscape after 1 poll(s): 2340x1080`** — clean capture.
+* **arm B (my port): `[FAIL] never reached landscape (1080x2340) — this arm produced NO comparable
+  frame`**, and the differ then **refused to run** (`REFUSING to diff: shapes differ`).
+
+**No false percentage was produced this time.** That is the guard doing exactly its job — the same
+situation that R729l reported as a dramatic 99.97% now reports as "no comparable frame".
+
+**But the reason arm B failed is structural, not a timing tweak:**
+
+| arm | ABIs | needs |
+|---|---|---|
+| Rovio's original | `armeabi-v7a`, **32-bit x86** | an image that still runs 32-bit ⇒ **API ≤ 30** |
+| my port | **`x86_64`** only, newer target | an image new enough to run it ⇒ **API ≥ 26** |
+
+**API 25 is below what the port needs**, which is why it installed and never reached gameplay. The
+usable overlap is **API 26–30**, and that is the image the control has to run on — `ab-emu-34` is too
+new for arm A and `abtest`/API-25 is too old for arm B.
+
+ⓘ Arm B also reported `[FAIL] installed apk differs from the file pushed` where arm A passed the same
+check. Not yet explained; on API 25 the platform may rewrite/re-align the APK on install. **It must be
+explained before that check is trusted as an identity guarantee** — a control arm whose identity
+check fails is not a control arm, and silently ignoring it would defeat the point of adding it.
+
+📌 Next: bring up an **API 26–30 x86_64** image (it must still accept 32-bit x86 payloads), confirm
+BOTH arms reach landscape gameplay on it, and only then difference the frames.
+
 ⚠️ **BLOCKER 2:** a fresh profile has 0 stars, so page 3 is locked and 3-1 cannot be
 opened on an unmodified original. Seeding a save is possible (the save key is known) but the seeding
 itself must not become the variable under test. **Until arm A runs, NOTHING should be patched across
