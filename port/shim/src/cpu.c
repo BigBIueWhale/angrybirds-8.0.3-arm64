@@ -327,6 +327,25 @@ static void cpu_tune(uc_engine *uc){
 #define cpu_tune(uc) ((void)0)
 #endif
 
+#ifdef ABSHIM_WAFPC
+/* R753z: name the write-after-free WRITER. `gl_waf_log` can only report the FREE site, because the
+ * canary is re-checked at ring EVICTION — arbitrarily long after the offending write — and every
+ * site it has ever reported is a legitimate deallocator (R753y disassembled both: a std::string
+ * _Rep refcount reaching zero, and Lua's l_alloc). This fires AT the write instead.
+ * The membership test is exact and O(1): payloads are 16-aligned and the canary covers exactly
+ * [p,p+16), so `addr & ~15u` is the owning block start for every write the detector can observe. */
+static void wafpc_write_hook(uc_engine *uc, uc_mem_type type, uint64_t addr,
+                             int size, int64_t value, void *ud){
+    (void)type; (void)size; (void)value;
+    if (!galloc_waf_watch((galloc*)ud, (uint32_t)addr)) return;
+    uint32_t pc = 0, lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_PC, &pc);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    clog("[wafpc] WRITE to quarantined block: addr=0x%08x blk=0x%08x pc=0x%x lr=0x%x",
+         (uint32_t)addr, (uint32_t)addr & ~15u, pc, lr);
+}
+#endif
+
 int cpu_create(cpu_t *c){
     memset(c, 0, sizeof *c);
     if (uc_open(UC_ARCH_ARM, UC_MODE_ARM, &c->uc)) return -1;
@@ -384,6 +403,18 @@ int cpu_create(cpu_t *c){
      * (kills the cyclic-_Rb_tree nativeInit grind + registry loop + garbage strings at the mechanism). */
     galloc_set_quarantine(c->heap, 131072u);
     clog("[cpu-init] heap UAF-quarantine enabled (depth 131072)");
+#ifdef ABSHIM_WAFPC
+    {   /* DIAGNOSTIC ONLY — fires on EVERY guest heap store, so it must never approach the
+         * deliverable. Cost per write: one bounds test plus one exact-key hash probe. */
+        uc_hook wh;
+        if (uc_hook_add(c->uc, &wh, UC_HOOK_MEM_WRITE, (void*)wafpc_write_hook, c->heap,
+                        RG_HEAP, (uint64_t)RG_HEAP + RG_HEAP_SZ - 1) == UC_ERR_OK)
+            clog("[cpu-init] [wafpc] write-after-free WRITER watchpoint armed over 0x%08x+0x%x",
+                 RG_HEAP, RG_HEAP_SZ);
+        else
+            clog("[cpu-init] [wafpc] WARNING: could not arm the writer watchpoint");
+    }
+#endif
 #if !defined(ABSHIM_RELEASE) && defined(ABSHIM_HW_WATCH)
     {   /* watch GUEST writes that land on chunk head words (see hw_write_hook above) */
         uc_hook hh;

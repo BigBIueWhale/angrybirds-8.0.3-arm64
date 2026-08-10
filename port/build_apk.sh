@@ -200,6 +200,15 @@ if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-opener.apk" ;;
     esac
 fi
+# R753z: ABSHIM_WAFPC — the write-after-free WRITER watchpoint. DIAGNOSTIC ONLY: it hooks EVERY
+# guest heap store, so it must never be mistaken for a clean build; trailing suffix per R753r.
+if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFPC"
+    case "$OUT_APK" in
+        *wafpc*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-wafpc.apk" ;;
+    esac
+fi
 # R753n: ABSHIM_OPENEPISODES -- own name, trailing suffix, same rule.
 if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
     case "$OUT_APK" in

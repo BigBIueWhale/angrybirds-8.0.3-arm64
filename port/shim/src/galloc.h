@@ -31,7 +31,16 @@ void     galloc_destroy(galloc *a);
 
 uint32_t galloc_malloc (galloc *a, uint32_t n);              /* 0 on exhaustion */
 void     galloc_free   (galloc *a, uint32_t p);             /* p==0 => no-op */
-void     galloc_note_free_lr(uint32_t lr);                  /* WAF-detector: engine-rel free-site (guest LR) for the next galloc_free */
+void     galloc_note_free_lr(uint32_t lr);
+#ifdef ABSHIM_WAFPC
+int      galloc_waf_watch(galloc *a, uint32_t addr);        /* R753z: is `addr` in the first 16 bytes of a QUARANTINED block?
+                                                             * Exact and O(1): payloads are 16-ALIGNED (ALIGN 16u,
+                                                             * chunk2mem) and the canary covers exactly [p,p+16), so
+                                                             * addr & ~15u IS the owning block start for every write the
+                                                             * detector can see. Catches precisely the canary's events —
+                                                             * no ring scan (131072 entries), no chunk-header walk. */
+#endif
+                  /* WAF-detector: engine-rel free-site (guest LR) for the next galloc_free */
 uint32_t galloc_realloc(galloc *a, uint32_t p, uint32_t n); /* see header note */
 uint32_t galloc_calloc (galloc *a, uint32_t nmemb, uint32_t size);
 uint32_t galloc_usable (galloc *a, uint32_t p);            /* payload capacity */

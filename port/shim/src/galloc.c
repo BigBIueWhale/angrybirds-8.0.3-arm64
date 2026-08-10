@@ -110,6 +110,20 @@ struct galloc {
 /* --- host hash-set of quarantined user ptrs (linear probing; key 0 = empty) --- */
 static uint32_t qh_hash(uint32_t p){ return (p >> 4) * 2654435761u; }
 static int  qh_has(galloc*a, uint32_t p){ uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m; while(a->qhash[i]){ if(a->qhash[i]==p) return 1; i=(i+1)&m; } return 0; }
+#ifdef ABSHIM_WAFPC
+/* R753z: the write-after-free WRITER, which the canary-at-eviction design structurally cannot name.
+ * gl_waf_log records the FREE site, and every captured site is a legitimate deallocator (R753y) —
+ * a std::string _Rep refcount hitting zero and Lua's l_alloc. Detection happens when the ring
+ * evicts, arbitrarily long after the write, so the writing PC is gone by then.
+ * This is the O(1) test a UC_HOOK_MEM_WRITE callback needs. It is exact rather than approximate:
+ * payloads are 16-aligned and gl_can() hashes exactly [p,p+16), so any write the detector could
+ * possibly observe satisfies (addr & ~15u) == block_start. Verified against ALIGN/chunk2mem before
+ * being written, unlike three earlier designs this session that did not survive that check. */
+int galloc_waf_watch(galloc *a, uint32_t addr){
+    if (!a || addr < a->lo || addr >= a->hi) return 0;   /* arena bounds are lo/hi, not base/size */
+    return qh_has(a, addr & ~15u);
+}
+#endif
 static void qh_ins(galloc*a, uint32_t p){ uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m; while(a->qhash[i]){ if(a->qhash[i]==p) return; i=(i+1)&m; } a->qhash[i]=p; }
 static void qh_del(galloc*a, uint32_t p){ /* linear-probe backward-shift delete (no tombstones) */
     uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m;

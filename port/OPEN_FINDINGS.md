@@ -5522,6 +5522,37 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔧 R754 — `ABSHIM_WAFPC` BUILT: the write-after-free WRITER watchpoint exists. And it nearly changed the deliverable
+
+R753z specified it and verified every claim; this builds it.
+
+* `galloc.c` — `galloc_waf_watch(a, addr)`: bounds-test against the arena (`lo`/`hi`, **not** the
+  `base`/`size` I first wrote — checked against the struct before compiling) then `qh_has(a, addr & ~15u)`.
+* `cpu.c` — `wafpc_write_hook` reads `PC`/`LR` on a hit; armed with `UC_HOOK_MEM_WRITE` over
+  `RG_HEAP + RG_HEAP_SZ`, passing `c->heap` as the user pointer.
+* `build_apk.sh` — `-DABSHIM_WAFPC` plus a trailing `-wafpc` suffix (R753r), so the artifact says
+  what it is: `angrybirds-8.0.3-arm64-openlevels-wafpc.apk`.
+
+🩹 **Two mistakes, both caught by checks rather than by care:**
+1. The callback first landed inside `#ifndef ABSHIM_RELEASE` (it was anchored next to
+   `cpu_tune_say`, a non-release helper). Every build here compiles `-DABSHIM_RELEASE`, so the
+   definition vanished while the arming site survived → `use of undeclared identifier`. **The
+   compiler caught it**; moved to file scope before `cpu_create`.
+2. ⚠️ **Worse: `galloc_waf_watch` was added UNGUARDED, and the deliverable hash moved
+   `af05dc37da3fdd59 → a561787aa11c62bf`.** I had written *"never near the deliverable"* three times
+   in the design and then shipped an always-compiled function into the shim. **Caught only because
+   the rebuild-and-compare is a habit here**, not because I noticed. Both declaration and definition
+   are now inside `#ifdef ABSHIM_WAFPC`; deliverable re-verified back at `af05dc37da3fdd59`.
+
+📌 **The pattern is worth naming: "diagnostic-only" is a property of the BUILD, not of the intent.**
+A flag guard on the *call site* is not enough if the *callee* compiles unconditionally. The
+`-wafpc` suffix protects the artifact's identity; only the `#ifdef` protects its bytes.
+
+⏳ **Unrun.** The instrument exists and compiles; nothing has been measured with it. It needs an x86
+mirror soak (or the A56) to collect `[wafpc]` lines, and the cost per guest heap store — one bounds
+test plus one hash probe on EVERY write — is unmeasured and could be severe enough to distort the
+very timing-dependent behaviour it observes. **Do not quote a rate from it until that is known.**
+
 ### 📐 R753z — WHY the write-after-free writer is unknowable today, and the exact instrument that would fix it
 
 R753y said "capture the PC at the offending WRITE — an instrument change, not a soak". Read
