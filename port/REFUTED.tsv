@@ -1,0 +1,21 @@
+# REFUTED.tsv — build flags that were TRIED, MEASURED, and FAILED. Machine-readable on purpose.
+#
+# WHY THIS FILE EXISTS (R753t)
+# ----------------------------
+# On 2026-08-10 I planned a three-step experiment around `ABSHIM_KEEPINGAME`, prebuilt both arms, and
+# described it as "two installs, not a build session" — i.e. recommended that a build known to CRASH
+# be installed on the owner's phone. It had been refuted since R729c, measured on that same phone.
+# The evidence was in two places I had touched that day: R729c in OPEN_FINDINGS.md, and a comment
+# three lines from an edit I made to build_apk_x86_release.sh.
+#
+# The failure is not that the record was missing. It is that **"nobody has measured this" and
+# "someone measured this and it failed" look identical from a task list**, and nothing but prose
+# distinguished them. Prose is what a hurried session skips.
+#
+# So: `build_apk.sh` reads this file and REFUSES to build a refuted flag unless
+# `ABSHIM_ALLOW_REFUTED=1` is set explicitly. Measurement variants remain buildable — R729c itself
+# says "measurement only" — but you cannot produce one by accident, and the refusal prints the
+# finding ID and the failure mode so the reason arrives with the block.
+#
+# Columns: flag <TAB> finding <TAB> one-line failure mode
+ABSHIM_KEEPINGAME	R729c	CRASHES the game: the engine depends on releaseInGame; skipping it branches the guest into non-code, UC_ERR_INSN_INVALID at engine+0xa5e644, measured on the A56

@@ -31,6 +31,30 @@ ENGINE=/work/work803/libv7/libAngryBirdsClassic.so
 # recorded ZERO new underruns over ~2.5 min in a real level, buffer never below 76% full. See
 # ONDEVICE.md. Left as a correction rather than a deletion because the sentence was true when
 # written, and that is exactly how it rotted.
+# R753t: REFUSE to build a flag that was already tried and FAILED, unless asked deliberately.
+# I planned an experiment around ABSHIM_KEEPINGAME, prebuilt both arms and called it "two installs"
+# away — a build refuted since R729c for CRASHING the game on the owner's own phone. The record said
+# so in two files I had edited that day. What was missing was not evidence but a STOP at the moment
+# of building: "unmeasured" and "measured and failed" are indistinguishable from a task list.
+# Measurement variants stay reachable (R729c itself says "measurement only") via ABSHIM_ALLOW_REFUTED=1.
+# Path resolves to the mounted tree in the container and to the script's own dir on the host, so
+# test_refuted.sh can exercise the REFUSAL ITSELF in milliseconds instead of asserting that a guard
+# it never runs is present — the "a check nothing calls protects nothing" trap from R753e.
+REFUTED_TSV="${ABSHIM_REFUTED_TSV:-/work/port/REFUTED.tsv}"
+[ -f "$REFUTED_TSV" ] || REFUTED_TSV="$(cd "$(dirname "$0")" && pwd)/REFUTED.tsv"
+if [ -f "$REFUTED_TSV" ] && [ "${ABSHIM_ALLOW_REFUTED:-0}" != 1 ]; then
+    while IFS=$'\t' read -r rf rid rwhy; do
+        case "$rf" in ''|'#'*) continue ;; esac
+        eval "rv=\${$rf:-0}"
+        if [ "$rv" = 1 ]; then
+            echo "   [REFUSED] $rf was REFUTED by $rid:"
+            echo "             $rwhy"
+            echo "             Set ABSHIM_ALLOW_REFUTED=1 if you deliberately want it for MEASUREMENT."
+            exit 1
+        fi
+    done < "$REFUTED_TSV"
+fi
+
 AUDIO_FLAG=""; OUT_APK="angrybirds-8.0.3-arm64.apk"
 # WHAT "AUDIO ON" MEANS, in one place. It is not -DABSHIM_AUDIO alone: WAVSUB+REALAUDIO are what
 # route the .ogg assets through the HOST decoder (oggdec.c) so Rovio's ARM32 Vorbis decoder never
