@@ -5586,6 +5586,37 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### 🚫 R754j — …and the FIXED-WINDOW approach is dead anyway: the windows that PLAY cover ~0% of the corrupted blocks
+
+Validating "narrow is cheap" was necessary but not sufficient. The window also has to *contain the
+bug*. Measured both halves — playability by running it, coverage from the 109 corrupted block
+addresses already captured (spanning `0x502001a0..0x5cb35a10`, ~200 MB):
+
+| window | armed | reaches gameplay | corrupted blocks covered |
+|---|---|---|---|
+| 4 KB | ✅ | ✅ **plays** | **0 / 109 (0%)** |
+| 1 MB | — | ? | 0 / 109 (0%) |
+| 16 MB | ✅ | ❌ 12,489 B blank | 13 / 109 (12%) |
+| 64 MB | ✅ | ❌ 12,489 B blank | 73 / 109 (67%) |
+| 256 MB | — | certainly not | 109 / 109 |
+
+⛔ **The two requirements pull in opposite directions and do not overlap.** The largest window shown
+to play is 4 KB, which covers **nothing** — which is exactly why the one "successful" narrow run
+found zero hits. **A fixed window at the heap base cannot solve this**, and any bisection between
+4 KB and 16 MB is chasing coverage that is still ~0%.
+
+📌 **What is left, and its unknown:** a **dynamic** watch — install a hook per quarantined block and
+drop it at eviction. That moves the cost from per-write to **per-free**, which is a different budget
+entirely and is NOT measured. Frees are frequent; `uc_hook_add`/`uc_hook_del` per free may be just as
+fatal. **That is the next thing to measure, and it should be measured before any more code is
+written** — this thread has now produced two instruments where the design was right and the cost
+decided the outcome.
+
+✅ **What this cost to learn: three emulator runs and one address analysis** — and the address
+analysis, which killed the approach, was free and could have been done FIRST. **Coverage was
+checkable from data already on disk before a single run.** That is the reusable lesson: when an
+instrument has both a cost constraint and a coverage constraint, check the free one first.
+
 ### 🎯 R754h — the free site was **compiled out of every real build**. Fixed, and the product configuration now names both allocators
 
 ⛔ **`freed@engine+0x0` in 52 of 52 WAFDATA samples.** Not a quirk — a defect in the instrument:
