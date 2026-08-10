@@ -5522,6 +5522,42 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🚫 R754e — **`ABSHIM_WAFPC` IS REJECTED ON COST. The A/B is unambiguous: the hook stops the game reaching a level at all**
+
+The baseline I had owed since building the instrument, run through the now-fixed harness (R754d).
+Same image, same harness, same seeded save, **one flag different**:
+
+| | baseline (no WAFPC) | WAFPC |
+|---|---|---|
+| `pm install` | `try1: [Success]` | `try1: [Success]` |
+| bytes verified | ✅ | ✅ |
+| **level frame captured** | **887,743 bytes** | **12,489 bytes** |
+| **levels opened** | **`Level91`, `Level95`, `Level96`** | **none** |
+| whole shim logcat | — | 6 KB, i.e. the app barely ran |
+
+⛔ **A `UC_HOOK_MEM_WRITE` over the whole 512 MB guest heap is not a slow diagnostic; it prevents the
+workload from happening.** The design was correct — R753z verified the membership test is exact and
+O(1), and R754 confirmed it arms — but *correct and affordable are different questions*, and the
+per-write cost was the one thing never measured. **It is measured now, and it fails.**
+
+⭐ **This also retires the interpretation of every earlier zero.** R754/R754b/R754d each reported
+`0 hits` and each time I said it was uninterpretable because no gameplay occurred. That was right,
+and now the CAUSE of the missing gameplay is known: **the instrument itself.** The zeros were never
+evidence about write-after-free; they were evidence about the hook.
+
+📌 **What survives, and what any future attempt must respect:** the *question* (which guest PC writes
+to quarantined blocks) is still open and still worth answering; the *approach* of watching every heap
+store is dead. A viable instrument must narrow the watched range — e.g. hook only while a small
+number of blocks are quarantined, or sample — and **must prove it reaches gameplay before any hit
+count is quoted.** The `-wafpc` builds stay for the record; they must not be used for measurement.
+
+✅ **Method note, because it is the reusable part:** this took ONE run to settle once there was a
+baseline. Three earlier runs produced nothing because there was no arm to compare against — and the
+first "baseline" I reached for was **contaminated**: `…-mirror-openlevels.apk` had been built WITH
+`ABSHIM_WAFPC` under the naming bug of R754b, so it carried the probe while looking clean. It was
+rebuilt and verified probe-free (`wafpc absent: True`) before being used. **An A/B against a
+contaminated control would have shown "no difference" and exonerated the hook.**
+
 ### 🔧 R754d — the harness install bug is FIXED and proven; the run still does not reach a level, so the measurement stands unmade
 
 R754c diagnosed the failure by reading rather than guessing. Implementing that diagnosis worked:
