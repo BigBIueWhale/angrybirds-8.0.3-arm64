@@ -5808,11 +5808,29 @@ question: no static call-graph walk can name the container, because every `std::
 routes through these same four functions.** The strings identify the program's subsystems, not the
 guilty one.
 
-📌 **The remaining step is RUNTIME ATTRIBUTION, not more disassembly.** `_Rb_tree_rotate_left` takes
-`root&` as its second argument — **logging that root pointer at the moment of a stale write would
-identify the specific tree instance**, and the address could then be matched against allocation
-sites. The `ABSHIM_WAFCHURN_PC` callback already fires exactly at that moment and already reads
-registers; it would need the argument register captured too.
+📌 **The remaining step is RUNTIME ATTRIBUTION, not more disassembly** — and the first attempt at it
+FAILED in an instructive way. `_Rb_tree_rotate_left` takes `root&`, so I made the write callback walk
+`_M_parent` (offset 4) from the written node up to the root, bounded to 32 hops and to the heap.
+Ran it at N=64, reaching gameplay, 13 hits:
+
+```
+4x root=0x50090ad4 hops=32      1x root=0x56925010 hops=32   1x root=0x5641d950 hops=32
+2x root=0x55ec7900 hops=0       1x root=0x5cbe1f50 hops=0    1x root=0x555f9c90 hops=0  ...
+```
+
+⛔ **Neither outcome identifies a tree.** `hops=0` (6 of 13) means the node's `_M_parent` was outside
+the heap or self-referential, so no walk happened — expected for a FREED node whose links are stale.
+`hops=32` (7 of 13) means the cap was hit: a chain that deep, or **a cycle**, which is exactly what a
+corrupted tree contains.
+
+⭐ **The lesson is structural, not incidental: you cannot identify a tree by walking the links of a
+node whose links are the thing being corrupted.** The parent chain is unreliable precisely in the
+situation the instrument fires. **This was the wrong place to read the root.**
+
+📌 **The corrected step: capture `root&` at the ROTATE FUNCTION'S ENTRY, not at the write.** At entry
+it is a live argument register (r1 for `rotate(x, root&)`), it has not been through any corrupted
+pointer, and `FUN_0088996c` / `FUN_00889ad8` are exact addresses to hook with `UC_HOOK_CODE`. That
+is a different hook type at a known address — cheap, and immune to the failure above.
 
 ✅ **What this thread delivered, and where it honestly stops:** R588 went from *"~1300 events/hour,
 linear, needs a device soak"* to *"a `std::_Rb_tree` is rebalanced through nodes the allocator has

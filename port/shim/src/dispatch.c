@@ -350,8 +350,21 @@ static void churn_cb(uc_engine *uc, uc_mem_type ty, uint64_t a, int sz, int64_t 
     uint32_t pc = 0, lr = 0;
     uc_reg_read(uc, UC_ARM_REG_PC, &pc);
     uc_reg_read(uc, UC_ARM_REG_LR, &lr);
-    dbg_log("[wafchurn-hit] STALE WRITE addr=0x%08x val=0x%08x pc=engine+0x%x lr=engine+0x%x",
-            (uint32_t)a, (uint32_t)v, RGE(pc), RGE(lr));
+    /* R754p: WALK _M_parent TO THE ROOT. R754o identified the writers as libstdc++ _Rb_tree
+     * primitives -- offset 4 is _M_parent -- but every std::map in the binary shares them, so the
+     * static call graph names the whole program and not the guilty container. A tree instance IS
+     * its root/header address, and at the moment of the write that chain is live in guest memory.
+     * Bounded to 32 hops and to the heap region: a corrupted tree may well contain a cycle, and an
+     * unbounded walk inside a memory hook would hang the emulator rather than report anything. */
+    uint32_t node = (uint32_t)a & ~15u, cur = node, root = node, hops = 0;
+    while (hops++ < 32u && cur >= RG_HEAP && cur < RG_HEAP + RG_HEAP_SZ) {
+        uint32_t par = 0;
+        if (uc_mem_read(uc, cur + 4u, &par, 4) != UC_ERR_OK) break;
+        if (par < RG_HEAP || par >= RG_HEAP + RG_HEAP_SZ || par == cur) break;
+        root = par; cur = par;
+    }
+    dbg_log("[wafchurn-hit] STALE WRITE addr=0x%08x val=0x%08x pc=engine+0x%x lr=engine+0x%x root=0x%08x hops=%u",
+            (uint32_t)a, (uint32_t)v, RGE(pc), RGE(lr), root, hops - 1u);
 #else
     (void)uc;(void)a;(void)v;                              /* empty: cost of the MECHANISM only */
 #endif
