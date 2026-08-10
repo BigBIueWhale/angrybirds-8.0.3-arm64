@@ -5540,6 +5540,19 @@ have been the most dishonest thing available.**
 Unlike R753n, this one is genuinely still blocked — but on two named steps rather than on a vague
 "needs measuring".
 
+⚠️ **CORRECTION, same session: steps 1 and 2 are ONE step, and I would have wasted a run finding
+out.** `phone_enter_level.sh` proves arrival by watching the shim log for a **`levels/<name>`**
+marker. **The shipped build does not emit it.** Evidence, not inference: the re-entry capture above
+was taken across a window in which a level demonstrably DID load — the scene guard confirmed
+gameplay at the end of it — and it contains **zero `levels/` lines**, only `frame[...]`, `[pngverify]`,
+`[adler]` and `[luavmbail]` summaries. So the "reliable entry harness" needs the same diagnostic
+build as the open-count, and the real step 1 is *build `ABSHIM_OPENER` first*; everything else hangs
+off that one artifact.
+
+That is exactly the mistake this file keeps recording in new clothes: I wrote a plan whose first
+step silently depended on its second. Cheap to catch here, because the evidence was already sitting
+in a log I had captured for another purpose.
+
 ### 🔁 R753o — re-verified the DEAD-ZONE fix on today's build rather than inheriting it
 
 The 1890 ms -> 137 ms result (R704u/R729) was measured on a build from weeks ago. Today's artifact
