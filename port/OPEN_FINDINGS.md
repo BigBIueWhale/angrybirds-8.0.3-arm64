@@ -5554,10 +5554,33 @@ both arm64 and the x86 mirror, is **armed-verified** on a real emulator boot, is
 (`-wafpc`) after two naming bugs, and leaves the deliverable byte-identical after one near-miss that
 did not. The remaining step is plumbing, not design.
 
-📌 **For whoever picks this up:** start at the install mismatch in `emu_ingamecompare.sh` — compare
-what it pushes against what `pm path` reports, since the APK is 98 MB and the harness may be hitting
-a push/install size or path assumption. Then drive to gameplay and let `fps_scene_guard.py` confirm
-it, rather than trusting a screenshot.
+📌 **For whoever picks this up — the handoff, now READ rather than guessed.** The check is:
+
+```
+cp "$APK" /tmp/ut.apk
+timeout 300 adb install -r /tmp/ut.apk 2>&1 | tail -1     # printed NOTHING in the failing run
+P=$(adb shell pm path com.rovio.angrybirds | sed 's/package://')
+adb pull "$P" /tmp/inst_$TAG.apk
+cmp -s /tmp/ut.apk /tmp/inst_$TAG.apk || say "[FAIL] installed apk differs from the file pushed"
+```
+
+⭐ **THE MESSAGE MISATTRIBUTES ITS OWN FAILURE.** Nothing was installed — the follow-on
+`/data/data/com.rovio.angrybirds: No such file or directory` proves it — so `pm path` returned empty,
+the pull produced no file, and `cmp` failed. **It reports "the installed bytes differ" for a case
+where there are no installed bytes at all.** Anyone debugging from that message starts in the wrong
+place, which is why it is written down here.
+
+⛔ **My first guess at the cause was WRONG and is refuted, so nobody repeats it:** I supposed the
+98 MB `cp` into the container's `/tmp` was failing or truncating. Measured inside `ab-emu`:
+**`/tmp` has 636 GB free, `cp` exits 0, and the copy is byte-exact (98,435,948 = 98,435,948).**
+Not the cause.
+
+✅ **What the evidence actually points at:** `adb install` emitted **no output line at all**, while
+`emu_run.sh` installed *the same APK* on *the same image* successfully (`try1: [Success]`) — and that
+harness waits for `/data` to settle before installing, which this one does not obviously do. **The
+live hypothesis is install-before-ready, not size and not path.** Two things would settle it: keep
+`adb install`'s full output instead of `tail -1`, and check `pm path` non-empty before blaming a
+byte comparison.
 
 ### 🟡 R754b — the WAFPC first run is INCONCLUSIVE, and saying so is the finding. Plus a naming bug I introduced and caught
 
