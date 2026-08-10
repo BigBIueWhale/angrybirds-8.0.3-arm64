@@ -5548,8 +5548,21 @@ different program*. The re-run settles it: **the product configuration reports t
 57 WAF lines, 3 distinct free sites, in a run that reached gameplay (895 KB frame, Level91/95/96)
   freed@engine+0x7c2cb4 : 32   Lua's l_alloc            (R753y)
   freed@engine+0xd4c40  : 23   libstdc++ COW string _Rep release (R753y)
-  freed@engine+0x8c3aa4 :  2   third site, not yet disassembled
+  freed@engine+0x8c3aa4 :  2   custom deallocator dispatch (disassembled below)
 ```
+
+The third site completes the set — and it is a THIRD distinct deallocation mechanism:
+
+```
+8c3a80: ldr r0,[pc,#0x93c] / ldr r0,[pc,r0]   -- fetch a global object pointer
+8c3a8c: ldr r1,[r0]                            -- load a function pointer OUT of that object
+8c3a94: blx r1                                 -- call it
+8c3a98: ldr r1,[r4] / mov r0,r6(=0) / blx r1   -- call it again with 0   <- the free
+8c3aa4:                                        <- recorded LR
+```
+
+i.e. `obj->fn(x); obj->fn(0);` — an indirect dispatch through a **custom allocator interface**,
+neither Lua's `l_alloc` nor libstdc++'s `_Rep` release.
 
 ⭐ **So the corruption spans BOTH heaps** — Lua-managed blocks and C++ refcounted strings — in
 roughly 3:2 proportion. That is a materially different picture from `galloc.c`'s longstanding
