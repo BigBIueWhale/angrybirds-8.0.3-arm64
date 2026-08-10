@@ -5507,6 +5507,40 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 📉 R753l — fps A/B on the owner's build: NO REGRESSION from the patches. And a withdrawn number I measured on a MENU
+
+**First, the retraction.** I reported **19.95 fps** for the pinchzoom build and called it low against
+the 26-28 on record. **That measurement was taken on an "Episode Locked" MODAL DIALOG over the
+episode-select screen** — my navigation had failed and I measured a menu. Withdrawn entirely.
+
+🚨 **`phone_fps.sh` warned me TWICE and I ignored both.** It prints *"LOOK AT IT. This script
+proves the scene did not CHANGE; only you can say what it WAS"* — and its spread note says in as
+many words that **menus** are the scenes needing large n, which is what a 1.34x spread was telling
+me. The harness exists because of R611, where *"TWO device fps numbers were wrong for the same
+reason: the scene was not what the label said."* **It did its job; I did not do mine.** The scene
+capture it keeps on disk is what caught it, one command later.
+
+**The real A/B**, both on the SAME verified gameplay scene (Level43 = 3-1, opening framing; the two
+`before` captures agree to 0.07% in size), same session, back to back:
+
+| build | n | median | trend | spread |
+|---|---|---|---|---|
+| faithful `af05dc37da3fdd59` | 29 | **20.63 fps** | -3.1% | 1.44x |
+| owner's `8b57e54050ac0e4d` (SAVGUARD+KEEPASSETS+ZOOMFIX+OPENLEVELS+PINCHZOOM) | 29 | **22.01 fps** | +3.4% | 1.47x |
+
+✅ **The patched build is NOT slower.** That is the question that mattered — it carries patched Lua
+bytecode, and a regression would have been a real cost to the owner.
+
+⛔ **What must NOT be claimed: that the patches made it FASTER.** The gap is +6.7% while each scene
+varies 1.44-1.47x max/min, and this project has already burned itself once on exactly this
+(the withdrawn -6.9%, which replication turned into -3.1%). **+6.7% is inside what this rig
+produces between runs. The finding is "no detectable regression", not a speedup.**
+
+📌 **Also settled: Level43 simply is a heavier scene.** ~20-22 fps here versus the 26-28 recorded
+elsewhere is the LEVEL, not a regression — the faithful port, with none of the patches, measures
+20.63 on it. Any future fps figure quoted for this port needs its scene named, which is the whole
+premise of the harness.
+
 ### 🔒 R753k — the no-network requirement re-verified ON THE DEVICE, on the build the owner is running
 
 The de-phone-home is gated at build time, but the owner's phone now runs a NEWER artifact
