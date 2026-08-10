@@ -5553,10 +5553,32 @@ I ran NO baseline arm without the flag, so even the blank screenshot is unattrib
 this rig's normal boot-through outcome. Quoting "0 hits" as a result would be the vacuous-pass trap
 in a new costume.
 
-📌 **Next, in this order:** (1) make the harness persist its evidence under `/work` so a run leaves
-something to read; (2) run the SAME harness on the same build WITHOUT `ABSHIM_WAFPC` as a baseline;
-(3) grep specifically for the arming `clog` before interpreting any hit count. **Until (1)–(3), the
-instrument is built and untested, not built and working.**
+⛔ **CORRECTION, minutes later: TWO of the rows above are WRONG, and both were my own search
+failing rather than the run failing.**
+
+1. **"evidence files in the repo: none" is FALSE.** The harness writes to `/work/reports/shots/` —
+   the mounted repo — and `emu_abshim.txt` (26 KB), `emu_run.txt` and `emu_screen.png` were all
+   there. My `find` for recent files simply missed them; I then reported absence as fact instead of
+   re-checking a null result against the script, which states its output path on line 20.
+2. **"arming confirmation: not seen" is FALSE.** It is in the persisted log, exactly where the
+   script puts it — I had grepped my own stdout capture instead of the captured logcat:
+
+```
+[cpu-init] [wafpc] write-after-free WRITER watchpoint armed over 0x50000000+0x20000000
+```
+
+✅ **So the instrument ARMS. That question is closed.** What stands from the run: **the hook armed
+over the full 512 MB heap and recorded ZERO qualifying writes** — in a window whose screenshot is
+blank, i.e. one that never reached gameplay. R588's events accrue over **12–35 minutes of running**
+(x86 mirror, `ab36`), so zero hits during a boot-only window is the expected reading, not evidence
+about the instrument.
+
+📌 **Revised next steps:** (1) ~~persist evidence~~ **already done by the harness**; (2) drive the
+emulator to actual GAMEPLAY — a blank screenshot means the window never contained the behaviour
+being measured, and `fps_scene_guard.py` can now decide that automatically instead of by eye;
+(3) only then is a hit count meaningful. **The instrument is built and ARMED-VERIFIED; what is
+untested is whether it fires, because nothing has yet run it against the workload that produces the
+events.**
 
 ### 🔧 R754 — `ABSHIM_WAFPC` BUILT: the write-after-free WRITER watchpoint exists. And it nearly changed the deliverable
 
