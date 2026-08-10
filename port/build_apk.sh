@@ -158,6 +158,13 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# R753: ABSHIM_PINCHZOOM -- own name, trailing suffix, same rule.
+if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *pinchzoom*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-pinchzoom.apk" ;;
+    esac
+fi
 # R729b: own name, trailing suffix -- the rule this session had to learn four times.
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
     case "$OUT_APK" in
@@ -839,6 +846,25 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
     || { echo "   [FAIL] level-gate patch refused"; exit 1; }
+fi
+# R753: ABSHIM_PINCHZOOM=1 — re-enable Rovio's own pinch-to-zoom, which 8.0.3 ships BUILT BUT
+# UNREACHABLE. gamelogic.lua guards the whole `multitouchZoom` update on `g_usingGestureControls`,
+# and that global's only write in all 2057 Lua files is `LOADBOOL false` at module init; no native
+# binary contains the string either, so nothing turns it on from C. Confirmed on the A56: an
+# injected two-finger pinch moves the camera zero pixels while a single-finger pan through the same
+# path pans the level (port/tools/pinchinject/).
+# ⚠️ It does NOT set the global — R753b found that 13 of its 14 read sites gate the SLINGSHOT
+# (`disableBirdDrag`, `isBirdDragged`, `cancelBirdDrag`, `g_deltaBasedSlingshot`), so flipping it
+# would swap the control scheme. The patch rewrites the guard's own GETGLOBAL to LOADBOOL true at
+# THE ZOOM SITE ONLY, leaving `multitouchZoom`'s own feature test in place to gate it.
+# ⚠️ Changes a game asset, so it is a SEPARATE artifact and verify_apk.sh must keep reporting asset
+# changes as a failure for the faithful port (R733ah).
+if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
+  echo "   R753: re-enabling pinch-to-zoom at the single zoom guard"
+  python3 /work/port/tools/patch_pinchzoom.py \
+      "$WORK/assets/data/scripts/gamelogic.lua" \
+      "$WORK/assets/data/scripts/gamelogic.lua" \
+    || { echo "   [FAIL] pinch-zoom patch refused — not shipping a half-patched script"; exit 1; }
 fi
 # R729b: ABSHIM_KEEPINGAME=1 stops the engine discarding in-game assets on level exit
 # (dynamicassets.lua calls dynamic.releaseInGame(true) there), which is why re-entering the SAME

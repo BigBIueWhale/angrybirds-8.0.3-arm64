@@ -5473,6 +5473,40 @@ pretending the route never existed.
   not just zoom, and Rovio disabling it is evidence about its state. It is now a one-line experiment
   with a real instrument to measure it, which is the first time that has been true.
 
+### 🏆 R753c — **THE FIX WORKS ON THE OWNER'S PHONE, ON THE OWNER'S LEVEL. Poached Eggs 3-1 now shows the whole level at once, and the slingshot is untouched**
+
+`ABSHIM_PINCHZOOM=1` (`port/tools/patch_pinchzoom.py`, wired into `build_apk.sh`) built, installed
+on the A56 with `install -r`, and driven with the R753 injector. **Level43 — Poached Eggs page 3
+level 1, the exact level reported.**
+
+| | what is on screen |
+|---|---|
+| **before** | slingshot + 3 birds at left, empty desert, castle **entirely off-screen** — a sliver of blocks at the extreme right edge is all of it |
+| **after one pinch** | **the whole level**: slingshot, the raised pig platform, two TNT crates, the plank-and-stone towers, the far-right TNT, and **seven ground pigs that were not visible at all** |
+
+Screenshots: `reports/shots/device_20260810/Level43_PoachedEggs_3-1_{BEFORE,AFTER}_pinch_*.png`.
+
+✅ **Controls verified intact in the same session, which is the claim R753b said had to be checked.**
+Dragged and released the slingshot after zooming: score `0 -> 20990`, trajectory dots drawn, towers
+collapsed, pigs killed, and **the zoomed-out framing persisted through the shot**
+(`Level43_after_launch_controls_intact.png`). The thirteen slingshot read sites behave exactly as
+stock, which is what the patch guarantees structurally by leaving the global `false` — but a
+structural guarantee is not a measurement, and now there is one.
+
+**Why this is a fix and not a patch.** It enables a feature Rovio *built into this very binary*
+(`multitouchZoom`, `zoomCoolingTime` are in the engine) and left unreachable behind a dead flag. It
+adds nothing, invents nothing, and changes exactly one instruction:
+`GETGLOBAL g_usingGestureControls` -> `LOADBOOL true`, at the one call site out of fourteen that is
+the zoom. `multitouchZoom`'s own test still runs, so the engine remains the authority.
+
+📌 **Where it lives:** `out/angrybirds-8.0.3-arm64-userfix-open-pinchzoom.apk`. It modifies a game
+asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the faithful port
+(R733ah) — the faithful port is unchanged and still `af05dc37da3fdd59`.
+
+⚠️ **What is NOT yet measured:** how far out the zoom goes on levels wider than Level43, whether
+the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
+level entry. None of these blocked reporting the result; all are now measurable with the injector.
+
 ### 🚫 R753b — flipping the global is the WRONG fix, and the evidence says so: 13 of its 14 read sites are the SLINGSHOT, not the zoom
 
 Before writing the patch I characterised every read site by the names it guards. One is zoom.

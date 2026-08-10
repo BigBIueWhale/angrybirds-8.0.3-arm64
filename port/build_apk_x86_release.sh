@@ -1008,6 +1008,17 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" || exit 1
 fi
+# R753: ABSHIM_PINCHZOOM=1 — mirror of the arm64 rule. Re-enables Rovio's own pinch-to-zoom at the
+# ONE zoom guard (GETGLOBAL g_usingGestureControls -> LOADBOOL true), leaving the global false so
+# the thirteen SLINGSHOT read sites are untouched. Present here because test_mirrorparity.sh
+# requires it: an asset patch that exists in only one of the two build scripts means the x86 proxy
+# measures a DIFFERENT PROGRAM than the product, which is exactly the R614 defect.
+if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
+  echo "   R753: re-enabling pinch-to-zoom at the single zoom guard"
+  python3 /work/port/tools/patch_pinchzoom.py \
+      "$WORK/assets/data/scripts/gamelogic.lua" \
+      "$WORK/assets/data/scripts/gamelogic.lua" || exit 1
+fi
 # R725: ABSHIM_LUAGC is emitted by gen_keepassets.py, which only RUNS under ABSHIM_KEEPASSETS. Set
 # alone it would produce a distinctly-NAMED apk containing no GC change at all, and the A/B would
 # compare two identical builds and report "GC makes no difference". Refuse instead of measuring a
