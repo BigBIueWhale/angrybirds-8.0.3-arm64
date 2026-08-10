@@ -5473,6 +5473,46 @@ pretending the route never existed.
   not just zoom, and Rovio disabling it is evidence about its state. It is now a one-line experiment
   with a real instrument to measure it, which is the first time that has been true.
 
+### 🚫 R753b — flipping the global is the WRONG fix, and the evidence says so: 13 of its 14 read sites are the SLINGSHOT, not the zoom
+
+Before writing the patch I characterised every read site by the names it guards. One is zoom.
+Thirteen are the core input path:
+
+| pc | what the guarded region touches |
+|---|---|
+| 702, 709 | `handleTouches`, `BehaviorTouchHandler`, `disableBirdDrag`, `skipInput`, `touchcount` |
+| 745, 1126 | `draggingStartPosPhysics`, `draggingStartPosScreen`, `cursorPhysics` |
+| **849** | **`multitouchZoom`, `zoomCoolingTime`** ← the only zoom site |
+| 872, 987, 994 | `dragStarted`, `inGamePressed`, `currentBirdName`, `levelCompleted` |
+| 955 | `multitouchSweep`, `isSweeping`, `sweepAxis` |
+| 1213, 1224, 1259 | `isBirdDragged`, `cancelBirdDrag`, **`g_deltaBasedSlingshot`**, `flyingBird` |
+
+`g_deltaBasedSlingshot` is the tell: "gesture controls" is a **different way of aiming the
+slingshot** (relative/delta dragging instead of absolute), which merely happens to also carry pinch
+zoom. Setting the global true would hand the owner an unrequested control scheme in exchange for a
+zoom button. That is precisely the *"I absolutely don't want just a patch"* failure mode.
+
+⭐ **The surgical alternative, which the site table is what makes visible.** Enable the zoom at
+**one site only** by making the guard at pc 849 read true without touching the global:
+
+```
+[64]  LOADBOOL  A=10 B=0      -- leave alone: the global stays false for the other 13 sites
+[849] GETGLOBAL R6 <- 'g_usingGestureControls'
+  ->  LOADBOOL  A=6  B=1 C=0  -- R6 = true, here and nowhere else
+[850] TEST      A=6 C=0       -- now falls through
+[851] JMP       +19           -- not taken
+[852] GETGLOBAL R6 <- 'multitouchZoom'   -- the real feature test still runs, unchanged
+```
+
+One instruction, one call site, controls untouched, and `multitouchZoom`'s own test still gates it
+so the engine remains the authority on whether the feature is present. **Unbuilt and unmeasured** —
+recorded here because the analysis that makes it safe is the expensive part, and because a future
+session must not "simplify" it back into flipping the global.
+
+⚠️ It stays unbuilt until the owner wants it: it modifies a game asset, and `verify_apk.sh`
+correctly reports asset changes as a FAILURE for the faithful port (R733ah). It belongs in the
+`-userfix` variant or nowhere.
+
 ### ⛔ R752 — **PANNING WORKS. R740/R750's "mis-framed" IS REFUTED — the bug is the ZOOM LIMIT, exactly as the owner said**
 
 R751 named the discriminator: `input swipe` is single-pointer, so unlike pinch the shim/device allows
