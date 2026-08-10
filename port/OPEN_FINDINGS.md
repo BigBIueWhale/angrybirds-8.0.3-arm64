@@ -5597,7 +5597,24 @@ is the value we write the value the engine reads?** `verify_apk.sh` only proves 
 | `gen_keepassets.py` | `KEEPASSETS` | ✅ yes | **A56:** selector dead zone 1890 ms → 137 ms (R704u/R729) |
 | `patch_pinchzoom.py` | `PINCHZOOM` | ✅ yes | **A56:** 3-1 zooms both directions; slingshot still fires (R753c) |
 | `patch_ingameassets.py` | `KEEPINGAME` | ❓ unverified | measurement variant, NOT in the owner's build — reach never established |
-| — | `SAVGUARD` | ❓ reach unverified | R703 predates the `ipad`-class lesson; #10 later found the header ⭐ is a CURRENCY, so what SAVGUARD guards should be re-stated before its reach is claimed |
+| — | `SAVGUARD` | ✅ mostly — see below | corrected from "❓" once actually checked, rather than left as an unknown because it was easier |
+
+**SAVGUARD, checked rather than assumed (this was a `❓` above until it was looked at).** It is not
+an asset patch but a shim guard on the save-replace path, refusing a write that would replace a
+non-empty save with an empty one. Three separate things, only two of which were known:
+* **What it guards** — `highscores.lua`, `settings.lua`, `bi_data.lua`, `fusion.registry`, and
+  `*GC1` (the `extrastars`/coins currency blob, i.e. exactly the counter #10 proved is a CURRENCY,
+  so the R753f worry that #10 invalidated it was misplaced: the currency blob is *in* the list).
+* **Compiled into the SHIPPED artifact** — ✅ verified this session: the string `savguard` is present
+  in the arm64 payload of `…-userfix-open-pinchzoom.apk`, and it can only come from our source.
+* **Its file list is tested** — ✅ `test_savcoverage.sh`: *"all 7 observed files are accounted for:
+  5 guarded"*, with two negative controls including R704g's uppercase blind spot.
+
+⚠️ **The remaining gap, stated precisely:** nothing exercises the **refusal itself**. Every check
+covers *which files are guarded*, not *that an empty write is actually refused*. The guard has never
+been observed firing — `[savguard] REFUSED` appears in no captured log, which is unsurprising since
+it only fires on the pathological case. **That is the honest status: coverage tested, behaviour
+untested.** Closing it needs a host harness around `bridge_file.c`, not a device run.
 
 ⭐ **One of five shipped patches was writing to a field nothing reads, and every gate was green.**
 The three with device evidence are green *because someone looked at the phone*, not because a test
