@@ -5507,6 +5507,40 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### ⚠️ R753d — SCOPE CORRECTION: the pinch fix works on 3-1 and does NOTHING on 3-2. It is per-level, bounded by each level's own camera rects
+
+R753c is right about what it measured and I stated it too broadly afterwards. Same build, same
+session, same injector, one level later:
+
+| level | pinch OUT | pinch IN (control) |
+|---|---|---|
+| **3-1** (`Level43`) | whole level appears — 7 pigs, both TNT crates, the tower | magnifies |
+| **3-2** | **no change** (724458 → 724184 bytes) | **no change** (724116) |
+
+The zoom-IN control is what makes the 3-2 null readable: **both directions are dead there**, so it
+is not "already at the outer limit", it is *no range at all*. And 3-2 renders its whole level at
+default framing anyway, so nothing is hidden — the user-visible outcome is fine, but the feature is
+inert on that level.
+
+📌 **Leading mechanism, NOT yet confirmed — flagged rather than asserted.** Zoom range plausibly
+comes from the level's bird-vs-castle camera rects, and where they coincide there is nothing to
+interpolate through. That is exactly what R705 recorded for `Level77`: *"that level's bird and
+castle camera rects are IDENTICAL, so pinch has no range to move through"*, and
+`scan_ipad_cameras.py`'s own self-check prints `Level77 bird=[96.67,1552.24]
+castle=[96.67,1552.24]` — identical — against `Level43 bird=[-805.74, 2179.24]`, wide.
+
+⛔ **What does NOT fit, and must be resolved before anyone believes the above.** R705 maps 3-2 to
+`Level77`, this build has `ABSHIM_ZOOMFIX=1`, and that patch *moves the bird rect so the two stop
+being identical* — which should CREATE range, not leave zero. Either the tile I entered is not
+`Level77`, or ZOOMFIX's widened rect does not feed the pinch path. **Unresolved. Do not repeat the
+rect explanation as settled until one of those is checked** — the cheap check is the pause menu's
+own level label plus re-running the scan against the PATCHED asset rather than the stock APK.
+
+⭐ **The honest summary of the fix: it restores pinch-zoom, and on the level the owner reported it
+does exactly what they asked for. It is not a universal zoom-out capability, and I should not have
+implied otherwise before testing a second level.** Zoom also does NOT persist across level entry —
+re-entering 3-1 returns to default framing (measured, same session).
+
 ### 🚫 R753b — flipping the global is the WRONG fix, and the evidence says so: 13 of its 14 read sites are the SLINGSHOT, not the zoom
 
 Before writing the patch I characterised every read site by the names it guards. One is zoom.
