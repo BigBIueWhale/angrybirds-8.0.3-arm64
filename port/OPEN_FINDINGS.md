@@ -5695,9 +5695,29 @@ consecutive words like a struct initialiser; the startup and gameplay writers ar
 *shape* — something initialising a small object's header into freed memory — still fits every
 measurement. **What is NOT established is which type or which container.**
 
-📌 **What would close it completely:** identify the containing function for `0x879ae6..0x879aec` and
-`0x879990` (a Thumb-aware symbolisation pass — `eng.dis` is ARM-mode and mis-decodes that whole
-region), and determine which object's `this` is stale. **The bug is no longer "somewhere in 512 MB
+🧮 **BOUNDARIES FROM EVIDENCE, NOT SYMBOLS — partial.** `ghidra_identify_fn.py`'s own header states
+the principle my mistake violated: *"identify a stripped function from evidence rather than from
+symbol locality."* Applied it without a Ghidra run, by scanning backwards for a prologue:
+
+```
+ARM   0x6b1b08 -> fn starts 0x6b1ad4  (push {r3,r4,r5,lr})    +0x34
+ARM   0x5eb83c -> fn starts 0x5eb804  (push {r4-r7,lr})       +0x38
+ARM   0xa3a44  -> fn starts 0xa3934   (push {r4-r11,lr})      +0x110
+Thumb 0x879ae6 / 0x879990 / 0x879aea / 0x879ba6 -> NO push{..,lr} within 0x400 back
+```
+
+⚠️ **The `0xa3934` result is AMBIGUOUS and must not be quoted as the containing function.** That same
+address is the TARGET of the `bl` two instructions before the store (`a3a40: bl 0xa3934`), so either
+the function is self-recursive or — far more likely — **my backward scan found the CALLEE's prologue
+and the real caller starts elsewhere.** Nearest-preceding-push is evidence, not proof; it is the same
+locality assumption that produced the retracted symbol reading, one level down.
+
+⚠️ **The Thumb sites yielded nothing**, which is itself information: no 16-bit `PUSH{…,lr}` within
+1 KB means those functions are either large or use the 32-bit Thumb-2 prologue (`push.w`). **That
+region genuinely needs Ghidra with a Thumb-aware pass** — which is where this stops.
+
+📌 **What would close it completely:** a Thumb-aware analysis of `0x879900..0x879c00`, and
+determining which object's `this` is stale. **Everything short of that has now been extracted.** **The bug is no longer "somewhere in 512 MB
 of heap" — it is six named store instructions in container-header code.**
 
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
