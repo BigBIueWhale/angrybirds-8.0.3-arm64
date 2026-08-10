@@ -5522,6 +5522,42 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 📐 R753z — WHY the write-after-free writer is unknowable today, and the exact instrument that would fix it
+
+R753y said "capture the PC at the offending WRITE — an instrument change, not a soak". Read
+`galloc.c` to make that concrete, and the reason it was never captured is structural:
+
+**Detection is DEFERRED TO EVICTION.** A freed block is not released; it enters a quarantine ring
+with a canary snapshot and the free-site LR. The canary is only re-compared **when the ring fills and
+that block is evicted**:
+
+```
+a->qr[slot]=p; a->qr_can[slot]=gl_can(a,p); a->qr_lr[slot]=g_gl_free_lr;   /* snapshot at FREE */
+...
+uint32_t oc=a->qr_can[a->qhead], nc=gl_can(a,oldest);
+int waf = (nc!=oc);            /* canary moved while quarantined => a stale pointer wrote here */
+if (waf) gl_waf_log(oldest, a->qr_lr[a->qhead], oc, nc);
+```
+
+**So by the time the write is noticed, it happened an arbitrary number of allocations ago.** The only
+PC on hand is the one stored at free time, which is why every captured line names a legitimate
+deallocator (R753y). **This is not an oversight in the logging; it is what a canary-at-eviction design
+can see.** No amount of soaking — on the mirror or on the A56 — can extract the writer from it.
+
+⭐ **The instrument that would: a Unicorn `UC_HOOK_MEM_WRITE` over the guest heap, with the existing
+`qh_has()` quarantine-membership test in the callback, logging the guest PC on a hit.** The
+machinery is already there — `qh_has` is the O(1) hash the free path uses to detect double-frees —
+so the change is a hook plus a lookup, not new bookkeeping.
+
+⚠️ **It must be its own diagnostic flag (`ABSHIM_WAFPC`) and must never be near the deliverable:** a
+write hook over the whole guest heap fires on EVERY heap store the engine makes, which for this
+engine is millions per second. That is fine for a diagnostic and ruinous for a shipped build. The
+same discipline as `ABSHIM_OPENER` — and after R753r it would get an honest `-wafpc` suffix so it
+cannot be mistaken for a clean artifact.
+
+📌 Status: **specified, not built.** Recorded because the analysis is the expensive part and because
+the naive reading — "just log harder in `gl_waf_log`" — cannot work, and someone will try it.
+
 ### 🧿 R753y — both write-after-free sites DISASSEMBLED. They are ordinary frees, which CORRECTS my own "an address tells you what to fix"
 
 Followed R753x's own next step. Both dominant sites decode, and the result is more useful than the
