@@ -134,6 +134,16 @@ fi
 # which cannot separate "loading new content" from "re-loading what we already had". Ghidra resolved
 # that address to FUN_006cfe14 @ engine+0x6cfe14 (5 call sites), so this hooks the function ENTRY,
 # where LR is the real caller, and cross-tabs call site x fresh/re-load, timing each burst in ms.
+# R754: ABSHIM_WAFPC — the write-after-free WRITER watchpoint, mirrored so the proxy can run the
+# measurement the A56 should not have to. DIAGNOSTIC ONLY: hooks every guest heap store.
+if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_WAFPC"
+  # NAMING IS DELIBERATELY NOT DONE HERE. X86R_APK is not initialised until ~line 683, so a suffix
+  # applied at this point is silently overwritten — which is exactly what happened on the first
+  # attempt: the probe compiled in and the artifact was still called `-mirror-openlevels.apk`.
+  # That is R330's shape and R753q's hazard (a diagnostic build named as if clean). The suffix lives
+  # with the other trailing-suffix rules, after every name is settled.
+fi
 if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_OPENER"
   echo "   !! DIAGNOSTIC BUILD: asset-open caller attribution ENABLED"
@@ -941,6 +951,12 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
     case "$X86R_APK" in
         *openlevels*) ;;
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
+    esac
+fi
+if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *wafpc*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafpc.apk" ;;
     esac
 fi
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then

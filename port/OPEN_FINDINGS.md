@@ -5522,6 +5522,42 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🟡 R754b — the WAFPC first run is INCONCLUSIVE, and saying so is the finding. Plus a naming bug I introduced and caught
+
+**Mirrored to x86** so the proxy can carry the measurement instead of the A56 — and the first mirror
+build reproduced a hazard I had fixed hours earlier:
+`angrybirds-8.0.3-x86shim-mirror-openlevels.apk` **carried the probe with no `-wafpc` in its name**
+(verified: the `wafpc` string is in that shim). Cause: I placed the suffix rule at the flag, but
+`X86R_APK` is not initialised until ~line 683, so the rename was silently overwritten. **That is
+R330's shape and R753q's hazard, committed by me one script over.** Fixed by splitting the concerns —
+the `-DABSHIM_WAFPC` compile flag stays early, the suffix moved beside the other trailing-suffix
+rules — and the artifact is now `…-x86shim-mirror-openlevels-wafpc.apk`.
+
+**`emu_run.sh` made `ABSHIM_APK`-overridable** (it hardcoded one path), matching the convention the
+other `emu_*` harnesses already use, so a diagnostic variant can be booted without overwriting the
+artifact the default names.
+
+⚠️ **THE RUN ITSELF PROVED NOTHING, AND THE HONEST ANSWER IS "I DO NOT KNOW":**
+
+| observed | |
+|---|---|
+| emulator booted, APK installed (`try1: [Success]`), game launched | ✅ so the hook is not fatal at boot |
+| `[wafpc] WRITE` lines | **0** |
+| `[cpu-init] [wafpc] … armed` confirmation | **not seen** |
+| screenshot | *"mostly black/empty"* |
+| evidence files in the repo | **none** — the harness rotated `emu_run.txt` inside a `--rm` container to a non-`/work` path, so nothing persisted |
+
+**Three explanations remain open and the data cannot separate them:** the hook never armed; it armed
+and no qualifying write occurred in the window; or the harness never reached gameplay at all. **And
+I ran NO baseline arm without the flag, so even the blank screenshot is unattributable** — it may be
+this rig's normal boot-through outcome. Quoting "0 hits" as a result would be the vacuous-pass trap
+in a new costume.
+
+📌 **Next, in this order:** (1) make the harness persist its evidence under `/work` so a run leaves
+something to read; (2) run the SAME harness on the same build WITHOUT `ABSHIM_WAFPC` as a baseline;
+(3) grep specifically for the arming `clog` before interpreting any hit count. **Until (1)–(3), the
+instrument is built and untested, not built and working.**
+
 ### 🔧 R754 — `ABSHIM_WAFPC` BUILT: the write-after-free WRITER watchpoint exists. And it nearly changed the deliverable
 
 R753z specified it and verified every claim; this builds it.
