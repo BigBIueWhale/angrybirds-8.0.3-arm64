@@ -5555,6 +5555,25 @@ different program*. The re-run settles it: **the product configuration reports t
 roughly 3:2 proportion. That is a materially different picture from `galloc.c`'s longstanding
 "only genuinely-corrupted `_Rep`s" comment, which names only the C++ half.
 
+🧬 **ONE WRITER, NOT TWO BUGS — the delta distributions are the same on BOTH allocators.**
+Correlating site x size x delta over all 57:
+
+```
+freed@engine+0x7c2cb4 (Lua l_alloc)        n=32   deltas: -19 x15  -3 x5  -35 x4  -51 x2
+freed@engine+0xd4c40  (C++ _Rep release)   n=23   deltas: -19 x12  -3 x5  -35 x3  -51 x2
+```
+
+**Two unrelated allocators, near-identical corruption signatures.** A bug in Lua's object handling
+and a separate bug in C++ string handling would not produce matching delta histograms; **a single
+stale writer that does not care which allocator owned the memory would.** That is the strongest
+structural claim this investigation has produced, and it argues the fix is ONE defect rather than a
+class of them.
+
+⚠️ **The delta VALUES are workload-dependent and must not be quoted as a signature.** The earlier
+WAFDATA run gave `-2 x22, +16 x6, -16 x5`; this one gives `-19/-3/-35/-51`. **What replicates is the
+AGREEMENT BETWEEN SITES, not the numbers** — quoting `-19` as characteristic would be reading a
+sample as a population, which this file has already caught three times today.
+
 📌 **Where this leaves R588**, from "~1300 events/hour" at the session's start:
 * the write is a **single 4-byte store at offset 12**, 52/52;
 * deltas are **cumulative over the quarantine window**, dominated by **−2** (plausibly two −1s);
