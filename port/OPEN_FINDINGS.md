@@ -5654,16 +5654,32 @@ too, bringing it to **six for six**:
 879990:  60d8  STR r0, [r3, #12] Thumb
 ```
 
-🧬 **`str r4,[r4,#0xc]` stores r4 INTO r4+12 — a self-referential link.** That is the canonical
-"empty container" sentinel (`node->next = node`), and it sits in `std::vector<unsigned int>`
-grow-path code; the other vector site is `std::vector<unsigned char*>`. Together with the
-consecutive-word struct initialiser at `0x879ae6..0x879aec`, the picture is consistent and specific:
+🧬 **`str r4,[r4,#0xc]` stores r4 INTO r4+12 — a self-referential link**, the canonical "empty
+container" sentinel (`node->next = node`). That much is read straight off the instruction and holds.
 
-⭐ **A CONTAINER IS BEING CONSTRUCTED / RESET THROUGH A STALE `this` POINTER — its header written
-into a block the quarantine is still holding.** That explains every measurement in this thread at
-once: why only offset 12 moves (it is one header field), why deltas look like arithmetic rather than
-text, why two unrelated allocators show identical signatures (the writer does not care who freed the
-memory), and why the latency is thousands of frees (the object outlived its buffer long ago).
+⛔ **BUT THE `std::vector` ATTRIBUTION IS BOGUS, AND SO IS THE STORY I BUILT ON IT.** I wrote that
+`0x6b1b08` "sits in `std::vector<unsigned int>` grow-path code" and `0xa3a44` in
+`std::vector<unsigned char*>`, and inferred *"a container constructed through a stale `this`"*.
+**Checked the symbol table: the binary has only 1092 `FUNC` symbols across 11 MB, and EVERY writer PC
+falls OUTSIDE its nearest symbol's size:**
+
+```
+0x6b1b08 -> _ZNSt6vectorIjSaIjEE19_M_emplace_back_aux...   +0x216a4  OUTSIDE  (136 KB past!)
+0xa3a44  -> _ZNSt6vectorIPhSaIS0_EE19_M_emplace_back_aux.. +0x954    OUTSIDE
+0x5eb83c -> _ZNSt8_Rb_treeISsSt4pairIKSsS0_ISsbEE...       +0x6d8    OUTSIDE
+0x879ae6 -> _ZNK10__cxxabiv121__vmi_class_type_info...     +0x1eda9  OUTSIDE
+```
+
+**`eng.dis`'s inline symbol names are nearest-preceding-EXPORTED-symbol, and in a binary this
+stripped that is nearly meaningless for local functions** — 136 KB of unnamed code can sit between
+the label and the instruction. **Every "this lives in X" reading in this thread that came from an
+`eng.dis` label is unsupported**, including the one I found most satisfying.
+
+✅ **What SURVIVES, because it comes from instructions rather than labels:** all six PCs store to
+offset 12; `0x6b1b08` is a genuine self-referential store; `0x879ae6..0x879aec` genuinely writes four
+consecutive words like a struct initialiser; the startup and gameplay writers are the same set. The
+*shape* — something initialising a small object's header into freed memory — still fits every
+measurement. **What is NOT established is which type or which container.**
 
 📌 **What would close it completely:** identify the containing function for `0x879ae6..0x879aec` and
 `0x879990` (a Thumb-aware symbolisation pass — `eng.dis` is ARM-mode and mis-decodes that whole
