@@ -5563,12 +5563,35 @@ static int qh_has(galloc*a, uint32_t p){ uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m;
 2. **The ring holds 131072 entries.** "Just scan the ring" is not a slow diagnostic, it is 128K
    comparisons per heap store.
 
-**What is actually required is an O(1) interior-address → owning-block map, and this allocator does
-not provide one** from an arbitrary address. Two candidate routes, neither verified: walk back to the
-chunk header (needs the header layout to be recoverable from an interior pointer), or exploit that
-the canary covers only the **first 16 bytes** — if user pointers are suitably aligned, a narrow
-`qh_has(addr & ~15)` test would catch exactly the writes this detector can see. **The alignment
-claim is a guess and must be checked before anyone writes code.**
+**What is actually required is an O(1) interior-address → owning-block map**, and a general one does
+not exist here. But the detector does not need a general one — **and the narrow route CHECKS OUT.**
+
+✅ **VERIFIED, not assumed** (the alignment claim was flagged as a guess one paragraph ago; here is
+the check). `galloc.c` states both halves outright:
+
+```c
+#define ALIGN 16u
+ *   [C+8] payload = chunk2mem(C)   (16-byte aligned)
+ *   qhash[]  keys are 16-aligned >= RG_HEAP
+static uint32_t gl_can(galloc*a, uint32_t p){
+    return gm_rd32(a->m,p) ^ (gm_rd32(a->m,p+4)*3u) ^ (gm_rd32(a->m,p+8)*5u) ^ (gm_rd32(a->m,p+12)*7u); }
+```
+
+User pointers are **16-byte aligned**, and the canary covers **exactly `[p, p+16)`**. Therefore every
+write this detector can possibly observe lands in the first 16 bytes of a 16-aligned block, so for
+such a write at address `w`:
+
+    w & ~15u  ==  p     (the owning block start, exactly)
+
+⭐ **So `qh_has(a, w & ~15u)` IS the correct O(1) test** — exact-key, no ring scan, no chunk-header
+walk — and it catches **precisely** the events the existing canary already counts: no more (it cannot
+see writes past byte 16, and neither can the canary) and no fewer. The scope limitation is inherited
+from the detector, not introduced by the hook.
+
+📋 **The instrument, now fully specified and each claim checked:**
+`ABSHIM_WAFPC` → `UC_HOOK_MEM_WRITE` over the guest heap → `if (qh_has(a, addr & ~15u)) log guest PC`
+→ diagnostic-only, `-wafpc` suffix per R753r, never near the deliverable (it fires on every heap
+store).
 
 🔁 **This is the third mechanism I have proposed today that did not survive contact with the source**
 (the mtime staleness check, `qh_has` here, and the sidecar's first framing). All three were caught by
