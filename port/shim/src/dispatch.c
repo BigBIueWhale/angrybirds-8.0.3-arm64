@@ -322,6 +322,26 @@ static uint64_t h_calloc (dispatch_t*d,mcur*c){ heap_pin(d,"before","calloc");
     uint32_t a=W(d,c),b=W(d,c); alloc_trace_lr(d,"c",a*b); uint64_t r=galloc_calloc(d->cpu->heap,a,b); heap_pin(d,"after","calloc"); return r; }
 static uint64_t h_realloc(dispatch_t*d,mcur*c){ heap_pin(d,"before","realloc");
     uint32_t p=W(d,c),n=W(d,c); alloc_trace_lr(d,"r",n); uint64_t r=galloc_realloc(d->cpu->heap,p,n); heap_pin(d,"after","realloc"); return r; }
+#ifdef ABSHIM_WAFCHURN
+/* R754k: measure the COST MECHANISM of a dynamic per-block watch, before building one.
+ * R754j killed the fixed-window approach (playable windows cover ~0% of the corrupted blocks) and
+ * left "one hook per quarantined block, dropped at eviction" as the only remaining route. That
+ * moves the cost from per-WRITE to per-FREE, an entirely different budget that nothing has
+ * measured. So: churn a single hook on every free -- add over the freed block, delete the previous
+ * one -- with a callback that does NOTHING. If the game cannot reach a level even with an empty
+ * callback, the route is dead and no real instrument needs writing. */
+static uc_hook g_churn_h; static int g_churn_live = 0;
+static void churn_cb(uc_engine *uc, uc_mem_type ty, uint64_t a, int sz, int64_t v, void *ud){
+    (void)uc;(void)ty;(void)a;(void)sz;(void)v;(void)ud;   /* deliberately empty: cost of the MECHANISM */
+}
+static void churn_watch(dispatch_t*d, uint32_t p){
+    if (!p) return;
+    if (g_churn_live){ uc_hook_del(d->cpu->uc, g_churn_h); g_churn_live = 0; }
+    if (uc_hook_add(d->cpu->uc, &g_churn_h, UC_HOOK_MEM_WRITE, (void*)churn_cb, NULL,
+                    (uint64_t)p + 12u, (uint64_t)p + 15u) == UC_ERR_OK) g_churn_live = 1;
+}
+#endif
+
 static uint64_t h_free   (dispatch_t*d,mcur*c){ heap_ck(d);
 /* R754h: this was `#ifndef ABSHIM_RELEASE` alone, and EVERY build this project makes compiles
  * -DABSHIM_RELEASE — so `g_gl_free_lr` stayed 0 and every WAF line in a product-configuration run
@@ -333,7 +353,17 @@ static uint64_t h_free   (dispatch_t*d,mcur*c){ heap_ck(d);
 #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_WAFLOG)
     uint32_t lr=0; uc_reg_read(d->cpu->uc,UC_ARM_REG_LR,&lr); galloc_note_free_lr(RGE(lr));   /* WAF free-site diag (per-free) */
 #endif
+/* R754k: the two paths are written out SEPARATELY on purpose. The first attempt hoisted a
+ * temporary and added a block scope around the call so that ONE body could serve both -- and that
+ * restructuring changed codegen with the flag OFF, moving the deliverable to 2411a0e7f54746da.
+ * A guard around the NEW code is not enough if the surrounding code is rewritten to accommodate it;
+ * that is the second time in one session (cf. the unguarded galloc_waf_watch, R754). The
+ * non-WAFCHURN line below is byte-for-byte the original. */
+#ifdef ABSHIM_WAFCHURN
+    heap_pin(d,"before","free"); { uint32_t _p=W(d,c); churn_watch(d,_p); galloc_free(d->cpu->heap,_p); } heap_pin(d,"after","free"); return 0; }
+#else
     heap_pin(d,"before","free"); galloc_free(d->cpu->heap,W(d,c)); heap_pin(d,"after","free"); return 0; }
+#endif
 static uint64_t h_memcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","memcpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_copy(d->cpu,a,b,n);  uint64_t _r_=a; heap_pin(d,"after","memcpy"); return _r_; }
 static uint64_t h_memmove(dispatch_t*d,mcur*c){ heap_pin(d,"before","memmove"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_move(d->cpu,a,b,n);  uint64_t _r_=a; heap_pin(d,"after","memmove"); return _r_; }
 static uint64_t h_ae_cpy (dispatch_t*d,mcur*c){ uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_copy(d->cpu,a,b,n); return 0; }

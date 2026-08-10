@@ -5586,6 +5586,39 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### ✅ R754k — the DYNAMIC per-free watch is AFFORDABLE. The approach space is now fully mapped
+
+R754j left one route and one unknown: a hook per quarantined block moves the cost from per-WRITE to
+per-FREE, and nothing had measured that budget. Measured it with the smallest possible probe —
+`ABSHIM_WAFCHURN` churns a single hook on every free (add over the freed block's offset 12, delete
+the previous) with a callback that **does nothing**, so the MECHANISM is measured, not an
+instrument built on a guess.
+
+```
+baseline                    887,743 B frame   Level91/95/96
+per-free hook churn         905,523 B frame   Level91/95/96      <- indistinguishable
+512 MB write hook            12,489 B blank   none
+```
+
+⭐ **`uc_hook_add` + `uc_hook_del` on EVERY free does not disturb the game.** The route R754j left
+open is viable, and the write-after-free WRITER is findable.
+
+🗺️ **The approach space, now mapped by measurement rather than argument:**
+
+| approach | verdict |
+|---|---|
+| whole-heap `UC_HOOK_MEM_WRITE` (512 MB) | ⛔ dead — stops the game reaching a level (R754e) |
+| fixed narrow window | ⛔ dead — windows that play cover ~0% of corrupted blocks (R754j) |
+| **dynamic per-free hook churn** | ✅ **affordable — measured, gameplay unaffected** |
+
+📌 **The one unknown left is N.** This probe keeps **one** hook live; a useful instrument wants the
+quarantine's worth, and cost may scale with the number of simultaneous hooks. **Measure N before
+building** — that is the same discipline that produced this result and that two earlier instruments
+skipped.
+
+⚠️ Deliberately NOT built further. The probe is a cost measurement, not a diagnostic: its callback is
+empty by design, and it must not be mistaken for something that reports anything.
+
 ### 🚫 R754j — …and the FIXED-WINDOW approach is dead anyway: the windows that PLAY cover ~0% of the corrupted blocks
 
 Validating "narrow is cheap" was necessary but not sufficient. The window also has to *contain the
