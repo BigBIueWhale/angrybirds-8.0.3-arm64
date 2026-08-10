@@ -5522,6 +5522,36 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔎 R753x — R588's write-after-free CALL SITES were captured 552 times and never looked at. Two dominate, and one is in the Lua VM
+
+R588 characterised the leak as a RATE (~1300/hour, linear, RSS plateauing at 105%) and left the
+device figure as the open item. What nobody did was read what the instrument already records:
+`gl_waf_log` logs **`freed@engine+0x%x`** — the return address at the free site. Grepping
+`reports/` costs one command and yields **552 captured lines**:
+
+| free site | lines | note |
+|---|---|---|
+| `engine+0x0` | 256 | **NOT a site** — no LR recovered. Must not be read as an address |
+| **`engine+0xd4c40`** | 132 | the largest identified site |
+| **`engine+0x7c2cb4`** | 89 | **inside the Lua VM region** — `luaD_precall` is `0x7c8348`, `lua_load` `0x7cc104` |
+| 6 further sites | ≤9 each | long tail |
+
+⚠️ **THESE ARE SAMPLES, NOT A DISTRIBUTION, and the code says so in as many words:** the per-event
+lines are *"capped at 64 (they are only useful as samples) … `total=` is the number to quote; the
+`block@` lines are not"* — written after R585 read 64 capped lines as if they were the count, which
+was itself a repeat of R42/R43. **So the counts above identify WHICH sites occur; they do not
+establish their relative frequency, and quoting 132-vs-89 as a ratio would be the same error a third
+time.**
+
+⭐ **What this does change:** R588 was framed as needing a device soak to get a number. **The more
+useful question — WHERE the premature free happens — was already answered on disk, unread, and it is
+localisable to two engine addresses.** A rate tells you how bad; an address tells you what to fix.
+
+📌 Next, offline and specific: disassemble `engine+0xd4c40` and `engine+0x7c2cb4` (the second is in
+Lua VM territory, where this project already has deep symbol knowledge) and identify what they free.
+The `engine+0x0` majority also needs explaining — if the LR is genuinely unrecoverable at most free
+sites, the instrument only sees a minority of cases and that bounds what any soak can conclude.
+
 ### 🎯 R753w — **THE ZOOM LIMIT IS READ OUT OF THE CODE, AND IT RETIRES THE `1024 x 768` LEAD.** `farZoomLevel = screenWidth / (rightBorder - leftBorder)`
 
 R753v said one offline disassembly would either promote the hardcoded viewport to a cause or retire
