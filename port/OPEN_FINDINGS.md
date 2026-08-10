@@ -5639,9 +5639,36 @@ every measurement in this thread.
    constructing an object *into memory that has already been freed*.
 3. 10 hits, 5 distinct PCs — a sample, not a census.
 
-📌 **Next, and now narrow:** re-run at an N that reaches gameplay (bisect below 512) to confirm the
-same PCs appear during play, and disassemble the Thumb sites with a Thumb-mode pass. **The bug is no
-longer "somewhere in 512 MB of heap" — it is a handful of named store instructions.**
+✅ **CONFIRMED ON GAMEPLAY (N=64), and the limit above is retired.** N=64 both reaches levels
+(`Level91/95/96 opened`) **and** captures writers — the same sites as the startup run plus two more:
+
+```
+0x879aea x4   0x6b1b08 x3   0x879990 x2   0x5eb83c x2   0xa3a44   0xa3a1c
+```
+
+**So the startup-phase writers ARE the gameplay-phase writers.** Both new sites are offset-12 stores
+too, bringing it to **six for six**:
+
+```
+6b1b08:  str r4, [r4, #0xc]      ARM,  inside <_ZNSt6vectorIjSaIjEE19_M_emplace_back_aux...>
+879990:  60d8  STR r0, [r3, #12] Thumb
+```
+
+🧬 **`str r4,[r4,#0xc]` stores r4 INTO r4+12 — a self-referential link.** That is the canonical
+"empty container" sentinel (`node->next = node`), and it sits in `std::vector<unsigned int>`
+grow-path code; the other vector site is `std::vector<unsigned char*>`. Together with the
+consecutive-word struct initialiser at `0x879ae6..0x879aec`, the picture is consistent and specific:
+
+⭐ **A CONTAINER IS BEING CONSTRUCTED / RESET THROUGH A STALE `this` POINTER — its header written
+into a block the quarantine is still holding.** That explains every measurement in this thread at
+once: why only offset 12 moves (it is one header field), why deltas look like arithmetic rather than
+text, why two unrelated allocators show identical signatures (the writer does not care who freed the
+memory), and why the latency is thousands of frees (the object outlived its buffer long ago).
+
+📌 **What would close it completely:** identify the containing function for `0x879ae6..0x879aec` and
+`0x879990` (a Thumb-aware symbolisation pass — `eng.dis` is ARM-mode and mis-decodes that whole
+region), and determine which object's `this` is stale. **The bug is no longer "somewhere in 512 MB
+of heap" — it is six named store instructions in container-header code.**
 
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
 
