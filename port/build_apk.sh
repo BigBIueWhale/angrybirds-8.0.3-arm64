@@ -213,9 +213,10 @@ fi
 # guest heap store, so it must never be mistaken for a clean build; trailing suffix per R753r.
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFPC"
+    [ -n "${ABSHIM_WAFPC_RANGE:-}" ] && AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFPC_RANGE=${ABSHIM_WAFPC_RANGE}"
     case "$OUT_APK" in
         *wafpc*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-wafpc.apk" ;;
+        *) OUT_APK="${OUT_APK%.apk}-wafpc${ABSHIM_WAFPC_RANGE:-}.apk" ;;
     esac
 fi
 # R753n: ABSHIM_OPENEPISODES -- own name, trailing suffix, same rule.

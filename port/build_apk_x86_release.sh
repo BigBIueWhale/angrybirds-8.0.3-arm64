@@ -966,9 +966,13 @@ if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
     esac
 fi
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
+    # R754i: the RANGE is part of the identity. Without it a 4 KB watch and a 512 MB watch produce
+    # the SAME filename and silently overwrite each other -- which is exactly what happened while
+    # testing per-write vs per-range cost, and is why those two runs were impossible to attribute.
+    # test_buildnames.sh caught this; a value-carrying flag must put its value in the name.
     case "$X86R_APK" in
         *wafpc*) ;;
-        *) X86R_APK="${X86R_APK%.apk}-wafpc.apk" ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafpc${ABSHIM_WAFPC_RANGE:-}.apk" ;;
     esac
 fi
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
