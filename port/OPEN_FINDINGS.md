@@ -5507,6 +5507,39 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🚫 R753p — #15 (`KEEPINGAME`): the parked blocker is now SPECIFIC, and my latency measurement FAILED. One real datum: PSS ~728 MB
+
+`ABSHIM_KEEPINGAME` stops the engine discarding in-game assets on level exit, and has sat unshipped
+behind *"it trades memory for latency … until the heap is measured on the device"*. Having the phone,
+I went to take that measurement — the same move that unstuck R753n, where a months-old blocker turned
+out to be nothing.
+
+✅ **The memory half is now measured** and it is the half that matters for the decision:
+
+    dumpsys meminfo com.rovio.angrybirds  ->  TOTAL PSS 745,370 KB (~728 MB), RSS 860,096 KB
+
+on the all-fixes build at rest in gameplay. **That is already a large footprint**, and `KEEPINGAME`'s
+whole mechanism is to hold MORE. The R704d/R704u caution was well founded, not superstition.
+
+⛔ **The latency half FAILED and I am not reporting a number.** I timed tap-to-playable with the
+R753m scene guard as the "arrived" signal and got **15553 / 946 / 15935 ms** across three runs. Those
+are not measurements of anything: 15.5 s is my 30-iteration poll CEILING, i.e. the guard never saw
+gameplay at all, and 946 ms means the screen was ALREADY in a level so the tap navigated nowhere. The
+defect is my exit-and-re-enter driver, not the game. **A three-run spread of 16x with two runs
+sitting exactly on the harness's own limit is a broken instrument, and quoting the middle value would
+have been the most dishonest thing available.**
+
+📌 **So #15's blocker is no longer "no obvious lever" — it is specific and small:**
+1. drive entry with `phone_enter_level.sh`, which exists precisely to reach gameplay reliably and
+   PROVE it did, instead of my ad-hoc taps;
+2. count asset opens with the `ABSHIM_OPENER` diagnostic build — the stock shim logs none, which is
+   why the 137-opens figure has always come from a probe build;
+3. then A/B `KEEPINGAME` on latency AND re-measure PSS, and only ship if the memory delta is small
+   against the ~728 MB baseline now on record.
+
+Unlike R753n, this one is genuinely still blocked — but on two named steps rather than on a vague
+"needs measuring".
+
 ### 🔁 R753o — re-verified the DEAD-ZONE fix on today's build rather than inheriting it
 
 The 1890 ms -> 137 ms result (R704u/R729) was measured on a build from weeks ago. Today's artifact
