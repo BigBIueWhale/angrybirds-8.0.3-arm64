@@ -101,6 +101,66 @@ def cam_left(p, which):
     return res.get(which, {})
 
 
+def ipad_left_pcs(p, which='birdCameraData'):
+    """pcs of the SETTABLE writing `left` into <which>['ipad'] — the value the ENGINE reads.
+
+    R753e: this tool shipped for months moving only the OUTER `left`, which `CameraSystem.lua` does
+    not read (R729r: it reads `k['ipad']`). The patch changed the asset, `verify_apk.sh` confirmed
+    the asset changed, and the fix did nothing. Two passes, because the `ipad` table is populated
+    before the parent is stored to its global, so the parent's identity is not known when the
+    inner writes are seen.
+    """
+    K = p['k']
+    regs, tabs, tables, globs = {}, {}, {}, {}
+    writes = []                                   # (pc, parent_table_id, key)
+    nxt = [0]
+
+    def rk(v):
+        return K[v - 256] if v >= 256 and v - 256 < len(K) else regs.get(v)
+
+    for pc, ins in enumerate(p['code']):
+        op = ins & 0x3f
+        A = (ins >> 6) & 0xff
+        C = (ins >> 14) & 0x1ff
+        B = (ins >> 23) & 0x1ff
+        Bx = (ins >> 14) & 0x3ffff
+        nm = OPNAMES[op] if op < len(OPNAMES) else '?'
+        if nm == 'LOADK':
+            regs[A] = K[Bx] if Bx < len(K) else None
+            tabs.pop(A, None)
+        elif nm == 'NEWTABLE':
+            nxt[0] += 1
+            tabs[A] = nxt[0]
+            tables[nxt[0]] = {}
+            regs.pop(A, None)
+        elif nm == 'GETGLOBAL':
+            name = K[Bx] if Bx < len(K) else None
+            if name in globs:
+                tabs[A] = globs[name]             # ALIAS, so assign-then-populate is followed
+            else:
+                tabs.pop(A, None)
+            regs.pop(A, None)
+        elif nm == 'SETGLOBAL':
+            name = K[Bx] if Bx < len(K) else None
+            if A in tabs and isinstance(name, str):
+                globs[name] = tabs[A]
+        elif nm == 'SETTABLE':
+            key = rk(B)
+            parent = tabs.get(A)
+            val = tabs[C] if C in tabs else rk(C)
+            if parent is not None and isinstance(key, str):
+                tables[parent][key] = val
+                writes.append((pc, parent, key))
+
+    root = globs.get(which)
+    if root is None:
+        return []
+    inner = tables.get(root, {}).get('ipad')
+    if inner is None:
+        return []
+    return [pc for pc, parent, key in writes if parent == inner and key == 'left']
+
+
 def main():
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
     plain, err = unwrap(decrypt_bytes(src.read_bytes()))
@@ -117,9 +177,19 @@ def main():
         print(f"  REFUSING: {len(p['k'])} constants — a new one could not be reached by an RK operand")
         return 1
 
+    # R753e: the `ipad` write is the one that MATTERS. Locate it before mutating anything, and
+    # refuse outright if it is not there — shipping the outer-only patch again would re-create a
+    # fix that changes the asset, passes every gate, and does nothing.
+    ipad_pcs = ipad_left_pcs(p, 'birdCameraData')
+    if len(ipad_pcs) != 1:
+        print(f"  REFUSING: expected exactly one birdCameraData['ipad'].left write, found "
+              f"{len(ipad_pcs)}. The engine reads `ipad` (R729r); patching only the outer key is "
+              f"what made this tool inert for months (R753e).")
+        return 1
+
     p['k'].append(NEW_LEFT)
     new_rk = 256 + len(p['k']) - 1
-    for pc in BIRD_LEFT_PCS:
+    for pc in list(BIRD_LEFT_PCS) + ipad_pcs:
         ins = p['code'][pc]
         if (ins & 0x3f) != OPNAMES.index('SETTABLE'):
             print(f"  REFUSING: pc={pc} is not a SETTABLE — the layout is not what was analysed"); return 1
@@ -133,6 +203,20 @@ def main():
     c2 = cam_left(p2, 'castleCameraData').get('left')
     if abs(float(b2) - NEW_LEFT) > 1e-3 or abs(float(c2) - float(before_c)) > 1e-6:
         print(f"  ROUND-TRIP FAILED: bird={b2} (want {NEW_LEFT}), castle={c2} (want {before_c})")
+        return 1
+
+    # R753e: and verify THE FIELD THE ENGINE READS, with the same reader used to expose the bug.
+    # Checking only the outer key is exactly the verification that let an inert patch ship.
+    from scan_ipad_cameras import cameras, ipad_bounds                       # noqa: E402
+    g2 = cameras(p2)
+    ib, ic = ipad_bounds(g2, 'birdCameraData'), ipad_bounds(g2, 'castleCameraData')
+    if ib[0] is None or abs(ib[0] - NEW_LEFT) > 1e-3:
+        print(f"  ROUND-TRIP FAILED: birdCameraData['ipad'].left={ib[0]}, want {NEW_LEFT} — the "
+              f"engine reads THIS, not the outer key")
+        return 1
+    if ib == ic:
+        print(f"  ROUND-TRIP FAILED: bird and castle `ipad` rects are still IDENTICAL {ib} — the "
+              f"whole point is to give the pinch a range to move through")
         return 1
 
     blob = encrypt_bytes(wrap(patched))

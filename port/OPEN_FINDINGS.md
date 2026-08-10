@@ -5507,6 +5507,44 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### ⚖️ R753g — ZOOMFIX now REACHES the engine (fixed and verified in the shipped APK) — but fixing the reach did NOT make 3-2 zoom. My own R753e causal claim is refuted by its own fix
+
+**The repair.** `patch_level_camera.py` now also moves `birdCameraData['ipad'].left`, locating the
+write by tracking nested tables with aliasing (two passes, because the `ipad` table is populated
+before its parent reaches a global). It **refuses** if that write is not found exactly once, and its
+round-trip check now re-reads the `ipad` values with `scan_ipad_cameras`' own reader and fails if
+bird and castle are still identical. Verified in the **built artifact**, not just the tool's report:
+
+```
+SHIPPED ipad  bird=(-100.0, 1552.24)  castle=(96.665, 1552.24)     <- no longer identical
+```
+
+**The device says the causal story was wrong.** Same build on the A56, pinch on 3-2, measured as a
+pixel diff rather than eyeballed, with a no-gesture negative control:
+
+| | pixels changed |
+|---|---|
+| negative control (no gesture, 2 s apart) | **0.36%** |
+| 3-2 pinch, ZOOMFIX now reaching | **2.66%** |
+| 3-1 pinch (known working) | **49.84%** |
+
+2.66% is ~7x the noise floor, so *something* moves — but it is ~19x smaller than a real zoom. **3-2
+still does not zoom.**
+
+⛔ **So R753e's fact stands and R753e's inference does not.** That ZOOMFIX was writing a field the
+engine never reads is a fact about the bytes and remains true. That this was *why* 3-2 would not
+zoom was an inference, and repairing the reach falsified it. **I found a real bug and then attached
+the wrong consequence to it** — the same shape as R750, and caught the same way, by building the fix
+and measuring instead of reasoning about it.
+
+📌 Remaining candidates, none tested: the widening is too small to matter (197 units on a ~1650-wide
+rect, ~12%); or zoom range is not governed by these rects at all, which would also mean R705's
+original diagnosis was wrong from the start. **Do not assume the rects govern zoom** — that
+assumption has now produced one inert patch and one refuted explanation.
+
+⚠️ The repaired patcher is strictly better regardless (it can no longer silently write only the
+field nothing reads), so it ships. It just does not do what R753e predicted.
+
 ### 📋 R753f — THE SWEEP THE OWNER ASKED FOR: does each shipped patch's value actually REACH its reader?
 
 The owner's standing request — *"whatever you fixed in the performance improvements and other fixes
