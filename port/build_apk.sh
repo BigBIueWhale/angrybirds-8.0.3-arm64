@@ -158,6 +158,19 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# R753q: ABSHIM_OPENER -- trailing suffix, because its BASE-name rule above (line ~112) is
+# overwritten by the SAVGUARD+KEEPASSETS rule, so `ABSHIM_OPENER=1` combined with the fix flags
+# produced `-savguard-keepassets-openlevels-openepisodes.apk`: an APK carrying the `[open]` probe
+# whose NAME does not say so. That is worse than the four earlier collisions this file records,
+# which merely overwrote each other's artifacts — this one hands over DIAGNOSTIC SCAFFOLDING
+# looking like a clean build. A plain `ABSHIM_OPENER=1` build still matches `*opener*` and keeps
+# its documented name, so no existing pinned hash moves.
+if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *opener*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-opener.apk" ;;
+    esac
+fi
 # R753n: ABSHIM_OPENEPISODES -- own name, trailing suffix, same rule.
 if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
     case "$OUT_APK" in

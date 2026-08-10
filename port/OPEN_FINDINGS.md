@@ -5507,6 +5507,38 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🧪 R753q — a diagnostic build was being named as if it were clean, and STALE ARTIFACTS hide source drift from the hash gate
+
+Two defects found while building the probe artifact R753p said everything else depends on.
+
+**1. `ABSHIM_OPENER=1` combined with the fix flags produced
+`angrybirds-8.0.3-arm64-savguard-keepassets-openlevels-openepisodes.apk`** — an APK carrying the
+`[open]` probe (verified: `opener`, `levels/`, `[open]` all present in its arm64 payload) whose NAME
+does not say so. Its base-name rule is overwritten by the SAVGUARD+KEEPASSETS rule further down.
+This file already records **four** collisions of that exact shape, and the standing remedy is a
+trailing suffix applied after every other naming rule; OPENER had escaped it. **This instance is
+worse than the four: those overwrote each other's artifacts, this one hands over diagnostic
+scaffolding looking like a clean build.** Fixed; a plain `ABSHIM_OPENER=1` build still matches
+`*opener*` and keeps its documented name.
+
+**2. The hash gate compares DOCS against DISK, not docs against SOURCE — so a stale artifact passes.**
+Rebuilding `angrybirds-8.0.3-arm64-opener.apk` from current source gives `96ce3e3d28144db6`; the
+copy that had been sitting in `out/` is `96888d942b6a5efe`. It is not doc-pinned outside
+`OPEN_FINDINGS.md` so nothing failed — but this is the **second** artifact today found stale that
+way. The first, `-userfix.apk`, WAS doc-pinned and passed the gate purely because nothing had
+rebuilt it since R753g repaired ZOOMFIX (R753 rehash commit).
+
+⭐ **The generalisable hole: `verify_claims.sh` proves "the documented hash matches the file on
+disk". It cannot prove "the file on disk is what current source builds."** Between those two sits
+every artifact nobody has rebuilt lately. `test_fullrepro_fresh.sh` closes it for the ONE deliverable
+it stamps; nothing covers the variant builds. **The honest reading of a green hash gate is
+"the docs agree with some bytes that were once built", not "the docs describe what this tree
+produces".**
+
+📌 Cheap partial fix, unbuilt: have `verify_claims.sh` warn when a documented artifact's mtime
+predates the newest build-input change. Not a rebuild (too slow for a gate), but enough to say
+"this pin may describe a stale file" instead of silently blessing it.
+
 ### 🚫 R753p — #15 (`KEEPINGAME`): the parked blocker is now SPECIFIC, and my latency measurement FAILED. One real datum: PSS ~728 MB
 
 `ABSHIM_KEEPINGAME` stops the engine discarding in-game assets on level exit, and has sat unshipped
