@@ -5553,9 +5553,26 @@ allocator would differ everywhere; this differs in exactly one word.
 🧭 **Provisional reading, flagged as such.** The new values (`0x31 0x33 0x41 0x43`) are ASCII
 `1 3 A C`, and one sample's words 0–1 (`47000000 45444c4f`) read as bytes `…G` `OLDE` — i.e. the
 blocks carry TEXT, and what changes looks like **one character being rewritten, plausibly a hex
-digit**. That is a hypothesis about meaning; the offset-12-only fact is the measurement. **Do not
-promote the reading to a cause without checking what writes single characters into strings** — this
-session has three examples of a plausible mechanism attached to a real finding and being wrong.
+digit**. That is a hypothesis about meaning; the offset-12-only fact is the measurement.
+
+📉 **ALL 52 ANALYSED — the offset claim HOLDS, and it DISFAVOURS my own ASCII reading.** I had
+asserted "words 0,1,2 identical in every sample" after eyeballing FOUR. Checking all of them:
+
+```
+word changed counts (w0, w1, w2, w3) = [0, 0, 0, 52]      52 distinct blocks, each hit once
+w3 deltas:  -2 x22   +16 x6   -16 x5   +142 x3   +46 x2   +126 x1
+```
+
+**Only offset 12 ever moves — 52 for 52.** But the dominant delta is **−2**, and `0x33→0x31`,
+`0x23→0x21` is *arithmetic on a counter*, not a character being overwritten. **A decrement fits a
+REFCOUNT far better than the ASCII story, so the provisional reading is downgraded rather than
+promoted** — which is the outcome of testing it instead of repeating it.
+
+⚠️ **And a caveat that changes the arithmetic:** the canary compares free-time against
+EVICTION-time, so an observed delta is **CUMULATIVE over the whole quarantine window**, not one
+store. A `−2` is as consistent with **two stale `−1` releases** as with one `−2`. That is exactly
+the shape `galloc.c`'s original comment suspected — a prematurely-freed refcounted object still
+being released through a stale reference — now with numbers attached instead of an assumption.
 
 📌 The question R588 asked — *what is corrupting freed memory* — now has a fingerprint instead of a
 rate: **a 4-byte store at offset 12 of quarantined text blocks.** Naming the writer still needs its
