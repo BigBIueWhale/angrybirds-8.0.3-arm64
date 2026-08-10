@@ -351,8 +351,16 @@ static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects fiel
 #include <stdio.h>
 #ifdef ABSHIM_WAFAGE
 static unsigned long g_free_ord = 0;      /* monotonic free counter: the clock this measures against */
+/* R754n: TUNABLE, because the defaults are biased against exactly the answer that matters.
+ * At 256 slots per 4096 frees a given slot is revisited about every 2,000,000 frees, so a block
+ * corrupted SOON after its free is almost never observed -- and "min latency 8117" (R754m) may be
+ * an artefact of that blindness rather than a property of the bug. An aggressive setting tests it. */
+#ifndef WAFAGE_EVERY
 #define WAFAGE_EVERY 4096u                /* sweep cadence, in frees */
+#endif
+#ifndef WAFAGE_SAMPLE
 #define WAFAGE_SAMPLE 256u                /* slots examined per sweep */
+#endif
 static void gl_wafage_sweep(galloc*a){
     static int(*rl)(int,const char*,const char*,...)=0; static int t=0,n=0; static unsigned cur=0;
     if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print");}

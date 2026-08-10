@@ -5612,11 +5612,34 @@ are not close.**
 | fixed narrow window | windows that play cover ~0% of corrupted blocks | R754j |
 | dynamic small-N watch | affordable N (<4096) << observed latency (min 8,117) | **R754m** |
 
-⚠️ **`n = 4` is a small sample** — the sweep examines 256 of 131072 slots every 4096 frees, so it
-under-reports badly. But feasibility turns on the MINIMUM, and even the most favourable observation
-misses the affordable window by ~2x. **A larger sample could only add longer latencies, not shorter
-ones below 4096, unless the distribution has a mode this sweep systematically misses** — which is
-worth one sentence of doubt and not more.
+⛔ **RETRACTED BY R754n — THE SPARSE SWEEP WAS BIASED AND THIS CONCLUSION IS WRONG.** The caveat
+above ends *"unless the distribution has a mode this sweep systematically misses — worth one sentence
+of doubt and not more."* **It was worth a run.** At 256 slots per 4096 frees a given slot is revisited
+about every **2,000,000 frees**, so short latencies are almost invisible by construction. Re-measured
+with 128x denser sampling (`WAFAGE_EVERY=64 WAFAGE_SAMPLE=8192`, still reaching gameplay at
+882,096 B):
+
+| | sparse (R754m) | dense (R754n) |
+|---|---|---|
+| n | 4 | **46** |
+| min | 8,117 | **86** |
+| median | 60,622 | **1,020** |
+| <= 256 | 0 | 4 |
+| <= 4096 | 0 | **30 of 46 (65%)** |
+
+**The corrupting write usually lands SOON after the free — median ~1,020 frees — and the sparse
+sweep simply could not see it.** So R754m's table row *"dynamic small-N watch: affordable N <<
+observed latency"* is **withdrawn**, and the route is **REOPENED**: at N=4096 about two thirds of
+corruptions would fall inside the window.
+
+📌 **The remaining question is the one R754l posed and R754m wrongly bypassed: bisect the affordable
+N between 1 (plays) and 4096 (does not).** If ~1024 is affordable, the median latency puts expected
+coverage near 50% — enough to catch the writer in a single run.
+
+🧭 **The lesson is about ordering, not about hooks.** I identified the sampling bias in the same
+breath as the conclusion, then closed the approach anyway and tested the bias afterwards. **The test
+cost one run and reversed the finding.** Doubt that is cheap to resolve should be resolved before it
+is written down as a result.
 
 📌 **What is left is not a better hook.** The writer holds a pointer for tens of thousands of
 allocations, which is itself the strongest clue yet: this is a long-lived stale reference — a cached

@@ -143,6 +143,8 @@ if [ "${ABSHIM_WAFAGE:-0}" = 1 ]; then
   # vanish while the call sites (guarded on WAFAGE alone) remain. Third time this session that
   # diagnostic code landed inside a guard that is false in every real build.
   CUTFLAG="$CUTFLAG -DABSHIM_WAFAGE -DABSHIM_WAFLOG"
+  [ -n "${WAFAGE_EVERY:-}" ]  && CUTFLAG="$CUTFLAG -DWAFAGE_EVERY=${WAFAGE_EVERY}u"
+  [ -n "${WAFAGE_SAMPLE:-}" ] && CUTFLAG="$CUTFLAG -DWAFAGE_SAMPLE=${WAFAGE_SAMPLE}u"
 fi
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN"
@@ -974,7 +976,7 @@ fi
 if [ "${ABSHIM_WAFAGE:-0}" = 1 ]; then
     case "$X86R_APK" in
         *wafage*) ;;
-        *) X86R_APK="${X86R_APK%.apk}-wafage.apk" ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafage${WAFAGE_EVERY:-}x${WAFAGE_SAMPLE:-}.apk" ;;
     esac
 fi
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
