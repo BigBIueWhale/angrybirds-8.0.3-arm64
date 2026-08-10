@@ -5716,8 +5716,37 @@ locality assumption that produced the retracted symbol reading, one level down.
 1 KB means those functions are either large or use the 32-bit Thumb-2 prologue (`push.w`). **That
 region genuinely needs Ghidra with a Thumb-aware pass** — which is where this stops.
 
-📌 **What would close it completely:** a Thumb-aware analysis of `0x879900..0x879c00`, and
-determining which object's `this` is stale. **Everything short of that has now been extracted.** **The bug is no longer "somewhere in 512 MB
+✅ **DONE — GHIDRA NAMES THE BOUNDARIES. Eight writer PCs collapse into FOUR functions:**
+
+| function | extent | mode | writer PCs it contains |
+|---|---|---|---|
+| `FUN_00889ad8` | `0x879ad8..0x879bd1` (250 B) | **Thumb** | `0x879ae6`, `0x879aea`, `0x879ba6` |
+| `FUN_0088996c` | `0x87996c..0x879995` (**42 B**) | **Thumb** | `0x879990` |
+| `FUN_006c1ad4` | `0x6b1ad4..0x6b1b13` (64 B) | ARM | `0x6b1b08` |
+| `FUN_000b3934` | `0xa3934..0xa3b83` (592 B) | ARM | `0xa3a44`, `0xa3a1c` |
+
+🎯 **`FUN_0088996c` is a 42-byte helper CALLED BY `FUN_00889ad8`** — the two Thumb sites are one
+routine and its inlined-scale helper, together accounting for 4 of the 8 hits. A 42-byte function
+whose whole job includes `STR r0,[r3,#12]` is an accessor or a small initialiser, which is what the
+consecutive-word stores already suggested.
+
+✅ **TWO EARLIER UNCERTAINTIES RESOLVE, AND BOTH IN FAVOUR OF THE CAUTIOUS READING:**
+1. **The prologue scan was RIGHT on all three ARM boundaries** — `0x6b1ad4`, `0x5eb804`, `0xa3934`
+   all match Ghidra's function starts exactly. Evidence-based boundary finding worked where symbol
+   locality failed completely.
+2. **The `0xa3934` ambiguity I flagged is ANSWERED: it really is self-recursive.** Ghidra lists
+   `FUN_000b3934` among its OWN callers, so the `bl 0xa3934` two instructions before the store is a
+   genuine recursive call — not, as I suspected, my scan finding the callee's prologue. **Flagging it
+   was still correct; the doubt was cheap and the answer needed a tool.**
+
+⚠️ **Names are `FUN_xxxxxxxx` because the binary is stripped** — Ghidra recovers *boundaries and a
+call graph*, never the original identifiers. **That is the honest ceiling here**, and it is far above
+where symbol locality left things: the write-after-free is now four bounded functions, two of them
+tiny, with their callers enumerated.
+
+📌 **Remaining, and now genuinely small:** decompile `FUN_0088996c` (42 bytes) and `FUN_006c1ad4`
+(64 bytes) to read what object they initialise, and walk the caller lists to find who holds the
+stale pointer. **The bug is no longer "somewhere in 512 MB
 of heap" — it is six named store instructions in container-header code.**
 
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
