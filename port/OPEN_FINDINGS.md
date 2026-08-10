@@ -5507,6 +5507,35 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔒 R753k — the no-network requirement re-verified ON THE DEVICE, on the build the owner is running
+
+The de-phone-home is gated at build time, but the owner's phone now runs a NEWER artifact
+(`8b57e54050ac0e4d`) than any previous device audit, and a build-time gate does not prove what the
+OS actually granted. Checked on the phone:
+
+* **Requested permissions carry the MANGLED names** — `android.permission.XNTERNET`,
+  `XCCESS_NETWORK_STATE`, `XET_ACCOUNTS`, `com.google.android.c2dm.permission.XECEIVE`. The strip
+  RAN, and Android sees four permissions it does not recognise.
+* **Granted install permissions are exactly two**: `WAKE_LOCK` and the app's own
+  `com.rovio.angrybirds.permission.X2D_MESSAGE`. **`INTERNET` is not among them.**
+* **0 socket fds** held by the live process (pid 12538).
+
+Without `INTERNET`, Android's paranoid-network gid makes a socket *impossible* rather than merely
+unused — the strongest form of the claim, and it is enforced by the OS rather than by our code.
+
+⚠️ **TWO FAILED MEASUREMENTS ON THE WAY, recorded because both produced plausible WRONG numbers.**
+(1) `UID=$(...)` — **`UID` is a readonly bash variable**, so the assignment silently failed, `$UID`
+fell back to the HOST shell's 1000, and `dumpsys netstats | grep uid=1000` returned real byte
+counters belonging to Android's *system* uid. Those would have read as "the game transferred
+12 KB". (2) The retry used `grep -oE 'userId=[0-9]+'`, which matched nothing in this dumpsys
+format, leaving the variable EMPTY so `grep "uid="` matched **1428 rows** of other apps' traffic.
+**Both attempts produced confident-looking numbers about the wrong subject.** The working form is
+`pm list packages -U`, giving uid **10477** — for which netstats has no byte rows at all.
+
+📌 The lesson is the one this file keeps relearning in new costume: a shell variable that fails to
+bind does not stop the pipeline, it silently redirects it at something else. Prefer a name that
+cannot collide (`APPUID`, not `UID`) and assert the value is non-empty before using it in a filter.
+
 ### ✅ R753j — the PINCHZOOM build SOAKED on the A56: no crash, no Lua error, saves survive a cold restart
 
 The build the owner will actually play runs **patched Lua bytecode** under emulation, and until now
