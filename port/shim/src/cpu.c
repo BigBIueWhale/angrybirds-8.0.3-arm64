@@ -407,8 +407,21 @@ int cpu_create(cpu_t *c){
     {   /* DIAGNOSTIC ONLY — fires on EVERY guest heap store, so it must never approach the
          * deliverable. Cost per write: one bounds test plus one exact-key hash probe. */
         uc_hook wh;
+        /* R754i: the RANGE is tunable so the question "is Unicorn's write-hook cost per-WRITE or
+         * per-RANGE?" can be answered by measurement. R754e rejected the 512 MB hook because it
+         * stops the game reaching a level; the recorded next step was "narrow the watched range",
+         * which is WORTHLESS ADVICE if the instrumentation cost is paid on every write regardless
+         * of range. ABSHIM_WAFPC_RANGE=<bytes> shrinks it; default stays the whole heap. */
+        /* COMPILE-TIME, not getenv: the shim runs INSIDE THE APP ON THE DEVICE, so an env var
+         * exported in the build/emulator container is never in that process's environment. The
+         * first attempt did exactly that and the watchpoint armed over the full 512 MB anyway —
+         * caught only because this arming line PRINTS THE RANGE it actually used. */
+#ifndef ABSHIM_WAFPC_RANGE
+#define ABSHIM_WAFPC_RANGE RG_HEAP_SZ
+#endif
+        uint64_t _wr_lo = RG_HEAP, _wr_hi = (uint64_t)RG_HEAP + (uint64_t)(ABSHIM_WAFPC_RANGE) - 1;
         if (uc_hook_add(c->uc, &wh, UC_HOOK_MEM_WRITE, (void*)wafpc_write_hook, c->heap,
-                        RG_HEAP, (uint64_t)RG_HEAP + RG_HEAP_SZ - 1) == UC_ERR_OK)
+                        _wr_lo, _wr_hi) == UC_ERR_OK)
             clog("[cpu-init] [wafpc] write-after-free WRITER watchpoint armed over 0x%08x+0x%x",
                  RG_HEAP, RG_HEAP_SZ);
         else

@@ -5522,6 +5522,40 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔁 R754i — is Unicorn's write-hook cost per-WRITE or per-RANGE? Two attempts, TWO invalid experiments, and the answer is still unknown
+
+R754e's recorded next step was *"narrow the watched range"*. **That advice is worthless if the cost
+is paid per write regardless of range** — so it is worth testing before anyone spends a week on it.
+Made `ABSHIM_WAFPC`'s range tunable and tried twice. Neither run answered the question, and each
+failed differently.
+
+**Attempt 1 — the env var never reached the process.** Exported `ABSHIM_WAFPC_RANGE=4096` in the
+container; the shim runs **inside the app on the emulator**, a different machine, so `getenv` saw
+nothing. **Caught only because the arming line PRINTS THE RANGE IT USED:**
+`armed over 0x50000000+0x20000000` — the full 512 MB. An instrument that reports its own
+configuration is what turned a silent no-op into a visible one. Made the range compile-time.
+
+**Attempt 2 — reached gameplay (886,938 B frame, Level91/95/96) with a 4 KB range, and I nearly
+called that the answer.** It is not:
+
+```
+ingame_nar2_logcat.txt   158,934 bytes   cpu-init lines: 0   wafpc lines: 0
+ingame_narrow_logcat.txt   6,131 bytes   cpu-init lines: 3   wafpc lines: 1 (armed, 512 MB)
+```
+
+**The successful run logged 26x more and the ring buffer EVICTED every early init line**, including
+the arming message. So "0 wafpc lines" is not evidence the hook was absent — and the APK
+demonstrably contains the code. **Both readings I formed were wrong: first "narrow range works",
+then "the hook never armed". The honest state is UNRESOLVED.**
+
+📌 **To actually settle it**, the arming evidence must survive a chatty run: `logcat -G` a bigger
+buffer, or `logcat -c` immediately before launch and dump early, or have the shim re-log its hook
+configuration periodically rather than once at init. **Do not repeat the experiment without that** —
+both attempts here failed on evidence handling, not on the hypothesis.
+
+⚠️ **And the standing recommendation stays UNVALIDATED.** R754e says a narrow watch is the way
+forward; this file cannot yet say whether that is true. **Treat it as a hypothesis, not a plan.**
+
 ### 🎯 R754h — the free site was **compiled out of every real build**. Fixed, and the product configuration now names both allocators
 
 ⛔ **`freed@engine+0x0` in 52 of 52 WAFDATA samples.** Not a quirk — a defect in the instrument:

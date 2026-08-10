@@ -143,6 +143,7 @@ if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
 fi
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFPC"
+  [ -n "${ABSHIM_WAFPC_RANGE:-}" ] && CUTFLAG="$CUTFLAG -DABSHIM_WAFPC_RANGE=${ABSHIM_WAFPC_RANGE}"
   # NAMING IS DELIBERATELY NOT DONE HERE. X86R_APK is not initialised until ~line 683, so a suffix
   # applied at this point is silently overwritten — which is exactly what happened on the first
   # attempt: the probe compiled in and the artifact was still called `-mirror-openlevels.apk`.
