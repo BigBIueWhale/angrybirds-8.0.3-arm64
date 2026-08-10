@@ -5507,6 +5507,26 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔁 R753o — re-verified the DEAD-ZONE fix on today's build rather than inheriting it
+
+The 1890 ms -> 137 ms result (R704u/R729) was measured on a build from weeks ago. Today's artifact
+carries four asset patches that did not exist then, one of which (ZOOMFIX) turned out to have been
+inert the whole time. **A fix measured on an ancestor is not a fix measured on what the owner runs**,
+so `phone_deadzone.sh` was re-run against `a2225cbdadab641a` on the A56:
+
+* **NO asset bursts during paging** — the `keepAssetsInMemory` path is still doing its job; this is
+  the direct signal, since the stall was 142 re-opened assets per transition.
+* **no `shim_call` exceeded 120 ms** in the capture.
+* frames kept advancing throughout (no freeze, no crawl).
+
+The fix holds. Stated as measured: this is *absence of the causes* the harness can see, not a
+re-measured millisecond figure — the harness reports bursts and slow calls, and both are empty.
+
+📌 **Why this is worth a finding at all:** it is the same question `test_patchreach.sh` was
+built to ask, pointed at a fix nobody doubted. Three things recorded as settled came apart today
+(an inert shipped patch, a premise wrong since it was written, a "blocker" that was a two-instruction
+edit). Re-checking the ones that survive is cheap; assuming them is how the first three lasted.
+
 ### 🔓 R753n — the owner's 4th report FIXED: every episode opens. `ABSHIM_OPENEPISODES`, built and device-verified
 
 *"Star-gated progression makes the game unbearable."* `OPENLEVELS` (R707) opened every LEVEL inside
