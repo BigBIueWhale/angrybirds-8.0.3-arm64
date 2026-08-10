@@ -19,4 +19,4 @@
 #
 # Columns: flag <TAB> finding <TAB> one-line failure mode
 ABSHIM_KEEPINGAME	R729c	CRASHES the game: the engine depends on releaseInGame; skipping it branches the guest into non-code, UC_ERR_INSN_INVALID at engine+0xa5e644, measured on the A56
-ABSHIM_WAFPC	R754e	TOO SLOW TO BE USABLE: a UC_HOOK_MEM_WRITE over the whole 512MB guest heap stops the game reaching a level at all (A/B: baseline opened Level91/95/96 with an 887KB frame; WAFPC opened none, 12KB frame). Design is correct and it does arm -- it is the per-write cost that fails. Measurement-only, and it cannot measure.
+ABSHIM_WAFPC	R754e	REFUTED AT WHOLE-HEAP RANGE ONLY (R754i: a 4096-byte watch DOES arm and DOES reach gameplay -- set ABSHIM_WAFPC_RANGE and use ABSHIM_ALLOW_REFUTED=1). Default 512MB range is TOO SLOW TO BE USABLE: a UC_HOOK_MEM_WRITE over the whole 512MB guest heap stops the game reaching a level at all (A/B: baseline opened Level91/95/96 with an 887KB frame; WAFPC opened none, 12KB frame). Design is correct and it does arm -- it is the per-write cost that fails. Measurement-only, and it cannot measure.

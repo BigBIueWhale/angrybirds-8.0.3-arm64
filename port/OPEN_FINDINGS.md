@@ -5553,8 +5553,38 @@ buffer, or `logcat -c` immediately before launch and dump early, or have the shi
 configuration periodically rather than once at init. **Do not repeat the experiment without that** —
 both attempts here failed on evidence handling, not on the hypothesis.
 
-⚠️ **And the standing recommendation stays UNVALIDATED.** R754e says a narrow watch is the way
-forward; this file cannot yet say whether that is true. **Treat it as a hypothesis, not a plan.**
+✅ **ANSWERED ON THE THIRD ATTEMPT: the cost is PER-RANGE, and the narrow watch is VALIDATED.**
+
+```
+armed over 0x50000000..0x50000fff (4096 bytes)   level shot 876,593 B   Level91/95/96 opened
+armed over 0x50000000+0x20000000 (512 MB)        level shot  12,489 B   no levels
+```
+
+Same code, same harness, same image — only the watched range differs. **A 4 KB watch arms AND the
+game plays normally; the 512 MB watch stops it dead.** So `ABSHIM_WAFPC` is refuted *in its
+whole-heap configuration*, not as an approach, and R754e's recommendation is now a plan rather than
+a hypothesis.
+
+🚨 **AND THE REASON THIS TOOK THREE ATTEMPTS IS A LYING STATUS LINE I WROTE.** The arming message
+hardcoded `RG_HEAP_SZ`:
+
+```c
+clog("... armed over 0x%08x+0x%x", RG_HEAP, RG_HEAP_SZ);   /* prints the CONSTANT, always */
+```
+
+**It announced 512 MB no matter what was actually armed** — and in R754i I cited exactly that line as
+proof a 4 KB override had not applied. **A status line that reports a constant instead of the live
+value is worse than none: it is confidently wrong, and it was believed.** Now prints
+`_wr_lo.._wr_hi` and the byte count, which is how the third run could be trusted.
+
+⛔ **Consequence for R754i's attempt 1.** Its conclusion — the env var never reached the process —
+remains true for a structural reason (the shim runs in the app on the emulator; a container env var
+cannot be in that process's environment), **but the evidence I gave for it was worthless.** Right
+answer, invalid proof.
+
+📌 `REFUTED.tsv`'s `ABSHIM_WAFPC` row is now too blunt: the flag is usable with a bounded range. Left
+in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
+row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
 ### 🎯 R754h — the free site was **compiled out of every real build**. Fixed, and the product configuration now names both allocators
 

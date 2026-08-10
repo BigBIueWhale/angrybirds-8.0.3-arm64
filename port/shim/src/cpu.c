@@ -422,8 +422,12 @@ int cpu_create(cpu_t *c){
         uint64_t _wr_lo = RG_HEAP, _wr_hi = (uint64_t)RG_HEAP + (uint64_t)(ABSHIM_WAFPC_RANGE) - 1;
         if (uc_hook_add(c->uc, &wh, UC_HOOK_MEM_WRITE, (void*)wafpc_write_hook, c->heap,
                         _wr_lo, _wr_hi) == UC_ERR_OK)
-            clog("[cpu-init] [wafpc] write-after-free WRITER watchpoint armed over 0x%08x+0x%x",
-                 RG_HEAP, RG_HEAP_SZ);
+            /* R754i: print the range ACTUALLY USED, not RG_HEAP_SZ. This message hardcoded the
+             * constant, so it announced 512 MB no matter what was armed -- and I then cited it as
+             * evidence that a 4 KB override had not applied. A status line that reports a constant
+             * instead of the live value is worse than no status line: it is confidently wrong. */
+            clog("[cpu-init] [wafpc] write-after-free WRITER watchpoint armed over 0x%08x..0x%08x (%llu bytes)",
+                 (unsigned)_wr_lo, (unsigned)_wr_hi, (unsigned long long)(_wr_hi - _wr_lo + 1));
         else
             clog("[cpu-init] [wafpc] WARNING: could not arm the writer watchpoint");
     }

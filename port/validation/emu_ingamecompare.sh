@@ -34,6 +34,13 @@ emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
 adb wait-for-device >/dev/null 2>&1
 for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" = 1 ] && break; sleep 5; done
 adb root >/dev/null 2>&1; sleep 4; adb wait-for-device >/dev/null 2>&1
+# R754i: ENLARGE THE LOGCAT RING BEFORE LAUNCH. This harness dumps with `logcat -d` at the end,
+# so a run that actually reaches gameplay produces ~26x more output and EVICTS the early
+# [cpu-init] lines -- including the watchpoint's own arming message. That cost two experiments:
+# 'no wafpc lines' was read first as 'the hook is cheap' and then as 'the hook never armed',
+# and neither was supportable. Measured: the successful run kept 0 cpu-init lines, the failing
+# one kept 3.
+adb logcat -G 16M >/dev/null 2>&1
 adb shell wm size "${W}x${H}" >/dev/null 2>&1; adb shell wm density "$DPI" >/dev/null 2>&1
 say "  screen: $(adb shell wm size|tr -d '\r') / $(adb shell wm density|tr -d '\r') / uid=$(adb shell whoami|tr -d '\r')"
 
