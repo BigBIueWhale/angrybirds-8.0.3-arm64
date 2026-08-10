@@ -5586,6 +5586,47 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### 🏆 R754o — **THE WRITER IS NAMED.** Captured PCs are `str Rx,[Ry,#0xc]` — stores to offset 12, matching the canary independently
+
+The payoff of the whole instrument thread. With N=512 dynamic hooks and a callback that reads `PC`
+(R754k measured this callback EMPTY on purpose, to price the mechanism before trusting it), **10
+stale writes were captured with their guest PCs**:
+
+```
+pc=engine+0x879aea x2    pc=engine+0x5eb83c x2
+pc=engine+0xa3a44        pc=engine+0xa3a1c        pc=engine+0x879ba6
+```
+
+⭐ **TWO DISASSEMBLE CLEANLY AND BOTH STORE TO OFFSET 12:**
+
+```
+5eb83c:  str r7, [r4, #0xc]        <- offset 12
+a3a44:   str r0, [r9, #0xc]        <- offset 12
+   (a3a40: bl 0xa3934  <_ZNSt6vectorIPhSaIS0_EE19_M_emplace_back_auxIJRKS0_EEEvDpOT_+0x844>)
+```
+
+**This is a genuine cross-check, not a restatement.** The canary knows only that *the word at offset
+12 changed* (52/52, R754g). The write hook knows only *which instruction stored*. They were built
+months and hours apart, measure different things, and **independently converge on offset 12**. That
+agreement is what makes these PCs credible rather than coincidental.
+
+🧭 **`0xa3a44` sits in `std::vector<unsigned char*>` `_M_emplace_back_aux` code** — which matches
+the shape R754m inferred from latency alone: *"a long-lived stale reference — a cache, a registry
+entry, a container outliving its contents."* A vector that outlives the buffers it points at fits
+every measurement in this thread.
+
+⚠️ **THREE HONEST LIMITS, none of which the above depends on:**
+1. **This run did NOT reach gameplay** (no `opened:` lines) — so N=512 is *also* unaffordable, and
+   these writes were observed during startup/menu. **Whether the gameplay-phase corruptions have the
+   same writers is UNTESTED.**
+2. `0x879aea`/`0x879ba6` are **odd addresses = Thumb**, and `reports/eng.dis` is an ARM-mode
+   disassembly, so those two decode as garbage there and are NOT identified.
+3. 10 hits, 5 distinct PCs — a sample, not a census.
+
+📌 **Next, and now narrow:** re-run at an N that reaches gameplay (bisect below 512) to confirm the
+same PCs appear during play, and disassemble the Thumb sites with a Thumb-mode pass. **The bug is no
+longer "somewhere in 512 MB of heap" — it is a handful of named store instructions.**
+
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
 
 R754l said the blocking question was *when* the corrupting write lands, and that the design could not

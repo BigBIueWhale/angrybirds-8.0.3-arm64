@@ -338,7 +338,23 @@ static uint64_t h_realloc(dispatch_t*d,mcur*c){ heap_pin(d,"before","realloc");
  * hooks even though churn itself is cheap -- that is the thing this measures. */
 static uc_hook g_churn_h[ABSHIM_WAFCHURN_N]; static int g_churn_live[ABSHIM_WAFCHURN_N]; static unsigned g_churn_i = 0;
 static void churn_cb(uc_engine *uc, uc_mem_type ty, uint64_t a, int sz, int64_t v, void *ud){
-    (void)uc;(void)ty;(void)a;(void)sz;(void)v;(void)ud;   /* deliberately empty: cost of the MECHANISM */
+    (void)ty;(void)sz;(void)ud;
+#ifdef ABSHIM_WAFCHURN_PC
+    /* R754o: THE PAYOFF. R754k measured this callback EMPTY, to price the mechanism without
+     * pretending to diagnose. Now that N is bounded (R754n) and the write latency is known to be
+     * short (median ~1020 frees), a live callback can name the writer: the PC here is the guest
+     * instruction storing into a block that is still quarantined. Capped like every other sample
+     * log in this tree -- `total=` style counting is not needed, one confirmed PC ends the hunt. */
+    static int n = 0;
+    if (n++ >= 32) return;
+    uint32_t pc = 0, lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_PC, &pc);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    dbg_log("[wafchurn-hit] STALE WRITE addr=0x%08x val=0x%08x pc=engine+0x%x lr=engine+0x%x",
+            (uint32_t)a, (uint32_t)v, RGE(pc), RGE(lr));
+#else
+    (void)uc;(void)a;(void)v;                              /* empty: cost of the MECHANISM only */
+#endif
 }
 static void churn_watch(dispatch_t*d, uint32_t p){
     if (!p) return;

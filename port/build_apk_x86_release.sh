@@ -150,6 +150,7 @@ if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN"
   [ -n "${ABSHIM_WAFCHURN_N:-}" ] && CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN_N=${ABSHIM_WAFCHURN_N}"
 fi
+if [ "${ABSHIM_WAFCHURN_PC:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN_PC"; fi
 if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFDATA -DABSHIM_WAFLOG"
   # NAMING IS BELOW, with the other trailing-suffix rules, because X86R_APK is not initialised yet.
@@ -973,6 +974,10 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# One line on purpose: test_buildnames.sh pairs a flag with its artifact by matching BOTH on the
+# same line, so a rule split across an if/case is invisible to it -- and an invisible naming rule is
+# exactly the defect it exists to catch (R753q, R754b, R754i all had this shape).
+case "${ABSHIM_WAFCHURN_PC:-0}:$X86R_APK" in 1:*churnpc*) ;; 1:*) X86R_APK="${X86R_APK%.apk}-churnpc.apk" ;; esac
 if [ "${ABSHIM_WAFAGE:-0}" = 1 ]; then
     case "$X86R_APK" in
         *wafage*) ;;
