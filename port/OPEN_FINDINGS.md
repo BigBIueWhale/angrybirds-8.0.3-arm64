@@ -5789,9 +5789,36 @@ allocator has already freed. **The quarantine is what keeps this from being a cr
 node bytes intact for 131072 frees, which is exactly why the port is stable where the fault would
 otherwise be fatal.
 
-⚠️ Still unnamed: WHICH map. The binary is stripped, so the four writer functions are the shared
-`_Rb_tree` primitives used by every map in the program; identifying the specific container needs the
-caller chain walked from the enumerated callers. **The bug is no longer "somewhere in 512 MB
+⛔ **WHICH MAP CANNOT BE ANSWERED STATICALLY — walked the callers and the answer is "all of them".**
+`ghidra_waf_callers.py` lists every caller of the writer functions together with the strings it
+references. `FUN_00889ad8`'s callers are the whole program:
+
+```
+game::SpriteComponent / AudioSystemComponent / CameraComponent / Animation   (component loaders)
+VirtualFileSystem: Invalid scheme '{0}' in URI: {1}                          (VFS)
+Inventory | checksum | Emblems                                               (inventory)
+clientProductId | productToken | subscriptionType                            (store)
+tot_ads_req | ads_error_types | passback | direct-ad                         (ads)
+pf::LocalNotifications::sm_pendingNotifications                              (notifications)
+AnimationWrapper::play(...) | RovioShelf | createAssets | .font.json         (assets/UI)
+```
+
+**That is the expected result for a SHARED primitive, and it settles the method rather than the
+question: no static call-graph walk can name the container, because every `std::map` in the binary
+routes through these same four functions.** The strings identify the program's subsystems, not the
+guilty one.
+
+📌 **The remaining step is RUNTIME ATTRIBUTION, not more disassembly.** `_Rb_tree_rotate_left` takes
+`root&` as its second argument — **logging that root pointer at the moment of a stale write would
+identify the specific tree instance**, and the address could then be matched against allocation
+sites. The `ABSHIM_WAFCHURN_PC` callback already fires exactly at that moment and already reads
+registers; it would need the argument register captured too.
+
+✅ **What this thread delivered, and where it honestly stops:** R588 went from *"~1300 events/hour,
+linear, needs a device soak"* to *"a `std::_Rb_tree` is rebalanced through nodes the allocator has
+freed; the corrupted word is `_M_right` at offset 12; here are the four functions, their extents,
+their instruction modes and their callers."* **Naming the instance needs one more instrument, and
+that instrument is specified.** **The bug is no longer "somewhere in 512 MB
 of heap" — it is six named store instructions in container-header code.**
 
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
