@@ -39,6 +39,11 @@ CONTAINER_CMDS = {
     "avdmanager", "qemu-system-aarch64", "qemu-aarch64", "ndk-build", "cmake", "ninja", "clang",
     "clang++", "llvm-strip", "llvm-objdump", "llvm-readelf", "aarch64-linux-gnu-gcc", "keytool",
     "jarsigner", "unzip", "zip", "monkey", "logcat", "screencap", "getprop", "pidof", "settle_frames",
+    # R753: `javac` was the one JDK tool missing while keytool/jarsigner/d8/aapt2 were all present,
+    # so port/tools/pinchinject/build.sh tripped the detector on a plain compiler invocation. Added
+    # for the same reason as its siblings, and it cannot blind the checker: the risk this file
+    # guards is an English sentence running as a command, and no sentence opens with "javac".
+    "javac",
 }
 KEYWORDS = {
     "if", "then", "else", "elif", "fi", "for", "do", "done", "while", "until", "case", "esac",

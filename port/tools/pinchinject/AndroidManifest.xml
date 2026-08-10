@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Self-targeting instrumentation: UiAutomation injects globally into whatever is focused, so
+     this never needs to run inside Rovio's process. Pointing targetPackage at com.rovio.angrybirds
+     would demand the two APKs share a signing key, i.e. re-signing the deliverable with a test
+     key - unacceptable for an artifact whose whole value is being byte-reproducible.
+     No permissions are requested: injection authority comes from being started by `am instrument`
+     from the shell UID, not from the manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="ab.pinch">
+
+    <application android:label="abpinch" android:hasCode="true" />
+
+    <instrumentation
+        android:name="ab.pinch.Inject"
+        android:targetPackage="ab.pinch"
+        android:label="AB pinch injector" />
+</manifest>

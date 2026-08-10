@@ -5387,6 +5387,92 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### ✅ R753 — **BUG #11 IS SOLVED, AND IT IS NOT OURS. Angry Birds 8.0.3 SHIPS WITH PINCH-ZOOM DISABLED — `g_usingGestureControls = false`, hardcoded, one write in the whole app**
+
+The owner reported Poached Eggs 3-1 as **"not zoom-outable"**. That is literally, exactly true, and
+it is true of Rovio's original build on every platform. **Nothing in this port causes it.**
+
+**The gate.** `gamelogic.lua` guards the entire pinch-zoom update with two tests:
+
+```
+[849] GETGLOBAL R6 <- 'g_usingGestureControls'
+[850] TEST      A=6 C=0          -- Lua 5.1: JMP is TAKEN when l_isfalse(RA) != C,
+[851] JMP       +19              --   so C=0 means "false -> jump", skipping the block
+[852] GETGLOBAL R6 <- 'multitouchZoom'
+[853] TEST      A=6 C=0
+[854] JMP       +16
+[855] GETGLOBAL R6 <- 'multitouchZoom' ; GETTABLE 'zoomCoolingTime' ...   <- 0.5 s zoom cooldown
+```
+
+and the flag's **only** write in all 2057 Lua files is at module init, 200 instructions earlier:
+
+```
+[64] LOADBOOL  A=10 B=0          -- false
+[65] SETGLOBAL R10  'g_usingGestureControls'
+```
+
+14 GETGLOBALs (gamelogic.lua, tutorials.lua), **1 SETGLOBAL, and it stores `false`.**
+
+**Native code does not set it either** — the discriminator that makes this airtight rather than
+suggestive, because a Lua global can be written from C with `lua_setglobal` and my sweep would never
+see it. The string `g_usingGestureControls` does not occur in `libAngryBirdsClassic.so`, `libjs.so`
+or `libadcolony.so`. It is absent, while `multitouchZoom`, `zoomCoolingTime` and
+`g_disableWheelZooming` are all present in the engine — so the engine builds the zoom table and the
+cooldown machinery, and Lua then declines to ever run the code that uses them. Dead feature, shipped.
+
+**Confirmed empirically on the A56, not only read out of bytecode.** A real two-pointer pinch was
+injected into the running game (see below) and moved the camera **zero pixels** — background pillar
+at x≈940, mound at x≈1650, the three waiting birds at 440/515/590, all identical before and after.
+A single-finger pan through *the same injection path* panned the level and revealed the castle. So
+the transport works and the gesture is ignored: the static gate and the live device agree.
+
+⭐ **THE MEASUREMENT I TWICE CALLED "HUMAN-ONLY" WAS NEVER HUMAN-ONLY.** R751, R752 and the
+session close all state that this needs the owner's fingers because *"`sendevent` is denied on this
+production device and `adb input` has no pinch verb"*. The second clause is true. The first was
+**never checked**, and checking it produced a surprise in both directions:
+
+| what I asserted | what is actually true |
+|---|---|
+| shell cannot reach the touch device | `uid=2000(shell) groups=…,1004(input)`, node is `crw-rw---- system input` — **DAC allows it** |
+| …therefore no injection is possible | SELinux is `Enforcing` and the `shell` domain has no policy to write an `input_device` — `cp` → EACCES. **A different wall than the one I named** |
+| …therefore the measurement needs a human | **False.** `UiAutomation.injectInputEvent` is public API, is how every UiAutomator pinch test runs, needs no root, and works here |
+
+The conclusion held while every step of the reasoning behind it was wrong. **An unverified
+impossibility claim had closed a user-reported bug for four findings.** That is worse than a wrong
+measurement: a wrong measurement gets re-measured, whereas "impossible" stops anyone from looking.
+
+**The instrument** (`port/tools/pinchinject/`, built offline in `ab-port`, 12.7 KB): a minimal
+`android.app.Instrumentation` APK, self-targeting so it never needs Rovio's signing key, driving
+`UiAutomation.injectInputEvent` with genuine multi-pointer `MotionEvent`s.
+
+```
+docker run --rm --network none -v "$PWD":/work -v "$SDK":/sdk:ro -w /work ab-port \
+    bash port/tools/pinchinject/build.sh
+adb install -r out/pinchinject.apk
+adb shell am instrument -w -e cx 1170 -e cy 540 -e r0 700 -e r1 150 ab.pinch/ab.pinch.Inject
+adb shell am instrument -w -e mode pan -e x1 1800 -e x2 400 ab.pinch/ab.pinch.Inject   # control
+```
+
+`mode pan` exists **because the pinch result was null**, and a null gesture result is unreadable
+without proving the gesture arrives at all. It is the control that turns "the pinch did nothing"
+from an anecdote into a finding. `port/tools/inject_touch.py` is kept alongside it: its evdev
+encoding is correct and only the delivery is barred, so it documents the SELinux wall rather than
+pretending the route never existed.
+
+**What this does and does not settle.**
+* ✅ #11's mechanism: **there is no manual zoom in this game.** Not pinch (gated off), not wheel
+  (`g_disableWheelZooming`, desktop-only), and `toggleZoomSteps` exists in the engine with **zero**
+  Lua references. The camera is entirely automatic.
+* ✅ The owner's standing question — *"I wonder whether all these defects are caused by any of your
+  changes"* — is answered NO for this one, from Rovio's own unmodified bytecode.
+* ⏳ Still open, and now the *only* live thread: whether the automatic framing should show more of
+  the level. R729t's hardcoded `1024.0 x 768.0` feeding `getZoomScaleForCoverage` remains the
+  candidate, and `ABSHIM_ZOOMFIX` already widens Level77 this way.
+* 🔬 Untested option: forcing `g_usingGestureControls = true` would make the shipped pinch path
+  reachable. **Do not ship that on a hunch** — the flag gates a whole alternative control scheme,
+  not just zoom, and Rovio disabling it is evidence about its state. It is now a one-line experiment
+  with a real instrument to measure it, which is the first time that has been true.
+
 ### ⛔ R752 — **PANNING WORKS. R740/R750's "mis-framed" IS REFUTED — the bug is the ZOOM LIMIT, exactly as the owner said**
 
 R751 named the discriminator: `input swipe` is single-pointer, so unlike pinch the shim/device allows
