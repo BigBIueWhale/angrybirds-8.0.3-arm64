@@ -5387,6 +5387,35 @@ half the corpus and reports a total of 2 invites exactly the reading that 2 is t
 3. Report **readable AND unreadable** counts together. "2 affected of 521 readable, 561 unreadable"
    is an honest line; "2 affected" is not.
 
+### ⛔ R752 — **PANNING WORKS. R740/R750's "mis-framed" IS REFUTED — the bug is the ZOOM LIMIT, exactly as the owner said**
+
+R751 named the discriminator: `input swipe` is single-pointer, so unlike pinch the shim/device allows
+it. Ran it on `Level53` — two swipes right.
+
+**The castle is fully reachable:** pigs, wooden structure, the smiley balloon, mounds — all visible
+after panning. `reports/shots/device_20260809/Level53_after_pan_castle_IS_reachable.png`
+
+⇒ **The levels are NOT mis-framed.** They OPEN at the slingshot, which is normal Angry Birds
+behaviour, and the content is reachable. **R740's "the framing is already wrong before any gesture"
+and R750's "the camera defect is global" are both WITHDRAWN.** They were built on opening frames and
+read as evidence about the camera's limits, which opening frames cannot show.
+
+⭐ **The owner was precise and I drifted.** The report was *"not zoom-outable"* — a claim about being
+unable to see the whole level AT ONCE. Everything I measured after R740 tested the wrong property, and
+R751's caveat (written before this test) was the correction that made the right test obvious.
+
+**What survives, and it is not nothing:**
+* `Level77` (ZOOMFIX-patched) shows its whole level at once; four unpatched levels do not. That
+  contrast is still real — it is about ZOOM EXTENT, not opening position.
+* R729t's `1024.0 x 768.0` remains the best mechanism: those constants feed
+  `getZoomScaleForCoverage`, i.e. **how far out the camera is allowed to go** — precisely the
+  property in question, and precisely what a 4:3 constant would get wrong on a 2.167 screen.
+* The per-level `ipad` predicate is still dead (R750): it failed its negative control.
+
+📌 The remaining measurement is unchanged and still human-only: **pinch on `Level43` and see whether
+the castle can be brought into view at once.** `sendevent` is denied on this production device and
+`adb input` has no pinch verb. Everything else about this bug is now characterised.
+
 ### ⚠️ R751 — CHECKING MY OWN CONCLUSION: the captures show START framing, NOT reachability
 
 R740/R750 call four levels "mis-framed" from their opening frame. **That inference is weaker than I
