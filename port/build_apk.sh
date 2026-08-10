@@ -465,28 +465,68 @@ fi
 # (heat concentration, waiting on a busy core, antisocial on the owner's phone). UNMEASURED — it
 # exists so the next device session can compare baseline / pinned / prioritised. Implies ABSHIM_AUDIO
 # for the same reason AUDIOCORE does: no mixer, nothing to prioritise.
+# R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
+# the whole name, so `<play flags> + ABSHIM_AUDIOPRIO` and `ABSHIM_AUDIOPRIO` alone produced the SAME filename --
+# two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
+# here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
 if [ "${ABSHIM_AUDIOPRIO:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOPRIO"; OUT_APK="angrybirds-8.0.3-arm64-audioprio.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOPRIO"
+    case "$OUT_APK" in
+        *audioprio*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-audioprio.apk" ;;
+    esac
 fi
 # R694: ABSHIM_FASTCLUSTER — both hot lock holders (GraphicsThread and AudioThread, names confirmed by
 # the kernel) onto the fast CLUSTER (cpu4-7 on the A56) rather than either onto a single core. This is
 # the shippable shape of the pinning work: a single-core pin is what made AUDIOCORE unshippable, since
 # under the Global Emulator Lock a contended core stalls the lock holder and therefore the whole game.
 # Implies ABSHIM_AUDIO for the same reason AUDIOCORE does: no mixer, no AudioThread to place.
+# R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
+# the whole name, so `<play flags> + ABSHIM_FASTCLUSTER` and `ABSHIM_FASTCLUSTER` alone produced the SAME filename --
+# two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
+# here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
 if [ "${ABSHIM_FASTCLUSTER:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_FASTCLUSTER"; OUT_APK="angrybirds-8.0.3-arm64-fastcluster.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_FASTCLUSTER"
+    case "$OUT_APK" in
+        *fastcluster*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-fastcluster.apk" ;;
+    esac
 fi
+# R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
+# the whole name, so `<play flags> + ABSHIM_AUDIOCORE` and `ABSHIM_AUDIOCORE` alone produced the SAME filename --
+# two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
+# here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
 if [ "${ABSHIM_AUDIOCORE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOCORE"; OUT_APK="angrybirds-8.0.3-arm64-audiocore.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOCORE"
+    case "$OUT_APK" in
+        *audiocore*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-audiocore.apk" ;;
+    esac
 fi
+# R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
+# the whole name, so `<play flags> + ABSHIM_BIGCORE` and `ABSHIM_BIGCORE` alone produced the SAME filename --
+# two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
+# here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
 if [ "${ABSHIM_BIGCORE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BIGCORE"; OUT_APK="angrybirds-8.0.3-arm64-bigcore.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BIGCORE"
+    case "$OUT_APK" in
+        *bigcore*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-bigcore.apk" ;;
+    esac
 fi
 if [ "${ABSHIM_TABLEHW:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_TABLEHW"; OUT_APK="angrybirds-8.0.3-arm64-tblhw.apk"
 fi
+# R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
+# the whole name, so `<play flags> + ABSHIM_WAFLOG` and `ABSHIM_WAFLOG` alone produced the SAME filename --
+# two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
+# here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
 if [ "${ABSHIM_WAFLOG:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFLOG"; OUT_APK="angrybirds-8.0.3-arm64-waflog.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFLOG"
+    case "$OUT_APK" in
+        *waflog*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-waflog.apk" ;;
+    esac
 fi
 if [ "${ABSHIM_SYNMEMCMP:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SYNMEMCMP"

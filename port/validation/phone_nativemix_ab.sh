@@ -103,7 +103,11 @@ trap restore EXIT
 
 # One measured round. $1 = apk, $2 = label. Echoes the median fps, or nothing if the round is void.
 round(){
-    local apk="$1" label="$2" cap="$OUT/nmab_${label}_$$.txt"
+    # R755: the capture is KEPT and named per ROUND. It used to be `rm -f`d at the end of this
+    # function, which threw away the only evidence the number was derived from: no fps could be
+    # re-derived, and no precondition (does the flag actually ARM?) could be checked afterwards.
+    # That cost a separate device run to answer "did FASTCLUSTER really pin?" (R755 item 1).
+    local apk="$1" label="$2" cap="$OUT/nmab_r${RND:-0}_${label}.txt"
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
     "$ADB" install -r "$apk" >/dev/null 2>&1
     "$ADB" logcat -c >/dev/null 2>&1
@@ -129,15 +133,20 @@ round(){
     sleep "$SECS"
     "$ADB" logcat -d -s abshim > "$cap" 2>/dev/null
     local m
-    m=$(python3 port/validation/fps_gameplay.py "$cap" 2>/dev/null | sed -n 's/.*GAMEPLAY FPS (median of [0-9]* windows): //p')
-    rm -f "$cap"
+    local full
+    full=$(python3 port/validation/fps_gameplay.py "$cap" 2>/dev/null | grep 'GAMEPLAY FPS')
+    m=$(printf '%s' "$full" | sed -n 's/.*GAMEPLAY FPS (median of [0-9]* windows): //p')
+    # the WINDOW COUNT is evidence too: a median over 4 windows and one over 400 are not the same
+    # claim, and the old one-line sed discarded it. Recorded, not printed on stdout (stdout is the
+    # measured value and nothing else -- see the note above).
+    { printf '%s\n' "       [$label] $full  -> $cap" >>"$LOG"; } 2>/dev/null
     [ -n "$m" ] || { printf '%s\n' "     [void] $label: no gameplay fps" >>"$LOG"
                      printf '%s\n' "     [void] $label: no gameplay fps" >&2; return 1; }
     printf '%s' "$m"
     return 0
 }
 
-say "== alternating A/B: deliverable vs native mix =="
+say "== alternating A/B (order counterbalanced): $A_LABEL vs $B_LABEL =="
 say "   A: $A_LABEL  $(sha256sum "$SHIP" | cut -c1-16)…"
 say "   B: $B_LABEL  $(sha256sum "$NMIX" | cut -c1-16)…"
 say "   $N round(s) per arm, ${SECS}s of gameplay each, A/B interleaved"
@@ -149,10 +158,26 @@ for i in $(seq 1 "$N"); do
     # Accept only a number. Even with stdout kept clean above, a value that is not numeric must
     # never reach the sample list — the verdict is arithmetic and a stray token would either crash it
     # or, worse, be silently dropped by a laxer parser.
-    v=$(round "$SHIP" "A")
-    case "$v" in ''|*[!0-9.]*) say "     A $A_LABEL  (round discarded)";; *) A_VALS="$A_VALS $v"; say "     A $A_LABEL  $v fps";; esac
-    v=$(round "$NMIX" "B")
-    case "$v" in ''|*[!0-9.]*) say "     B $B_LABEL  (round discarded)";; *) B_VALS="$B_VALS $v"; say "     B $B_LABEL  $v fps";; esac
+    # R755: COUNTERBALANCE THE ORDER WITHIN THE ROUND. This loop used to run `A` then `B` every
+    # single round, so the challenger was ALWAYS the later half and any monotonic session drift --
+    # thermal, battery, background work -- landed on it with the SAME SIGN every round and did not
+    # average out no matter how many rounds ran. "Arms alternate" was true of the LEVEL (both meet
+    # the same resumed scene, which is what protects the ratio) but never of POSITION.
+    # All ELEVEN *_ab.sh harnesses here had this; measured on 2026-08-10 the bias was small
+    # (-0.088 fps per half-round, 18% of that run's delta) but it is free to remove and it is not
+    # always small. Prefer an EVEN round count: odd N leaves a one-position residual.
+    RND=$i
+    if [ $(( i % 2 )) -eq 1 ]; then ORDER="A B"; else ORDER="B A"; fi
+    say "     order this round: $ORDER"
+    for arm in $ORDER; do
+        if [ "$arm" = A ]; then apk="$SHIP"; lab="$A_LABEL"; else apk="$NMIX"; lab="$B_LABEL"; fi
+        v=$(round "$apk" "$arm")
+        case "$v" in
+            ''|*[!0-9.]*) say "     $arm $lab  (round discarded)" ;;
+            *) if [ "$arm" = A ]; then A_VALS="$A_VALS $v"; else B_VALS="$B_VALS $v"; fi
+               say "     $arm $lab  $v fps" ;;
+        esac
+    done
 done
 
 say ""

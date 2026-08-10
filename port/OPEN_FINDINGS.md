@@ -10,23 +10,69 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 > ### 📍 STATE AS OF 2026-08-10 — READ THIS BEFORE PLANNING ANYTHING
 >
-> **Deliverable `af05dc37da3fdd59`** — reproducible byte-for-byte from a bare clone, offline; no live
-> INTERNET; SDK auto-init opted out with readers verified in dex; `validate_all.sh` green 6/6, 0
-> skipped. **The owner's phone (SM-A566B) runs `75a8895f04d7e38f`** (`-userfix-open.apk`), save intact
-> at 139/189 stars / score 3,184,130 measured on that phone.
+> ⚠️ **THIS HEADER WAS FOUND STALE ON 2026-08-10 AND REWRITTEN.** It still listed two of the four
+> owner bugs as open and named an already-shipped build as "THE ONE NAMED NEXT STEP" — both were
+> fixed and device-verified days earlier (R753/R753c/R753n), and `ONDEVICE.md` said so the whole
+> time. That is this file's own recurring defect: the machine-maintained half stays correct while the
+> prose beside it rots, and this header is the FIRST thing a fresh session reads. If you are editing
+> it, the rule is the one the table below already carries — **a row must state its own disposition.**
 >
-> **The four owner bugs:** ✅ selector dead zone fixed (1,890→137 ms, on the A56). ✅ stars — the save
-> is safe; the header ⭐ is the `extrastars` CURRENCY, not the star total (R734e withdrew the
-> "display defect" claim). 🔧 episode gating — mechanism fully known (R737) and the fix is Rovio's own
-> `settingsWrapper:unlockEpisode` (**R738**, designed, NOT built). ❓ Poached Eggs 3-1 zoom — needs one
-> PINCH BY A HUMAN; `sendevent` is denied on this production device and `adb input` has no pinch verb.
+> **Deliverable `af05dc37da3fdd59`** — the faithful port. Reproducible byte-for-byte from a bare
+> clone, offline; no live INTERNET; SDK auto-init opted out with readers verified in dex;
+> `validate_all.sh` green, 0 stages skipped.
+>
+> **The owner's phone (SM-A566B) runs `a2225cbdadab641a`** (`-userfix-open-openepisodes-pinchzoom.apk`)
+> — **re-confirmed by on-device `sha256sum` on 2026-08-10**, not inferred from the build log. Save
+> intact at 139/189 stars / score 3,184,130. **Never `adb uninstall`; always `install -r`.**
+>
+> ✅ **ALL FOUR OWNER-REPORTED BUGS ARE FIXED AND DEVICE-VERIFIED.**
+>
+> | # | bug | disposition |
+> |---|---|---|
+> | 1 | selector dead zone | ✅ **FIXED** — 1,890 → 137 ms, measured on the A56 (`ABSHIM_KEEPASSETS`) |
+> | 2 | stars resetting | ✅ **NOT A DEFECT** — the save is safe; the header ⭐ is the `extrastars` CURRENCY, not the star total (R734e withdrew the "display defect" claim) |
+> | 3 | star-gated progression | ✅ **FIXED** — `ABSHIM_OPENEPISODES`, Rovio's own `settingsWrapper:unlockEpisode`. Built and device-verified (**R753n**): every episode opens, previously-locked Mighty Hoax plays, save survives |
+> | 4 | Poached Eggs 3-1 won't zoom out | ✅ **FIXED** — 8.0.3 ships `multitouchZoom` BUILT but gated behind `g_usingGestureControls`, hardcoded false (R753/R753c). Patched at the one call site; 3-1 zooms both directions on the A56, slingshot unaffected |
+>
+> ⛔ **Do not re-open #4 as "needs a human pinch."** That claim (R751/R752) was **withdrawn**: a real
+> two-pointer pinch IS injectable on this production device via `UiAutomation.injectInputEvent`
+> (`port/tools/pinchinject/`) — `sendevent` is denied and `adb input` has no pinch verb, but neither
+> of those was ever the only route, and the first clause was never checked before being written down.
 >
 > **`ABSHIM_LVMFAST` DOES NOT SHIP** (R736): correct and −3.1% on the mirror, but a single-variable
 > A/B on the A56 gave 24.9 s vs 25.0 s — no benefit, where the instrument could have resolved 0.77 s.
 >
-> **THE ONE NAMED NEXT STEP:** implement `ABSHIM_OPENEPISODES` per R738 — loop `g_episodeIds` calling
-> `settingsWrapper:unlockEpisode(id)` from a startup script, same shape as `gen_keepassets.py`. It is
-> idempotent, patches no predicate, and needs a 20-minute heap soak plus a save check on the A56.
+> 🎛️ **PERFORMANCE — WHAT IS ACTUALLY UNSETTLED.** Both recorded pinning numbers are **STALE** and
+> must not be quoted: `+13.3%` (`ABSHIM_AUDIOCORE`) and `+19.7%` (interleaved) were taken through a
+> thread classifier that mis-labelled the GL thread as the mixer, and audiocore's was measured on a
+> build that no longer exists (R691/R693). `ABSHIM_AUDIOPRIO` is **MEASURED AND LOST** — an
+> established −4.2%, do not re-run it expecting a win (R692). `ABSHIM_FASTCLUSTER` (R694) is the
+> shippable shape — both lock holders onto cpu4-7 rather than either onto one core — and was
+> **NEVER MEASURED** until the run recorded below.
+>
+> ~~**THE ONE NAMED NEXT STEP:** implement `ABSHIM_OPENEPISODES` per R738~~ — ✅ **DONE (R753n),
+> shipped in the build the owner is running.** Left struck through rather than deleted because the
+> line survived three sessions after the work landed, and a reader who remembers it should see that
+> it was closed rather than wonder whether it was dropped.
+>
+> ✅ **BOTH ITEMS THAT NEEDED THE PHONE WERE DONE ON 2026-08-10 (R755).**
+> `ABSHIM_FASTCLUSTER` is **measured and does not ship** — NOT ESTABLISHED (−1.4%, ranges overlap),
+> with the pin PROVEN active (`mask 0xf0 ok`, GraphicsThread observed on cpu7), so it is a null
+> result about core placement rather than about a flag that did nothing. R588's device rate is
+> **909/hour on the A56** vs the mirror's ~1300 — same order, mirror vindicated as a proxy.
+>
+> **WHAT IS ACTUALLY NEXT, in order:**
+>
+> 1. **Nothing needs the phone.** The "genuinely open" table below now has no row requiring it.
+> 2. **Fix the A/B ordering bias (R755 §3).** All ELEVEN `*_ab.sh` harnesses run the challenger
+>    second, every round. Costs no device time to fix and makes every future fps claim sounder;
+>    R692's `AUDIOPRIO` −4.2% should be re-stated with the caveat until re-run counterbalanced.
+> 3. **Open, and NOT worth device time on current evidence:** which `std::_Rb_tree` corrupts.
+>    Per **R754q** the eight candidate writer PCs are EXCLUDED — do not re-mine that list. The defect
+>    is CONTAINED (the 131072-deep quarantine is why it is not a crash) and now characterised on both
+>    architectures. A single-prime-core pin under the fixed classifier is the one placement
+>    hypothesis `FASTCLUSTER`'s 4-core mask did not test.
+> 4. Nothing else offline is outstanding. `validate_all.sh` is the check, not this sentence.
 
 > ### ⚠️ WHAT IS ACTUALLY STILL OPEN (added 2026-08-06, cont. 724)
 >
@@ -51,7 +97,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > |---|---|---|
 > | ~~**R567 / R583**~~ **CLOSED** | the device half is **done**: the `ABSHIM_TABLEHW` capture ran on the A56 (cont. 749) → `abuf peak=37`, `ft peak=2`, and **no `evbo` line at all**, i.e. the evbo table stays EMPTY on the A56 — which is the measurement that was asked for. The *offline* half stands unchanged and is not a defect: the EGL-context-recreate path remains **unexercised, not proven safe**, and was deliberately not "fixed" (see the R567 entry itself) | — |
 > | ~~**R570**~~ **CLOSED** | `af05dc37` has now had **41 minutes of ACTIVE play** on hardware (frame 9301 → 69301, single pid 9077), read the ANR ledger before and after → **no new entry**; the one ANR on record predates this build's install by 5.4 h and belongs to the pre-fix build. That soak also passed **frame 65401, where R319's hang reproduced TWICE** | — |
-> | **R588** | ⚠️ **THE ONE STILL OPEN.** The write-after-free rate (~1300/hour, linear) is measured on the **x86 mirror only**. `ABSHIM_WAFLOG` now exists for the arm64 build, so the device figure is one soak away — but no soak has ever run it (grepped: the flag is described in the record, never reported as executed on hardware) | the phone |
+> | ~~**R588**~~ **CLOSED 2026-08-10 (R755)** | the device figure exists: `ABSHIM_WAFLOG` on the A56 gave **64 events in 253.4 s = 909/hour**, against the x86 mirror's ~1300/hour — **same order of magnitude, so the mirror was a fair proxy** — and the free sites match R754h exactly (`engine+0x7c2cb4` Lua `l_alloc`, `engine+0xd4c40` libstdc++ `_Rep`). Bounded claim: the probe caps at 64, so that is the rate over the first 64 events INCLUDING startup, not a steady-state gameplay rate. **This table now has no row needing the phone.** | — |
 >
 > **Everything else filed in that range is answered**, including several that answered themselves in
 > the opposite direction from the guess that started them. **Nothing offline was outstanding as of
@@ -5585,6 +5631,96 @@ answer, invalid proof.
 📌 `REFUTED.tsv`'s `ABSHIM_WAFPC` row is now too blunt: the flag is usable with a bounded range. Left
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
+
+### ✅ R755 — **THE PHONE SESSION: `ABSHIM_FASTCLUSTER` IS MEASURED AND DOES NOT SHIP, R588's DEVICE RATE IS CLOSED, and every A/B harness here has an ordering bias**
+
+Three results from one device session (A56 attached, AC power, thermal status 0 throughout, battery
+30.6→31.2 °C — cool, so nothing here is a throttling artifact).
+
+#### 1. `ABSHIM_FASTCLUSTER` — the last unshipped performance lever. **NOT ESTABLISHED. Does not ship.**
+
+R694 built it as *"the shippable shape of the pinning work"* — both hot lock holders onto the fast
+cluster rather than either onto one core — and it had **never been measured**. Alternating A/B
+against the deliverable, 3 rounds per arm, 150 s of gameplay each:
+
+```
+A deliverable   22.07  21.50  21.09   median 21.50   range [21.09, 22.07]
+B fastcluster   20.92  21.54  21.20   median 21.20   range [20.92, 21.54]
+delta -0.30 fps (-1.4%)                ranges OVERLAP -> NOT ESTABLISHED
+```
+
+⭐ **AND THE PIN DEMONSTRABLY TOOK EFFECT — this is a null result about core placement, not about a
+flag that did nothing.** The A/B harness deletes its own per-round logcat (`rm -f "$cap"`), so this
+had to be a separate launch; without it "B lost" and "B never armed" are the same observation:
+
+```
+[aff] role decided: audio     (mix=64 gl=0)  -- evidence, not first-dispatch
+[aff] role decided: emulation (mix=1 gl=63)  -- evidence, not first-dispatch
+[aff] audio     -> 4/8 core(s) on the fast cluster (mask 0xf0) ok
+[aff] emulation -> 4/8 core(s) on the fast cluster (mask 0xf0) ok
+```
+
+and independently, `/proc/<tid>/stat` field 39 puts **`GraphicsThread` on cpu7**, the 2.91 GHz prime
+core, inside the mask. Requested *and* observed.
+
+🧭 **This is the FIRST core-placement measurement taken through the FIXED classifier (R693).** The
+roles resolved unambiguously — 64:0 and 63:1 — which is exactly what was broken when the stale
+`+13.3%` was recorded, and the reason that number is not quotable. It also matches the mechanism:
+under a coarse global emulator lock, moving a lock holder to a faster core does not add throughput
+when the lock is the constraint. `AUDIOPRIO` lost (-4.2%, R692) and `FASTCLUSTER` does nothing;
+what remains genuinely untested is a single-prime-core pin under the fixed classifier, which
+`FASTCLUSTER`'s 4-core mask does not test.
+
+⚠️ **Round 1 alone read -5.2% and that was NOISE.** Arm A's own round-to-round spread is 0.98 fps —
+comparable to the between-arm gap — so no single round could have supported a verdict here.
+
+#### 2. R588 — **the write-after-free rate on ARM64 HARDWARE, at last. The row is CLOSED.**
+
+The `~1300/hour` figure had only ever been measured on the x86 mirror, and the "GENUINELY OPEN"
+table listed this as the one item still needing the phone. `ABSHIM_WAFLOG` (arm64,
+`b554236fbd00d39b`, probe presence verified IN the binary and verified ABSENT from the deliverable):
+
+```
+64 events over 253.4 s  =>  909 events/hour on the A56     (x86 mirror: ~1300/hour)
+```
+
+**Same order of magnitude, so the mirror was a fair proxy for this defect** — which retroactively
+supports every mirror-based conclusion about it. The free sites match R754h exactly:
+`engine+0x7c2cb4` (Lua's `l_alloc`) and `engine+0xd4c40` (libstdc++ COW `_Rep` release). Both
+allocators, on real hardware, same signature.
+
+⚠️ **Stated as a bound, not a steady state:** the probe caps at 64 events, so 909/hour is the rate
+over the first 64 **including startup**, not a steady-state gameplay rate. It is enough to answer
+the question that was open (is the device rate the same order as the mirror's? yes) and not enough
+to quote as "the gameplay rate".
+
+#### 3. 🛠️ **A DEFECT IN THE MEASUREMENT INFRASTRUCTURE, found while using it: no A/B harness alternates ARM ORDER.**
+
+`phone_nativemix_ab.sh` runs `round A; round B` every iteration — A always first, B always ~5 min
+later. **All ELEVEN `*_ab.sh` harnesses in this tree do the same, phone and emulator** (checked by
+grep, none contains a parity/swap). The header's "arms ALTERNATE" is true of the LEVEL — both arms
+meet the same scene, verified here by eye across both arms AND both rounds — but **not of POSITION**,
+so any monotonic session drift loads onto B with the same sign every round and does not average out.
+
+**R692's `AUDIOPRIO` -4.2% "ESTABLISHED regression" was measured with this same harness and inherits
+the bias.** Its −4.2% is larger than the drift measured here, so it probably survives — but "probably
+survives" is not what that entry claims.
+
+📊 **Quantified rather than asserted, which cut against my own hypothesis:** fitting
+`value = intercept + slope*position + effect*is_B` over all six samples gives slope **−0.088 fps per
+half-round** and effect **−0.25 fps**, i.e. **only 18% of the naive delta is positional**. I had
+expected drift to explain most of it; it does not. The ordering bias is a real structural defect
+worth fixing, and it is *not* what produced this result.
+
+* Control costs **no code** — the arms are positional arguments, so
+  `phone_nativemix_ab.sh 3 150 <challenger> <baseline>` runs the challenger first; forward + reversed
+  together is a properly counterbalanced design.
+* Two further evidence losses in the same harness: it `rm -f`s each round's logcat (so no number can
+  be re-derived and no precondition checked afterwards — item 1 had to work around this), and it
+  `sed`s the median out of `fps_gameplay.py` while discarding the window COUNT.
+
+📱 **Owner's build restored and verified by on-device `sha256sum`: `a2225cbdadab641a`.** The harness
+restores the *deliverable*, which is not what the owner plays — a step that has to be done explicitly.
 
 ### 🛑 R754q — **R754o's TITLE IS WITHDRAWN. The eight "writer" PCs are NOT the writer**, and the measurement that says so is a zero with a control behind it
 

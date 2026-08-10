@@ -64,6 +64,18 @@ declare -a CASES=(
   "ABSHIM_AUDIO=0 ABSHIM_SLOWCALL=1|angrybirds-8.0.3-arm64-slowcall-silent.apk"
   "ABSHIM_AUDIO=0 ABSHIM_NOMIX=1|angrybirds-8.0.3-arm64-nomix-silent.apk"
   "ABSHIM_FIREBASE_CONTROL=1|angrybirds-8.0.3-arm64-fbcontrol.apk"
+  # R754r: the AFFINITY flags. Until 2026-08-10 these four ASSIGNED OUT_APK from below the
+  # suffix rules, so `<play flags> + FASTCLUSTER` and `FASTCLUSTER` alone were the SAME file --
+  # proved with ABSHIM_PRINT_NAME, not argued. Two binaries under one name is how a
+  # contaminated control happens (R754b/R754f), and it would have overwritten the arm that
+  # measured the flag. Both halves are pinned: the BARE name must not move (documented
+  # hashes cite it) and the COMBINATION must differ from it.
+  "ABSHIM_FASTCLUSTER=1|angrybirds-8.0.3-arm64-fastcluster.apk"
+  "ABSHIM_AUDIOCORE=1|angrybirds-8.0.3-arm64-audiocore.apk"
+  "ABSHIM_AUDIOPRIO=1|angrybirds-8.0.3-arm64-audioprio.apk"
+  "ABSHIM_BIGCORE=1|angrybirds-8.0.3-arm64-bigcore.apk"
+  "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_FASTCLUSTER=1|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-fastcluster.apk"
+  "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_AUDIOCORE=1|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-audiocore.apk"
 )
 for c in "${CASES[@]}"; do
     e="${c%%|*}"; want="${c#*|}"
