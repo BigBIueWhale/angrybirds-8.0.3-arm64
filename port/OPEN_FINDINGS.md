@@ -5522,6 +5522,46 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔬 R754g — **`ABSHIM_WAFDATA`: the write-after-free CONTENT, captured at ZERO cost. Only ONE word moves, and it is offset 12**
+
+R754e killed `ABSHIM_WAFPC` on per-write cost. This is the replacement, and it was chosen on a
+principle rather than a hope: **the canary already reads the first 16 bytes at free AND at eviction,
+so storing them adds no per-write work at all.** The failure mode that killed the hook is structurally
+impossible here. Cost is 2 MB of host memory, guarded, diagnostic-only.
+
+✅ **It reaches gameplay — the thing WAFPC could not do.** Same harness, against the R754e baseline:
+
+| | baseline | WAFPC | **WAFDATA** |
+|---|---|---|---|
+| level frame | 887,743 B | 12,489 B | **893,217 B** |
+| levels opened | 91 / 95 / 96 | none | **91 / 95 / 96** |
+
+📊 **52 samples. The signal is far sharper than the rate ever was:**
+
+```
+was 00000000 00000000 00000020 00000033  ->  now 00000000 00000000 00000020 00000031
+was 00000000 00000000 00000020 00000043  ->  now 00000000 00000000 00000020 00000033
+was 00001600 80014280 00000020 00000043  ->  now 00001600 80014280 00000020 00000041
+was 47000000 45444c4f 00000020 00000043  ->  now 47000000 45444c4f 00000020 00000033
+```
+
+⭐ **MEASURED, not inferred: words 0, 1 and 2 are IDENTICAL before and after in every sample. Only
+word 3 — byte offset 12 — changes.** The corrupting write is a **single 4-byte store at a fixed
+offset**, not a memcpy, not a wholesale reuse, not a refcount field. A block being recycled by the
+allocator would differ everywhere; this differs in exactly one word.
+
+🧭 **Provisional reading, flagged as such.** The new values (`0x31 0x33 0x41 0x43`) are ASCII
+`1 3 A C`, and one sample's words 0–1 (`47000000 45444c4f`) read as bytes `…G` `OLDE` — i.e. the
+blocks carry TEXT, and what changes looks like **one character being rewritten, plausibly a hex
+digit**. That is a hypothesis about meaning; the offset-12-only fact is the measurement. **Do not
+promote the reading to a cause without checking what writes single characters into strings** — this
+session has three examples of a plausible mechanism attached to a real finding and being wrong.
+
+📌 The question R588 asked — *what is corrupting freed memory* — now has a fingerprint instead of a
+rate: **a 4-byte store at offset 12 of quarantined text blocks.** Naming the writer still needs its
+PC, which is what `WAFPC` was for and why that remains worth solving differently (a narrow watch on a
+handful of blocks, not the whole heap).
+
 ### 🚫 R754e — **`ABSHIM_WAFPC` IS REJECTED ON COST. The A/B is unambiguous: the hook stops the game reaching a level at all**
 
 The baseline I had owed since building the instrument, run through the now-fixed harness (R754d).

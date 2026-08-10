@@ -200,6 +200,15 @@ if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-opener.apk" ;;
     esac
 fi
+# R754g: ABSHIM_WAFDATA — dump the 16 corrupted bytes at eviction. ZERO per-write cost (both reads
+# already happen), which is exactly why it exists: ABSHIM_WAFPC was correct and died on that cost.
+if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFDATA -DABSHIM_WAFLOG"
+    case "$OUT_APK" in
+        *wafdata*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-wafdata.apk" ;;
+    esac
+fi
 # R753z: ABSHIM_WAFPC — the write-after-free WRITER watchpoint. DIAGNOSTIC ONLY: it hooks EVERY
 # guest heap store, so it must never be mistaken for a clean build; trailing suffix per R753r.
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then

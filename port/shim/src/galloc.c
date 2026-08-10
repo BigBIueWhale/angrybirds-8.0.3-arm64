@@ -89,6 +89,15 @@ struct galloc {
     uint32_t qr[QUARANTINE_N];/* ring of deferred-free user ptrs (blocks stay CINUSE while held) */
     uint32_t qhash[QHASH_SZ];/* open-addressed set of held ptrs (0=empty; keys are 16-aligned >=RG_HEAP) -> O(1) double-free detection */
     uint32_t qr_can[QUARANTINE_N];/* WAF-DETECTOR: canary of each held block's first 16 bytes at free time */
+#ifdef ABSHIM_WAFDATA
+    /* R754g: the canary is a HASH -- it proves bytes changed and says nothing about WHAT changed.
+     * Keeping the 16 bytes themselves costs 2 MB of host memory and ZERO runtime: both reads already
+     * happen (gl_can reads exactly these words at free and at eviction). That is the whole point --
+     * ABSHIM_WAFPC was correct and died on per-write cost (R754e); this design cannot, because it
+     * adds no per-write work at all. What it buys: the CONTENT of the corrupting write, which for a
+     * std::string _Rep distinguishes "a stale refcount decrement" from "a pointer was stored here". */
+    uint32_t qr_w[QUARANTINE_N][4];
+#endif
     uint32_t qr_lr[QUARANTINE_N]; /* WAF-DETECTOR: engine-rel free-site (guest LR) for each held block */
     uint32_t qn;             /* active quarantine depth (0 = disabled; immediate free) */
     uint32_t qhead, qcount;  /* ring head index + occupancy */
@@ -313,6 +322,11 @@ static void galloc_free_real(galloc*a, uint32_t p){
  * pins the free that shouldn't have happened (cont.95's "only true fix"). Read-only + on-eviction. */
 static uint32_t g_gl_free_lr = 0;   /* engine-rel free-site LR; the free bridge (h_free) sets it per call */
 void galloc_note_free_lr(uint32_t lr){ g_gl_free_lr = lr; }
+#ifdef ABSHIM_WAFDATA
+#define WAF_SNAP(A,SLOT,P) do{ for(int _w=0;_w<4;_w++) (A)->qr_w[(SLOT)][_w]=gm_rd32((A)->m,(P)+4u*(unsigned)_w); }while(0)
+#else
+#define WAF_SNAP(A,SLOT,P) ((void)0)
+#endif
 static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects field swaps, not just XOR-cancel) */
     return gm_rd32(a->m,p) ^ (gm_rd32(a->m,p+4)*3u) ^ (gm_rd32(a->m,p+8)*5u) ^ (gm_rd32(a->m,p+12)*7u); }
 /* R585: the FIX (canary + targeted leak below) is ALWAYS active; only this LOG is gated. Both
@@ -327,6 +341,23 @@ static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects fiel
 #include <dlfcn.h>
 #include <stdarg.h>
 #include <stdio.h>
+#ifdef ABSHIM_WAFDATA
+/* R754g: print WHAT the stale writer put there. The canary only proves "these 16 bytes moved".
+ * Naming the writing PC needs a hook, and that hook is REFUTED on cost (R754e) -- so instead of the
+ * culprit's address we take the culprit's fingerprint, which for these two block kinds is nearly as
+ * telling: a std::string _Rep whose FIRST word drops by one is a stale refcount release; a word that
+ * becomes a 0x5xxxxxxx guest-heap address is a pointer stored into freed memory; unchanged
+ * length/capacity with a mutated refcount separates "reused" from "written through". */
+static void gl_waf_data(galloc*a, uint32_t p, const uint32_t *old){
+    static int(*rl)(int,const char*,const char*,...)=0; static int t=0,n=0;
+    if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print");}
+    if(!rl || n++>=64) return;                       /* samples only, like the block@ lines */
+    uint32_t nw[4]; for(int w=0;w<4;w++) nw[w]=gm_rd32(a->m,p+4u*(unsigned)w);
+    rl(5,"abshim","[wafdata] blk@0x%x  was %08x %08x %08x %08x  ->  now %08x %08x %08x %08x  (delta w0=%d)",
+       p, old[0],old[1],old[2],old[3], nw[0],nw[1],nw[2],nw[3], (int)(nw[0]-old[0]));
+}
+#endif
+
 static void gl_waf_log(uint32_t blk, uint32_t lr, uint32_t oc, uint32_t nc){
     static int(*rl)(int,const char*,const char*,...)=0; static int t=0,n=0;
     /* R586: the per-event lines stay capped at 64 (they are only useful as samples), but the TOTAL is
@@ -362,7 +393,7 @@ void galloc_free(galloc*a, uint32_t p){
     if (qh_has(a, p)) return;                           /* already HELD in quarantine => double-free; no-op (else it corrupts the free-list) */
     if (a->qcount < qn){                               /* still room: just defer */
         uint32_t slot=(a->qhead + a->qcount) % qn;
-        a->qr[slot] = p; a->qr_can[slot]=gl_can(a,p); a->qr_lr[slot]=g_gl_free_lr;   /* WAF snapshot */
+        a->qr[slot] = p; a->qr_can[slot]=gl_can(a,p); a->qr_lr[slot]=g_gl_free_lr; WAF_SNAP(a,slot,p);   /* WAF snapshot */
         a->qcount++; qh_ins(a, p);
 #ifdef ABSHIM_HEAPHW
         a->q_bytes += SZ(a,c); if(a->q_bytes > a->hw_qbytes) a->hw_qbytes = a->q_bytes;
@@ -373,7 +404,10 @@ void galloc_free(galloc*a, uint32_t p){
     uint32_t oc=a->qr_can[a->qhead], nc=gl_can(a,oldest);
     int waf = (nc!=oc);                                /* canary changed while "freed"+held => a live STALE pointer aliases it */
     if (waf) gl_waf_log(oldest, a->qr_lr[a->qhead], oc, nc);
-    a->qr[a->qhead] = p; a->qr_can[a->qhead]=gl_can(a,p); a->qr_lr[a->qhead]=g_gl_free_lr;   /* WAF snapshot for the new held block */
+#ifdef ABSHIM_WAFDATA
+    if (waf) gl_waf_data(a, oldest, a->qr_w[a->qhead]);
+#endif
+    a->qr[a->qhead] = p; a->qr_can[a->qhead]=gl_can(a,p); a->qr_lr[a->qhead]=g_gl_free_lr; WAF_SNAP(a,a->qhead,p);   /* WAF snapshot for the new held block */
     a->qhead = (a->qhead + 1) % qn;
     qh_del(a, oldest); qh_ins(a, p);
     /* *** THE UAF FIX (cont.104) ***: if the block was written after free (WAF), the engine still holds a

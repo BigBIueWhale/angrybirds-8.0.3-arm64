@@ -136,6 +136,11 @@ fi
 # where LR is the real caller, and cross-tabs call site x fresh/re-load, timing each burst in ms.
 # R754: ABSHIM_WAFPC — the write-after-free WRITER watchpoint, mirrored so the proxy can run the
 # measurement the A56 should not have to. DIAGNOSTIC ONLY: hooks every guest heap store.
+if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_WAFDATA -DABSHIM_WAFLOG"
+  # NAMING IS BELOW, with the other trailing-suffix rules, because X86R_APK is not initialised yet.
+  # Writing the flag without the name in the same edit is precisely how R753q and R754b happened.
+fi
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFPC"
   # NAMING IS DELIBERATELY NOT DONE HERE. X86R_APK is not initialised until ~line 683, so a suffix
@@ -951,6 +956,12 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
     case "$X86R_APK" in
         *openlevels*) ;;
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
+    esac
+fi
+if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *wafdata*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafdata.apk" ;;
     esac
 fi
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
