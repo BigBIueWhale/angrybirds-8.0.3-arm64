@@ -5522,6 +5522,59 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🧿 R753y — both write-after-free sites DISASSEMBLED. They are ordinary frees, which CORRECTS my own "an address tells you what to fix"
+
+Followed R753x's own next step. Both dominant sites decode, and the result is more useful than the
+counts and less useful than I claimed.
+
+**`engine+0xd4c40` — libstdc++ COW `std::string` `_Rep` release.** LR points just past a call, so the
+free is the call at `0xd4c3c`:
+
+```
+d4c18: ldrex r3,[r2] / sub r1,r3,#1 / strex r12,r1,[r2] / cmp r12,#0 / bne  -- atomic refcount--
+d4c30: cmp r3,#0
+d4c34: bgt  0xd4be0                       -- old count > 0: DO NOT free
+d4c3c: blx  0x88d830                      -- count hit 0: deallocate
+d4c40: b    0xd4be0                       <- the recorded LR
+```
+Surrounding symbols are `std::pair<const std::string, std::vector<std::string>>` machinery. **This
+is the `_Rep` block `galloc.c`'s original comment named**, now confirmed rather than assumed.
+
+**`engine+0x7c2cb4` — Lua's own allocator.** The canonical `l_alloc` shape:
+
+```
+7c2c90: cmp r3,#0                         -- r3 = nsize
+7c2c94: beq 0x7c2ca4
+7c2c98: mov r0,r1 / mov r1,r3
+7c2ca0: b   .plt+0x974                    -- nsize != 0: TAIL-CALL realloc(ptr, nsize)
+7c2ca4: push {r4,lr} / mov r0,r1 / mov r4,r3
+7c2cb0: bl  .plt+0x6b0                    -- nsize == 0: free(ptr)
+7c2cb4: mov r0,r4                         <- the recorded LR; returns NULL
+```
+i.e. `if (nsize == 0) { free(ptr); return NULL; } else return realloc(ptr, nsize);`
+
+⛔ **AND THAT CORRECTS R753x'S CLOSING LINE.** I wrote *"a rate tells you how bad; an address tells
+you what to fix."* **It does not.** `gl_waf_log` records where the memory was FREED, and both sites
+are **legitimate, correct deallocations** — a refcount reaching zero, and Lua releasing a block. The
+defect is whoever WRITES to those blocks afterwards, and **the instrument does not record the write's
+PC at all**. So this narrows the OBJECT KINDS (refcounted COW strings, and Lua-heap blocks) and rules
+out "something frees too eagerly at one bad call site", which was the shape I had in mind.
+
+📌 **What would actually localise it:** capture the PC at the offending WRITE, not at the free. The
+quarantine check already detects the write (that is how the canary mismatch is noticed) — it just
+logs the free-site LR that was stored at free time. Recording the writing PC is an instrument change,
+not a soak.
+
+⚠️ Still true and unchanged: the leak is bounded and non-accelerating — **on the x86 mirror, API 36
+emulator (`ab36`), NOT the A56**: linear ~22 events/min over 12- and 35-minute runs, RSS ending at
+105% of the first steady sample and plateauing, `h_fatal 0` across 9943 shim log lines (R588). **The
+A56 figure has never been taken** — that is the open half. So this is a correctness itch rather than
+a stability threat *as measured on the mirror*, and the device is unmeasured rather than clean.
+
+📐 The disassembly above needs no machine: it is static analysis of `reports/eng.dis`, the same
+32-bit engine bytes both arms run.
+**Two of the three things I have said about R588 today needed correcting; the measurements did not.**
+
 ### 🔎 R753x — R588's write-after-free CALL SITES were captured 552 times and never looked at. Two dominate, and one is in the Lua VM
 
 R588 characterised the leak as a RATE (~1300/hour, linear, RSS plateauing at 105%) and left the
