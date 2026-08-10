@@ -5568,6 +5568,22 @@ w3 deltas:  -2 x22   +16 x6   -16 x5   +142 x3   +46 x2   +126 x1
 REFCOUNT far better than the ASCII story, so the provisional reading is downgraded rather than
 promoted** — which is the outcome of testing it instead of repeating it.
 
+🧱 **THE OBJECT, characterised across all 52 — and word 2 is NOT the constant it looked like.**
+Four eyeballed samples all showed `0x00000020` at offset 8; the full set shows **three values**:
+
+```
+offset 8 :  0x20 x31   0x30 x18   0x50 x3      -> 32 / 48 / 80: SIZE CLASSES, not a tag
+offset 0 :  32 distinct values, 17 of them zero
+offset 4 :  27 distinct values, 21 of them zero
+blocks   :  52 distinct, spanning 0x50286fc0 .. 0x5cb35a10 (scattered, not one hot object)
+```
+
+⭐ **So the corrupted objects come in three size classes, and the decremented word sits IMMEDIATELY
+AFTER a size-like field.** That is a much tighter description than "a std::string `_Rep`", and it is
+worth noting the layout does NOT match libstdc++ COW `_Rep` (`length, capacity, refcount` would put
+the refcount at offset 8, where the size-like value is). **Whatever this is, it is not the object
+`galloc.c`'s comment names** — or the block pointer is not the object's base.
+
 ⚠️ **And a caveat that changes the arithmetic:** the canary compares free-time against
 EVICTION-time, so an observed delta is **CUMULATIVE over the whole quarantine window**, not one
 store. A `−2` is as consistent with **two stale `−1` releases** as with one `−2`. That is exactly
