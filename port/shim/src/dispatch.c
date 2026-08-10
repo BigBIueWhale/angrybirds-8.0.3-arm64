@@ -323,8 +323,15 @@ static uint64_t h_calloc (dispatch_t*d,mcur*c){ heap_pin(d,"before","calloc");
 static uint64_t h_realloc(dispatch_t*d,mcur*c){ heap_pin(d,"before","realloc");
     uint32_t p=W(d,c),n=W(d,c); alloc_trace_lr(d,"r",n); uint64_t r=galloc_realloc(d->cpu->heap,p,n); heap_pin(d,"after","realloc"); return r; }
 static uint64_t h_free   (dispatch_t*d,mcur*c){ heap_ck(d);
-#ifndef ABSHIM_RELEASE
-    uint32_t lr=0; uc_reg_read(d->cpu->uc,UC_ARM_REG_LR,&lr); galloc_note_free_lr(RGE(lr));   /* WAF free-site diag (per-free) — non-release only; the leak fix uses only the canary */
+/* R754h: this was `#ifndef ABSHIM_RELEASE` alone, and EVERY build this project makes compiles
+ * -DABSHIM_RELEASE — so `g_gl_free_lr` stayed 0 and every WAF line in a product-configuration run
+ * reported `freed@engine+0x0`. Measured: 52/52 in the WAFDATA capture. The older captures that DID
+ * show real sites (0xd4c40, 0x7c2cb4 — R753x/R753y) must therefore have come from non-release
+ * builds, i.e. a DIFFERENT PROGRAM, which is exactly the mirror-vs-product trap this tree keeps
+ * finding. Gated the same way `gl_waf_log` itself is, so a WAFLOG/WAFDATA run on the real
+ * configuration records the site. Release builds without those flags are untouched. */
+#if !defined(ABSHIM_RELEASE) || defined(ABSHIM_WAFLOG)
+    uint32_t lr=0; uc_reg_read(d->cpu->uc,UC_ARM_REG_LR,&lr); galloc_note_free_lr(RGE(lr));   /* WAF free-site diag (per-free) */
 #endif
     heap_pin(d,"before","free"); galloc_free(d->cpu->heap,W(d,c)); heap_pin(d,"after","free"); return 0; }
 static uint64_t h_memcpy (dispatch_t*d,mcur*c){ heap_pin(d,"before","memcpy"); uint32_t a=W(d,c),b=W(d,c),n=W(d,c); em_copy(d->cpu,a,b,n);  uint64_t _r_=a; heap_pin(d,"after","memcpy"); return _r_; }

@@ -5522,6 +5522,47 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🎯 R754h — the free site was **compiled out of every real build**. Fixed, and the product configuration now names both allocators
+
+⛔ **`freed@engine+0x0` in 52 of 52 WAFDATA samples.** Not a quirk — a defect in the instrument:
+
+```c
+static uint64_t h_free(dispatch_t*d,mcur*c){ heap_ck(d);
+#ifndef ABSHIM_RELEASE                                    /* <- every build here is -DABSHIM_RELEASE */
+    uc_reg_read(...UC_ARM_REG_LR,&lr); galloc_note_free_lr(RGE(lr));
+#endif
+```
+
+**So `g_gl_free_lr` was permanently 0 in every build this project makes** — shipped AND mirror — and
+every `[WAF]` line in a product-configuration capture has always said `engine+0x0`. This is the SAME
+structural trap that swallowed my own WAFPC callback hours earlier (R754): a diagnostic anchored
+inside `#ifndef ABSHIM_RELEASE` simply is not there. Gated now the way `gl_waf_log` itself is
+(`!defined(ABSHIM_RELEASE) || defined(ABSHIM_WAFLOG)`); release builds without the flag are untouched
+and the deliverable re-verified at `af05dc37da3fdd59`.
+
+✅ **And it retires a worry R753x/R753y raised.** Those disassembled `0xd4c40` and `0x7c2cb4` from
+OLD captures, and R754h's discovery implied those captures came from non-release builds — *a
+different program*. The re-run settles it: **the product configuration reports the same sites.**
+
+```
+57 WAF lines, 3 distinct free sites, in a run that reached gameplay (895 KB frame, Level91/95/96)
+  freed@engine+0x7c2cb4 : 32   Lua's l_alloc            (R753y)
+  freed@engine+0xd4c40  : 23   libstdc++ COW string _Rep release (R753y)
+  freed@engine+0x8c3aa4 :  2   third site, not yet disassembled
+```
+
+⭐ **So the corruption spans BOTH heaps** — Lua-managed blocks and C++ refcounted strings — in
+roughly 3:2 proportion. That is a materially different picture from `galloc.c`'s longstanding
+"only genuinely-corrupted `_Rep`s" comment, which names only the C++ half.
+
+📌 **Where this leaves R588**, from "~1300 events/hour" at the session's start:
+* the write is a **single 4-byte store at offset 12**, 52/52;
+* deltas are **cumulative over the quarantine window**, dominated by **−2** (plausibly two −1s);
+* blocks come in **three size classes** (32/48/80 at offset 8) and are **52 distinct blocks**, not
+  one hot object;
+* they are freed by **two allocators**, Lua's and libstdc++'s, plus a third minor site.
+**Still unknown: the writing PC.** That needs a narrow watch, not the whole-heap hook (R754e).
+
 ### 🔬 R754g — **`ABSHIM_WAFDATA`: the write-after-free CONTENT, captured at ZERO cost. Only ONE word moves, and it is offset 12**
 
 R754e killed `ABSHIM_WAFPC` on per-write cost. This is the replacement, and it was chosen on a
