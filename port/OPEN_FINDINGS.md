@@ -5507,6 +5507,37 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🚨 R753t — **RETRACTION: `ABSHIM_KEEPINGAME` IS REFUTED AND HAS BEEN SINCE R729c. It CRASHES the game. I spent this session treating it as an open experiment**
+
+**R729c: *"IT WAS BUILT, IT WAS MEASURED, AND IT CRASHES THE GAME. `ABSHIM_KEEPINGAME` does not
+ship."*** The engine DEPENDS on the `releaseInGame` call; skipping it makes the guest branch into
+non-code and die with `UC_ERR_INSN_INVALID` at `engine+0xa5e644`. **This was measured on the owner's
+A56.** `build_apk_x86_release.sh` carries the same warning in a comment I edited earlier today
+without reading it.
+
+⛔ **What I got wrong, and it is the worst error of the session because of where it pointed:**
+* **R753p** listed #15 as *"UNBLOCKED, needs one probe build + a phone"* and laid out a three-step
+  plan to measure something already refuted.
+* **R753s** prebuilt both arms and said *"the experiment is two installs, not a build session"* —
+  **recommending, in effect, that a build known to crash be installed on the owner's phone.** It was
+  never installed; that is luck plus the phone being disconnected, not judgement.
+* The R753f sweep row said KEEPINGAME's reach was *"❓ unverified … reach never established"*. Reach
+  was the wrong question entirely: the patch reaches fine and **the effect is a crash**.
+
+🔍 **How it happened.** The evidence was in TWO places I touched today: `R729c` in this file, and a
+comment three lines from an edit I made to the x86 build script. I searched for what was *unmeasured*
+and never searched for what was *already refuted*. **"Nobody has measured this" and "someone measured
+this and it failed" look identical from a task list; only the record distinguishes them.**
+
+✅ **Corrected status of #15 (`Level-asset re-load: 137 opens / ~1070 ms per level entry`):** the
+re-load is real and still unfixed, but **`KEEPINGAME` is not the lever — it is a closed dead end.**
+Any future attempt must start from R729c's failure mode (the engine requires the release) and find a
+DIFFERENT approach, e.g. making the re-open cheap rather than skipping it. The PNG/LZMA-decode
+finding stands.
+
+⚠️ The prebuilt `…-keepingame.apk` arms remain in `out/` because this tree keeps measurement
+variants, and their names say `keepingame`. **They must not be installed.** R729c is the reason.
+
 ### 🧪 R753s — the reach sweep is CLOSED (all five patches answered), and both arms of the pending KEEPINGAME experiment are prebuilt
 
 **The last `❓` is gone.** `KEEPINGAME`'s reach was never established because the variant is not in the
@@ -5883,7 +5914,7 @@ is the value we write the value the engine reads?** `verify_apk.sh` only proves 
 | `patch_levelgate.py` | `OPENLEVELS` | ✅ yes | **A56, this session:** page-3 grid renders all 21 tiles numbered, **zero padlocks** |
 | `gen_keepassets.py` | `KEEPASSETS` | ✅ yes | **A56:** selector dead zone 1890 ms → 137 ms (R704u/R729) |
 | `patch_pinchzoom.py` | `PINCHZOOM` | ✅ yes | **A56:** 3-1 zooms both directions; slingshot still fires (R753c) |
-| `patch_ingameassets.py` | `KEEPINGAME` | ✅ yes (R753s) | verified from the SHIPPED probe APK with an independent reader, not the patcher's own report: stock and the no-KEEPINGAME arm both read `releaseInGame` sites `[0, 1]` (releases on exit), the KEEPINGAME arm reads `[0, 0]`. Its EFFECT on latency is still unmeasured — reach and benefit are different questions |
+| `patch_ingameassets.py` | `KEEPINGAME` | ⛔ **REFUTED (R729c) — CRASHES** | verified from the SHIPPED probe APK with an independent reader, not the patcher's own report: stock and the no-KEEPINGAME arm both read `releaseInGame` sites `[0, 1]` (releases on exit), the KEEPINGAME arm reads `[0, 0]`. Its EFFECT on latency is still unmeasured — reach and benefit are different questions |
 | — | `SAVGUARD` | ✅ **fully — best-covered guard in the port** | file list tested, compiled into the shipped artifact, AND the refusal driven against the real `f_rename` since R703. My "behaviour untested" claim was FALSE — see the correction below |
 
 **SAVGUARD, checked rather than assumed (this was a `❓` above until it was looked at).** It is not
