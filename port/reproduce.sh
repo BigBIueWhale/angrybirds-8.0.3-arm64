@@ -58,6 +58,21 @@ echo "      + Level77 zoom (R705) + every level unlocked (R729)"
 echo "      It changes exactly 3 of 4364 game assets, on purpose; verify_apk.sh reports that as a"
 echo "      FAILURE for this build BY DESIGN — only the faithful port must show zero (R733ah)."
 
+# R753c: AND THE PINCH-ZOOM BUILD. The owner's "Poached Eggs 3-1 is not zoom-outable" turned out to
+# be Rovio's own doing — 8.0.3 ships multitouchZoom BUILT but gated behind `g_usingGestureControls`,
+# whose only write in all 2057 Lua files is `false`. One instruction at the ONE zoom call site (of
+# fourteen) re-enables it without touching the thirteen that gate the slingshot. Verified on the A56
+# on Level43 itself: the whole level fits on screen, and a shot fired afterwards scored 20990 with
+# the framing intact. Same reasoning as step 4/5 — a fix nobody can build is not a fix.
+echo
+echo "== 5/5 build the PINCH-ZOOM variant (same source, offline) =="
+docker run --rm --network none -v "$PWD":/work \
+    -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 \
+    -e ABSHIM_PINCHZOOM=1 \
+    ab-port bash /work/port/build_apk.sh >/dev/null
+echo "   -> out/angrybirds-8.0.3-arm64-userfix-open-pinchzoom.apk"
+echo "      everything in 4/5 PLUS pinch-to-zoom re-enabled (R753/R753c)"
+
 echo "DONE -> out/angrybirds-8.0.3-arm64.apk"
 echo
 echo "To run the rest of the offline validation (host suite + the same tests on AArch64, the"
@@ -66,7 +81,9 @@ echo "The emulator play/win tests are separate - they need /dev/kvm and their sc
 echo "be looked at rather than scored. See port/validation/README.md."
 echo
 echo "WHICH ONE TO INSTALL:"
-echo "  to PLAY          adb install -r out/angrybirds-8.0.3-arm64-userfix-open.apk"
+echo "  to PLAY          adb install -r out/angrybirds-8.0.3-arm64-userfix-open-pinchzoom.apk"
+echo "                   (every reported bug addressed, INCLUDING pinch-to-zoom on 3-1)"
+echo "  without zoom     adb install -r out/angrybirds-8.0.3-arm64-userfix-open.apk"
 echo "                   (the four reported bugs fixed; 3 game assets deliberately changed)"
 echo "  the FAITHFUL port adb install -r out/angrybirds-8.0.3-arm64.apk"
 echo "                   (byte-identical game content; none of the fixes)"
