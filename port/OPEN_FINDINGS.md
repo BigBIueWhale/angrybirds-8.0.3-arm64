@@ -5744,9 +5744,54 @@ call graph*, never the original identifiers. **That is the honest ceiling here**
 where symbol locality left things: the write-after-free is now four bounded functions, two of them
 tiny, with their callers enumerated.
 
-📌 **Remaining, and now genuinely small:** decompile `FUN_0088996c` (42 bytes) and `FUN_006c1ad4`
-(64 bytes) to read what object they initialise, and walk the caller lists to find who holds the
-stale pointer. **The bug is no longer "somewhere in 512 MB
+🎯 **DECOMPILED — AND THE OBJECT IS NAMED. The write-after-free is a `std::_Rb_tree` (map/set)
+being REBALANCED THROUGH FREED NODES.** `FUN_0088996c` (42 bytes) decompiles to:
+
+```c
+void FUN_0088996c(int x, int *root) {
+  y = *(int*)(x + 8);                       /* y = x->right            */
+  t = *(int*)(y + 0xc);                     /* t = y->left             */
+  *(int*)(x + 8) = t;                       /* x->right = y->left      */
+  if (t != 0) *(int*)(t + 4) = x;           /* t->parent = x           */
+  *(int*)(y + 4) = *(int*)(x + 4);          /* y->parent = x->parent   */
+  if (*root == x) *root = y;                /* fix root ...            */
+  else { p = *(int*)(x+4);
+         if (*(int*)(p+0xc) == x) *(int*)(p+0xc) = y; else *(int*)(p+8) = y; }
+  *(int*)(y + 0xc) = x;                     /* y->left = x             */
+  *(int*)(x + 4) = y;                       /* x->parent = y           */
+}
+```
+
+**That is `std::_Rb_tree_rotate_left(_Rb_tree_node_base* x, _Rb_tree_node_base*& root)`** — the
+signature, the pointer dance and the root fix-up all match libstdc++ exactly. So the node layout is
+settled:
+
+```
+offset 0  _M_color      offset 4  _M_parent      offset 8  _M_left      offset 12 _M_right
+```
+
+⭐ **OFFSET 12 IS `_M_right`.** Every measurement in this thread now has one explanation:
+* **only offset 12 ever moves** (52/52) — rebalancing rewrites `_M_right` links;
+* **`str r4,[r4,#0xc]` writes the node into itself** — `header._M_right = &header`, which is
+  precisely how libstdc++ represents an **EMPTY tree**: the header self-links when the last element
+  is erased;
+* **deltas look like arithmetic, not text** — they are pointer deltas between neighbouring nodes;
+* **two unrelated allocators show identical signatures** — the tree does not care who malloc'd the
+  node it is still linking;
+* **latency is thousands of frees** — the tree outlives its nodes and keeps rebalancing.
+* And `0x5eb83c`'s nearest symbol was `_ZNSt8_Rb_treeISsSt4pairIKSsS0_ISsbEE...`. **That label was
+  unreliable as evidence and I was right to reject it — but it turns out to have been pointing the
+  right way**, which is a useful reminder that "unreliable" is not "wrong", only "not proof".
+
+📌 **R588 is now a specific defect, not a rate:** a `std::map`/`std::set` in the engine is erased or
+destroyed while something still holds it, and later insert/erase operations rotate through nodes the
+allocator has already freed. **The quarantine is what keeps this from being a crash** — it holds the
+node bytes intact for 131072 frees, which is exactly why the port is stable where the fault would
+otherwise be fatal.
+
+⚠️ Still unnamed: WHICH map. The binary is stripped, so the four writer functions are the shared
+`_Rb_tree` primitives used by every map in the program; identifying the specific container needs the
+caller chain walked from the enumerated callers. **The bug is no longer "somewhere in 512 MB
 of heap" — it is six named store instructions in container-header code.**
 
 ### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
