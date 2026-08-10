@@ -5632,9 +5632,27 @@ sweep simply could not see it.** So R754m's table row *"dynamic small-N watch: a
 observed latency"* is **withdrawn**, and the route is **REOPENED**: at N=4096 about two thirds of
 corruptions would fall inside the window.
 
-📌 **The remaining question is the one R754l posed and R754m wrongly bypassed: bisect the affordable
-N between 1 (plays) and 4096 (does not).** If ~1024 is affordable, the median latency puts expected
-coverage near 50% — enough to catch the writer in a single run.
+📌 **Bisected one step: N=1024 is NOT affordable either.**
+
+```
+N = 1      Level91/95/96 opened        affordable
+N = 1024   NO levels opened            not affordable
+N = 4096   NO levels opened            not affordable
+```
+
+So the affordable N lies in **[1, 1024)**, while the median latency is **~1,020 frees**. Coverage at
+an affordable N is therefore the open question — N=512 would be roughly a third, N=256 roughly a
+seventh. **Whether that is enough depends on how many corruption events one run produces (46 were
+observed with dense sampling), so a single run at N=512 could plausibly yield a handful of writer
+PCs.** That is the next measurement.
+
+⚠️ **AND A CRITERION CORRECTION, because it affects how every run above was judged.**
+`fps_scene_guard.py` says the end-of-run screenshot is **NOT gameplay in EITHER arm** — N=1024
+scores 71.2 and the *affordable* N=1 run scores 52.2, both far outside the threshold. **The harness's
+final capture is simply not taken in-level.** Frame SIZE was therefore a misleading secondary
+signal, and the sound criterion throughout has been the `opened: 1_PoachedEggs/Level*.lua` lines from
+logcat, which come from real level loads. Every verdict above rests on those; the byte counts are
+kept only as corroboration and should not be read as "this frame shows a level".
 
 🧭 **The lesson is about ordering, not about hooks.** I identified the sampling bias in the same
 breath as the conclusion, then closed the approach anyway and tested the bias afterwards. **The test
