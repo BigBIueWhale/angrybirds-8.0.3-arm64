@@ -5561,6 +5561,26 @@ defect is my exit-and-re-enter driver, not the game. **A three-run spread of 16x
 sitting exactly on the harness's own limit is a broken instrument, and quoting the middle value would
 have been the most dishonest thing available.**
 
+🔎 **CORRECTED CAUSE — and BOTH of the first two guesses were wrong.** I blamed my
+exit-and-re-enter navigation. The owner then said they had unplugged the phone, which raised a
+second candidate, since a dead adb would also produce timeouts. **Both are refuted by evidence that
+was already on disk.** The last poll capture (`08:49:12`, inside run 3) is a **valid 2340x1080
+frame**, so adb was alive and answering; and the scene guard scores it at **distance 92.2 — the
+exact value of the Mighty Hoax CUTSCENE frame** from R753n.
+
+**The taps worked. The level WAS entering. A cutscene was playing, and the guard correctly refused
+to call a cutscene gameplay, so the loop polled to its ceiling.** Run 2's 946 ms was the one level
+whose cutscene had already been watched. The instrument was right; **my definition of "arrived" was
+incomplete** — entering a level in a not-yet-visited episode plays an intro first, which R753n had
+already photographed and which I failed to carry over into the measurement two steps later.
+
+📌 So the repair is smaller than "rewrite the driver": **skip or wait out the cutscene, then
+start the clock** — exactly what `phone_enter_level.sh` already does (*"skip cutscene -> dismiss
+hint"*), which strengthens rather than weakens R753p's conclusion that it is the right tool.
+
+✅ **Disconnect impact: NONE.** Every device claim in this session predates `08:49`; the OPENER
+builds, the naming fix and the clean-clone reproduction after it are Docker-only.
+
 📌 **So #15's blocker is no longer "no obvious lever" — it is specific and small:**
 1. drive entry with `phone_enter_level.sh`, which exists precisely to reach gameplay reliably and
    PROVE it did, instead of my ad-hoc taps;
