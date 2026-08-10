@@ -5522,6 +5522,36 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 📍 R753v — the hardcoded `1024.0 x 768.0` is REAL and now LOCATED — but it is in a `snapPoints` loop, NOT the pinch clamp
+
+R753h left "R729t's hardcoded `1024.0 x 768.0` feeding `getZoomScaleForCoverage`" as the live lead
+for zoom extent. Found it, in `CameraSystem.lua` proto(44):
+
+```
+[ 0] ipairs(self.snapPoints)                       -- a loop over SNAP POINTS
+[ 5] self:getScreenExtentsForPositionAndZoom(
+[ 9]     sp.x, sp.y, sp.zoom, 1024.0, 768.0 )      -- HARDCODED iPad viewport
+[12] sp.zoom = self:getZoomScaleForCoverage(extents.right - extents.left)
+[19] GETGLOBAL screenHeight                        -- the REAL screen height, two lines later
+[24] sp.y = extents.bottom - screenHeight*… / sp.zoom
+```
+
+⭐ **The inconsistency is genuine and sits in ONE loop:** the extents (and therefore the recomputed
+zoom) are derived from a **hardcoded 4:3 iPad viewport**, while the very next statement uses the
+**real `screenHeight` global**. On an iPad those agree; on the A56's 2340x1080 (2.17:1) they do not.
+
+⛔ **But this does NOT establish the pinch limit, and saying it did would repeat R753e's mistake of
+attaching the wrong consequence to a real finding.** These are `snapPoints` — scripted camera
+positions — not the user-driven zoom clamp. The clamp lives elsewhere: `CameraLimitEnforcer.lua`
+owns `getZoomLevelLimits`, `clampZoom`, `enforceUserInputZoom`, `closeZoomLevel`, `farZoomLevel`.
+**Nothing yet connects proto(44) to what a pinch is allowed to reach.**
+
+📌 **Next, and now specific:** read `CameraLimitEnforcer.getZoomLevelLimits` and find what IT derives
+the limits from — the level's `ipad` rect, a hardcoded viewport, or the live surface. That is one
+offline disassembly, and it either promotes this finding to a cause or retires the whole
+`1024 x 768` thread. **Do not patch anything here until that is answered**; the counting so far is
+that two of my three zoom explanations this session were wrong, and both were plausible.
+
 ### 🚨 R753t — **RETRACTION: `ABSHIM_KEEPINGAME` IS REFUTED AND HAS BEEN SINCE R729c. It CRASHES the game. I spent this session treating it as an open experiment**
 
 **R729c: *"IT WAS BUILT, IT WAS MEASURED, AND IT CRASHES THE GAME. `ABSHIM_KEEPINGAME` does not
