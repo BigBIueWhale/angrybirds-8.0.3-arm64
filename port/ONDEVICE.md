@@ -1601,7 +1601,16 @@ uninstall, which wipes saves.
   (R753n — the 4th reported bug, star-gated progression). Device-verified on the A56: 3-1 zooms both
   directions with the slingshot unaffected, previously-locked Mighty Hoax opens and plays, and the
   save survives it all at 3,184,130 / 139-189.
-- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `c9c60f65342b3ec9` (R729: **rehashed** — the
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `f46b0399d6ff2b0f` (**R753r: rehashed AGAIN, and
+  it lands back on R729's ORIGINAL pin.** A clean rebuild from the documented recipe
+  `ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_OPENER=1 ABSHIM_SLOWCALL=1` produces
+  `f46b0399d6ff2b0f` — the very hash R729 discarded as not matching the recipe. Returning to it by
+  rebuilding is evidence R729 adopted the hash of a COLLIDED artifact (an `ABSHIM_OPENLEVELS` build
+  had been overwriting this filename, which is what that same finding fixed) rather than of a clean
+  build. ⚠️ NOT fully proven — it is possible some later source change coincidentally reproduces the
+  old hash, though an exact 64-hex collision by coincidence is not credible. The pin now records
+  what the recipe demonstrably builds today, which is the property a reader can check.) — the old
+  note follows: (R729: **rehashed** — the
   old pin `f46b0399…` did not match what the recipe above builds, and the recipe is the thing anyone
   can re-run; `ABSHIM_OPENLEVELS` now gets its own `-openlevels` suffix so it can no longer overwrite
   this artifact) — userfix plus the `[opener]`

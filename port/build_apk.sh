@@ -167,7 +167,12 @@ fi
 # its documented name, so no existing pinned hash moves.
 if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
     case "$OUT_APK" in
-        *opener*) ;;
+        # `*diag*` too: the SAVGUARD+KEEPASSETS+OPENER+SLOWCALL rule above already names its output
+        # `-deadzone-diag.apk`, which ALREADY says "diagnostic" and is doc-pinned under that exact
+        # name. Appending `-opener` to it would rename a pinned artifact and break the very hash
+        # gate this session has been repairing — the same collision, one rule later. Caught before
+        # the build ran, by asking what the earlier naming rules produce.
+        *opener*|*diag*) ;;
         *) OUT_APK="${OUT_APK%.apk}-opener.apk" ;;
     esac
 fi
@@ -949,6 +954,17 @@ KS=/work/port/debug.ks
   -alias d -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AngryBirdsShim" >/dev/null 2>&1
 apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
   --out "$OUTDIR/$OUT_APK" /tmp/aligned.apk
+
+# R753r: record WHAT THIS WAS BUILT FROM, beside the artifact. `verify_claims.sh` can prove a
+# documented hash matches the file on disk; it cannot prove that file is what current source builds,
+# and two artifacts were found stale in one session hiding in exactly that gap (`-userfix.apk`
+# passed the hash gate only because nothing had rebuilt it after ZOOMFIX was repaired). The sidecar
+# turns "is this artifact current?" from a guess into a comparison. It is a separate file, so the
+# APK's bytes are untouched — asserted by the deliverable hash, not assumed.
+if [ -x /work/port/tools/build_inputs_hash.sh ] || [ -f /work/port/tools/build_inputs_hash.sh ]; then
+    bash /work/port/tools/build_inputs_hash.sh > "$OUTDIR/$OUT_APK.inputs.sha256" 2>/dev/null \
+        || rm -f "$OUTDIR/$OUT_APK.inputs.sha256"
+fi
 
 echo "DONE -> $OUTDIR/$OUT_APK"
 ls -la "$OUTDIR/$OUT_APK"
