@@ -5507,6 +5507,45 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔓 R753n — the owner's 4th report FIXED: every episode opens. `ABSHIM_OPENEPISODES`, built and device-verified
+
+*"Star-gated progression makes the game unbearable."* `OPENLEVELS` (R707) opened every LEVEL inside
+an episode, but every episode after Poached Eggs stayed padlocked — the A56 raised **"Episode
+Locked: you can unlock this episode after unlocking the last level of the previous episode."**
+
+**The gate is an ordinary Lua predicate**, `settingsWrapper:isEpisodeOpen(ep)`:
+
+```
+[0] EQ       A=0 B=1 C=K[0]      -- ep == <the always-open first episode>?
+[1] JMP      +2                  -- not equal -> [4]
+[2] LOADBOOL A=2 B=1 C=0         -- equal     -> true
+[3] RETURN   A=2 B=2
+[4] SELF     A=2 ... 'isLevelOpen'      -- else: is the FIRST LEVEL of that episode open?
+```
+
+That last line is exactly how star-gating propagates between episodes. **The patch copies the
+function's own `[2]`/`[3]` over `[0]`/`[1]`** — two instructions for two, so no jump offset anywhere
+moves, R2 is a register the function already uses, and everything from `[2]` on becomes unreachable
+rather than deleted. Matched by SHAPE (exactly one `isEpisodeOpen` closure opening
+EQ/JMP/LOADBOOL-true/RETURN) and refused otherwise.
+
+⛔ **R738 designed this as a shim-side `lua_load` injection and left it unbuilt for months on an
+unresolved "guest-callable reader thunk".** That was the wrong shape for the problem: the gate is a
+Lua predicate and `patch_levelgate.py` had already proved patching one. **The blocker was in the
+chosen approach, not in the task** — worth remembering the next time something is parked as hard.
+
+✅ **Device-verified on the A56**, not just in bytecode: the episode screen now shows **every episode
+unlocked** with its own score/star panel (Mighty Hoax 0/126, Flock Favorites 0/90, Danger Above
+0/135, Ham 'Em High 0/144, …) and **no padlocks**; Poached Eggs still reads 3,184,130 / 139-189, so
+the save is untouched. Tapping the previously-locked **Mighty Hoax opens its level grid** — 21
+numbered tiles, no padlocks, no "Episode Locked" dialog.
+
+📦 `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`. Mirrored into
+`build_apk_x86_release.sh` (mirror-parity), and `test_patchreach.sh` gained a reach case with the
+stock asset as its negative control.
+
+⚠️ Changes progression, so it stays a SEPARATE artifact — keeping Rovio's gating is the owner's call.
+
 ### 📉 R753l — fps A/B on the owner's build: NO REGRESSION from the patches. And a withdrawn number I measured on a MENU
 
 **First, the retraction.** I reported **19.95 fps** for the pinchzoom build and called it low against

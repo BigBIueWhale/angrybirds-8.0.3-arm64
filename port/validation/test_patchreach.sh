@@ -101,5 +101,24 @@ before=$(sling "$TMP/gamelogic.lua"); after=$(sling "$TMP/glp.lua")
 [ -n "$before" ] && [ "$after" = "$((before-1))" ]
 note $((1-$?)) "PINCHZOOM removes exactly ONE gate read ($before -> $after); 13 slingshot sites keep theirs"
 
+# ---- OPENEPISODES: the predicate the episode UI calls must return true unconditionally ---------
+SW=assets/data/scripts/settingsWrapper.lua
+extract "$SW" "$TMP/sw.lua" || exit 1
+python3 tools/patch_episodegate.py "$TMP/sw.lua" "$TMP/swp.lua" >/dev/null 2>&1
+reach_episode(){ python3 - "$1" <<'PY'
+import sys
+sys.path.insert(0, 'tools')
+from lua_corpus import decrypt_bytes, unwrap, Undump
+from patch_episodegate import find, always_true
+plain, _ = unwrap(decrypt_bytes(open(sys.argv[1], 'rb').read()))
+s = find(Undump(plain).proto())
+print('OPEN' if len(s) == 1 and always_true(s[0][2]['code']) else 'GATED')
+PY
+}
+[ "$(reach_episode "$TMP/swp.lua")" = OPEN ]
+note $((1-$?)) "OPENEPISODES makes settingsWrapper:isEpisodeOpen unconditional"
+[ "$(reach_episode "$TMP/sw.lua")" = OPEN ]
+note "$?" "NEGATIVE CONTROL: the STOCK settingsWrapper fails that same assertion"
+
 echo "PATCHREACH: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -1008,6 +1008,14 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" || exit 1
 fi
+# R753n: ABSHIM_OPENEPISODES=1 — mirror of the arm64 rule (test_mirrorparity.sh requires it: an
+# asset patch present in only one build script means the x86 proxy measures a DIFFERENT program).
+if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
+  echo "   R753n: opening every episode"
+  python3 /work/port/tools/patch_episodegate.py \
+      "$WORK/assets/data/scripts/settingsWrapper.lua" \
+      "$WORK/assets/data/scripts/settingsWrapper.lua" || exit 1
+fi
 # R753: ABSHIM_PINCHZOOM=1 — mirror of the arm64 rule. Re-enables Rovio's own pinch-to-zoom at the
 # ONE zoom guard (GETGLOBAL g_usingGestureControls -> LOADBOOL true), leaving the global false so
 # the thirteen SLINGSHOT read sites are untouched. Present here because test_mirrorparity.sh

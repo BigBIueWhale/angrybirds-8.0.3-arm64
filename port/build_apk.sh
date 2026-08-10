@@ -158,6 +158,13 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# R753n: ABSHIM_OPENEPISODES -- own name, trailing suffix, same rule.
+if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *openepisodes*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-openepisodes.apk" ;;
+    esac
+fi
 # R753: ABSHIM_PINCHZOOM -- own name, trailing suffix, same rule.
 if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
     case "$OUT_APK" in
@@ -846,6 +853,25 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
       "$WORK/assets/data/scripts/menus/level_selection_layouts.lua" \
     || { echo "   [FAIL] level-gate patch refused"; exit 1; }
+fi
+# R753n: ABSHIM_OPENEPISODES=1 — open EVERY episode. The owner's 4th report: "star-gated
+# progression makes the game unbearable". OPENLEVELS (R707) opened every LEVEL inside an episode,
+# but every episode after Poached Eggs stayed padlocked — confirmed on the A56, which raises
+# "Episode Locked: you can unlock this episode after unlocking the last level of the previous
+# episode". settingsWrapper:isEpisodeOpen(ep) returns true for the first episode and otherwise
+# defers to self:isLevelOpen(g_episodes[ep].pages[1].levels[1]), which is how star-gating
+# propagates. The patch copies the function's own LOADBOOL-true/RETURN pair over its opening
+# EQ/JMP, so the predicate is unconditional: two instructions for two, no jump offset moves.
+# ⚠️ R738 designed a shim-side lua_load injection for this and left it unbuilt on an unresolved
+# reader thunk. That was the wrong shape — the gate is an ordinary Lua predicate, and
+# patch_levelgate.py already proved patching one.
+# ⚠️ Changes progression, so it is a SEPARATE artifact — keeping Rovio's gating is the owner's call.
+if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
+  echo "   R753n: opening every episode"
+  python3 /work/port/tools/patch_episodegate.py \
+      "$WORK/assets/data/scripts/settingsWrapper.lua" \
+      "$WORK/assets/data/scripts/settingsWrapper.lua" \
+    || { echo "   [FAIL] episode-gate patch refused"; exit 1; }
 fi
 # R753: ABSHIM_PINCHZOOM=1 — re-enable Rovio's own pinch-to-zoom, which 8.0.3 ships BUILT BUT
 # UNREACHABLE. gamelogic.lua guards the whole `multitouchZoom` update on `g_usingGestureControls`,
