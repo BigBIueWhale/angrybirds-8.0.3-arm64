@@ -5507,6 +5507,44 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### ✅ R753h — THE WHOLE ZOOM THREAD RESOLVES: zoom range is camera-rect EXTENT, not rect EQUALITY. **3-2 is not broken**, and R705's premise was wrong from the start
+
+Reading the actual camera data settles what four findings guessed at. The tables are **per-platform**
+(`birdCameraData.iphone` and `.ipad`), and the numbers line up with the device measurements:
+
+| level | `ipad` bird rect | width | pinch result (measured) |
+|---|---|---|---|
+| `Level43` = 3-1 | `-805.74 → 2179.24` | **2985** | **49.84%** — full zoom |
+| `Level77` = 3-2 | `96.67 → 1552.24` | **1456** | 0% (noise floor 0.36%) |
+| `Level77` + our widened rect | `-100.0 → 1552.24` | 1652 (+13.5%) | **2.66%** — small but real |
+
+⭐ **The model that fits all three rows: zoom range is how much WIDER the camera rect is than what
+the screen already shows.** Level43's rect is twice Level77's, so it has room to pull back.
+Level77's barely exceeds the screen, so there is nothing to pull back to — and widening it by 13.5%
+bought exactly a proportionally tiny 2.66% response rather than nothing. **The +13.5% row is the
+one that makes this a measurement rather than a story**: it is a dose-response, not a binary.
+
+⛔ **R705's premise is therefore wrong, and has been since it was written.** It says Level77's
+*"bird and castle camera rects are IDENTICAL, so pinch has no range to move through"*. But
+`Level43` — the level that zooms perfectly — **also has identical bird/castle `ipad` scales**
+(`sx=sy=0.62573` both). Equality of the two rects is not what gates the pinch. R705 diagnosed the
+right level for the wrong reason, then patched the wrong table (R753e) for that wrong reason.
+
+🎯 **AND 3-2 DOES NOT NEED FIXING.** It already renders its whole level at default framing — the
+screenshot shows the slingshot, all six pigs, the tower and the right-hand post at once. **Nothing
+is hidden, so there is nothing to zoom out to.** "3-2 does not zoom" is not a defect; it is a level
+whose camera already covers it. The owner's complaint was about **3-1**, which was genuinely broken
+and is now genuinely fixed.
+
+📌 **What this retires:** the four-finding search for a per-level camera predicate (R740→R750→R752→
+R753d) was chasing a quantity — rect equality — that does not gate anything. The live question, if
+anyone wants to widen zoom generally, is the `ipad` rect extent versus the device viewport, and
+R729t's hardcoded `1024.0 x 768.0` (which is exactly `Level77.ipad.screenWidth/screenHeight`) is
+where the viewport assumption enters. **That is now a specific, checkable lead rather than a hunch.**
+
+⚠️ Our widened Level77 rect is kept: it makes ZOOMFIX honest (it now reaches the field the engine
+reads) and measurably does something. It is NOT claimed to fix 3-2, because 3-2 was not broken.
+
 ### ⚖️ R753g — ZOOMFIX now REACHES the engine (fixed and verified in the shipped APK) — but fixing the reach did NOT make 3-2 zoom. My own R753e causal claim is refuted by its own fix
 
 **The repair.** `patch_level_camera.py` now also moves `birdCameraData['ipad'].left`, locating the
