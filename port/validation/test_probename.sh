@@ -30,7 +30,7 @@ PASS=0; FAIL=0
 note(){ if [ "$1" = 1 ]; then echo "  [ OK ] $2"; PASS=$((PASS+1)); else echo "  [FAIL] $2"; FAIL=$((FAIL+1)); fi; }
 
 # marker-in-shim  ->  required substring in the filename
-PROBES="wafpc:wafpc opener:opener wafdata:wafdata"
+PROBES="wafpc:wafpc opener:opener wafdata:wafdata wafroot:wafroot"
 
 check_apk(){ # $1 = apk path; echoes offending "probe" names
     python3 - "$1" "$PROBES" <<'PY'

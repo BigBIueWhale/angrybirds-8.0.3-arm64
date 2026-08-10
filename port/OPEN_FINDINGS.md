@@ -5586,7 +5586,89 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### 🛑 R754q — **R754o's TITLE IS WITHDRAWN. The eight "writer" PCs are NOT the writer**, and the measurement that says so is a zero with a control behind it
+
+R754o called this thread's payoff *"THE WRITER IS NAMED"* on a sample of 10 hits / 5 distinct PCs,
+grown to 13 / 6, every one of them a `str Rx,[Ry,#0xc]`. Three findings were then built on that
+list. It does not survive being checked against the whole run.
+
+**What R754p tried first, and why it could not work.** Walk `_M_parent` from the corrupted node up
+to the root, and the root names the tree. Run at N=64 reaching gameplay, 13 hits: 6 walks got
+nowhere (`hops=0`, parent invalid or self-referential) and 7 hit the 32-hop cap. Neither identifies
+anything, and the reason is structural rather than a tuning problem: **you cannot identify a tree by
+walking the links of a node whose links are the thing being corrupted.** (That result lived only in
+a code comment until now — which is exactly the "measured but unfiled" failure mode this file
+exists to prevent.)
+
+**The corrected instrument.** `_Rb_tree_rotate_left(x, root&)` takes the root as an ARGUMENT, so at
+the function's ENTRY it is a live register that has not been through any stale pointer.
+`ABSHIM_WAFROOT` hooks `engine+0x87996c` and `engine+0x879ad8` with `UC_HOOK_CODE` — two exact
+addresses, not R754e's per-write watch, so the cost objection does not apply. It reached gameplay
+on the first try (`Level91/95/96`, 899 KB frame).
+
+🚫 **And it logged nothing — which meant nothing, until a call counter was added.** "No lines" has
+two readings that silence cannot separate: the rotates ran constantly and never touched a freed
+node, or they never ran. R754i already burned two experiments on that exact ambiguity. With
+per-site counters:
+
+| site | executions in one gameplay run |
+|---|---|
+| `engine+0x87996c` (`_Rb_tree_rotate_left`) | **0 — never called** |
+| `engine+0x879ad8` | ≥1, under the first log point |
+
+⭐ **So the stores are reached by BRANCH into shared rebalance tail-code, not by a call.** There is
+no entry at which `root&` is an argument, and the entry-hook route is closed for the same reason the
+parent-walk was — not for want of tuning.
+
+🔬 **Then hook the stores themselves.** All eight writer PCs, `UC_HOOK_CODE`, reading every register
+at the instant of the store and asking `galloc_waf_watch` which one points at a quarantined block.
+Every site executes:
+
+```
+0x5eb83c ≥8    0xa3a44 ≥256   0xa3a1c ≥512   0x6b1b08 ≥4096
+0x879990 ≥4096 0x879ba6 ≥8192 0x879ae6 ≥32768 0x879aea ≥32768
+```
+
+📉 **Across ~78,000 executions of the eight PCs, ZERO of them stored into a quarantined block — in
+the same run where `ABSHIM_WAFDATA` logged 60 real corruptions.** The corruption happens; these
+sites are not doing it.
+
+⚠️ **One false positive nearly reversed that, and the fix is the finding's most reusable part.** The
+first pass scanned r0–r12 and reported `r11=0x5021b144` as a freed node in all four hits — a stable
+value across two different call stacks, which looks like a smoking gun. It is not one. galloc
+payloads are **16-aligned**, so the base of `str Rx,[Ry,#0xc]` writing the canary word at
+`payload+12` must end in `0`; `0x…144` is block+4, a pointer that merely *lands inside* a
+quarantined block. `galloc_waf_watch` matches by BLOCK (`addr & ~15u`), so interior pointers match
+by design. Requiring 16-alignment is the difference between *"a register points into freed memory"*
+— true and useless — and *"this register IS the freed node being written"*.
+
+✅ **The zero has a control, so it is interpretable.** `port/shim/test/test_galloc_wafwatch.c` (new,
+in `run_tests.sh`) pins the predicate on the host with no emulator: a freshly quarantined aligned
+payload IS reported, a live block is not, `p+4`/`p+12` match while `p+16` does not, out-of-arena and
+NULL are rejected, an evicted block stops being reported, and the production ring (131072) behaves
+the same. Without it, "zero hits" and "broken predicate" are the same observation.
+
+🧪 **Its own first red was a test bug worth recording**: the eviction case drove the ring with an
+alloc/free loop, so the instant `p` was evicted the allocator handed that address straight back, the
+loop freed it, and `p` was re-quarantined — the assertion failed while the code was correct. Fixed
+by pushing 8192 **distinct** live blocks through before freeing any.
+
+🧭 **What this leaves.** The write-after-free is real, measured, ~60 events per gameplay run, one
+4-byte store at offset 12, and **contained** — the quarantine is why it is not a crash. What is NOT
+known is the writer, and the candidate list that three findings treated as the answer is now
+excluded. The remaining honest route is to catch the store at the moment it happens on a block known
+to be quarantined (`ABSHIM_WAFCHURN`'s per-block watch, whose N=64 sample produced the excluded
+list in the first place) rather than to re-mine that sample. **This is investigation depth on a
+contained, non-fatal issue; it does not block the deliverable and should not displace owner-facing
+work.**
+
 ### 🏆 R754o — **THE WRITER IS NAMED.** Captured PCs are `str Rx,[Ry,#0xc]` — stores to offset 12, matching the canary independently
+
+⛔ **TITLE WITHDRAWN BY R754q (directly above).** The eight PCs below execute ~78,000 times in one
+gameplay run and store into a quarantined block **zero** times, in a run where WAFDATA logged 60 real
+corruptions. They came from a 13-hit sample and do not generalise. The *instruction decoding* here
+still stands — every captured PC really is a `str Rx,[Ry,#0xc]` — but "THE WRITER IS NAMED" does not.
+Read R754q before building anything on this list.
 
 The payoff of the whole instrument thread. With N=512 dynamic hooks and a callback that reads `PC`
 (R754k measured this callback EMPTY on purpose, to price the mechanism before trusting it), **10

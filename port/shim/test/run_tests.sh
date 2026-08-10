@@ -60,6 +60,12 @@ run galloc       "$SRC/galloc.c"
 # torture. Added after the live shim reported galloc_check == -5 permanently and the allocator
 # had to be cleared of suspicion before blaming the guest.
 run galloc_quarantine "$SRC/galloc.c"
+# R754q: the WAFROOT probe's predicate. It reported ZERO freed-node stores across ~78,000 executions
+# of the eight candidate writer PCs, in a run where WAFDATA logged 60 real corruptions — a negative
+# strong enough to retire a line of investigation, and therefore one that must not rest on the
+# probe vouching for itself. Single TU (it #includes galloc.c) because galloc_waf_watch is compiled
+# out without ABSHIM_WAFROOT and this runner has no per-test CFLAGS hook, so NO extra sources here.
+run galloc_wafwatch
 run marshal      "$SRC/marshal.c"
 run format       "$SRC/format.c" "$SRC/marshal.c"
 run handle_table "$SRC/handle_table.c"

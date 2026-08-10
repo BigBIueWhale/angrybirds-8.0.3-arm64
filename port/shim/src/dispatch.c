@@ -378,6 +378,116 @@ static void churn_watch(dispatch_t*d, uint32_t p){
 }
 #endif
 
+#ifdef ABSHIM_WAFROOT
+/* R754p: name the TREE, by reading root& where it is still trustworthy.
+ * R754o identified the writers as libstdc++ _Rb_tree primitives; the static call graph then named
+ * the whole program, because every std::map shares them. The obvious runtime fix -- walk _M_parent
+ * from the corrupted node -- FAILED structurally: 6 of 13 walks got nowhere and 7 hit the hop cap,
+ * because the links of a freed node are exactly what is being corrupted.
+ * At the rotate's ENTRY the root pointer is a live ARGUMENT (r1 = &root for rotate(x, root&)),
+ * untouched by any stale pointer. Fires only when the node being rotated is itself quarantined,
+ * so it reports the guilty tree and stays silent for the millions of healthy rotations. */
+#define WAFROOT_ROTL 0x87996cu      /* FUN_0088996c: _Rb_tree_rotate_left, Ghidra 0x88996c */
+#define WAFROOT_ROTP 0x879ad8u      /* FUN_00889ad8: its 250-byte caller, 3 of the 8 writer PCs */
+static void wafroot_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud){
+    (void)size;
+    dispatch_t *d = (dispatch_t*)ud;
+    static int n = 0;
+    static unsigned long long calls = 0;
+    uint32_t r0 = 0, r1 = 0, root = 0;
+    /* R754q: COUNT THE CALLS. The first run logged nothing, and "nothing" has two readings that
+     * cannot be told apart from silence: the rotates ran millions of times and never touched a
+     * quarantined node, or they never ran at all. R754i already cost two experiments to that exact
+     * ambiguity ("no wafpc lines" read first as cheap, then as never-armed, neither supportable).
+     * An arming message proves the HOOK exists; only a call count proves the CODE PATH executes. */
+    if ((calls++ & 0xFFFFFu) == 0)
+        dbg_log("[wafroot] alive: engine+0x%x call #%llu", (unsigned)(addr - RG_ENGINE), calls);
+    uc_reg_read(uc, UC_ARM_REG_R0, &r0);
+    if (!galloc_waf_watch(d->cpu->heap, r0)) return;   /* healthy rotation: say nothing */
+    if (n++ >= 32) return;
+    uc_reg_read(uc, UC_ARM_REG_R1, &r1);
+    uc_mem_read(uc, r1, &root, 4);
+    dbg_log("[wafroot] rotate at engine+0x%x on FREED node 0x%08x  root&=0x%08x root=0x%08x",
+            (unsigned)(addr - RG_ENGINE), r0, r1, root);
+}
+/* R754q: hook the STORE ITSELF, not the function that contains it.
+ * The entry hook above returned a clean negative: 0x87996c is never called and 0x879ad8 barely is,
+ * while WAFDATA logged 64 corruptions in the same run. The stores are therefore reached by BRANCH
+ * into shared rebalance tail-code, so there is no entry at which `root&` is an argument.
+ * The writer PCs are still exact addresses, and at the instant of `str Rx,[Ry,#0xc]` every live
+ * register is readable. Rather than decode which register is Ry per site -- four ARM, four Thumb --
+ * scan them all: whichever register points at a QUARANTINED block is the node, and the registers
+ * beside it are the rebalance's other live pointers, which is the evidence a parent-walk could not
+ * produce. LR names the caller that a static call graph could only enumerate. */
+static const uint32_t wafroot_pcs[8] = {
+    0x879ae6u, 0x879aeau, 0x879ba6u, 0x879990u, 0x6b1b08u, 0x5eb83cu, 0x000a3a44u, 0x000a3a1cu
+};
+static void wafstore_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud){
+    (void)size;
+    dispatch_t *d = (dispatch_t*)ud;
+    static int n = 0;
+    /* PER-SITE counters. The first version used ONE static shared by all eight hooks, so
+     * "0x879ae6 alive, call #1" said only that the FLEET had run once -- it could not distinguish
+     * a site that never executes from one that executes constantly, which is the whole question
+     * this counter exists to answer. Attribution by site index, logged on a per-site power of two. */
+    static unsigned long long percall[8];
+    unsigned si = 8;
+    for (unsigned i = 0; i < 8; i++) if ((uint64_t)RG_ENGINE + wafroot_pcs[i] == addr) { si = i; break; }
+    if (si < 8) {
+        unsigned long long c = ++percall[si];
+        if ((c & (c - 1)) == 0)                     /* 1,2,4,8,... : cheap and shows the growth rate */
+            dbg_log("[wafroot] site engine+0x%x executed %llu time(s)", (unsigned)(addr - RG_ENGINE), c);
+    }
+    uint32_t r[16];
+    int ids[16]; void *ptrs[16];
+    for (int i = 0; i < 13; i++){ ids[i] = UC_ARM_REG_R0 + i; ptrs[i] = &r[i]; }
+    ids[13] = UC_ARM_REG_SP; ptrs[13] = &r[13];
+    ids[14] = UC_ARM_REG_LR; ptrs[14] = &r[14];
+    ids[15] = UC_ARM_REG_R0; ptrs[15] = &r[15];          /* pad: batch API wants a full array */
+    if (uc_reg_read_batch(uc, ids, ptrs, 15) != UC_ERR_OK) return;
+    /* A node base must be 16-ALIGNED -- galloc's ALIGN is 16u and chunk2mem returns aligned
+     * payloads, so `addr & ~15u` in galloc_waf_watch is the OWNING block for any pointer that
+     * merely lands INSIDE the first 16 bytes. Without the alignment test the scan reports those
+     * interior pointers as if they were the store target: the first run flagged r11=0x5021b144
+     * (block+4) in all four hits, which cannot be the base of `str Rx,[Ry,#0xc]`. Requiring
+     * 16-alignment is the difference between "a register points into freed memory" -- true and
+     * useless -- and "this register IS the freed node being written". */
+    unsigned nmatch = 0; int hit = -1; char mlist[96]; mlist[0] = 0;
+    for (int i = 0; i < 13; i++) {
+        if ((r[i] & 15u) || !galloc_waf_watch(d->cpu->heap, r[i])) continue;
+        if (hit < 0) hit = i;
+        nmatch++;
+        { size_t L = strlen(mlist); if (L < sizeof mlist - 12) snprintf(mlist + L, sizeof mlist - L, "r%d ", i); }
+    }
+    if (hit < 0) return;                                  /* store into a live node: normal */
+    if (n++ >= 24) return;
+    dbg_log("[wafroot] STORE INTO FREED NODE at engine+0x%x  aligned match(es): %s(%u)  first r%d=0x%08x  lr=engine+0x%x",
+            (unsigned)(addr - RG_ENGINE), mlist, nmatch, hit, r[hit], (unsigned)(r[14] - RG_ENGINE));
+    dbg_log("[wafroot]   r0=%08x r1=%08x r2=%08x r3=%08x r4=%08x r5=%08x r6=%08x",
+            r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    dbg_log("[wafroot]   r7=%08x r8=%08x r9=%08x r10=%08x r11=%08x r12=%08x sp=%08x",
+            r[7], r[8], r[9], r[10], r[11], r[12], r[13]);
+}
+
+void wafroot_arm(dispatch_t *d){
+    uc_hook h;
+    for (unsigned i = 0; i < sizeof wafroot_pcs / sizeof wafroot_pcs[0]; i++){
+        uint64_t a = (uint64_t)RG_ENGINE + wafroot_pcs[i];
+        if (uc_hook_add(d->cpu->uc, &h, UC_HOOK_CODE, (void*)wafstore_cb, d, a, a) != UC_ERR_OK)
+            dbg_log("[wafroot] FAILED to arm store site engine+0x%x", wafroot_pcs[i]);
+    }
+    dbg_log("[wafroot] armed %u store sites", (unsigned)(sizeof wafroot_pcs / sizeof wafroot_pcs[0]));
+    uint32_t sites[2]; sites[0] = WAFROOT_ROTL; sites[1] = WAFROOT_ROTP;
+    for (int i = 0; i < 2; i++){
+        uint64_t a = (uint64_t)RG_ENGINE + sites[i];
+        if (uc_hook_add(d->cpu->uc, &h, UC_HOOK_CODE, (void*)wafroot_cb, d, a, a) == UC_ERR_OK)
+            dbg_log("[wafroot] armed at engine+0x%x", sites[i]);
+        else
+            dbg_log("[wafroot] FAILED to arm at engine+0x%x", sites[i]);
+    }
+}
+#endif
+
 static uint64_t h_free   (dispatch_t*d,mcur*c){ heap_ck(d);
 /* R754h: this was `#ifndef ABSHIM_RELEASE` alone, and EVERY build this project makes compiles
  * -DABSHIM_RELEASE — so `g_gl_free_lr` stayed 0 and every WAF line in a product-configuration run
@@ -1326,6 +1436,9 @@ int dispatch_install(dispatch_t *d, cpu_t *cpu, loader_t *ld){
      * atomic loop @0x88e752 into an infinite spin (a Heisenbug). Re-enable only for targeted PC
      * tracing when atomics aren't on the hot path. (void)h_blk; keeps it compiled under -Wno-unused. */
     (void)h_blk;
+#ifdef ABSHIM_WAFROOT
+    wafroot_arm(d);
+#endif
     return uc_hook_add(cpu->uc,&d->stub_hook,UC_HOOK_CODE,(void*)stub_cb,d,RG_STUB,RG_STUB+RG_STUB_SZ);
 }
 

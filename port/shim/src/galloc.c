@@ -127,7 +127,8 @@ struct galloc {
 /* --- host hash-set of quarantined user ptrs (linear probing; key 0 = empty) --- */
 static uint32_t qh_hash(uint32_t p){ return (p >> 4) * 2654435761u; }
 static int  qh_has(galloc*a, uint32_t p){ uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m; while(a->qhash[i]){ if(a->qhash[i]==p) return 1; i=(i+1)&m; } return 0; }
-#ifdef ABSHIM_WAFPC
+/* R754p also needs this predicate, so the guard is a disjunction, not a second copy. */
+#if defined(ABSHIM_WAFPC) || defined(ABSHIM_WAFROOT)
 /* R753z: the write-after-free WRITER, which the canary-at-eviction design structurally cannot name.
  * gl_waf_log records the FREE site, and every captured site is a legitimate deallocator (R753y) —
  * a std::string _Rep refcount hitting zero and Lua's l_alloc. Detection happens when the ring

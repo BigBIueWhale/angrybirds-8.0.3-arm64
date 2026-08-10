@@ -160,6 +160,7 @@ run_mod(){   # $1=name  $2...=srcs
 }
 run_mod galloc            "$SRC/galloc.c"
 run_mod galloc_quarantine "$SRC/galloc.c"
+run_mod galloc_wafwatch                     # single TU: it #includes galloc.c, so NO extra source
 run_mod marshal           "$SRC/marshal.c"
 run_mod format            "$SRC/format.c" "$SRC/marshal.c"
 run_mod handle_table      "$SRC/handle_table.c"

@@ -156,6 +156,13 @@ if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
   # NAMING IS BELOW, with the other trailing-suffix rules, because X86R_APK is not initialised yet.
   # Writing the flag without the name in the same edit is precisely how R753q and R754b happened.
 fi
+# R754p: ABSHIM_WAFROOT -- read `root&` at the rotate's ENTRY, where it is a live argument.
+# Distinct from WAFPC in cost as well as in kind: two UC_HOOK_CODE points at known addresses, not a
+# UC_HOOK_MEM_WRITE over the heap, so the R754e per-write blowup does not apply.
+if [ "${ABSHIM_WAFROOT:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_WAFROOT"
+  # NAMING IS BELOW with the other trailing suffixes -- X86R_APK is not initialised yet (R754b).
+fi
 if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFPC"
   [ -n "${ABSHIM_WAFPC_RANGE:-}" ] && CUTFLAG="$CUTFLAG -DABSHIM_WAFPC_RANGE=${ABSHIM_WAFPC_RANGE}"
@@ -1004,6 +1011,12 @@ if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
     case "$X86R_APK" in
         *wafpc*) ;;
         *) X86R_APK="${X86R_APK%.apk}-wafpc${ABSHIM_WAFPC_RANGE:-}.apk" ;;
+    esac
+fi
+if [ "${ABSHIM_WAFROOT:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *wafroot*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafroot.apk" ;;
     esac
 fi
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
