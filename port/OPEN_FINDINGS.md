@@ -5544,10 +5544,35 @@ PC on hand is the one stored at free time, which is why every captured line name
 deallocator (R753y). **This is not an oversight in the logging; it is what a canary-at-eviction design
 can see.** No amount of soaking — on the mirror or on the A56 — can extract the writer from it.
 
-⭐ **The instrument that would: a Unicorn `UC_HOOK_MEM_WRITE` over the guest heap, with the existing
-`qh_has()` quarantine-membership test in the callback, logging the guest PC on a hit.** The
-machinery is already there — `qh_has` is the O(1) hash the free path uses to detect double-frees —
-so the change is a hook plus a lookup, not new bookkeeping.
+⭐ **The instrument that would: a Unicorn `UC_HOOK_MEM_WRITE` over the guest heap, logging the guest
+PC when the written address lies inside a quarantined block.**
+
+⛔ **AND MY FIRST VERSION OF THAT SENTENCE WAS WRONG TWICE — checked before building, not after.**
+It said *"the existing `qh_has()` quarantine-membership test in the callback … a hook plus a lookup,
+not new bookkeeping."* Reading `galloc.c`:
+
+```c
+#define QUARANTINE_N 131072u
+static int qh_has(galloc*a, uint32_t p){ uint32_t m=QHASH_SZ-1u, i=qh_hash(p)&m;
+    while(a->qhash[i]){ if(a->qhash[i]==p) return 1; i=(i+1)&m; } return 0; }
+```
+
+1. **`qh_has` is an EXACT-KEY lookup on the block START.** A write callback receives an arbitrary
+   interior address; `qh_has(addr)` answers a different question and would report almost every real
+   write-after-free as clean.
+2. **The ring holds 131072 entries.** "Just scan the ring" is not a slow diagnostic, it is 128K
+   comparisons per heap store.
+
+**What is actually required is an O(1) interior-address → owning-block map, and this allocator does
+not provide one** from an arbitrary address. Two candidate routes, neither verified: walk back to the
+chunk header (needs the header layout to be recoverable from an interior pointer), or exploit that
+the canary covers only the **first 16 bytes** — if user pointers are suitably aligned, a narrow
+`qh_has(addr & ~15)` test would catch exactly the writes this detector can see. **The alignment
+claim is a guess and must be checked before anyone writes code.**
+
+🔁 **This is the third mechanism I have proposed today that did not survive contact with the source**
+(the mtime staleness check, `qh_has` here, and the sidecar's first framing). All three were caught by
+reading rather than by building — which is the only reason none of them shipped.
 
 ⚠️ **It must be its own diagnostic flag (`ABSHIM_WAFPC`) and must never be near the deliverable:** a
 write hook over the whole guest heap fires on EVERY heap store the engine makes, which for this
