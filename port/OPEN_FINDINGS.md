@@ -5507,6 +5507,34 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🧪 R753s — the reach sweep is CLOSED (all five patches answered), and both arms of the pending KEEPINGAME experiment are prebuilt
+
+**The last `❓` is gone.** `KEEPINGAME`'s reach was never established because the variant is not in the
+owner's build and nobody had looked. Verified now from the **SHIPPED probe APK** with an independent
+reader rather than the patcher's own report:
+
+| asset read from | `releaseInGame` sites | meaning |
+|---|---|---|
+| stock 8.0.3 | `[0, 1]` | releases in-game assets on level exit |
+| baseline probe (no KEEPINGAME) | `[0, 1]` | unchanged, as it should be |
+| KEEPINGAME probe | **`[0, 0]`** | keeps them |
+
+`test_patchreach.sh` gained the case plus its stock negative control (7 → 9 cases). **All five asset
+patches now have a mechanised reach check**, which is the thing that did not exist when ZOOMFIX
+shipped inert for months.
+
+⚠️ **Reach is not benefit.** This says the patch changes what the engine reads; it says nothing about
+whether keeping those assets actually shortens level entry, or what it costs against the ~728 MB PSS
+baseline. That measurement still needs the phone.
+
+📦 **Both arms are prebuilt so the experiment is two installs, not a build session:**
+* `out/angrybirds-8.0.3-arm64-userfix-open-opener-openepisodes-pinchzoom.apk` — baseline
+* `…-opener-openepisodes-pinchzoom-keepingame.apk` — treatment
+
+Both carry `ABSHIM_OPENER`, so `phone_enter_level.sh` can confirm arrival (the shipped build emits no
+`levels/` marker — R753p) and asset opens are countable. Both are named honestly thanks to R753r's
+`-opener` suffix rule, so neither can be mistaken for a clean build.
+
 ### 🧪 R753q — a diagnostic build was being named as if it were clean, and STALE ARTIFACTS hide source drift from the hash gate
 
 Two defects found while building the probe artifact R753p said everything else depends on.
@@ -5855,7 +5883,7 @@ is the value we write the value the engine reads?** `verify_apk.sh` only proves 
 | `patch_levelgate.py` | `OPENLEVELS` | ✅ yes | **A56, this session:** page-3 grid renders all 21 tiles numbered, **zero padlocks** |
 | `gen_keepassets.py` | `KEEPASSETS` | ✅ yes | **A56:** selector dead zone 1890 ms → 137 ms (R704u/R729) |
 | `patch_pinchzoom.py` | `PINCHZOOM` | ✅ yes | **A56:** 3-1 zooms both directions; slingshot still fires (R753c) |
-| `patch_ingameassets.py` | `KEEPINGAME` | ❓ unverified | measurement variant, NOT in the owner's build — reach never established |
+| `patch_ingameassets.py` | `KEEPINGAME` | ✅ yes (R753s) | verified from the SHIPPED probe APK with an independent reader, not the patcher's own report: stock and the no-KEEPINGAME arm both read `releaseInGame` sites `[0, 1]` (releases on exit), the KEEPINGAME arm reads `[0, 0]`. Its EFFECT on latency is still unmeasured — reach and benefit are different questions |
 | — | `SAVGUARD` | ✅ **fully — best-covered guard in the port** | file list tested, compiled into the shipped artifact, AND the refusal driven against the real `f_rename` since R703. My "behaviour untested" claim was FALSE — see the correction below |
 
 **SAVGUARD, checked rather than assumed (this was a `❓` above until it was looked at).** It is not

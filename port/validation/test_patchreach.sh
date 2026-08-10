@@ -120,5 +120,24 @@ note $((1-$?)) "OPENEPISODES makes settingsWrapper:isEpisodeOpen unconditional"
 [ "$(reach_episode "$TMP/sw.lua")" = OPEN ]
 note "$?" "NEGATIVE CONTROL: the STOCK settingsWrapper fails that same assertion"
 
+# ---- KEEPINGAME: both releaseInGame sites must pass false, or assets are still discarded --------
+DA=assets/data/scripts/dynamicassets.lua
+extract "$DA" "$TMP/da.lua" || exit 1
+python3 tools/patch_ingameassets.py "$TMP/da.lua" "$TMP/dap.lua" >/dev/null 2>&1
+reach_keep(){ python3 - "$1" <<'PY2'
+import sys
+sys.path.insert(0, 'tools')
+from lua_corpus import decrypt_bytes, unwrap, Undump
+from patch_ingameassets import find_sites
+plain, _ = unwrap(decrypt_bytes(open(sys.argv[1], 'rb').read()))
+s = find_sites(Undump(plain).proto())
+print('KEEPS' if len(s) == 2 and all(b == 0 for *_, b in s) else 'RELEASES')
+PY2
+}
+[ "$(reach_keep "$TMP/dap.lua")" = KEEPS ]
+note $((1-$?)) "KEEPINGAME makes both releaseInGame sites pass false"
+[ "$(reach_keep "$TMP/da.lua")" = KEEPS ]
+note "$?" "NEGATIVE CONTROL: the STOCK dynamicassets fails that same assertion"
+
 echo "PATCHREACH: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
