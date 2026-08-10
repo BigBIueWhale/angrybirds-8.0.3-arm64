@@ -5675,6 +5675,20 @@ stripped that is nearly meaningless for local functions** — 136 KB of unnamed 
 the label and the instruction. **Every "this lives in X" reading in this thread that came from an
 `eng.dis` label is unsupported**, including the one I found most satisfying.
 
+🔁 **AND THIS FILE ALREADY WARNED ABOUT IT — TWICE — BEFORE I DID IT.** Grepping after the fact:
+
+* *"The nearest preceding exported symbol is an `io::VirtualFileSystem::Scheme` map instantiation at
+  `0x6bd3e0` — but the next exported symbol is `0x12a34` further on, so the whole neighbourhood is…"*
+* *"`0x6d0f70` is a **nearest-preceding-export artifact of a stripped library, not the callee's
+  name**…"*
+
+**The record knew. I read the label off `eng.dis`, believed it, and built a mechanism on it —
+exactly the failure mode that put `ABSHIM_KEEPINGAME` back on the table hours earlier (R753t), where
+the refutation was also already written down.** Two different classes of stale-knowledge failure in
+one session, both fixed by a grep I ran only *after* being wrong. **The lesson is not "labels lie" —
+that was on file. It is that consulting the file is a step, and skipping it is what actually costs
+the time.**
+
 ✅ **What SURVIVES, because it comes from instructions rather than labels:** all six PCs store to
 offset 12; `0x6b1b08` is a genuine self-referential store; `0x879ae6..0x879aec` genuinely writes four
 consecutive words like a struct initialiser; the startup and gameplay writers are the same set. The
