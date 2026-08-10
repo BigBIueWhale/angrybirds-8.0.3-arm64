@@ -330,15 +330,22 @@ static uint64_t h_realloc(dispatch_t*d,mcur*c){ heap_pin(d,"before","realloc");
  * measured. So: churn a single hook on every free -- add over the freed block, delete the previous
  * one -- with a callback that does NOTHING. If the game cannot reach a level even with an empty
  * callback, the route is dead and no real instrument needs writing. */
-static uc_hook g_churn_h; static int g_churn_live = 0;
+#ifndef ABSHIM_WAFCHURN_N
+#define ABSHIM_WAFCHURN_N 1
+#endif
+/* R754l: N simultaneous live hooks, ring-replaced. N=1 measured the add/del MECHANISM (R754k);
+ * a useful instrument needs coverage, and coverage is N. Cost may scale with the number of live
+ * hooks even though churn itself is cheap -- that is the thing this measures. */
+static uc_hook g_churn_h[ABSHIM_WAFCHURN_N]; static int g_churn_live[ABSHIM_WAFCHURN_N]; static unsigned g_churn_i = 0;
 static void churn_cb(uc_engine *uc, uc_mem_type ty, uint64_t a, int sz, int64_t v, void *ud){
     (void)uc;(void)ty;(void)a;(void)sz;(void)v;(void)ud;   /* deliberately empty: cost of the MECHANISM */
 }
 static void churn_watch(dispatch_t*d, uint32_t p){
     if (!p) return;
-    if (g_churn_live){ uc_hook_del(d->cpu->uc, g_churn_h); g_churn_live = 0; }
-    if (uc_hook_add(d->cpu->uc, &g_churn_h, UC_HOOK_MEM_WRITE, (void*)churn_cb, NULL,
-                    (uint64_t)p + 12u, (uint64_t)p + 15u) == UC_ERR_OK) g_churn_live = 1;
+    unsigned s = g_churn_i++ % (unsigned)ABSHIM_WAFCHURN_N;
+    if (g_churn_live[s]){ uc_hook_del(d->cpu->uc, g_churn_h[s]); g_churn_live[s] = 0; }
+    if (uc_hook_add(d->cpu->uc, &g_churn_h[s], UC_HOOK_MEM_WRITE, (void*)churn_cb, NULL,
+                    (uint64_t)p + 12u, (uint64_t)p + 15u) == UC_ERR_OK) g_churn_live[s] = 1;
 }
 #endif
 

@@ -5611,10 +5611,28 @@ open is viable, and the write-after-free WRITER is findable.
 | fixed narrow window | ⛔ dead — windows that play cover ~0% of corrupted blocks (R754j) |
 | **dynamic per-free hook churn** | ✅ **affordable — measured, gameplay unaffected** |
 
-📌 **The one unknown left is N.** This probe keeps **one** hook live; a useful instrument wants the
-quarantine's worth, and cost may scale with the number of simultaneous hooks. **Measure N before
-building** — that is the same discipline that produced this result and that two earlier instruments
-skipped.
+📌 **N MEASURED, and it is small.** The probe now takes `ABSHIM_WAFCHURN_N` (ring-replaced hooks,
+value carried into the artifact name):
+
+```
+N = 1      905,523 B frame + Level91/95/96      affordable
+N = 4096    38,660 B frame, no levels           NOT affordable
+```
+
+**So cost scales with the number of LIVE hooks, not just with churn.** The usable N lies somewhere in
+1..4096 and a bisection would pin it — but that is not the blocking question.
+
+⛔ **THE BLOCKING QUESTION IS COVERAGE AGAIN, AND IT IS CURRENTLY UNMEASURABLE.** Watching the N
+most-recently-freed blocks only catches the writer if the corrupting store lands **within N frees**
+of the free. **Nothing knows that latency**, and the present design cannot learn it: the quarantine
+is a FIFO of 131072, so every detection happens exactly one full ring after the free, no matter when
+the write actually occurred. The canary reports *that* it changed, never *when*.
+
+📌 **So the honest next step is not "bisect N" but "make the write latency observable"** — e.g. a
+second canary re-checked at a fixed interval rather than only at eviction, which would bracket the
+write in time and say whether a small-N watch could ever intersect it. **Without that, choosing N is
+guessing**, and this thread has already spent three runs on a window size that could never have
+worked (R754j).
 
 ⚠️ Deliberately NOT built further. The probe is a cost measurement, not a diagnostic: its callback is
 empty by design, and it must not be mistaken for something that reports anything.

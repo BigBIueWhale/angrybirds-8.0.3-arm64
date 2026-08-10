@@ -138,6 +138,7 @@ fi
 # measurement the A56 should not have to. DIAGNOSTIC ONLY: hooks every guest heap store.
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN"
+  [ -n "${ABSHIM_WAFCHURN_N:-}" ] && CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN_N=${ABSHIM_WAFCHURN_N}"
 fi
 if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFDATA -DABSHIM_WAFLOG"
@@ -965,7 +966,7 @@ fi
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
     case "$X86R_APK" in
         *wafchurn*) ;;
-        *) X86R_APK="${X86R_APK%.apk}-wafchurn.apk" ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafchurn${ABSHIM_WAFCHURN_N:-}.apk" ;;
     esac
 fi
 if [ "${ABSHIM_WAFDATA:-0}" = 1 ]; then
