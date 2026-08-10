@@ -5522,6 +5522,43 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🛑 R754c — the gameplay measurement is UNRUN after three attempts, and I am stopping rather than grinding
+
+Attempt 3 used `emu_ingamecompare.sh`, the harness that actually reaches a level (seeded save,
+`adb root`, real A56 coordinates). It stopped at its own install check:
+
+```
+[FAIL] installed apk differs from the file pushed
+/system/bin/sh: cd: /data/data/com.rovio.angrybirds: No such file or directory
+```
+
+**That guard is correct and I am not going to weaken it** — it exists so nobody measures a build
+that is not the one they handed over, which is the same family as every other check here. The app
+never installed, so nothing ran: `emu_abshim.txt` still holds exactly ONE arming line, the
+`09:09:20` one from the boot-only run.
+
+📊 **Three attempts, three different infrastructure failures, zero measurements:**
+1. ran `emu_run.sh` on the host — it is a `/work` script meant for inside `ab-emu`;
+2. ran it correctly — boot-only window, blank screenshot, no gameplay, so no qualifying writes;
+3. `emu_ingamecompare.sh` — install-verification mismatch, app never present.
+
+⛔ **STOPPING HERE, deliberately.** What this is: an exploratory measurement of a **bounded,
+non-accelerating** leak (R588 — x86 mirror, `ab36`: linear ~22 events/min, RSS plateauing at 105%,
+`h_fatal 0`) with **zero fatals across every soak ever run**. What it is not: anything blocking the
+owner's deliverable, which is complete, device-verified and byte-reproducible. **Grinding a fourth
+attempt at emulator plumbing would be spending the session's remaining care on the lowest-value
+open item in the file.**
+
+✅ **What this thread DID produce, and it is not nothing:** the writer watchpoint exists, compiles on
+both arm64 and the x86 mirror, is **armed-verified** on a real emulator boot, is honestly named
+(`-wafpc`) after two naming bugs, and leaves the deliverable byte-identical after one near-miss that
+did not. The remaining step is plumbing, not design.
+
+📌 **For whoever picks this up:** start at the install mismatch in `emu_ingamecompare.sh` — compare
+what it pushes against what `pm path` reports, since the APK is 98 MB and the harness may be hitting
+a push/install size or path assumption. Then drive to gameplay and let `fps_scene_guard.py` confirm
+it, rather than trusting a screenshot.
+
 ### 🟡 R754b — the WAFPC first run is INCONCLUSIVE, and saying so is the finding. Plus a naming bug I introduced and caught
 
 **Mirrored to x86** so the proxy can carry the measurement instead of the A56 — and the first mirror
