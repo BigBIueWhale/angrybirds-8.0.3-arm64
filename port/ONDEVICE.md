@@ -1584,10 +1584,23 @@ These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports
 by name — that is expected and is listed there. Install with adb's replace-in-place flag; never
 uninstall, which wipes saves.
 
-- `out/angrybirds-8.0.3-arm64-userfix.apk` = `4c11b2ba1a215e34` — star loss (R703), menu dead zone
-  (R704u), Level77 camera (R705). Rovio's level progression is left intact.
-- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `75a8895f04d7e38f` — the same three, plus every
-  level in the selector unlocked (R707).
+- `out/angrybirds-8.0.3-arm64-userfix.apk` = `892badc726c282b6` — star loss (R703), menu dead zone
+  (R704u), Level77 camera (R705). Rovio's level progression is left intact. **REHASHED (R753g)**,
+  same cause as the entry below: it was `4c11b2ba1a215e34` while ZOOMFIX was inert. The stale file
+  sat on disk passing the hash gate purely because nothing had rebuilt it — a build no current
+  source could regenerate, which is the R733ad defect. Rebuilt deterministically.
+- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `e616d1b250435839` — the same three, plus every
+  level in the selector unlocked (R707). **REHASHED (R753g):** it was `75a8895f04d7e38f` until
+  `ABSHIM_ZOOMFIX` was repaired. R753e found that patch had been writing `birdCameraData.left` while
+  the engine reads `birdCameraData['ipad'].left` (R729r) — i.e. it changed the asset, satisfied
+  every gate, and did nothing. Fixing it to move the field the engine actually reads necessarily
+  changed the bytes of every build containing ZOOMFIX. The rebuild is deterministic.
+- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` — **the build to
+  install to PLAY.** Everything above, plus pinch-to-zoom re-enabled (R753/R753c: 8.0.3 ships
+  `multitouchZoom` built but gated behind a flag hardcoded `false`) and **every EPISODE unlocked**
+  (R753n — the 4th reported bug, star-gated progression). Device-verified on the A56: 3-1 zooms both
+  directions with the slingshot unaffected, previously-locked Mighty Hoax opens and plays, and the
+  save survives it all at 3,184,130 / 139-189.
 - `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `c9c60f65342b3ec9` (R729: **rehashed** — the
   old pin `f46b0399…` did not match what the recipe above builds, and the recipe is the thing anyone
   can re-run; `ABSHIM_OPENLEVELS` now gets its own `-openlevels` suffix so it can no longer overwrite

@@ -68,10 +68,11 @@ echo
 echo "== 5/5 build the PINCH-ZOOM variant (same source, offline) =="
 docker run --rm --network none -v "$PWD":/work \
     -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 \
-    -e ABSHIM_PINCHZOOM=1 \
+    -e ABSHIM_PINCHZOOM=1 -e ABSHIM_OPENEPISODES=1 \
     ab-port bash /work/port/build_apk.sh >/dev/null
-echo "   -> out/angrybirds-8.0.3-arm64-userfix-open-pinchzoom.apk"
-echo "      everything in 4/5 PLUS pinch-to-zoom re-enabled (R753/R753c)"
+echo "   -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+echo "      everything in 4/5, PLUS pinch-to-zoom re-enabled (R753/R753c) and EVERY EPISODE"
+echo "      unlocked (R753n) — the 4th reported bug, star-gated progression"
 
 echo "DONE -> out/angrybirds-8.0.3-arm64.apk"
 echo
@@ -81,8 +82,9 @@ echo "The emulator play/win tests are separate - they need /dev/kvm and their sc
 echo "be looked at rather than scored. See port/validation/README.md."
 echo
 echo "WHICH ONE TO INSTALL:"
-echo "  to PLAY          adb install -r out/angrybirds-8.0.3-arm64-userfix-open-pinchzoom.apk"
-echo "                   (every reported bug addressed, INCLUDING pinch-to-zoom on 3-1)"
+echo "  to PLAY          adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+echo "                   (ALL FOUR reported bugs addressed: stars, dead zone, every level AND"
+echo "                    every episode open, pinch-to-zoom on 3-1)"
 echo "  without zoom     adb install -r out/angrybirds-8.0.3-arm64-userfix-open.apk"
 echo "                   (the four reported bugs fixed; 3 game assets deliberately changed)"
 echo "  the FAITHFUL port adb install -r out/angrybirds-8.0.3-arm64.apk"
