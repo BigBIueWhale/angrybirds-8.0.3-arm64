@@ -5507,6 +5507,32 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 📋 R753f — THE SWEEP THE OWNER ASKED FOR: does each shipped patch's value actually REACH its reader?
+
+The owner's standing request — *"whatever you fixed in the performance improvements and other fixes
+you have made, if you can scan and find other such similar occurrences that can also be fixed …
+that should be searched for as well"* — has a sharp form after R753e: **for every patch we ship,
+is the value we write the value the engine reads?** `verify_apk.sh` only proves the asset CHANGED.
+
+| patch | flag | does it reach the reader? | evidence |
+|---|---|---|---|
+| `patch_level_camera.py` | `ZOOMFIX` | ❌ **NO — INERT** | writes top-level `left`; engine reads `ipad` (R729r). `ipad` byte-identical stock vs shipped (R753e) |
+| `patch_levelgate.py` | `OPENLEVELS` | ✅ yes | **A56, this session:** page-3 grid renders all 21 tiles numbered, **zero padlocks** |
+| `gen_keepassets.py` | `KEEPASSETS` | ✅ yes | **A56:** selector dead zone 1890 ms → 137 ms (R704u/R729) |
+| `patch_pinchzoom.py` | `PINCHZOOM` | ✅ yes | **A56:** 3-1 zooms both directions; slingshot still fires (R753c) |
+| `patch_ingameassets.py` | `KEEPINGAME` | ❓ unverified | measurement variant, NOT in the owner's build — reach never established |
+| — | `SAVGUARD` | ❓ reach unverified | R703 predates the `ipad`-class lesson; #10 later found the header ⭐ is a CURRENCY, so what SAVGUARD guards should be re-stated before its reach is claimed |
+
+⭐ **One of five shipped patches was writing to a field nothing reads, and every gate was green.**
+The three with device evidence are green *because someone looked at the phone*, not because a test
+proved reach. **The generalisable gap: this repo has no check of the form "the patched value is the
+value the reader loads".** That is the check worth building — it would have caught ZOOMFIX in 2026-08
+and is the only one of these findings that generalises beyond Angry Birds.
+
+📌 Two concrete follow-ups, both unstarted: (1) make `patch_level_camera.py` move the **`ipad`** bird
+`left` and re-verify by reading `ipad` out of the BUILT APK plus a pinch on the A56; (2) state what
+`SAVGUARD` actually guards, then test its reach the same way.
+
 ### 🚨 R753e — **`ABSHIM_ZOOMFIX` HAS BEEN INERT SINCE R705. It patches a table the engine does not read, and it has been shipping in the owner's `-userfix` build doing NOTHING**
 
 R753d left a contradiction and refused to explain it away. Resolving it found a worse bug than the
