@@ -5597,7 +5597,7 @@ is the value we write the value the engine reads?** `verify_apk.sh` only proves 
 | `gen_keepassets.py` | `KEEPASSETS` | ✅ yes | **A56:** selector dead zone 1890 ms → 137 ms (R704u/R729) |
 | `patch_pinchzoom.py` | `PINCHZOOM` | ✅ yes | **A56:** 3-1 zooms both directions; slingshot still fires (R753c) |
 | `patch_ingameassets.py` | `KEEPINGAME` | ❓ unverified | measurement variant, NOT in the owner's build — reach never established |
-| — | `SAVGUARD` | ✅ mostly — see below | corrected from "❓" once actually checked, rather than left as an unknown because it was easier |
+| — | `SAVGUARD` | ✅ **fully — best-covered guard in the port** | file list tested, compiled into the shipped artifact, AND the refusal driven against the real `f_rename` since R703. My "behaviour untested" claim was FALSE — see the correction below |
 
 **SAVGUARD, checked rather than assumed (this was a `❓` above until it was looked at).** It is not
 an asset patch but a shim guard on the save-replace path, refusing a write that would replace a
@@ -5610,11 +5610,43 @@ non-empty save with an empty one. Three separate things, only two of which were 
 * **Its file list is tested** — ✅ `test_savcoverage.sh`: *"all 7 observed files are accounted for:
   5 guarded"*, with two negative controls including R704g's uppercase blind spot.
 
-⚠️ **The remaining gap, stated precisely:** nothing exercises the **refusal itself**. Every check
-covers *which files are guarded*, not *that an empty write is actually refused*. The guard has never
-been observed firing — `[savguard] REFUSED` appears in no captured log, which is unsurprising since
-it only fires on the pathological case. **That is the honest status: coverage tested, behaviour
-untested.** Closing it needs a host harness around `bridge_file.c`, not a device run.
+### ⛔ CORRECTION (R753i) — the sentence that stood here was FALSE, and acting on it nearly destroyed a better test
+
+It read: *"nothing exercises the refusal itself … coverage tested, behaviour untested. Closing it
+needs a host harness around `bridge_file.c`."* **All of that is wrong.**
+
+`port/shim/test/test_savguard.c` has existed since R703 and does exactly what I said was missing —
+and does it better than the harness I proposed. It **drives the real `f_rename` through Unicorn**
+(`cpu_create`, marshalled guest strings, `file_try`), and asserts:
+
+* a 16-byte empty save does **not** overwrite a 624-byte real one, the refused rename still reports
+  SUCCESS, and the temp file is unlinked;
+* four ALLOW controls — a larger save, a 16-byte FIRST save with no existing file, 16-over-16, and a
+  non-save path — i.e. exactly the "would it destroy progress by refusing wrongly" cases;
+* `fusion.registry` (R704e) and the uppercase `*GC1` currency blob (R704g).
+
+🚨 **How I got it wrong, because the mechanism matters more than the error.** I grepped
+`port/validation/*.sh` for `savguard`, found `test_savcoverage.sh`, read *its* output ("all 7
+observed files are accounted for"), and concluded the C-level test did not exist — **without ever
+listing `port/shim/test/`.** `test_savcoverage.sh` *compiles and invokes* `test_savguard.c` in its
+query mode; the file was one directory away from every command I ran.
+
+🔥 **And the damage was worse than a wrong note: I `Write`-overwrote `test_savguard.c` with my own
+weaker version.** The tool reported *"has been updated"* rather than *"created"* — the signal that
+the path already existed — and I did not read it. The loss was caught only because
+`test_savcoverage.sh` went red on its negative control two steps later, and it was recovered with
+`git restore`. **A tracked file survived by luck and a gate, not by care.**
+
+✅ **Reverted in full**: the `savguard.h` extraction, the `bridge_file.c` edit that used it, the
+duplicate `test_savguard.sh`, and the README row. The faithful port was re-verified as
+`af05dc37da3fdd59` **before** the revert (so the refactor was byte-neutral) and the tree is back to
+the shipped source. **SAVGUARD's real status: file list tested, compiled into the shipped artifact,
+AND refusal behaviour tested against the real `f_rename` since R703. It is the best-covered guard
+in the port.**
+
+📌 **The rule this earns, and it is not about saves:** before writing a test for X, `ls` the
+directory tests for X would live in. And a `Write` that says *updated* is a `Write` that clobbered
+something — stop and read the file.
 
 ⭐ **One of five shipped patches was writing to a field nothing reads, and every gate was green.**
 The three with device evidence are green *because someone looked at the phone*, not because a test
