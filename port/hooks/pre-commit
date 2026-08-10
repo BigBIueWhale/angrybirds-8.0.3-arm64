@@ -26,7 +26,14 @@ ROOT="$(git rev-parse --show-toplevel)" || exit 1
 cd "$ROOT" || exit 1
 [ -f port/precommit.sh ] || { echo "pre-commit: port/precommit.sh missing — refusing"; exit 1; }
 
-echo "pre-commit: running port/precommit.sh (~51 s) ..."
+# R755b: this said "~51 s" and the real figure is MINUTES — measured 2026-08-11, precommit runs
+# 75 @stage1 suites and takes ~20 min with 185 artifacts in out/. The stale number is not
+# cosmetic: a commit was interrupted at two minutes on the assumption it had wedged, and had to
+# be re-run and re-verified. A wrong duration teaches people to kill a healthy check.
+# NOT a fixed number again — it would rot the same way. Say what it depends on, and say that
+# waiting is correct.
+echo "pre-commit: running port/precommit.sh — 75 suites over $(ls -1 out/*.apk 2>/dev/null | wc -l) artifact(s);"
+echo "            this takes MINUTES (~20 at present), not seconds. Let it finish."
 bash port/precommit.sh
 rc=$?                     # NOT piped, NOT chained: the whole point of this file
 if [ "$rc" -ne 0 ]; then

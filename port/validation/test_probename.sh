@@ -54,13 +54,35 @@ for p in probes:
 PY
 }
 
-BAD=""; N=0
-for a in out/*.apk; do
-    [ -f "$a" ] || continue
-    N=$((N+1))
-    hit=$(check_apk "$a")
-    [ -n "$hit" ] && BAD="$BAD\n           $(basename "$a") carries: $(echo $hit | tr '\n' ' ')"
-done
+# R755b: ONE python pass over every artifact, not one PROCESS PER ARTIFACT. See
+# fix_probename_speed's note: `out/` reached 185 APKs / 18 GB and the per-file spawn made this
+# the dominant cost of every commit — the hook says "~51 s" and was taking 20+ MINUTES, which
+# already caused one commit to be interrupted on the assumption it had wedged. Same comparison,
+# same verdict; the loop just moved inside one interpreter.
+OUTBAD=$(python3 - "$PROBES" out/*.apk <<'PYSCAN'
+import sys, zipfile
+probes = [p.split(':') for p in sys.argv[1].split()]
+for apk in sys.argv[2:]:
+    try:
+        z = zipfile.ZipFile(apk)
+        so = b''.join(z.read(n) for n in z.namelist()
+                      if n.endswith('.so') and ('arm64' in n or 'x86' in n))
+    except Exception:
+        continue                      # unreadable: not this check's business
+    name = apk.rsplit('/', 1)[-1]
+    # `-diag` counts as advertising a diagnostic build: `-deadzone-diag.apk` is doc-pinned under
+    # that exact name and build_apk.sh deliberately exempts `*diag*` from the `-opener` suffix
+    # (R753q) precisely because the name already says what it is. Demanding the literal suffix
+    # anyway would make this check fire forever on a correct artifact.
+    hits = [m for m, sfx in probes
+            if m.encode() in so and sfx not in name and 'diag' not in name]
+    if hits:
+        print('%s carries: %s' % (name, ' '.join(hits)))
+print('__COUNT__%d' % (len(sys.argv) - 2))
+PYSCAN
+)
+N=$(printf '%s\n' "$OUTBAD" | sed -n 's/^__COUNT__//p')
+BAD=$(printf '%s\n' "$OUTBAD" | grep -v '^__COUNT__' | sed 's/^/\\n           /' | tr -d '\n')
 [ -z "$BAD" ]
 note $((1-$?)) "no artifact carries a diagnostic probe under a name that hides it ($N apk(s) scanned)"
 [ -n "$BAD" ] && printf "$BAD\n"

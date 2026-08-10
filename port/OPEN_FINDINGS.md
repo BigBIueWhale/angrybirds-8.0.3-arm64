@@ -63,10 +63,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > **WHAT IS ACTUALLY NEXT, in order:**
 >
-> 1. **Nothing needs the phone.** The "genuinely open" table below now has no row requiring it.
-> 2. **Fix the A/B ordering bias (R755 §3).** All ELEVEN `*_ab.sh` harnesses run the challenger
->    second, every round. Costs no device time to fix and makes every future fps claim sounder;
->    R692's `AUDIOPRIO` −4.2% should be re-stated with the caveat until re-run counterbalanced.
+> 1. **`ABSHIM_BIGCORE` deserves MORE ROUNDS (R756).** It is the first placement configuration to
+>    show a consistent positive direction under the fixed classifier — B ahead 4/4 from both
+>    positions, +3.1% drift-removed, pin PROVEN active (`mask 0x80`, render thread alone on cpu7) —
+>    but the ranges OVERLAP so it is NOT ESTABLISHED, the mean rests on a single round, and B is
+>    **3.2x more variable** than the deliverable, which is the documented failure mode of a
+>    single-core pin. 8+ rounds would resolve it. It must not ship on what exists now.
+>    `AUDIOCORE` (mixer alone on cpu7) is the one cell never tested under the fixed classifier.
+> 2. **Nothing else needs the phone.** The "genuinely open" table below has no row requiring it.
+> 3. ~~Fix the A/B ordering bias~~ ✅ **DONE for `phone_nativemix_ab.sh` (R755/R756)** — order now
+>    counterbalances by round parity, captures are kept, and R756 is the first run to use it. **The
+>    other TEN `*_ab.sh` harnesses still run the challenger second**, and R692's `AUDIOPRIO` −4.2%
+>    still carries the bias until re-run counterbalanced.
 > 3. **Open, and NOT worth device time on current evidence:** which `std::_Rb_tree` corrupts.
 >    Per **R754q** the eight candidate writer PCs are EXCLUDED — do not re-mine that list. The defect
 >    is CONTAINED (the 131072-deep quarantine is why it is not a crash) and now characterised on both
@@ -5631,6 +5639,102 @@ answer, invalid proof.
 📌 `REFUTED.tsv`'s `ABSHIM_WAFPC` row is now too blunt: the flag is usable with a bounded range. Left
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
+
+### 🟡 R756 — **`ABSHIM_BIGCORE`: the render thread ALONE on the prime core. Pin CONFIRMED, direction consistent, verdict NOT ESTABLISHED — and it must not ship on this**
+
+The last untested core-placement cell, and the one that matters historically: the `+13.3%`
+(audiocore) and `+19.7%` numbers were both taken through the first-dispatch classifier that
+mislabelled the GL thread as the mixer, so whatever they measured, they measured **the render thread
+on the single prime core**. Under the fixed classifier (R693) the only flag that does that is
+`ABSHIM_BIGCORE`: `is_gl -> pin_self("emulation", 0)`, mixer explicitly widened off it.
+
+**First run on the harness fixed in R755** — order counterbalanced by round parity, captures kept,
+4 rounds per arm, 150 s each, A56 at 24.1 °C on AC, thermal status 0:
+
+```
+round 1 (A B)   A 22.14   B 22.31
+round 2 (B A)   B 23.03   A 22.41
+round 3 (A B)   A 21.91   B 23.63
+round 4 (B A)   B 21.91   A 21.88
+
+A deliverable   median 22.02   range [21.88, 22.41]
+B bigcore       median 22.67   range [21.91, 23.63]
+delta +0.65 fps (+2.9%)        ranges OVERLAP -> NOT ESTABLISHED
+```
+
+⭐ **THE PIN DEMONSTRABLY ARMED — this is a null about placement, not about an inert flag:**
+
+```
+[aff] role decided: emulation (mix=1 gl=63) — evidence, not first-dispatch
+[aff] emulation -> 1/8 core(s) at max clock (mask 0x80) ok     <- render thread ALONE on cpu7
+[aff] audio     -> 8/8 core(s) (widened)   (mask 0xff) ok      <- mixer kept off it
+```
+
+and the A arms show **zero** `[aff]` lines, which is the control. Read out of the kept per-round
+captures — the R755 harness fix paying for itself immediately, since R755 needed a whole extra
+device run to answer this same question.
+
+📊 **What the data supports, and what it does not.** Drift is negligible (−0.047 fps per half-round)
+and, because the order was counterbalanced, position accounts for **−6%** of the delta — it slightly
+favours A. Drift-removed effect **+0.68 fps (+3.1%)**. B is ahead in **4/4 rounds, from both
+positions**, so the direction is not a position artifact.
+
+⚠️ **But the magnitude rests on ONE round, and the variance argues against shipping regardless:**
+
+```
+per-round B−A:  +0.17  +0.62  +1.72  +0.03      <- the mean is one round
+spread:         A 0.53 fps   B 1.72 fps         <- B is 3.2x MORE VARIABLE
+```
+
+**That variance is not incidental, it is the predicted failure mode of a single-core pin** — the
+thread waits when that core is busy, which is precisely why `build_apk.sh` calls a single-core pin
+"what made AUDIOCORE unshippable" and why `FASTCLUSTER` was written as the shippable shape. A flag
+whose mean gain is one round and whose run-to-run spread triples is not a performance win yet.
+
+🚫 **DOES NOT SHIP.** Ranges overlap, so by this repo's own rule (R142: a `+1.5%` from overlapping
+ranges "meant nothing") there is nothing to quote. It is the first placement configuration to show a
+consistent positive direction under the fixed classifier, which makes it worth **more rounds**, not
+a ship decision — and even a confirmed win would still owe the thermal soak, contended-device test
+and underrun-under-load checks the record already demands of any pin.
+
+🧭 **The placement map, now that three of four cells are measured under the FIXED classifier:**
+
+| flag | placement | result |
+|---|---|---|
+| `AUDIOPRIO` | priority only, no affinity | **−4.2%, ESTABLISHED LOSS** (R692) |
+| `FASTCLUSTER` | both holders → cpu4-7 | **no effect**, pin proven active (R755) |
+| `BIGCORE` | render alone → cpu7 | **+3.1% direction, NOT ESTABLISHED**, 3.2× variance (here) |
+| `AUDIOCORE` | mixer alone → cpu7 | still untested under the fixed classifier |
+
+⛔ **Do NOT write that this "explains" the historical +13.3%.** BIGCORE reproduces the *placement*
+those runs accidentally had, not their configuration: broken-AUDIOCORE may have latched BOTH threads
+onto cpu7, whereas this puts only the render thread there.
+
+🗑️ **THE RECORD'S NAMED VARIANT WAS A STALE ARTIFACT.** `ONDEVICE.md` says "fixed variants to use:
+audiocore `77171cde123487c8`, bigcore `c39075a372aff4c7`", and `c39075a372aff4c7` was sitting in
+`out/`. Rebuilt from the current tree it is **`e5091512055ddc09`** — this session's changes are inert
+for that config (the deliverable rebuilds identical), so the artifact simply predates many commits.
+**A session that trusted the record and used the on-disk file would have measured an old program**,
+the same class as the `ABSHIM_MIRROR` staleness. `freshguard` caught it (`[ OK ] fresh against the
+shim source: bigcore`) only because the arm was rebuilt first.
+
+🐛 **TWO INSTRUMENT BUGS, both found by the run rather than by reading:**
+
+1. **My own precondition check reported `VOID` for a run whose pin had armed correctly.** It globbed
+   `nmab_r*_B.txt`; the files are `nmab_r*_.txt`. Had I stopped at the script's verdict I would have
+   recorded "the flag never took effect" — the exact inverse of the truth.
+2. **A PRE-EXISTING bug the R755 fix exposed.** `local apk="$1" label="$2" cap="…${label}…"` — bash
+   expands every argument of `local` before assigning any, so `cap` always used the OUTER, empty
+   `label`. Demonstrated, not asserted: `local a="$1" c="x${a}y"` prints `xy`, split across two
+   lines it prints `xHELLOy`. The stale `nmab__3798360.txt` in `reports/shots` is that bug's
+   fossil. Invisible while the capture was deleted one line later; with captures KEPT it made both
+   arms of a round overwrite each other. Fixed by declaring `cap` and assigning it separately.
+
+📏 **Cross-session reproducibility, worth recording:** arm A read **22.14** here and **22.07** in the
+R755 session — same build, same scene, two independent sessions, **0.3% apart**. This harness's
+absolutes ARE stable when the scene matches; the noise is within-session.
+
+📱 Owner's build restored and verified on-device: `a2225cbdadab641a`.
 
 ### ✅ R755 — **THE PHONE SESSION: `ABSHIM_FASTCLUSTER` IS MEASURED AND DOES NOT SHIP, R588's DEVICE RATE IS CLOSED, and every A/B harness here has an ordering bias**
 

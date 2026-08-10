@@ -107,7 +107,15 @@ round(){
     # function, which threw away the only evidence the number was derived from: no fps could be
     # re-derived, and no precondition (does the flag actually ARM?) could be checked afterwards.
     # That cost a separate device run to answer "did FASTCLUSTER really pin?" (R755 item 1).
-    local apk="$1" label="$2" cap="$OUT/nmab_r${RND:-0}_${label}.txt"
+    # PRE-EXISTING BUG, exposed the moment the captures stopped being deleted: bash expands ALL
+    # arguments of `local` before assigning ANY of them, so a `cap=...${label}...` on the same
+    # line used the OUTER (empty) label, never "$2". The old name was `nmab_${label}_$$.txt`,
+    # which is why a stale `nmab__3798360.txt` sits in reports/shots with nothing between the
+    # underscores. It was invisible while the file was rm -f'd one line later; with the file
+    # KEPT it made both arms of a round overwrite each other, and it made a precondition check
+    # that globbed for `_B.txt` report VOID for a run whose pin had in fact armed correctly.
+    local apk="$1" label="$2" cap
+    cap="$OUT/nmab_r${RND:-0}_${label}.txt"
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
     "$ADB" install -r "$apk" >/dev/null 2>&1
     "$ADB" logcat -c >/dev/null 2>&1
