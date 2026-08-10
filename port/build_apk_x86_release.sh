@@ -136,6 +136,14 @@ fi
 # where LR is the real caller, and cross-tabs call site x fresh/re-load, timing each burst in ms.
 # R754: ABSHIM_WAFPC — the write-after-free WRITER watchpoint, mirrored so the proxy can run the
 # measurement the A56 should not have to. DIAGNOSTIC ONLY: hooks every guest heap store.
+if [ "${ABSHIM_WAFAGE:-0}" = 1 ]; then
+  # WAFLOG too: the sweep lives inside galloc.c's
+  #   #if defined(__ANDROID__) && (!defined(ABSHIM_RELEASE) || defined(ABSHIM_WAFLOG))
+  # block, which is FALSE in a release build with only WAFAGE set -- so the definitions
+  # vanish while the call sites (guarded on WAFAGE alone) remain. Third time this session that
+  # diagnostic code landed inside a guard that is false in every real build.
+  CUTFLAG="$CUTFLAG -DABSHIM_WAFAGE -DABSHIM_WAFLOG"
+fi
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN"
   [ -n "${ABSHIM_WAFCHURN_N:-}" ] && CUTFLAG="$CUTFLAG -DABSHIM_WAFCHURN_N=${ABSHIM_WAFCHURN_N}"
@@ -961,6 +969,12 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
     case "$X86R_APK" in
         *openlevels*) ;;
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
+    esac
+fi
+if [ "${ABSHIM_WAFAGE:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *wafage*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-wafage.apk" ;;
     esac
 fi
 if [ "${ABSHIM_WAFCHURN:-0}" = 1 ]; then

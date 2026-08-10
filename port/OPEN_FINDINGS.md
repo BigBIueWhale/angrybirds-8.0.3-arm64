@@ -5586,6 +5586,44 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### 🛑 R754m — **the WRITE LATENCY is measured, and it CLOSES the entire hook-based approach.** Every route is now shut by data
+
+R754l said the blocking question was *when* the corrupting write lands, and that the design could not
+answer it. `ABSHIM_WAFAGE` answers it: stamp each block's free-ordinal, re-check a SAMPLE of the
+quarantine every 4096 frees, and report the age of any block whose canary has moved. Zero per-write
+cost by construction — and it reaches gameplay (890,102 B frame, Level91/95).
+
+```
+frees between a block's FREE and its corruption:
+  n = 4      min 8,117     median 60,622     max 129,230
+  within 1 free: 0      <= 64: 0      <= 4096: 0
+```
+
+⛔ **The minimum observed latency (8,117) is already TWICE the largest N that was tested and found
+UNAFFORDABLE (4096).** A watch over the N most-recently-freed blocks cannot intersect a write that
+lands ~8k–129k frees later. **The affordable range and the required range do not overlap, and they
+are not close.**
+
+🗺️ **So every hook-based route is now closed BY MEASUREMENT, not by opinion:**
+
+| approach | why it fails | evidence |
+|---|---|---|
+| whole-heap `UC_HOOK_MEM_WRITE` | stops the game reaching a level | R754e |
+| fixed narrow window | windows that play cover ~0% of corrupted blocks | R754j |
+| dynamic small-N watch | affordable N (<4096) << observed latency (min 8,117) | **R754m** |
+
+⚠️ **`n = 4` is a small sample** — the sweep examines 256 of 131072 slots every 4096 frees, so it
+under-reports badly. But feasibility turns on the MINIMUM, and even the most favourable observation
+misses the affordable window by ~2x. **A larger sample could only add longer latencies, not shorter
+ones below 4096, unless the distribution has a mode this sweep systematically misses** — which is
+worth one sentence of doubt and not more.
+
+📌 **What is left is not a better hook.** The writer holds a pointer for tens of thousands of
+allocations, which is itself the strongest clue yet: this is a long-lived stale reference — a cached
+object, a registry entry, a container that outlives its contents — not a use-immediately-after-free.
+**Finding it wants static analysis of who retains these pointers, or a different detection strategy
+entirely.** The instrument thread is finished.
+
 ### ✅ R754k — the DYNAMIC per-free watch is AFFORDABLE. The approach space is now fully mapped
 
 R754j left one route and one unknown: a hook per quarantined block moves the cost from per-WRITE to

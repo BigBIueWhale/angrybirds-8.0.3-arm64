@@ -89,6 +89,14 @@ struct galloc {
     uint32_t qr[QUARANTINE_N];/* ring of deferred-free user ptrs (blocks stay CINUSE while held) */
     uint32_t qhash[QHASH_SZ];/* open-addressed set of held ptrs (0=empty; keys are 16-aligned >=RG_HEAP) -> O(1) double-free detection */
     uint32_t qr_can[QUARANTINE_N];/* WAF-DETECTOR: canary of each held block's first 16 bytes at free time */
+#ifdef ABSHIM_WAFAGE
+    /* R754m: WHEN does the corrupting write land? The canary is only re-checked at EVICTION, one
+     * full 131072-entry ring after the free, so it reports THAT bytes moved and never WHEN. That
+     * makes it impossible to choose N for a small-N watch (R754l) — the whole remaining route.
+     * Recording each block's free-ordinal and re-checking a SAMPLE periodically brackets the write
+     * in time. Cost is a periodic sweep, not per-write: nothing is added to the hot path. */
+    uint32_t qr_age[QUARANTINE_N];
+#endif
 #ifdef ABSHIM_WAFDATA
     /* R754g: the canary is a HASH -- it proves bytes changed and says nothing about WHAT changed.
      * Keeping the 16 bytes themselves costs 2 MB of host memory and ZERO runtime: both reads already
@@ -341,6 +349,29 @@ static uint32_t gl_can(galloc*a, uint32_t p){   /* weighted canary (detects fiel
 #include <dlfcn.h>
 #include <stdarg.h>
 #include <stdio.h>
+#ifdef ABSHIM_WAFAGE
+static unsigned long g_free_ord = 0;      /* monotonic free counter: the clock this measures against */
+#define WAFAGE_EVERY 4096u                /* sweep cadence, in frees */
+#define WAFAGE_SAMPLE 256u                /* slots examined per sweep */
+static void gl_wafage_sweep(galloc*a){
+    static int(*rl)(int,const char*,const char*,...)=0; static int t=0,n=0; static unsigned cur=0;
+    if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))dlsym(RTLD_DEFAULT,"__android_log_print");}
+    if(!rl || a->qn==0) return;
+    for(unsigned k=0;k<WAFAGE_SAMPLE;k++){
+        unsigned slot = (cur + k) % a->qn;
+        uint32_t p = a->qr[slot];
+        if(!p) continue;
+        uint32_t nc = gl_can(a,p);
+        if(nc != a->qr_can[slot]){
+            if(n++ < 64)
+                rl(5,"abshim","[wafage] blk@0x%x corrupted within %lu frees of its free (sweep cadence %u)",
+                   p, g_free_ord - (unsigned long)a->qr_age[slot], WAFAGE_EVERY);
+            a->qr_can[slot] = nc;          /* report once, then track from here */
+        }
+    }
+    cur = (cur + WAFAGE_SAMPLE) % (a->qn ? a->qn : 1u);
+}
+#endif
 #ifdef ABSHIM_WAFDATA
 /* R754g: print WHAT the stale writer put there. The canary only proves "these 16 bytes moved".
  * Naming the writing PC needs a hook, and that hook is REFUTED on cost (R754e) -- so instead of the
@@ -394,6 +425,10 @@ void galloc_free(galloc*a, uint32_t p){
     if (a->qcount < qn){                               /* still room: just defer */
         uint32_t slot=(a->qhead + a->qcount) % qn;
         a->qr[slot] = p; a->qr_can[slot]=gl_can(a,p); a->qr_lr[slot]=g_gl_free_lr; WAF_SNAP(a,slot,p);   /* WAF snapshot */
+#ifdef ABSHIM_WAFAGE
+        a->qr_age[slot] = (uint32_t)(++g_free_ord);
+        if ((g_free_ord % WAFAGE_EVERY) == 0UL) gl_wafage_sweep(a);
+#endif
         a->qcount++; qh_ins(a, p);
 #ifdef ABSHIM_HEAPHW
         a->q_bytes += SZ(a,c); if(a->q_bytes > a->hw_qbytes) a->hw_qbytes = a->q_bytes;
@@ -408,6 +443,10 @@ void galloc_free(galloc*a, uint32_t p){
     if (waf) gl_waf_data(a, oldest, a->qr_w[a->qhead]);
 #endif
     a->qr[a->qhead] = p; a->qr_can[a->qhead]=gl_can(a,p); a->qr_lr[a->qhead]=g_gl_free_lr; WAF_SNAP(a,a->qhead,p);   /* WAF snapshot for the new held block */
+#ifdef ABSHIM_WAFAGE
+    a->qr_age[a->qhead] = (uint32_t)(++g_free_ord);
+    if ((g_free_ord % WAFAGE_EVERY) == 0UL) gl_wafage_sweep(a);
+#endif
     a->qhead = (a->qhead + 1) % qn;
     qh_del(a, oldest); qh_ins(a, p);
     /* *** THE UAF FIX (cont.104) ***: if the block was written after free (WAF), the engine still holds a
