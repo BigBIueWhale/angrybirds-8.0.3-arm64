@@ -5522,6 +5522,49 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🎯 R753w — **THE ZOOM LIMIT IS READ OUT OF THE CODE, AND IT RETIRES THE `1024 x 768` LEAD.** `farZoomLevel = screenWidth / (rightBorder - leftBorder)`
+
+R753v said one offline disassembly would either promote the hardcoded viewport to a cause or retire
+the thread. It retires it.
+
+`CameraLimitEnforcer.getZoomLevelLimits` returns two stored fields (`closeZoomLevel`,
+`farZoomLevel`) and computes nothing — so the question was who writes them. **Only
+`CameraLimitEnforcer.lua` does**, in the whole corpus, and the write is:
+
+```
+[42] GETGLOBAL  gamelua                       -- the LIVE screen, not a constant
+[43] GETTABLE   .screenWidth
+[44] GETTABLE   self.rightBorder
+[45] GETTABLE   self.leftBorder
+[46] SUB                                      -- rightBorder - leftBorder
+[47] DIV                                      -- screenWidth / (that)
+[48] SETTABLE   self.farZoomLevel
+```
+plus defaults elsewhere: `closeZoomLevel = 2.0`, `farZoomLevel = 0.05`.
+
+⭐ **So the zoom-out limit is `screenWidth / levelWidth`, from the REAL screen width.** A narrow level
+yields a LARGER `farZoomLevel` — i.e. less zoom-out permitted, because there is less to pull back to.
+**This is exactly the extent model R753h derived from three device measurements, now confirmed in
+Rovio's own bytecode rather than inferred from pixels:**
+
+| level | ipad rect width | model predicts | measured pinch |
+|---|---|---|---|
+| Level43 (3-1) | 2985 | lots of room | **49.84%** |
+| Level77 (3-2) | 1456 | almost none | 0% (noise 0.36%) |
+| Level77 widened +13.5% | 1652 | a little | 2.66% |
+
+✅ **`1024 x 768` is CLEARED.** It lives in a `snapPoints` recomputation in `CameraSystem.lua`
+(R753v) and never reaches the clamp. **R729t's lead, carried for several findings, is closed as a
+non-cause** — the clamp reads the live surface. The inconsistency R753v found is still real and
+still Rovio's, but it is not this bug.
+
+📌 **What this means for the owner, concretely:** 3-2 not zooming is not a defect and not fixable by
+widening a viewport constant — the level is simply narrow enough that the screen already covers it.
+The only lever that would change zoom range is the level's own `leftBorder`/`rightBorder`, i.e.
+enlarging the playable camera box, which changes level design rather than fixing a bug. **There is
+nothing further to fix here.** #11 is closed for the third and final time, now with the mechanism
+read out of the engine instead of inferred.
+
 ### 📍 R753v — the hardcoded `1024.0 x 768.0` is REAL and now LOCATED — but it is in a `snapPoints` loop, NOT the pinch clamp
 
 R753h left "R729t's hardcoded `1024.0 x 768.0` feeding `getZoomScaleForCoverage`" as the live lead
