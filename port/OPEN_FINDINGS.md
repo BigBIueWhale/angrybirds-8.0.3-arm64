@@ -5507,6 +5507,53 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🚨 R753e — **`ABSHIM_ZOOMFIX` HAS BEEN INERT SINCE R705. It patches a table the engine does not read, and it has been shipping in the owner's `-userfix` build doing NOTHING**
+
+R753d left a contradiction and refused to explain it away. Resolving it found a worse bug than the
+one it was chasing.
+
+**Step 1 — the tile really is Level77.** R753d's fallback worry was that page-3 tile 2 might be
+`Level44` by numeric order. It is not: `episodes.lua`'s ordering is **non-numeric**, and the run of
+names is `… Level96, Level43, Level77, Level28 …`. **`Level43` is immediately followed by
+`Level77`**, so tile 1 = 3-1 = Level43 and tile 2 = 3-2 = Level77. R705's mapping was right and the
+numeric assumption would have been wrong.
+
+**Step 2 — the patch does not reach the engine's reader.** Comparing `Level77.lua` in the stock APK
+against the SHIPPED build:
+
+| table | stock | ZOOMFIX build |
+|---|---|---|
+| `birdCameraData` **top-level** `left` | `209.303` | **`-100.0`** ← the patch landed here |
+| `birdCameraData['ipad']` | `[96.665, 1552.24]` | **`[96.665, 1552.24]` — UNCHANGED** |
+| `castleCameraData['ipad']` | `[96.665, 1552.24]` | `[96.665, 1552.24]` |
+
+**R729r established that `CameraSystem.lua` reads the bounds out of `k['ipad']`, not the top-level
+keys.** So the one value ZOOMFIX moves is the one the engine ignores, and the `ipad` bird/castle
+rects stay IDENTICAL — which is R705's own diagnosis of the defect (*"bird and castle camera rects
+are IDENTICAL, so pinch has no range to move through"*) left uncorrected by its own patch.
+
+⭐ **This is why 3-2 does not zoom even with PINCHZOOM.** Not a limitation of the pinch fix: the
+level genuinely has zero zoom range because the fix meant to give it range never took effect.
+
+📌 **How this survived.** R705 shipped before R729r discovered which table the engine reads, and
+nobody re-checked the older fix against the newer discovery. `verify_apk.sh` confirms the asset
+CHANGED, and it did change — just not where it matters. **Every gate was green the whole time,
+because no check asks "does the patched value reach the reader?"** That is the same shape as
+`scan_level_cameras.py` being REFUTED for reading top-level keys, and as R733ad's build no source
+could regenerate: an instrument or a patch aimed at the wrong field, passing every test that does
+not know what the right field is.
+
+🔧 **The fix is now specified and NOT yet built:** `patch_level_camera.py` must move the **`ipad`**
+bird `left`, not (or as well as) the top-level one. Then Level77 gets real range and PINCHZOOM has
+something to move through. It needs the same bar as R705 should have had: re-read the `ipad` values
+out of the BUILT APK, then confirm on the A56 with the injector.
+
+⚠️ **And the same question must be asked of every other asset patch** — the owner explicitly asked
+for exactly this sweep (*"whatever you fixed … if you can scan and find other such similar
+occurrences"*). `patch_levelgate.py`, `patch_ingameassets.py` and `patch_pinchzoom.py` each need
+"does the patched value reach the code that reads it?" answered. PINCHZOOM is the one already
+answered — by the phone, on 3-1.
+
 ### ⚠️ R753d — SCOPE CORRECTION: the pinch fix works on 3-1 and does NOTHING on 3-2. It is per-level, bounded by each level's own camera rects
 
 R753c is right about what it measured and I stated it too broadly afterwards. Same build, same
