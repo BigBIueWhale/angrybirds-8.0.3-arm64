@@ -5619,8 +5619,24 @@ every measurement in this thread.
 1. **This run did NOT reach gameplay** (no `opened:` lines) — so N=512 is *also* unaffordable, and
    these writes were observed during startup/menu. **Whether the gameplay-phase corruptions have the
    same writers is UNTESTED.**
-2. `0x879aea`/`0x879ba6` are **odd addresses = Thumb**, and `reports/eng.dis` is an ARM-mode
-   disassembly, so those two decode as garbage there and are NOT identified.
+2. ~~`0x879aea`/`0x879ba6` are Thumb and decode as garbage in the ARM-mode `eng.dis`~~ —
+   **NOW DECODED, and they store to offset 12 too.** `objdump -M force-thumb` produced nothing on
+   this build, so the halfwords were read straight out of the `.so` and decoded by hand against the
+   16-bit Thumb `STR (immediate)` form `0110 0 imm5 Rn Rd`. **The mapping was CALIBRATED first**
+   against a known answer — file offset `0x5eb83c` reads `0c7084e5`, exactly the `str r7,[r4,#0xc]`
+   that `eng.dis` shows — so VMA == file offset here and the rest can be trusted:
+
+```
+   0x879aea:  60cb   STR r3, [r1, #12]
+   0x879ba6:  60d1   STR r1, [r2, #12]
+   0x879ae8:  608b   STR r3, [r1, #8]     (neighbouring stores: this is a struct being filled)
+   0x879ae6:  604a   STR r2, [r1, #4]
+```
+
+   ⭐ **So ALL FOUR decoded writer PCs — two ARM, two Thumb — store to offset 12**, found by an
+   instrument that knew nothing about that offset. The surrounding stores at +0, +4, +8 show
+   `0x879ae6..0x879aec` is a **struct initialiser writing four consecutive words**, i.e. something
+   constructing an object *into memory that has already been freed*.
 3. 10 hits, 5 distinct PCs — a sample, not a census.
 
 📌 **Next, and now narrow:** re-run at an N that reaches gameplay (bisect below 512) to confirm the
