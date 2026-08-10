@@ -83,6 +83,23 @@ if printf '%s' "$DRIFT" | grep -aq '\[FAIL\]'; then
 fi
 say "  [ OK ] same scene at both ends"
 
+# R753m: the drift check proves the scene did not CHANGE; it cannot say what the scene WAS. This
+# script has always answered that by printing "LOOK AT IT" at a human — and in R753l the human
+# (me) did not, reporting 19.95 fps measured on an "Episode Locked" modal as if it were gameplay,
+# against gameplay numbers. That is the THIRD instance of "the scene was not what the label said"
+# (R611 was the first two), so the warning becomes a check: the in-game HUD strip is either on
+# screen or it is not, and the machine can see it.
+SCENE=$(python3 "$(dirname "$0")/../tools/fps_scene_guard.py" "$BEFORE" 2>&1); SRC=$?
+printf '%s\n' "$SCENE" | sed 's/^/  /' | tee -a "$LOG" >/dev/null
+say "$(printf '%s' "$SCENE" | head -1)"
+if [ "$SRC" = 3 ] && [ "${ABSHIM_FPS_ALLOW_MENU:-0}" != 1 ]; then
+    say "         Nothing is reported. Re-run in a level, or set ABSHIM_FPS_ALLOW_MENU=1 if a menu"
+    say "         is genuinely the scene you meant to measure."
+    say "DONE (FAIL=1)"; exit 1
+fi
+[ "$SRC" = 3 ] && say "  (ABSHIM_FPS_ALLOW_MENU=1 — reporting a MENU rate on purpose)"
+[ "$SRC" = 2 ] && say "  (scene class UNKNOWN — not a pass; treat the number as unattributed)"
+
 say
 say "== frame rate, computed BETWEEN MARKERS (no sampling quantization) =="
 FPSPY=$(mktemp) || exit 1
