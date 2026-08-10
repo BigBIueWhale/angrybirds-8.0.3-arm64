@@ -54,7 +54,22 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | **R588** | ⚠️ **THE ONE STILL OPEN.** The write-after-free rate (~1300/hour, linear) is measured on the **x86 mirror only**. `ABSHIM_WAFLOG` now exists for the arm64 build, so the device figure is one soak away — but no soak has ever run it (grepped: the flag is described in the record, never reported as executed on hardware) | the phone |
 >
 > **Everything else filed in that range is answered**, including several that answered themselves in
-> the opposite direction from the guess that started them. **Nothing offline is outstanding.**
+> the opposite direction from the guess that started them. **Nothing offline was outstanding as of
+> 2026-08-07.**
+>
+> ---
+>
+> **ADDED 2026-08-10 (R753 series).** The line above was true when written and is not any more, which
+> is the exact rot this index exists to prevent — so it is dated rather than reworded, and the new
+> rows follow the same rule: each carries its own disposition.
+>
+> | finding | what remains | needs |
+> |---|---|---|
+> | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | a new approach, then the phone |
+> | **R753h — zoom extent** | pinch-zoom works and 3-1 is fixed, but zoom RANGE is bounded by each level's `ipad` rect versus the device viewport. R729t's hardcoded `1024.0 x 768.0` — which is exactly `Level77.ipad.screenWidth/screenHeight` — is the specific, unexamined lead. **Rect EQUALITY gates nothing** (R753h refuted that); extent does | offline analysis first |
+> | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
+> | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
 >
 > ⚠️ **AND THE OLDER ENTRIES WERE SPOT-CHECKED TOO (cont. 725), because the scoping above is a limit,
 > not a clean bill of health.** Scanning pre-R567 entries for a named-but-undone next step surfaced
