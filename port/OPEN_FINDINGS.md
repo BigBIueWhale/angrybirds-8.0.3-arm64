@@ -5507,6 +5507,28 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### ✅ R753j — the PINCHZOOM build SOAKED on the A56: no crash, no Lua error, saves survive a cold restart
+
+The build the owner will actually play runs **patched Lua bytecode** under emulation, and until now
+had only a few minutes of use. Soaked it on the phone (`8b57e54050ac0e4d`, hash-matched against
+`out/`): 9 cycles of pinch-out, aim-and-fire, pan, pinch-in, pause, replay — ~50 driven interactions.
+
+* **PID unchanged** start to finish (11285) — no crash, no silent restart
+* **0** `FATAL` / `beginning of crash` / `ANR in com.rovio` in 11,572 logcat lines
+* **0** `lua error` / `LuaException` / `longjmp` — the failure mode a bad bytecode patch would show
+* still `topResumedActivity` at the end
+
+Then the check that matters most, because it is the owner's own bug #10 territory: **force-stop and
+cold relaunch**. Poached Eggs reads **3,184,130 / 139-189 stars**, Tutorial 28/45 — identical to
+before the soak. Progress survives patched bytecode plus a full restart.
+
+📌 Episode padlocks in that capture are **expected, not a regression**: `OPENLEVELS` opens LEVELS
+WITHIN an episode; episode gating is a separate mechanism (`settings['lastOpenLevelLP'..ep]`, R738)
+and `ABSHIM_OPENEPISODES` was designed but never built.
+
+⚠️ What this does NOT show: a multi-hour thermal soak, or play on a contended device. It is a
+stability and save-integrity check of the patched build, not a replacement for R539-class soaking.
+
 ### ✅ R753h — THE WHOLE ZOOM THREAD RESOLVES: zoom range is camera-rect EXTENT, not rect EQUALITY. **3-2 is not broken**, and R705's premise was wrong from the start
 
 Reading the actual camera data settles what four findings guessed at. The tables are **per-platform**
