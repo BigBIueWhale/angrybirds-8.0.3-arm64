@@ -5535,9 +5535,26 @@ it stamps; nothing covers the variant builds. **The honest reading of a green ha
 "the docs agree with some bytes that were once built", not "the docs describe what this tree
 produces".**
 
-📌 Cheap partial fix, unbuilt: have `verify_claims.sh` warn when a documented artifact's mtime
-predates the newest build-input change. Not a rebuild (too slow for a gate), but enough to say
-"this pin may describe a stale file" instead of silently blessing it.
+📌 Cheap partial fix: have `verify_claims.sh` warn when a documented artifact's mtime predates
+the newest build-input change. Not a rebuild (too slow for a gate), but enough to say "this pin may
+describe a stale file" instead of silently blessing it.
+
+⛔ **TRIED IT. THE MTIME HEURISTIC DOES NOT WORK, and the data says so immediately:** it reports
+**all four** doc-pinned artifacts stale, including two rebuilt 45 minutes earlier. The "newest build
+input" it finds is `port/shim/src/jni_thunks.gen.c` — a **build-GENERATED** source that every build
+rewrites into the mounted tree. So the artifact of a build is always older than a file that build
+itself produced, and every artifact is permanently stale by construction. **A check that flags
+everything is worth exactly as much as a check that flags nothing**, and shipping it would have added
+a red line that the next session learns to ignore — the same fate as the "LOOK AT IT" warning in
+R753l.
+
+✅ **The correct design, and it is not much harder: make the build RECORD what it consumed.**
+`build_apk.sh` writes `out/<name>.inputs.sha256` — a hash over the tracked, non-generated build
+inputs — beside every artifact it produces. The gate then compares that sidecar against the same
+hash computed now. Exact rather than heuristic, immune to generated files and to mtime entirely, and
+it can legitimately FAIL because the clean state is reachable: rebuild the artifact and the sidecar
+matches again. **Unbuilt, and deliberately not started at the end of a long session** — it touches
+the build script every artifact depends on, and R753 is a poor advertisement for hurrying that.
 
 ### 🚫 R753p — #15 (`KEEPINGAME`): the parked blocker is now SPECIFIC, and my latency measurement FAILED. One real datum: PSS ~728 MB
 
