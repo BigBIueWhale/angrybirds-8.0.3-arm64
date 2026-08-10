@@ -38,8 +38,24 @@ adb shell wm size "${W}x${H}" >/dev/null 2>&1; adb shell wm density "$DPI" >/dev
 say "  screen: $(adb shell wm size|tr -d '\r') / $(adb shell wm density|tr -d '\r') / uid=$(adb shell whoami|tr -d '\r')"
 
 cp "$APK" /tmp/ut.apk
-timeout 300 adb install -r /tmp/ut.apk 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
+# R754c: this used a bare `timeout 300 adb install -r` whose output was reduced to `tail -1`, with no
+# success check. When it failed, the app was simply ABSENT and the byte-comparison below then said
+# "[FAIL] installed apk differs from the file pushed" — reporting a difference between installed
+# bytes that did not exist, which sends the reader to entirely the wrong place. It cost three runs.
+# `emu_run.sh` installs the SAME APK on the SAME image reliably by pushing first and retrying
+# `pm install`; the difference matters here because `adb root` just restarted adbd. Same recipe now,
+# and the install must SUCCEED before anything downstream is believed.
+adb push /tmp/ut.apk /data/local/tmp/ut.apk >/dev/null 2>&1
+INST=fail
+for k in 1 2 3 4; do
+    R=$(adb shell pm install -r -d /data/local/tmp/ut.apk 2>&1 | tr -d '\r')
+    say "  install try$k: [$(printf '%s' "$R" | tail -1)]"
+    printf '%s' "$R" | grep -q Success && { INST=ok; break; }
+    sleep 4
+done
+[ "$INST" = ok ] || { say "  [FAIL] pm install never succeeded — nothing downstream is measurable"; exit 1; }
 P=$(adb shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)
+[ -n "$P" ] || { say "  [FAIL] pm path is EMPTY after a reported install — the package is not there"; exit 1; }
 adb pull "$P" /tmp/inst_$TAG.apk >/dev/null 2>&1
 cmp -s /tmp/ut.apk /tmp/inst_$TAG.apk \
   && say "  [ OK ] installed bytes == the apk under test" \

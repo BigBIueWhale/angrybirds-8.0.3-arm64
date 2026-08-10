@@ -5522,6 +5522,47 @@ asset, so `verify_apk.sh` must keep reporting asset changes as a FAILURE for the
 the 0.5 s `zoomCoolingTime` is noticeable in normal play, and whether zoom state persists across
 level entry. None of these blocked reporting the result; all are now measurable with the injector.
 
+### 🔧 R754d — the harness install bug is FIXED and proven; the run still does not reach a level, so the measurement stands unmade
+
+R754c diagnosed the failure by reading rather than guessing. Implementing that diagnosis worked:
+
+```
+install try1: [Success]
+[ OK ] installed bytes == the apk under test
+seeded save applied (shared between arms)
+```
+
+**The fix** replaces `cp` + a bare `timeout 300 adb install -r` (output reduced to `tail -1`, no
+success check) with `emu_run.sh`'s proven recipe: push to `/data/local/tmp`, `pm install -r -d` with
+four retries, **and hard-abort unless it reports `Success`** plus a non-empty `pm path`. It matters
+because `adb root` has just restarted adbd; the sibling harness installs the same APK on the same
+image reliably for exactly this reason. **Three runs were lost to a message that blamed a byte
+comparison for a package that was never installed** — that can no longer happen silently.
+
+⚠️ **But the measurement is STILL not made, and the numbers say why:**
+
+| | |
+|---|---|
+| `[wafpc] … armed` in `ingame_port_logcat.txt` | **1** — the instrument is live |
+| `[wafpc] WRITE` hits | **0** |
+| `Level*.lua` opens in the same logcat | **0** — no level ever loaded |
+| captured "level" shot | **12 KB** (real gameplay frames from this project run ~590 KB) |
+| whole logcat | 6 KB — the app produced almost nothing |
+
+**So the app installs, seeds and launches, and then does not get into a level.** Zero hits remains
+exactly as uninterpretable as before: R588's events accrue during sustained PLAY, and no play
+happened.
+
+🔁 **Note the near-repeat:** I first checked `ingame_port.txt` and read `0 armed`. The logcat goes to
+`ingame_port_LOGCAT.txt` — a different file, named on line 120 of the script. **Same error as R754b
+(grepping my stdout instead of the capture), caught this time by reading the script before believing
+the null.** That is twice in one session that an empty result was my search, not the system.
+
+📌 Remaining: the launch-to-level path in this harness. It taps at A56 coordinates on a 1080x2340
+emulator, which is right, but something between `monkey` launch and the level grid is not landing.
+**`fps_scene_guard.py` should gate this: it can state whether a frame is gameplay, so the harness
+can fail loudly instead of screenshotting a menu and calling it a level.**
+
 ### 🛑 R754c — the gameplay measurement is UNRUN after three attempts, and I am stopping rather than grinding
 
 Attempt 3 used `emu_ingamecompare.sh`, the harness that actually reaches a level (seeded save,
