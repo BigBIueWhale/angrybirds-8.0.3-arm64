@@ -120,6 +120,35 @@ if need_image ab-hosttest port/docker/Dockerfile.ab-hosttest; then
   echo "$OUT" | grep -q "COVERAGE OK" && pass "every engine import is bridged" || fail "coverage gate"
 fi
 
+stage "2b/6 the module tests can FAIL — mutation harness (R765)"
+# R765: `mutation_modules.sh` answers the question stage 2 cannot — "ALL MODULE TESTS PASSED" is only
+# evidence if those tests would NOTICE a defect. Nothing ran it. It had silently drifted to 13/20,
+# with 7 cases hitting BUILDFAIL->SKIP on a missing syncode.c, so seven modules' PASSED meant nothing
+# and no output said so at gate level. That is this repo's own "a check nothing calls protects
+# nothing" (R753e), applied to the check whose entire job is protecting the other checks.
+# 148 s against this gate's ~40 min, so there is no cost argument for leaving it unrun.
+# `skipped: 0` is REQUIRED, not just a detection count: a silent skip is exactly how it rotted.
+if command -v cc >/dev/null 2>&1; then
+  OUT=$(timeout 1800 bash port/shim/test/mutation_modules.sh 2>&1)
+  echo "$OUT" | tail -2 | sed 's/^/    /'
+  if printf '%s' "$OUT" | grep -q 'ALL 20 MODULE MUTATIONS DETECTED'; then
+      pass "every module test is proven able to fail"
+  else
+      fail "a module mutation went UNDETECTED — that module's test cannot see its own defect"
+  fi
+  if printf '%s' "$OUT" | grep -qE 'skipped: 0'; then
+      pass "no mutation case was skipped (a skip is how this harness silently rotted to 13/20)"
+  else
+      fail "mutation cases were SKIPPED — their modules' 'PASSED' is unproven; see R765"
+  fi
+else
+  # use the helper, not an inline counter: skip() also appends to SKIPLIST, which is what makes a
+  # skip appear in the SUMMARY. An inline SKIPPED++ increments the count and leaves the reader
+  # with no line naming what was skipped — the exact defect this file documents 70 lines above.
+  skip "no host cc — the mutation harness did not run; NOT a pass" \
+       "2b: mutation harness (needs a host cc)"
+fi
+
 stage "3/6 arm64 cross suite (the same tests on AArch64 — the phone's ABI)"
 if need_image ab-arm64x port/docker/Dockerfile.ab-arm64x; then
   OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-arm64x \
