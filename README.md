@@ -139,6 +139,22 @@ byte-for-byte from a fresh clone, so you can check you got the same artifact thi
 
 ```bash
 bash port/verify_apk.sh        # reads ONE file — the APK. No provenance, no build scripts, no docs.
+
+> ⚠️ **WHAT "BYTE-FOR-BYTE REPRODUCIBLE" DEPENDS ON, stated because it is not obvious.** The build
+> runs inside the `ab-port` image, and **every tool that determines the output bytes comes from an
+> UNPINNED `apt-get install` over a MUTABLE `ubuntu:22.04` tag** — `apksigner` (writes the v2/v3
+> signature blocks), `zipalign` (padding), `zip` (archive structure), `python3` (manifest patching)
+> and the JVM apksigner runs on. Only the **NDK is pinned** (r26d, by URL) — the compiler.
+>
+> So the reproduction is verified **against the image on the machine that ran it**, not against the
+> Dockerfile. Rebuilding `ab-port` months from now may install different tool versions and
+> legitimately produce a different hash. That is not a defect in the pipeline; it is the scope of
+> the claim, and it was previously unstated.
+>
+> **Pinning the base by digest is deliberately NOT done** — a digest that later 404s breaks the build
+> outright, which is a worse failure than drift. Instead the drift is made **attributable**: since
+> R767 `reports/shots/fullrepro.stamp` records the image ID and the exact tool versions beside the
+> hash, so a future reproduction that differs can be explained rather than merely doubted.
 ```
 
 Everything else under `port/validation/` is this project checking itself, which cannot tell you whether

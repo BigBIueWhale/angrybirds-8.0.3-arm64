@@ -99,9 +99,28 @@ if [ "$GOT" = "$EXPECT" ]; then
   # A manual check with no visible age is indistinguishable from one that was never run. Stamping it
   # turns a silent gap into a stale-dated one: stage 5b prints this and says how far behind HEAD it is.
   if [ "${1:-}" = "--full" ]; then
+    # R767: RECORD THE TOOLCHAIN, because the byte-for-byte claim silently depends on it.
+    # Every tool that determines the output bytes — apksigner (writes the v2/v3 signature blocks),
+    # zipalign (padding), zip (archive structure), python3 (manifest patching) and the JVM apksigner
+    # runs on — comes from an UNPINNED `apt-get install` over a MUTABLE `ubuntu:22.04` tag. Only the
+    # NDK is pinned (r26d, by URL). So "a bare clone reproduces the deliverable" is verified against
+    # THE IMAGE THAT HAPPENS TO BE ON THIS BOX (built 2026-07-28), not against the Dockerfile: a
+    # rebuild months later can install different versions and legitimately produce different bytes.
+    # Pinning the base by digest is the real fix and is NOT done here — a digest that later 404s
+    # breaks the build outright, which is a worse failure than drift. Recording the versions is the
+    # cheap half: it turns a mysterious hash change into an attributable one.
     { printf 'commit\t%s\n' "$(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
       printf 'apk\t%s\n' "$GOT"
       printf 'entrypoint\tport/reproduce.sh\n'
+      printf 'image\t%s\n' "$(docker image inspect ab-port --format '{{.Id}}' 2>/dev/null | cut -c1-19)"
+      printf 'toolchain\t%s\n' "$(docker run --rm --network none ab-port bash -c \
+          'printf "apksigner=%s zipalign=%s zip=%s python3=%s jdk=%s ndk=%s" \
+             "$(dpkg-query -W -f=\${Version} apksigner 2>/dev/null)" \
+             "$(dpkg-query -W -f=\${Version} zipalign 2>/dev/null)" \
+             "$(dpkg-query -W -f=\${Version} zip 2>/dev/null)" \
+             "$(dpkg-query -W -f=\${Version} python3 2>/dev/null)" \
+             "$(dpkg-query -W -f=\${Version} openjdk-17-jdk-headless 2>/dev/null)" \
+             "${ANDROID_NDK##*/}"' 2>/dev/null)"
     } > reports/shots/fullrepro.stamp 2>/dev/null \
       && echo "  [stamp] recorded reports/shots/fullrepro.stamp (user-facing path verified at this commit)"
   fi

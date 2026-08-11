@@ -5805,6 +5805,58 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⚠️ R767 — **THE HEADLINE REPRODUCIBILITY CLAIM HAD AN UNSTATED DEPENDENCY: it was verified against THIS BOX'S IMAGE, not against the Dockerfile**
+
+The owner's central requirement is *"a reproducible automated process that happens inside the docker
+container"*, and this repo answers it with `clean_clone_repro.sh --full`: a bare clone, built
+offline, byte-identical. That has been re-proven six times in this session and it is true. **What was
+never stated is what it depends on.**
+
+🔍 **Every tool that determines the OUTPUT BYTES comes from an UNPINNED `apt-get install` over a
+MUTABLE `ubuntu:22.04` tag:**
+
+```
+apksigner   31.0.2-1              writes the v2/v3 signature blocks
+zipalign    1:10.0.0+r36-1        padding
+zip         3.0-12build2          archive structure
+python3     3.10.6-1~22.04.1      manifest patching
+openjdk-17  17.0.19+10-1~22.04.2  the JVM apksigner runs on
+FROM ubuntu:22.04                 mutable tag, no digest
+```
+
+**Only the NDK is pinned** (r26d, by URL) — i.e. the *compiler* is pinned and the *packaging and
+signing* are not. `apksigner` is the sharpest case: it emits the signature block, so a different
+version can change the APK's bytes without anything in this repository changing at all.
+
+⭐ **AND THE FRESHNESS GUARD DOES NOT COVER IT — this is the precise point.** `test_fullrepro_fresh.sh`
+tracks `port/docker/Dockerfile.ab-port` in its `BUILDPATH`, so it fires if the **recipe** changes.
+But apt drift happens with the recipe **untouched**. **The guard watches the recipe, not the result.**
+The image on this box was built 2026-07-28; a rebuild today could install a different `apksigner` and
+legitimately produce a different hash, with the Dockerfile byte-identical and the guard silent.
+
+🚫 **PINNING THE BASE BY DIGEST IS DELIBERATELY NOT DONE.** A digest that later 404s breaks the build
+outright — a worse failure than drift, and one that would strand the owner rather than merely puzzle
+them. Version-pinning every apt package has the same failure mode when a version leaves the archive.
+
+✅ **What IS done: make the drift ATTRIBUTABLE.** `fullrepro.stamp` now records the image ID and the
+exact tool versions beside the hash:
+
+```
+commit     66d702d45e0ae18c1a722e23d3c188146e1a0478
+apk        af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6
+image      sha256:02ed8834107c
+toolchain  apksigner=31.0.2-1 zipalign=1:10.0.0+r36-1 zip=3.0-12build2
+           python3=3.10.6-1~22.04.1 jdk=17.0.19+10-1~22.04.2 ndk=android-ndk-r26d
+```
+
+so a future reproduction that differs is **explainable** — "apksigner moved from 31.0.2 to X" — rather
+than an unattributable mismatch that casts doubt on the whole pipeline. `test_fullrepro_fresh.sh`
+re-verified against the new stamp format: `FULLREPRO FAILURES: 0`, negative control still firing.
+
+📌 The README now states the claim's real scope where the claim is made, instead of implying more
+than was tested. **The pipeline is not less reproducible than it was this morning; the description of
+it is now accurate.**
+
 ### ✅ R766 — **"WHAT ELSE DOES NOTHING RUN?" — the whole class swept. One real orphan (already fixed), everything else deliberate**
 
 R765b found the mutation harness was in no gate, which is why it could rot to 13/20 unseen. The
