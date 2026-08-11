@@ -110,9 +110,19 @@ run_arm(){   # $1=apk  $2=tag  $3=round
 }
 
 echo "=== native mixer A/B: $ROUNDS round(s), ${SOAK_MIN} min per arm, ALTERNATING ==="
+# R758: COUNTERBALANCE THE WITHIN-ROUND ORDER. This ran A then B every round, so the challenger was
+# always the later half and any monotonic session drift loaded onto it with the same sign every
+# round, never averaging out. "ALTERNATING" in the banner above was true of the ROUNDS, not of the
+# POSITION. `emu_cpucost_ab.sh` already does this correctly with a 3-way rotation and is the
+# in-tree precedent; this is the two-arm case of the same idea.
 for r in $(seq 1 "$ROUNDS"); do
-    run_arm "$A_APK" A "$r"
-    run_arm "$B_APK" B "$r" || exit 1
+    if [ $(( r % 2 )) -eq 1 ]; then ORDER="A B"; else ORDER="B A"; fi
+    echo "  round $r order: $ORDER"
+    for arm in $ORDER; do
+        if [ "$arm" = A ]; then run_arm "$A_APK" A "$r"
+        else                   run_arm "$B_APK" B "$r" || exit 1
+        fi
+    done
 done
 
 echo

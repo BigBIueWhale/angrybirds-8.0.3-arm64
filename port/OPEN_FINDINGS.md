@@ -77,9 +77,11 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >    by hand-navigating to EPISODES during a save check). Within-round pairing is intact.
 > 2. **Nothing else needs the phone.** The "genuinely open" table below has no row requiring it.
 > 3. ~~Fix the A/B ordering bias~~ ✅ **DONE for `phone_nativemix_ab.sh` (R755/R756)** — order now
->    counterbalances by round parity, captures are kept, and R756 is the first run to use it. **The
->    other TEN `*_ab.sh` harnesses still run the challenger second**, and R692's `AUDIOPRIO` −4.2%
->    still carries the bias until re-run counterbalanced.
+>    counterbalances by round parity, captures are kept, and R756 is the first run to use it.
+>    ⛔ **"the other TEN harnesses" was WRONG — corrected in R758.** Most are single-arm and cannot
+>    have the bias; `emu_cpucost_ab.sh` ALREADY counterbalanced (with `% 3`, which my grep missed).
+>    Real scope was TWO: this one and `emu_nativemix_ab.sh`, both now fixed. R692's `AUDIOPRIO`
+>    −4.2% still carries the bias until re-run counterbalanced.
 > 3. **Open, and NOT worth device time on current evidence:** which `std::_Rb_tree` corrupts.
 >    Per **R754q** the eight candidate writer PCs are EXCLUDED — do not re-mine that list. The defect
 >    is CONTAINED (the 131072-deep quarantine is why it is not a crash) and now characterised on both
@@ -5966,8 +5968,21 @@ to quote as "the gameplay rate".
 #### 3. 🛠️ **A DEFECT IN THE MEASUREMENT INFRASTRUCTURE, found while using it: no A/B harness alternates ARM ORDER.**
 
 `phone_nativemix_ab.sh` runs `round A; round B` every iteration — A always first, B always ~5 min
-later. **All ELEVEN `*_ab.sh` harnesses in this tree do the same, phone and emulator** (checked by
-grep, none contains a parity/swap). The header's "arms ALTERNATE" is true of the LEVEL — both arms
+later.
+
+⛔ **I WROTE "ALL ELEVEN `*_ab.sh` HARNESSES DO THE SAME (checked by grep, none contains a
+parity/swap)" AND THAT WAS WRONG IN BOTH DIRECTIONS — corrected in R758 after actually reading
+them.** My grep looked for `% 2|parity|reverse`; **`emu_cpucost_ab.sh` counterbalances with `% 3`**
+(rotating `A B N H` / `B N H A` / `N H A B` for its four arms) and my pattern simply missed it — so
+an in-tree precedent existed, better than the fix I then wrote, and I should have cited it instead
+of inventing one. And most of the eleven are **single-arm** harnesses that never alternate two arms
+inside a loop, so the bias cannot apply to them at all. **The real scope was TWO harnesses:** this
+one, and `emu_nativemix_ab.sh` (`run_arm A; run_arm B` every round, its banner's "ALTERNATING"
+describing the rounds rather than the position). Both are now counterbalanced.
+
+**The lesson is the one this file keeps re-learning: a grep that finds nothing is a statement about
+the PATTERN, not about the code.** I counted absence of a match as evidence of a defect in eleven
+files without opening them. The header's "arms ALTERNATE" is true of the LEVEL — both arms
 meet the same scene, verified here by eye across both arms AND both rounds — but **not of POSITION**,
 so any monotonic session drift loads onto B with the same sign every round and does not average out.
 
