@@ -5647,6 +5647,58 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### ⛔ R761 — **R692's `AUDIOPRIO` −4.2% "ESTABLISHED REGRESSION" IS OVERTURNED. The ordering bias really did corrupt a published result**
+
+R755 found that the A/B harness always ran the challenger second and noted that **R692's `AUDIOPRIO`
+−4.2% inherits the bias**, adding that it *"probably survives"* because −4.2% is larger than the
+drift measured there. **"Probably survives" is not what that entry claimed, so it was re-run** — the
+last measurement in the tree still resting on the defect fixed this session, and the one where the
+answer could still matter, because `AUDIOPRIO` sets thread PRIORITY with **no affinity at all** and
+therefore cannot suffer the contention failure that killed `BIGCORE` in R758.
+
+Six rounds, order counterbalanced, arm rebuilt (`1c46db038e2e9ac7`; the on-disk `d34f5169d0119ebc`
+was **stale** — the third such artifact tonight):
+
+```
+round 1 (A B)  A 28.29  B 28.40      round 4 (B A)  B 28.52  A 27.99
+round 2 (B A)  B 27.78  A 27.47      round 5 (A B)  A 27.68  B 27.80
+round 3 (A B)  A 28.26  B 27.11      round 6 (B A)  B 27.63  A 28.24
+
+A median 28.11 [27.47, 28.29]   B median 27.79 [27.11, 28.52]
+delta -0.32 fps (-1.2%)         ranges OVERLAP -> NOT ESTABLISHED
+per-round B-A: +0.11 +0.31 -1.15 +0.53 +0.12 -0.61   (B ahead 4/6)
+drift-removed effect: -0.10 fps (-0.4%)   70% of the naive delta is POSITIONAL
+```
+
+| | R692 (biased) | this re-check (counterbalanced) |
+|---|---|---|
+| delta | **−1.21 fps (−4.2%)** | **−0.32 fps (−1.2%)** |
+| ranges | DISJOINT | **OVERLAP** |
+| verdict | **ESTABLISHED loss** | **NOT ESTABLISHED** |
+
+⭐ **`ABSHIM_AUDIOPRIO` IS NEUTRAL, NOT A LOSS.** B led 4 of 6 rounds and the drift-removed effect is
+−0.4%, indistinguishable from zero. **R692's claim is withdrawn.**
+
+🧭 **This is the ordering bias caught doing real damage, not hypothetical damage.** R755 recorded the
+defect; R756 measured it as small (18% of that run's delta); here it is **70%** of the delta and it
+was enough to turn a null into a "DISJOINT, ESTABLISHED" regression. The lesson is that the bias's
+magnitude is **not stable across runs** — it cannot be waved away by pointing at a small estimate
+from another session, which is exactly what R755's "probably survives" did.
+
+🚫 **It still does not ship.** Neutral is not a reason to add a flag; there is nothing to trade for
+the extra moving part. What changes is the RECORD: the tree no longer contains a measured claim that
+`AUDIOPRIO` costs 4.2%.
+
+⚠️ **Comparability caveat, stated as usual:** this run's absolutes (~28 fps) match R692's own A
+values (28.09/28.73/29.04) closely, so the scenes are comparable — but they are not proven
+identical, and R758 showed how easily the resume point moves. The WITHIN-round pairing is what
+carries the verdict.
+
+📱 **The phone was disconnected by the owner during the final cleanup.** All twelve measurements and
+the restore had already completed — `on-device sha256: a2225cbdadab641a` verified BEFORE the
+disconnect — so the device is left on the owner's play build with the save intact, and no data was
+lost.
+
 ### ✅ R760 — **INPUT LATENCY RE-MEASURED ON THE CURRENT BUILD: 47.6 ms, and the ancestor's 48.5 ms REPLICATES.** Plus a third instance of the name collision, found by using the flag
 
 The record's latency figure carried a caveat it had never shed: *"48.5 ms mean (measured on an
@@ -5807,7 +5859,7 @@ changes the resumed level for every later run.
 
 | flag | placement | idle | contended | ships? |
 |---|---|---|---|---|
-| `AUDIOPRIO` | priority only | **−4.2%** (R692) | — | no |
+| `AUDIOPRIO` | priority only | ~~−4.2%~~ **NEUTRAL, −0.4% not established (R761 overturns R692)** | — | no (nothing to trade) |
 | `FASTCLUSTER` | both → cpu4-7 | **no effect** (R755) | — | no (nothing to trade) |
 | `BIGCORE` | render alone → cpu7 | **+6.3%** (R757) | **−44.2%, 2/4 unstartable** | **NO** |
 | `AUDIOCORE` | mixer alone → cpu7 | untested | untested | — |
@@ -6044,7 +6096,7 @@ core, inside the mask. Requested *and* observed.
 roles resolved unambiguously — 64:0 and 63:1 — which is exactly what was broken when the stale
 `+13.3%` was recorded, and the reason that number is not quotable. It also matches the mechanism:
 under a coarse global emulator lock, moving a lock holder to a faster core does not add throughput
-when the lock is the constraint. `AUDIOPRIO` lost (-4.2%, R692) and `FASTCLUSTER` does nothing;
+when the lock is the constraint. `AUDIOPRIO` is NEUTRAL (R761 overturned R692's -4.2%) and `FASTCLUSTER` does nothing;
 what remains genuinely untested is a single-prime-core pin under the fixed classifier, which
 `FASTCLUSTER`'s 4-core mask does not test.
 
