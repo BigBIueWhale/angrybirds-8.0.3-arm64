@@ -148,9 +148,42 @@ you are about to install: ABIs, every permission string in full, the payload lis
 2026-08-05 this file claimed the artifact had never run on a phone when it had, and three other
 documents said the game was silent when it ships with sound. Every one was true when written.
 
-Then sideload it:
+### ⚠️ WHICH APK DO YOU ACTUALLY WANT? There are two, and the default is NOT the one to play
+
+`port/reproduce.sh` builds the **faithful port**, which reproduces Rovio's 8.0.3 behaviour
+*unmodified* — and that deliberately includes the four defects the owner hit in real play. It exists
+to be the reference artifact: byte-reproducible, nothing changed that did not have to change.
+
+| | build | what it is |
+|---|---|---|
+| **reference** | `out/angrybirds-8.0.3-arm64.apk` = `af05dc37da3fdd59` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` | the same port **plus the four fixes**, and the build actually on the owner's phone |
+
+The four fixes, each device-verified on the A56:
+
+* **save/star protection** (`ABSHIM_SAVGUARD`) — the stars-resetting report;
+* **menu dead zone** (`ABSHIM_KEEPASSETS`) — 1,890 ms → 137 ms after a UI operation;
+* **pinch-to-zoom re-enabled** (`ABSHIM_ZOOMFIX` + `ABSHIM_PINCHZOOM`) — 8.0.3 ships `multitouchZoom`
+  built but gated behind a flag hardcoded `false`, so Poached Eggs 3-1 could not be zoomed out;
+* **every episode unlocked** (`ABSHIM_OPENLEVELS` + `ABSHIM_OPENEPISODES`) — the star-gated
+  progression, using Rovio's own `settingsWrapper:unlockEpisode`.
+
+Build it with:
 
 ```bash
+docker run --rm --network none -v "$PWD":/work \
+  -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
+  -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
+  ab-port bash /work/port/build_apk.sh
+# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk
+```
+
+Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars, scores) is wiped;
+the committed debug keystore is what makes `-r` work across rebuilds:
+
+```bash
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk   # the build to PLAY
+# ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)
 ```
