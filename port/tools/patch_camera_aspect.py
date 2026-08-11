@@ -261,9 +261,19 @@ def main():
             # measured, while the bird camera's fails 254/255) that the engine recomputes live as
             # `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)` (R753w).
             #
-            # So: serve what can be served, leave this group alone, and report PARTIAL. Nothing is
-            # guessed at and no other level's behaviour changes — every level that patches fully
-            # today still takes the paths above and never reaches this branch.
+            # CORRECTION (R769c, read from bytecode rather than inferred): an earlier version of this
+            # comment said the castle value is "recomputed live" and therefore inert. That is WRONG.
+            # `CameraSystem.lua` main#43 builds two camera SNAP POINTS and consumes BOTH values as a
+            # zoom:  snapPoints[1] = {x=bird.ipad.px,   y=bird.ipad.py,   zoom=bird.ipad.sx}
+            #        snapPoints[2] = {x=castle.ipad.px, y=castle.ipad.py, zoom=castle.ipad.sx}
+            # R753w's `farZoomLevel` is the pinch zoom-out LIMIT — a different quantity — and the
+            # `sx == screenWidth/(right-left)` identity describes how the castle value was AUTHORED,
+            # not that the engine ignores it. So the real consequence of this branch is plain: the
+            # gameplay snap is corrected and the castle OVERVIEW snap keeps its original framing.
+            #
+            # That is still the right trade. The alternative was abandoning the level entirely, which
+            # left the gameplay camera wrong too. Nothing is guessed at and no other level's
+            # behaviour changes — every level that patches fully still takes the paths above.
             unserved.append((ki, sorted(owned - ours)))
             continue
         for pc, v in rk_w:

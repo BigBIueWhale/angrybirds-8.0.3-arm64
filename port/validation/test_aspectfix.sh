@@ -148,11 +148,13 @@ fi
 # ---- case 5: the two PARTIAL levels, pinned so the gap cannot grow or silently reopen -----------
 # Two levels cannot be scaled completely: each shares its camera constant with a NON-camera write AND
 # has a pool past the RK operand's 255 reach, so that group can neither be mutated in place (it would
-# corrupt the other user) nor re-pointed. What matters is WHICH camera survives: `CameraSystem.lua`
-# main#43 reads `zoom <- birdCameraData['ipad'].sx` and nothing else, and on both levels that write is
-# LOADK-fed and therefore re-pointable. So the GAMEPLAY camera is scaled and only the castle overview
-# is left — whose `sx` is a derived value (`sx == screenWidth/(right-left)`, exact on every level
-# measured) that the engine recomputes live as `farZoomLevel` (R753w).
+# corrupt the other user) nor re-pointed. What matters is WHICH camera survives. `CameraSystem.lua`
+# main#43 — READ FROM BYTECODE, not inferred (R769c) — builds two camera SNAP POINTS:
+#     snapPoints[1] = {x=bird.ipad.px,   y=bird.ipad.py,   zoom=bird.ipad.sx}
+#     snapPoints[2] = {x=castle.ipad.px, y=castle.ipad.py, zoom=castle.ipad.sx}
+# with `ipad` as a LITERAL index, so no device-profile selection can bypass the patched sub-table.
+# On both levels the bird write is LOADK-fed and therefore re-pointable, so the GAMEPLAY snap is
+# corrected and only the castle OVERVIEW snap keeps its original framing.
 #
 # Before R769 the patcher refused these levels outright and threw that working fix away. Asserting
 # the BIRD camera specifically is what stops a future change from reverting to all-or-nothing.
@@ -194,6 +196,90 @@ done
 OUT96=$(python3 tools/patch_camera_aspect.py "$TMP/96.lua" "$TMP/96q.lua" 2340 1080 2>&1)
 rc=$?; [ "$rc" = 0 ] && ! echo "$OUT96" | grep -q 'PARTIAL'
 note $((1-$?)) "NEGATIVE CONTROL: an ordinary level scales FULLY — the PARTIAL pin is not vacuous"
+
+# ---- case 6: the nested-proto assertion is NOT VACUOUS ------------------------------------------
+# The verifier claims "the fix touches the main proto only". That assertion read `proto['p']` when the
+# field is actually `proto['protos']`, so it walked an empty list and passed 1067 levels without ever
+# comparing a nested proto. No level file has any (0 of 1082 — verified), so it hid nothing, but a
+# guard that cannot fail is not a guard. This grafts a REAL nested proto onto both sides and mutates
+# one, which is the only way to show the assertion can fail.
+NEST=$(python3 - <<'PY'
+import zipfile, importlib.util, copy
+s = importlib.util.spec_from_file_location("v", "tools/verify_aspectfix.py")
+v = importlib.util.module_from_spec(s); s.loader.exec_module(v)
+z = zipfile.ZipFile('../apks/com.rovio.angrybirds@8.0.3.apk')
+pa, _ = v.undump(z.read('assets/data/levels/1_PoachedEggs/Level96.lua'))
+cam, _ = v.undump(z.read('assets/data/scripts/camera/CameraSystem.lua'))
+donor = cam['protos'][0]
+a = copy.deepcopy(pa); b = copy.deepcopy(pa)
+a['protos'] = [copy.deepcopy(donor)]; b['protos'] = [copy.deepcopy(donor)]
+clean = not any('nested' in x for x in v.check_entry(a, b, 2340.0, 1080.0)[0])
+b['protos'][0]['k'] = list(b['protos'][0]['k']) + [42.0]
+fires = any('nested' in x for x in v.check_entry(a, b, 2340.0, 1080.0)[0])
+c = copy.deepcopy(pa); c['protos'] = []
+counts = any('nested proto count' in x for x in v.check_entry(a, c, 2340.0, 1080.0)[0])
+print('OK' if (clean and fires and counts) else f'BAD clean={clean} fires={fires} counts={counts}')
+PY
+)
+[ "$NEST" = OK ]
+note $((1-$?)) "nested-proto assertion fires on a mutated sub-proto and on a count change [$NEST]"
+
+LEVELNEST=$(python3 - <<'PY'
+import zipfile, importlib.util
+s = importlib.util.spec_from_file_location("v", "tools/verify_aspectfix.py")
+v = importlib.util.module_from_spec(s); s.loader.exec_module(v)
+z = zipfile.ZipFile('../apks/com.rovio.angrybirds@8.0.3.apk')
+n = 0
+for e in z.namelist():
+    if e.startswith('assets/data/levels/') and e.endswith('.lua'):
+        p, _ = v.undump(z.read(e))
+        if p is not None and p.get('protos'):
+            n += 1
+print(n)
+PY
+)
+[ "${LEVELNEST:-1}" = 0 ]
+note $((1-$?)) "no level file has nested protos ($LEVELNEST), so the main-proto-only patcher misses nothing"
+
+# ---- case 7: the PREMISE of the whole fix, pinned from the engine's own bytecode -----------------
+# Everything here rests on one claim: the engine reads its zoom out of `<camera>['ipad'].sx`, with
+# `ipad` as a LITERAL index. If that were a device-dependent lookup, patching the `ipad` sub-table
+# would do nothing on a phone that selects a different profile — which is precisely how ZOOMFIX
+# shipped inert, writing a field no reader ever loads. This reads `CameraSystem.lua` main#43 and
+# requires: both camera tables indexed by literal 'ipad', and `sx` consumed as a snap-point `zoom`.
+PREMISE=$(python3 - <<'PY'
+import zipfile, importlib.util
+s = importlib.util.spec_from_file_location("v", "tools/verify_aspectfix.py")
+v = importlib.util.module_from_spec(s); s.loader.exec_module(v)
+m = v._pca
+z = zipfile.ZipFile('../apks/com.rovio.angrybirds@8.0.3.apk')
+p, _ = v.undump(z.read('assets/data/scripts/camera/CameraSystem.lua'))
+GETTABLE = m.OPNAMES.index('GETTABLE')
+pr = None
+for sp in p.get('protos', []):
+    names = [k for k in sp['k'] if isinstance(k, str)]
+    if 'ipad' in names and 'sx' in names and 'birdCameraData' in names:
+        pr = sp; break
+if pr is None:
+    print('NO-PROTO'); raise SystemExit
+K = pr['k']
+def idx(name):
+    return next((i for i, k in enumerate(K) if k == name), None)
+want = {n: idx(n) for n in ('ipad', 'sx', 'zoom', 'birdCameraData', 'castleCameraData')}
+if any(i is None for i in want.values()):
+    print('MISSING-CONST'); raise SystemExit
+reads = set()
+for ins in pr['code']:
+    if (ins & 0x3f) == GETTABLE:
+        c = (ins >> 14) & 0x1ff
+        if c >= 256: reads.add(c - 256)
+ok = (want['ipad'] in reads and want['sx'] in reads
+      and want['birdCameraData'] in reads and want['castleCameraData'] in reads)
+print('OK' if ok else 'BAD')
+PY
+)
+[ "$PREMISE" = OK ]
+note $((1-$?)) "engine premise holds: CameraSystem main#43 indexes literal 'ipad' and reads .sx as zoom [$PREMISE]"
 
 echo "ASPECTFIX: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -207,7 +207,11 @@ def check_entry(pa, pb, tw, th):
 
     def subprotos(a, b, path):
         out = []
-        sa, sb = a.get('p', []), b.get('p', [])
+        # The key is `protos`, NOT `p`. The first version of this function read `p`, so it walked an
+        # empty list on every file and the "no nested proto changed" assertion below was VACUOUS —
+        # it passed 1067 levels without ever comparing a single nested proto. Caught only by dumping
+        # a proto's keys for an unrelated reason. `CameraSystem.lua` alone has 66 of them.
+        sa, sb = a.get('protos', []), b.get('protos', [])
         if len(sa) != len(sb):
             return [f"{path}: nested proto count changed"]
         for i, (x, y) in enumerate(zip(sa, sb)):
