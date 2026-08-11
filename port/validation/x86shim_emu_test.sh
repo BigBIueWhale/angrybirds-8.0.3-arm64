@@ -10,7 +10,10 @@ set +e
 # emulator this script starts is the only one it may stop, so its PID is captured and used.
 
 ( sleep 900; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &   # watchdog
-APK=/work/out/angrybirds-8.0.3-x86shim.apk
+# R478/R770: overridable. This was hardcoded, and R478 stayed UNRESOLVED partly because the only
+# way to test a different mirror build was to overwrite a PROTECTED artifact name (seven PROOF
+# attributions cite `-x86shim-release.apk`). An env var costs one line and touches no evidence.
+APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim.apk}"
 LOG=/work/reports/shots/x86shim.txt; : >"$LOG"
 mkdir -p /work/reports/shots
 echo "APK=$(basename "$APK") $(du -h "$APK"|cut -f1)" >>"$LOG"
@@ -44,6 +47,24 @@ echo "=== boot call[] sequence (first-call log, now un-flooded) ===" >>"$LOG"
 adb logcat -d -s abshim 2>/dev/null | grep -E 'call\[|frame\[|ready|abshim ready|engine ' | grep -vE 'call\[[0-9]+\] Java.*nativeUpdate \(Z\)' | tail -50 >>"$LOG"
 echo "=== engine (Framework) + any errors ===" >>"$LOG"
 adb logcat -d -s Framework AndroidRuntime abshim 2>/dev/null | grep -iE 'Framework|rror|xcept|shader|GL|fatal|effect|scene|level|menu' | tail -30 >>"$LOG"
+# R478/R770: capture the Lua-VM instruments EXPLICITLY. They were reaching this log only by an
+# ACCIDENT: the error filter above greps for `GL` (OpenGL), and SETGLOBAL/GETGLOBAL happen to contain
+# it — so a reader saw exactly two opcodes and could easily mistake them for the hot ones, when
+# SETGLOBAL's own line says `cum 95.9%`, i.e. it sits in the TAIL. Everything else was filtered out.
+# The lockstep verdict (mismatch count) was not captured at all, so "no mismatch in the log" meant
+# "not logged", not "none occurred".
+# THE VERDICT FIRST, and captured SEPARATELY so the 38-line opcode histogram cannot crowd it out of
+# a tail. Two distinct things, easily confused (I confused them):
+#   * `[luavm] op N NAME seen=X mismatch=Y` — a per-opcode COUNTER ROW. Normal. Counting lines that
+#     merely CONTAIN the word "mismatch" therefore measures nothing; a run reported 62 of these and
+#     that number is not a failure count.
+#   * `[luavm] <<< the native prediction DISAGREES` — emitted ONLY when lvm_bad is set. THIS is the
+#     failure signal, and it does not contain the word "mismatch" at all.
+echo "=== Lua VM LOCKSTEP VERDICT ===" >>"$LOG"
+echo "luavm_DISAGREES_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c 'DISAGREES')  (0 = no divergence)" >>"$LOG"
+adb logcat -d -s abshim 2>/dev/null | grep -E '\[luavm\] ' | tail -40 >>"$LOG"
+echo "=== Lua VM: opcode histogram, native-VM runs and bails ===" >>"$LOG"
+adb logcat -d -s abshim 2>/dev/null | grep -E '\[luaop\]|\[luavmfast\]|\[luavmrun\]|\[luavmbail\]|\[luavmst\]' | tail -80 >>"$LOG"
 echo "final_pid: $(adb shell pidof com.rovio.angrybirds 2>/dev/null | tr -d '\r')" >>"$LOG"
 echo "native_crash: $(adb logcat -d 2>/dev/null | grep -ciE 'SIGSEGV|SIGABRT|Fatal signal')" >>"$LOG"
 echo DONE >>"$LOG"
