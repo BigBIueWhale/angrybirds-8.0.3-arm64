@@ -1076,6 +1076,17 @@ lot of empty sky; that suggestion was made WITHOUT rendering it, and the render 
 frames are in the visual ledger: `ingame_ctrl2_level.png` (no castle), `ingame_dial1404_level.png`
 (castle cut off), `ingame_fix2_level.png` (whole structure, pig visible).
 
+**The 1580 dial was NOT rendered, and does not need to be: framing is monotonic.** 68% framing shows
+strictly less than the 77% that already cuts the castle off, so it cannot show more. Stated as the
+inference it is, rather than dressed up as a measurement.
+
+**So the dials are not a menu of equally good choices.** The full correction is the *principled* value,
+not merely the largest one: it restores EXACTLY the vertical extent each level authors for itself
+(measured: 0.615 -> 1.000 of the authored extent, 95% of 556 levels within ±2%). Anything less than
+100% loses authored content on some level somewhere, by construction. The dials exist only for the
+case where 62% sprite size is genuinely unusable in the hand — a trade of "see the whole level" for
+"see it bigger", not a refinement of the fix.
+
 **Also unmeasured and worth one command while the phone is here:** the fix widens the view, so more
 sprites are drawn per frame. No offline route to that number survived (R769d/R769e — level objects and
 the camera rect are in different coordinate spaces with no recoverable conversion). On hardware it is:
