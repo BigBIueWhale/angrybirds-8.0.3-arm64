@@ -268,6 +268,34 @@ for S in port/build_apk_x86_release.sh port/build_apk.sh; do
     fi
 done
 
+# ---- 4b. FLAGS WITH A NON-EMPTY DEFAULT (R769h) ----------------------------------------------
+# Case 4 finds value-carrying flags by the pattern ${VAR:-} — an EMPTY default. A flag whose default
+# is non-empty is invisible to it, and that is not hypothetical: `ABSHIM_ASPECT_W/H` default to
+# 2340/1080, so `build_apk_x86_release.sh` named every dial `-aspectfix.apk` and a second dial would
+# have SILENTLY OVERWRITTEN the first. These mirror artifacts are what the emulator screenshots in
+# the visual ledger are taken from, so the collision would swap the evidence under a stable filename.
+#
+# Broadening case 4's regex to any default would flag every defaulted variable (${ABSHIM_AVD:-abtest}
+# and friends), so this asserts the specific, checkable property instead: if a script invokes the
+# aspect patcher with a width and height, the artifact name must carry both.
+for S in port/build_apk_x86_release.sh port/build_apk.sh; do
+    [ -f "$S" ] || continue
+    grep -q 'patch_camera_aspect.py' "$S" || continue
+    # Look at EVERY line that builds an "aspectfix" name fragment, not just the *_APK= line:
+    # build_apk.sh composes the suffix into a helper var first (_asfx="aspectfix${W}x${H}"), so
+    # grepping only the assignment line reported a false FAILURE on a script that is correct.
+    NM=$(grep -E '=.*aspectfix' "$S")
+    case "$NM" in *ASPECT_W*) HAVE_W=1 ;; *) HAVE_W=0 ;; esac
+    case "$NM" in *ASPECT_H*) HAVE_H=1 ;; *) HAVE_H=0 ;; esac
+    if [ "$HAVE_W" = 1 ] && [ "$HAVE_H" = 1 ]; then
+        ok "$(basename "$S"): the aspect DIAL is in the artifact name (both W and H)"
+    else
+        bad "$(basename "$S"): calls patch_camera_aspect.py but its artifact name omits the dial
+         (W in name: $HAVE_W, H in name: $HAVE_H). Two dials would write the SAME file, and these
+         artifacts back the emulator screenshots in the visual ledger."
+    fi
+done
+
 # ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
 # Without this, case 4 passing would only mean "no collision was reported" — which is also what a
 # broken detector reports. R150's lesson: a check nobody has seen fail is a check nobody knows works.

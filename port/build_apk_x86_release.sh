@@ -1014,9 +1014,14 @@ if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
     esac
 fi
 if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+    # R769h: the DIAL BELONGS IN THE NAME, exactly as the comment four lines above demands and as the
+    # arm64 build already does (`-aspectfix2340x1080.apk`). Without it, rendering a second dial
+    # SILENTLY OVERWRITES the first — and these artifacts are what the emulator screenshots in the
+    # visual ledger are taken from, so the collision would swap the evidence under a stable filename.
+    # Found while about to render the 1580 dial next to the 1404 one.
     case "$X86R_APK" in
         *aspectfix*) ;;
-        *) X86R_APK="${X86R_APK%.apk}-aspectfix.apk" ;;
+        *) X86R_APK="${X86R_APK%.apk}-aspectfix${ABSHIM_ASPECT_W:-2340}x${ABSHIM_ASPECT_H:-1080}.apk" ;;
     esac
 fi
 if [ "${ABSHIM_WAFROOT:-0}" = 1 ]; then
