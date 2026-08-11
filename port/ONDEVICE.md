@@ -357,9 +357,11 @@ bash port/validation/phone_audio_check.sh
 > only two open questions that hardware can answer.
 
 
-## QUEUED EXPERIMENT (not part of the session above): does the mixer thread's core placement ship?
+## ~~QUEUED EXPERIMENT~~ ✅ **ANSWERED 2026-08-11: core placement does NOT ship. All four cells measured.**
 
-`ABSHIM_AUDIOCORE` is an **established +13.3%** — A 27.51/28.90/29.04 vs B 31.63/32.73/34.03, ranges
+⛔ **READ THIS BEFORE THE PARAGRAPH BELOW: the `+13.3%` IS NOT QUOTABLE.** It was measured through the broken first-dispatch classifier (R691/R693) on a build that no longer exists, and core placement has since been settled properly — `FASTCLUSTER` no effect, `AUDIOPRIO` NEUTRAL (R761), `BIGCORE` +6.3% idle but **−44% and unstartable on a busy cpu7 (R758)**. **NO placement flag ships.** The paragraph is kept for its reasoning, not its number.
+
+~~`ABSHIM_AUDIOCORE` is an **established +13.3%**~~ — A 27.51/28.90/29.04 vs B 31.63/32.73/34.03, ranges
 DISJOINT, arms alternating in one session. It is **not shipped**, because it pins the mixer thread to
 the single fastest core, and that trade (heat on one core, waiting when that core is busy, antisocial
 on a phone in daily use) has not been paid for with measurements.
@@ -390,8 +392,7 @@ against `frame[...]` lines afterwards — which is how the defect was found, by 
 ⛔ **THEREFORE BOTH RECORDED PINNING NUMBERS ARE STALE AND MUST BE RE-MEASURED BEFORE BEING QUOTED:**
 the `+13.3%` (audiocore) and the `+19.7%` (interleaved pinning) were BOTH taken through the broken
 classifier, so neither describes the thread its flag names. Audiocore's was additionally measured on
-`9cedfe3b368d9025`, a build that no longer exists. Fixed variants to use: audiocore `77171cde123487c8`,
-bigcore `c39075a372aff4c7`. The deliverable is UNAFFECTED (`af05dc37da3fdd59`, rebuilt and verified — the
+`9cedfe3b368d9025`, a build that no longer exists. ~~Fixed variants to use: audiocore `77171cde123487c8`, bigcore `c39075a372aff4c7`.~~ ⛔ **THOSE TWO HASHES ARE NOW STALE TOO (R756/R761, 2026-08-11): `c39075a372aff4c7` sat in `out/` and rebuilds to `e5091512055ddc09`; `d34f5169d0119ebc` (audioprio) rebuilds to `1c46db038e2e9ac7`. A session that trusted this line and used the on-disk file would have MEASURED AN OLD PROGRAM. **REBUILD THE ARM, do not reach for a recorded hash** — `freshguard` only catches it if you rebuild first.** The deliverable is UNAFFECTED (`af05dc37da3fdd59`, rebuilt and verified — the
 whole affinity block is compiled out of the shipped build).
 
 ~~`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.~~
@@ -405,6 +406,11 @@ a played level, not a modal):
 A deliverable  n=3  28.09 28.73 29.04   median 28.73   range [28.09, 29.04]
 B audioprio    n=3  26.82 27.52 28.02   median 27.52   range [26.82, 28.02]
 delta -1.21 fps (-4.2%)                 ranges DISJOINT -> ESTABLISHED: A is faster
+```
+
+⛔ **OVERTURNED BY R761 (2026-08-11). DO NOT QUOTE THE -4.2%.** That run used the harness that always ran the challenger SECOND; re-run with the order COUNTERBALANCED over 6 rounds, `ABSHIM_AUDIOPRIO` is **NEUTRAL**: A median 28.11 [27.47,28.29] vs B median 27.79 [27.11,28.52], delta -0.32 fps (-1.2%), **ranges OVERLAP -> NOT ESTABLISHED**, B ahead 4/6 rounds, drift-removed effect **-0.4%**, and **70% of the naive delta was POSITIONAL**. It still does not ship — neutral is no reason to add a flag — but it is not a loss.
+
+```
 ```
 
 The precondition was checked FIRST, as this section demands: `[aff] audio -> nice -16 requested, now -16 ok`
@@ -440,7 +446,7 @@ baseline's — that must not be written up as "priority does not help".
 Still outstanding before either could ship, and none of it should run on a phone in use:
 a multi-hour **thermal** soak · a **contended-device** test · an **underrun check under load**
 (idle showed none: AudioFlinger 34 → 34) · and the mechanism confirmed (the mixer is believed to move
-from a 2.60 GHz mid core to the 2.91 GHz core, 1.12x — close to the measured 13.3%, but NOT verified).
+from a 2.60 GHz mid core to the 2.91 GHz core, 1.12x — close to the ~~measured~~ **unquotable** 13.3%, but NOT verified; and R758 has since shown any single-core pin is unshippable regardless).
 
 ## The SECOND device (Xiaomi Redmi Note 11 Pro+ 5G) — what it can and cannot do
 
