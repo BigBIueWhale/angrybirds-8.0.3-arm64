@@ -5647,6 +5647,64 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### 📐 R759 — **FRAME PACING OF THE OWNER'S BUILD, MEASURED AT LAST: no severe hitches in gameplay, and the 12.6-second worst case is the LEVEL LOAD**
+
+Every fps figure this project has ever recorded is a **median over 300-frame blocks**, because the
+shim's only frame signal is `frame[N]` every 300th frame. **A build that renders 22 fps smoothly and
+one that renders 22 fps with quarter-second hitches produce identical numbers in every measurement
+here** — including all of R755-R758. R756 tried to compare "consistency" from those markers and had
+to state the limit explicitly. So the question a player actually cares about was unmeasured, on the
+owner's own stated axis, for the build they run.
+
+`ABSHIM_FRAMEPACE` closes it, on the principle that made `WAFDATA` affordable where `WAFPC` was not:
+**do nothing per frame that is not already being done.** One `clock_gettime` and one histogram
+increment per frame; **zero logging on the frame path** — a per-frame log once cost this project 29
+minutes of runtime with GraphicsThread blocked in `write()` to logd while holding the emulator lock.
+The dump piggy-backs on the EXISTING 300-frame heartbeat, so there is no second cadence and a
+distribution stays attributable to a phase instead of averaging boot with gameplay.
+
+Measured on **the owner's configuration** (play flags + probe, `73cfcbb110d10ad1`), 11,700 frames:
+
+```
+n=11700  mean 38ms  p50 25-33ms  p95 50-99ms  p99 50-99ms  over100ms 24 (0.20%)  max 12612ms
+hist ms  4:5 5:20 6:64 7:62  8-11:369  12-16:225  17-24:1157
+         25-33:4033  34-49:3657  50-99:2084  100-249:18  >=250:6
+```
+
+⭐ **99% of frames are under 100 ms and the mode is 25-33 ms.** But the histogram is CUMULATIVE from
+process start, so those tail entries include boot and level load — **the 12,612 ms max is the LOAD,
+not a gameplay stall, and must not be quoted as one.** Differencing the last two dumps isolates
+steady-state gameplay:
+
+```
+last 300 frames:  25-33:79  34-49:52  50-99:168  100-249:1  >=250:0
+                  over 100ms: 1 in 300 (0.33%)   over 250ms: NONE
+```
+
+✅ **So the shipped build does not stutter in play.** Zero frames over 250 ms in steady state, one
+over 100 ms in 300. Whatever else is true of 26 fps on an emulated ARM32 engine, it is not being
+delivered in lumps.
+
+⚠️ **Two things this does NOT say.** (1) That interval put 168 of 300 frames in the 50-99 ms bucket,
+i.e. ~18 fps for that window against the 22-28 measured elsewhere — **frame cost is strongly
+scene-dependent** and one interval is not the game. (2) The histogram is cumulative, so per-phase
+figures require differencing dumps; a probe that reset at level entry would be cleaner and is not
+built.
+
+🐛 **The probe was DEAD ON ARRIVAL the first time, and the compiler is the only reason I know.** I
+anchored it next to `il_now()`, which is itself inside `#ifdef ABSHIM_INPUTLAT` — so the entire
+block was compiled out while its call sites were not, and the build failed with two
+`undeclared function` errors. **That is R754h's trap** (diagnostic silently nested in a guard that
+is never on, making `g_gl_free_lr` report `engine+0x0` for 52 straight samples). It failed loudly
+here ONLY because the call sites sat outside the guard; had both landed inside, the result would
+have been a silent no-op reporting nothing, indistinguishable from a clean run. Fixed by lifting the
+block above the `ABSHIM_INPUTLAT` guard.
+
+✅ Deliverable re-verified **UNCHANGED `af05dc37da3fdd59`** with the probe in the tree, and the
+marker is confirmed ABSENT from both the deliverable and the plain play build, present only in the
+`-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
+instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
+
 ### 🛑 R758 — **`ABSHIM_BIGCORE` IS UNSHIPPABLE, MEASURED. Under a busy cpu7 it loses 44% and fails to reach gameplay half the time.** The single-core-pin objection is no longer a principle, it is a result
 
 R757 established +6.3% (12/12 rounds, p = 0.00024) from pinning the render thread alone to cpu7, and

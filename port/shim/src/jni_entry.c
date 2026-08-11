@@ -4950,9 +4950,71 @@ static jvalue shim_call_inner(JNIEnv *env, jobject thiz, const char *name, const
  * documented here, and filtering on a guessed constant would silently measure the wrong events.
  *
  * Diagnostic build only; the shipped APK is byte-identical without it. */
+#ifdef ABSHIM_FRAMEPACE
+/* R759: per-frame PACING for the shipped build. Every fps number here is a median over 300-frame
+ * blocks, so a run that stutters and one that does not are indistinguishable in the record. This
+ * closes that, at a cost of one clock read and one increment per frame and ZERO per-frame logging
+ * (a per-frame log once cost 29 minutes of runtime with GraphicsThread blocked in write() to logd
+ * while holding the emulator lock). Dumped on the EXISTING 300-frame heartbeat: no second cadence,
+ * and the distribution stays attributable to a phase instead of averaging boot with gameplay. */
+#define FP_NB 16
+static uint64_t fp_prev_ns = 0, fp_sum_ns = 0, fp_max_ns = 0;
+static uint32_t fp_hist[FP_NB], fp_n = 0, fp_over100 = 0;
+static uint64_t fp_now_ns(void){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec; }
+/* bucket edges in ms: 0..7 are 1 ms each (60 Hz budget is 16.7, 30 Hz is 33.3), then coarse. */
+static uint32_t fp_bucket(uint32_t ms){
+    if (ms < 8u)   return ms;            /* 0..7 ms   */
+    if (ms < 12u)  return 8u;
+    if (ms < 17u)  return 9u;            /* the 60 Hz budget straddles here */
+    if (ms < 25u)  return 10u;
+    if (ms < 34u)  return 11u;           /* the 30 Hz budget */
+    if (ms < 50u)  return 12u;
+    if (ms < 100u) return 13u;
+    if (ms < 250u) return 14u;
+    return 15u;                          /* >=250 ms: a visible hitch */
+}
+static void fp_tick(void){
+    uint64_t now = fp_now_ns();
+    if (fp_prev_ns) {
+        uint64_t d = now - fp_prev_ns;
+        uint32_t ms = (uint32_t)(d / 1000000ull);
+        fp_hist[fp_bucket(ms)]++;
+        fp_n++; fp_sum_ns += d;
+        if (d > fp_max_ns) fp_max_ns = d;
+        if (ms >= 100u) fp_over100++;
+    }
+    fp_prev_ns = now;
+}
+static void fp_dump(const char *what){
+    if (!fp_n) return;
+    /* percentiles straight off the histogram: exact to the bucket, which is all that is claimed. */
+    uint32_t want50 = fp_n/2u, want95 = (uint32_t)((uint64_t)fp_n*95ull/100ull), want99 = (uint32_t)((uint64_t)fp_n*99ull/100ull);
+    uint32_t acc = 0; int b50 = -1, b95 = -1, b99 = -1;
+    for (int i = 0; i < FP_NB; i++){ acc += fp_hist[i];
+        if (b50 < 0 && acc >= want50) b50 = i;
+        if (b95 < 0 && acc >= want95) b95 = i;
+        if (b99 < 0 && acc >= want99) b99 = i; }
+    static const char *edge[FP_NB] = {"0","1","2","3","4","5","6","7","8-11","12-16",
+                                      "17-24","25-33","34-49","50-99","100-249",">=250"};
+    LOG("[framepace] %s n=%u mean=%llums max=%llums p50=%sms p95=%sms p99=%sms over100ms=%u (%u.%02u%%)",
+        what, fp_n,
+        (unsigned long long)(fp_sum_ns/(fp_n?fp_n:1u)/1000000ull),
+        (unsigned long long)(fp_max_ns/1000000ull),
+        edge[b50<0?0:b50], edge[b95<0?0:b95], edge[b99<0?0:b99],
+        fp_over100,
+        (unsigned)(fp_over100*100u/fp_n), (unsigned)((fp_over100*10000ull/fp_n)%100u));
+    LOG("[framepace] %s hist ms 0:%u 1:%u 2:%u 3:%u 4:%u 5:%u 6:%u 7:%u 8-11:%u 12-16:%u 17-24:%u 25-33:%u 34-49:%u 50-99:%u 100-249:%u >=250:%u",
+        what, fp_hist[0],fp_hist[1],fp_hist[2],fp_hist[3],fp_hist[4],fp_hist[5],fp_hist[6],fp_hist[7],
+        fp_hist[8],fp_hist[9],fp_hist[10],fp_hist[11],fp_hist[12],fp_hist[13],fp_hist[14],fp_hist[15]);
+}
+#endif
+
+
 #ifdef ABSHIM_INPUTLAT
 static uint64_t il_t0; static int il_pending; static int il_act;
 static unsigned long long il_n, il_sum_us, il_max_us, il_hist[10], il_actseen[8];
+
 static uint64_t il_now(void){ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
     return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec; }
 static void il_dump(void){
@@ -5403,8 +5465,14 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
               w0=wn; g0=gn; c0=cn; s0=stub_bridge_ns(); j0=jni_pass_ns(); sc0=stub_bridge_calls(); b0=jni_block_ns();
           } }
 #endif
+#ifdef ABSHIM_FRAMEPACE
+        fp_tick();   /* one clock read + one increment; no logging on the frame path */
+#endif
         if((++rf % 300u)==1u){ LOG("frame[%u] GL draws=%lu (+%lu since last) clears=%lu useProgram=%lu",
             rf, g_gl_draws, g_gl_draws-d0, g_gl_clears, g_gl_useprog); d0=g_gl_draws;
+#ifdef ABSHIM_FRAMEPACE
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); fp_dump(w); }
+#endif
 #ifdef ABSHIM_GPROF
             /* Piggy-backs on the existing 300-frame heartbeat rather than adding a second cadence,
              * so the profile lines interleave with frame[N] and a reader can tell WHICH phase of the

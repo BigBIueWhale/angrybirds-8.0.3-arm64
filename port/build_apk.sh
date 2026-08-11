@@ -521,6 +521,16 @@ fi
 # the whole name, so `<play flags> + ABSHIM_WAFLOG` and `ABSHIM_WAFLOG` alone produced the SAME filename --
 # two different binaries under one name. Bare-flag names are unchanged (OUT_APK is still the base
 # here), so nothing documented moves; combinations now get their own artifact instead of clobbering.
+# R759: ABSHIM_FRAMEPACE — per-frame interval histogram. Diagnostic, never a default: it adds a
+# clock read per frame. Named as a trailing SUFFIX (R754r) so it composes with the play flags
+# instead of overwriting their artifact.
+if [ "${ABSHIM_FRAMEPACE:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_FRAMEPACE"
+    case "$OUT_APK" in
+        *framepace*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-framepace.apk" ;;
+    esac
+fi
 if [ "${ABSHIM_WAFLOG:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_WAFLOG"
     case "$OUT_APK" in
