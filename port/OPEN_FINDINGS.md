@@ -63,19 +63,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > **WHAT IS ACTUALLY NEXT, in order:**
 >
-> 1. ⭐ **`ABSHIM_BIGCORE` IS AN ESTABLISHED FPS WIN (R757) — the biggest performance result this
->    project has, and the FIRST one on the owner's top-priority axis in a long time.** Pinning the
->    render thread ALONE to the 2.91 GHz prime core: 8-round confirmation DISJOINT (+9.1%), and
->    across both sessions **B ahead 12/12 rounds, one-sided p = 0.00024**, with the pin verified in
->    all 8 B rounds (`mask 0x80 ok`) against a clean 0-`[aff]` control in all 8 A rounds.
->    **Quote +3% to +9%, best estimate +6.3%** — the two sessions disagree threefold on magnitude on
->    identical builds and an identical scene, and that is unexplained.
->    🚫 **It does NOT ship yet.** A single-core pin is what `build_apk.sh` itself calls "what made
->    AUDIOCORE unshippable". It owes: a multi-hour THERMAL soak, a CONTENDED-device test (the whole
->    objection is that the thread waits when cpu7 is busy, and an idle bench never has a busy cpu7),
->    an audio UNDERRUN check under load, and per-frame pacing — still unmeasured for BOTH arms,
->    because the `frame[]` marker is every ~300 frames. **THAT LIST IS THE NEXT DEVICE WORK.**
->    `AUDIOCORE` (mixer alone on cpu7) is the one cell never tested under the fixed classifier.
+> 1. 🛑 **CORE PLACEMENT IS CLOSED. NO FLAG SHIPS (R757 → R758).** `ABSHIM_BIGCORE` (render thread
+>    alone on the 2.91 GHz prime core) IS a real idle win — **+6.3%, B ahead 12/12 rounds,
+>    p = 0.00024, pin verified every round against a clean control**. Then the contended test that
+>    R757 said it owed was run, and it is **unshippable**: with cpu7 pegged it loses **−44.2%
+>    (DISJOINT)** and **failed to reach gameplay in 2 of 4 rounds** — the menu could not be navigated
+>    at all, while the unpinned build started every time under the same load. Exactly the single-core
+>    pin failure the record always predicted; now measured, not argued.
+>    Scope: the hog pegs cpu7 100% full-time, so **the load threshold where it starts to degrade is
+>    unknown** — the burden is on any future proposal to find a safe regime.
+>    `AUDIOCORE` is formally untested but is the SAME shape, so its next test is the CONTENDED one.
+>    ⚠️ **Do not compare absolutes across those runs: the scene differed** (I moved the resume point
+>    by hand-navigating to EPISODES during a save check). Within-round pairing is intact.
 > 2. **Nothing else needs the phone.** The "genuinely open" table below has no row requiring it.
 > 3. ~~Fix the A/B ordering bias~~ ✅ **DONE for `phone_nativemix_ab.sh` (R755/R756)** — order now
 >    counterbalances by round parity, captures are kept, and R756 is the first run to use it. **The
@@ -5645,6 +5644,72 @@ answer, invalid proof.
 📌 `REFUTED.tsv`'s `ABSHIM_WAFPC` row is now too blunt: the flag is usable with a bounded range. Left
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
+
+### 🛑 R758 — **`ABSHIM_BIGCORE` IS UNSHIPPABLE, MEASURED. Under a busy cpu7 it loses 44% and fails to reach gameplay half the time.** The single-core-pin objection is no longer a principle, it is a result
+
+R757 established +6.3% (12/12 rounds, p = 0.00024) from pinning the render thread alone to cpu7, and
+listed what it owed before shipping. Item 2 on that list was the whole objection, stated in
+`build_apk.sh`'s own comments as the reason AUDIOCORE was unshippable — *"hard affinity can make the
+thread wait on a busy core"* — and noted that **an idle test bench never has a busy cpu7**.
+
+So cpu7 was deliberately pegged (`taskset 80 sh -c 'while :; do :; done'`, affinity verified
+`Cpus_allowed_list: 7`) for the whole A/B, identically for both arms:
+
+```
+round 1 (A B)   A 20.04    B VOID — never reached a level in 4 attempts / 180 s
+round 2 (B A)   B 14.79    A 27.10
+round 3 (A B)   A 25.63    B VOID — never reached a level in 4 attempts / 180 s
+round 4 (B A)   B 14.62    A 26.34-median arm
+
+A deliverable   median 26.34   [20.04, 27.10]
+B bigcore       median 14.70   [14.62, 14.79]
+delta -11.64 fps (-44.2%)      ranges DISJOINT -> ESTABLISHED: A is faster
+```
+
+🚫 **AND THE FPS NUMBER UNDERSTATES IT: B FAILED TO REACH GAMEPLAY IN 2 OF 4 ROUNDS.** Not "slower" —
+the menu could not be navigated at all inside 180 s across four attempts, while the unpinned arm
+reached a level every single time under identical load. A build that cannot be started is not a
+performance trade-off.
+
+✅ Pin verified in both surviving B rounds (`emulation -> 1/8 core(s) at max clock (mask 0x80) ok`)
+and the control clean in all four A rounds (0 `[aff]`), so this is the flag's behaviour, not noise.
+
+⭐ **VERDICT: `ABSHIM_BIGCORE` MUST NOT SHIP, and the reason is now measured rather than argued.**
++6.3% on an idle bench, −44.2% and unstartable on a busy one. This is exactly the failure mode the
+record predicted for a single-core pin, and it is why `FASTCLUSTER` was written as "the shippable
+shape" — a cluster mask lets the scheduler move the thread when its core is busy, a single-core mask
+cannot.
+
+⚠️ **SCOPE, STATED RATHER THAN GLOSSED.** The hog pegs cpu7 at 100% full-time, which is the WORST
+case and not a phone in ordinary use. **The load threshold at which BIGCORE starts to degrade is
+UNKNOWN** and this run does not establish it. What it does establish is that the degradation is
+severe and includes outright failure to start — so the burden is now on any proposal to ship it to
+show a realistic-load regime where it is safe, not the other way round.
+
+⚠️ **THE SCENE DIFFERS FROM R757'S RUNS, AND IT IS MY FAULT.** The phase capture shows a different
+level (blue/grass, `HIGHSCORE 31730` vs `62070`), which is why arm A reads 26.34 here against 21.50
+uncontended — a simpler scene, not contention making things faster. **Cause: I navigated into the
+EPISODES screen by hand during the save verification, which moved the game's resume point.** The
+within-round pairing is intact (both arms meet the same scene inside a round, which is what protects
+the ratio), so the −44.2% stands; but **the +6.3% and the −44.2% were measured on DIFFERENT scenES
+and their absolutes must not be compared.** Anything that touches the game by hand between runs
+changes the resumed level for every later run.
+
+🧭 **CORE PLACEMENT IS NOW CLOSED BY MEASUREMENT, all four cells:**
+
+| flag | placement | idle | contended | ships? |
+|---|---|---|---|---|
+| `AUDIOPRIO` | priority only | **−4.2%** (R692) | — | no |
+| `FASTCLUSTER` | both → cpu4-7 | **no effect** (R755) | — | no (nothing to trade) |
+| `BIGCORE` | render alone → cpu7 | **+6.3%** (R757) | **−44.2%, 2/4 unstartable** | **NO** |
+| `AUDIOCORE` | mixer alone → cpu7 | untested | untested | — |
+
+`AUDIOCORE` remains formally untested, but it is the SAME shape — a single-core pin — so the burden
+of proof on it is now the contended test first, not the idle one. **No core-placement flag ships.**
+
+🧹 The load generator was killed BY EXACT PID (`kill 2789`, confirmed `gone`), per the owner's
+standing never-blanket-kill rule; thermal status 0 before and after, battery 23.3 → 30.2 °C. Owner's
+build restored and verified on-device: `a2225cbdadab641a`.
 
 ### ⭐⭐ R757 — **`ABSHIM_BIGCORE` IS AN ESTABLISHED FPS WIN: the render thread alone on the prime core. 12/12 rounds, p = 0.00024. It still does not ship yet, and here is exactly what it owes**
 
