@@ -1032,11 +1032,50 @@ been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37
   pauses when it loses focus rather than being killed and reloaded.
 * Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
 
-## When the phone comes back — the two things worth its time
+## When the phone comes back — what is worth its time
 
 Everything else about this build is verified offline (bare-clone rebuild, install commands, plays and
-wins, 16 KB pages, API 36, a 35-minute soak). **Two things genuinely need the device**, and both have a
-reason rather than being "run it again to be sure":
+wins, 16 KB pages, API 36, a 35-minute soak). The items below genuinely need the device, and each has a
+reason rather than being "run it again to be sure". (The heading used to say "the two things" while
+listing three — a count in a heading rots, so it no longer carries one.)
+
+**0. THE ASPECT / ZOOM FIX — the owner's most recent reported bug, and the one thing here that is BUILT AND WAITING rather than a check to re-run.** (Item 1 below also traces to something that reached them: R570's hang.)
+(added 2026-08-11, R768–R769f)
+
+```bash
+# the FULL correction: restores 100% of the framing the levels were designed around
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk
+#   sha256 d499ecf9ef4dda6a   (NEVER `adb uninstall` — it wipes saves and stars)
+```
+
+Then **open Poached Eggs 3-1 (Level43) and look**. That is the level the owner photographed as
+mis-framed. Offline it measures **0.613 → 0.996** of the level's own authored vertical extent; whether
+that reads as *right* is a human judgement no offline check can make.
+
+**The trade is sprite size, and it is a dial.** Restoring the full designed height means everything
+renders 38.5% smaller. Two milder builds are already built and verified, so all three can be compared
+in ONE window instead of a rebuild between each:
+
+| build | framing restored | sprite size | sha256 |
+|---|---|---|---|
+| `…-aspectfix2340x1080.apk` | **100%** of authored | 62% | `d499ecf9ef4dda6a` |
+| `…-aspectfix2340x1404.apk` | 77% | 80% | `abf07846a261a65b` |
+| `…-aspectfix2340x1580.apk` | 68% | 90% | `545a0c03172af43a` |
+| (your current build, no fix) | 61.5% | 100% | `a2225cbdadab641a` |
+
+The two columns move in OPPOSITE directions and are easy to transpose — I did exactly that when first
+writing this table. More framing means smaller sprites, always: sprite size IS the scalar, and framing
+is 0.6154 divided by it. Ordered above from most framing to least.
+
+**Also unmeasured and worth one command while the phone is here:** the fix widens the view, so more
+sprites are drawn per frame. No offline route to that number survived (R769d/R769e — level objects and
+the camera rect are in different coordinate spaces with no recoverable conversion). On hardware it is:
+
+```bash
+bash port/validation/phone_nativemix_ab.sh 4 150 \
+  out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk \
+  out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk
+```
 
 **1. Has it hung? Ask Android, not us.**
 
