@@ -92,12 +92,58 @@ if [ "${N:-0}" -ge 40 ]; then ok "$N committed logs verified monotonic"
 else bad "only ${N:-0} logs verified — the audit is not seeing the corpus"; fi
 
 echo
+echo "== 6. the audited corpus must not change with the environment (R772f) =="
+# verify_claims.sh chooses what to audit with `git ls-files`, falling back to a glob of the working
+# tree. precommit.sh runs it inside `ab-port` AS ROOT over a bind-mounted checkout owned by the
+# invoking user, where git refuses the repo:
+#     fatal: detected dubious ownership in repository at '/work'
+# `2>/dev/null` swallowed that, the command produced EMPTY, and the fallback fired on EVERY precommit
+# run — auditing 571 untracked files while the verdict line said "a committed log". Nothing noticed
+# for as long as no untracked file tripped the detector; then an emulator report whose several
+# `adb logcat -d` sections legitimately overlap in time read as "4 appended captures" and failed the
+# gate over a file that is gitignored and that no claim rests on.
+# The bug is not the glob. It is that the two corpora were INDISTINGUISHABLE IN THE OUTPUT.
+#
+# ANCHORED ON THE ASSIGNMENT, NOT ON THE BARE TOKEN. Grepping for `safe.directory` alone matches the
+# PROSE above it, so a copy with the code reverted still "passes" — the negative control caught
+# exactly that on its first run, which is the prose-as-code mistake this repo already has a detector
+# for. The assignment line is code and only code.
+VC=verify_claims.sh
+CORPUS_OK='RCLOGS=$(git -c safe.directory='
+if [ -f "$VC" ]; then
+    if grep -qF "$CORPUS_OK" "$VC"; then
+        ok "the recapture corpus asks git in a form that survives a root-mounted checkout"
+    else
+        bad "verify_claims.sh selects the corpus with a bare git ls-files — inside ab-port that
+         yields EMPTY and the corpus silently becomes a glob of the UNTRACKED working tree"
+    fi
+    if grep -A8 -F "$CORPUS_OK" "$VC" | grep -q 'echo'; then
+        ok "the glob fallback announces itself, so a globbed corpus cannot pass as a tracked one"
+    else
+        bad "the glob fallback is silent — 'audited the tracked corpus' and 'audited whatever is in
+         the working tree' print identically, which is how this went unseen"
+    fi
+    # NEGATIVE CONTROL: a copy reverted to the bare call must be REPORTED. Built by mutating the real
+    # file, not a stub, so the check is shown to fire on the thing it guards rather than on a fixture.
+    RVT=$(mktemp "${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}/revert.XXXXXX" 2>/dev/null) || RVT=$(mktemp)
+    sed "s/RCLOGS=\$(git -c safe.directory='\*' ls-files/RCLOGS=\$(git ls-files/" "$VC" > "$RVT"
+    if grep -qF "$CORPUS_OK" "$RVT"; then
+        bad "NEGATIVE CONTROL DID NOT MUTATE — the sed anchor no longer matches, so case 6 is vacuous"
+    else
+        ok "NEGATIVE CONTROL: a copy reverted to a bare git ls-files IS reported"
+    fi
+    rm -f "$RVT"
+else
+    bad "verify_claims.sh not found beside this test — case 6 checked nothing"
+fi
+
+echo
 echo "PASS=$PASS FAIL=$FAIL"
-# Vacuity guard: this file runs 7 assertions on the healthy path. If a refactor drops one, the suite
+# Vacuity guard: this file runs 10 assertions on the healthy path. If a refactor drops one, the suite
 # must say so rather than report a smaller green run. (This guard caught its own author: 9 was written
 # here first, counting the mutually-exclusive missing-file branches as if they also ran. Three of these
 # guards have now caught a real miscount, which is the whole argument for having them.)
-EXPECT_CHECKS=7
+EXPECT_CHECKS=10
 TOT=$((PASS+FAIL))
 if [ "$TOT" -ne "$EXPECT_CHECKS" ]; then
   echo "  [FAIL] expected $EXPECT_CHECKS assertions, ran $TOT — update EXPECT_CHECKS deliberately"

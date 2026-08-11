@@ -1287,8 +1287,28 @@ fi
 # The honest corpus is the set git tracks, and the honest bar is that EVERY one of them was examined.
 # That keeps the vacuity guard (it still cannot pass on an unexamined corpus) while making it mean the
 # same thing everywhere. Falls back to the glob if git is unavailable, e.g. from a tarball.
-RCLOGS=$(git ls-files 'reports/shots/*.txt' 2>/dev/null)
-[ -z "$RCLOGS" ] && RCLOGS=$(ls reports/shots/*.txt 2>/dev/null)
+# ...AND GIT HAS TO ACTUALLY WORK HERE, OR SAY SO. (R772f)
+# The paragraph above is right about what the corpus SHOULD be, and it was still not the corpus in
+# the environment that matters. `precommit.sh` runs this gate inside `ab-port` as root over a
+# bind-mounted checkout owned by the invoking user, so git refuses it:
+#     fatal: detected dubious ownership in repository at '/work'
+# `2>/dev/null` hid the error, `git ls-files` produced EMPTY, and the fallback below globbed the
+# WHOLE working tree — 571 files here against 13 tracked. So every precommit run has been auditing
+# untracked run artifacts while reporting on "a committed log", and it stayed invisible for as long
+# as none of them tripped the detector. One did: an emulator report whose several `adb logcat -d`
+# sections legitimately overlap in time reads as "4 appended captures", failing the gate over a file
+# that is not committed, cannot be committed (reports/shots is gitignored), and whose counts nothing
+# claims. A guard whose corpus depends on where it runs is not a guard.
+# `-c safe.directory='*'` is scoped to this one invocation — it writes no config, on host or image.
+RCLOGS=$(git -c safe.directory='*' ls-files 'reports/shots/*.txt' 2>/dev/null)
+if [ -z "$RCLOGS" ]; then
+    # THE SILENT FALLBACK IS ITSELF THE DEFECT: it makes "audited the tracked corpus" and "audited
+    # whatever happens to be lying in the working tree" print identically. Announce the difference.
+    echo "   !! RECAPTURE CORPUS: git could not list tracked logs here, so this fell back to a GLOB"
+    echo "      of the working tree, which sweeps up UNTRACKED run artifacts. A failure below may be"
+    echo "      environmental — re-run where git can read the repo before believing it."
+    RCLOGS=$(ls reports/shots/*.txt 2>/dev/null)
+fi
 RCWANT=$(printf '%s\n' "$RCLOGS" | grep -c .)
 RCOUT=$(python3 port/validation/log_recapture_audit.py $RCLOGS 2>&1); RCRC=$?
 RCN=$(printf '%s' "$RCOUT" | sed -n 's/.*  \([0-9]\+\) log(s) verified monotonic.*/\1/p')

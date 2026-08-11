@@ -1067,13 +1067,30 @@ The two columns move in OPPOSITE directions and are easy to transpose — I did 
 writing this table. More framing means smaller sprites, always: sprite size IS the scalar, and framing
 is 0.6154 divided by it. Ordered above from most framing to least.
 
-🛑 **DO NOT INSTALL THE FULL CORRECTION FOR DAILY USE YET — IT DEGRADES AUDIO (R772).** The owner ran
+⚠️ **THE AUDIO ATTRIBUTION BELOW IS WITHDRAWN — R772e MEASURED IT AND THE FIX IS NOT THE CAUSE.**
+Kept struck through rather than deleted, so the reversal is visible. **The fix is cleared five ways:**
+(1) the two APKs differ in 1067 level `.lua` and NOTHING else — zero `.so`, zero audio assets;
+(2) all 75 menu/ui/audio scripts are byte-identical, so it cannot explain the dropouts the owner
+hears **in the level menu**; (3) the shipped `nativeMixData` disassembles to 15 straight-line
+instructions with one unconditional `bl` — none of `HALFCALL`/`HALFMIX`/`NOMIX` is compiled in;
+(4) FRAMEPACE tails are equal (p99 stays in 34–49 ms, over-100 ms stays at 3 in both);
+(5) **the predicted mechanism was measured directly and refuted** — `[belshare]` with audio ON, matched
+arms: render's BEL hold 15.254 → 15.511 ms/call (**+1.7%, not +73%**) and mix wait 5.661 → 5.651
+ms/call (**−0.2%**). The extra draws bridge out to host GL; issuing them barely touches the lock.
+🔴 **THE REAL DEFECT IS PRE-EXISTING AND IS IN `a2225cbdadab641a`, THE BUILD ON THE PHONE NOW:** the
+mixer spends **~51% of its life blocked on the BEL** in BOTH arms, and in the LOAD window it waits
+**58 ms per call (98% waiting) against a 46.4 ms deadline** — a guaranteed dropout. Steady play is
+comfortable; loads and scene transitions are not, which is exactly "once in a while, in the menu".
+See R772e. The rollback still stands (a known-good daily build beats debugging on the owner's phone),
+but NOT for the reason recorded below.
+
+~~🛑 **DO NOT INSTALL THE FULL CORRECTION FOR DAILY USE YET — IT DEGRADES AUDIO (R772).** The owner ran
 `d499ecf9ef4dda6a` on the A56 and reported sound 'buggy and laggy and duplicate and missing and slowed down',
 and the measurement backs them: **same level/seed/2401 frames, the fix does 47.4 GL draws/frame vs 29.0 for the
 control — +63%** (`ingame_fix2` vs `ingame_ctrl2`; control corroborated by eleven unrelated runs at 28.1–29.3).
 The mixer runs INSIDE the frame loop and contends for the big engine lock; R222 measured the worst mix call at
 95–113 ms against a 46.4 ms deadline and R223 found it survived only because AudioFlinger's buffer never fell
-below 76% full. **+63% per-frame work spends exactly that headroom.** Rolled back to `a2225cbdadab641a`.
+below 76% full. **+63% per-frame work spends exactly that headroom.**~~ Rolled back to `a2225cbdadab641a`.
 The camera fix itself is CORRECT and confirmed on the phone (`PHONE_aspectfix_level43.png`: 3-1 finally frames
 the castle and three pigs) — it is the per-frame COST that is unshippable, and R772b shows the cost is inherent
 to a uniform zoom rather than waste that can be optimised out of the level data.

@@ -424,6 +424,11 @@ if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HGETVERIFY -
 # loop head (engine+0x7d1680). Writes nothing to guest memory, so it cannot corrupt a run; a wrong
 # prediction is a counted mismatch, not a crash. Covers MOVE/LOADK/LOADBOOL/JMP so far.
 if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_VERIFY"; fi
+# R772d: mirror ABSHIM_FRAMEPACE so the per-frame PACING TAIL can be compared here. The product has
+# had this since R759; the mirror did not, which is why the aspect fix shipped with its draw cost
+# measured and its FRAME-TIME TAIL never measured at all. Average fps hid it: -3.8% average while the
+# audio deadline is a worst-case phenomenon (R222: worst mix call 95-113 ms vs a 46.4 ms budget).
+if [ "${ABSHIM_FRAMEPACE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEPACE"; fi
 # ABSHIM_LUAVM_RUNLEN=1 — run length between bails for the VERIFIED opcode set (not the aspirational
 # mask). Reuses LUAOP+LUACALL so the number is comparable to R128/R133's 10.41, not merely similar.
 if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -DABSHIM_LUACALL -DABSHIM_LUAVM_RUNLEN"; fi
@@ -738,6 +743,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_HGETVERIFY:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-hgetverify.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
+[ "${ABSHIM_FRAMEPACE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-framepace.apk"
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-luavmfast.apk"
 # R614: NATIVEFRAME is named HERE, above MIRROR, because MIRROR now implies it. It used to sit far

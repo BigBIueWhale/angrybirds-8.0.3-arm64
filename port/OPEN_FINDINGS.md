@@ -5805,6 +5805,122 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⭐⭐⭐ R772e — **THE ASPECT FIX DID NOT CAUSE THE OWNER'S AUDIO GLITCHES. THE MIXER SPENDS ~51% OF ITS LIFE WAITING FOR THE BEL, AND DOES SO IN THE BUILD THEY ARE RUNNING RIGHT NOW**
+
+R772d left the cause **UNKNOWN** after I had been wrong in both directions — first dismissing the
+owner's report as my own screencapping, then over-attributing it to the fix via a mechanism I had
+not measured. It queued one thing: measure the per-frame **pacing tail**, because the audio deadline
+is a worst-case phenomenon and average fps (-3.8%) cannot see it. That is now done, and four more
+checks with it. **The fix is cleared five independent ways, and the real defect is pre-existing.**
+
+**1. FRAMEPACE tails: equal.** Two arms, same harness, ~24.7k frames each. Both numbers I
+pre-registered came out unchanged:
+
+    bucket      control          aspectfix        delta
+    12-16 ms    5451 (22.16%)    4683 (18.81%)    -3.35 pp
+    17-24 ms   12779 (51.95%)   14288 (57.38%)    +5.43 pp
+    25-33 ms    5994 (24.37%)    5665 (22.75%)    -1.61 pp
+    34-49 ms     369 ( 1.50%)     257 ( 1.03%)    -0.47 pp
+    >=50 ms        5                4
+    p99 bucket 34-49 ms       34-49 ms      (did NOT move to 50-99)
+    over-100ms         3               3      (unchanged)
+
+The fixed arm's tail is if anything LIGHTER — 261 frames >=34 ms vs 374, a 4.7-sigma difference in
+the good direction. ⚠️ **BUT THIS CANNOT SPEAK TO AUDIO, AND I INITIALLY OVERCLAIMED THAT IT DID.**
+`build_apk_x86_release.sh` prints its own divergence banner — *"THIS PROXY IS NOT THE PRODUCT …
+ABSHIM_AUDIO sound, and host-side Ogg decode … NOT fine for quoting behaviour or performance as the
+deliverable's"* — and **both arms had audio compiled OUT**, so `nativeMixData` returns before it ever
+takes the BEL and the mix bucket is empty. It is a valid result about RENDERING pacing and nothing
+more.
+
+**2. The two builds differ in level geometry and nothing else.** Entry-by-entry across the whole APK:
+1067 level `.lua` + 3 signature entries differ; **zero `.so`, zero audio assets, zero other
+resources.** With `verify_aspectfix.py` (4264 camera writes, 0 unexplained) that means the only bytes
+that changed anywhere are camera zoom constants.
+
+**3. The fix CANNOT explain the menu half of the report.** The owner also hears dropouts *"sitting
+there in the level menu"*. **Every one of the 1070 differing entries is under `assets/data/levels/`;
+all 75 menu/ui/audio-named scripts are byte-identical** (the only two that tripped a name filter were
+`Dino1_ruins`/`Dino1_tribalruins` — "r**ui**ns"). A build that is byte-identical in the menu cannot
+glitch differently in the menu.
+
+**4. None of the audio-degradation macros is in the shipped library.** `ABSHIM_HALFCALL` (drop every
+other mix call), `ABSHIM_HALFMIX` (halve the frame count) and `ABSHIM_NOMIX` each produce *exactly*
+the reported symptoms — duplicated buffers, missing pieces, slowed playback. They default to 0, but
+build scripts are not the artifact, so I disassembled the arm64 `.so` the owner runs.
+`Java_com_rovio_fusion_AudioOutput_nativeMixData` @0xa645c is **60 bytes / 15 straight-line
+instructions with one unconditional `bl`** — no static counter, no conditional early return, no
+halving of `w4`. Not compiled in.
+
+**5. THE MECHANISM I PREDICTED IS REFUTED BY DIRECT MEASUREMENT.** I pre-registered it before
+testing: the fix issues ~73% more draw calls, those are issued by guest code **under the BEL**, and
+R64 measured ~89% of wall time blocked OUTSIDE the shim in `eglSwapBuffers` — so hold time could rise
+sharply with the frame interval flat, and FRAMEPACE would be structurally blind to it. Frame interval
+is not lock-hold time. So I measured lock-hold time: `[belshare]` with `-DABSHIM_AUDIO` ON, matched
+arms (both `NATIVEFRAME+SLOWCALL+OPENLEVELS`, all four `.so` byte-identical, only 1067 `.lua` differ):
+
+    bucket    arm         calls   wait/call   body/call   wait%
+    render    control     29100     0.325 ms   15.257 ms    2.1%
+    render    aspectfix   28200     0.357 ms   15.552 ms    2.2%
+    mix       control     11421     5.756 ms    5.301 ms   52.1%
+    mix       aspectfix   11312     5.772 ms    5.606 ms   50.7%
+
+**Render's BEL hold grew +1.9%, not +73%. The mixer's wait moved +0.3%.** The extra draws bridge out
+to host GL and the GPU absorbs them; issuing them costs the guest almost nothing, so the lock is not
+held longer. Tails agree — mix wait/call p50 5.02 vs 5.06, p90 5.81 vs 5.90, and **both arms exceed
+the 46.4 ms deadline in exactly one interval, the same one.**
+
+⚠️ **THOSE NUMBERS ARE THE DEDUPLICATED ONES, AND THE FIRST SET I COMPUTED WAS CONTAMINATED.** The
+emulator report contains `[belshare]` lines TWICE: the boot-sequence section greps `frame\[`, and
+every belshare line carries a `frame[NNNNN]` label, so its `tail -50` swept up ~34 of them alongside
+my dedicated dump — 230 lines where 196 were distinct. Parsing the whole file double-counted those
+intervals. It did not change the verdict (duplication inflates numerator and denominator together:
++1.7% vs +1.9%, -0.2% vs +0.3%), but the published figures had to be the clean ones.
+**What caught it was the recapture guard** — the same check whose corpus bug is fixed in R772f. It
+flagged a backward time jump in the evidence file I was about to commit, and the jump was real.
+
+🔴 **WHAT IS ACTUALLY WRONG, AND IT IS NOT NEW.** In BOTH arms the mixer spends **~51% of its life
+blocked on the BEL** (independently reproducing R516's 47%), and the distribution is not the problem
+— the tail is:
+
+    mix BEL wait per call, control:  p50 5.02   p90 5.81   max 58.15 ms
+                                     worst interval = frame[301], 98% WAITING
+
+**58 ms of wait per call exceeds the entire 46.4 ms buffer deadline (R222), and `frame[301]` is the
+LOAD window.** Steady play is comfortable; loads and scene transitions are not. That matches the
+owner's report precisely — *"once in a while"* in the menu, where thumbnails and scenes stream in —
+and R203/R204 already documented the same shape: the 371 ms AudioTrack buffer (`bufSize=65536`,
+16384 frames) *"cannot cover a CPU that is busy for seconds at a time"* during asset loading.
+
+**So the honest answer to the owner's question — "did you not like the whole system we had with
+sound on another thread, what did you break?" — is: nothing, and their memory of the architecture is
+right.** `nativeMixData` really does run on ART's own audio thread. It has also always had to take
+`G.bel` (`jni_entry.c:5342`), the coarse lock the render thread holds for all of `nativeUpdate`, so
+the two TAKE TURNS. There is a separate thread; it has never been able to run concurrently. What
+they are hearing is that serialisation losing to a load burst, and it is present in
+`a2225cbdadab641a` — the build now on their phone.
+
+⚠️ **ONE THING OBSERVED ONCE AND NOT REPRODUCED, recorded rather than dropped:** the first
+`aspectfix+AUDIO` run froze at boot on `call[4] nativeRenderThread` — 86 `[WATCHDOG] FROZEN` lines,
+0 frames, garbage PC `+0x9ead0000` — while the control with identical audio config ran 34,200 render
+calls. Attempt 2 of the SAME artifact ran clean to 24.7k frames, and the earlier aspectfix arm
+without audio also ran clean, so it is flaky rather than deterministic. `bs_fix_attempt1_FROZEN` is
+kept. It is the shape of the cont.24 audio/BEL cross-thread hazard the code comments describe, and it
+is unexplained.
+
+**Method note.** `x86shim_emu_test.sh` now captures `[belshare]` explicitly and counts the mix bucket
+separately, because this probe has TWO ways to read as "fine" while measuring nothing: no
+`-DABSHIM_SLOWCALL` (no lines at all) or no `-DABSHIM_AUDIO` (empty mix bucket, which looks exactly
+like "the mixer never waits"). The frozen run exercised that guard and correctly reported
+`mix_bucket_lines: 0 … comparison is VOID` instead of a reassuring zero.
+
+**Consequence.** The aspect fix's rollback was the right call for the wrong reason — it is not the
+cause. The real item is structural and pre-existing: **the mixer starves during load bursts because
+one coarse lock serialises it behind rendering.** R664 closed "a second `uc` instance" as an *FPS*
+lever (render is 95% BODY on device, so concurrency buys frame rate nothing) — that verdict does not
+transfer to *audio continuity*, which is a different goal, and this entry is the evidence that the
+two questions were being conflated.
+
 ### ⭐⭐⭐ R768 — **THE OWNER'S ZOOM BUG IS FIXED AT THE ROOT, AND DEMONSTRATED: one hardcoded 4:3 scale, 1065 levels, castle visible where it was not**
 
 The owner pushed back, correctly: *"my bug reports such as aspect ratio / non ability to zoom out in

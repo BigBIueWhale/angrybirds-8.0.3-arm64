@@ -65,6 +65,23 @@ echo "luavm_DISAGREES_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c 'DI
 adb logcat -d -s abshim 2>/dev/null | grep -E '\[luavm\] ' | tail -40 >>"$LOG"
 echo "=== Lua VM: opcode histogram, native-VM runs and bails ===" >>"$LOG"
 adb logcat -d -s abshim 2>/dev/null | grep -E '\[luaop\]|\[luavmfast\]|\[luavmrun\]|\[luavmbail\]|\[luavmst\]' | tail -80 >>"$LOG"
+# R772e: capture [belshare] EXPLICITLY — the BEL contention split, render vs mix.
+# WHY THIS AND NOT ABSHIM_FRAMEPACE. The shim runs one guest CPU under a coarse lock; nativeMixData
+# arrives on ART's audio thread and nativeUpdate on the GL thread, so the two TAKE TURNS. What
+# decides whether audio glitches is therefore how long RENDER HOLDS the lock, which is not the same
+# quantity as the frame INTERVAL: R64 measured ~89% of wall time blocked OUTSIDE the shim in
+# eglSwapBuffers, so work can move INTO the lock with the frame rate unchanged. R772d compared the
+# aspect arms on FRAMEPACE, found the tails equal, and that result is real but cannot speak to audio.
+# TWO WAYS THIS PROBE READS AS "FINE" WHILE MEASURING NOTHING, so both are counted, not inferred:
+#   * -DABSHIM_SLOWCALL missing  -> no [belshare] line at all;
+#   * -DABSHIM_AUDIO missing     -> nativeMixData returns BEFORE taking the BEL (jni_entry.c), so the
+#     mix bucket is EMPTY. An empty mix bucket looks exactly like "the mixer never waits".
+# The R772d framepace arms had audio compiled out, so their mix bucket would have been empty; that is
+# precisely the failure mode this counts rather than assumes.
+echo "=== BEL CONTENTION [belshare]: render vs mix, wait vs body ===" >>"$LOG"
+echo "belshare_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c '\[belshare\]')  (0 = probe absent, NOT 'no contention': needs -DABSHIM_SLOWCALL)" >>"$LOG"
+echo "mix_bucket_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -cE '\[belshare\].* mix ')  (0 = the mixer never ran: needs -DABSHIM_AUDIO; comparison is VOID)" >>"$LOG"
+adb logcat -d -s abshim 2>/dev/null | grep -E '\[belshare\]' >>"$LOG"
 echo "final_pid: $(adb shell pidof com.rovio.angrybirds 2>/dev/null | tr -d '\r')" >>"$LOG"
 echo "native_crash: $(adb logcat -d 2>/dev/null | grep -ciE 'SIGSEGV|SIGABRT|Fatal signal')" >>"$LOG"
 echo DONE >>"$LOG"
