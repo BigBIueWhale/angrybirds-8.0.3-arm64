@@ -84,9 +84,17 @@ if grep -q 'if \[ -d /work \]' "$LIB" && grep -q '/work/.abshim-evidence-run.loc
 else
   bad "the default no longer prefers /work — two containers could both acquire, as they once did"
 fi
-grep -q '/tmp/abshim-evidence-run.lock' "$LIB" \
-  && ok "a /tmp fallback remains for host-side use where /work is absent" \
+grep -qE 'ABSHIM_TMPDIR[^}]*/evidence-run\.lock' "$LIB" \
+  && ok "a host-side fallback remains for use where /work is absent" \
   || bad "no fallback: host-side callers would have no lockfile at all"
+# R770: and it must live in a SUBDIRECTORY. The owner keeps their own files in /tmp, and this project
+# had scattered abshim-decref.PID / abshim-tests / abshim-traces / abshim_savguard_PID through it.
+# COMMENTS ARE EXCLUDED: lib_runlock.sh explains its own history and names the old path in prose.
+# Grepping prose as if it were code is the mistake prose_as_code.py exists to catch; this check
+# tripped on exactly that on its first run.
+grep -vE '^[[:space:]]*#' "$LIB" | grep -qE '/tmp/abshim[-_]' \
+  && bad "lib_runlock.sh still writes temp state DIRECTLY into the tmp root — use ABSHIM_TMPDIR" \
+  || ok "the host fallback is confined to one subdirectory under ABSHIM_TMPDIR"
 
 echo
 
@@ -100,7 +108,7 @@ echo
 # far worse than the bug it fixes.
 echo
 echo "== 6. leaked locks self-heal, live ones still refuse =="
-RL6=/tmp/abshim-runlock-case6.$$
+RL6="${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}/runlock-case6.$$"; mkdir -p "$(dirname "$RL6")"  # R770
 (
   export ABSHIM_RUNLOCK="$RL6"
   . "$LIB"
@@ -126,7 +134,7 @@ rm -f "$RL6.out"
 
 echo "PASS=$PASS FAIL=$FAIL"
 # Vacuity guard: 8 assertions on the healthy path.
-EXPECT_CHECKS=10
+EXPECT_CHECKS=11
 TOT=$((PASS+FAIL))
 if [ "$TOT" -ne "$EXPECT_CHECKS" ]; then
   echo "  [FAIL] expected $EXPECT_CHECKS assertions, ran $TOT — update EXPECT_CHECKS deliberately"

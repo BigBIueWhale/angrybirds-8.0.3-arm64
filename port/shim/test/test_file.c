@@ -4,6 +4,8 @@
 #include "bridge.h"
 #include "regions.h"
 #include <stdio.h>
+#include <sys/stat.h>   /* R770 */
+#include <stdlib.h>   /* R770 */
 #include <string.h>
 
 static int fails=0;
@@ -32,7 +34,15 @@ int main(void){
     setr(UC_ARM_REG_SP, RG_STACK+RG_STACK_SZ-0x1000u);
 
     uint32_t P=RG_GUESTDATA+0x400, M=RG_GUESTDATA+0x500, BUF=RG_GUESTDATA+0x600, RBUF=RG_GUESTDATA+0x700;
-    const char *path="/tmp/abshim_filetest.bin";
+    /* R770: one subdirectory, not a bare /tmp entry — the owner keeps their own files in /tmp. */
+    char pathbuf[512];
+    {   const char *base = getenv("ABSHIM_TMPDIR"), *td = getenv("TMPDIR");
+        char parent[480];
+        if(base && *base) snprintf(parent,sizeof parent,"%s",base);
+        else              snprintf(parent,sizeof parent,"%s/abshim",(td && *td)?td:"/tmp");
+        mkdir(parent,0700);                      /* best-effort; already exists on a repeat run */
+        snprintf(pathbuf,sizeof pathbuf,"%s/filetest.bin",parent); }
+    const char *path=pathbuf;
     const char data[8]={'H','E','L','L','O','1','2','3'};
     gstrw(P,path);
     gstrw(M,"wb");

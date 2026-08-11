@@ -28,8 +28,13 @@
 # /work is the repo bind-mount that every one of these scripts already relies on, so a lock there is
 # visible to all of them and to the host. Falls back to /tmp only when /work is absent (host-side unit
 # tests), where container-vs-container is not the risk.
+# R770: the host-side fallback goes in a SUBDIRECTORY, not straight into /tmp. This box's /tmp holds
+# the owner's own files; scattering abshim-* entries through it is rude and makes their tree hard to
+# read. One directory, one convention, overridable with ABSHIM_TMPDIR.
+ABSHIM_TMPDIR="${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}"
 if [ -d /work ]; then LOCKFILE="${ABSHIM_RUNLOCK:-/work/.abshim-evidence-run.lock}"
-else                  LOCKFILE="${ABSHIM_RUNLOCK:-/tmp/abshim-evidence-run.lock}"; fi
+else                  mkdir -p "$ABSHIM_TMPDIR" 2>/dev/null
+                      LOCKFILE="${ABSHIM_RUNLOCK:-$ABSHIM_TMPDIR/evidence-run.lock}"; fi
 acquire_run_lock() {
     # R370: RESTORE FILE OWNERSHIP ON EXIT. These scripts run as ROOT inside the container and write
     # into the bind-mounted repo, so every emulator run leaves reports/ owned by root. The host user

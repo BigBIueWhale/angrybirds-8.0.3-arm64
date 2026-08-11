@@ -27,7 +27,7 @@
 #   bash port/validation/alloc_trace_compare.sh
 set +e
 cd "$(dirname "$0")/../.." || exit 1
-OUT="${ABSHIM_TRACE_DIR:-/tmp/abshim-traces}"; mkdir -p "$OUT"
+OUT="${ABSHIM_TRACE_DIR:-${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}/traces}"; mkdir -p "$OUT"  # R770
 FAIL=0
 
 cat > "$OUT/_x86.sh" <<'EOS'

@@ -44,7 +44,7 @@
 set +e
 cd "$(dirname "$0")/../.." || exit 1
 
-WORK="${TMPDIR:-/tmp}/abshim-decref.$$"
+WORK="${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}/decref.$$"   # R770: subdir, not bare /tmp
 mkdir -p "$WORK" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 

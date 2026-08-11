@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../src"
 CC="${CC:-cc}"
 CFLAGS="-Wall -Wextra -O2 -fsanitize=address,undefined -fno-sanitize-recover=all -I$SRC"
-OUT="/tmp/abshim-tests"; mkdir -p "$OUT"
+OUT="${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}/tests"; mkdir -p "$OUT"   # R770: one subdir, not bare /tmp
 # real engine binary for the loader test (classification is checked against it)
 export ABSHIM_ENGINE_SO="$(cd "$HERE/../../.." && pwd)/work803/libv7/libAngryBirdsClassic.so"
 

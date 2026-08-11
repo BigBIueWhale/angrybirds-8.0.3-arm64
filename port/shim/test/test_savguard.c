@@ -73,7 +73,12 @@ static uint32_t call_rename(const char*from,const char*to){
  * captures, so the covered set is derived from behaviour rather than from memory. */
 static int query_mode(int argc, char **argv){
     int bad = 0;
-    snprintf(DIR,sizeof DIR,"/tmp/abshim_sgq_%d",(int)getpid());
+    {   const char *b=getenv("ABSHIM_TMPDIR"), *td=getenv("TMPDIR");
+        char par[480];
+        if(b && *b) snprintf(par,sizeof par,"%s",b);
+        else        snprintf(par,sizeof par,"%s/abshim",(td && *td)?td:"/tmp");
+        mkdir(par,0700);
+        snprintf(DIR,sizeof DIR,"%s/sgq_%d",par,(int)getpid()); }
     if(mkdir(DIR,0700)){ printf("  [FAIL] mkdir %s\n",DIR); return 1; }
     for(int i=1;i<argc;i++){
         char dst[700], tmp[720];
@@ -103,7 +108,17 @@ int main(int argc, char **argv){
     if(cpu_create(&CPU)){ printf("  [FAIL] cpu_create\n"); return 1; }
     setr(UC_ARM_REG_SP, RG_STACK+RG_STACK_SZ-0x1000u);
 
-    snprintf(DIR,sizeof DIR,"/tmp/abshim_savguard_%d",(int)getpid());
+    /* R770: keep host temp files in ONE subdirectory instead of scattering abshim_* through /tmp —
+     * this box's /tmp holds the owner's own files. mkdir of the parent is best-effort: it already
+     * exists on any repeat run, and the real error surfaces on the per-pid mkdir below. */
+    {   const char *base = getenv("ABSHIM_TMPDIR");
+        char parent[512];
+        if(!base || !*base){ const char *td = getenv("TMPDIR");
+            snprintf(parent,sizeof parent,"%s/abshim",(td && *td)?td:"/tmp"); }
+        else snprintf(parent,sizeof parent,"%s",base);
+        mkdir(parent,0700);
+        snprintf(DIR,sizeof DIR,"%s/savguard_%d",parent,(int)getpid());
+    }
     if(mkdir(DIR,0700)){ printf("  [FAIL] mkdir %s\n",DIR); return 1; }
 
     char good[640], tmp[640], other[640];
