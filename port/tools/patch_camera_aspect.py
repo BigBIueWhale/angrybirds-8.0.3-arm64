@@ -206,6 +206,7 @@ def main():
         return 'other'
 
     inplace = appended = 0
+    unserved = []                                 # R769: groups left alone; see the branch below
     for ki, group in by_const.items():
         # Split by ACCESS PATH. A LOADK's Bx is 18 bits, so repointing one reaches ANY constant
         # index — that is the escape hatch when the pool is past the RK operand's 255 reach.
@@ -246,9 +247,25 @@ def main():
         if len(want) == 1 and owned <= ours:
             p['k'][ki] = next(iter(want)); inplace += len(rk_w); continue
         if len(p['k']) + len(rk_w) > 255:
-            print(f"  REFUSING {src.name}: constant {ki} is RK-direct, wanted {len(want)} distinct "
-                  f"value(s), still referenced by {sorted(owned - ours)}, and the pool "
-                  f"({len(p['k'])}) is past the RK operand's reach"); return 1
+            # R769: this group cannot be served — the constant is shared with a non-camera write, so
+            # mutating it in place would corrupt that user, and the pool is past the RK operand's
+            # 255 reach so no replacement constant is addressable from an RK operand.
+            #
+            # This used to `return 1` and abandon the WHOLE level, discarding the LOADK repoints
+            # already applied above. On the only two levels that reach here — Farm1_Level116 and
+            # LevelP6_28 — those discarded repoints were `birdCameraData`, THE GAMEPLAY CAMERA:
+            # `CameraSystem.lua` main#43 reads `zoom <- birdCameraData['ipad'].sx` and nothing else.
+            # So the all-or-nothing rule was throwing away the fix for the camera that causes the
+            # reported symptom, in order to stay consistent with `castleCameraData` — whose `sx` is
+            # a DERIVED value (`sx == screenWidth/(right-left)` holds exactly on 242/242 levels
+            # measured, while the bird camera's fails 254/255) that the engine recomputes live as
+            # `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)` (R753w).
+            #
+            # So: serve what can be served, leave this group alone, and report PARTIAL. Nothing is
+            # guessed at and no other level's behaviour changes — every level that patches fully
+            # today still takes the paths above and never reaches this branch.
+            unserved.append((ki, sorted(owned - ours)))
+            continue
         for pc, v in rk_w:
             i2 = p['code'][pc]
             if (i2 & 0x3f) != SETTABLE:
@@ -256,6 +273,14 @@ def main():
             p['k'].append(v)
             p['code'][pc] = (i2 & ~(0x1ff << 14)) | ((256 + len(p['k']) - 1) << 14)
             appended += 1
+
+    # R769: if NOTHING could be served, this is a genuine refusal — say so with the same detail the
+    # old all-or-nothing branch printed, and write no file. A partial result is only worth shipping
+    # when the part that landed is real.
+    if unserved and (inplace + appended) == 0:
+        ki, others = unserved[0]
+        print(f"  REFUSING {src.name}: constant {ki} is RK-direct, still referenced by {others}, "
+              f"and the pool ({len(p['k'])}) is past the RK operand's reach"); return 1
 
     patched = Dump(u).chunk(p)
 
@@ -278,8 +303,14 @@ def main():
     # and concluded 'the pipeline ships plain bytecode'; its last lines say otherwise.
     out.write_bytes(encrypt_bytes(wrap(patched)))
     r = sorted(ratios)[0]
+    part = ""
+    if unserved:
+        # Named, not summarised: a partial patch is a level where one camera is still wrong, and
+        # that must be greppable in a build log rather than hidden inside a total.
+        part = (f" PARTIAL — {len(unserved)} shared RK-direct group(s) left unscaled "
+                f"(const {', '.join(str(k) for k, _ in unserved)}); the gameplay camera IS scaled")
     print(f"  {src.name}: scaled {inplace + appended} ipad sx/sy by {r:.4f} "
-          f"({inplace} in-place, {appended} via new constants; target {int(tw)}x{int(th)}) -> {out.name}")
+          f"({inplace} in-place, {appended} via new constants; target {int(tw)}x{int(th)}) -> {out.name}{part}")
     return 0
 
 

@@ -1098,10 +1098,14 @@ fi
 if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
   AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
   echo "   R768: aspect camera fix — scaling ipad sx/sy for a ${AW}x${AH} screen, every level"
-  _n=0; _skip=0; _ref=0; : > /tmp/aspect_refused.txt
+  _n=0; _skip=0; _ref=0; _part=0; : > /tmp/aspect_refused.txt; : > /tmp/aspect_partial.txt
   while IFS= read -r _lv; do
-    if python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" >/dev/null 2>&1; then
+    if _out=$(python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" 2>&1); then
       mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+      # R769: a PARTIAL level had its GAMEPLAY camera scaled but left a shared RK-direct group
+      # alone. It counts as corrected — the camera the engine reads for zoom is right — but it is
+      # recorded by name so "which levels are not fully scaled" is answerable from a build log.
+      case "$_out" in *PARTIAL*) _part=$((_part+1)); echo "$_lv" >> /tmp/aspect_partial.txt ;; esac
     else
       _rc=$?; rm -f "$_lv.new"
       # rc 2 = nothing correctable. rc 1 = REFUSED on a bytecode shape the patcher will not guess at.
@@ -1115,13 +1119,36 @@ if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
       else _skip=$((_skip+1)); fi
     fi
   done < <(find "$WORK/assets/data/levels" -name '*.lua' | sort)
-  echo "   R768: $_n corrected, $_skip nothing-to-do, $_ref REFUSED (awkward bytecode; left as-is)"
+  echo "   R768: $_n corrected ($_part of them PARTIAL), $_skip nothing-to-do, $_ref REFUSED"
   [ "$_ref" -gt 0 ] && { echo "   R768: refused levels:"; sed 's|.*/levels/|      |' /tmp/aspect_refused.txt | head -12; }
+  [ "$_part" -gt 0 ] && { echo "   R769: partially scaled (gameplay camera fixed, overview left):"
+                          sed 's|.*/levels/|      |' /tmp/aspect_partial.txt | head -12; }
   # Coverage floor: this is a fix for EVERY level, so a run that quietly corrected a handful is a
-  # failure wearing a success message. 90% of the levels that HAVE something to correct.
+  # failure wearing a success message. R769 MEASURED the real number — 1067 of 1067 correctable
+  # levels reach the gameplay camera, so the old 90% floor tolerated ~106 silent failures that
+  # cannot actually happen. A REFUSAL is now the exceptional case, not the expected one.
   _tot=$((_n + _ref))
-  [ "$_tot" -gt 0 ] && [ $((_n * 100 / _tot)) -lt 90 ] && {
-      echo "   [FAIL] aspect fix reached only $_n/$_tot correctable level(s) — below the 90% floor"; exit 1; }
+  [ "$_tot" -gt 0 ] && [ $((_n * 100 / _tot)) -lt 99 ] && {
+      echo "   [FAIL] aspect fix reached only $_n/$_tot correctable level(s) — below the 99% floor"; exit 1; }
+  # A percentage cannot see WHICH level regressed, and at this coverage one new failure is 0.09% —
+  # invisible to any floor. So both exceptional sets are pinned BY NAME. R769 characterised the only
+  # two levels that cannot be scaled completely: each shares its camera constant with a NON-camera
+  # write AND has a pool past the RK operand's 255 reach, so that group can neither be mutated in
+  # place nor re-pointed. Their GAMEPLAY camera is still scaled (it is LOADK-fed); only the castle
+  # overview is left. Anything outside those two names is a regression and fails the build.
+  # `|| true` is LOAD-BEARING: this script runs under `set -e`, and grep exits 1 when it filters
+  # everything out — which is the SUCCESS case here. Without it the guard aborts the build precisely
+  # when nothing is wrong, silently leaving the previous APK on disk. That happened: the build
+  # printed "1067 corrected, 0 REFUSED" and then died, and the only visible symptom was an artifact
+  # whose hash had not moved.
+  _unexpected=$( { sed 's|.*/levels/||' /tmp/aspect_refused.txt; sed 's|.*/levels/||' /tmp/aspect_partial.txt; } 2>/dev/null \
+      | grep -vE '^(21_PiggyFarm/Farm1_Level116|6_MineAndDine/LevelP6_28)\.lua$' || true)
+  [ -n "$_unexpected" ] && {
+      echo "   [FAIL] aspect fix refused or only partly scaled a level outside the two documented cases (R769):"
+      printf '      %s\n' $_unexpected; exit 1; }
+  # And the two documented cases must STILL be partially scaled, not silently dropped: if a future
+  # change makes them refuse outright, the gameplay camera regresses on both and nothing above sees it.
+  [ "$_part" -eq 2 ] || { echo "   [FAIL] expected exactly 2 partial levels (R769), got $_part"; exit 1; }
   # And the level the owner actually reported MUST be fixed, by name. A corpus-wide percentage can
   # look healthy while missing the one case that started this (Poached Eggs 3-1 = Level43).
   grep -q '1_PoachedEggs/Level43.lua' /tmp/aspect_refused.txt 2>/dev/null && {
