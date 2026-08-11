@@ -281,5 +281,59 @@ PY
 [ "$PREMISE" = OK ]
 note $((1-$?)) "engine premise holds: CameraSystem main#43 indexes literal 'ipad' and reads .sx as zoom [$PREMISE]"
 
+# ---- case 8: the fix lands on THE DESIGNERS' OWN NUMBER -----------------------------------------
+# The strongest evidence this scalar is RIGHT rather than merely plausible, and the most independent:
+# every level authors a camera pan RECT (left/right/top/bottom) — its own statement of the level's
+# extent — and `patch_camera_aspect.py` NEVER READS IT (it reads screenWidth/screenHeight and sx/sy).
+# So the rect is an untouched yardstick.
+#
+# Measured across the corpus (R769f): visible height as a fraction of the level's OWN authored
+# vertical extent goes from median 0.615 (p10 0.613, p90 0.618) BEFORE to median 1.000 (p10 0.996,
+# p90 1.003) AFTER, with 527/556 levels (95%) within +/-2% of exact — against 0% before.
+#
+# The AFTER value here is read back from the REAL PATCHED FILE, not recomputed, so this tests the
+# pipeline and not the arithmetic. The per-level BEFORE differs (a level authored 1024x741 starts at
+# 0.638, not 0.615), so the universal assertion is on AFTER; BEFORE is asserted merely to be far from
+# 1.0, which is what makes the AFTER assertion non-vacuous.
+# TWLevel10 is authored 1872x1058 — a near-16:9 outlier whose ratio is 0.817, not 0.615. Including it
+# proves the property is not an artefact of the dominant 4:3 authoring. (Only 2 levels in the corpus
+# have BOTH a full bird rect and a non-768 authored height; many levels omit top/bottom entirely,
+# which is why a missing rect is reported rather than silently skipped.)
+CHECKED=0
+for pair in "1_PoachedEggs/Level96.lua:96" "1_PoachedEggs/Level43.lua:43" "packTalkweb_1_1/TWLevel10.lua:tw10"; do
+    rel=${pair%%:*}; tag=${pair##*:}
+    [ -f "$TMP/$tag.lua" ]  || extract "assets/data/levels/$rel" "$TMP/$tag.lua"
+    [ -f "$TMP/${tag}p.lua" ] || patch "$TMP/$tag.lua" "$TMP/${tag}p.lua"
+    R=$(python3 - "$TMP/$tag.lua" "$TMP/${tag}p.lua" <<'PY'
+import sys, importlib.util
+s = importlib.util.spec_from_file_location("pca", "tools/patch_camera_aspect.py")
+m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+SW, SH = 2340.0, 1080.0
+def frac(f):
+    p = m.Undump(m.unwrap(m.decrypt_bytes(open(f, 'rb').read()))[0]).proto()
+    _per, c = m.ipad_writes(p, 'birdCameraData')
+    need = ('sx', 'screenWidth', 'top', 'bottom')
+    if not all(isinstance(c.get(k), (int, float)) for k in need):
+        return None
+    return (SH / SW) * (c['screenWidth'] / c['sx']) / abs(c['bottom'] - c['top'])
+a, b = frac(sys.argv[1]), frac(sys.argv[2])
+print("NORECT" if a is None or b is None else f"{a:.3f} {b:.3f}")
+PY
+)
+    if [ "$R" = NORECT ]; then
+        note 0 "${rel##*/}: no bird pan rect — cannot measure against the authored extent"
+        continue
+    fi
+    B=${R%% *}; A=${R##* }
+    CHECKED=$((CHECKED+1))
+    python3 -c "import sys; sys.exit(0 if abs($A-1.0)<=0.02 else 1)"
+    note $((1-$?)) "${rel##*/}: corrected view = ${A}x the level's OWN authored vertical extent (want 1.00)"
+    # Valid for ANY authored aspect: 4:3 levels start at 0.615, TWLevel10 at 0.817 — both far from 1.
+    python3 -c "import sys; sys.exit(0 if abs($B-1.0)>0.05 else 1)"
+    note $((1-$?)) "...NEGATIVE CONTROL: unpatched was ${B}x, not 1.00 — so the check above can fail"
+done
+[ "$CHECKED" -ge 3 ]
+note $((1-$?)) "all 3 sample levels were actually measured ($CHECKED) — no silent skips"
+
 echo "ASPECTFIX: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
