@@ -578,8 +578,16 @@ fi
 # protocol's own sampling resolution, so it cannot tell "responded in 880 ms" from "responded at once
 # and the next capture arrived 880 ms later". This times touch-arrival -> next-frame-completion with
 # one clock inside the shim, which that method structurally cannot do.
+# R759b: trailing SUFFIX, same as the affinity flags and WAFLOG (R754r). INPUTLAT meets that
+# fix's own criterion — it is a diagnostic you layer on the OWNER'S build to measure THEIR
+# configuration — and it had the identical collision: `<play flags> + INPUTLAT` and INPUTLAT
+# alone produced one filename. Found by using it, not by auditing.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INPUTLAT"; OUT_APK="angrybirds-8.0.3-arm64-inputlat.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INPUTLAT"
+    case "$OUT_APK" in
+        *inputlat*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-inputlat.apk" ;;
+    esac
 fi
 # ABSHIM_AUDIOTIME=1 — can the mixer beat real time? Implies ABSHIM_AUDIO (nothing to time when
 # nativeMixData is a no-op). R136ac measured ~22.9 ms per 8192-byte buffer on the x86 proxy and

@@ -5647,6 +5647,54 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### ✅ R760 — **INPUT LATENCY RE-MEASURED ON THE CURRENT BUILD: 47.6 ms, and the ancestor's 48.5 ms REPLICATES.** Plus a third instance of the name collision, found by using the flag
+
+The record's latency figure carried a caveat it had never shed: *"48.5 ms mean (measured on an
+ANCESTOR)"*. With the phone attached and every other performance axis settled tonight, that was the
+last number on the owner's stated list resting on a build that no longer exists.
+
+🚫 **THE SCREENSHOT-DIFF HARNESS REFUSED TO ANSWER, WHICH IS THE CORRECT OUTCOME.**
+`phone_latency.sh` measures its own sampling period first and declines to report a latency it cannot
+resolve:
+
+```
+median sampling period: 788 ms  <- the finest latency this method can resolve
+n=8  min=837  median=870  max=931
+[FAIL] PROTOCOL-LIMITED: the median (870 ms) is not 3x the sampling period (788 ms).
+       This method cannot resolve this latency; the number above is the protocol, not the game.
+```
+
+That guard exists because a *"median 1.77 s"* was once quoted from exactly this method and used to
+conclude latency was decoupled from throughput. **It just earned its keep: a plausible-looking
+870 ms was available and was refused.**
+
+✅ **The right instrument is `ABSHIM_INPUTLAT`, which timestamps inside the shim and is immune to
+`screencap` sampling.** Built on the OWNER'S configuration (play flags + probe,
+`ca4548c585844d8f`), driven with 50+ real taps in a level:
+
+```
+[inputlat] touch->next-frame-completion: n=55  mean=47559 us  max=145664 us
+  16-32 ms:   7        32-64 ms:  42   (mode)
+  64-128 ms:  4        128-256 ms: 2
+  action codes seen: a0=51 a1=51 (recorded, not assumed)
+```
+
+⭐ **47.6 ms mean on the CURRENT build against 48.5 ms on the ancestor — within 2%. The old figure
+REPLICATES; it did not need revising, it needed confirming, and now it is confirmed on a build that
+exists.** Against the 38 ms mean frame interval measured in R759 that is **~1.25 frames**, which
+matches the record's standing insistence that this is NOT "sub-frame" latency (R656).
+
+📌 The tail is small but real: 6 of 55 taps took over 64 ms and 2 exceeded 128 ms (max 146 ms). Not
+enough to call a defect, and consistent with R759's finding that frame cost is scene-dependent.
+
+🐛 **THIRD INSTANCE OF THE R754r NAME COLLISION, and again found by USING the flag rather than
+auditing for it.** `ABSHIM_INPUTLAT` assigned `OUT_APK` outright, so `<play flags> + INPUTLAT` and
+`INPUTLAT` alone were the same filename — I would have measured, and possibly overwritten, the wrong
+artifact. It meets R754r's own stated criterion for conversion (a diagnostic layered on the OWNER'S
+build to measure THEIR configuration, the same argument used for `WAFLOG`), so it is now a trailing
+suffix. **R754r deliberately converted only 5 of ~20 same-shaped flags and said so; this is what
+that honesty costs — the remainder surface one at a time, in use.**
+
 ### 📐 R759 — **FRAME PACING OF THE OWNER'S BUILD, MEASURED AT LAST: no severe hitches in gameplay, and the 12.6-second worst case is the LEVEL LOAD**
 
 Every fps figure this project has ever recorded is a **median over 300-frame blocks**, because the
