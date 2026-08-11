@@ -171,6 +171,12 @@ adb install -r out/angrybirds-8.0.3-arm64.apk     # or sideload via the file man
 adb logcat -s abshim                              # watch the shim boot
 ```
 
+⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
+reported from real play. To actually PLAY, install `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`
+= `a2225cbdadab641a` instead (save guard + dead-zone fix + pinch-zoom + every episode
+unlocked). See README.md “Which APK do you actually want?” for the build command.
+**Always `install -r`; never `adb uninstall` — it wipes the save.**
+
 The shim logs its whole boot to logcat under the tag **`abshim`**:
 ```
 abshim: engine 11248680 bytes …          abshim: guest JNI_OnLoad -> 0x10006 (OK)

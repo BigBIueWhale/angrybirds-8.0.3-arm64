@@ -630,6 +630,12 @@ adb logcat -c && adb logcat -s abshim                  # clear, then watch ONLY 
 # launch the app from the launcher; watch the boot sequence stream
 ```
 
+⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
+reported from real play. To actually PLAY, install `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`
+= `a2225cbdadab641a` instead (save guard + dead-zone fix + pinch-zoom + every episode
+unlocked). See README.md “Which APK do you actually want?” for the build command.
+**Always `install -r`; never `adb uninstall` — it wipes the save.**
+
 ### If the install itself is refused
 
 None of these are shim problems — they are Samsung/Android install policy, and each has a

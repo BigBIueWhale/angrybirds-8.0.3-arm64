@@ -59,9 +59,15 @@ PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
 # "the deliverable. Sideload it:" pointing at the reference port, zero mentions of the play
 # build. Fixing README alone would have left the other user-facing door open, so both are
 # required to name it.
-for DOC in README.md RELEASE_NOTES.md; do
+# Every doc that tells a user to `adb install -r` the REFERENCE PORT must also point at the play
+# build. Discovered by sweeping for install lines instead of waiting for a fifth instance:
+# README.md and RELEASE_NOTES.md were the first two, port/REPRODUCE.md and port/ONDEVICE.md the
+# next. Enumerated, not listed, so a NEW doc with an install line is covered the day it lands.
+INSTALL_DOCS=$(grep -rl "adb install -r out/angrybirds-8.0.3-arm64.apk" --include='*.md' . 2>/dev/null \
+               | sed 's|^\./||' | sort -u)
+for DOC in $INSTALL_DOCS; do
   grep -q "$(basename "$PLAY_APK")" "$DOC" \
-    && ok "$DOC names the build to PLAY, not only the reference port" \
+    && ok "$DOC installs the reference port AND points at the build to PLAY" \
     || bad "$DOC never names $(basename "$PLAY_APK") — the build the owner actually plays;
          its install instructions then point at the faithful port, which still has the four
          reported bugs by design"
