@@ -117,13 +117,25 @@ fi
 # bytes and WAF-leaked bytes. It exists because QUARANTINE_N cannot be raised (the lever on the
 # star-loss root cause) without knowing the REAL peak rather than the 256 MB nominal.
 if [ "${ABSHIM_HEAPHW:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HEAPHW"; OUT_APK="angrybirds-8.0.3-arm64-heaphw.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HEAPHW"
+    case "$OUT_APK" in
+        *heaphw*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-heaphw.apk" ;;
+    esac
 fi
 if [ "${ABSHIM_SAVGUARD:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SAVGUARD"; OUT_APK="angrybirds-8.0.3-arm64-savguard.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SAVGUARD"
+    case "$OUT_APK" in
+        *savguard*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-savguard.apk" ;;
+    esac
 fi
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"; OUT_APK="angrybirds-8.0.3-arm64-slowcall.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL"
+    case "$OUT_APK" in
+        *slowcall*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
+    esac
 fi
 # ABSHIM_OPENER=1 — the DEAD-ZONE caller attribution (R704p). The owner reports 4-5 s of complete
 # unresponsiveness after ANY UI operation in the level selector. R704i measured that returning to an
@@ -133,13 +145,20 @@ fi
 # hooks the function ENTRY (where LR really is the caller) and cross-tabs call site x fresh/re-load,
 # and times each burst in ms so the finding can be checked against the owner's "four to five seconds".
 if [ "${ABSHIM_OPENER:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_OPENER"; OUT_APK="angrybirds-8.0.3-arm64-opener.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_OPENER"
+    case "$OUT_APK" in
+        *opener*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-opener.apk" ;;
+    esac
 fi
 # ABSHIM_KEEPASSETS=1 — the DEAD-ZONE fix (R704u). Asset-only: no shim flag, so nothing is added to
 # AUDIO_FLAG; the substitution happens at asset-staging time further down. Named here so the artifact
 # is distinct, and named BELOW SAVGUARD so the combined build below wins over either alone.
 if [ "${ABSHIM_KEEPASSETS:-0}" = 1 ]; then
-    OUT_APK="angrybirds-8.0.3-arm64-keepassets.apk"
+    case "$OUT_APK" in
+        *keepassets*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-keepassets.apk" ;;
+    esac
 fi
 # THE BUILD FOR THE OWNER: both of their live bugs at once — stars (R703) and the dead zone (R704u).
 # Shipping these separately would make them choose which bug to keep.
@@ -279,7 +298,11 @@ fi
 # …-luavmfast.apk R285), all from one cause: a feature promoted to default while its variant flag
 # stayed behind. To turn it OFF use ABSHIM_NO_PNGFAST, the escape hatch that actually exists.
 if [ "${ABSHIM_GPUCAP:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHADERDUMP"; OUT_APK="angrybirds-8.0.3-arm64-gpucap.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHADERDUMP"
+    case "$OUT_APK" in
+        *gpucap*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gpucap.apk" ;;
+    esac
 fi
 # ABSHIM_PERF=1 — the per-frame COST-SPLIT variant, on arm64. Release configuration plus the
 # [perf]/[perf-split] heartbeat, which divides a frame into emulator / native bridges / JNI /
@@ -301,13 +324,20 @@ fi
 # ABSHIM_PERF, so none of that cost is in the deliverable — verify by rebuilding and comparing
 # hashes.
 if [ "${ABSHIM_PERF:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PERF"; OUT_APK="angrybirds-8.0.3-arm64-perf.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PERF"
+    case "$OUT_APK" in
+        *perf*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-perf.apk" ;;
+    esac
 fi
 # ABSHIM_NOLUAOPS=1 — the A/B arm for R473/R474's two new opcodes: compiles LOADNIL and TESTSET out
 # of the native VM dispatch so the arms differ in exactly those two case labels (R421/R475).
 if [ "${ABSHIM_NOLUAOPS:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOLUAOPS"
-    OUT_APK="angrybirds-8.0.3-arm64-noluaops.apk"
+    case "$OUT_APK" in
+        *noluaops*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-noluaops.apk" ;;
+    esac
 fi
 # ABSHIM_NOLUAINS=1 — the A/B arm for R507's native SETTABLE INSERT: compiles the insert out so the
 # arms differ in exactly that one block. R507 shipped the insert on CORRECTNESS evidence (verify,
@@ -315,7 +345,10 @@ fi
 # it does NOT disable SETTABLE's native UPDATE path — only the absent-key insert.
 if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOLUAINS"
-    OUT_APK="angrybirds-8.0.3-arm64-noluains.apk"
+    case "$OUT_APK" in
+        *noluains*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-noluains.apk" ;;
+    esac
 fi
 # ABSHIM_LUAPROF=1 — the LUA-COST variant, on arm64: luatime (share of wall clock) + the per-opcode
 # histogram + the run-length/callee split, together in one build so a single device run prices the
@@ -334,7 +367,10 @@ fi
 # is not. Do not quote a frame rate from this build.
 if [ "${ABSHIM_LUAPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME -DABSHIM_LUAOP -DABSHIM_LUACALL"
-    OUT_APK="angrybirds-8.0.3-arm64-luaprof.apk"
+    case "$OUT_APK" in
+        *luaprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luaprof.apk" ;;
+    esac
 fi
 # ABSHIM_LUATIME_ONLY=1 — luatime WITHOUT the per-opcode hook, and it exists because combining them
 # is a confound rather than a convenience.
@@ -347,7 +383,11 @@ fi
 # which is the shape of error this project keeps paying for (R76's drift, R132's 2.1us bridge call).
 # So the comparison against x86's LUATIME-only figure gets its own LUATIME-only build.
 if [ "${ABSHIM_LUATIME_ONLY:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME"; OUT_APK="angrybirds-8.0.3-arm64-luatime.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUATIME"
+    case "$OUT_APK" in
+        *luatime*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luatime.apk" ;;
+    esac
 fi
 # ABSHIM_GTVERIFY — native luaV_gettable on arm64. VERIFY computes the native answer
 # and lets the emulated body run anyway, asserting both agree; FAST skips the body. Verify before
@@ -365,7 +405,10 @@ fi
 # on-device A/B earns the promotion.
 if [ "${ABSHIM_GTVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HGETVERIFY -DABSHIM_GTVERIFY"
-    OUT_APK="angrybirds-8.0.3-arm64-gtverify.apk"
+    case "$OUT_APK" in
+        *gtverify*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gtverify.apk" ;;
+    esac
 fi
 # ABSHIM_GTFAST / ABSHIM_HGETFAST — RETIRED (R301). MEASURED obsolete, not assumed: with the native
 # Lua VM on (which is what ships), `luaV_gettable` takes 571,600 calls in a playthrough and gt_native
@@ -391,7 +434,11 @@ fi
 # R107 is the precedent for a proxy ratio failing to transfer, and R133 measured the A56 weighting
 # Lua far more heavily than x86 does (81% of wall vs 65-71%), which could push it either way.
 if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_VERIFY"; OUT_APK="angrybirds-8.0.3-arm64-luavmverify.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAVM_VERIFY"
+    case "$OUT_APK" in
+        *luavmverify*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luavmverify.apk" ;;
+    esac
 fi
 # THE NATIVE LUA VM IS NOW ON BY DEFAULT — it is part of the deliverable, not a variant.
 #
@@ -515,7 +562,11 @@ if [ "${ABSHIM_BIGCORE:-0}" = 1 ]; then
     esac
 fi
 if [ "${ABSHIM_TABLEHW:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_TABLEHW"; OUT_APK="angrybirds-8.0.3-arm64-tblhw.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_TABLEHW"
+    case "$OUT_APK" in
+        *tblhw*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-tblhw.apk" ;;
+    esac
 fi
 # R754r: TRAILING SUFFIX, not an assignment. These four sat BELOW the suffix rules and overwrote
 # the whole name, so `<play flags> + ABSHIM_WAFLOG` and `ABSHIM_WAFLOG` alone produced the SAME filename --
@@ -546,24 +597,40 @@ fi
 # ABSHIM_HALFCALL=1 — MEASUREMENT ONLY: skip every other mix call, to test whether cost scales
 # with the NUMBER of invocations (R215 showed it does not scale with frames). Never shipped.
 if [ "${ABSHIM_HALFCALL:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HALFCALL"; OUT_APK="angrybirds-8.0.3-arm64-halfcall.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HALFCALL"
+    case "$OUT_APK" in
+        *halfcall*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-halfcall.apk" ;;
+    esac
 fi
 # ABSHIM_HALFMIX=1 — MEASUREMENT ONLY: ask the mixer for half the frames, to see whether its cost
 # scales with frame count. Produces wrong audio by design. Never shipped.
 if [ "${ABSHIM_HALFMIX:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HALFMIX"; OUT_APK="angrybirds-8.0.3-arm64-halfmix.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HALFMIX"
+    case "$OUT_APK" in
+        *halfmix*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-halfmix.apk" ;;
+    esac
 fi
 # ABSHIM_NOMIX=1 — MEASUREMENT ONLY: audio build with the guest mix skipped (silent buffer).
 # Bounds what a native mixer could return before anyone builds one. Never shipped.
 if [ "${ABSHIM_NOMIX:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOMIX"; OUT_APK="angrybirds-8.0.3-arm64-nomix.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_NOMIX"
+    case "$OUT_APK" in
+        *nomix*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-nomix.apk" ;;
+    esac
 fi
 # ABSHIM_IDIVFAST=1 — replace the engine's software division with ARMv7 sdiv/udiv in guest memory.
 # ~5% of all emulated bytes measured on the A56 (R205). Semantics verified against the engine's own
 # routines including divide-by-zero saturation (R206) and end to end through the *mod wrappers
 # (R207). Default OFF until an on-device A/B earns it.
 if [ "${ABSHIM_IDIVFAST:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_IDIVFAST"; OUT_APK="angrybirds-8.0.3-arm64-idivfast.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_IDIVFAST"
+    case "$OUT_APK" in
+        *idivfast*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-idivfast.apk" ;;
+    esac
 fi
 # ABSHIM_GPROF=1 — per-block guest profiler: which GUEST code is the emulator actually executing.
 # Wired for arm64 by R205 to answer one question the device could not otherwise answer: after the
@@ -571,7 +638,11 @@ fi
 # engine's own MIXER running under emulation. A per-block hook slows everything, so the ABSOLUTE
 # numbers mean nothing here — the RANKING is the product.
 if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GPROF"; OUT_APK="angrybirds-8.0.3-arm64-gprof.apk"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GPROF"
+    case "$OUT_APK" in
+        *gprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gprof.apk" ;;
+    esac
 fi
 # ABSHIM_INPUTLAT=1 — input->frame latency measured INSIDE the shim. The user's complaint is
 # RESPONSIVENESS, and the only latency figure this project has (~881 ms) sits at the screenshot-diff
@@ -594,17 +665,27 @@ fi
 # predicts the A56 will NOT keep up; this is the build that checks that on the device.
 if [ "${ABSHIM_AUDIOTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOTIME"
-    OUT_APK="angrybirds-8.0.3-arm64-audiotime.apk"
+    case "$OUT_APK" in
+        *audiotime*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-audiotime.apk" ;;
+    esac
 fi
 # ABSHIM_AUDIOFMT=1 — log the format the engine REQUESTS at AudioOutput.<init>. Implies ABSHIM_AUDIO.
 if [ "${ABSHIM_AUDIOFMT:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOFMT"; OUT_APK="angrybirds-8.0.3-arm64-audiofmt.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_AUDIOFMT"
+    case "$OUT_APK" in
+        *audiofmt*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-audiofmt.apk" ;;
+    esac
 fi
 # ABSHIM_NATIVEMIX=1 — run the mixer's per-channel loop natively (R233/R234). Implies ABSHIM_AUDIO.
 # mixblock.c is added to MODS ONLY here, so the deliverable is byte-identical without this flag.
 if [ "${ABSHIM_NATIVEMIX:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEMIX"
-    OUT_APK="angrybirds-8.0.3-arm64-nativemix.apk"
+    case "$OUT_APK" in
+        *nativemix*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-nativemix.apk" ;;
+    esac
 fi
 # ABSHIM_NATIVEFRAME=1 — run the mixer's whole FRAME LOOP natively (R425-R431). Implies ABSHIM_AUDIO.
 # NATIVEMIX intercepts every 2 frames and R382/R410 measured that interception at 97.8% of the work
@@ -630,7 +711,10 @@ fi
 # proven on the real asset corpus rather than on two captures (the pattern R436 used for audio).
 if [ "${ABSHIM_ZFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFVERIFY"; MODS_EXTRA="$MODS_EXTRA zfast"
-    OUT_APK="angrybirds-8.0.3-arm64-zfverify.apk"
+    case "$OUT_APK" in
+        *zfverify*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-zfverify.apk" ;;
+    esac
 fi
 # ABSHIM_ZFAST=1 — run zlib's inflate_fast natively (R446-R452).
 # R456: ON BY DEFAULT. Load 29.9 -> 23.4 s with disjoint ranges, decode verified against the guest's
@@ -653,32 +737,47 @@ fi
 # judged against offline. The mixer proved capture beats synthesis for exactly this (R392-R398).
 if [ "${ABSHIM_ZSNAP:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZSNAP"
-    OUT_APK="angrybirds-8.0.3-arm64-zsnap.apk"
+    case "$OUT_APK" in
+        *zsnap*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-zsnap.apk" ;;
+    esac
 fi
 # ABSHIM_ZSNAP_WIN=1 — same capture, but holds out for a call with a LIVE window (wsize/whave != 0).
 # R449: the first calls have none, so the default capture covers only the no-window path.
 if [ "${ABSHIM_ZSNAP_WIN:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZSNAP -DABSHIM_ZSNAP_WIN"
-    OUT_APK="angrybirds-8.0.3-arm64-zsnapwin.apk"
+    case "$OUT_APK" in
+        *zsnapwin*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-zsnapwin.apk" ;;
+    esac
 fi
 # ABSHIM_LUPROF=1 — MEASUREMENT ONLY. Times the Lua interpreter the same three-hook way, measuring
 # what remains AFTER ABSHIM_LUAVM_FAST's acceleration of its loop head.
 if [ "${ABSHIM_LUPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUPROF"
-    OUT_APK="angrybirds-8.0.3-arm64-luprof.apk"
+    case "$OUT_APK" in
+        *luprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luprof.apk" ;;
+    esac
 fi
 # ABSHIM_LZPROF=1 — MEASUREMENT ONLY. Times the LZMA SDK's inner decoder with three hooks so block
 # chaining survives, answering "is 2.02 GB of emulated bytes worth seconds?" BEFORE any is written.
 if [ "${ABSHIM_LZPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LZPROF"
-    OUT_APK="angrybirds-8.0.3-arm64-lzprof.apk"
+    case "$OUT_APK" in
+        *lzprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-lzprof.apk" ;;
+    esac
 fi
 # ABSHIM_ZPROF=1 — MEASUREMENT ONLY, makes nothing faster. Times inflate_fast with TWO hooks
 # instead of GPROF's one-per-block, so block chaining survives and the share it reports is close to
 # real wall time (R444: GPROF plausibly over-weights tight loops).
 if [ "${ABSHIM_ZPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZPROF"
-    OUT_APK="angrybirds-8.0.3-arm64-zprof.apk"
+    case "$OUT_APK" in
+        *zprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-zprof.apk" ;;
+    esac
 fi
 # ABSHIM_ADLERFAST=1 — run zlib's adler32 natively (R437-R440). 8.30% of the LOAD is that one
 # function. Confirmed bit-exact against the engine's own by test_adler32.sh, 88/88.
@@ -692,13 +791,20 @@ else
 fi
 if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_NATIVEFRAME -DABSHIM_NFVERIFY"
-    OUT_APK="angrybirds-8.0.3-arm64-nfverify.apk"
+    case "$OUT_APK" in
+        *nfverify*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-nfverify.apk" ;;
+    esac
 fi
 # ABSHIM_HALFRATE=1 — MEASUREMENT: halve the AudioTrack rate at the AudioOutput constructor, so the
 # mixer is asked for half the bytes per second (R243). Implies ABSHIM_AUDIO. Pitch correctness is NOT
 # established — see the comment in jni_entry.c.
 if [ "${ABSHIM_HALFRATE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_HALFRATE"; OUT_APK="angrybirds-8.0.3-arm64-halfrate.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_HALFRATE"
+    case "$OUT_APK" in
+        *halfrate*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-halfrate.apk" ;;
+    esac
 fi
 # ABSHIM_MIXPROBE=1 — hook engine+0x6468e0 and READ the mixer's loop operands (width, dst base,
 # r5/r6/r7, count, gain, and the voice's own src/dst buffer bounds) instead of inferring them from
@@ -706,7 +812,11 @@ fi
 # write the audio buffer at a silently wrong index, so it gets read rather than assumed. Implies
 # ABSHIM_AUDIO — with the mixer no-oped there are no operands to observe.
 if [ "${ABSHIM_MIXPROBE:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_MIXPROBE"; OUT_APK="angrybirds-8.0.3-arm64-mixprobe.apk"
+    AUDIO_FLAG="$AUDIO_FLAG $AUDIO_ON -DABSHIM_MIXPROBE"
+    case "$OUT_APK" in
+        *mixprobe*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-mixprobe.apk" ;;
+    esac
 fi
 
 # The layer-4 FCM control build's NAME lives here with every other variant's, while the manifest
@@ -714,7 +824,10 @@ fi
 # build — which is why the name could not be resolved without one. Losing this line would give the
 # CONTROL build the DELIVERABLE's filename; test_buildnames.sh checks exactly that.
 if [ "${ABSHIM_FIREBASE_CONTROL:-0}" = 1 ]; then
-    OUT_APK="angrybirds-8.0.3-arm64-fbcontrol.apk"
+    case "$OUT_APK" in
+        *fbcontrol*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-fbcontrol.apk" ;;
+    esac
 fi
 
 # ABSHIM_TARGETSDK=<n> — rewrite android:targetSdkVersion in the manifest (R376). UNSET = untouched,

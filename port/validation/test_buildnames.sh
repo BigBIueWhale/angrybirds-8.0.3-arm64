@@ -36,6 +36,8 @@ bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
 
 echo "=== build-variant output names (from $BUILD itself, no build) ==="
 
+
+
 # resolve <script> <env...> -> the OUT_APK that script would write
 name_of(){ local sc="$1"; shift; env "$@" ABSHIM_PRINT_NAME=1 bash "$sc" 2>/dev/null | tail -1 | cut -f1; }
 # name AND compiled flags — a collision is same NAME with DIFFERENT flags, nothing else
@@ -56,6 +58,33 @@ DEFFLAGS=$(norm "$(nf_of "$BUILD" | sed "s/^[^\t]*\t//")")
 [ "$N" = "angrybirds-8.0.3-arm64.apk" ] \
     && ok "default build is still angrybirds-8.0.3-arm64.apk" \
     || bad "default build renamed to '$N' — the README/gate/release notes all cite the old path"
+
+# R762: THE WHOLE CLASS, not one flag at a time. Three collisions surfaced tonight ONE AT A TIME, in
+# use (FASTCLUSTER, WAFLOG, INPUTLAT), because a flag that ASSIGNS OUT_APK from below the trailing-
+# suffix rules discards every suffix earned above it — so `<play flags> + FLAG` and `FLAG` alone are
+# ONE FILENAME. That is how a contaminated control happens (R754b/R754f) and how a measurement arm
+# gets silently overwritten by a shipping build. R754r converted 5 by hand and SAID it was partial;
+# this enumerates every gated flag in build_apk.sh and fails if ANY of them still collides, so the
+# next one cannot arrive unannounced.
+# Refuted flags are exempt BY CONSTRUCTION, not by allowlist: build_apk.sh refuses them, so both
+# arms emit the refusal text and "bare == combined" is trivially true without any name existing.
+echo "=== no flag collides with the play-flag set (R762) ==="
+PLAYSET="ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1"
+PLAYNM=$(name_of "$BUILD" $PLAYSET)
+REFUTED_FLAGS=$(awk -F'\t' '!/^#/ && NF>=3 {print $1}' port/REFUTED.tsv 2>/dev/null | tr '\n' ' ')
+coll=0; seen=0
+for fl in $(grep -oE 'if \[ "\$\{(ABSHIM_[A-Z0-9_]+):-0\}" = 1 \]' "$BUILD" \
+            | sed 's/.*{\(ABSHIM_[A-Z0-9_]*\):.*/\1/' | sort -u); do
+    case " $REFUTED_FLAGS " in *" $fl "*) continue ;; esac
+    seen=$((seen+1))
+    bare=$(name_of "$BUILD" "$fl=1"); comb=$(name_of "$BUILD" $PLAYSET "$fl=1")
+    if [ "$bare" = "$comb" ] && [ "$comb" != "$PLAYNM" ]; then
+        echo "        $fl: '<play> + $fl' and '$fl' alone are BOTH '$bare'"
+        coll=$((coll+1))
+    fi
+done
+[ "$coll" -eq 0 ] && ok "no flag collides with the play set ($seen non-refuted flag(s) checked)" \
+                  || bad "$coll flag(s) collide with the play set — convert them to trailing suffixes"
 
 # ---- 2. audio-off variants are labelled, and do not collide ----------------------------------
 declare -a CASES=(
