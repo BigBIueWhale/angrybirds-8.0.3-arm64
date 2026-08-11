@@ -5870,6 +5870,19 @@ fitting 62% more vertical world on the same glass, not a defect. `ABSHIM_ASPECT_
 
 **Without running the unpatched control in the emulator I would have shipped a build that crashes.**
 
+⚠️ **WHAT IS *NOT* PROVEN: LEVEL43 VISUALLY — the level the owner actually reported.** The visual
+proof above is `Level96`. I tried to force `Level43` through `ABSHIM_LEVELSUB` (tutorial-slot
+substitution) and **BOTH ARMS FAILED IDENTICALLY** — `frames reached 1 (<700) — the engine did not
+get through loading this level`, with the `[levelsub]` redirect confirmed firing in both. **The
+CONTROL failed the same way, so this is the harness being unable to load Level43 through the
+tutorial slot — not the fix.** Level43 likely needs progression state that slot does not provide.
+
+What IS established for Level43 specifically: **inside the shipped APK its `bird.sx` and
+`castle.sx` are both `0.6257 -> 0.3851`, with `left/right/top` untouched** — the data is correct in
+the artifact. Combined with a mechanism that is one scalar applied uniformly to every level, and a
+visual demonstration on another level of the same episode, that is strong but it is NOT the same as
+seeing 3-1 reframed. **Do not record Level43 as visually verified. The remaining proof is the phone.**
+
 📌 Deliverable `af05dc37da3fdd59` and the owner's current build `a2225cbdadab641a` are UNCHANGED —
 this is opt-in. New artifact: `…-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk` = `3446acdc10fb0a36`
 (the target screen is IN the name: the correction factor is derived from it, so two targets are two
