@@ -5883,6 +5883,8 @@ the artifact. Combined with a mechanism that is one scalar applied uniformly to 
 visual demonstration on another level of the same episode, that is strong but it is NOT the same as
 seeing 3-1 reframed. **Do not record Level43 as visually verified. The remaining proof is the phone.**
 
+📌 **THREE independent emulator routes to Level43 were tried and all three failed for UNRELATED environment reasons — recorded so nobody spends the time again:** (1) `ABSHIM_LEVELSUB` tutorial-slot substitution — the redirect fires but the engine reaches only 1 frame, **and the CONTROL fails identically**; (2) `emu_ingamecompare.sh` — written for Level43 per its own header, but it has NO level-targeting parameter and lands wherever the seeded save + tap sequence go (Level91/95/96); (3) direct UI automation to the Poached Eggs grid — the emulator's **Launcher3 crashed** and the taps never reached the selector. `seed_progress.py` does not help either: it controls what is UNLOCKED, not where the game resumes. **Level43 tile is #43 in a paged grid whose level-1 tile is at (230,187); reaching it needs page-aware navigation that does not exist here. One tap on the real phone settles what an hour of emulator automation could not.**
+
 📌 Deliverable `af05dc37da3fdd59` and the owner's current build `a2225cbdadab641a` are UNCHANGED —
 this is opt-in. New artifact: `…-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk` = `3446acdc10fb0a36`
 (the target screen is IN the name: the correction factor is derived from it, so two targets are two
