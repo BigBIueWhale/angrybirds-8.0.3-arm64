@@ -55,6 +55,17 @@ APK="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
 # problem was that the OTHER one — the one actually on the phone — was named nowhere.
 # Three things, because naming it is not enough if the name or the recipe is wrong:
 PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+# RELEASE_NOTES.md had the IDENTICAL defect and was missed by the first pass of this check:
+# "the deliverable. Sideload it:" pointing at the reference port, zero mentions of the play
+# build. Fixing README alone would have left the other user-facing door open, so both are
+# required to name it.
+for DOC in README.md RELEASE_NOTES.md; do
+  grep -q "$(basename "$PLAY_APK")" "$DOC" \
+    && ok "$DOC names the build to PLAY, not only the reference port" \
+    || bad "$DOC never names $(basename "$PLAY_APK") — the build the owner actually plays;
+         its install instructions then point at the faithful port, which still has the four
+         reported bugs by design"
+done
 if ! grep -q "$(basename "$PLAY_APK")" README.md; then
     bad "README.md never names $(basename "$PLAY_APK") — the build the owner actually plays.
          Its install instructions then point at the faithful port, which still has the four
