@@ -128,6 +128,15 @@ echo "== module mutation test: break one invariant, confirm that module's test f
 case_run galloc     galloc     "galloc.c" galloc.c \
   's/uint32_t s = want + ALIGN;/uint32_t s = want;/'
 
+# galloc_wafwatch (R764): the predicate behind R754q's LOAD-BEARING ZERO. That finding excluded eight
+# candidate write-after-free writer PCs because the probe reported zero freed-node stores across
+# ~78,000 executions — and a zero produced by a predicate that can only ever say "no" is
+# indistinguishable from a zero produced by innocent code. The test was written for exactly that
+# reason; this proves the test can NOTICE. Mutation: make galloc_waf_watch always return 0, which is
+# precisely the silent-no-op failure mode. Single TU — the test #includes galloc.c — so NO extra srcs.
+case_run galloc_wafwatch galloc_wafwatch "" galloc.c \
+  's/    return qh_has(a, addr & ~15u);/    return 0;/'
+
 # utf: the UTF-8 continuation-byte check. Accepting any second byte makes malformed sequences decode.
 case_run utf        utf        "utf.c" utf.c \
   's/(s\[1\] & 0xC0) != 0x80/0/'
