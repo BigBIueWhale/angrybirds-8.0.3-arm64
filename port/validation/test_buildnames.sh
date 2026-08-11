@@ -278,9 +278,13 @@ done
 # Broadening case 4's regex to any default would flag every defaulted variable (${ABSHIM_AVD:-abtest}
 # and friends), so this asserts the specific, checkable property instead: if a script invokes the
 # aspect patcher with a width and height, the artifact name must carry both.
-for S in port/build_apk_x86_release.sh port/build_apk.sh; do
+ASPECT_N=0
+for S in port/*.sh; do
     [ -f "$S" ] || continue
+    # DISCOVERED, not hardcoded. A hand-maintained subject list is how mutation_modules.sh came to
+    # run 13 of its 20 cases while still reporting success; the same rot applies here.
     grep -q 'patch_camera_aspect.py' "$S" || continue
+    ASPECT_N=$((ASPECT_N+1))
     # Look at EVERY line that builds an "aspectfix" name fragment, not just the *_APK= line:
     # build_apk.sh composes the suffix into a helper var first (_asfx="aspectfix${W}x${H}"), so
     # grepping only the assignment line reported a false FAILURE on a script that is correct.
@@ -295,6 +299,14 @@ for S in port/build_apk_x86_release.sh port/build_apk.sh; do
          artifacts back the emulator screenshots in the visual ledger."
     fi
 done
+# A discovery loop that discovers nothing must FAIL, not pass quietly: if the patcher is renamed and
+# this grep stops matching, every dial-name guarantee above evaporates with no visible signal.
+if [ "$ASPECT_N" -ge 1 ]; then
+    ok "aspect dial-name check found $ASPECT_N caller(s) of patch_camera_aspect.py"
+else
+    bad "aspect dial-name check found NO caller of patch_camera_aspect.py — it checked nothing.
+         Either the patcher was renamed or the glob is wrong; a zero-subject pass is not a pass."
+fi
 
 # ---- 5. THE NEGATIVE CONTROL: the same check must FAIL on the pre-fix script ------------------
 # Without this, case 4 passing would only mean "no collision was reported" — which is also what a
