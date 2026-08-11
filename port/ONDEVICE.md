@@ -1067,8 +1067,19 @@ The two columns move in OPPOSITE directions and are easy to transpose — I did 
 writing this table. More framing means smaller sprites, always: sprite size IS the scalar, and framing
 is 0.6154 divided by it. Ordered above from most framing to least.
 
-⚠️ **START WITH THE FULL CORRECTION, and treat the milder dials as a fallback only if 62% sprites are
-unbearable.** This is not a guess: R769h rendered the 1404 dial in the emulator on the SAME level and
+🛑 **DO NOT INSTALL THE FULL CORRECTION FOR DAILY USE YET — IT DEGRADES AUDIO (R772).** The owner ran
+`d499ecf9ef4dda6a` on the A56 and reported sound 'buggy and laggy and duplicate and missing and slowed down',
+and the measurement backs them: **same level/seed/2401 frames, the fix does 47.4 GL draws/frame vs 29.0 for the
+control — +63%** (`ingame_fix2` vs `ingame_ctrl2`; control corroborated by eleven unrelated runs at 28.1–29.3).
+The mixer runs INSIDE the frame loop and contends for the big engine lock; R222 measured the worst mix call at
+95–113 ms against a 46.4 ms deadline and R223 found it survived only because AudioFlinger's buffer never fell
+below 76% full. **+63% per-frame work spends exactly that headroom.** Rolled back to `a2225cbdadab641a`.
+The camera fix itself is CORRECT and confirmed on the phone (`PHONE_aspectfix_level43.png`: 3-1 finally frames
+the castle and three pigs) — it is the per-frame COST that is unshippable, and R772b shows the cost is inherent
+to a uniform zoom rather than waste that can be optimised out of the level data.
+
+~~START WITH THE FULL CORRECTION, and treat the milder dials as a fallback only if 62% sprites are
+unbearable.~~ (superseded by R772; kept struck through so the reversal is visible rather than silently edited)** This is not a guess: R769h rendered the 1404 dial in the emulator on the SAME level and
 seed as the existing control/fixed pair, and **the castle is STILL CUT OFF by the right edge at 77%
 framing — the pig is not visible.** Only the full correction frames the whole structure. An earlier
 version of this section suggested the owner might prefer the middle dial because the full one leaves a
