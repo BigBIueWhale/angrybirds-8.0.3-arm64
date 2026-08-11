@@ -5805,6 +5805,29 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ✅ R766 — **"WHAT ELSE DOES NOTHING RUN?" — the whole class swept. One real orphan (already fixed), everything else deliberate**
+
+R765b found the mutation harness was in no gate, which is why it could rot to 13/20 unseen. The
+obvious follow-up is not "fix that one" but **"what else is unrun?"** — asked once, systematically,
+so the answer is on the record instead of rediscovered.
+
+| category | n | disposition |
+|---|---|---|
+| `port/validation/test_*.sh` | **73** | **all 73 carry `@stage1`** and are run by `validate_all`'s sweep. **Zero orphans.** |
+| `emu_*` / `phone_*` harnesses | ~90 | never invoked BY A SCRIPT, and correctly so — they need `/dev/kvm` or the phone and are driven by a human with a documented `docker run`. Not a defect. |
+| `port/shim/test/mutation_modules.sh` | 1 | **the one real orphan. Fixed in R765b** — now stage 2b, asserting both `ALL 20 ... DETECTED` and `skipped: 0`. |
+| `port/shim/test/run_uctune.sh` | 1 | deliberately out, and SAYS so: *"Kept out of run_tests.sh on purpose: this is a MEASUREMENT, not an assertion."* A benchmark in a gate is a check that cannot fail. |
+| `port/shim/test/run_decisions.sh` | 1 | deliberately out (one-shot decision experiments, not regression tests). Its stated purpose is being **"kept building"**, which fails SILENTLY if it stops — so that claim was tested, not assumed: it runs clean, exit 0, *"DECISION EXPERIMENTS COMPLETE"*. |
+
+⭐ **The distinction that matters, and the reason this sweep was worth doing once:** `run_uctune.sh`
+and `run_decisions.sh` are excluded **with a stated reason in the file**. `mutation_modules.sh` had
+no such statement — it was simply forgotten. **An exclusion that argues for itself is a decision; an
+exclusion that says nothing is an accident waiting to be discovered by someone reading a green
+summary.** If a future script is kept out of the gate, say why IN IT.
+
+📌 So this class is closed: nothing else in the tree is a silently-unrun check. Recorded so the sweep
+is not repeated, and so a NEW unrun script stands out against a known-clean baseline.
+
 ### 🛑 R758 — **`ABSHIM_BIGCORE` IS UNSHIPPABLE, MEASURED. Under a busy cpu7 it loses 44% and fails to reach gameplay half the time.** The single-core-pin objection is no longer a principle, it is a result
 
 R757 established +6.3% (12/12 rounds, p = 0.00024) from pinning the render thread alone to cpu7, and
