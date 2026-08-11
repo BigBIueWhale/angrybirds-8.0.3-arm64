@@ -45,6 +45,46 @@ claimed_hash(){          # $1 = markdown file
 }
 
 APK="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
+
+# R763: the README must also name THE BUILD TO PLAY, and name it CORRECTLY. Until 2026-08-11 its
+# sideload line said `adb install -r out/angrybirds-8.0.3-arm64.apk` — the FAITHFUL PORT, which
+# reproduces Rovio's 8.0.3 unmodified and therefore still has all four defects the owner reported.
+# The fix flags appeared ZERO times in the file. An owner following their own README to reinstall
+# would have got the dead zone back, 3-1 unzoomable, episodes re-locked and no save guard.
+# The deliverable check above could never have caught it: that artifact was named correctly; the
+# problem was that the OTHER one — the one actually on the phone — was named nowhere.
+# Three things, because naming it is not enough if the name or the recipe is wrong:
+PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+if ! grep -q "$(basename "$PLAY_APK")" README.md; then
+    bad "README.md never names $(basename "$PLAY_APK") — the build the owner actually plays.
+         Its install instructions then point at the faithful port, which still has the four
+         reported bugs by design."
+else
+    ok "README names the build to PLAY, not only the reference port"
+    PLAYCLAIM=$(grep -oE '`a?[0-9a-f]{16}`' README.md | tr -d '`' | sort -u \
+                | while read -r h; do grep -q "$h" README.md && echo "$h"; done | head -20)
+    if [ -f "$PLAY_APK" ]; then
+        PREAL=$(sha256sum "$PLAY_APK" | cut -c1-16)
+        if grep -q "$PREAL" README.md; then
+            ok "the play build's hash in README ($PREAL) matches the built artifact"
+        else
+            bad "README names the play build but not its CURRENT hash ($PREAL) — a reader cannot
+                 tell whether the file they have is the one described"
+        fi
+    else
+        echo "  [INFO] $PLAY_APK not built here — hash NOT VERIFIED (a skip is not a pass)"
+    fi
+    # and the documented recipe must actually produce that filename
+    GOT=$(env ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 \
+              ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_PRINT_NAME=1 \
+              bash port/build_apk.sh 2>/dev/null | tail -1 | cut -f1)
+    if [ "$GOT" = "$(basename "$PLAY_APK")" ]; then
+        ok "the README's documented flag set still resolves to that filename"
+    else
+        bad "the README documents a flag set that now builds '$GOT', not '$(basename "$PLAY_APK")'
+             — the recipe and the name have drifted apart"
+    fi
+fi
 CLAIM=$(claimed_hash README.md)
 
 if [ -z "$CLAIM" ]; then
