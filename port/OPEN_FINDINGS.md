@@ -63,12 +63,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > **WHAT IS ACTUALLY NEXT, in order:**
 >
-> 1. **`ABSHIM_BIGCORE` deserves MORE ROUNDS (R756).** It is the first placement configuration to
->    show a consistent positive direction under the fixed classifier — B ahead 4/4 from both
->    positions, +3.1% drift-removed, pin PROVEN active (`mask 0x80`, render thread alone on cpu7) —
->    but the ranges OVERLAP so it is NOT ESTABLISHED, the mean rests on a single round, and B is
->    **3.2x more variable** than the deliverable, which is the documented failure mode of a
->    single-core pin. 8+ rounds would resolve it. It must not ship on what exists now.
+> 1. ⭐ **`ABSHIM_BIGCORE` IS AN ESTABLISHED FPS WIN (R757) — the biggest performance result this
+>    project has, and the FIRST one on the owner's top-priority axis in a long time.** Pinning the
+>    render thread ALONE to the 2.91 GHz prime core: 8-round confirmation DISJOINT (+9.1%), and
+>    across both sessions **B ahead 12/12 rounds, one-sided p = 0.00024**, with the pin verified in
+>    all 8 B rounds (`mask 0x80 ok`) against a clean 0-`[aff]` control in all 8 A rounds.
+>    **Quote +3% to +9%, best estimate +6.3%** — the two sessions disagree threefold on magnitude on
+>    identical builds and an identical scene, and that is unexplained.
+>    🚫 **It does NOT ship yet.** A single-core pin is what `build_apk.sh` itself calls "what made
+>    AUDIOCORE unshippable". It owes: a multi-hour THERMAL soak, a CONTENDED-device test (the whole
+>    objection is that the thread waits when cpu7 is busy, and an idle bench never has a busy cpu7),
+>    an audio UNDERRUN check under load, and per-frame pacing — still unmeasured for BOTH arms,
+>    because the `frame[]` marker is every ~300 frames. **THAT LIST IS THE NEXT DEVICE WORK.**
 >    `AUDIOCORE` (mixer alone on cpu7) is the one cell never tested under the fixed classifier.
 > 2. **Nothing else needs the phone.** The "genuinely open" table below has no row requiring it.
 > 3. ~~Fix the A/B ordering bias~~ ✅ **DONE for `phone_nativemix_ab.sh` (R755/R756)** — order now
@@ -5640,7 +5646,69 @@ answer, invalid proof.
 in place deliberately — it still refuses by default, `ABSHIM_ALLOW_REFUTED=1` reaches it, and the
 row's failure mode text is what a future reader needs to see before arming 512 MB again.
 
+### ⭐⭐ R757 — **`ABSHIM_BIGCORE` IS AN ESTABLISHED FPS WIN: the render thread alone on the prime core. 12/12 rounds, p = 0.00024. It still does not ship yet, and here is exactly what it owes**
+
+R756 measured this at 4 rounds and reported NOT ESTABLISHED — correctly, by this repo's rule. It also
+recorded, **before collecting more data**, that the disjoint-ranges rule ANTI-SCALES (ranges are
+min/max, so they only widen with n) and pre-registered a paired criterion of >=7/8. The 8-round
+confirmation meets **both** bars, which is the outcome that requires no interpretive latitude:
+
+```
+A deliverable  21.46 21.13 22.02 22.09 21.37 21.54 21.34 21.77   median 21.50  [21.13, 22.09]
+B bigcore      23.85 23.17 23.66 22.38 22.42 23.95 24.14 23.25   median 23.45  [22.38, 24.14]
+delta +1.95 fps (+9.1%)                          ranges DISJOINT -> ESTABLISHED
+```
+
+⭐ **AND THE PIN IS VERIFIED PER ROUND, WITH A MATCHED CONTROL — all sixteen, not a sample:**
+
+```
+B, rounds 1-8:  [aff] emulation -> 1/8 core(s) at max clock (mask 0x80) ok    (8/8)
+A, rounds 1-8:  0 [aff] lines                                                 (8/8)
+```
+
+Only possible because R755 stopped the harness deleting its own captures, and R756 fixed the
+`local`-expansion bug that made both arms overwrite one file. Two instrument fixes from earlier in
+the session are what make this claim checkable rather than asserted.
+
+📊 **COMBINED OVER BOTH INDEPENDENT SESSIONS — the direction is not in doubt:**
+
+| | A median | B median | delta | B ahead | ranges |
+|---|---|---|---|---|---|
+| 4-round (R756) | 22.02 | 22.67 | +2.9% | 4/4 | overlap |
+| 8-round (here) | 21.50 | 23.45 | **+9.1%** | 8/8 | **DISJOINT** |
+| **combined** | 21.82 | 23.21 | **+6.3%** | **12/12** | one-sided sign test **p = 0.00024** |
+
+⚠️ **QUOTE THE RANGE, NOT THE HEADLINE.** The two sessions used the SAME builds and — verified by eye
+from the phase captures — the SAME scene, and still disagree threefold on magnitude (+2.9% vs
++9.1%). The direction replicates perfectly; the size does not. **The defensible statement is
+"+3% to +9%, best estimate +6.3%"**, and anyone quoting +9.1% alone is quoting the luckier session.
+Why the sessions differ is UNEXPLAINED — it is not scene, not build, not thermal (24 °C, status 0
+throughout both), and not position (order was counterbalanced in both).
+
+🧭 **This is the first established fps win for core placement under the FIXED classifier, and it
+supports — without proving — the reading of the historical numbers.** The stale `+13.3%`/`+19.7%`
+were taken when the broken classifier made the GL thread `is_mix`, i.e. they too had the render
+thread on the prime core. That configuration really is worth several percent. It does NOT follow
+that those specific numbers were right: broken-AUDIOCORE may have latched BOTH threads onto cpu7.
+
+🚫 **IT STILL DOES NOT SHIP, and the reasons are the record's own, not new caution.** A single-core
+pin is what `build_apk.sh` calls "what made AUDIOCORE unshippable". What it owes before shipping:
+
+1. **a multi-hour THERMAL soak** — 8 x 150 s at 24 °C on AC says nothing about a warm phone in daily use;
+2. **a CONTENDED-device test** — the whole objection to a single-core pin is that the thread waits
+   when that core is busy, and an idle test bench never has a busy cpu7;
+3. **an audio UNDERRUN check UNDER LOAD** — the mixer is widened to all 8 cores here (`mask 0xff`),
+   which is not free;
+4. **per-frame pacing**, which is still unmeasured for both arms: the `frame[]` marker is every ~300
+   frames, so R756's within-run comparison bounds throughput over 12-second blocks, not jitter.
+
+📌 What R756's withdrawn variance objection means now: B's higher BETWEEN-run spread is real but is
+not evidence of stutter — within-run consistency is marginally BETTER for the pinned build. The
+objection that survives is contention on a busy device, which is item 2 and is untested.
+
 ### 🟡 R756 — **`ABSHIM_BIGCORE`: the render thread ALONE on the prime core. Pin CONFIRMED, direction consistent, verdict NOT ESTABLISHED — and it must not ship on this**
+
+⏩ **SUPERSEDED ON MAGNITUDE BY R757 (directly above): the 8-round confirmation is DISJOINT and ESTABLISHED (+9.1%), and combined with this entry B is ahead 12/12 rounds, p = 0.00024.** This entry's verdict of NOT ESTABLISHED was correct AT n=4 and is left standing as the record of what four rounds could and could not support — the pre-registered paired criterion written here is what the confirmation was then judged against. The "does not ship" conclusion is UNCHANGED.
 
 The last untested core-placement cell, and the one that matters historically: the `+13.3%`
 (audiocore) and `+19.7%` numbers were both taken through the first-dispatch classifier that
@@ -5686,16 +5754,48 @@ per-round B−A:  +0.17  +0.62  +1.72  +0.03      <- the mean is one round
 spread:         A 0.53 fps   B 1.72 fps         <- B is 3.2x MORE VARIABLE
 ```
 
-**That variance is not incidental, it is the predicted failure mode of a single-core pin** — the
-thread waits when that core is busy, which is precisely why `build_apk.sh` calls a single-core pin
-"what made AUDIOCORE unshippable" and why `FASTCLUSTER` was written as the shippable shape. A flag
-whose mean gain is one round and whose run-to-run spread triples is not a performance win yet.
+I first read that spread as *"the predicted failure mode of a single-core pin — the thread waits when
+that core is busy"*, which is why `build_apk.sh` calls a single-core pin "what made AUDIOCORE
+unshippable". ⛔ **I CHECKED IT INSTEAD OF LEAVING IT, AND IT IS OVERSTATED.** The kept captures make
+WITHIN-run consistency measurable, and B is not worse — it is marginally BETTER:
+
+| arm | median marker interval | cv | max |
+|---|---|---|---|
+| B bigcore (r1) | 12.25 s | **30.5%** | 22.49 |
+| B bigcore (r3) | 12.08 s | **29.3%** | 22.88 |
+| A deliverable (r2) | 12.68 s | 31.9% | 22.80 |
+| A deliverable (r4) | 12.88 s | 30.2% | 22.92 |
+
+So the 3.2x figure is **between-RUN scheduling variation, not stutter**, and B's markers arrive
+faster, consistent with the higher rate. ⚠️ **Bounded:** the shim logs `frame[]` every ~300 frames,
+so this is throughput over 12-second blocks and the ~30% cv is varying scene load — **per-frame
+jitter is NOT observable from these logs** and remains unmeasured for both arms.
+
+What survives is narrower and still decisive for the verdict: the mean gain rests on ONE round, and
+the ranges overlap. That is not a performance win yet — but "it makes the game less smooth" is a
+claim I could not support, so it is withdrawn.
 
 🚫 **DOES NOT SHIP.** Ranges overlap, so by this repo's own rule (R142: a `+1.5%` from overlapping
 ranges "meant nothing") there is nothing to quote. It is the first placement configuration to show a
 consistent positive direction under the fixed classifier, which makes it worth **more rounds**, not
 a ship decision — and even a confirmed win would still owe the thermal soak, contended-device test
 and underrun-under-load checks the record already demands of any pin.
+
+📐 **A FLAW IN THIS REPO'S OWN BAR, stated before the confirmation run rather than after it.**
+The disjoint-ranges rule (R142) compares min/max, so **ranges only WIDEN as rounds are added** —
+more evidence makes "disjoint" HARDER to reach, not easier. That is backwards, and it means this
+verdict cannot be resolved simply by running longer under the same rule.
+
+The design here is **paired**: both arms meet the same resumed scene inside the same round, which is
+exactly what protects the ratio. The matching statistic is therefore a paired one on the per-round
+deltas, not a comparison of two independent spreads. Pre-registered for the follow-up: run 8 rounds
+and report BOTH — the range rule as the repo has always applied it, AND a paired sign test where
+**>=7/8 in one direction** counts. (4/4 as measured here is one-sided p = 0.0625: suggestive,
+not sufficient — which is precisely why this entry says NOT ESTABLISHED.)
+
+⚠️ The range rule is NOT being discarded. It exists because R142 quoted "+1.5% fps" off overlapping
+ranges and it meant nothing, and it stays as the headline verdict. The paired test is an ADDITIONAL
+criterion that the design supports and the range rule structurally cannot.
 
 🧭 **The placement map, now that three of four cells are measured under the FIXED classifier:**
 
