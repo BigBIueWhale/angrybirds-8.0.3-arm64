@@ -252,6 +252,19 @@ if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-pinchzoom.apk" ;;
     esac
 fi
+# R768: trailing suffix (R762's rule). The name carries the FACTOR when it is non-default, because
+# "aspectfix" at 0.615 and at a dialled-back 0.8 are different artifacts and must not share a name.
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+    # The TARGET SCREEN is always in the name, not only when overridden. The correction factor is
+    # derived from it, so "aspectfix" at 2340x1080 and at some other target are DIFFERENT BINARIES;
+    # a shared name is the collision class R762 spent this session closing, and the gate caught me
+    # reintroducing it as a value-carrying flag whose value was missing from the name.
+    _asfx="aspectfix${ABSHIM_ASPECT_W:-2340}x${ABSHIM_ASPECT_H:-1080}"
+    case "$OUT_APK" in
+        *aspectfix*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-${_asfx}.apk" ;;
+    esac
+fi
 # R729b: own name, trailing suffix -- the rule this session had to learn four times.
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
     case "$OUT_APK" in
@@ -1071,6 +1084,49 @@ if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
     || { echo "   [FAIL] camera patch refused — not shipping a half-patched level"; exit 1; }
+fi
+# R768: ABSHIM_ASPECTFIX=1 — THE ROOT-CAUSE camera fix, applied to EVERY level.
+# CameraSystem.lua main#43 does `zoom <- ipad.sx` verbatim: a scale authored for 1024x768, used
+# unchanged on the owner's 2340x1080. The engine matches world WIDTH (2340/1024 = 2.285x), so the
+# visible world HEIGHT collapses to (1080/2340)/(768/1024) = 0.615 of what the designers framed —
+# 38.5% less vertical world on EVERY level. That is why tall castles clip and why enabling the pinch
+# gesture (ZOOMFIX/PINCHZOOM) could not help: the zoom LIMIT is what is wrong, not the gesture.
+# One scalar, derived from two aspect ratios, computed per level against ITS OWN authored reference.
+# Bounds (left/right/top/bottom/px/py) are deliberately untouched: this changes zoom only.
+# TRADE, stated in the artifact name and the record: everything renders 38.5% smaller.
+# ABSHIM_ASPECT_W / ABSHIM_ASPECT_H override the target screen (default = the A56).
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+  AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
+  echo "   R768: aspect camera fix — scaling ipad sx/sy for a ${AW}x${AH} screen, every level"
+  _n=0; _skip=0; _ref=0; : > /tmp/aspect_refused.txt
+  while IFS= read -r _lv; do
+    if python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" >/dev/null 2>&1; then
+      mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+    else
+      _rc=$?; rm -f "$_lv.new"
+      # rc 2 = nothing correctable. rc 1 = REFUSED on a bytecode shape the patcher will not guess at.
+      # A refusal is SKIPPED, not fatal, and this differs deliberately from patch_level_camera.sh's
+      # all-or-nothing rule: THERE a half-patched level is incoherent, HERE each level's camera is
+      # independent — a corrected level zooms correctly and a skipped one behaves exactly as it does
+      # today. Refusing the whole build would withhold a working fix from 1000+ levels because a
+      # handful have awkward constant pools. The floor and the named-level assertion below stop that
+      # reasoning from sliding into "ship whatever happened to work".
+      if [ "$_rc" = 1 ]; then _ref=$((_ref+1)); echo "$_lv" >> /tmp/aspect_refused.txt
+      else _skip=$((_skip+1)); fi
+    fi
+  done < <(find "$WORK/assets/data/levels" -name '*.lua' | sort)
+  echo "   R768: $_n corrected, $_skip nothing-to-do, $_ref REFUSED (awkward bytecode; left as-is)"
+  [ "$_ref" -gt 0 ] && { echo "   R768: refused levels:"; sed 's|.*/levels/|      |' /tmp/aspect_refused.txt | head -12; }
+  # Coverage floor: this is a fix for EVERY level, so a run that quietly corrected a handful is a
+  # failure wearing a success message. 90% of the levels that HAVE something to correct.
+  _tot=$((_n + _ref))
+  [ "$_tot" -gt 0 ] && [ $((_n * 100 / _tot)) -lt 90 ] && {
+      echo "   [FAIL] aspect fix reached only $_n/$_tot correctable level(s) — below the 90% floor"; exit 1; }
+  # And the level the owner actually reported MUST be fixed, by name. A corpus-wide percentage can
+  # look healthy while missing the one case that started this (Poached Eggs 3-1 = Level43).
+  grep -q '1_PoachedEggs/Level43.lua' /tmp/aspect_refused.txt 2>/dev/null && {
+      echo "   [FAIL] Level43 (Poached Eggs 3-1) was REFUSED — that is the reported case"; exit 1; }
+  [ "$_n" -gt 0 ] || { echo "   [FAIL] aspect fix corrected NOTHING — refusing to ship an inert flag"; exit 1; }
 fi
 # R707: ABSHIM_OPENLEVELS=1 — open every level in the selector. VERIFIED BEFORE SHIPPING, unlike
 # R706: the padlock is drawn iff `level.starsRequired` is truthy (closeBasicLevel), and the switch

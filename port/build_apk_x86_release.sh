@@ -1013,6 +1013,12 @@ if [ "${ABSHIM_WAFPC:-0}" = 1 ]; then
         *) X86R_APK="${X86R_APK%.apk}-wafpc${ABSHIM_WAFPC_RANGE:-}.apk" ;;
     esac
 fi
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *aspectfix*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-aspectfix.apk" ;;
+    esac
+fi
 if [ "${ABSHIM_WAFROOT:-0}" = 1 ]; then
     case "$X86R_APK" in
         *wafroot*) ;;
@@ -1075,6 +1081,22 @@ if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
   python3 /work/port/tools/patch_level_camera.py \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" \
       "$WORK/assets/data/levels/1_PoachedEggs/Level77.lua" || exit 1
+fi
+# R768: ABSHIM_ASPECTFIX — mirrored so the fix can be VERIFIED IN THE EMULATOR without the phone.
+# Same tool, same semantics as the arm64 path; the fix is an ASSET change so it applies identically.
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+  AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
+  echo "   R768: aspect camera fix (mirror) — ipad sx/sy for ${AW}x${AH}"
+  _n=0; _ref=0
+  while IFS= read -r _lv; do
+    if python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" >/dev/null 2>&1; then
+      mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+    else
+      [ "$?" = 1 ] && _ref=$((_ref+1)); rm -f "$_lv.new"
+    fi
+  done < <(find "$WORK/assets/data/levels" -name '*.lua' | sort)
+  echo "   R768: $_n corrected, $_ref refused (mirror)"
+  [ "$_n" -gt 0 ] || { echo "   [FAIL] mirror aspect fix corrected nothing"; exit 1; }
 fi
 # R707: ABSHIM_OPENLEVELS=1 — open every level in the selector, at the predicate that decides it
 # (LSGridLayout:isLevelOpen). Unlike R706 this was verified against the padlock's ACTUAL test first.

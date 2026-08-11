@@ -5805,6 +5805,77 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⭐⭐⭐ R768 — **THE OWNER'S ZOOM BUG IS FIXED AT THE ROOT, AND DEMONSTRATED: one hardcoded 4:3 scale, 1065 levels, castle visible where it was not**
+
+The owner pushed back, correctly: *"my bug reports such as aspect ratio / non ability to zoom out in
+very specific levels due to an underlying issue are not correctly fixed yet and from first
+principals?"* They were right. What shipped was **two symptom patches** — enabling the pinch gesture
+(R753) and widening ONE level's `left` (R705/R753e) — while R729r had already named the root cause
+and said explicitly *"Not 'patch 43 levels' — that was chasing symptoms of a single hardcoded
+index."* The work then patched levels anyway.
+
+🔬 **THE ARITHMETIC R729r DID NOT RECORD, read out of the bytecode.** `CameraSystem.lua` proto
+`main#43` (lines 345-369):
+
+```
+ 2  GETTABLE  R1 <- birdCameraData['ipad']
+ 5  GETTABLE  R2 <- castleCameraData['ipad']
+15  GETTABLE  R5 <- R1['sx']            <-- the camera zoom IS sx
+16  SETTABLE  snap1['zoom'] <- R5
+25  GETTABLE  R5 <- R2['sx']
+26  SETTABLE  snap2['zoom'] <- R5
+```
+
+**`zoom = ipad.sx`, verbatim — a scale authored for 1024x768, with no screen-size term and no aspect
+correction.** This function never reads `left/right/top/bottom`, which is why every camera tool in
+this repo — all of which read only `left`/`right` — could not see the bug: **the instruments only
+measured the horizontal, and the defect lives in the ratio of horizontal to vertical.**
+
+⇒ The engine matches world WIDTH (2340/1024 = 2.285x, a figure already in the record), so visible
+world HEIGHT becomes `(1080/2340)/(768/1024)` = **0.615** of what the designers framed. **38.5% less
+vertical world, on EVERY level.** It looks level-specific only because you notice it where the
+missing 38.5% contains the castle. **And it is why enabling pinch-zoom could not help: the zoom
+LIMIT was wrong, not the gesture.**
+
+✅ **THE FIX: one scalar, 1065 levels, zoom only.** `patch_camera_aspect.py` scales `ipad` `sx`/`sy`
+by that ratio, computed per level against ITS OWN authored `screenWidth/screenHeight`.
+`left/right/top/bottom/px/py` are provably untouched. `ABSHIM_ASPECTFIX`, opt-in, own artifact name.
+
+⭐ **DEMONSTRATED, not argued — same level, same seed, back to back on the x86 mirror:**
+
+| | control | ASPECTFIX |
+|---|---|---|
+| level | `1_PoachedEggs/Level96` | same |
+| castle + pig | **NOT VISIBLE AT ALL** | **fully in frame** |
+| guest fatals | 0 | 0 |
+
+Both captures pinned in `visual_confirmations.tsv`. The control literally cannot show the player
+what they are aiming at; the fixed arm frames the whole level.
+
+⚠️ **THE TRADE, visible in the image:** everything renders 38.5% smaller. That is the arithmetic of
+fitting 62% more vertical world on the same glass, not a defect. `ABSHIM_ASPECT_W/H` dials it back.
+
+🐛 **THREE OF MY OWN ERRORS, each caught by a CONTROL rather than by reasoning:**
+
+1. **Relaxed the in-place safety check** to accept any co-user whose key is `sx`/`sy`, reasoning that
+   levels share one constant across ipad/iphone/android camera profiles. But **`sx`/`sy` are also
+   OBJECT AND SPRITE scales** — it shrank game objects. Reverted to strict.
+2. **Wrote PLAIN bytecode where the engine expects ENCRYPTED.** I read `patch_level_camera.py` only
+   to line 205 and concluded "the pipeline ships plain bytecode"; its last lines are
+   `encrypt_bytes(wrap(patched))`. Every patched level became unreadable → **guest fatal in
+   `nativeUpdate`, never reached landscape**.
+3. The bisect that found it: patching with a **near-identity ratio (0.9987)** still crashed, proving
+   the fault was the WRITE PATH and not the zoom arithmetic. A round-trip test then showed
+   `Undump`→`Dump` is byte-identical, isolating the missing re-encryption exactly.
+
+**Without running the unpatched control in the emulator I would have shipped a build that crashes.**
+
+📌 Deliverable `af05dc37da3fdd59` and the owner's current build `a2225cbdadab641a` are UNCHANGED —
+this is opt-in. New artifact: `…-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk` = `3446acdc10fb0a36`
+(the target screen is IN the name: the correction factor is derived from it, so two targets are two
+binaries — the gate refused the first commit for exactly that, a value-carrying flag whose value was
+missing from the name). **NOT YET RUN ON THE PHONE** — proven in the emulator only.
+
 ### ⚠️ R767 — **THE HEADLINE REPRODUCIBILITY CLAIM HAD AN UNSTATED DEPENDENCY: it was verified against THIS BOX'S IMAGE, not against the Dockerfile**
 
 The owner's central requirement is *"a reproducible automated process that happens inside the docker
