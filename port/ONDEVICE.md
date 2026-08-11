@@ -1067,6 +1067,15 @@ The two columns move in OPPOSITE directions and are easy to transpose — I did 
 writing this table. More framing means smaller sprites, always: sprite size IS the scalar, and framing
 is 0.6154 divided by it. Ordered above from most framing to least.
 
+⚠️ **START WITH THE FULL CORRECTION, and treat the milder dials as a fallback only if 62% sprites are
+unbearable.** This is not a guess: R769h rendered the 1404 dial in the emulator on the SAME level and
+seed as the existing control/fixed pair, and **the castle is STILL CUT OFF by the right edge at 77%
+framing — the pig is not visible.** Only the full correction frames the whole structure. An earlier
+version of this section suggested the owner might prefer the middle dial because the full one leaves a
+lot of empty sky; that suggestion was made WITHOUT rendering it, and the render refuted it. The three
+frames are in the visual ledger: `ingame_ctrl2_level.png` (no castle), `ingame_dial1404_level.png`
+(castle cut off), `ingame_fix2_level.png` (whole structure, pig visible).
+
 **Also unmeasured and worth one command while the phone is here:** the fix widens the view, so more
 sprites are drawn per frame. No offline route to that number survived (R769d/R769e — level objects and
 the camera rect are in different coordinate spaces with no recoverable conversion). On hardware it is:
