@@ -6858,6 +6858,55 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ⭐⭐⭐⭐ R775j — **THE SILENT AUDIO-FIX BUILD EXISTS AND RUNS ON THE A56. R775i's blocker is fixed, and every existing artifact is byte-identical.**
+
+R775i found the chain `BELYIELD → BELFAIR → SLOWCALL` and left two candidate fixes. **Candidate 1
+(the correct one) is done**, and it is two `#ifdef` conditions:
+
+```c
+-#ifdef ABSHIM_SLOWCALL                                    /* jni_entry.c:2726 and :2736 */
++#if defined(ABSHIM_SLOWCALL) || defined(ABSHIM_BELFAIR)
+```
+
+**No code moved.** That was the point: the text order is untouched, so a SLOWCALL build preprocesses
+to exactly what it did before. The `bf_*` declarations and `sc_bucket()` now exist whenever BELFAIR
+does, which is all BELFAIR needed. A BELFAIR-only build additionally compiles `sc_dump()` and the
+`sc_*` counters as **dead code** — nothing calls them, because every call site stays under
+`#ifdef ABSHIM_SLOWCALL` — so it pays no per-call clock and emits no log line.
+
+✅ **BYTE-IDENTITY PROVEN BY REBUILD, NOT ASSUMED** (R775i said it must be, and it was):
+
+| rebuilt with the widened guards | hash | required |
+|---|---|---|
+| **the deliverable** | `af05dc37da3fdd59` | `af05dc37da3fdd59` ✓ |
+| pinned `…-pinchzoom-belyield30ms` | `6ff0da29f610cd40` | `6ff0da29f610cd40` ✓ |
+
+⭐ **TWO NEW ARTIFACTS, and the first one has never existed before — the deliverable plus the audio
+fix and nothing else:**
+
+| artifact | sha256-16 | what it is |
+|---|---|---|
+| `…-arm64-belyield30ms-quiet.apk` | `1bf098f32f67d452` | **the candidate future deliverable.** `APK VERIFY OK`, all 7 documented performance features present |
+| `…-aspectfix2340x1080-belyield30ms-quiet.apk` | `162486ee8cf656a6` | the owner's build, both fixes, no logging |
+
+🔬 **THE INSTRUMENTATION IS PROVABLY GONE, from the binary and at runtime:**
+
+    logging shim  9,224,032 bytes   contains "[belyield]" : True
+    quiet   shim  9,219,744 bytes   contains "[belyield]" : False   (-4,288 bytes)
+
+and on the phone, installed and driven to Poached Eggs 3-1 (`Level43`), 601 frames:
+**`[belyield]` lines = 0**, `h_fatal` / `St9bad_alloc` / `WATCHDOG` / `Fatal signal` all **0**.
+
+📌 `ABSHIM_BELYIELD_QUIET=1` is additive: the unset path is byte-for-byte the string it always was,
+which is why the pinned hashes above hold. The `-quiet` suffix is appended after every base-name rule
+so the PLAYSET assignment cannot discard it (the R772m shape); `test_buildnames.sh` passes. Both
+artifacts added to `rebuild_pinned.sh` (10 → 12).
+
+⇒ **What remains for the promotion is now only the hash cascade** — flipping the default and
+reclassifying the 185 `af05dc37` references into "current" vs "historical" (R775d). **The build side
+is finished and verified.** The owner can run `162486ee8cf656a6` today for the same two fixes without
+the periodic logging.
+
 ## 🛑 R775i — **TRIED TO BUILD THE SILENT AUDIO-FIX APK. IT DOES NOT COMPILE, AND THAT REFUTES R775d's "no source change needed".** The dependency is a CHAIN: BELYIELD → BELFAIR → SLOWCALL.
 
 R775d concluded that `-DABSHIM_BELFAIR -DABSHIM_BELYIELD` without `-DABSHIM_SLOWCALL` would give the

@@ -2723,7 +2723,20 @@ static void pngv_final(void){
 }
 #endif /* ABSHIM_PNGVERIFY */
 
-#ifdef ABSHIM_SLOWCALL
+/* R775i: `|| defined(ABSHIM_BELFAIR)` is not cosmetic — without it `ABSHIM_BELFAIR` cannot be built
+ * on its own, and building it on its own is what shipping the audio fix WITHOUT instrumentation
+ * requires. The `bf_*` waiter counters below are declared under `#ifdef ABSHIM_BELFAIR`, but that
+ * block is NESTED in here, and the BELFAIR waiter code at ~5698 also calls `sc_bucket()`, which is
+ * likewise in here. So `-DABSHIM_BELFAIR` alone produced:
+ *     error: use of undeclared identifier 'bf_waiting'   /   call to undeclared function 'sc_bucket'
+ * The dependency is a CHAIN, BELYIELD -> BELFAIR -> SLOWCALL, and R775d twice recorded it as two
+ * independent implications by reading where the LOGGING comes from instead of what the COUNTERS need.
+ * Widening the condition rather than moving any code is deliberate: the text order is unchanged, so a
+ * SLOWCALL build preprocesses to exactly what it did before and its pinned hashes are unaffected —
+ * which is verified by rebuild, not assumed. A BELFAIR-only build additionally compiles sc_dump() and
+ * the sc_* counters as dead code (nothing calls them; the call sites stay under ABSHIM_SLOWCALL), so
+ * it pays no per-call clock and emits no log line. */
+#if defined(ABSHIM_SLOWCALL) || defined(ABSHIM_BELFAIR)
 /* Own clock helper, OUTSIDE the profiling-only conditional below. ABSHIM_SLOWCALL is a RELEASE build
  * plus a flag, so it cannot borrow jniblk_now_ns() from that block -- the third time in this session a
  * addition landed inside `#if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)` and vanished from the
@@ -2733,7 +2746,9 @@ static uint64_t slowcall_now_ns(void){
     return (uint64_t)ts.tv_sec*1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
-#ifdef ABSHIM_SLOWCALL
+/* R775i: widened for the same reason as the guard above — the bf_* declarations and sc_bucket() live
+ * inside THIS block, and BELFAIR needs them. See the comment on the outer guard. */
+#if defined(ABSHIM_SLOWCALL) || defined(ABSHIM_BELFAIR)
 /* ---- IS THE RENDER THREAD *WAITING*, OR IS IT SLOW? (R272) -------------------------------------
  * R241 measured that sound costs 14.09 fps in gameplay and pinned it to the MIXER. That was read as
  * "the emulated mixer is slow". It is at least as likely to be "the mixer is SERIALISED against

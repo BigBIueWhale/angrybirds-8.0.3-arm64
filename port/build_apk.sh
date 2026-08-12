@@ -149,7 +149,16 @@ fi
 # The owner's phone is arm64 and the mirror is x86, so this exists to be TESTED on the device — the
 # deliverable and the owner's daily build must keep their hashes until it earns its place.
 # Implies BELFAIR (it reads that block's waiter counters) and SLOWCALL (it reports from sc_dump).
-if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then
+# ABSHIM_BELYIELD_QUIET=1 — the SAME fix with the instrumentation left out (R775i). Every belyield
+# build so far also carries -DABSHIM_SLOWCALL and therefore logs [belyield]/[belfair] periodically:
+# right for a measurement arm, wrong for a default. BELFAIR must stay (its bf_waiting[] counters are
+# the second of the yield decision's two conditions, and R775i had to widen two #ifdefs in
+# jni_entry.c before BELFAIR could compile without SLOWCALL at all).
+# ADDITIVE ON PURPOSE: the unset path is byte-for-byte the string it always was, so the four pinned
+# belyield artifacts keep their hashes.
+if [ "${ABSHIM_BELYIELD:-0}" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
+elif [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
     # NAMED LATER, not here — see the R772k note by the -silent rule. Naming it at this point is
     # exactly the bug that clobbered the owner's build: the PLAYSET rule below reassigns OUT_APK
@@ -903,6 +912,11 @@ esac
 # A trailing suffix cannot be discarded by a rule that runs earlier. The threshold is in the name so
 # two dials are never one file.
 if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then case "$OUT_APK" in *belyield*) ;; *) OUT_APK="${OUT_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac; fi
+# QUIET is value-carrying, so it is in the name, and appended AFTER every base-name rule so that no
+# earlier wholesale assignment (the PLAYSET rule) can discard it — that is the R772m shape.
+if [ "${ABSHIM_BELYIELD:-0}" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
+    case "$OUT_APK" in *-quiet.apk) ;; *) OUT_APK="${OUT_APK%.apk}-quiet.apk";; esac
+fi
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, running NO build. The naming rules are
 # spread over a dozen variant blocks and were where a real collision hid (see the comment above), so
 # they need a test; and a test that re-implemented them would be testing its own copy, not this file.
