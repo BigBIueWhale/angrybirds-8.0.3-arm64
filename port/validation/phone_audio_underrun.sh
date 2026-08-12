@@ -107,12 +107,18 @@ row_of(){ "$ADB" shell dumpsys media.audio_flinger 2>/dev/null \
 
 say ""
 say "== sampling AudioFlinger's own per-track underrun counter =="
-prev=""; grew=0; samples=0; first=""; frm=""
+prev=""; grew=0; samples=0; first=""; frm=""; prevtid=""
 for i in $(seq 1 "$N"); do
     R=$(row_of)
     FRMCNT=$(echo "$R" | awk '{print $22}')
     FRMRDY=$(echo "$R" | awk '{print $23}')
     UND=$(echo "$R"    | awk '{print $25}')
+    # R775n: the TRACK ID, printed with every sample. `Underruns` is a per-track cumulative counter
+    # and the track is recreated with the app, so two readings are only a series if this id matches.
+    # I compared 13762 (pid 23152) against 19438 (pid 24903), reported the difference as "5,676
+    # accumulated", and wrote a careful paragraph attributing it — to a phenomenon that did not exist.
+    # Nothing in this output would have warned me, because the id was not in it. Now it is.
+    TID=$(echo "$R"    | awk '{print $1}')
     case "$FRMCNT$UND" in
         ''|*[!0-9]*) say "  [FAIL] could not parse the track row (FrmCnt='$FRMCNT' Underruns='$UND')."
                      say "         The dumpsys layout changed; fix the field indices rather than trusting this."
@@ -121,7 +127,18 @@ for i in $(seq 1 "$N"); do
     [ -z "$first" ] && first="$UND"
     [ -z "$frm" ] && frm="$FRMCNT"
     pct=$(( FRMRDY * 100 / (FRMCNT>0 ? FRMCNT : 1) ))
-    say "  $(date +%H:%M:%S)  buffer ${FRMRDY}/${FRMCNT} frames (${pct}% full)   underruns=$UND"
+    say "  $(date +%H:%M:%S)  track=$TID  buffer ${FRMRDY}/${FRMCNT} frames (${pct}% full)   underruns=$UND"
+    # R775n: if the track is replaced mid-run, the counter restarts and every later comparison in this
+    # run is against a different counter. Printing the id is not enough — an id nobody reads is how the
+    # original mistake happened — so the change is CALLED OUT and the run is failed rather than
+    # producing a "growth 0" that merely means the new track has not glitched yet.
+    if [ -n "$prevtid" ] && [ "$TID" != "$prevtid" ]; then
+        say "  [FAIL] the AudioTrack was REPLACED mid-run ($prevtid -> $TID). The underrun counter"
+        say "         restarted, so samples either side of this are not the same series and no"
+        say "         growth figure across it means anything. Re-run without whatever recreated it."
+        exit 1
+    fi
+    prevtid="$TID"
     if [ -n "$prev" ] && [ "$UND" -gt "$prev" ]; then
         say "     ^ GREW by $((UND - prev)) frames since the last sample"
         grew=$((grew+1))

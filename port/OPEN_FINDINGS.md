@@ -6864,6 +6864,45 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## 🐛 R775n — **R775l's "5,676 UNATTRIBUTED UNDERRUNS" DID NOT EXIST. I subtracted two counters belonging to DIFFERENT AudioTracks. Zero underruns across a level load, measured properly.**
+
+R775l reported that the absolute underrun counter moved **13762 → 19438** between two measurements
+and carefully marked the difference unattributed. **The careful hedge was on a number that was never
+a difference.**
+
+🔍 **`Underruns` in `dumpsys media.audio_flinger` is PER-TRACK, and the track is recreated with the
+app.** The two readings came from different app instances:
+
+    R775k   pid 23152   underruns 13762
+    R775l   pid 24903   underruns 19438
+    now     pid 24903, one active track (id 3662)   underruns 0
+
+**Subtracting them was meaningless arithmetic.** There was no accumulation to explain, so the
+"startup plus level load, ≈129 ms" reading — which I was careful to label as unproven — was an
+explanation for a phenomenon that is not there.
+
+✅ **WHAT SURVIVES UNTOUCHED, and it is the part that matters.** Every *within-window* result is a
+single track sampled seconds apart, which is a valid comparison: R775k **growth 0** across 5 samples,
+R775l **growth 0** at soak minute 28. Those are the dropout claims, and they stand exactly as
+recorded. Only the cross-window subtraction was wrong.
+
+⭐ **AND THE QUESTION R775l LEFT OPEN IS NOW ANSWERED PROPERLY — ONE TRACK, SAMPLED CONTINUOUSLY
+ACROSS A LEVEL LOAD:**
+
+    baseline (in a level)          underruns 0
+    BACK x3, exiting to the grid   0, 0, 0
+    tap a level, then every 3 s    0 0 0 0 0 0 0 0   (t+3s … t+24s, spanning the load)
+    level confirmed loaded         levels/1_PoachedEggs/Level43
+
+**Zero underruns through a level exit and a level load** — the transition R775l guessed might be the
+source. On this track and this instance it produces none.
+
+🐛 **THE LESSON, and it is a new one rather than a repeat.** The previous entries were caught reading
+instead of measuring; **this one measured, and then compared two measurements that were not
+comparable.** A cumulative counter is only a series if the thing counting is the same thing.
+`phone_audio_underrun.sh` prints the value but not the track id, so nothing in the output would have
+warned me — that is now fixed, and the fix is one field.
+
 ## ⭐⭐⭐⭐ R775m — **THE BUILD THE OWNER ACTUALLY RUNS HAS NOW SOAKED 41 MINUTES ON ARM64: 51,001 frames, every counter 0, memory DOWN 6%.**
 
 R775e soaked the *logging* build; the owner runs the quiet one. That gap is closed —
