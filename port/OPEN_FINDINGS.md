@@ -6864,6 +6864,34 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ⭐⭐⭐⭐ R775m — **THE BUILD THE OWNER ACTUALLY RUNS HAS NOW SOAKED 41 MINUTES ON ARM64: 51,001 frames, every counter 0, memory DOWN 6%.**
+
+R775e soaked the *logging* build; the owner runs the quiet one. That gap is closed —
+`162486ee8cf656a6`, identity read off the device before starting, 41 minutes:
+
+| | quiet (`162486ee`) | logging (`26838af5`, R775e) |
+|---|---|---|
+| frames | **51,001** | 50,401 |
+| `h_fatal` / `St9bad_alloc` / `WATCHDOG` / `Fatal signal` | **0 / 0 / 0 / 0** | 0 / 0 / 0 / 0 |
+| `[belyield]` lines | **0** (compiled out, as designed) | 42,996 yields reported |
+| VmRSS first → last | 697,668 → **655,188 kB** | 694,872 → 707,028 kB |
+| max | 735,128 kB | 737,296 kB |
+| delta | **−6%** | +2% |
+| verdict | `[ OK ] did not run away`, FAIL=0 | same |
+
+⚠️ **DO NOT READ THE −6% AS "THE QUIET BUILD USES LESS MEMORY", AND THE DATA IS WHY.** The two runs
+**peak within 0.3% of each other** (735,128 vs 737,296 kB). A build that genuinely needed less memory
+would show a lower *peak*, not the same peak with a different resting point. What differs is where
+each run happened to sit when the clock stopped, which on a sawtooth with reclaims at unpredictable
+minutes is timing, not a property. **n=1 per arm.** The defensible claim is the one the harness makes:
+neither run ran away, and this one ended below where it started.
+
+✅ **What this does establish**: the exact artifact on the owner's phone — instrumentation compiled
+out, so the shim can no longer narrate its own health — survives 41 minutes of continuous play with
+Android reporting nothing and the shim's own fatal counter at zero. Combined with R775l (zero
+AudioFlinger underrun growth at minute 28 of this same run), the quiet build is now verified on the
+two axes that made it worth building: **it does not crash and it does not drop audio.**
+
 ## ⭐⭐⭐⭐ R775l — **ZERO DROPOUTS AGAIN AT MINUTE 28 OF A SOAK, not just after a fresh launch — and an honest accounting of the 5,676 the counter DID move outside the windows.**
 
 R775k's caveat was that 73 s is not a soak. Re-measured **during** the 41-minute run of the quiet
