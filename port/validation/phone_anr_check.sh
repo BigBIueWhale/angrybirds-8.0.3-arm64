@@ -30,8 +30,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 # R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
 # `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
 . "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+# R773af: the next line USED TO BE `ADB="${ABSHIM_ADB:-adb}"`, which threw away the value resolve_adb
+# had just produced. With ABSHIM_ADB unset — the normal case — ADB became the literal `adb`, which is
+# not on PATH on this box, so `command -v "$ADB"` failed and the script printed
+#   [SKIP] adb not found (set ABSHIM_ADB) — nothing checked
+# WITH THE PHONE ATTACHED. The comment four lines above describes that exact failure; the fix was
+# written on the line before and undone on the line after. Found by driving the script with a stub.
+# Precedence is unchanged and still as documented: ABSHIM_ADB wins, then resolve_adb, then bare `adb`.
+ADB=""
 command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
-ADB="${ABSHIM_ADB:-adb}"
+ADB="${ABSHIM_ADB:-${ADB:-adb}}"
 PKG=com.rovio.angrybirds
 HOURS="${1:-24}"
 OUT=reports/shots; mkdir -p "$OUT"

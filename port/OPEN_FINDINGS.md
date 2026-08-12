@@ -6531,6 +6531,121 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773ag — **FIVE harnesses had R773af's defect, and the gate for it EXEMPTED all five.** Green the whole time.
+
+R773af fixed one script. Surveying the rest found the same two lines in five more —
+`phone_armdiff`, `phone_fps`, `phone_luavm_level_ab`, `phone_net_audit`, `phone_sched_delay`:
+
+    command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
+    ADB="${ABSHIM_ADB:-adb}"                 <- discards it
+
+All fixed, precedence unchanged, and verified with `ABSHIM_ADB` unset: they now report *"no device"*
+rather than *"adb not found"*.
+
+### The part that matters: `test_adbresolve.sh` was passing on all six
+
+That gate exists for exactly this failure — its own message says harnesses assuming adb is on PATH
+*"will report 'no device' WITH a device attached, exactly as R709 found"*. It scanned all 22 phone
+harnesses and passed, because of this line:
+
+    grep -q 'lib_adb.sh' "$f" && continue
+
+**Sourcing the library was treated as using it.** Every one of the six sourced `lib_adb.sh`, called
+`resolve_adb`, and threw the answer away one line later — so every one was exempted by the check
+written to catch precisely them.
+
+Tightened: the discarding spelling `ADB="${ABSHIM_ADB:-adb}"` is now flagged **wherever it appears,
+exemption or not**, because it is unconditionally wrong — that expansion cannot preserve a resolved
+value. The correct form keeps it: `ADB="${ABSHIM_ADB:-${ADB:-adb}}"`. A second negative control plants
+a harness that sources the library *and* discards — the exact shape the old scan waved through — and
+requires it to be detected.
+
+### Why this is the sharpest instance of tonight's pattern
+
+Six times today a claim outlived what it described (R773q, R773w, R773x, R773z, R773aa, R773ab), and
+each was prose. **This one was a green check.** An exemption encoding an assumption — "sources the
+library, therefore resolves correctly" — is a claim like any other, and it went stale the moment a
+script did both things. A passing gate is evidence about what it examines, not about what it exempts,
+and the exemptions are where nobody looks.
+
+Found by driving a script with a stub instead of reading it (R773ae's technique), which is the third
+defect that method has produced tonight and the second in a phone script that was on the queue for
+this evening.
+
+## 🛑 R773af — `phone_anr_check.sh` WOULD HAVE SKIPPED **WITH THE PHONE ATTACHED**. The fix was written one line above the line that undid it.
+
+Applying R773ae's stub technique to the other script on tonight's queue. It never reached its check:
+
+    command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
+    ADB="${ABSHIM_ADB:-adb}"                 <- discards what the line above just resolved
+
+With `ABSHIM_ADB` unset — how an operator runs it — `ADB` became the literal `adb`, which is **not on
+PATH on this box**, so `command -v "$ADB"` failed and the script printed:
+
+    [SKIP] adb not found (set ABSHIM_ADB) — nothing checked
+
+**with a phone attached.** And the comment four lines above says precisely that:
+
+    # R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
+    # `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
+
+R709 diagnosed it, wrote the fix on one line, and the next line put the defect back. The comment has
+been describing a bug that was still live underneath it.
+
+Fixed so `resolve_adb`'s answer survives, with the documented precedence unchanged
+(`ABSHIM_ADB` → `resolve_adb` → bare `adb`). Verified both ways:
+
+* `ABSHIM_ADB` unset, no phone → now reports the TRUE reason, *"no device attached (error: no
+  devices/emulators found)"*, instead of the misleading *"adb not found"*;
+* device-presenting stub → reaches the real work, reads the on-device build, and correctly **REFUSES**
+  to conclude anything because the stub's DropBox ledger is empty: *"a 'no ANR' verdict here would be
+  an absence of ACCOUNTING, not of hangs — the exact misreading R570 nearly published."*
+
+That refusal is the script working exactly as designed, and it is worth noting that the stub run
+exercised it.
+
+### Why this one matters more than R773ae's
+
+A misleading `[SKIP]` is worse than a crash. Item 1 of the phone-window queue would have printed
+"nothing checked", the operator would have set `ABSHIM_ADB` and re-run — or, more likely, read it as
+"no ANRs" and moved on. **Two of the four queue items were already-done work (R773aa/R773ab); a third
+would have silently declined to run.** Only the belyield test, which resolves adb correctly, was
+actually ready.
+
+## ✅ R773ae — DROVE THE PHONE SCRIPT'S **POST-INSTALL** HALF WITH A STUB `adb`, WHICH NOTHING HAD EXERCISED
+
+Everything before the device check had been dry-run repeatedly today. **Everything after it — install,
+capture, the analysis block, the revert line — had never run this session**, and it is the half I
+rewrote most: the `audio|both` argument, `identify_build`, the per-mode log names, the `both` prompt.
+`bash -n` proves none of that works; it only proves it parses.
+
+So it was driven with a stub `adb` on `ABSHIM_ADB` that reports the A56 present and the owner's build
+installed, accepts `install -r`, and returns an **empty capture** — the shape of the one run that
+matters most, the launch that produced no frames.
+
+**Found: a formatting defect in exactly that case.** `echo -n "  yields taken: "` followed by a
+`grep | tail -1` that matches nothing leaves the next label on the same line:
+
+    yields taken:              worst mixer waits (ms):
+
+Fixed, and it now says *why* it is empty rather than printing nothing: *"(none logged — either no hold
+exceeded the threshold, or the run captured nothing; check the frame count below)"*. On a real window
+the empty version invites the reading "zero yields, the fix did nothing", which is not what an empty
+capture means.
+
+### And a false alarm I checked before reporting
+
+The stub run also printed *"⚠ could not identify the previous build (a2225cbdadab641a)"* — alarming,
+since that IS the owner's build and its file is right there. **It was my stub's fault**: it returned a
+digest with a real 16-char prefix and a garbage tail, and `identify_build` correctly matched nothing.
+Verified directly — with the true 64-char digest the lookup returns
+`…-userfix-open-openepisodes-pinchzoom.apk`, and with the malformed one it returns empty, which is the
+behaviour R772x's negative control requires.
+
+Reported only after checking, because "the test harness is wrong" and "the code is wrong" look
+identical from the output, and this session has already published one finding that was the former
+(R773ac).
+
 ## 🛑 R773ac — I TRIED TO MECHANISE R773ab AND WITHDREW IT: **the evidence I justified it with was my own misreading.**
 
 R773ab said the queue's staleness could not be mechanised. Before accepting that I tested a candidate

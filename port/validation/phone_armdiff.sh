@@ -62,8 +62,13 @@ N="${2:-50000}"
 # R709: resolve adb instead of hoping it is on PATH. `${ABSHIM_ADB:-adb}` yields the literal string
 # `adb`, which is not on PATH here, so the skip below would fire WITH A DEVICE ATTACHED.
 . "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
+# R773af: the second line here used to be `ADB="${ABSHIM_ADB:-adb}"`, which DISCARDED what
+# resolve_adb had just produced. With ABSHIM_ADB unset — how an operator runs it — ADB became the
+# literal `adb`, not on PATH on this box, and the script skipped WITH A PHONE ATTACHED. Five scripts
+# carried the identical two lines. Precedence unchanged: ABSHIM_ADB, then resolve_adb, then bare adb.
+ADB=""
 command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
-ADB="${ABSHIM_ADB:-adb}"
+ADB="${ABSHIM_ADB:-${ADB:-adb}}"
 DEV="${ARMDIFF_SERIAL:-}"
 NDK="${ANDROID_NDK:-}"
 

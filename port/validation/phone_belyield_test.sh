@@ -159,7 +159,12 @@ kill "$LPID" "$JPID" 2>/dev/null
 
 echo
 echo "  ==== what the phone measured ===="
-echo -n "  yields taken:            "; grep -a '\[belyield\]' "$LOG" | awk -F'threshold, ' '{print $1}' | tail -1
+# R773ae: a `grep | tail -1` that finds NOTHING prints nothing, and the `echo -n` above it then runs
+# into the next label on the same line — "yields taken:   worst mixer waits (ms):". Found by driving
+# the post-install half with a stub adb whose capture is deliberately empty, which is the shape of the
+# one run that matters most: the launch that produced no frames.
+_Y=$(grep -a '\[belyield\]' "$LOG" | awk -F'threshold, ' '{print $1}' | tail -1)
+echo "  yields taken:            ${_Y:-(none logged — either no hold exceeded the threshold, or the run captured nothing; check the frame count below)}"
 echo    "  worst mixer waits (ms):"
 grep -a 'nativeMixData.*WAITED' "$LOG" | grep -oE 'belwait=[0-9]+ms' | sort -t= -k2 -rn | head -3 | sed 's/^/    /'
 echo    "  longest BEL holds (ms):"

@@ -68,9 +68,18 @@ GOT2=$(HOME="$T/home" ABSHIM_ADB= PATH=/nonexistent resolve_adb)
 # ---- 4. static: no phone harness may rely on adb being on PATH ------------------------------------
 # Each must either source lib_adb.sh or carry the glob directly. Checked by SHAPE rather than by a
 # list of filenames, so a new harness is covered the day it is added.
-UNCOV=""; N=0
+# R773ag: SOURCING lib_adb.sh IS NOT USING IT, and this exemption assumed it was. Five harnesses —
+# armdiff, fps, luavm_level_ab, net_audit, sched_delay — sourced the library, called resolve_adb, and
+# then DISCARDED the answer on the very next line with `ADB="${ABSHIM_ADB:-adb}"`. Every one was
+# exempted here by the `lib_adb.sh` grep, and every one would have skipped WITH A PHONE ATTACHED —
+# the exact failure this section exists to prevent, passing green the whole time.
+# The discarding form is now flagged wherever it appears, exemption or not: it is unconditionally
+# wrong, since `${ABSHIM_ADB:-adb}` cannot preserve a resolved value. The correct spelling keeps it:
+# `ADB="${ABSHIM_ADB:-${ADB:-adb}}"`.
+UNCOV=""; DISCARD=""; N=0
 for f in port/validation/phone_*.sh; do
     N=$((N+1))
+    grep -qE '^[[:space:]]*ADB="\$\{ABSHIM_ADB:-adb\}"' "$f" && DISCARD="$DISCARD $(basename "$f")"
     grep -q 'lib_adb.sh' "$f" && continue
     grep -q 'ls -dt "\$HOME"/Desktop/rustdesk_fork' "$f" && continue
     UNCOV="$UNCOV $(basename "$f")"
@@ -82,9 +91,19 @@ done
   || bad "phone harness(es) that assume adb is on PATH — they will report 'no device' WITH a device
          attached, exactly as R709 found:$UNCOV"
 
+[ -z "$DISCARD" ] \
+  && ok "no harness throws away what resolve_adb returned" \
+  || bad "harness(es) resolve adb and then DISCARD it with \`ADB=\"\${ABSHIM_ADB:-adb}\"\` (R773af/R773ag).
+         With ABSHIM_ADB unset that yields the literal \`adb\`, and they skip WITH a device attached.
+         Use \`ADB=\"\${ABSHIM_ADB:-\${ADB:-adb}}\"\`:$DISCARD"
+
 # ---- 5. NEGATIVE CONTROL for the static half ------------------------------------------------------
 mkdir -p "$T/fake"
 printf '#!/bin/bash\nADB="${ABSHIM_ADB:-adb}"\n' > "$T/fake/phone_planted.sh"
+# and the control R773ag added: a harness that DOES source the library and still discards. The old
+# scan exempted this shape, which is how five real ones survived.
+printf '#!/bin/bash\n. port/validation/lib_adb.sh\nADB="$(resolve_adb)"\nADB="${ABSHIM_ADB:-adb}"\n' \
+    > "$T/fake/phone_planted2.sh"
 PLANTED=""
 for f in "$T/fake"/phone_*.sh; do
     grep -q 'lib_adb.sh' "$f" && continue
@@ -94,6 +113,15 @@ done
 [ -n "$PLANTED" ] \
   && ok "NEGATIVE CONTROL: a planted harness using the bare idiom IS detected" \
   || bad "NEGATIVE CONTROL FAILED: the scan cannot see an unresolved harness"
+
+PLANTD=""
+for f in "$T/fake"/phone_*.sh; do
+    grep -qE '^[[:space:]]*ADB="\$\{ABSHIM_ADB:-adb\}"' "$f" && PLANTD="$PLANTD $(basename "$f")"
+done
+case "$PLANTD" in
+  *phone_planted2.sh*) ok "NEGATIVE CONTROL: a harness that sources lib_adb.sh and STILL discards is detected" ;;
+  *) bad "NEGATIVE CONTROL FAILED: the discard check cannot see the shape five real harnesses had" ;;
+esac
 
 echo "ADBRESOLVE FAILURES: $fails"
 exit $(( fails > 0 ))
