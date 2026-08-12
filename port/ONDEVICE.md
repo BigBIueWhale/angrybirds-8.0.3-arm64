@@ -1042,8 +1042,29 @@ listing three — a count in a heading rots, so it no longer carries one.)
 **0. THE ASPECT / ZOOM FIX — the owner's most recent reported bug, and the one thing here that is BUILT AND WAITING rather than a check to re-run.** (Item 1 below also traces to something that reached them: R570's hang.)
 (added 2026-08-11, R768–R769f)
 
+✅ **THE ROLLBACK REASON IS GONE (R772e), AND THERE IS NOW A BUILD THAT FIXES BOTH COMPLAINTS.**
+The aspect fix was pulled because I blamed it for the owner's audio. That attribution is WITHDRAWN —
+R772e cleared it five independent ways and R772j found the real cause (a single `nativeUpdate`
+holding the BEL for 6015 ms, present in the CONTROL). **The aspect fix's only remaining measured
+cost is -3.8% frame rate** (R772d) plus the framing trade itself (sprites 38.5% smaller, which is
+what restoring the authored view means). It was never an audio bug.
+
 ```bash
-# the FULL correction: restores 100% of the framing the levels were designed around
+# BOTH FIXES: the authored framing (R768/R769) *and* the audio hold-breaker (R772k)
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk
+#   sha256 9d7a055cedb859b2   (NEVER `adb uninstall` — it wipes saves and stars)
+# one command does the whole audio measurement and prints the revert line:
+#   bash port/validation/phone_belyield_test.sh 100
+```
+
+WARNING: the BELYIELD half is **measured on the x86 mirror only** — worst mixer wait 3361 ms -> 158 ms
+over three clean runs, zero crashes — and has **never run on arm64**. The aspect half IS
+device-verified (`reports/shots/PHONE_aspectfix_level43.png`). If the audio half misbehaves on
+hardware, the aspect-only build below is still available and its audio is no worse than the owner's
+current build.
+
+```bash
+# aspect correction ALONE (unchanged, still valid)
 adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk
 #   sha256 d499ecf9ef4dda6a   (NEVER `adb uninstall` — it wipes saves and stars)
 ```
@@ -1068,6 +1089,7 @@ writing this table. More framing means smaller sprites, always: sprite size IS t
 is 0.6154 divided by it. Ordered above from most framing to least.
 
 ⚠️ **THE AUDIO ATTRIBUTION BELOW IS WITHDRAWN — R772e MEASURED IT AND THE FIX IS NOT THE CAUSE.**
+**R772j then found the REAL cause and R772k a working remedy; the combined build above carries both.**
 Kept struck through rather than deleted, so the reversal is visible. **The fix is cleared five ways:**
 (1) the two APKs differ in 1067 level `.lua` and NOTHING else — zero `.so`, zero audio assets;
 (2) all 75 menu/ui/audio scripts are byte-identical, so it cannot explain the dropouts the owner
