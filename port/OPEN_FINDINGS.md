@@ -6494,6 +6494,63 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 📊 R773p — THE LUA WORK LIST, REFRESHED FROM TONIGHT'S RUN AND FOR FREE: the top three are now **75.7%** of bails, and mean run length is **6.92**, not 4.91
+
+The Lua interpreter is the largest measured cost in the port (44–46% of wall time, R465) and its named
+work list — make `TFORLOOP`/`CALL`/`SETTABLE` stop bailing — has stood NOT STARTED with figures from an
+older run. **Those figures did not need re-measuring: the `[luavmrate]` counters are gated on
+`ABSHIM_GPROF`, which tonight's `bothprobe` build already had on.** No build, no run, one grep.
+
+    opcode      declined        of dispatches    decline rate
+    CALL       3,663,572          7,184,368         51.0%
+    TFORLOOP   3,366,756          3,366,756        100.0%
+    SETTABLE   1,443,232          3,745,479         38.5%
+    NEWTABLE     906,555            906,555        100.0%
+    TAILCALL     488,984            488,984        100.0%
+    LEN          354,714            354,714        100.0%
+    FORPREP      313,957            313,957        100.0%
+    VARARG       286,297            286,297        100.0%
+    RETURN       233,830          4,461,473          5.2%
+    SETGLOBAL    142,770            142,770        100.0%
+
+**CALL + TFORLOOP + SETTABLE = 8,473,560 = 75.7% of the listed declines**, up from the 64.6% on record.
+The three-item work list is not merely still right — it has become *more* concentrated.
+
+**Seven opcodes are declined 100% of the time** — `TFORLOOP`, `NEWTABLE`, `TAILCALL`, `LEN`, `FORPREP`,
+`VARARG`, `SETGLOBAL`. The native VM does not implement them at all, so every occurrence ends a run.
+
+### Run length: 6.92, not 4.91 — and 17.5% of runs retire nothing
+
+    [luavmfast] runs=11,490,194 retiring 79,497,396 opcodes = MEAN 6.92 per bail, zero-length 2,014,920 (17.5%)
+    [luavmrun]  >=1:2,477,087  >=2:2,957,232  >=4:1,538,296  >=8:1,453,645  >=16:651,321  >=32:177,740  >=64:191,476  >=128:28,473
+
+The mean has improved since the 4.91 on record, and the distribution shows why the lever is run length:
+**2,014,920 runs (17.5%) retire ZERO opcodes** — entered, hit an unimplemented opcode immediately, and
+bailed. Those are pure overhead.
+
+### And `SETTABLE`'s declines are already broken down, also for free
+
+    [luavmst] SETTABLE declines: absent-key(insert)=2,229,543  nil-slot(__newindex?)=15,961  GC-barrier=62  other=16,231
+    [luavmst] absent-key breakdown: free-node(cheap)=2,194,502  rehash(allocator)=35,041
+    [luavmst] main position: FREE(no relink)=1,057,928  occupied(needs relink)=1,171,615
+    [luavmst] native insert: committed=818,565  declined=1,410,978
+
+**98.4% of SETTABLE declines are absent-key inserts, and 98.4% of those need only a free node** — no
+rehash, no allocator. Of those, 1,057,928 need no relink at all. A native insert already exists and
+commits 818,565 times; it declines 1,410,978.
+
+### What this changes
+
+Nothing is claimed about payoff — that is exactly the trap the last four levers fell into, and the
+Lua opcodes carry **the highest correctness bar in the project** (a wrong opcode corrupts game STATE,
+and there is no differential available for a path that changes what the guest would have done; the
+`ABSHIM_NFVERIFY`/`ABSHIM_ZFVERIFY` compute-discard-compare pattern must come first).
+
+What it does change is that the work list is now **current, ranked, and quantified from the shipping
+configuration** rather than from a stale run — and that `TFORLOOP` at 3.37 M declines and 100% decline
+rate is the single largest fully-unimplemented opcode, while `SETTABLE`'s remaining declines are
+already characterised down to "needs a free node, no relink" for 1.06 M of them.
+
 ## 🧊 R773o — THE ALLOCATOR'S COST IS THE **UAF QUARANTINE**, WHICH IS LOAD-BEARING FOR CORRECTNESS. Fourth lever, closed by reading.
 
 R773n named `galloc.c` as the lever and said the dominant cost was *"coalescing and free-list surgery
