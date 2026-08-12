@@ -29,6 +29,8 @@
 #   . port/validation/lib_ownerbuild.sh
 #   installed_digest "$ADB"            # 64-char sha256 of the installed APK, or empty
 #   identify_build   "<digest>"        # out/… path whose contents hash to that, or empty
+#   capture_entry    "$ADB"            # remember what is installed, BEFORE the first install
+#   entry_note       "<restored-to>"   # say so if the restore target is not what was there
 
 # $1 = adb binary. Echoes the full sha256 of the currently-installed APK, or nothing.
 installed_digest() {
@@ -54,4 +56,34 @@ identify_build() {
         if [ -z "$best" ] || [ "${#f}" -lt "${#best}" ]; then best="$f"; fi
     done
     [ -n "$best" ] && printf '%s\n' "$best"
+}
+
+# ---- the standalone-harness half of R772x ----------------------------------------------------------
+# phone_session.sh brackets the whole session, but five harnesses also run STANDALONE and each ends by
+# installing the deliverable: phone_luavm_ab, phone_audio_check, phone_belshare_check,
+# phone_halfrate_check, phone_nativemix_ab. That is documented, deliberate and pinned — they measure
+# the deliverable, so they must leave it — and it is NOT changed here. What was missing is that they
+# say "phone is back on the deliverable" as though that were the state the operator arrived in. On the
+# A56 it is not. These two calls make the difference VISIBLE without touching the behaviour: a harness
+# that replaces the owner's build now prints the exact line that puts it back.
+OB_ENTRY_HASH=""; OB_ENTRY_FILE=""
+capture_entry() {                       # $1 = adb binary. Call BEFORE the first install.
+    OB_ENTRY_HASH=$(installed_digest "${1:-adb}")
+    [ -n "$OB_ENTRY_HASH" ] && OB_ENTRY_FILE=$(identify_build "$OB_ENTRY_HASH")
+    return 0
+}
+entry_note() {                          # $1 = the file the caller restored to.
+    local restored="${1:-}" rh
+    [ -n "$OB_ENTRY_HASH" ] || return 0
+    [ -n "$restored" ] && [ -f "$restored" ] || return 0
+    rh=$(sha256sum "$restored" | cut -d' ' -f1)
+    [ "$rh" = "$OB_ENTRY_HASH" ] && return 0          # it put back exactly what was there
+    if [ -n "$OB_ENTRY_FILE" ]; then
+        printf '  NOTE: this phone arrived running %s.\n' "$(basename "$OB_ENTRY_FILE")"
+        printf '        Put it back with:  adb install -r %s\n' "$OB_ENTRY_FILE"
+        printf '        (never "adb uninstall" — it wipes saves and stars)\n'
+    else
+        printf '  NOTE: this phone arrived running %s…, which matches no file in out/.\n' "${OB_ENTRY_HASH:0:16}"
+        printf '        It is now on %s. Restore deliberately.\n' "$(basename "$restored")"
+    fi
 }

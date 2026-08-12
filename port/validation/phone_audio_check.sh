@@ -75,6 +75,14 @@ if ! command -v adb >/dev/null 2>&1; then
 fi
 command -v adb >/dev/null 2>&1 || { say "FATAL: no adb on PATH"; exit 1; }
 
+# R772x: this harness restores the DELIVERABLE, which is right for what it measures and is NOT
+# changed here. But on the owner's phone the deliverable is not what they arrived on, so "restored"
+# alone reads as "back to normal" when it means "your build was replaced". Captured HERE, after adb
+# is on PATH: the first version of this patch sat above the resolution loop and would have recorded
+# nothing at all, silently — a reassuring null, which is the failure shape this project keeps
+# re-learning. Printed at the end only when the restore target and the arrival build differ.
+. port/validation/lib_ownerbuild.sh 2>/dev/null && capture_entry "adb"
+
 # SECURITY: this box has a public IPv4 on every interface. A wildcard-bound adb is a remote shell.
 LISTEN=$(ss -ltnp 2>/dev/null | grep -a 5037)
 if printf '%s' "$LISTEN" | grep -qE '0\.0\.0\.0:5037|\[::\]:5037'; then
@@ -100,6 +108,7 @@ restore(){
   d=$(adb shell "sha256sum '$p'" 2>/dev/null | awk 'NF{print $1;exit}' | tr -d '\r')
   if [ "$d" = "$(sha256sum "$SHIP" | cut -d' ' -f1)" ]; then
     say "  [ OK ] deliverable restored and verified on-device by sha256"
+    entry_note "$SHIP" | tee -a "$LOG"
   else
     say "  [FAIL] COULD NOT RESTORE THE DELIVERABLE — on-device digest is ${d:-unknown}."
     say "         Reinstall by hand: adb install -r $SHIP   (never 'adb uninstall' — it wipes saves)"

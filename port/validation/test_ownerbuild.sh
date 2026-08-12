@@ -117,6 +117,38 @@ else
 fi
 
 echo
+echo "=== 3b. capture_entry runs AFTER adb is usable, in every harness that calls it ==="
+# THE BUG THIS EXISTS FOR WAS MINE, TWICE IN A ROW. The first patch put `capture_entry "$ADB"` right
+# after `SHIP=` — above the loop that assigns ADB — in three scripts, and `capture_entry "adb"` above
+# the loop that puts adb on PATH in the other two. Neither errors. Both capture NOTHING, so the note
+# never prints and the harness looks exactly like one where the build did not change. A silent null
+# that mimics the healthy case is the failure shape this project keeps re-learning, and a grep for
+# "does it call capture_entry" would have passed all five.
+CAPPED=0
+for f in port/validation/phone_*.sh; do
+    grep -q 'capture_entry' "$f" || continue
+    CAPPED=$((CAPPED+1))
+    cl=$(grep -n 'capture_entry' "$f" | head -1 | cut -d: -f1)
+    # whichever form this script uses to make adb usable
+    rl=$(grep -nE '^\[ -n "\$ADB" \][[:space:]]*\|\||command -v adb >/dev/null 2>&1[[:space:]]*\|\|' "$f" \
+         | head -1 | cut -d: -f1)
+    if [ -z "$rl" ]; then
+        bad "$(basename "$f"): calls capture_entry but has no recognisable adb-resolution guard" \
+            "cannot prove the capture happens after adb works"
+    elif [ "$rl" -lt "$cl" ]; then
+        ok "$(basename "$f"): capture at line $cl, adb usable from line $rl"
+    else
+        bad "$(basename "$f"): capture_entry at line $cl runs BEFORE adb is usable (line $rl)" \
+            "it would record nothing and the harness would look like a no-change run"
+    fi
+    # and the arg must be quoted properly — an earlier patch emitted capture_entry ""$ADB"", which
+    # word-splits. bash accepts it, so only a check catches it.
+    grep -q 'capture_entry ""' "$f" && bad "$(basename "$f"): capture_entry argument is double-quoted twice"
+done
+[ "$CAPPED" -ge 5 ] && ok "$CAPPED harness(es) capture the arrival build" \
+                    || bad "only $CAPPED harness(es) capture it" "expected the five that install the deliverable"
+
+echo
 echo "=== 4. the pending-device queue is readable ==="
 # phone_session.sh prints what it does NOT run, by reading ONDEVICE.md. If the marker is lost the queue
 # becomes invisible, and an invisible queue reads as an empty one — which is how a phone window gets

@@ -66,6 +66,14 @@ for c in "${ABSHIM_ADB:-}" "$(command -v adb 2>/dev/null)" \
     [ -n "$c" ] && [ -x "$c" ] && { ADB="$c"; break; }
 done
 [ -n "$ADB" ] || { say "FATAL: no adb"; exit 1; }
+
+# R772x: this harness restores the DELIVERABLE, which is right for what it measures and is NOT
+# changed here. But on the owner's phone the deliverable is not what they arrived on, so "restored"
+# alone reads as "back to normal" when it means "your build was replaced". Captured here — AFTER adb
+# is resolved, because the first version captured before it and would have silently recorded nothing,
+# which is the reassuring-null shape this project keeps having to un-learn — and printed at the end
+# only when the restore target and the arrival build actually differ.
+. port/validation/lib_ownerbuild.sh 2>/dev/null && capture_entry "$ADB"
 export ABSHIM_ADB="$ADB"
 
 for f in "$SHIP" "$NMIX"; do
@@ -90,6 +98,7 @@ restore(){
     W=$(sha256sum "$DELIV" | cut -d' ' -f1)
     if [ "$G" = "$W" ]; then say "  [ OK ] deliverable restored and verified on-device"
     else say "  [FAIL] restore MISMATCH: device=$G want=$W"; fi
+    entry_note "$DELIV" | tee -a "$LOG"
 }
 # R537: INT/TERM must restore AND EXIT. `trap restore EXIT INT TERM` restored and then let the
 # script CARRY ON — so an interrupted run put the deliverable back and immediately installed the

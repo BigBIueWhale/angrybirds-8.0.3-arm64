@@ -6494,6 +6494,26 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+### R772x-b — and the five STANDALONE harnesses, plus the same silent-null bug twice in my own patch
+
+`phone_session.sh` brackets a session, but `phone_luavm_ab`, `phone_audio_check`, `phone_belshare_check`,
+`phone_halfrate_check` and `phone_nativemix_ab` also run standalone and each ends by installing the
+deliverable. That behaviour is **unchanged** — they measure the deliverable, so they must leave it — but
+"deliverable restored and verified" reads as *back to normal* when on this phone it means *your build
+was replaced*. Each now records the arrival build and, only when the restore target differs, prints the
+one line that puts it back.
+
+**The patch was wrong twice before it was right, in the same way both times.** `capture_entry` went in
+directly after `SHIP=`, which in three scripts is above the loop that assigns `$ADB` and in the other
+two is above the loop that puts `adb` on `PATH`. Neither errors. Both capture **nothing** — so the note
+never prints, and a run where the owner's build *was* replaced looks exactly like one where it was not.
+A grep for "does it call capture_entry" passes all five.
+
+That is the same reassuring-null shape as R131's flag that did nothing, R73's install that printed "ok"
+without pushing, and R772p's harness that measured no input because no touch arrived. The gate now
+checks the ORDER (`test_ownerbuild.sh` §3b), and the mutation was run: moving one capture back above
+the guard fails the suite by name and line.
+
 ## The static hunt for the writer: NOT FOUND, and the first scan LIED about having looked (R772r)
 
 `nativeRenderThread` returns a `.bss` byte at `0x00ABB104`; "false" means nothing had set it. Finding
