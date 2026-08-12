@@ -6625,6 +6625,53 @@ A misleading `[SKIP]` is worse than a crash. Item 1 of the phone-window queue wo
 would have silently declined to run.** Only the belyield test, which resolves adb correctly, was
 actually ready.
 
+## ⭐⭐⭐⭐ R775e — **41 MINUTES OF THE SHIPPING COMBINED BUILD ON THE A56: 42,996 YIELDS, EVERY STABILITY COUNTER ZERO, MEMORY +1%.** R772k's pre-registered criterion is met.
+
+R772k set the bar before any device run and set it in the right place: *"what remains untested on
+arm64 is the fix IN THE SHIM under a real engine … n=1 clean says very little about an intermittent
+crash … it needs repeat runs (several, ideally with a lower threshold to raise yield counts and
+stress the path harder)."* R774 supplied two arm64 runs at 240 s. This is the duration arm.
+
+**`…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, the 30 ms STRESS dial, 41 minutes,
+`phone_mem_soak.sh`, build identity read back off the device before starting:**
+
+| | |
+|---|---|
+| frames | **50,401** (900 frame reports, single pid 4358 throughout) |
+| **yields at the 30 ms threshold** | **42,996** |
+| `h_fatal` / `WATCHDOG` / `St9bad_alloc` / SIGSEGV-SIGABRT | **0 / 0 / 0 / 0** |
+| VmRSS first → last | 694,872 → **707,028 kB** (max 737,296) |
+| growth | **+12,156 kB = +1%**, `[ OK ] did not run away` |
+| Android ANR/crash ledger for the app | **0 / 0** |
+
+⭐ **The exposure is the point.** The four x86-mirror runs that made this fix look safe totalled
+**~470 yields between them**. This single run on real arm64 took **42,996** — about **91x** — with
+zero incidents. An intermittent hazard that survives that is not one this instrument can find.
+
+📌 **Memory is BOUNDED, and the shape says so more clearly than the delta does.** It is a sawtooth,
+not a ramp: 694 MB warming to 737 by minute 20, a reclaim to 707 at minute 21, a second reclaim at
+minute 30, and the final third oscillating **704-714 MB — below the peak of the first third**. Minute
+39 (704,884 kB) is the lowest reading since minute 1. R549 wrote the pass condition as a plateau
+rather than a number, and this is one.
+
+⚠️ **SCOPED HONESTLY — what this soak did NOT cover.** `distinct level files during the run: 1`. The
+harness pans and drags inside **one level** for 41 minutes, so this is sustained *gameplay*, not
+repeated level entry. R570's 41-minute soak of the deliverable (frame 9301 → 69301) is the
+level-to-level arm and is a different build. **Nothing here says anything about the belyield build
+across many level loads** — the level-load path is where R772j found the 6015 ms hold in the first
+place, and the two R774 runs did cross it.
+
+⚠️ **And one weakness in the ANR control, stated because the script cannot see it.** The check passes
+on "173 dated entries, the ledger is alive", but the ledger's newest entry is `2026-08-11 23:57:55` —
+about 23 hours before this soak. That establishes the ledger is populated, not that it was actively
+being written during the window. The absence is real evidence (Android does write there when an app
+hangs) but it is one notch weaker than the phrasing suggests.
+
+⇒ **Combined with R774, the criterion R772k pre-registered is met**: the fix has now run in the shim
+under the real engine on arm64, three times, at the stress dial, with zero incidents across ~43,800
+yields. What remains before it can become the default is not evidence — it is the build-flag and
+logging work mapped in R775d.
+
 ## ✅ R775f — **THE BROKEN STEP IS OUT OF THE DOCUMENTED PHONE SESSION. R773z named it as the next step and deferred it; it is done, across all three files.**
 
 R773z found that step 5 of the six-step session — `phone_luavm_ab.sh` — **cannot run**: it installs
@@ -6675,7 +6722,10 @@ ideally with a lower threshold to raise yield counts and stress the path harder)
 |---|---|---|---|
 | R774 audio-only build | 30 ms (the stress dial) | 398 | 0 ANR / 0 crash / 0 / 0 |
 | R774 combined build | 30 ms | 388 | 0 |
-| R775e soak, this session | 30 ms | see R775e | see R775e |
+| R775e soak, 41 min, 50,401 frames | 30 ms | **42,996** | 0 / 0 / 0 / 0, memory +1% |
+
+**⇒ the criterion is MET** — three arm64 runs, ~43,800 yields, zero incidents. The blocker is no
+longer evidence; it is the flag/logging work below.
 
 ⛔ **BUT THE PROMOTION IS NOT `ABSHIM_BELYIELD=1` BY DEFAULT, AND I NEARLY RECORDED THAT IT WAS.**
 `build_apk.sh` couples three flags in one line —
