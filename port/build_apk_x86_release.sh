@@ -1137,6 +1137,10 @@ if [ "${ABSHIM_EMUTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-emutime.apk";
 # then LZMATIME/TPROF/EMUTIME pre-emptively). Caught here by reading the naming rules BEFORE building,
 # rather than by hashing the wreckage afterwards.
 if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brprof.apk"; fi
+# R773r: same treatment for LUAVM_VERIFY. Its name at line ~792 is an ordinary assignment that the
+# MIRROR/OPENLEVELS rules override, so a verify build combined with them would land on a baseline name.
+# Fifth flag to need this; the assignment form up there is the defect, not any one flag.
+if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmverify.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

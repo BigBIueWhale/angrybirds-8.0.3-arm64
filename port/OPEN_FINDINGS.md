@@ -6494,6 +6494,88 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773s — "CONVERT THE REMAINING NAME ASSIGNMENTS" IS **BAD ADVICE** AND I WROTE IT ONE ENTRY AGO. There are 62, and most are supposed to be assignments.
+
+R773r ended by saying a future session should convert the remaining overridable `X86R_APK=` assignments
+to trailing suffixes "rather than wait for each to bite". Counting them before recommending it — which
+is what the sentence should have done — shows that is wrong.
+
+    overridable form   X86R_APK="angrybirds-…-<flag>.apk"        62
+    trailing suffix    X86R_APK="${X86R_APK%.apk}-<flag>.apk"    25
+
+**Most of the 62 are BASE names, and a base name must be an assignment.** `ABSHIM_MIRROR` at line 807
+sets `angrybirds-8.0.3-x86shim-mirror.apk`; that is the product configuration's own name, not a
+modifier layered onto something else. Converting it would produce `…-mirror-mirror.apk` at best and
+break the documented combination names at worst — and **`test_buildnames.sh` pins 40 artifact names**,
+so a blanket rewrite fails the gate immediately, which is the gate being right.
+
+### The real distinction, which R773r did not draw
+
+| kind | correct form | example |
+|---|---|---|
+| a **base configuration** — this build IS that thing | assignment | `MIRROR`, `NATIVEFRAME`, `UBSAN` |
+| a **modifier layered on a base** — this build is that thing PLUS an instrument | trailing suffix | `LZMAARGS`, `TPROF`, `EMUTIME`, `BRPROF`, `LUAVM_VERIFY` |
+
+Every flag that bit this session (R773e, R773m, R773r) was in the **second** category using the
+**first** category's form. That is five real defects and it is a genuine pattern — but "convert all 62"
+would have turned a five-item fix into a sixty-two-item regression.
+
+### What should actually happen
+
+Not a rewrite: a **check**. The property worth enforcing is that two different flag combinations must
+never produce the same artifact path — which is R336's rule, currently enforced only by whoever
+remembers it. That is a gate someone can write against `build_apk_x86_release.sh` by enumerating the
+combinations the repo actually uses, and it would have caught all five instances without touching a
+single base name.
+
+**Left as a named next step rather than done**, because it is 19:00, the phone is due, and a gate that
+enumerates build combinations is exactly the kind of thing that should not be written in a hurry
+against a file with 40 pinned names.
+
+⚠️ The lesson is the same one this session keeps re-learning in different clothes: **R773r's closing
+sentence was a recommendation made without counting.** The count took one command.
+
+## ✅ R773r — THE LOCKSTEP VERIFIER RE-RUN AGAINST TONIGHT'S SHIM: **55,030,836 predictions, MISMATCH = 0, and the arithmetic closes**
+
+R773q found that `ABSHIM_LUAVM_VERIFY` already exists. `variant_freshness.sh` then said its build was
+**STALE** — 08-09, against a `jni_entry.c` last touched 17:42 today — and flagged it `USED BY A PHONE
+SESSION`. A stale verifier on the phone path is precisely what R286's freshness guard exists to stop,
+so it was rebuilt and re-run.
+
+    [luavm] loop-head hits=62,946,150  predicted=55,030,836  MATCH=55,030,836  MISMATCH=0  hook-path skipped=0
+    [luavm] arithmetic: encounters(modelled ops)=58,784,124 = predicted 55,030,836 + declined 3,753,288 -> CLOSES
+
+**55 million predictions, zero mismatches, and the accounting closes** — every modelled opcode
+encounter is either predicted or explicitly declined, with nothing unaccounted. The native Lua VM's
+model of the emulated interpreter is still exact after tonight's shim edits. That is the correctness
+gate for the whole opcode work list in R773p, and it is green.
+
+### Two mistakes on the way, both caught by the build system rather than by me
+
+1. **I built it with `ABSHIM_MIRROR=1`**, because that is the product configuration. `MIRROR` implies
+   `ABSHIM_LUAVM_FAST`, and the shim has a deliberate `#error`: *"VERIFY predicts and must not execute;
+   FAST executes and cannot be verified in the same run."* The build refused. `variant_freshness.sh`
+   had printed the correct recipe — `-e ABSHIM_LUAVM_VERIFY=1 -e ABSHIM_LUAVM_FAST=0` — and I had
+   added MIRROR on top of it. **The hint was right there in the output I was reading.**
+2. **Worse: I had already launched the emulator against the artifact I assumed that build produced.**
+   It had produced nothing, so the run was measuring a build from 00:12 — a different binary, whose
+   provenance I had not established. Caught by checking the artifact's timestamp before trusting the
+   run, and killed by exact PID. Had I not looked, this entry would have reported a verification of
+   the wrong build.
+
+### And the naming defect struck a fifth time
+
+`ABSHIM_LUAVM_VERIFY` set its artifact name by the same overridable assignment as `BRPROF` (R773m),
+`LZMAARGS` (R773e) and the rest. Given a trailing suffix here, which is why the fresh build landed on
+`…-luavmverify-openlevels-luavmverify.apk` and the canonical `x86shim-luavmverify.apk` baseline
+**survived** instead of being silently replaced. The doubled token is cosmetic; not overwriting a
+baseline is not. **Five flags have now needed this fix — the assignment form at the top of that file
+is the defect, not any individual flag**, and a future session should convert the remaining ones
+rather than wait for each to bite.
+
+⚠️ The **arm64** `luavmverify` build is still stale (08-09). It cannot be exercised on this box, so it
+is left for a phone session rather than rebuilt blind.
+
 ## ✅ R773q — THE LOCKSTEP HARNESS R773p CALLED A PRECONDITION **ALREADY EXISTS**, and a refuted number was still sitting in the summary table
 
 Two things found by grepping instead of building, immediately after R773p.
