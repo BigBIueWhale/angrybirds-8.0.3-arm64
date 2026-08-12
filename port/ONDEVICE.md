@@ -1052,7 +1052,11 @@ listing three — a count in a heading rots, so it no longer carries one.)
 **0. THE ASPECT / ZOOM FIX — the owner's most recent reported bug, and the one thing here that is BUILT AND WAITING rather than a check to re-run.** (Item 1 below also traces to something that reached them: R570's hang.)
 (added 2026-08-11, R768–R769f)
 
-🔍 **ALL FIVE PHONE-INSTALLABLE BUILDS ARE AUDITED FROM THE FILE (R772u, extended R773x).**
+🔍 **EVERY PHONE-INSTALLABLE BUILD IS AUDITED FROM THE FILE (R772u, extended R773x, R775j).**
+🔇 = instrumentation compiled OUT (`ABSHIM_BELYIELD_QUIET=1`): same fix, no periodic `[belyield]`/`[belfair]`
+logging. Verified on the A56 by AudioFlinger's own underrun counter rather than by the shim it no longer
+has — **0 new underruns over ~73 s of gameplay** (R775k). A count is deliberately not in this heading:
+it was "FIVE" and went stale the moment two builds were added.
 `verify_apk.sh` reads only the APK and trusts nothing in the repo.
 
 ⚠️ **R772u covered only the 100 ms pair, and R772y then moved the recommendation to the 30 ms pair —
@@ -1066,6 +1070,8 @@ Closed 2026-08-12: every build any documented command can install has now been t
 | `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
 | `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
 | `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
+| `…-arm64-belyield30ms-quiet.apk` 🔇 | `1bf098f32f67d452` | **APK VERIFY OK** — zero asset changes. The DELIVERABLE plus the audio fix and nothing else (R775j); the fix is shim-only, which is why the asset count is 0 |
+| `…-aspectfix2340x1080-belyield30ms-quiet.apk` ⭐🔇 | `162486ee8cf656a6` | 1 = the same 1071 as its logging twin |
 
 ⭐ = what the current recommendation installs. The 30 ms audio build's five are
 `Level77.lua`, `default.lua`, `gamelogic.lua`, `level_selection_layouts.lua`, `settingsWrapper.lua`
