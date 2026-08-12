@@ -6494,6 +6494,50 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773n — THERE IS NO "CROSSING TAX". The bridge transition is **under 0.025 µs**; the 8x spread is the work each bridge DOES. R773m's framing is corrected.
+
+R773m closed by saying the two families making 84% of crossings "now have a measured per-crossing
+price", and pointed a future reader at *reducing crossings*. Testing that framing against two more
+bridges in the same data refutes it.
+
+    symbol     crossings         ms      µs / crossing
+    strlen        40,193   below the 1 ms cut     < 0.025
+    memcpy       395,508      109 ms                0.28
+    malloc        68,833       87 ms                1.26
+    free          84,406      181 ms                2.14
+    memset        33,857       79 ms                2.33   <- a "simple" bridge, dearer than the allocator
+
+**`strlen` is the load-bearing row.** 40,193 crossings that together cost less than the 1 ms reporting
+threshold puts the transition itself **below 0.025 µs** — roughly 1% of an allocator crossing. The
+crossing is very nearly free.
+
+**And `memset` is the row that kills the tax model.** A bridge that does nothing but fill memory costs
+**more per call than the allocator does**. If a fixed per-crossing overhead dominated, memcpy at 0.28
+and memset at 2.33 could not both be true. What varies is the WORK — bytes touched, list surgery — not
+the crossing.
+
+### What that changes
+
+🛑 **"Reduce the number of crossings" is a weak lever and R773m should not have implied otherwise.**
+Removing 100,000 `memcpy` crossings saves 28 ms; removing 100,000 allocator crossings saves 158 ms;
+removing 100,000 `strlen` crossings saves under 3 ms. There is no uniform price to multiply by a count.
+
+✅ **The lever is the work inside the expensive bridges, and for the allocator that work is
+`galloc.c` — shim code, fully under our control, with no bit-exactness obligation against guest
+behaviour.** That is a materially better position than any of the three refuted levers, all of which
+required reproducing guest semantics exactly.
+
+⚠️ **One hypothesis of mine is refuted in passing.** I had assumed `galloc_malloc`'s first-fit free-list
+walk was the allocator's cost. `free` (2.14 µs) is dearer than `malloc` (1.26 µs), and the walk is in
+`malloc`. Whatever dominates, it is not the walk — coalescing and free-list surgery in `free` is the
+better guess, and it is explicitly a guess.
+
+### Bound on the strlen row, stated because the whole argument rests on it
+
+`strlen` did not appear in TPROF's top-20, so its cost is an **upper bound of ~1 ms**, not a
+measurement of zero. That is sufficient for the claim being made (< 0.025 µs) and insufficient for any
+claim about how far below. A sharper figure needs the dump widened past 20 rows.
+
 ## ✅ R773m — ONE RUN, BOTH INSTRUMENTS: an allocator crossing costs **5.7x** a memcpy crossing, and `AAsset_getBuffer` costs **487 us** each
 
 R773l's hypothesis rested on counts from one run and times from another, and said so. `ABSHIM_BRPROF`,
