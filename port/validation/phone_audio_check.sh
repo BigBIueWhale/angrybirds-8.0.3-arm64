@@ -36,7 +36,11 @@ OUT=reports/shots; mkdir -p "$OUT"
 LOG="$OUT/phone_audio.txt"; : >"$LOG"
 CAP="$OUT/phone_audio_abshim.txt"; : >"$CAP"
 SHIP=out/angrybirds-8.0.3-arm64.apk
-PROBE=out/angrybirds-8.0.3-arm64-audiofmt.apk       # carries ABSHIM_AUDIOFMT *and* ABSHIM_AUDIOTIME
+# R773w: the NAME moved, the program did not. build_apk.sh now gives ABSHIM_AUDIOTIME its own
+# suffix, so this configuration writes `-audiotime-audiofmt.apk`; the old `-audiofmt.apk` could no
+# longer be produced by any recipe, which is why variant_freshness.sh reported it stale forever.
+# Byte-identical: the rebuilt file hashes to d6d912b1ea87b29c, exactly what the docs pinned.
+PROBE=out/angrybirds-8.0.3-arm64-audiotime-audiofmt.apk   # carries ABSHIM_AUDIOFMT *and* ABSHIM_AUDIOTIME
 say(){ echo "$@" | tee -a "$LOG"; }
 
 # ---- FRESHNESS PRECONDITION (R147) ----------------------------------------------------------

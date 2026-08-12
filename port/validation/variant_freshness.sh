@@ -73,10 +73,19 @@ echo "  newest hand-written shim source: $(basename "$NEWEST") ($(date -r "$NEWE
 # the first non-code line after a comment as suspect, and it does not recognise a case label as code.
 # Teaching it to would blind it to numbered-list prose ("1) the first thing"), which is precisely the
 # comment-continuation-that-executes it exists to catch. Keep the detector strict; move the comment.
+# R773w: `audiotime-audiofmt` is listed below rather than `audiofmt`. The VARIANT NAME moved and the
+# flags did not — ABSHIM_AUDIOTIME gained its own suffix, so that configuration now writes
+# `-audiotime-audiofmt.apk` and the old `-audiofmt.apk` became unproducible, which is why this tool
+# reported it stale and would have forever. A first attempt dropped AUDIOTIME to make the name
+# match; that built a DIFFERENT program under a documented name and test_docdigest.sh refused the
+# commit. The probe is both flags — phone_audio_check.sh says so on the line that names it.
+#
+# The note lives HERE, not inside the case: a comment between arms splits them and
+# prose_as_code.py then reads every following `x) echo …` as prose in command position.
 rebuild_cmd(){
   case "$1" in
     audio)        echo "ABSHIM_AUDIO=1" ;;
-    audiofmt)     echo "ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1" ;;
+    audiotime-audiofmt) echo "ABSHIM_AUDIOFMT=1 ABSHIM_AUDIOTIME=1" ;;
     audiotime)    echo "ABSHIM_AUDIOTIME=1" ;;
     luavmfast)    echo "ABSHIM_LUAVM_FAST=1" ;;
     luavmverify)  echo "ABSHIM_LUAVM_VERIFY=1 ABSHIM_LUAVM_FAST=0" ;;
@@ -101,7 +110,7 @@ rebuild_cmd(){
 # made the --phone gate permanently unsatisfiable, and the rebuild hint this script printed for it
 # would have silently rebuilt the deliverable while the operator believed they were refreshing a
 # variant. The fast-Lua build a phone session wants IS out/angrybirds-8.0.3-arm64.apk.
-PHONE_SET=" luavmverify audiofmt inputlat "
+PHONE_SET=" luavmverify audiotime-audiofmt inputlat "
 
 # THE x86 PROXY WAS A BLIND SPOT (R152). This file globbed `out/angrybirds-8.0.3-arm64-*.apk` only,
 # so the build behind EVERY shipped PROOF image — angrybirds-8.0.3-x86shim-release.apk, cited by

@@ -6494,6 +6494,103 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773w — R773v's DIAGNOSIS WAS RIGHT, ITS FIX WAS WRONG, AND THE FIX PUT A DIFFERENT PROGRAM UNDER A DOCUMENTED NAME. The gate caught it.
+
+R773v found that `variant_freshness.sh`'s recipe for `audiofmt` (`AUDIOFMT=1 AUDIOTIME=1`) wrote
+`-audiotime-audiofmt.apk` and left `-audiofmt.apk` untouched. That observation was correct. **The
+conclusion — "the recipe is wrong, drop AUDIOTIME" — was not**, and acting on it did real damage:
+
+    my "fix":  build with ABSHIM_AUDIOFMT=1 alone  ->  wrote out/…-arm64-audiofmt.apk = b323185ef131a0f0
+
+`test_docdigest.sh` refused the commit: *"ONDEVICE.md: arm64-audiofmt.apk documented d6d912b1ea87b29c…,
+artifact b323185ef131a0f0…"*. **I had replaced a documented probe with a different configuration under
+its own name** — the exact contamination class I spent this evening fixing in five build flags.
+
+`phone_audio_check.sh:39` says it plainly, and I did not read it before editing the recipe:
+
+    PROBE=out/angrybirds-8.0.3-arm64-audiofmt.apk   # carries ABSHIM_AUDIOFMT *and* ABSHIM_AUDIOTIME
+
+The probe **is** both flags. The recipe was right all along.
+
+### What was actually wrong: the NAME drifted, the program did not
+
+`ABSHIM_AUDIOTIME` gained its own suffix at some point, so the configuration that once produced
+`-audiofmt.apk` now produces `-audiotime-audiofmt.apk`. The old name became **unproducible by any
+recipe**, which is why `variant_freshness.sh` reported it stale and would have forever.
+
+Rebuilt with both flags: `-audiotime-audiofmt.apk` = **`d6d912b1ea87b29c`** — *exactly* the digest the
+docs pinned for the old name. Same program, new name. So the resolution is a rename, not a rebuild:
+`phone_audio_check.sh` and ONDEVICE.md's inventory row now point at the name the build system emits,
+and my AUDIOFMT-only artifact was deleted.
+
+### Make that FIVE, and two of them were my own guards
+
+4. **The R772z lock refused the commit** — *"another precommit is already running (pid 3727282)"*. The
+   previous gate was still going, which is the exact two-gates-at-once condition that nearly put a null
+   device row in the evidence ledger this afternoon. The guard I wrote today stopped me repeating it
+   today.
+5. **`prose_as_code.py` refused it again** for a reason that was entirely my own doing: the six-line
+   explanation I put *inside* the `case` split its arms, and the detector then read every following
+   `audiotime) echo …` as prose in command position. Not a false positive worth "fixing" in the
+   detector — a comment between case arms genuinely does break the shape it scans for. The note moved
+   above the function; the arms are contiguous again.
+
+**So the count is five checks, each catching the previous step's error, and not one of the five was
+found by me reasoning about it.** Two were guards written earlier the same day. That is the argument
+for writing them.
+
+### Three checks in a row, each catching the previous one's error
+
+1. `variant_freshness.sh` caught that the belyield builds were stale (R773t).
+2. It caught that `audiofmt` was *still* stale after I "rebuilt" it (R773v) — my hash-comparison could
+   not, because identical bytes were the expected outcome.
+3. `test_docdigest.sh` caught that my fix for **that** had swapped the program (this entry).
+
+**Not one of the three was found by me reasoning about it.** The lesson R773v drew — *verify the action
+happened, not that the outcome looks right* — needed a companion: **before "fixing" a recipe, read what
+consumes the artifact.** One line of `phone_audio_check.sh` contained the answer.
+
+## 🛑 R773v — THE FRESHNESS TOOL PRINTED A REPAIR RECIPE THAT DOES NOT REPAIR, and my check could not tell "rebuilt identically" from "never rebuilt"
+
+Following R773u, the three OTHER stale builds on the phone path were rebuilt: `audiofmt`, `inputlat`,
+`luavmverify`. Each recipe came from `variant_freshness.sh`'s own output. All three reported
+**hash unchanged**, which I took as success.
+
+**`audiofmt` was never rebuilt at all.**
+
+    printed recipe:  -e ABSHIM_AUDIOFMT=1 -e ABSHIM_AUDIOTIME=1
+    what it wrote:   angrybirds-8.0.3-arm64-audiotime-audiofmt.apk
+    what was stale:  angrybirds-8.0.3-arm64-audiofmt.apk        <- untouched, mtime still 08-09 22:05
+
+`ABSHIM_AUDIOTIME` adds its own suffix, so **the tool told you how to clear a staleness it would then
+keep reporting, forever.** Verified both ways: with AUDIOTIME the build writes `-audiotime-audiofmt.apk`;
+with `ABSHIM_AUDIOFMT=1` alone it writes `-audiofmt.apk`. Recipe corrected, and the phone path is now
+**0 stale**.
+
+### The check I used was the reassuring-null shape, again
+
+Comparing the hash before and after **cannot distinguish "rebuilt to identical bytes" from "not rebuilt"**
+— and identical bytes is the EXPECTED outcome here, so the failure mode is invisible by construction.
+`inputlat` and `luavmverify` showed mtime 19:48; `audiofmt` showed 08-09. **The mtime was the check that
+worked, and I only looked because `variant_freshness.sh` still called it stale afterwards.**
+
+Had the tool not re-reported it, three "unchanged" lines would have gone into the record as three
+successful rebuilds. That is R731b (`[assetro]` compiled out, "0 mutated" meaning nothing) and R773r
+(an emulator run against a build that was never produced) in a third costume: **when the expected
+result is "no change", a check for "no change" proves nothing. Verify the ACTION happened, not that the
+outcome looks right.**
+
+### What is now genuinely true of the phone path
+
+    audiofmt      rebuilt 19:49   d6d912b1ea87b29c  unchanged
+    inputlat      rebuilt 19:48   b81878074707ec81  unchanged
+    luavmverify   rebuilt 19:48   dfd83dad2b3aa76c  unchanged
+    the four belyield builds (R773t)  rebuilt, all byte-identical
+    -> variant_freshness.sh reports ZERO stale variants on the phone path
+
+27 other variants remain stale; they are old measurement arms, not on any phone script's path, and
+rebuilding them would be churn.
+
 ## ✅ R773u — THE FIX FOR R773t, TAKEN RATHER THAN LEFT AS ADVICE: `rebuild_pinned.sh` now covers the phone path, 6 → 10 artifacts
 
 R773t offered two options — extend the tool, or remember to dry-run before every window — and this
