@@ -105,6 +105,15 @@ declare -a CASES=(
   "ABSHIM_BIGCORE=1|angrybirds-8.0.3-arm64-bigcore.apk"
   "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_FASTCLUSTER=1|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-fastcluster.apk"
   "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_AUDIOCORE=1|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-audiocore.apk"
+  # R772k: ABSHIM_BELYIELD combined with the PLAYSET. This is not a hypothetical pairing — it is the
+  # ONE a device test needs (the owner's own configuration plus the candidate audio fix), and getting
+  # it wrong OVERWROTE `…-pinchzoom.apk`, the build on the owner's phone, with a BELYIELD variant.
+  # The suffix had been written beside its flag block near the top of build_apk.sh, which reads
+  # naturally; the PLAYSET rule further down then ASSIGNS OUT_APK outright and discarded it. Third
+  # instance of the R336 collision, first to hit a load-bearing artifact. Both dials are pinned so a
+  # suffix that silently vanishes again fails here instead of in out/.
+  "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_BELYIELD=1|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk"
+  "ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_BELYIELD=1 ABSHIM_BELYIELD_MS=30|angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk"
 )
 for c in "${CASES[@]}"; do
     e="${c%%|*}"; want="${c#*|}"

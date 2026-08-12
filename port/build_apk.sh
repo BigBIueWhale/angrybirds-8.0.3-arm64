@@ -137,6 +137,24 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_BELYIELD=1 — R772k's CANDIDATE FIX for the owner's audio dropouts, on arm64. Hands the BEL
+# to a blocked mixer at a slice boundary, but ONLY once the current call has held it past
+# ABSHIM_BELYIELD_MS (default 100). R772j measured the cause: one nativeUpdate held the lock 6015 ms
+# while the mixer waited 3361 ms to do 1 ms of work, against a 46.4 ms deadline. On the mirror the
+# fix took the worst wait to 158 ms (21x) with zero stability regressions across two runs.
+#
+# ⚠️ NOT THE PRODUCT, and deliberately opt-in. `sched.c` documents a latent guest memory corruption
+# that PREEMPTION FREQUENCY exposes; the threshold gate is what keeps normal ~34 ms frames from
+# yielding at all, but the hazard is intermittent and two clean mirror runs are evidence, not proof.
+# The owner's phone is arm64 and the mirror is x86, so this exists to be TESTED on the device — the
+# deliverable and the owner's daily build must keep their hashes until it earns its place.
+# Implies BELFAIR (it reads that block's waiter counters) and SLOWCALL (it reports from sc_dump).
+if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
+    # NAMED LATER, not here — see the R772k note by the -silent rule. Naming it at this point is
+    # exactly the bug that clobbered the owner's build: the PLAYSET rule below reassigns OUT_APK
+    # wholesale, so any suffix set above it is discarded.
+fi
 # ABSHIM_OPENER=1 — the DEAD-ZONE caller attribution (R704p). The owner reports 4-5 s of complete
 # unresponsiveness after ANY UI operation in the level selector. R704i measured that returning to an
 # already-visited screen re-loads 84.6% of its assets; R704n then found that the LR at the
@@ -874,6 +892,17 @@ case "$AUDIO_FLAG" in
   *-DABSHIM_AUDIO*) : ;;
   *) OUT_APK="${OUT_APK%.apk}-silent.apk" ;;
 esac
+# ABSHIM_BELYIELD's name goes HERE, after every base-name rule, and the reason is a mistake worth
+# keeping: it was first written beside its flag block near the top, which reads naturally and is
+# wrong. The PLAYSET rule (`-userfix-open-openepisodes-pinchzoom`) ASSIGNS OUT_APK outright further
+# down, discarding the suffix — so `ABSHIM_BELYIELD=1` plus the owner's own flags wrote a BELYIELD
+# build over `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`, the file that names
+# the build on the owner's phone. Caught by checking the hash (a6c0ff66… where a2225cbd… belonged)
+# and repaired only because that build is byte-reproducible. THE THIRD instance of the R336 naming
+# collision in this project, and the first to hit a load-bearing artifact.
+# A trailing suffix cannot be discarded by a rule that runs earlier. The threshold is in the name so
+# two dials are never one file.
+if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then case "$OUT_APK" in *belyield*) ;; *) OUT_APK="${OUT_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac; fi
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, running NO build. The naming rules are
 # spread over a dozen variant blocks and were where a real collision hid (see the comment above), so
 # they need a test; and a test that re-implemented them would be testing its own copy, not this file.

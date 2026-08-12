@@ -5805,6 +5805,69 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### 🛑 R772m — **I OVERWROTE THE OWNER'S BUILD FILE. The naming collision this repo warns about three times finally hit a load-bearing artifact.**
+
+Building the arm64 test build of R772k's fix — the owner's own flag set plus `ABSHIM_BELYIELD=1` —
+produced this:
+
+    DONE -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk
+
+**No `-belyield` suffix.** That filename is the build on the owner's phone. Its hash had become
+`a6c0ff66c612ad31` where `a2225cbdadab641a` belonged: a different program under the name that the
+record, `ONDEVICE.md` and the provenance ledger all use to identify what the owner is running.
+
+**Cause.** I wrote the suffix rule beside its flag block near the top of `build_apk.sh`, next to
+`ABSHIM_SLOWCALL`'s, which is where it reads naturally. But the PLAYSET rule ~40 lines further down
+does not append — it ASSIGNS:
+
+    OUT_APK="angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+
+so every suffix set above it is discarded. `-slowcall` gets away with it only because nobody
+combines it with the playset; the BELYIELD combination is the one a device test actually needs.
+
+**Caught by** checking the hash immediately after the build rather than trusting the "DONE ->" line.
+**Repaired** by rebuilding with the owner's flags alone and verifying byte-identical restoration to
+`a2225cbdadab641a`. The only reason that worked is that these builds are byte-reproducible — the
+property exists for exactly this. **Nothing reached the phone; this was a file on disk.**
+
+**Fixed at the cause**, not the symptom: the suffix now applies AFTER every base-name rule, beside
+the `-silent` suffix, where no earlier assignment can discard it. Verified through the build
+script's own `ABSHIM_PRINT_NAME` path (never a re-implementation of its rules):
+
+    owner (no belyield)   -> …-userfix-open-openepisodes-pinchzoom.apk
+    owner + belyield 100  -> …-userfix-open-openepisodes-pinchzoom-belyield100ms.apk
+    owner + belyield  30  -> …-userfix-open-openepisodes-pinchzoom-belyield30ms.apk
+
+and pinned by two new `test_buildnames.sh` cases so a vanishing suffix fails in the suite instead of
+in `out/`.
+
+**A second, smaller footgun from the same session, recorded because it wasted real time.** Checking
+"is a long job still running?" with `pgrep -f <pattern>` is unreliable *from an agent shell*, and it
+fails in TWO distinct ways I hit separately:
+
+  * **Self-match.** `pgrep -f 'precommit.sh'` matches the very shell running it, so an
+    `until ! pgrep …; do sleep; done` waiter can never exit. Eleven such waiters accumulated,
+    each seeing the others, and they blocked a rebuild for ~20 minutes until killed by exact PID.
+    The usual `[p]recommit` bracket trick fixes only this half.
+  * **Payload-match**, which the bracket trick does NOT fix. `if pgrep -f '[e]mu_modern_progress';
+    then … else docker run … emu_modern_progress.sh; fi` still matches itself, because the LAUNCH
+    COMMAND in the same shell contains the literal name being searched for. It reported BUSY on a
+    completely idle box, twice.
+
+**Do this instead:** ask about the actual artifact of the work — `docker ps` for a container, or an
+exact-argv match (`ps -eo cmd= | awk '$1=="bash" && $2=="port/precommit.sh"'`) — and do the check in
+a SEPARATE command from the launch. The repo's own scripts do not use `pgrep -f` (checked); this is
+guidance for interactive/agent use, which is where it bites.
+
+**Why this is its own entry.** This is the THIRD instance of the R336 collision (after
+`-x86shim-nomix.apk` and `-x86shim-gprof-mirror.apk`) and the first to overwrite something
+load-bearing. The pattern is always the same and always reads as correct while being written: a
+naming rule placed near its flag, and a later rule that assigns rather than appends. **The general
+lesson: in `build_apk.sh` and `build_apk_x86_release.sh`, a variant suffix belongs at the END of the
+naming section. Anywhere else is a bug waiting for the right flag combination.** And: after building
+any variant, CHECK THE HASH of anything the docs pin — the build's own success line will not tell
+you it just overwrote something.
+
 ### ⭐⭐⭐⭐ R772k — **A CANDIDATE FIX THAT WORKS: worst mixer wait 3361 ms → 158 ms, 21x, with zero stability regressions in one run. And the first version of it did NOTHING, which is the more useful half of this entry.**
 
 R772j root-caused the dropouts to BEL hold duration and listed two remedies. Option B (mixer without
@@ -5869,7 +5932,10 @@ because more yields means more of the exposure the hazard is about:
 (counters: `St9bad_alloc` / `WATCHDOG` / `h_fatal` / SIGSEGV-SIGABRT.)
 
 At 30 ms only ONE mixer wait crosses `[slowcall]`'s reporting threshold at all, against six at
-100 ms — the audio picture is better still. **Two runs, 233 yields between them, zero incidents.**
+100 ms — the audio picture is better still. **A third run repeated the 30 ms arm and reproduced it
+almost exactly: 167 yields against 166, one mixer-wait line, `DONE (FAIL=0)`, all four counters
+zero.** So: **three runs, ~400 yields between them, zero incidents**, and the stress arm is
+repeatable rather than a lucky sample.
 That is real evidence against the preemption hazard, and it is still not proof: R772h's boot failure
 was 1-in-3, so an intermittent fault needs more than two samples, and this remains the x86 mirror
 rather than arm64. The artifact name carries the value (`-belyield100ms`, `-belyield30ms`) so two
