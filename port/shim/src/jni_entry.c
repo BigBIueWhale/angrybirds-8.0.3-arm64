@@ -561,6 +561,59 @@ static void pngv_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     pngv_len = rowbytes; pngv_rowptr = row; pngv_active = 1;
 }
 
+/* ---- LZMAARGS: read the seven arguments of the LZMA entry, once, from a real run ------------------
+ *
+ * R773d left three unknowns in the signature of `engine+0x76a2f8` — which of the two in/out size
+ * pointers is dest and which is src, and what r1, r3 and the seventh argument are. Static reading had
+ * gone as far as it honestly could, and R773b is the cautionary tale for pushing past that: a
+ * disassembly guess that read a constant +8 offset as "a different struct" and told the next person to
+ * redo work that was already done. So the remaining three are MEASURED.
+ *
+ * WHY THE HOOK IS ON THE FIRST INSTRUCTION, and why that makes this simpler than R773d's arithmetic:
+ * the hook fires BEFORE the callee's `push {r4-r11,lr}` and `sub sp,#44`, so sp is still the caller's.
+ * The caller stored the three stack arguments at [sp], [sp,#4], [sp,#8] immediately before its `bl`.
+ * They are therefore at sp+0, sp+4, sp+8 here — no frame adjustment to get wrong.
+ *
+ * OBSERVATION ONLY. It reads registers and guest memory and logs; it changes nothing. And it is CAPPED
+ * at LZMAARGS_N calls, because R319/R323 cost this project a 29-minute hang caused by uncapped logging
+ * under the Global Emulator Lock while the graphics thread blocked writing to logd. A probe that has to
+ * be capped is a probe that gets capped here, not one that is remembered about later.
+ */
+#ifdef ABSHIM_LZMAARGS
+#define LZMAARGS_N 6u
+static unsigned lza_seen;
+static void lza_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)addr; (void)size; (void)user;
+    if (lza_seen >= LZMAARGS_N) return;
+    uint32_t r[4], sp = 0, s[3] = {0,0,0};
+    uc_reg_read(uc, UC_ARM_REG_R0, &r[0]);
+    uc_reg_read(uc, UC_ARM_REG_R1, &r[1]);
+    uc_reg_read(uc, UC_ARM_REG_R2, &r[2]);
+    uc_reg_read(uc, UC_ARM_REG_R3, &r[3]);
+    uc_reg_read(uc, UC_ARM_REG_SP, &sp);
+    for (unsigned i = 0; i < 3; i++)
+        if (uc_mem_read(uc, sp + 4u*i, &s[i], 4) != UC_ERR_OK) s[i] = 0xDEADBEEFu;
+    /* Dereference the two candidates. At THIS instant they still hold the caller's INPUT values — the
+     * entry zeroes them a few instructions later, which is what makes them in/out and what makes
+     * reading them here, rather than inside the body, the only way to see what was passed in. */
+    uint32_t da = 0, db = 0;
+    if (uc_mem_read(uc, r[2], &da, 4) != UC_ERR_OK) da = 0xDEADBEEFu;
+    if (uc_mem_read(uc, s[0], &db, 4) != UC_ERR_OK) db = 0xDEADBEEFu;
+    /* p->dicPos / p->dicBufSize under the R773c mapping, to confirm r0 really is the state pointer
+     * rather than assuming it: a run where these are wild says the hook is on the wrong thing. */
+    uint32_t dicpos = 0, dicbuf = 0;
+    if (uc_mem_read(uc, r[0] + 0x24u, &dicpos, 4) != UC_ERR_OK) dicpos = 0xDEADBEEFu;
+    if (uc_mem_read(uc, r[0] + 0x28u, &dicbuf, 4) != UC_ERR_OK) dicbuf = 0xDEADBEEFu;
+    LOG("[lzmaargs] #%u r0=%08x r1=%08x r2=%08x r3=%08x  sp0=%08x sp4=%08x sp8=%08x  "
+        "*r2=%u *sp0=%u  p->dicPos=%u p->dicBufSize=%u",
+        lza_seen, r[0], r[1], r[2], r[3], s[0], s[1], s[2], da, db, dicpos, dicbuf);
+    lza_seen++;
+    if (lza_seen == LZMAARGS_N)
+        LOG("[lzmaargs] cap of %u reached — no further lines (R319: uncapped logging under the BEL "
+            "is what caused the 29-minute hang)", LZMAARGS_N);
+}
+#endif
+
 #ifdef ABSHIM_PNGFAST
 /* ---- PNGFAST: actually skip the emulated body, having proved the native one agrees -------------
  *
@@ -6866,6 +6919,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
           "(engine+0x6f538c entry, +0x6f5450 exit) — OBSERVATION ONLY, behaviour unchanged");
 #endif
       atexit(pngv_final);
+    }
+#endif
+#ifdef ABSHIM_LZMAARGS
+    { static uc_hook hlz;
+      uc_hook_add(G.cpu.uc,&hlz,UC_HOOK_CODE,(void*)lza_entry,NULL,
+                  RG_ENGINE+0x76a2f8u, RG_ENGINE+0x76a2f8u);
+      LOG("[lzmaargs] armed on the LZMA entry (engine+0x76a2f8, R773b) — OBSERVATION ONLY, first %u "
+          "calls only. If this never prints, the hook is on the wrong address and any conclusion "
+          "drawn from its silence is void.", LZMAARGS_N);
     }
 #endif
 #ifdef ABSHIM_GPROF

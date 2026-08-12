@@ -536,6 +536,14 @@ if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_GPROF"
   echo "   !! DIAGNOSTIC BUILD: guest block profiler ENABLED (frame rate under it is meaningless)"
 fi
+# ABSHIM_LZMAARGS=1 logs the seven arguments of the LZMA entry (engine+0x76a2f8) on its first few
+# calls, to settle the three unknowns R773d could not resolve statically. Observation only — it reads
+# registers and guest memory and changes nothing — and CAPPED, because R319/R323 was a 29-minute hang
+# caused by uncapped logging under the emulator lock. Measurement variant; never a release default.
+if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_LZMAARGS"
+  echo "   !! DIAGNOSTIC BUILD: LZMA argument probe ENABLED (observation only, first calls only)"
+fi
 # ABSHIM_PNGVERIFY=1 runs a native PNG Paeth un-filter ALONGSIDE the emulated one and asserts they
 # agree byte for byte. It accelerates nothing and changes no behaviour — it exists so that replacing
 # the emulated body later is backed by evidence rather than by the disassembly reading convincingly.
@@ -1091,6 +1099,13 @@ if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-assetro.apk";
 if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luawho.apk"; fi
 if [ "${ABSHIM_LVMPRED:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmpred.apk"; fi
 if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmfast.apk"; fi
+# R773e: LZMAARGS joins the trailing suffixes, and it is here because it was NOT here first. As an
+# ordinary `X86R_APK=...` assignment up beside GPROF it lost to the MIRROR and OPENLEVELS rules further
+# down, and the probe build was written to `angrybirds-8.0.3-x86shim-mirror-openlevels.apk` — a
+# BASELINE name holding a diagnostic build. That is the R336 hazard the file warns about two hundred
+# lines above ("a measurement arm must never share a path with a baseline"), and the same
+# suffix-ordering defect R772m fixed in build_apk.sh. A trailing suffix cannot be overridden.
+if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaargs.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

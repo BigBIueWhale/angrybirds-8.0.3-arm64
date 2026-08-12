@@ -6644,6 +6644,52 @@ two unidentified words at 0x1c/0x20 left untouched. That is a materially smaller
 work than R773b implied. The 64-bit remaining-size decrement in the caller suggests those 8 bytes are
 a 64-bit counter, but that is a guess and is labelled as one.
 
+### ✅ R773e — MEASURED, NOT GUESSED: the entry is stock `LzmaDec_DecodeToBuf`, all seven arguments identified
+
+R773d stopped at three unknowns and said they should be measured rather than reasoned about. They were.
+`ABSHIM_LZMAARGS` hooks the first instruction of `engine+0x76a2f8` — before the callee's `push`, so the
+caller's three stack arguments are still at sp+0/4/8 and no frame arithmetic can be got wrong — reads
+the seven slots plus the two pointees, and logs the **first six calls only** (R319: uncapped logging
+under the emulator lock is what caused the 29-minute hang).
+
+    #  r0-r1     sp0-r2  sp8-r2  *r2     *sp0    sp4  p->dicPos
+    0  0x1007c   -4      +4      577     335     1    0
+    1  0x1007c   -4      +4      58842   9343    1    0
+    2  0x1007c   -4      +4      65536   57641   0    0
+    3  0x1007c   -4      +4      65536   37263   0    65536
+    4  0x1007c   -4      +4      52455   17175   1    65536
+    5  0x1007c   -4      +4      611     341     1    0
+
+Every argument falls out of that table:
+
+    SRes LzmaDec_DecodeToBuf(
+        CLzmaDec *p,            /* r0        p->dicBufSize = 65536 on all six calls */
+        Byte *dest,             /* r1        r0-r1 = 0x1007C, invariant 6/6 */
+        SizeT *destLen,         /* r2        *r2 = 65536 exactly when a full dictionary fill is asked */
+        const Byte *src,        /* r3        ADVANCES #2->#3->#4 while r0/r1/r2 stay fixed */
+        SizeT *srcLen,          /* [sp+0]    = r2-4; irregular, input-driven, decreasing */
+        ELzmaFinishMode finish, /* [sp+4]    literal 0 or 1 */
+        ELzmaStatus *status );  /* [sp+8]    = r2+4 */
+
+**That is the stock LZMA SDK signature, with exactly seven parameters** — which is itself the check:
+seven observed slots, seven parameters, and the caller keeping `srcLen`/`destLen`/`status` in three
+consecutive stack words (`sp0 = r2-4`, `sp8 = r2+4`) in every single call.
+
+**R773d's open question is answered: `r2` is `destLen`, the stack argument is `srcLen`.** The
+discriminator is not a guess about which looks more like a length — it is that `*r2` equals
+`dicBufSize` exactly when the caller wants the dictionary filled, while `*srcLen` follows the
+compressed input and shrinks as it is consumed.
+
+⭐ **And it confirms R773c's statically-derived struct map on LIVE DATA.** `p->dicPos` read at offset
+0x24 gives 0 on a fresh state and **65536** after a full dictionary fill, on the same `p` between calls
+#2 and #3; `p->dicBufSize` at 0x28 reads 65536 on all six. A wrong offset would have produced garbage.
+
+🔧 **CORRECTION to R773c: the dictionary is 64 KB, not 128 KB.** R773c inferred "a 128 KB dictionary on
+the caller's stack" from `sub sp,#131072`. The live `dicBufSize` is **65536**. That reservation holds
+`dest` + the dictionary + the state together — `r0-r1 = 0x1007C` says the state sits 65536+124 bytes
+past `dest` — not a 128 KB dictionary. An inference from a stack-frame size, corrected by a
+measurement of the thing itself.
+
 ### R773d — the entry's signature, as far as static reading can honestly take it
 
 Frame arithmetic first, because every stack-argument offset depends on it: `push {r4-r11,lr}` saves
