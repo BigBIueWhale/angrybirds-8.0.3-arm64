@@ -238,6 +238,60 @@ elif checked == 0:
 else:
     ok("%d pair(s) checked against out/, %d skipped (artifact absent)" % (checked, absent))
 
+# ---- 4. every build a documented command installs has been AUDITED against its current bytes -------
+print()
+print("== 4. every documented install target has a matching row in apk_audit.tsv ==")
+# R773y. Four times on 2026-08-12 an assurance covered a set, the set moved, and the assurance kept
+# reading as current — worst case R773x, where the build being recommended that evening had never been
+# through verify_apk.sh while its siblings had. A hand-kept "audited" list is the same defect with
+# extra steps, so the ledger records the sha256 the audit ran against and this compares it to the file:
+# rebuild the APK and the row stops matching, making the audit mechanically ABSENT rather than merely
+# stale-looking.
+AUDIT = "reports/shots/apk_audit.tsv"
+audit = {}
+if os.path.exists(AUDIT):
+    for line in open(AUDIT, encoding="utf-8"):
+        if line.startswith("#") or not line.strip():
+            continue
+        f = line.rstrip("\n").split("\t")
+        if len(f) >= 2:
+            audit[f[0]] = f[1]
+
+want = set()
+for doc in DOCS:
+    if not os.path.exists(doc):
+        continue
+    for block in FENCE.findall(open(doc, encoding="utf-8", errors="replace").read()):
+        for kind, payload in events(block):
+            if kind == "script":
+                c = selects(*payload)
+                if c:
+                    want.add(os.path.basename(c))
+
+missing, moved, absent = [], [], 0
+for name in sorted(want):
+    path = "out/" + name
+    if not os.path.exists(path):
+        absent += 1                      # gitignored variants: a fresh clone has none
+        continue
+    real = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    if name not in audit:
+        missing.append(name)
+    elif audit[name] != real:
+        moved.append("%s: audited %s…, on disk %s…" % (name, audit[name][:16], real[:16]))
+
+if missing:
+    bad("a documented command installs a build that has never been audited:",
+        "\n         ".join(missing) + "\n         run: docker run --rm --network none -v \"$PWD\":/work -w /work ab-port bash port/verify_apk.sh out/<name>")
+elif moved:
+    bad("an audited build has CHANGED since its audit — the verdict no longer applies:",
+        "\n         ".join(moved))
+elif not want:
+    bad("no documented command resolved to a target", "this section checked nothing")
+else:
+    ok("%d documented install target(s) audited against their current bytes, %d absent (fresh clone)"
+       % (len(want) - absent, absent))
+
 # ---- CONTROLS: the real predicate, over blocks built to be wrong and right ------------------------
 print()
 CTRL = "port/validation/phone_belyield_test.sh"

@@ -6494,6 +6494,34 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773y — THE PATTERN R773x NAMED IS NOW A CHECK, AND IT IS SELF-INVALIDATING
+
+R773x ended by naming the shape: *a claim scoped to a list needs re-checking whenever the list
+changes.* Four instances in one day. R773u's lesson says a rule phrased as "needs re-checking" is not a
+mechanism, so this one is mechanised.
+
+**`reports/shots/apk_audit.tsv`** records, per artifact, **the sha256 the audit was performed against**
+— not merely that it was audited. `test_docinstall.sh` section 4 then resolves every build a documented
+command can install (by running the script's own selection under `ABSHIM_PRINT_APK`, as sections 1–3
+already do) and requires a row whose digest **equals the file on disk**.
+
+That is the property that matters: **rebuild an APK and its audit row stops matching, so the audit
+becomes mechanically ABSENT rather than merely stale-looking.** A hand-kept "these were audited" list
+would have been R773x again with extra steps — it would still have said "audited" about the 30 ms build
+that never was.
+
+Both failure modes were mutated and both fire:
+
+    row digest corrupted  -> [FAIL] an audited build has CHANGED since its audit — the verdict no longer applies
+    row deleted           -> [FAIL] a documented command installs a build that has never been audited
+
+and the failure message carries the `verify_apk.sh` command line, so the fix arrives with the refusal.
+
+⚠️ **Scope, stated so it is not over-read.** It covers builds reachable from a **documented command** in
+the doc set — today that resolves to the two the recommendation installs. Builds named only in prose,
+or installed by hand, are not covered; nor are x86 mirror variants, which never go on a phone. Absent
+artifacts are skipped and counted, because a fresh clone has no `out/`.
+
 ## ✅ R773x — THE BUILD I HAVE BEEN RECOMMENDING ALL EVENING HAD NEVER BEEN AUDITED FROM THE FILE
 
 R772u audited the two fix builds against `verify_apk.sh` — the check that reads only the APK and trusts

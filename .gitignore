@@ -33,6 +33,7 @@
 !/reports/shots/PROOF_*.png
 !/reports/shots/README.md
 !/reports/shots/provenance.tsv
+!/reports/shots/apk_audit.tsv
 # ...and the ARM-silicon differential capture (R696). `test_armdiff.sh` is an @stage1 suite that
 # asserts against these bytes on every gate run, so a clone without them would fail the gate for a
 # missing file rather than pass it. `dev.bin` is also the one artifact in this repo that CANNOT be

@@ -1,0 +1,19 @@
+# apk_audit.tsv — which APKs have been through verify_apk.sh, and against WHICH BYTES.
+#
+# WHY THIS FILE EXISTS (R773y)
+# Four times on 2026-08-12 an assurance was written about a specific set of artifacts, the set
+# changed underneath it, and the assurance kept reading as current. The worst case (R773x): the
+# build being recommended for the phone that evening had never been audited, while its siblings
+# had, and the doc said "both fix builds have been audited" throughout.
+#
+# A hand-maintained "these were audited" list is that same defect with extra steps. This one is
+# SELF-INVALIDATING: the row records the sha256 the audit was performed against, and the gate
+# requires it to equal the artifact on disk. Rebuild the APK and the row stops matching, so the
+# audit is not merely stale-looking, it is mechanically absent.
+#
+# artifact	sha256_audited	verdict	date
+angrybirds-8.0.3-arm64.apk	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	APK_VERIFY_OK_zero_asset_changes	2026-08-12
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk	6ff0da29f610cd4002c076e6ea2c0dd022ab4d3d3d778c4941d67785968312f7	1_intended_5_userfix_assets	2026-08-12
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk	26838af5328fc264bb9638525f13899e20305822f21fcf1e7c57315753d0c7f2	1_intended_1071_assets	2026-08-12
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk	a6c0ff66c612ad312a9504be77afb27603f2985ed3d76709fdb70a12241efe7c	1_intended_5_userfix_assets	2026-08-12
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk	9d7a055cedb859b2a381710415a0e2a5a3a4cb93f29b8131a54ee264275776dd	1_intended_1071_assets	2026-08-12
