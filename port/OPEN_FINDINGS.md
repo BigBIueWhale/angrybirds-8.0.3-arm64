@@ -6895,6 +6895,22 @@ Here the control was free and already in the data: the `XNTERNET` marker is the 
 proof the strip executed, not merely that its target is missing. **`bash port/verify_apk.sh <apk>` does
 all of this properly; the ad-hoc version exists in this entry only as the cautionary tale.**
 
+✅ **AND THE THIRD LINE OF EVIDENCE — THE RUNTIME ONE — NOW HOLDS FOR THE QUIET BUILD TOO.**
+`net_attempt_audit.sh`'s header names three independent properties and is explicit that the first two
+*"would both still pass on a build where the engine simply never attempted anything: an absent symptom
+read as a good one, which is this project's signature defect."* So the run matters most. From the
+41-minute capture of `162486ee8cf656a6`:
+
+    [net] l_socket       -> hard-fail (de-phone-home)
+    [net] l_gethostname  -> hard-fail (de-phone-home)
+    [net] l_poll         -> hard-fail (de-phone-home)
+
+**Three attempts, three refusals, zero anything-else** — and the logging build's soak capture contains
+the same three, so the quiet build has not silently lost the attempts along with the instrumentation.
+⇒ For the build actually on the owner's phone: the FILE says the permission is gone and the strip
+ran, the BUILD says the strip step executed, and **the RUN says the game tried to phone home and could
+not.**
+
 ## ➖ R775o — **TWO WAYS TO FORCE A GRACEFUL TEARDOWN, BOTH VOID ON THE A56. R775h's control stays open, and this bears on R567's unresolved ambiguity.**
 
 R775h needs a *graceful* activity destroy — one where `nativeDeinit` runs — and noted that
