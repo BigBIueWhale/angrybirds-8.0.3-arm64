@@ -53,12 +53,27 @@ adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >
 # TAP THROUGH THE LOAD. Centre screen, once a second, starting immediately — the load window is the
 # first ~60 s and the multi-second holds live inside it. A tap at the centre of the splash/menu is
 # harmless: worst case it dismisses something, and the point is the LOCK WAIT, not what it hits.
-# Coordinates from emu_modern_progress.sh, which demonstrably lands taps on this AVD; 640x360 was a
-# guess and is very likely off-screen. The dialog is dismissed first because it swallows touches.
+# TAP DURING AN IN-GAME LOAD, NOT THE STARTUP LOAD. The first version tapped from launch and reached
+# the guest ZERO times: during startup the game has not rendered, is not interactive, and a system
+# dialog is on top swallowing touches. The owner's complaint is menu<->level transitions DURING play,
+# which is also the only window where a touch CAN reach the guest while a load is happening.
+# So: reach the menu the way the harness that demonstrably works does (settle on frames, then
+# dismiss_system_dialogs — on API 36 Android draws a "Viewing full screen" notice over everything),
+# and only then start tapping. Coordinates are emu_modern_progress.sh's, which are known to land.
 source "$(dirname "$0")/lib_dialogs.sh" 2>/dev/null || true
+say "waiting for first render before tapping (a pre-render tap cannot reach the guest)"
+for s in $(seq 1 130); do
+    sleep 5
+    fn=$(grep -aoE 'frame\[[0-9]+\]' "$ABLOG" 2>/dev/null | tail -1 | grep -oE '[0-9]+')
+    [ -n "$fn" ] && [ "$fn" -ge 601 ] && { say "  rendering at frame[$fn]"; break; }
+done
 command -v dismiss_system_dialogs >/dev/null && dismiss_system_dialogs "$OUT/${PFX}_dialogs.png" >/dev/null 2>&1
-say "tapping (390,266) once a second for 120 s, straight through the load"
-for _ in $(seq 1 120); do adb shell input tap 390 266 >/dev/null 2>&1; sleep 1; done
+# Now tap the play/level button repeatedly. Each tap either ENTERS a level — which triggers exactly
+# the load whose lock-hold we are trying to collide with — or lands while that load is in progress,
+# which is the case of interest. 90 s covers several enter/return cycles.
+TAPS=90
+say "tapping (390,266) once a second for $TAPS s, across level-load transitions"
+for _ in $(seq 1 $TAPS); do adb shell input tap 390 266 >/dev/null 2>&1; sleep 1; done
 sleep 20
 kill "$LPID" 2>/dev/null
 
@@ -70,12 +85,16 @@ say "==== what the shim's own clocks saw ===="
 # times, so the 120 taps never reached the game and the run measured NOTHING. "No latency found" and
 # "no input happened" must never print the same way.
 NIN=$(grep -ac 'nativeInput' "$ABLOG" 2>/dev/null || echo 0)
-say "nativeInput calls that reached the shim: $NIN"
-if [ "${NIN:-0}" -eq 0 ]; then
-    say "*** THIS RUN MEASURED NOTHING. Not one tap reached the guest, so the absence of input"
-    say "    latency below is an ARTEFACT, not a result. Known causes: taps during the STARTUP load"
-    say "    cannot reach the game (it is not interactive yet and a system dialog is up), and the"
-    say "    coordinates must match the AVD (emu_modern_progress.sh uses ~390x266, not 640x360)."
+say "nativeInput calls that reached the shim: $NIN  (of $TAPS taps sent)"
+# THRESHOLD, NOT ZERO. The first guard tripped only at exactly 0 — and the second run returned 1,
+# so it stayed silent on a run that was every bit as vacuous. One input event out of ninety taps
+# cannot show or hide a latency effect. Require a tenth of the taps to have landed before treating
+# anything below as a result. "Almost nothing" and "nothing" fail the same way.
+if [ "${NIN:-0}" -lt $((TAPS / 10)) ]; then
+    say "*** THIS RUN MEASURED (ALMOST) NOTHING — too few taps reached the guest, so the absence"
+    say "    of input latency below is an ARTEFACT, not a result. Known causes: taps during the"
+    say "    STARTUP load cannot reach the game (not interactive, dialog on top); and even after"
+    say "    first render, tapping one fixed spot may hit nothing the game routes to nativeInput."
     say "    To measure the thing this exists for, tap during an IN-GAME level load — reach the menu"
     say "    first (dismiss_system_dialogs + settle on frames), THEN tap while a level loads."
 fi

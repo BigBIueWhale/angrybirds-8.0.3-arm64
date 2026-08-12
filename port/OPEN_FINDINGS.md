@@ -5935,8 +5935,24 @@ null**: it counts `nativeInput` calls and, at zero, prints "THIS RUN MEASURED NO
 of input latency below is an ARTEFACT, not a result" with the known causes. A harness that cannot
 tell "no latency" from "no input" is worse than no harness, because its output looks like evidence.
 
-**So the latency question is still open, and is now open HONESTLY** — with a harness that will say so
-rather than answer it wrongly. Nobody should quote an input-latency win off this fix.
+**SECOND ATTEMPT, ALSO VACUOUS — and it exposed a hole in the guard itself.** With the fixes above
+(wait for `frame[601]`, dismiss dialogs, tap at 390x266 across level-load transitions) the run reached
+the menu correctly and saw real holds — 5854 / 2438 / 1811 ms — but delivered **1 `nativeInput` call
+out of 90 taps.** The guard stayed silent, because it tripped only at exactly zero. **One event in
+ninety is every bit as vacuous as none**, so the threshold is now a tenth of the taps sent: "almost
+nothing" and "nothing" fail the same way, and a guard that only catches the perfect case is barely a
+guard.
+
+**Stopping here, deliberately.** Two attempts have not got touches into the guest during a load on
+this rig — the taps land somewhere the game does not route to `nativeInput`, and chasing that is a
+harness problem, not a shim problem. The audio result does not depend on it. **The latency question
+is OPEN and honestly labelled**, with an instrument that now refuses to answer it wrongly, and the
+next person gets the two dead ends written down rather than re-walked:
+  * tapping from launch — the game is not interactive and a dialog is on top;
+  * tapping one fixed point after render — most taps hit nothing that reaches the guest.
+A working version probably needs to drive real navigation (enter level, return, repeat) and tap
+*while* each transition is in flight, not spray one coordinate. Nobody should quote an input-latency
+win off this fix.
 
 ⚠️ **Still the x86 mirror.** The A56's blocks are much smaller (R222: worst mix call 95-113 ms there
 against 3361 ms here), so the phone may sit closer to the cliff than the mirror does, or comfortably
