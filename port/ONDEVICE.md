@@ -1042,6 +1042,27 @@ listing three — a count in a heading rots, so it no longer carries one.)
 **0. THE ASPECT / ZOOM FIX — the owner's most recent reported bug, and the one thing here that is BUILT AND WAITING rather than a check to re-run.** (Item 1 below also traces to something that reached them: R570's hang.)
 (added 2026-08-11, R768–R769f)
 
+🔍 **BOTH FIX BUILDS HAVE NOW BEEN AUDITED THE SAME WAY AS THE DELIVERABLE (R772u).** They were being
+recommended for installation without ever going through `verify_apk.sh`, which reads only the APK and
+trusts nothing in the repo. Result on both `…-belyield100ms.apk` and
+`…-aspectfix2340x1080-belyield100ms.apk`:
+
+    arm64-v8a only ........................ OK (matches a 64-bit-only phone)
+    live android.permission.INTERNET ...... 0
+    mangled marker XNTERNET ............... 1   (proves the strip RAN, vs never having been there)
+    Rovio's 3 original payloads ........... BYTE-IDENTICAL in both
+    signature ............................. v1+v2+v3 verify, CN=AngryBirdsShim
+                                            (one identity across every build — why `install -r`
+                                             moves between variants without wiping saves)
+
+Both report `APK VERIFY FAILURES: 1` for "assets differ from the original", and that is the tool being
+RIGHT: a fix build changes assets on purpose, and `verify_apk.sh` says so itself — *"the DELIVERABLE
+angrybirds-8.0.3-arm64.apk must show ZERO here."* The audio-only build's five are exactly the intended
+ones (`level_selection_layouts.lua` unlocks levels, `gamelogic.lua` episodes, `settingsWrapper.lua`
+pinch-zoom, `default.lua` the save guard, `Level77.lua` its zoom fix); the combined build's 1071 is
+those five plus the 1067 aspect-corrected levels. **Nothing unexpected is modified, and the engine
+itself is untouched in both.**
+
 ✅ **THE ROLLBACK REASON IS GONE (R772e), AND THERE IS NOW A BUILD THAT FIXES BOTH COMPLAINTS.**
 The aspect fix was pulled because I blamed it for the owner's audio. That attribution is WITHDRAWN —
 R772e cleared it five independent ways and R772j found the real cause (a single `nativeUpdate`
