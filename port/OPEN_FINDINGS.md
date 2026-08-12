@@ -6644,6 +6644,39 @@ two unidentified words at 0x1c/0x20 left untouched. That is a materially smaller
 work than R773b implied. The 64-bit remaining-size decrement in the caller suggests those 8 bytes are
 a 64-bit counter, but that is a guess and is labelled as one.
 
+### R773d — the entry's signature, as far as static reading can honestly take it
+
+Frame arithmetic first, because every stack-argument offset depends on it: `push {r4-r11,lr}` saves
+9 registers = 36 bytes, then `sub sp,#44`. Incoming stack arguments therefore begin at
+**sp+36+44 = sp+0x50**, which is exactly the slot the entry reads. Seven arguments:
+
+    SRes f( CLzmaDec *p,      /* r0        -> r10 for the whole function; the struct R773c mapped */
+            ?,                /* r1        -> [sp,#0x1c] */
+            SizeT *lenA,      /* r2        -> IN/OUT, see below */
+            ?,                /* r3        -> [sp,#0x18] */
+            SizeT *lenB,      /* [sp+0x50] -> IN/OUT, see below */
+            BoolInt flag,     /* [sp+0x54] -> the caller passes a literal 0 or 1 */
+            ? );              /* [sp+0x58] */
+    /* returns 0 on success — the caller does `cmp r0,#0 / bne <error>` immediately */
+
+**Both `lenA` and `lenB` are in/out size pointers**, and the entry proves it in six instructions:
+
+    76a318: ldr r3, [r2]        *lenA read into a local
+    76a320: ldr r1, [<arg4>]    *lenB read into a local
+    76a32c: str r3, [r2]        *lenA = 0     (r3 was just set to 0)
+    76a33c: str r3, [<arg4>]    *lenB = 0
+    76a340: ldr r3, [r10,#0x24] ...then p->dicPos — the R773c mapping, immediately in use
+
+Read-then-zero-then-fill-on-return is the LZMA SDK's `*destLen` / `*srcLen` convention. The caller
+matches: it pre-loads one slot with `min(65536, remaining)` (`moveq r2,#65536` / `strne r6,…`), passes
+both by address, and after the call reloads them and decrements a **64-bit** remaining counter.
+
+**What is NOT established: which of the two is dest and which is src, and what r1, r3 and arg6 are.**
+Three unknowns remain and static reading is the wrong tool for them now — the cheap, certain route is
+**dynamic**: log the seven arguments once at `engine+0x76a2f8` on a real run, which this shim already
+has the machinery to do (it logs each distinct native's first call). Guessing them from the disassembly
+would be exactly the move that produced R773b's withdrawn warning.
+
 ### The caller's shape, for whoever writes it
 
 `engine+0x6cde1c` — `push {r4-r11,lr}`, then `sub sp,#131072` and `sub sp,#300`. It puts a **128 KB
