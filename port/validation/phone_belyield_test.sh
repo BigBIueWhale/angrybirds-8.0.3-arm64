@@ -62,6 +62,15 @@ OUT=reports/shots; mkdir -p "$OUT"
 LOG="$OUT/phone_belyield${MS}_abshim.txt"
 "$ADB" logcat -s abshim > "$LOG" 2>/dev/null &
 LPID=$!
+# R772v: capture the JAVA side too, in a SEPARATE file. When the 1-in-141 black screen happened, only
+# the `abshim` tag was being recorded, so the half that matters was invisible: the symptom is that
+# `nativeInit` never follows `nativeRenderThread`, and nativeInit is called BY Java when the GL
+# surface is created. Whether that surface was ever created is an ActivityManager/SurfaceFlinger
+# question, and nothing in the shim log can answer it. A rare fault you cannot diagnose on its first
+# occurrence effectively has to happen twice; this makes once enough.
+JLOG="$OUT/phone_belyield${MS}_java.txt"
+"$ADB" logcat -s ActivityManager AndroidRuntime SurfaceFlinger ActivityTaskManager > "$JLOG" 2>/dev/null &
+JPID=$!
 "$ADB" shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 
 echo
@@ -69,7 +78,7 @@ echo "  ==> PLAY NOW. Load a level, finish it, go back to the menu, load another
 echo "      The dropouts cluster at LOAD/scene transitions, so the menu<->level moves are the test."
 echo "      Capturing for 240 s..."
 sleep 240
-kill "$LPID" 2>/dev/null
+kill "$LPID" "$JPID" 2>/dev/null
 
 echo
 echo "  ==== what the phone measured ===="
@@ -110,4 +119,5 @@ if [ -n "$REVERT" ]; then
 else
     echo "  ⚠ could not identify the previous build ($BEFORE) — pick the revert target deliberately."
 fi
-echo "  log: $LOG"
+echo "  logs: $LOG"
+echo "        $JLOG   (Java side — read this FIRST if the launch check fired)"
