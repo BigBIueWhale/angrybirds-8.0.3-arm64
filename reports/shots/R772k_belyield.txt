@@ -137,3 +137,29 @@
   h_fatal over the whole session: 0  (0 = no crash; 8380 shim log lines, so this was measured)
   RSS 683996kB -> 740640kB over 20 min = 108% of the first sample
 DONE (FAIL=0)
+### ---- v7: 20-MINUTE SOAK of the COMBINED build (aspect + audio) ----
+# The artifact the owner would install for BOTH fixes. Compared against the audio-only soak:
+#   yields 87->68, worst mixer wait 242->199 ms, buffer-draining blocks 0->0, RSS 108%->105%.
+    1  4801       691756     0   fg
+    2  6901       706392     0   fg
+    3  9301       714912     0   fg
+    4  11701      714964     0   fg
+    5  14101      715860     0   fg
+    6  16501      716400     0   fg
+    7  18901      716116     0   fg
+    8  21301      716352     0   fg
+    9  23701      718704     0   fg
+   10  26101      718452     0   fg
+   11  28501      720008     0   fg
+   12  30901      720756     0   fg
+   13  33301      721020     0   fg
+   14  35701      723068     0   fg
+   15  38101      722792     0   fg
+   16  40501      723028     0   fg
+   17  42601      724624     0   fg
+   18  45001      725404     0   fg
+   19  47401      725400     0   fg
+   20  49801      729108     0   fg
+  h_fatal over the whole session: 0  (0 = no crash; 8026 shim log lines, so this was measured)
+  RSS 691756kB -> 729108kB over 20 min = 105% of the first sample
+DONE (FAIL=0)

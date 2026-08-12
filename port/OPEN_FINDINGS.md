@@ -5868,6 +5868,44 @@ naming section. Anywhere else is a bug waiting for the right flag combination.**
 any variant, CHECK THE HASH of anything the docs pin — the build's own success line will not tell
 you it just overwrote something.
 
+### ⭐⭐⭐⭐ R772s — **THE COMBINED BUILD (zoom + audio) SOAKED CLEAN, and is slightly BETTER than the audio fix alone**
+
+Every measurement so far tested the two fixes SEPARATELY, but the artifact the owner would actually
+install if they want both is `…-aspectfix2340x1080-belyield100ms.apk`. That combination had never
+run, and the two interact in a way worth checking rather than assuming: **the aspect fix issues ~73%
+more draw calls, all inside the very lock the audio fix hands off**, so more draws means longer holds
+means the yield threshold trips more often — precisely the preemption exposure the threshold exists
+to limit. Testing them apart cannot show that.
+
+20-minute soak of the mirror equivalent, against the audio-only soak:
+
+    metric                        audio only    BOTH fixes
+    yields taken                      87            68
+    worst mixer wait                242 ms        199 ms
+    blocks draining the 371 ms buf     0             0
+    St9bad_alloc / WATCHDOG / SIGSEGV  0/0/0        0/0/0
+    RSS growth over 20 min           108%          105%
+    verdict                     DONE (FAIL=0)  DONE (FAIL=0)
+
+**Better on every axis**, and the feared interaction did not appear. ~45,000 frames, memory ending at
+a lower ceiling than the historical release runs the soak script cites.
+
+🐛 **A FILENAME COLLISION, THE THIRD OF THIS SHAPE TONIGHT — and the repo's own safety net caught it.**
+`emu_soak.sh` never read `ABSHIM_OUTPFX`, so both soaks wrote `soak_abshim.txt`; the combined run
+replaced the audio-only one. The variable was passed on the command line and silently did nothing,
+because `emu_modern_progress.sh` honours it and this script did not — "the harness takes a prefix"
+was true of one and false of the other.
+
+⚠️ **I first reported the raw log as LOST. It was not.** `preserve_evidence()` rotates to `.prevN`
+instead of overwriting, and the first soak is intact as `soak_abshim.txt.prev10` — verified to carry
+the same 87 yields / 242 ms. The net worked exactly as designed. `emu_soak.sh` now honours the prefix
+anyway: a run should not need a rescue to keep its own log, and `.prev10` is not a name anyone finds
+on purpose.
+
+**And the zero that started this was another vacuous read**, caught the same way as the others: the
+first attempt to read the combined numbers returned `yields: 0` and empty counters from a file that
+did not exist. Zero-from-a-missing-file and zero-from-a-quiet-run print identically unless you look.
+
 ### ⭐⭐⭐⭐⭐ R772n — **THE FIX IN THE UNITS THAT MATTER: the control DROPS AUDIO five times per run, ~8.4 s of it. Every fixed run drops none.**
 
 R772k reported the fix as milliseconds of lock wait, which is the wrong unit for a complaint that was

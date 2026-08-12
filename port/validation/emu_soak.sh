@@ -83,8 +83,20 @@ APK="${ABSHIM_APK:-/work/out/angrybirds-8.0.3-x86shim-release.apk}"
 PKG=com.rovio.angrybirds
 MINUTES="${SOAK_MINUTES:-10}"
 source "$(dirname "$0")/lib_evidence.sh"
-OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/soak.txt"; preserve_evidence "$LOG"; : >"$LOG"
-ABLOG="$OUT/soak_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
+# R772s: OUTPUT PREFIX, because a fixed name silently overwrote a completed run's evidence.
+# Two soaks were run back to back — the audio fix alone, then the audio fix PLUS the aspect fix — and
+# both wrote `soak_abshim.txt`. The second replaced the first. `ABSHIM_OUTPFX` was even passed on the
+# command line and had no effect, because this script never read it: emu_modern_progress.sh honours
+# that variable and this one did not, so "the harness takes a prefix" was true of one and not the
+# other. NOTHING WAS ACTUALLY LOST — preserve_evidence() rotates to .prevN rather than overwriting,
+# so the first soak survives as soak_abshim.txt.prev10 (verified: same 87 yields / 242 ms). That is
+# the safety net working exactly as designed, and it is why this is a nuisance rather than a
+# data loss. The prefix still belongs here: a run should not need a rescue to keep its own log, and
+# `.prev10` is not a name anyone will find on purpose.
+# Same collision class as R336/R772m in artifact names, in a report filename.
+PFX="${ABSHIM_OUTPFX:-soak}"
+OUT=/work/reports/shots; mkdir -p "$OUT"; LOG="$OUT/${PFX}.txt"; preserve_evidence "$LOG"; : >"$LOG"
+ABLOG="$OUT/${PFX}_abshim.txt"; preserve_evidence "$ABLOG"; : >"$ABLOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 selfhash_begin
 FAIL=0
