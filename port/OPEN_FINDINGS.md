@@ -6592,7 +6592,65 @@ guest lifecycle step is skipped, no `releaseInGame` is branched around, and the 
 remains in guest memory where the guest can see it. But "pure function" was too easy, and it was the
 sort of simplification that makes an estimate of the work look smaller than it is.
 
-### The struct is LZMA-SDK-shaped and is NOT confirmed stock — do not code against an assumption
+### R773c — ✅ **THE STRUCT IS STOCK `CLzmaDec` WITH EVERY FIELD FROM `dicPos` SHIFTED +8. R773b's WARNING BELOW IS WITHDRAWN.**
+
+R773b said the layout "does NOT fit stock" and told the next person to recover it before writing any
+code. That was wrong, and wrong in a specific way worth naming: **I compared against the UNSHIFTED
+layout and read the mismatch as evidence of a different struct, when it was evidence of a constant
+offset.** Three offsets disagreed; all three agree once the shift is applied.
+
+The mapping is not pattern-matched. It is read off **two functions whose exact semantics are known**.
+
+**`engine+0x769d00` is `LzmaDec_Init`** — a leaf, called once before the decode loop, and it makes
+exactly seven stores:
+
+    [r0+0x24]=0  [r0+0x2c]=0  [r0+0x30]=0  [r0+0x48]=0  [r0+0x58]=0   [r0+0x4c]=1  [r0+0x50]=1
+
+Stock `LzmaDec_Init` is `p->dicPos = 0; LzmaDec_InitDicAndState(p, True, True)`, which sets exactly
+seven fields — `dicPos`, `remainLen`, `tempBufSize`, `processedPos`, `checkDicSize` to 0 and
+`needFlush`, `needInitState` to 1. **Five zeros and two ones, seven stores, one consistent pairing.**
+
+**`engine+0x76a78c` is `LzmaDec_InitStateReal`**, and it confirms the same shift independently:
+
+    mov r3, #1024 / strh r3,[r12,r6]     probs[i] = kBitModelTotal >> 1
+    str r3,[r10,#0x44] .. [r10,#0x38]    reps[3..0] = 1
+    str r2,[r10,#0x34]                   state = 0
+    str r2,[r10,#0x50]                   needInitState = 0
+
+| field | stock | here |
+|---|---|---|
+| `code` | 0x18 | 0x18 — unshifted, so the insertion is AFTER it |
+| *(unidentified, 8 bytes)* | — | 0x1c, 0x20 |
+| `dicPos` | 0x1c | **0x24** |
+| `dicBufSize` | 0x20 | **0x28** |
+| `processedPos` | 0x24 | **0x2c** |
+| `checkDicSize` | 0x28 | **0x30** |
+| `state` | 0x2c | **0x34** |
+| `reps[0..3]` | 0x30–0x3c | **0x38–0x44** |
+| `remainLen` | 0x40 | **0x48** |
+| `needFlush` | 0x44 | **0x4c** |
+| `needInitState` | 0x48 | **0x50** |
+| `numProbs` | 0x4c | **0x54** |
+| `tempBufSize` | 0x50 | **0x58** |
+| `tempBuf[20]` | 0x54 | **0x5c** |
+
+Every offset R773b flagged as unexplained now has a name: **0x50 is `needInitState`** (hence read
+twice at the entry), **0x58 is `tempBufSize`** (hence eight 32-bit accesses — the entry is the chunk
+boundary, which is exactly where tempBuf is managed), and **0x60 is `tempBuf[4]`**, hence a `strb`.
+
+**What this changes for the implementation:** it is no longer a struct-recovery job. The reference
+`LzmaDec.c` can be compiled against `CLzmaDec` with 8 bytes of padding inserted after `code`, and the
+two unidentified words at 0x1c/0x20 left untouched. That is a materially smaller and safer piece of
+work than R773b implied. The 64-bit remaining-size decrement in the caller suggests those 8 bytes are
+a 64-bit counter, but that is a guess and is labelled as one.
+
+### The caller's shape, for whoever writes it
+
+`engine+0x6cde1c` — `push {r4-r11,lr}`, then `sub sp,#131072` and `sub sp,#300`. It puts a **128 KB
+dictionary on its own stack** and calls `LzmaDec_Init` once, then loops on `engine+0x76a2f8`. Any
+native implementation writes into guest stack memory, not into a host buffer.
+
+### ~~The struct is LZMA-SDK-shaped and is NOT confirmed stock — do not code against an assumption~~ (WITHDRAWN by R773c above; kept so the reversal is visible)
 
 r10 holds the state pointer. Offsets touched by the entry function, against stock `CLzmaDec`:
 
