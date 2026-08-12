@@ -6494,6 +6494,46 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R772z — A NULL DEVICE ROW WAS ONE COMMIT AWAY FROM THE EVIDENCE LEDGER, BECAUSE TWO GATES RAN AT ONCE
+
+Not a defect in the port. A defect in how I was driving the repo, caught by reading a staged diff.
+
+`reports/shots/provenance.tsv` is the ledger every device claim is cited from. `precommit.sh` documents
+that the stage-1 test driving `phone_verify_all.sh` with a stub **rewrites a row and restores it**, and
+verifies the restore. Sound — with one gate. I had two: R772y's gate had already reported a failure but
+was still running the rest of its suites when I launched the next commit. In that window `git add -A`
+staged the transient state:
+
+    phone_verify … angrybirds-8.0.3-arm64.apk phone_verify_all.sh device:SM-A566B/api36 58f064a0…
+  became
+    phone_verify … angrybirds-8.0.3-arm64.apk phone_verify_all.sh device:unknown/api?   7af90e98…
+
+**A real A56 attribution replaced by a null one, sourced from a stub with no phone attached.** Nothing
+would have failed. The file is tracked, the commit would have carried it, and the next session would
+have found the strongest device claim in the repo attributed to "unknown". The ledger on disk was never
+damaged — it is byte-identical to HEAD — because the gate restored it; only the index had the bad row.
+
+### The guard
+
+`precommit.sh` refuses to run while another gate holds its lock. That also ends the emulator/gate
+collision this session hit three times.
+
+**Identity is pid + process start time.** A bare pid false-negatives on reuse. Matching the holder's
+`/proc/<pid>/cmdline` against `precommit.sh` false-POSITIVES, and that is measured, not theorised: the
+first version fired against my own invoking shell, whose command line contains `bash port/precommit.sh`
+because that is what it was about to run. Field 22 of `/proc/<pid>/stat` settles it. The release is
+R537-shaped (`trap 'rm -f "$LOCKF"; exit 130' INT TERM`) because a TERMed gate that keeps its lock
+deadlocks every later commit until the pid is reused — a guard that bricks the thing it guards.
+
+### The test has a limit, and states it
+
+`test_gatelock.sh` runs as `@stage1`, i.e. **inside** a gate that already holds the real lock. The cases
+therefore use `ABSHIM_LOCKF`, a scratch path, so the live lock is untouchable — and one case asserts
+afterwards that it is in fact untouched. Only the REFUSAL arm runs in that context: the two "must
+proceed" arms let a whole nested gate start, which is exactly the two-gates-at-once condition being
+guarded against. Running them inside a gate would recreate the defect while claiming to test for it.
+Standalone, all three run. The output says which is which rather than printing six passes.
+
 ## ⭐⭐ R772y — THE BELYIELD THRESHOLD WAS NEVER CHOSEN ON EVIDENCE. IT IS NOW: **30 ms**, AND MORE YIELDING COSTS NO FRAME RATE
 
 `phone_belyield_test.sh` has accepted `30` or `100` from the day it was written. `ONDEVICE.md` only

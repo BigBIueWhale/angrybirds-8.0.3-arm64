@@ -32,6 +32,61 @@
 # Exits non-zero if anything fails, so && actually protects the commit.
 set +e
 cd "$(dirname "$0")/.."
+
+# ---- ONE GATE AT A TIME (R772z) --------------------------------------------------------------------
+# The suite TRANSIENTLY REWRITES A TRACKED FILE. `reports/shots/provenance.tsv` is the evidence ledger
+# a device claim is cited from, and the stage-1 test that drives phone_verify_all.sh with a stub
+# rewrites its row and restores it afterwards — which the block below verifies. That is fine while one
+# gate runs alone. It is not fine with two:
+#
+#   * a second gate reads the ledger mid-rewrite and can "restore" the transient version;
+#   * and a `git add -A` in the same window STAGES it. That happened: the row
+#       phone_verify … device:SM-A566B/api36 58f064a0a3d491a8
+#     was staged as
+#       phone_verify … device:unknown/api?   7af90e9800a3031d
+#     i.e. a real A56 attribution replaced by a null one, in the ledger, from a stub with no phone.
+#     Caught by reading the staged diff before committing, not by any check.
+#
+# So the gate refuses to run twice. Cheap, and it also ends the emulator/gate collision this session
+# hit three times. The lock lives in .git/, which is untracked, and is released on every exit path.
+# ABSHIM_LOCKF is a TEST SEAM, and a deliberately limited one. test_gatelock.sh runs as a @stage1 suite,
+# i.e. INSIDE a gate that already holds the real lock, and it must not touch that lock. Pointing it at a
+# scratch file lets the refusal path be exercised for real during every gate. It cannot be used to run
+# two gates concurrently by accident: the two arms that PROCEED start a whole nested gate, so that suite
+# deliberately runs only the arm that refuses and exits, and skips the others with a message saying so.
+LOCKF="${ABSHIM_LOCKF:-.git/abshim-precommit.lock}"
+# IDENTITY = PID + PROCESS START TIME, not PID, and NOT a cmdline match. A bare PID false-negatives on
+# reuse. Matching the holder's /proc cmdline against "precommit.sh" false-POSITIVES instead, and I
+# proved that by testing it: the check fired against my own invoking shell, whose command line contains
+# `bash port/precommit.sh` because that is what it was about to run. Field 22 of /proc/<pid>/stat is
+# the process's start time in clock ticks; PID plus start time is unique on a running system, so the
+# lock is believed only when the very process that took it is still alive.
+# Cut everything up to the LAST ") " first: a process's comm can contain spaces and parentheses, so
+# field-splitting the raw line shifts every later column. After the cut, starttime is $20 (fields 1-2
+# are pid and comm). Counting backwards from the end works too but assumes the line has exactly 52
+# fields, which is a kernel detail; this does not.
+proc_starttime() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | awk '{print $20}'; }
+# Keyed on the lock PATH being writable, not on .git existing: with ABSHIM_LOCKF pointing elsewhere
+# the guard must still work, and a bare .git test would silently disable it for the test seam.
+if [ -d .git ] || [ -n "${ABSHIM_LOCKF:-}" ]; then
+    if [ -f "$LOCKF" ]; then
+        read -r OPID OSTART < "$LOCKF" 2>/dev/null
+        if [ -n "${OPID:-}" ] && [ -d "/proc/$OPID" ] && [ "$(proc_starttime "$OPID")" = "${OSTART:-}" ]; then
+            echo "  [STOP] another precommit is already running (pid $OPID)."
+            echo "         Two gates at once can stage a transient provenance row — see R772z."
+            echo "         Wait for it, or stop that one by its exact pid."
+            exit 1
+        fi
+        rm -f "$LOCKF"      # stale: that process is gone, or the PID now belongs to something else
+    fi
+    printf '%s %s\n' "$$" "$(proc_starttime $$)" > "$LOCKF" 2>/dev/null
+    # R537: an INT/TERM handler must release AND EXIT. Without it a TERMed gate leaves its lock behind
+    # and the next run refuses for a process that no longer exists — a self-inflicted deadlock. (The
+    # start-time check would eventually clear it, but only once the PID is reused or gone.)
+    trap 'rm -f "$LOCKF"; exit 130' INT TERM
+    trap 'rm -f "$LOCKF"' EXIT
+fi
+
 FAIL=0
 # Pinned floor for the claim gate. Raise it when checks are added; lower it only deliberately.
 MIN_CLAIM_CHECKS=54   # 53 + 1: the docs must agree with the shipped build about SOUND
