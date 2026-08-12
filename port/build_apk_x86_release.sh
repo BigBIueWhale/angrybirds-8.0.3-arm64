@@ -460,6 +460,12 @@ if [ "${ABSHIM_BRCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_BRCOST -DABSHI
 # still answer the STRUCTURAL question offline, and that is the only reason to set this now.
 # Absolute timings will not transfer — a different host, different core count, ARM32 emulated on x86.
 if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; fi
+# ABSHIM_DECCOST=1 — MEASUREMENT ONLY (R772g). Times the HOST OGG DECODE, which runs inside the
+# AAsset_getBuffer bridge with the BEL held, and reports it as a share of that interval's render
+# BODY on the [belshare] heartbeat. Implies SLOWCALL (sc_dump is where it prints) and the full audio
+# path (there is no decode to time without it, and a silent build would report a truthful 0% that
+# means nothing about the product).
+if [ "${ABSHIM_DECCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_SLOWCALL -DABSHIM_DECCOST"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
 # ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
@@ -744,6 +750,7 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_GTVERIFY:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-gtverify.apk"
 [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmverify.apk"
 [ "${ABSHIM_FRAMEPACE:-0}" = 1 ]            && X86R_APK="angrybirds-8.0.3-x86shim-framepace.apk"
+# (ABSHIM_DECCOST names itself as a trailing SUFFIX further down — see the R336 note there.)
 [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]         && X86R_APK="angrybirds-8.0.3-x86shim-luavmrunlen.apk"
 [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]           && X86R_APK="angrybirds-8.0.3-x86shim-luavmfast.apk"
 # R614: NATIVEFRAME is named HERE, above MIRROR, because MIRROR now implies it. It used to sit far
@@ -987,6 +994,15 @@ if [ "${ABSHIM_OPENLEVELS:-0}" = 1 ]; then
         *) X86R_APK="${X86R_APK%.apk}-openlevels.apk" ;;
     esac
 fi
+# ABSHIM_DECCOST names itself HERE, as a trailing suffix, and not up with the base names (R772g).
+# It was written as a base-name assignment first and that was wrong in the way this file keeps
+# warning about: DECCOST is normally set TOGETHER with NATIVEFRAME (it needs the shipping audio
+# path), NATIVEFRAME's base-name line runs AFTER it, so the probe build came out as plain
+# `-nativeframe-openlevels.apk` — a name that does not say `deccost` and silently overwrites the
+# artifact of a DIFFERENT configuration with different bytes. That is exactly R336, committed by the
+# person who had just read the R336 warning. A suffix composes instead of colliding, which is why
+# R754r made the aspect dial work this way.
+[ "${ABSHIM_DECCOST:-0}" = 1 ] && case "$X86R_APK" in *deccost*) ;; *) X86R_APK="${X86R_APK%.apk}-deccost.apk";; esac
 # One line on purpose: test_buildnames.sh pairs a flag with its artifact by matching BOTH on the
 # same line, so a rule split across an if/case is invisible to it -- and an invisible naming rule is
 # exactly the defect it exists to catch (R753q, R754b, R754i all had this shape).

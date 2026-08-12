@@ -401,6 +401,30 @@ extern int abshim_ogg_decode(const unsigned char *d, unsigned int n, short **pcm
 extern int abshim_downsample2(short *pcm, int frames, int ch);
 #endif
 
+#ifdef ABSHIM_DECCOST
+/* R772g — MEASUREMENT ONLY. Which code holds the BEL during a LOAD?
+ *
+ * R772e measured the mixer starving specifically in the load window: frame[301], 58.15 ms of BEL
+ * wait per nativeMixData call at 98% waiting, against a 46.4 ms buffer deadline — while steady play
+ * sits near 5 ms. Something holds the lock for a long time while assets stream in, and the owner
+ * hears it as dropouts "once in a while" in the level menu.
+ *
+ * Host Ogg decode is the obvious suspect and therefore the one to MEASURE rather than assume: it is
+ * called from the AAsset_getBuffer bridge handler below, i.e. inside shim_call with G.bel held,
+ * ~1020 times per playthrough (R119), lazily across the whole load rather than in one block. It is
+ * in the shipped product (build_apk.sh: -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO).
+ *
+ * Two mechanisms in this session were plausible, stated, and then refuted by measurement (+63%
+ * draws "spending the audio headroom": actually -3.8% fps; +73% draws lengthening the lock hold:
+ * actually +1.9%). So this one gets a number before it gets a fix.
+ *
+ * Reported from sc_dump() so it lands on the SAME heartbeat as [belshare] and divides cleanly into
+ * that interval's render BODY. */
+#include <time.h>
+unsigned long long g_dec_ns, g_dec_n;      /* extern'd by sc_dump() in jni_entry.c */
+static unsigned long long dec_now_ns(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+#endif
 static unsigned char *wav_real(const unsigned char *d, size_t n,
                                int *ch, int *rate, uint64_t *smp, uint32_t *out_len){
     short *pcm = 0; int dch = 0, drate = 0;
@@ -621,7 +645,13 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
                 /* Decode for real. On ANY failure fall through to the silent substitute rather than to
                  * the raw ogg: serving the ogg would hand the work back to the emulated decoder, which
                  * is the entire cost this exists to remove. */
+#ifdef ABSHIM_DECCOST
+                { unsigned long long _d0 = dec_now_ns();
+                  w = wav_real((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp,&wl);
+                  g_dec_ns += dec_now_ns() - _d0; g_dec_n++; }
+#else
                 w = wav_real((const unsigned char*)ob,(size_t)ol,&ch,&rate,&smp,&wl);
+#endif
                 if(!w)
 #endif
                 {

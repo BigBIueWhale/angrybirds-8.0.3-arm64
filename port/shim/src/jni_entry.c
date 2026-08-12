@@ -2512,6 +2512,11 @@ static int sc_bucket(const char *nm){
 }
 static void sc_dump(const char *when){
     static const char *NM[3] = {"render","mix","other"};
+#ifdef ABSHIM_DECCOST
+    /* BEFORE the loop: it resets sc_b0[] as it prints, so reading the render BODY delta afterwards
+     * would divide by zero-ish garbage. */
+    unsigned long long _rb = sc_b[0] - sc_b0[0];
+#endif
     for(int i=0;i<3;i++){
         unsigned long long w=sc_w[i]-sc_w0[i], b=sc_b[i]-sc_b0[i], n=sc_n[i]-sc_n0[i];
         if(!n) continue;
@@ -2522,6 +2527,16 @@ static void sc_dump(const char *when){
             when, NM[i], n, w/1000000ull, b/1000000ull, tot? w*100ull/tot : 0ull);
         sc_w0[i]=sc_w[i]; sc_b0[i]=sc_b[i]; sc_n0[i]=sc_n[i];
     }
+#ifdef ABSHIM_DECCOST
+    { extern unsigned long long g_dec_ns, g_dec_n;
+      static unsigned long long dec_ns0, dec_n0;
+      unsigned long long dn = g_dec_ns - dec_ns0, dc = g_dec_n - dec_n0;
+      dec_ns0 = g_dec_ns; dec_n0 = g_dec_n;
+      /* Printed even when dc==0: "no decodes this interval" and "the probe is not compiled in" must
+       * not look the same, which is the mistake the empty mix bucket already made once (R772e). */
+      LOG("[deccost] %s decodes=%llu decode=%llu ms of render_body=%llu ms => %llu%% of the hold",
+          when, dc, dn/1000000ull, _rb/1000000ull, _rb ? dn*100ull/_rb : 0ull); }
+#endif
 }
 #endif
 

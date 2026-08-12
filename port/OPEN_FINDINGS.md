@@ -5805,6 +5805,170 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⭐⭐ R772h — **AN INTERMITTENT BOOT FAILURE: `nativeRenderThread` RETURNS FALSE, SO THE RENDER THREAD IS NEVER CREATED**
+
+## What happened
+The first `aspectfix + ABSHIM_AUDIO` mirror run never rendered a frame: process alive the whole
+9-minute window, screenshot pinned at 8154 B (blank), 86 `[WATCHDOG] FROZEN` lines, zero frames.
+Attempt 2 of the SAME artifact ran clean to 24.7k frames; the control with identical audio config ran
+29,100 render calls; the earlier aspectfix arm without audio also ran clean.
+**Intermittent, and NOT the aspect fix** — that patch only rewrites camera constants in level `.lua`,
+and no level is loaded at `call[4]`.
+
+## It is NOT a hang. The shim finished cleanly and had nothing left to do.
+Three independent readings of the dump say the same thing:
+
+* `gt[0] st=5` is `GT_IDLE`, which `sched.c:487` sets when a host-entry gthread **returns to the top**
+  — i.e. its JNI call COMPLETED.
+* `[sched-dump] cur=0` prints `S->cur ? S->cur->id : 0`, and ids are never 0 (`sched.c:792` skips it).
+  So `S->cur == NULL`, which `sched.c:518` sets at the **end of `run_loop`**. The run loop had exited.
+* `PC=+0x9ead0000 lr=+0x9ead0000` is **`RG_RET`**, the emu-call return trap:
+  `RG_RET 0xdead0000 - RG_ENGINE 0x40000000 = 0x9EAD0000` (`regions.h:21,42`). PC == LR == RG_RET is
+  precisely a guest call that has returned.
+
+⚠️ **Correcting my own first reading of this dump:** I called that PC "a garbage address / possibly a
+torn cross-thread `uc` read" and warned against chasing it. Both halves were wrong. It is the return
+sentinel, exactly where a completed call parks, and because `run_loop` had already exited no thread
+was driving `uc`, so the register read was safe. The registers are trustworthy — which matters,
+because one of them is the answer.
+
+## The answer is in r0
+`Java_com_rovio_fusion_NativeApplication_nativeRenderThread` is declared **`(Z)`** — it returns a
+boolean, in ARM's `r0`. The watchdog captured **`r0=0x0`**. It returned **FALSE**.
+
+And Java acted on that. Compare a healthy boot (`modprog_abshim.txt`):
+
+    14:44:53.946  tid 2400  call[4] nativeRenderThread (Z) @0x401da900
+    14:44:53.974  tid 2442  call[5] nativeInit (VII)      @0x401de5ec     <- NEW tid, 28 ms later
+    14:44:55.606  tid 2442  call[6] nativeResume
+    14:44:55.647  tid 2442  call[8] nativeResize
+
+against the frozen boot:
+
+    23:03:10.525  tid 2629  call[4] nativeRenderThread (Z) @0x401da900
+    (nothing. ever.)
+
+Java clearly acts on the answer: on a true it starts a render thread and every later native arrives
+on that new tid. On the false it started nothing, `nativeInit` never ran, and no frame was ever
+produced. The watchdog then says "FROZEN in nativeRenderThread" only because `g_cur_native` still
+names the last native entered; nothing is actually stuck.
+
+⚠️ **Second correction to my own reading: `nativeRenderThread` does NOT create the thread.** I said
+it did. Disassembled, it is 20 bytes and does nothing but read a flag:
+
+    001da900  ldr  r3, [pc, #8]      ; 0x008e079c
+    001da904  add  r3, pc, r3        ; -> 0x00ABB0A8
+    001da908  ldrb r0, [r3, #0x5c]   ; r0 = *(uint8_t*)0x00ABB104
+    001da90c  bx   lr
+
+It is a pure getter. Java asks the engine *whether* to use a render thread and obeys the answer, so
+the failure is upstream of both: **the flag was 0 when Java asked.**
+
+`0x00ABB104` lies in **`.bss`** (`0x00abad30` + `0x34960`), which is zero-filled at load and must be
+written at runtime — so "returned false" means *nothing had set it yet*, not that something cleared
+it. Two candidate writers are ruled out by disassembly: `nativeConfig` (`0x1da794`) only parses a
+string and releases it, and the `bl 0x1d9134` inside it is an atomic refcount decrement
+(`ldrex/strex`), not a config applier. So the writer is earlier still — a static initializer or
+`JNI_OnLoad` — and finding it statically is a bigger job than it is worth for a mirror-only symptom.
+
+## Why this matters
+A boot that silently produces a blank screen is the worst shape of failure for the owner: nothing
+crashes, the process is alive, and the only symptom is that the game never appears. It is also
+exactly the class of defect meant by "the whole system needs to be actually completely correct".
+
+## Rate, honestly
+**1 of 3** audio-ON mirror runs this session (control OK, aspectfix#1 FROZE, aspectfix#2 OK); 0 of 2
+audio-OFF runs. That is a tiny sample on the x86 mirror and it does **not** transfer to arm64:
+launches on the A56 have been device-verified repeatedly and this has never been seen there. Do not
+quote a boot-hang rate to the owner off this. What it justifies is one cheap probe.
+
+## Cheapest next probe, in order
+1. **Log `r0` on return from `nativeRenderThread`, unconditionally** — one line per launch, no flag.
+   It turns "did the engine say yes?" from a forensic question into a fact in every log we ever take.
+2. **If false recurs, put a WATCHPOINT on `0x00ABB104`** — but know its blind spot first.
+   The facility is real (`cpu.c:423` arms `UC_HOOK_MEM_WRITE` over a region) and it names the writer
+   and its guest LR directly, which beats disassembling outward from `.init_array`: the static route
+   has already eliminated two candidates and produced no writer.
+   ⚠️ **It only sees GUEST stores.** `cpu.c:28` is explicit that `uc_mem_write` — the HOST API the
+   shim itself uses to poke guest memory — does **not** fire that hook. So a silent watchpoint would
+   be genuinely ambiguous: either no guest ever wrote the flag, or the shim wrote it host-side and
+   the hook cannot see it. If the watchpoint stays quiet, the next suspect is the shim's own loader
+   (relocation / `.bss` setup), not the engine. Budget for it too: watchpoints cost ~1.55x load time
+   (`jni_entry.c:6806`), so this is a diagnostic build, never the product.
+
+Do NOT reach for the scheduler. `sched_call`/`run_loop` behaved correctly throughout: they ran the
+call, it returned, `S->cur` was cleared, the gthread parked IDLE. Every part of the shim did its job;
+the engine simply answered "no".
+
+### ⭐⭐⭐ R772g — **HOST OGG DECODE IS NOT THE LOAD-WINDOW LOCK HOLDER (9%, LEAD REJECTED). THE MIXER IS LOSING A RACE, NOT QUEUEING BEHIND A LONG HOLD**
+
+R772e localised the owner's audio dropouts to the LOAD window and left one question: what holds the
+BEL there. The obvious suspect was host Ogg decode — it runs inside the `AAsset_getBuffer` bridge
+with the BEL held (`bridge_asset.c:624`), ~1020 times per playthrough, and it IS in the shipped
+product (`build_apk.sh:70`). **Measured with `ABSHIM_DECCOST`, it is 9%.**
+
+    [deccost] frame[301] decodes=465 decode=1029 ms of render_body=10387 ms => 9% of the hold
+
+**The decision rule was fixed BEFORE the run** (>=40% build the fix / 15-40% record only / <15%
+reject outright), precisely because two mechanisms this session were plausible, stated, and then
+refuted. **9% is a reject.** Releasing the BEL around the decode would have meant routing it through
+the `jni_block_do_cb` park/resume machinery — a real change to the single-CPU invariant — to recover
+at most a tenth of the hold. It is not worth it, and the pre-registration is what stopped it.
+
+**The load window reproduced independently**, on a different AVD (`abtest34`, API 34) and a different
+harness (`emu_modern_progress.sh`, which plays several levels and STREAMS logcat instead of
+re-dumping it):
+
+    frame[301] render calls=300 belwait=6 ms    body=10387 ms =>  0% WAITING
+    frame[301] mix    calls=137 belwait=8484 ms body=116 ms   => 98% WAITING
+
+R772e saw 58.15 ms/call at 98% waiting on `abtest`; this run sees **61.93 ms/call at 98%**. Same
+window, same shape, different image and harness.
+
+🔴 **AND THESE TWO LINES SAY SOMETHING R772e DID NOT.** Per call:
+
+    interval          render hold/call   render wait/call   mix wait/call   mix WORK/call
+    frame[301] LOAD       34.62 ms           0.020 ms          61.93 ms        0.85 ms
+    frame[601] play       15.85 ms           0.173 ms           6.12 ms        3.05 ms
+
+* The mixer's own work at load is **0.85 ms**. It waits **61.93 ms** to do it — 73x its work.
+* Render waits **0.020 ms per call**. It essentially never waits at all.
+* A render call holds the lock **34.62 ms**, so queueing behind ONE of them costs at most that.
+  **The mixer waits 61.93 ms — about 1.8 render calls.**
+
+**Waiting longer than the thing you are waiting for is not queueing; it is losing a race.** The
+render thread returns from `nativeUpdate`, releases `G.bel`, and immediately re-acquires it for the
+next frame. A Linux `pthread_mutex` is not FIFO-fair, so the re-acquiring thread routinely barges
+ahead of a thread already blocked on it. The perfectly asymmetric wait (render 0.02 ms, mix 61.9 ms)
+is what barging looks like.
+
+⚠️ **HELD AS A HYPOTHESIS, NOT A RESULT.** The arithmetic is suggestive and reproduced, but "1.8
+render calls" is also consistent with the mixer simply being scheduled less often by the OS, or with
+two render calls landing between mix callbacks. **The test that separates them:** instrument the BEL
+with a waiter count and a handoff — record, per acquisition, whether a waiter was already queued when
+the lock was taken. Barging means render repeatedly acquires while `mix` is queued. That is a
+counter, not a redesign.
+
+**Why this matters more than the decode lead did.** If it is barging, the remedy is lock FAIRNESS —
+hand the BEL to a queued waiter instead of letting the releaser re-take it — which is contained,
+touches no guest state, and does not disturb the single-CPU invariant the way concurrency or
+mid-bridge lock release would. R664 closed "a second `uc` instance" as an FPS lever; this is neither
+that nor a native mixer. It is the cheapest candidate yet identified for the owner's actual symptom.
+
+✅ **THE PROBE IS PROVABLY INERT IN THE PRODUCT, not merely believed to be.** The source-drift
+tripwire refused the first commit — correctly: `ABSHIM_DECCOST` touches `bridge_asset.c` and
+`jni_entry.c`, so a rebuild could no longer be claimed to reproduce `af05dc37…` until that was
+re-established. It was re-established the only honest way: rebuilt the deliverable with the probe in
+the tree and confirmed **`af05dc37da3fdd59` UNCHANGED**, then regenerated
+`port/validation/shim_sources.sha256` (47 files; exactly two hashes moved, both files I edited, no
+others). "It is behind an `#ifdef` so the artifact cannot move" is a prediction; the rebuild is the
+measurement, and this repo's rule is that the gate is not argued with.
+
+**What is still unaccounted for:** 9358 ms of the 10387 ms load-window hold is neither decode nor
+anything yet measured. Whatever it is, it is guest execution under emulation rather than a long host
+call — which is itself informative, because it means there is no further "release the lock around
+this host call" fix hiding there.
+
 ### ⭐⭐⭐ R772e — **THE ASPECT FIX DID NOT CAUSE THE OWNER'S AUDIO GLITCHES. THE MIXER SPENDS ~51% OF ITS LIFE WAITING FOR THE BEL, AND DOES SO IN THE BUILD THEY ARE RUNNING RIGHT NOW**
 
 R772d left the cause **UNKNOWN** after I had been wrong in both directions — first dismissing the

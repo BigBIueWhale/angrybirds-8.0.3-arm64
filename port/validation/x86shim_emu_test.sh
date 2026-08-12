@@ -44,7 +44,7 @@ for t in 1 2 3 4 5 6; do
   echo "  +$((t*90))s: screenshot=${nb}B  pid=$(adb shell pidof com.rovio.angrybirds 2>/dev/null|tr -d '\r')  ${fr}" >>"$LOG"
 done
 echo "=== boot call[] sequence (first-call log, now un-flooded) ===" >>"$LOG"
-adb logcat -d -s abshim 2>/dev/null | grep -E 'call\[|frame\[|ready|abshim ready|engine ' | grep -vE 'call\[[0-9]+\] Java.*nativeUpdate \(Z\)' | tail -50 >>"$LOG"
+adb logcat -d -s abshim 2>/dev/null | grep -E 'call\[|frame\[|ready|abshim ready|engine ' | grep -vE 'call\[[0-9]+\] Java.*nativeUpdate \(Z\)|\[belshare\]|\[deccost\]' | tail -50 >>"$LOG"
 echo "=== engine (Framework) + any errors ===" >>"$LOG"
 adb logcat -d -s Framework AndroidRuntime abshim 2>/dev/null | grep -iE 'Framework|rror|xcept|shader|GL|fatal|effect|scene|level|menu' | tail -30 >>"$LOG"
 # R478/R770: capture the Lua-VM instruments EXPLICITLY. They were reaching this log only by an

@@ -1,0 +1,61 @@
+# R772g — [deccost] + [belshare], one run: host Ogg decode is 9% of the load-window BEL hold.
+# arm: x86shim-nativeframe-openlevels-deccost (NATIVEFRAME+SLOWCALL+DECCOST, -DABSHIM_AUDIO ON)
+# harness: emu_modern_progress.sh on abtest34 (API 34); streams logcat, so no re-dump duplication.
+# Pair the two by their frame[N] label — they share it by construction.
+08-12 00:39:59.680  2389  2430 I abshim  : [belshare] frame[1] render calls=1 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 00:39:59.680  2389  2430 I abshim  : [belshare] frame[1] mix    calls=3 belwait=23 ms body=30 ms  => 43% WAITING
+08-12 00:39:59.680  2389  2430 I abshim  : [belshare] frame[1] other  calls=6 belwait=0 ms body=1807 ms  => 0% WAITING
+08-12 00:39:59.680  2389  2430 I abshim  : [deccost] frame[1] decodes=0 decode=0 ms of render_body=0 ms => 0% of the hold
+08-12 00:40:13.350  2389  2430 I abshim  : [belshare] frame[301] render calls=300 belwait=6 ms body=10387 ms  => 0% WAITING
+08-12 00:40:13.350  2389  2430 I abshim  : [belshare] frame[301] mix    calls=137 belwait=8484 ms body=116 ms  => 98% WAITING
+08-12 00:40:13.350  2389  2430 I abshim  : [deccost] frame[301] decodes=465 decode=1029 ms of render_body=10387 ms => 9% of the hold
+08-12 00:40:18.974  2389  2430 I abshim  : [belshare] frame[601] render calls=300 belwait=52 ms body=4755 ms  => 1% WAITING
+08-12 00:40:18.974  2389  2430 I abshim  : [belshare] frame[601] mix    calls=121 belwait=741 ms body=369 ms  => 66% WAITING
+08-12 00:40:18.974  2389  2430 I abshim  : [deccost] frame[601] decodes=0 decode=0 ms of render_body=4755 ms => 0% of the hold
+08-12 00:40:24.365  2389  2430 I abshim  : [belshare] frame[901] render calls=300 belwait=124 ms body=4336 ms  => 2% WAITING
+08-12 00:40:24.365  2389  2430 I abshim  : [belshare] frame[901] mix    calls=117 belwait=558 ms body=515 ms  => 52% WAITING
+08-12 00:40:24.365  2389  2430 I abshim  : [deccost] frame[901] decodes=0 decode=0 ms of render_body=4336 ms => 0% of the hold
+08-12 00:40:30.138  2389  2430 I abshim  : [belshare] frame[1201] render calls=300 belwait=144 ms body=4604 ms  => 3% WAITING
+08-12 00:40:30.138  2389  2430 I abshim  : [belshare] frame[1201] mix    calls=124 belwait=624 ms body=876 ms  => 41% WAITING
+08-12 00:40:30.138  2389  2430 I abshim  : [deccost] frame[1201] decodes=0 decode=0 ms of render_body=4604 ms => 0% of the hold
+08-12 00:40:35.751  2389  2430 I abshim  : [belshare] frame[1501] render calls=300 belwait=113 ms body=4485 ms  => 2% WAITING
+08-12 00:40:35.751  2389  2430 I abshim  : [belshare] frame[1501] mix    calls=121 belwait=600 ms body=779 ms  => 43% WAITING
+08-12 00:40:35.751  2389  2430 I abshim  : [deccost] frame[1501] decodes=0 decode=0 ms of render_body=4485 ms => 0% of the hold
+08-12 00:40:40.775  2389  2430 I abshim  : [belshare] frame[1801] render calls=300 belwait=7 ms body=3734 ms  => 0% WAITING
+08-12 00:40:40.775  2389  2430 I abshim  : [belshare] frame[1801] mix    calls=108 belwait=430 ms body=158 ms  => 73% WAITING
+08-12 00:40:40.775  2389  2430 I abshim  : [belshare] frame[1801] other  calls=8 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 00:40:40.775  2389  2430 I abshim  : [deccost] frame[1801] decodes=0 decode=0 ms of render_body=3734 ms => 0% of the hold
+08-12 00:40:45.897  2389  2430 I abshim  : [belshare] frame[2101] render calls=300 belwait=33 ms body=4259 ms  => 0% WAITING
+08-12 00:40:45.897  2389  2430 I abshim  : [belshare] frame[2101] mix    calls=110 belwait=589 ms body=294 ms  => 66% WAITING
+08-12 00:40:45.897  2389  2430 I abshim  : [belshare] frame[2101] other  calls=8 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 00:40:45.897  2389  2430 I abshim  : [deccost] frame[2101] decodes=0 decode=0 ms of render_body=4259 ms => 0% of the hold
+08-12 00:40:51.088  2389  2430 I abshim  : [belshare] frame[2401] render calls=300 belwait=66 ms body=4174 ms  => 1% WAITING
+08-12 00:40:51.088  2389  2430 I abshim  : [belshare] frame[2401] mix    calls=112 belwait=567 ms body=510 ms  => 52% WAITING
+08-12 00:40:51.088  2389  2430 I abshim  : [belshare] frame[2401] other  calls=2 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 00:40:51.088  2389  2430 I abshim  : [deccost] frame[2401] decodes=0 decode=0 ms of render_body=4174 ms => 0% of the hold
+08-12 00:40:57.249  2389  2430 I abshim  : [belshare] frame[2701] render calls=300 belwait=135 ms body=5357 ms  => 2% WAITING
+08-12 00:40:57.249  2389  2430 I abshim  : [belshare] frame[2701] mix    calls=132 belwait=918 ms body=1119 ms  => 45% WAITING
+08-12 00:40:57.249  2389  2430 I abshim  : [belshare] frame[2701] other  calls=2 belwait=5 ms body=0 ms  => 97% WAITING
+08-12 00:40:57.249  2389  2430 I abshim  : [deccost] frame[2701] decodes=0 decode=0 ms of render_body=5357 ms => 0% of the hold
+08-12 00:41:02.419  2389  2430 I abshim  : [belshare] frame[3001] render calls=300 belwait=37 ms body=3944 ms  => 0% WAITING
+08-12 00:41:02.419  2389  2430 I abshim  : [belshare] frame[3001] mix    calls=112 belwait=574 ms body=282 ms  => 67% WAITING
+08-12 00:41:02.419  2389  2430 I abshim  : [deccost] frame[3001] decodes=0 decode=0 ms of render_body=3944 ms => 0% of the hold
+08-12 00:41:07.632  2389  2430 I abshim  : [belshare] frame[3301] render calls=300 belwait=20 ms body=4210 ms  => 0% WAITING
+08-12 00:41:07.632  2389  2430 I abshim  : [belshare] frame[3301] mix    calls=112 belwait=530 ms body=248 ms  => 68% WAITING
+08-12 00:41:07.632  2389  2430 I abshim  : [belshare] frame[3301] other  calls=45 belwait=4 ms body=3 ms  => 56% WAITING
+08-12 00:41:07.632  2389  2430 I abshim  : [deccost] frame[3301] decodes=0 decode=0 ms of render_body=4210 ms => 0% of the hold
+08-12 00:41:12.823  2389  2430 I abshim  : [belshare] frame[3601] render calls=300 belwait=49 ms body=4150 ms  => 1% WAITING
+08-12 00:41:12.823  2389  2430 I abshim  : [belshare] frame[3601] mix    calls=112 belwait=548 ms body=372 ms  => 59% WAITING
+08-12 00:41:12.823  2389  2430 I abshim  : [belshare] frame[3601] other  calls=44 belwait=21 ms body=2 ms  => 88% WAITING
+08-12 00:41:12.823  2389  2430 I abshim  : [deccost] frame[3601] decodes=0 decode=0 ms of render_body=4150 ms => 0% of the hold
+08-12 00:41:19.542  2389  2430 I abshim  : [belshare] frame[3901] render calls=300 belwait=50 ms body=5703 ms  => 0% WAITING
+08-12 00:41:19.542  2389  2430 I abshim  : [belshare] frame[3901] mix    calls=136 belwait=1558 ms body=331 ms  => 82% WAITING
+08-12 00:41:19.542  2389  2430 I abshim  : [deccost] frame[3901] decodes=0 decode=0 ms of render_body=5703 ms => 0% of the hold
+08-12 00:41:25.991  2389  2430 I abshim  : [belshare] frame[4201] render calls=300 belwait=7 ms body=5625 ms  => 0% WAITING
+08-12 00:41:25.991  2389  2430 I abshim  : [belshare] frame[4201] mix    calls=139 belwait=1110 ms body=251 ms  => 81% WAITING
+08-12 00:41:25.991  2389  2430 I abshim  : [belshare] frame[4201] other  calls=45 belwait=5 ms body=2 ms  => 68% WAITING
+08-12 00:41:25.991  2389  2430 I abshim  : [deccost] frame[4201] decodes=0 decode=0 ms of render_body=5625 ms => 0% of the hold
+08-12 00:41:32.499  2389  2430 I abshim  : [belshare] frame[4501] render calls=300 belwait=20 ms body=5173 ms  => 0% WAITING
+08-12 00:41:32.499  2389  2430 I abshim  : [belshare] frame[4501] mix    calls=122 belwait=1750 ms body=209 ms  => 89% WAITING
+08-12 00:41:32.499  2389  2430 I abshim  : [belshare] frame[4501] other  calls=4 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 00:41:32.499  2389  2430 I abshim  : [deccost] frame[4501] decodes=0 decode=0 ms of render_body=5173 ms => 0% of the hold
