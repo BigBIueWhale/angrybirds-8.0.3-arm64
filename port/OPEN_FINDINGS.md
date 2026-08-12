@@ -5805,6 +5805,71 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⭐⭐⭐⭐ R772j — **THE OWNER'S AUDIO DROPOUTS, ROOT-CAUSED: A SINGLE `nativeUpdate` HOLDS THE BEL FOR 6015 ms AGAINST A 46.4 ms AUDIO DEADLINE. NOT BARGING, NOT DECODE, NOT THE ASPECT FIX**
+
+R772g proposed lock BARGING and pre-registered the test: of render's acquisitions, how many happen
+while the mixer is already blocked? Barging predicts most of them.
+
+    [belfair] frame[301] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%)
+
+**0%. The pre-registered rule was `<10% -> not barging, drop the fairness idea`, so it is dropped.**
+
+⚠️ **I did not report that 0% until the instrument had been tested, because it CONTRADICTED an
+independent measurement**: `[belshare]` has the mixer blocked 8484 ms of a 13.67 s window (62% of
+wall time) at that same mutex, and something blocked 62% of the time cannot be invisible to 300
+acquisitions. So the counting logic was replayed on a known-answer host case — two threads, render
+holding 35 ms back-to-back, mix waking every 46 ms — where it reported **99%** and the mixer starved
+to a single acquisition. **The logic detects barging when barging is present.** The 0% is therefore
+a real property of the shim, and the contradiction is the finding.
+
+🔴 **THE RESOLUTION, and the root cause, straight out of `[slowcall]`:**
+
+    nativeUpdate   total=6015ms  belwait=0ms     body=6015ms   <- ONE call holds the lock 6 SECONDS
+    nativeMixData  total=3361ms  belwait=3361ms  body=1ms      <- mixer waits 3.4 s to do 1 ms of work
+    nativeMixData  total=2502ms  belwait=2501ms  body=1ms
+
+The timestamps bracket exactly: the 6015 ms `nativeUpdate` ENDED at 01:05:54.726, so it ran from
+~01:05:48.7 and spans both mixer waits (ending 01:05:52.181 and 01:05:54.724). Full census of the
+run:
+
+    HELD the lock (body >> belwait)        WAITED for it (belwait >> body)
+      nativeUpdate  6015 ms                  nativeMixData 3361 ms to do 1 ms of work
+      nativeUpdate  2447 ms                  nativeMixData 2501 ms to do 1 ms
+      nativeInit    1758 ms                  nativeMixData 2420 ms to do 1 ms
+      nativeUpdate  1259 ms                  nativeMixData 1212 ms to do 2 ms
+      nativeUpdate   745 ms                  nativeMixData  716 ms to do 1 ms
+      nativeUpdate   208 / 193 ms            nativeMixData  198 ms to do 3 ms
+
+**Longest single hold 6015 ms = 130x the 46.4 ms deadline. Longest mixer wait 3361 ms = 72x.** No
+buffer covers that; the 371 ms AudioTrack buffer (R203/R204) is two orders of magnitude short.
+
+**And this is exactly why `[belfair]` read 0%.** During one 6-second hold the render thread makes NO
+acquisitions — it is already inside one — so it can never observe the mixer queued. The mean hold of
+34.6 ms was never the problem; **the mean is not what breaks audio, the tail is.** Barging and long
+holds are distinguishable precisely by this signature, and the two probes together separate them in
+a way neither could alone.
+
+**Why the owner hears it where they do.** The multi-second holds cluster at load/scene transitions
+(`nativeInit`, the level-loading `nativeUpdate`s) — "once in a while, in the level menu". The
+smaller ones (193-745 ms) occur during play and are still 4-16x the deadline, which is the
+occasional in-game glitch. Both symptoms, one cause.
+
+**What this rules in and out.**
+  * ⛔ NOT the aspect fix (R772e cleared it five ways; these holds are present in the control).
+  * ⛔ NOT host Ogg decode (R772g: 9% of the hold, lead rejected).
+  * ⛔ NOT lock unfairness (this entry: 0%, hypothesis dropped).
+  * ⛔ NOT a priority problem — `ABSHIM_AUDIOPRIO` raises the mixer thread's priority, and priority
+    does not preempt a HELD lock. R772d already noted this; it is now measured rather than argued.
+  * ✅ IT IS THE HOLD DURATION ITSELF. The remedy has to bound how long one `shim_call` can keep the
+    BEL. The scheduler already time-slices guest execution (`SCHED_SLICE_NS`, 16 ms), but the BEL is
+    held across the WHOLE `shim_call`, so slicing never releases it — which is precisely R223's
+    "split the long update", now with a measured target rather than a guess.
+
+**Held to what it is.** x86 mirror, ARM32-under-emulation, so the absolute milliseconds do not
+transfer to the A56 — R222 measured the phone's worst mix call at 95-113 ms, not 3361. The SHAPE is
+what transfers, and it is the same shape at both scales: one long holder, a mixer with ~1 ms of work
+waiting orders of magnitude longer than its deadline.
+
 ### ⭐⭐ R772h — **AN INTERMITTENT BOOT FAILURE: `nativeRenderThread` RETURNS FALSE, SO THE RENDER THREAD IS NEVER CREATED**
 
 ## What happened
@@ -5963,6 +6028,24 @@ the tree and confirmed **`af05dc37da3fdd59` UNCHANGED**, then regenerated
 `port/validation/shim_sources.sha256` (47 files; exactly two hashes moved, both files I edited, no
 others). "It is behind an `#ifdef` so the artifact cannot move" is a prediction; the rebuild is the
 measurement, and this repo's rule is that the gate is not argued with.
+
+Then `test_artifactfresh.sh` required the SAME of the other five doc-pinned artifacts, and it was
+right to: an `#ifdef` that is inert for one build configuration is not thereby inert for six. All
+five rebuilt byte-identical — `a62bf2c8758dba6b` savguard, `892badc726c282b6` userfix,
+`e616d1b250435839` userfix-open, **`a2225cbdadab641a` the owner's build**, `f46b0399d6ff2b0f`
+deadzone-diag. So the probe is inert across the whole documented set.
+
+📌 **THE STANDING COST OF ADDING A PROBE, since this is now the second instrument in one session to
+surface it only at commit time.** Touching any file in `port/shim/src/` — even purely inside
+`#ifdef` — obliges you, in the SAME commit, to:
+  1. rebuild `angrybirds-8.0.3-arm64.apk` and confirm the documented hash is unchanged;
+  2. rebuild the five other pinned artifacts (`savguard`; `+KEEPASSETS +ZOOMFIX` = userfix;
+     `+OPENLEVELS` = userfix-open; `+OPENEPISODES +PINCHZOOM` = the owner's build;
+     `SAVGUARD+KEEPASSETS+OPENER+SLOWCALL` = deadzone-diag) and confirm each is unchanged;
+  3. regenerate `port/validation/shim_sources.sha256`.
+That is ~6 builds, roughly 10 minutes, and it is not optional — steps 1-2 are what make step 3 an
+observation rather than a rubber stamp. Budget it when planning an instrument, not when the gate
+refuses the commit.
 
 **What is still unaccounted for:** 9358 ms of the 10387 ms load-window hold is neither decode nor
 anything yet measured. Whatever it is, it is guest execution under emulation rather than a long host

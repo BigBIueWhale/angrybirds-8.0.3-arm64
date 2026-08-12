@@ -466,6 +466,12 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWCALL"; f
 # path (there is no decode to time without it, and a silent build would report a truthful 0% that
 # means nothing about the product).
 if [ "${ABSHIM_DECCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_SLOWCALL -DABSHIM_DECCOST"; fi
+# ABSHIM_BELFAIR=1 — MEASUREMENT ONLY (R772i). Counts BEL acquisitions taken while another role was
+# already BLOCKED on it, which separates lock BARGING from the mixer merely being scheduled less
+# often — two readings of R772g's numbers with opposite fixes. Implies SLOWCALL (it reuses
+# sc_bucket() and prints from sc_dump) and the full audio path (with no mixer there is no waiter to
+# be barged past, and the probe would truthfully report 0% while measuring nothing).
+if [ "${ABSHIM_BELFAIR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_SLOWCALL -DABSHIM_BELFAIR"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
 # ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
@@ -1003,6 +1009,7 @@ fi
 # person who had just read the R336 warning. A suffix composes instead of colliding, which is why
 # R754r made the aspect dial work this way.
 [ "${ABSHIM_DECCOST:-0}" = 1 ] && case "$X86R_APK" in *deccost*) ;; *) X86R_APK="${X86R_APK%.apk}-deccost.apk";; esac
+[ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
 # One line on purpose: test_buildnames.sh pairs a flag with its artifact by matching BOTH on the
 # same line, so a rule split across an if/case is invisible to it -- and an invisible naming rule is
 # exactly the defect it exists to catch (R753q, R754b, R754i all had this shape).

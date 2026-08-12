@@ -2502,6 +2502,15 @@ static uint64_t slowcall_now_ns(void){
  * No atomics, deliberately: every one of these updates happens with the BEL HELD (it is released at
  * the end of shim_call, well after the accumulate below), so the threads are already serialised here
  * — which is the very thing being measured. Adding a lock would perturb it. */
+#ifdef ABSHIM_BELFAIR
+/* R772i. Waiters currently BLOCKED on the BEL, by role, and what each acquisition saw.
+ * Relaxed atomics: these are counters read for a ratio, never for control flow, so ordering beyond
+ * atomicity buys nothing and a seq_cst fence on the hot JNI entry path would perturb the very
+ * contention being measured. */
+static volatile int  bf_waiting[3];                       /* 0 render, 1 mix, 2 other */
+static unsigned long long bf_acq[3], bf_acq_over_mix[3], bf_acq_over_render[3];
+static unsigned long long bf_acq0[3], bf_over_mix0[3];    /* last dump, for per-interval deltas */
+#endif
 static unsigned long long sc_w[3], sc_b[3], sc_n[3];      /* belwait ns, body ns, calls */
 static unsigned long long sc_w0[3], sc_b0[3], sc_n0[3];   /* last dump, for per-interval deltas */
 static int sc_bucket(const char *nm){
@@ -2536,6 +2545,17 @@ static void sc_dump(const char *when){
        * not look the same, which is the mistake the empty mix bucket already made once (R772e). */
       LOG("[deccost] %s decodes=%llu decode=%llu ms of render_body=%llu ms => %llu%% of the hold",
           when, dc, dn/1000000ull, _rb/1000000ull, _rb ? dn*100ull/_rb : 0ull); }
+#endif
+#ifdef ABSHIM_BELFAIR
+    { unsigned long long ra = bf_acq[0]-bf_acq0[0], rom = bf_acq_over_mix[0]-bf_over_mix0[0];
+      bf_acq0[0]=bf_acq[0]; bf_over_mix0[0]=bf_acq_over_mix[0];
+      /* Printed even at zero: "render never cut in" and "the probe is not compiled in" must not look
+       * the same. That confusion is exactly what the empty mix bucket caused in R772e. */
+      LOG("[belfair] %s render acquired %llu time(s), %llu with the MIXER ALREADY QUEUED (%llu%%); "
+          "mix acquired %llu with render queued %llu",
+          when, ra, rom, ra ? rom*100ull/ra : 0ull,
+          bf_acq[1]-bf_acq0[1], bf_acq_over_render[1]);
+      bf_acq0[1]=bf_acq[1]; }
 #endif
 }
 #endif
@@ -5354,7 +5374,20 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * to the Java/driver side; a small gap sends the search back into the guest. */
     static uint64_t s_upd_exit_ns = 0;   /* set on nativeUpdate exit; read on its next entry */
 #endif
+#ifdef ABSHIM_BELFAIR
+    /* Announce this thread as a waiter BEFORE blocking, so another thread acquiring during our wait
+     * sees us. Dropped immediately on acquisition, so what we then read is OTHER threads still
+     * blocked — which is exactly "did I just cut in front of someone?". */
+    { int _bfb = sc_bucket(name);
+      __atomic_fetch_add(&bf_waiting[_bfb], 1, __ATOMIC_RELAXED);
+      pthread_mutex_lock(&G.bel);
+      __atomic_fetch_sub(&bf_waiting[_bfb], 1, __ATOMIC_RELAXED);
+      bf_acq[_bfb]++;
+      if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) > 0) bf_acq_over_mix[_bfb]++;
+      if(__atomic_load_n(&bf_waiting[0], __ATOMIC_RELAXED) > 0) bf_acq_over_render[_bfb]++; }
+#else
     pthread_mutex_lock(&G.bel);                                  /* the BEL: serialise Java entries */
+#endif
 #ifdef ABSHIM_SLOWCALL
     uint64_t _sc_got = slowcall_now_ns();
 #endif

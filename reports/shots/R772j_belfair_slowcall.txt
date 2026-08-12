@@ -1,0 +1,77 @@
+# R772j — [belfair] + [slowcall]: barging REFUTED (0%), and the real cause is a 6015 ms single BEL hold.
+# arm: x86shim-nativeframe-openlevels-belfair (NATIVEFRAME+SLOWCALL+BELFAIR, -DABSHIM_AUDIO ON)
+# harness: emu_modern_progress.sh on abtest34 (API 34), streamed logcat (no re-dump duplication).
+08-12 01:05:45.586  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeInit total=1758ms belwait=0ms body=1758ms  (THIS call was slow - not lock contention)
+08-12 01:05:45.672  3492  3541 I abshim  : [belshare] frame[1] render calls=1 belwait=0 ms body=0 ms  => 2% WAITING
+08-12 01:05:45.672  3492  3541 I abshim  : [belshare] frame[1] mix    calls=2 belwait=1 ms body=15 ms  => 10% WAITING
+08-12 01:05:45.672  3492  3541 I abshim  : [belshare] frame[1] other  calls=6 belwait=0 ms body=1797 ms  => 0% WAITING
+08-12 01:05:45.672  3492  3541 I abshim  : [belfair] frame[1] render acquired 2 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 2 with render queued 0
+08-12 01:05:52.181  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=3361ms belwait=3361ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:05:54.724  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=2502ms belwait=2501ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:05:54.726  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=6015ms belwait=0ms body=6015ms  (THIS call was slow - not lock contention)
+08-12 01:05:57.257  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=2421ms belwait=2420ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:05:57.259  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=2447ms belwait=0ms body=2447ms  (THIS call was slow - not lock contention)
+08-12 01:05:59.380  3492  3541 I abshim  : [belshare] frame[301] render calls=300 belwait=8 ms body=10484 ms  => 0% WAITING
+08-12 01:05:59.380  3492  3541 I abshim  : [belshare] frame[301] mix    calls=138 belwait=8508 ms body=110 ms  => 98% WAITING
+08-12 01:05:59.380  3492  3541 I abshim  : [belfair] frame[301] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 138 with render queued 5
+08-12 01:06:05.153  3492  3541 I abshim  : [belshare] frame[601] render calls=300 belwait=34 ms body=4898 ms  => 0% WAITING
+08-12 01:06:05.153  3492  3541 I abshim  : [belshare] frame[601] mix    calls=124 belwait=825 ms body=364 ms  => 69% WAITING
+08-12 01:06:05.153  3492  3541 I abshim  : [belfair] frame[601] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 124 with render queued 5
+08-12 01:06:10.722  3492  3541 I abshim  : [belshare] frame[901] render calls=300 belwait=48 ms body=4596 ms  => 1% WAITING
+08-12 01:06:10.722  3492  3541 I abshim  : [belshare] frame[901] mix    calls=120 belwait=647 ms body=493 ms  => 56% WAITING
+08-12 01:06:10.722  3492  3541 I abshim  : [belfair] frame[901] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 120 with render queued 5
+08-12 01:06:16.347  3492  3541 I abshim  : [belshare] frame[1201] render calls=300 belwait=163 ms body=4583 ms  => 3% WAITING
+08-12 01:06:16.347  3492  3541 I abshim  : [belshare] frame[1201] mix    calls=121 belwait=584 ms body=838 ms  => 41% WAITING
+08-12 01:06:16.347  3492  3541 I abshim  : [belfair] frame[1201] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 121 with render queued 5
+08-12 01:06:21.692  3492  3541 I abshim  : [belshare] frame[1501] render calls=300 belwait=106 ms body=4351 ms  => 2% WAITING
+08-12 01:06:21.692  3492  3541 I abshim  : [belshare] frame[1501] mix    calls=116 belwait=618 ms body=663 ms  => 48% WAITING
+08-12 01:06:21.692  3492  3541 I abshim  : [belfair] frame[1501] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 116 with render queued 5
+08-12 01:06:26.744  3492  3541 I abshim  : [belshare] frame[1801] render calls=300 belwait=12 ms body=3735 ms  => 0% WAITING
+08-12 01:06:26.744  3492  3541 I abshim  : [belshare] frame[1801] mix    calls=108 belwait=456 ms body=151 ms  => 75% WAITING
+08-12 01:06:26.744  3492  3541 I abshim  : [belshare] frame[1801] other  calls=8 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 01:06:26.744  3492  3541 I abshim  : [belfair] frame[1801] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 108 with render queued 5
+08-12 01:06:32.004  3492  3541 I abshim  : [belshare] frame[2101] render calls=300 belwait=32 ms body=4437 ms  => 0% WAITING
+08-12 01:06:32.004  3492  3541 I abshim  : [belshare] frame[2101] mix    calls=114 belwait=598 ms body=342 ms  => 63% WAITING
+08-12 01:06:32.004  3492  3541 I abshim  : [belshare] frame[2101] other  calls=8 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 01:06:32.004  3492  3541 I abshim  : [belfair] frame[2101] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 114 with render queued 5
+08-12 01:06:37.223  3492  3541 I abshim  : [belshare] frame[2401] render calls=300 belwait=55 ms body=4277 ms  => 1% WAITING
+08-12 01:06:37.223  3492  3541 I abshim  : [belshare] frame[2401] mix    calls=112 belwait=598 ms body=479 ms  => 55% WAITING
+08-12 01:06:37.223  3492  3541 I abshim  : [belshare] frame[2401] other  calls=2 belwait=0 ms body=0 ms  => 1% WAITING
+08-12 01:06:37.223  3492  3541 I abshim  : [belfair] frame[2401] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 112 with render queued 5
+08-12 01:06:43.872  3492  3541 I abshim  : [belshare] frame[2701] render calls=300 belwait=116 ms body=5864 ms  => 1% WAITING
+08-12 01:06:43.872  3492  3541 I abshim  : [belshare] frame[2701] mix    calls=143 belwait=983 ms body=1201 ms  => 44% WAITING
+08-12 01:06:43.872  3492  3541 I abshim  : [belshare] frame[2701] other  calls=2 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 01:06:43.872  3492  3541 I abshim  : [belfair] frame[2701] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 143 with render queued 5
+08-12 01:06:49.271  3492  3541 I abshim  : [belshare] frame[3001] render calls=300 belwait=40 ms body=4372 ms  => 0% WAITING
+08-12 01:06:49.271  3492  3541 I abshim  : [belshare] frame[3001] mix    calls=117 belwait=625 ms body=380 ms  => 62% WAITING
+08-12 01:06:49.271  3492  3541 I abshim  : [belfair] frame[3001] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 117 with render queued 5
+08-12 01:06:54.422  3492  3541 I abshim  : [belshare] frame[3301] render calls=300 belwait=10 ms body=4241 ms  => 0% WAITING
+08-12 01:06:54.422  3492  3541 I abshim  : [belshare] frame[3301] mix    calls=110 belwait=621 ms body=193 ms  => 76% WAITING
+08-12 01:06:54.422  3492  3541 I abshim  : [belshare] frame[3301] other  calls=45 belwait=0 ms body=3 ms  => 24% WAITING
+08-12 01:06:54.422  3492  3541 I abshim  : [belfair] frame[3301] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 110 with render queued 5
+08-12 01:06:59.608  3492  3541 I abshim  : [belshare] frame[3601] render calls=300 belwait=21 ms body=4229 ms  => 0% WAITING
+08-12 01:06:59.608  3492  3541 I abshim  : [belshare] frame[3601] mix    calls=112 belwait=584 ms body=416 ms  => 58% WAITING
+08-12 01:06:59.608  3492  3541 I abshim  : [belshare] frame[3601] other  calls=45 belwait=16 ms body=2 ms  => 85% WAITING
+08-12 01:06:59.608  3492  3541 I abshim  : [belfair] frame[3601] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 112 with render queued 5
+08-12 01:07:01.188  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=193ms belwait=0ms body=193ms  (THIS call was slow - not lock contention)
+08-12 01:07:01.919  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=716ms belwait=716ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:07:01.936  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=745ms belwait=0ms body=745ms  (THIS call was slow - not lock contention)
+08-12 01:07:06.632  3492  3541 I abshim  : [belshare] frame[3901] render calls=300 belwait=64 ms body=6022 ms  => 1% WAITING
+08-12 01:07:06.632  3492  3541 I abshim  : [belshare] frame[3901] mix    calls=143 belwait=1617 ms body=443 ms  => 78% WAITING
+08-12 01:07:06.632  3492  3541 I abshim  : [belfair] frame[3901] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 143 with render queued 5
+08-12 01:07:13.182  3492  3541 I abshim  : [belshare] frame[4201] render calls=300 belwait=30 ms body=5698 ms  => 0% WAITING
+08-12 01:07:13.182  3492  3541 I abshim  : [belshare] frame[4201] mix    calls=141 belwait=1203 ms body=232 ms  => 83% WAITING
+08-12 01:07:13.182  3492  3541 I abshim  : [belshare] frame[4201] other  calls=45 belwait=0 ms body=2 ms  => 19% WAITING
+08-12 01:07:13.182  3492  3541 I abshim  : [belfair] frame[4201] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 141 with render queued 5
+08-12 01:07:17.822  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=202ms belwait=198ms body=3ms  (WAITED for the BEL - another call held it)
+08-12 01:07:17.827  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=208ms belwait=0ms body=208ms  (THIS call was slow - not lock contention)
+08-12 01:07:19.115  3492  3554 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=1215ms belwait=1212ms body=2ms  (WAITED for the BEL - another call held it)
+08-12 01:07:19.116  3492  3541 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1259ms belwait=0ms body=1259ms  (THIS call was slow - not lock contention)
+08-12 01:07:20.488  3492  3541 I abshim  : [belshare] frame[4501] render calls=300 belwait=16 ms body=6308 ms  => 0% WAITING
+08-12 01:07:20.488  3492  3541 I abshim  : [belshare] frame[4501] mix    calls=137 belwait=2223 ms body=227 ms  => 90% WAITING
+08-12 01:07:20.488  3492  3541 I abshim  : [belshare] frame[4501] other  calls=2 belwait=0 ms body=0 ms  => 1% WAITING
+08-12 01:07:20.488  3492  3541 I abshim  : [belfair] frame[4501] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 137 with render queued 5
+08-12 01:07:25.592  3492  3541 I abshim  : [belshare] frame[4801] render calls=300 belwait=23 ms body=3939 ms  => 0% WAITING
+08-12 01:07:25.592  3492  3541 I abshim  : [belshare] frame[4801] mix    calls=110 belwait=452 ms body=222 ms  => 67% WAITING
+08-12 01:07:25.592  3492  3541 I abshim  : [belshare] frame[4801] other  calls=2 belwait=0 ms body=0 ms  => 0% WAITING
+08-12 01:07:25.592  3492  3541 I abshim  : [belfair] frame[4801] render acquired 300 time(s), 0 with the MIXER ALREADY QUEUED (0%); mix acquired 110 with render queued 5
