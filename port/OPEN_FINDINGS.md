@@ -127,7 +127,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | finding | what remains | needs |
 > |---|---|---|
 > | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
-> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram ⭐ **R773j RE-AIMED IT**: the validated time profile of the load window says asset access + allocator (AAsset_getBuffer 304 ms, free 195, realloc 103, malloc 98) dominate, while both decoders — already accelerated — cost 163 and 119 ms. **"PNG/LZMA-decode bound" does not survive.** | grep BRPROF/SLOWCALL's existing records first |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram 🛑 **R773k: THE COST IS DIFFUSE — stop hunting for one function.** R773j re-aimed it and overstated;: the validated time profile of the load window says asset access + allocator (AAsset_getBuffer 304 ms, free 195, realloc 103, malloc 98) dominate, while both decoders — already accelerated — cost 163 and 119 ms. **"PNG/LZMA-decode bound" does not survive.** Three levers now refuted for the SAME reason, not three: KEEPINGAME crashed (R729c), the asset cache was refuted before building (R731g), the LZMA decoder likewise (R773f). Nothing in the top 20 exceeds ~5% and 63% of the window is below the reporting threshold | a change that moves the diffuse mass, not a faster single function |
 > | ~~**R753h — zoom extent**~~ **CLOSED (R753w)** | answered from the engine's own bytecode: `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)`, written in exactly one place in the corpus and reading the LIVE screen width. Zoom-out range is screen-width-over-level-width, confirming the extent model against three device measurements. **R729t's `1024 x 768` is CLEARED as a non-cause** — it sits in a `snapPoints` recomputation (R753v) and never reaches the clamp. 3-2 is not defective; it is narrow enough that the screen already covers it, and the only lever left is level design | — |
 > | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
 > | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
@@ -6493,6 +6493,61 @@ the plan, and `truncated = plan[:-1]` then coincidentally equalled the documente
 control report that it could not discriminate. Anchored on the `▶` step header now. A loose pattern
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
+
+## 🛑 R773k — R773j OVERSTATED ITS OWN NUMBERS, AND R731g HAD ALREADY REFUTED THE ROUTE IT POINTED AT. **The real finding is that the load cost is DIFFUSE.**
+
+R773j ended by telling the next reader to grep `BRPROF`/`SLOWCALL` before building anything. Doing that
+immediately — the same session — turned up **R731g**, which had already timed the platform asset calls:
+
+    open       2386 calls    37 ms
+    getBuffer  1921 calls   229 ms
+    total platform asset time, WHOLE 6-round route: 266 ms
+
+against a level entry costing ~3.2 s on the A56. R731g's conclusion, already on file: *"the platform
+calls are a small fraction of the very thing the cache was meant to remove."*
+
+**My 304 ms for `AAsset_getBuffer` CORROBORATES that number** — a 1 kHz sampler over one boot window
+against bridge-call timing over a six-round route, same order of magnitude, two unrelated instruments.
+What it does not do is support the sentence I wrote around it.
+
+### What R773j got wrong
+
+It said the load is *"dominated by getting at the assets and by allocation churn"*. **11.7% is not
+domination.** The window is 6763 ms; the top-20 blocks account for **37% of it**, so nearly two thirds
+is spread across blocks too small to enter the list at all. And the specific route that phrasing points
+at — caching asset bytes — **was already measured and refuted by R731g before it was built**, which is
+exactly the discipline R773f and this entry both claim to be applying.
+
+Same failure as R773 with LZMA, one step later: a real measurement, correctly taken, given a headline
+it does not carry.
+
+### What the profile actually establishes
+
+| | ms | share | status |
+|---|---|---|---|
+| Lua dispatch head | 358 | 5.3% | known, partly accelerated (R465) |
+| allocator — `malloc`+`free`+`realloc` | 396 | 5.9% | **new; not previously measured this way** |
+| `AAsset_getBuffer` | 304 | 4.5% | corroborates R731g; route already refuted |
+| `inflate_fast` | 163 | 2.4% | known, already accelerated |
+| libpng Paeth | 119 | 1.8% | known, already accelerated |
+| `memcpy` | 90 | 1.3% | — |
+| everything outside the top 20 | ~4260 | **63%** | unmeasured |
+
+⭐ **The honest headline: the level-load cost is DIFFUSE, and that explains the whole history of this
+row.** Three separate levers have now been tried and each failed for the same underlying reason rather
+than three different ones — `ABSHIM_KEEPINGAME` crashed (R729c), the path-keyed asset cache was refuted
+before building (R731g), and the native LZMA decoder was refuted before building (R773f). **There is no
+single dominant cost to remove.** Nothing in the top 20 is worth more than ~5%, and 63% of the window
+is below the reporting threshold entirely.
+
+**That is a more useful thing to know than any of the individual refutations**, and it changes what a
+sensible next attempt looks like: stop hunting for one function to replace. Either accept the load cost,
+or find a change that moves the diffuse mass — fewer emulated instructions overall, not a faster
+version of one of them.
+
+The one genuinely new number is the **allocator at ~5.9%**, which R731g did not cover. Before anything
+is built on it: `galloc.c` manages the guest heap and R704 already measured its budget — grep that
+first.
 
 ## ⭐⭐ R773j — THE LOAD WINDOW'S TIME PROFILE, FROM THE VALIDATED INSTRUMENT: it is **asset access and the allocator**, not decode. `#15`'s "PNG/LZMA-decode bound" needs revising.
 
