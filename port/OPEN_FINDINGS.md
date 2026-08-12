@@ -32,8 +32,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >   that panning *does* reach the target on the control — the defect is the default scale, not reach.
 >
 > **The build carrying both is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and it is
-> what is on the phone.** Its known cost is **+63% GL draws/frame** (R772b, inherent). Revert with
-> `adb install -r out/angrybirds-8.0.3-arm64.apk`.
+> what is on the phone.** Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
+> trade itself (sprites 38.5% smaller — the arithmetic of restoring the authored view). ⚠️ **Do NOT
+> quote "+63% GL draws/frame" as its cost, as this header did until R775c corrected it:** that is a
+> draw COUNT, and R132 measured on this same phone that draws/frame rising 22 → 51 costs no fps at
+> all because the GPU idles waiting for a CPU that is 79-91% of wall. The fix moves 29.0 → 47.4,
+> inside that range. Revert with `adb install -r out/angrybirds-8.0.3-arm64.apk`.
 >
 > **The phone-window queue in `ONDEVICE.md` was audited on 08-12 and two of its four entries were
 > already done** (R773aa: R567's index-VBO capture, closed on this phone 08-06 — with a docker build
@@ -6620,6 +6624,44 @@ A misleading `[SKIP]` is worse than a crash. Item 1 of the phone-window queue wo
 "no ANRs" and moved on. **Two of the four queue items were already-done work (R773aa/R773ab); a third
 would have silently declined to run.** Only the belyield test, which resolves adb correctly, was
 actually ready.
+
+## ⭐⭐⭐ R775c — **"+63% GL DRAWS/FRAME" IS A COUNT, NOT A COST ON THIS DEVICE — and the measurement that says so has been in this file since R132**
+
+The aspect fix has been quoted with `+63% GL draws/frame` as its headline cost since R772, including
+in the header block I wrote earlier today. **Nobody ever connected that number to R132.** No new
+measurement was needed to settle it; only reading two findings against each other.
+
+🔍 **R132, measured ON THE A56 through its own Mali/Xclipse GPU:**
+
+* `eglSwapBuffers`/vsync is **1-2% of wall time**; the emulator — i.e. the CPU — is **79-91%**.
+* **GL draws per frame rise 22 → 51 between scenes at *no* cost in fps.** Verbatim: *"The GPU idles
+  waiting for the CPU."*
+
+**The aspect fix moves draws 29.0 → 47.4. That is INSIDE the 22 → 51 range already measured on this
+exact phone to cost nothing.** The mechanism is not in dispute either: R4/R4b independently put the
+rasteriser at 5-7% of frame time with a ~2% fill share. A device that is 79-91% CPU-bound does not
+care about eighteen more draw calls.
+
+📌 **And the pacing arm agrees.** R772e, ~24.7k frames per arm, control vs aspectfix: p99 bucket
+unchanged (34-49 ms), over-100 ms unchanged (3 vs 3), and the fixed arm's tail is **lighter** — 261
+frames ≥34 ms vs 374, 4.7 sigma in the good direction.
+
+✅ **What survives as the fix's real cost:** **-3.8% average frame rate** (R772d), and the framing
+trade itself — sprites render 38.5% smaller, which is not a defect but the arithmetic of restoring
+the authored view (R775 measures that restoration at 1.000x).
+
+⚠️ **HONEST ABOUT PLATFORMS, because this entry is an argument from existing data rather than a new
+run.** The draw COUNT (29.0 vs 47.4) and the pacing histogram are x86-mirror numbers; the mirror
+renders through SwiftShader, so its draw count is comparable — the guest issues the same GL calls —
+but its cost model is not. **That is exactly why R132 is the load-bearing citation here: it is the
+on-device one.** What is NOT claimed: that draws are free on any device, or that a much larger
+increase would also be free. The claim is bounded to a range this phone has already been measured
+across.
+
+🐛 **THE LESSON, and it is a variant of the one R775 just recorded.** A number was carried for four
+findings as a *cost* when the file already contained the measurement showing it is not one on this
+hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
+would have surfaced R132 at any point in those four findings.
 
 ## ⭐⭐⭐⭐⭐ R775 — **"WHICH FRAMING IS *CORRECT*?" — SETTLED BY MEASUREMENT AGAINST THE GAME'S OWN AUTHORED ASPECT, ON THE PHONE. The fix is 1.000x; the control is 1.616x.**
 
