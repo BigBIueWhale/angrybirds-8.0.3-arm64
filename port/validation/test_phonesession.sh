@@ -61,13 +61,31 @@ else:
         "the section heading or the code fences changed; this test would compare against nothing")
 
 # ---- what the SCRIPT actually plans to run --------------------------------------------------------
+# ANCHORED ON THE STEP HEADER (`▶`), not on "any line that looks like a command" (R772x). The loose
+# form broke the moment phone_session.sh grew a closing block that PRINTS the commands it deliberately
+# does NOT run — the pending-device queue. Those two lines were absorbed into the plan, and all three
+# of this suite's comparisons failed at once: the plan gained a seventh entry, --short gained one too,
+# and the negative control's `truncated = plan[:-1]` happened to equal the documented list, so the
+# control reported that it could not discriminate. Only the extraction was wrong; the script was right.
+def plan_of(text):
+    out, seen, armed = [], set(), False
+    for line in text.splitlines():
+        if line.lstrip().startswith("▶"):
+            armed = True
+            continue
+        if not armed:
+            continue
+        m = re.match(r"^\s*bash (port/validation/phone_[a-z_]+\.sh)", line)
+        if m:
+            armed = False
+            if m.group(1) not in seen:
+                seen.add(m.group(1)); out.append(m.group(1))
+    return out
+
 env = dict(os.environ); env["ABSHIM_ADB"] = env.get("ABSHIM_ADB", "")
 run = subprocess.run(["bash", SCRIPT, "--dry-run"], capture_output=True, text=True, timeout=600)
 out = run.stdout + run.stderr
-plan = []
-for c in re.findall(r"^\s*bash (port/validation/phone_[a-z_]+\.sh)", out, re.M):
-    if c not in plan:
-        plan.append(c)
+plan = plan_of(out)
 
 print()
 print("== 2. the script's plan matches the document, in order ==")
@@ -95,10 +113,7 @@ print()
 print("== 4. --short is the documented short-window subset, not an arbitrary one ==")
 runs = subprocess.run(["bash", SCRIPT, "--dry-run", "--short"], capture_output=True, text=True, timeout=600)
 souts = runs.stdout + runs.stderr
-splan = []
-for c in re.findall(r"^\s*bash (port/validation/phone_[a-z_]+\.sh)", souts, re.M):
-    if c not in splan:
-        splan.append(c)
+splan = plan_of(souts)
 # ONDEVICE's short-window advice is steps (2) (5) (6) of the full list.
 want_short = [doc_cmds[i] for i in (1, 4, 5) if i < len(doc_cmds)]
 if splan and splan == want_short:

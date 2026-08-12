@@ -635,6 +635,7 @@ drift a reader can see.
 | `port/validation/hunt_heap_writer.sh` | find what clears PINUSE on a chunk head word. |
 | `port/validation/lib_dialogs.sh` | dismiss the system dialogs that sit on top of the game, in the right order. |
 | `port/validation/lib_install.sh` | install the APK only once the package service can actually accept it. |
+| `port/validation/lib_ownerbuild.sh` | which build is on the phone right now, identified from the file rather than from memory. |
 | `port/validation/lib_metrics.sh` | report emulator metrics without letting "nothing was measured" read as "clean". |
 | `port/validation/lib_provenance.sh` | record WHICH BUILD a screenshot was captured on, at capture time. |
 | `port/validation/lib_selfhash.sh` | make "this script was edited while it ran" a LOUD failure instead of an invisible one. |
@@ -790,6 +791,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_devclaim.sh` | a DEVICE claim about the current build needs a device row to back it. @stage1. |
 | `port/validation/test_docdigest.sh` | TRUNCATED digests quoted in the docs must match the artifact too. |
 | `port/validation/test_docinstall.sh` | a doc block must not install one APK and then run a script that replaces it. @stage1. |
+| `port/validation/test_ownerbuild.sh` | a diagnostic session must leave the phone on the build it found. @stage1. |
 | `port/validation/test_fpsmedian.sh` | an fps number must come from the MEDIAN line, never the first window. @stage1. |
 | `port/validation/test_framereplay.sh` | the captured mixer reference must keep replaying, and keep MIXING. @stage1. |
 | `port/validation/test_hashhistory.sh` | when the deliverable's hash moves, the one it REPLACED must not vanish. @stage1. |

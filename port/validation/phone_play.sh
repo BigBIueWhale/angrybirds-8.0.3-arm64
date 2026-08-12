@@ -123,11 +123,12 @@ else
     if [ -z "$INSTSHA" ]; then
         say "  installed APK: $INSTPATH (sha256 UNAVAILABLE on this device - captures are UNATTRIBUTED)"
     else
-        MATCH=""
-        for f in out/angrybirds-8.0.3-arm64*.apk; do
-            [ -f "$f" ] || continue
-            [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$INSTSHA" ] && MATCH="$f" && break
-        done
+        # Shared lookup (R772x). This used to be its own copy of the loop, taking the FIRST file whose
+        # hash matched — which for a build that also exists as a ROLLBACK-*/PRESERVED-* copy could
+        # attribute a capture to the archival name instead of the canonical one the docs use. Same
+        # answer as phone_session.sh and phone_belyield_test.sh now, because it is the same function.
+        . port/validation/lib_ownerbuild.sh 2>/dev/null || true
+        MATCH=$(command -v identify_build >/dev/null 2>&1 && identify_build "$INSTSHA")
         say "  installed APK: ${INSTSHA%${INSTSHA#????????????}}… ${MATCH:+== $MATCH}"
         [ -z "$MATCH" ] && say "  !! that digest matches NO build in out/ - this phone is running something this tree did not produce"
         # RECORD IT IN THE LEDGER, not only in this log. The block above resolves the build correctly

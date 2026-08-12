@@ -6428,6 +6428,72 @@ This is the same lesson one level deeper: **it is not enough for the device proc
 correct line by line — it has to be dry-run.** Reading it would not have found this. Running it
 end-to-end with no device attached did, in about a minute, with the phone nowhere near the box.
 
+## ⭐⭐ R772x — THE ONE-COMMAND DEVICE SESSION QUIETLY REPLACED THE OWNER'S BUILD, AND CALLED IT SUCCESS
+
+Same method as R772w — dry-run the device procedure instead of reading it — one layer further in.
+
+`phone_session.sh` is the single documented command for a phone window ("**One command runs all six in
+this order**"). Steps 5 and 6 install probes and restore `out/angrybirds-8.0.3-arm64.apk` on every exit
+path, which is **correct for each step**: they measure the deliverable, so they must leave the
+deliverable. It is wrong for the session, because the phone does not run the deliverable. It runs
+`-userfix-open-openepisodes-pinchzoom.apk` (`a2225cbdadab641a`, read off the device 2026-08-10) — the
+build that has the unlocked episodes, the pinch zoom and the save guard.
+
+So a full session ended with the owner's build replaced. And then the closing check, which compared
+against the deliverable, printed
+
+    installed build IS the deliverable (af05dc37da3fdd59…)
+
+as the **good** outcome. On this phone that line fires exactly when something has gone wrong for the
+owner. `phone_audio_check.sh`'s restore function is even commented *"Restore the user's build no matter
+how this ends"* — `$SHIP` is not the user's build.
+
+**Nothing is lost, which is why nobody would notice.** One signing identity across every build here
+means `install -r` preserves saves and stars; the game still opens, the 139 stars are still there, and
+it is quietly a different game — no unlocked episodes, no pinch zoom.
+
+### The fix, and what it deliberately does not change
+
+Per-step restore-the-deliverable **stays**. It is a deliberate property, it is pinned, and the steps
+are right. What was missing is a session-level bracket: read what is installed BEFORE the first step,
+put it back AFTER the last. `lib_ownerbuild.sh` does the lookup — hash the installed APK, find the
+matching file in `out/` — and it now backs the three places that had each grown their own copy of that
+loop. `phone_play.sh`'s copy took the FIRST hash match, which for a build that also exists as a
+`ROLLBACK-*` copy could attribute a capture to the archival name; the shared version prefers the
+canonical (shortest) name.
+
+Two refusals are deliberate. If the installed build matches nothing in `out/`, the session **restores
+nothing** and says so — the wrong answer to "I don't know what this is" is to overwrite it with a
+guess. And the closing report now asserts *"the phone is on the build it started on"*, which is the
+right invariant for a diagnostic session, rather than asserting a particular artifact.
+
+The INT/TERM handler follows R537 (`trap 'restore_entry; exit 130' INT TERM`), because the bare
+`trap f EXIT INT TERM` form runs the handler and then RESUMES — the exact way a phone harness restores
+a build and immediately installs over it.
+
+### The second half: what the session does NOT run
+
+The six steps are regression checks. **Neither of the two things actually waiting for hardware is among
+them** — the audio hold-breaker (measured only on the x86 mirror, never on arm64) and the aspect fix
+(never once run on the phone). A window spent on the documented one-command session would have
+answered neither, which is the wasted-night failure again, in scripted form.
+
+They are not added as steps: they *change the build the owner plays*, and running that silently inside
+something called a "session" would be R772w over again. Instead the session **prints** them, reading
+ONDEVICE.md's `PENDING-DEVICE` block rather than keeping a copy — a copy is what rots, and this is the
+list whose rotting costs a window. If the marker is ever lost the script WARNS; an unreadable queue and
+an empty queue must not look the same.
+
+### Cost paid, and a lesson repeated
+
+`test_phonesession.sh` failed on the new output, all three of its comparisons at once — plan, `--short`
+and the negative control. **The script was right and the test's extraction was wrong**: it harvested
+"any line that looks like a command" from the dry run, so the printed pending queue was absorbed into
+the plan, and `truncated = plan[:-1]` then coincidentally equalled the documented list, making the
+control report that it could not discriminate. Anchored on the `▶` step header now. A loose pattern
+that happens to work is a pattern that will be wrong the first time the output grows — the same shape
+as R772w's first gate, in the same session.
+
 ## The static hunt for the writer: NOT FOUND, and the first scan LIED about having looked (R772r)
 
 `nativeRenderThread` returns a `.bss` byte at `0x00ABB104`; "false" means nothing had set it. Finding

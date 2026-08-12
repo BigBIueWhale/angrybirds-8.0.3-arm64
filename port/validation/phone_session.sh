@@ -17,6 +17,12 @@
 # WHAT IT DELIBERATELY DOES NOT DO
 #   * It does not `adb uninstall` anything, ever. That wipes saves and stars. Every step that installs
 #     uses `install -r` via lib_install.sh, and each restores the deliverable on its own exit paths.
+#   * It does not leave the phone on a build the owner did not choose. Each step restoring THE
+#     DELIVERABLE is right for that step and wrong for the session (R772x): the owner runs
+#     `-userfix-open-openepisodes-pinchzoom.apk`, not the deliverable, so a full session used to end by
+#     replacing their build — unlocked episodes, pinch zoom, save guard and all — and then print
+#     "installed build IS the deliverable" as a success line. It now records what was installed BEFORE
+#     the first step and puts that back after the last one.
 #   * It does not kill processes or containers by pattern.
 #   * It does not stop the whole session on one failure: a failed step is reported and the rest still
 #     run, because the phone may not be here tomorrow and a later step's answer is still worth having.
@@ -100,6 +106,61 @@ if ! bash port/validation/variant_freshness.sh >/dev/null 2>&1; then
 else
     say "  variants on the phone path: fresh"
 fi
+
+# ---- WHOSE BUILD IS THIS? Read BEFORE the first step, put back after the last (R772x) ---------------
+# Steps 5 and 6 install probes and restore `out/angrybirds-8.0.3-arm64.apk` on every exit path. That is
+# correct for each step — they measure the deliverable, so they must leave the deliverable — and wrong
+# for the session as a whole on the one phone that matters. The A56 runs
+# `-userfix-open-openepisodes-pinchzoom.apk` (a2225cbdadab641a, read off the device on 2026-08-10):
+# unlocked episodes, pinch zoom, the save guard. A full session therefore ENDED by replacing the build
+# the owner chose, and the closing check — which compared against the deliverable — called that
+# success. Nothing is lost (`install -r`, one signing identity, saves survive), but their game quietly
+# becomes a different game and the log says that is right.
+. port/validation/lib_ownerbuild.sh 2>/dev/null || { say "  [STOP] lib_ownerbuild.sh missing"; exit 1; }
+ENTRY_HASH=""; ENTRY=""
+if [ "$DRY" -eq 0 ]; then
+    ENTRY_HASH=$(installed_digest "$ADB")
+    if [ -n "$ENTRY_HASH" ]; then
+        ENTRY=$(identify_build "$ENTRY_HASH")
+        if [ -n "$ENTRY" ]; then
+            say "  build on the phone now: $(basename "$ENTRY") (${ENTRY_HASH:0:16}…) — restored at the end"
+        else
+            # NOT a stop, and NOT an install. An unknown build is a legitimate state (the owner may have
+            # installed something by hand), and the wrong response to "I don't know what this is" is to
+            # overwrite it with a guess.
+            say "  [WARN] the installed build (${ENTRY_HASH:0:16}…) matches no file in out/. This session"
+            say "         will NOT be able to put it back; every step still restores the deliverable."
+        fi
+    else
+        say "  [note] no build installed yet — nothing to preserve"
+    fi
+fi
+
+# Runs on every exit path. Guarded on ENTRY so the precondition exits above (which fire before anything
+# is captured, and before anything is installed) do nothing here.
+RESTORE_DONE=0
+restore_entry(){
+    [ -n "$ENTRY" ] || return 0
+    [ "$RESTORE_DONE" -eq 0 ] || return 0     # called in place AND trapped on EXIT; do it once
+    RESTORE_DONE=1
+    local now
+    now=$(installed_digest "$ADB")
+    [ "$now" = "$ENTRY_HASH" ] && { say "  the phone is on the build it started on ($(basename "$ENTRY"))"; return 0; }
+    say ""
+    say "== putting your build back: $(basename "$ENTRY") =="
+    "$ADB" install -r "$ENTRY" >/dev/null 2>&1
+    now=$(installed_digest "$ADB")
+    if [ "$now" = "$ENTRY_HASH" ]; then
+        say "  [ OK ] restored and verified on-device by sha256 (${ENTRY_HASH:0:16}…)"
+    else
+        say "  [FAIL] COULD NOT RESTORE IT — the device is on ${now:0:16}…, not ${ENTRY_HASH:0:16}…"
+        say "         By hand: $ADB install -r $ENTRY   (never 'adb uninstall' — it wipes saves)"
+    fi
+}
+# R537: an INT/TERM handler must run AND EXIT. The bare `trap f EXIT INT TERM` form runs the handler
+# and then RESUMES, which on a phone harness restores the build and immediately installs over it.
+trap 'restore_entry; exit 130' INT TERM
+trap restore_entry EXIT
 say
 
 # ---- the session ----------------------------------------------------------------------------------
@@ -141,18 +202,23 @@ else
 fi
 
 # ---- what is actually on the device now ------------------------------------------------------------
-# Every step restores the deliverable on its own exit paths, but "every step says it does" is not the
-# same as "it is". Read it off the device and compare, because this is the one thing the user keeps.
-SHIP=out/angrybirds-8.0.3-arm64.apk
+# "Every step says it restores" is not the same as "it is". Read it off the device and compare — this
+# is the one thing the user keeps.
+#
+# COMPARED AGAINST WHAT THE PHONE STARTED ON, not against the deliverable (R772x). The old version
+# asserted the deliverable and printed "installed build IS the deliverable" as the good outcome, which
+# on the owner's phone was the BAD outcome: it meant their `-userfix-open-openepisodes-pinchzoom`
+# build — unlocked episodes, pinch zoom, save guard — had just been replaced, and the line congratulated
+# the session for it. The right invariant for a diagnostic session is that it leaves the device as it
+# found it.
 say "──────────────────────────────────────────────────────────────────────"
-if [ -f "$SHIP" ]; then
-    P=$("$ADB" shell pm path com.rovio.angrybirds 2>/dev/null | tr -d '\r' | sed -n 's/^package://p' | head -1)
-    if [ -n "$P" ]; then
-        ON=$("$ADB" shell sha256sum "'$P'" 2>/dev/null | tr -d '\r' | awk '{print $1}')
-        WANT=$(sha256sum "$SHIP" | cut -d' ' -f1)
-        if [ "$ON" = "$WANT" ]; then say "  installed build IS the deliverable (${WANT:0:16}…)"
-        else say "  [WARN] installed digest ${ON:0:16}… is NOT the deliverable ${WANT:0:16}…"
-             say "         restore it with: $ADB install -r $SHIP   (never 'adb uninstall' — it wipes saves)"; fi
+restore_entry
+if [ -z "$ENTRY" ] && [ "$DRY" -eq 0 ]; then
+    ON=$(installed_digest "$ADB")
+    if [ -n "$ON" ]; then
+        NOWF=$(identify_build "$ON")
+        say "  installed build is now ${ON:0:16}…${NOWF:+ ($(basename "$NOWF"))}"
+        say "  (this session could not identify what was here first, so it restored nothing)"
     else
         say "  [WARN] the package is not installed on the device"
     fi
@@ -166,3 +232,25 @@ say
 say "  A FAILED step above is a real result, not a reason to re-run blindly — read its output."
 say "  A SKIP inside a step is NOT a pass; the step scripts say so themselves."
 say "  Full transcript: $LOG"
+
+# ---- STILL WAITING FOR HARDWARE, and not run by this session (R772x) --------------------------------
+# The six steps above are REGRESSION checks: they measure the deliverable and restore what they found.
+# The items below CHANGE the build the owner plays, so running them silently as part of a "session"
+# would be the R772x defect over again — this prints them instead, and running them stays a decision.
+#
+# READ FROM ONDEVICE.md, not duplicated here. A copy would rot, and this is the list whose rotting
+# costs a phone window: on 2026-08-12 a full session would have spent the window on six regression
+# checks while the two things genuinely waiting for arm64 — the audio hold-breaker, measured only on
+# the x86 mirror, and the aspect fix, never once run on the phone — went unmentioned.
+PEND=$(awk '/<!-- PENDING-DEVICE/{f=1;next} f&&/^```/{if(g){exit}else{g=1;next}} f&&g' port/ONDEVICE.md 2>/dev/null)
+say
+if [ -n "$PEND" ]; then
+    say "== still waiting for the phone — NOT run above, run deliberately =="
+    printf '%s\n' "$PEND" | sed 's/^/  /' | tee -a "$LOG"
+else
+    # Never silent. If the marker is gone the queue is not empty, it is UNREADABLE, and those must not
+    # look the same — that confusion is what this whole entry is about.
+    say "  [WARN] could not read the PENDING-DEVICE block from port/ONDEVICE.md."
+    say "         Do not read that as 'nothing is waiting'. Open ONDEVICE.md's"
+    say "         'When the phone comes back' section and check by hand."
+fi

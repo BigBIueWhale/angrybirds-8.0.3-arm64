@@ -83,23 +83,19 @@ echo "  device: $D"
 
 # The revert target is READ FROM THE PHONE, never assumed: if the owner is on something else, this
 # still restores what was actually there.
-P=$("$ADB" shell pm path com.rovio.angrybirds 2>/dev/null | tr -d '\r' | sed 's/^package://')
-BEFORE=$("$ADB" shell sha256sum "$P" 2>/dev/null | tr -d '\r' | awk '{print substr($1,1,16)}')
-echo "  currently installed: ${BEFORE:-<none>}"
 # IDENTIFY IT BY SEARCHING out/, NOT FROM A HARD-CODED TABLE (R772w). The table this replaces knew
 # two hashes — the deliverable and the owner's daily build — and by the time it was read there were
 # six installable arm64 builds in play (three aspect dials, two belyield dials, one combined). Four
 # of the six would have printed "could not identify the previous build" and left the reader to pick a
 # revert target from memory, in the one window where getting it wrong costs the owner their game.
 # A lookup over the files themselves cannot go stale as builds are added. 40 APKs hash in ~1 s.
-REVERT=""
-for f in out/angrybirds-8.0.3-arm64*.apk; do
-    [ -f "$f" ] || continue
-    [ "$(sha256sum "$f" | cut -c1-16)" = "$BEFORE" ] || continue
-    # Prefer the shortest name when copies share a hash (ROLLBACK-*/PRESERVED-* duplicates exist):
-    # the canonical file is the one the docs name.
-    if [ -z "$REVERT" ] || [ "${#f}" -lt "${#REVERT}" ]; then REVERT="$f"; fi
-done
+# Shared with phone_session.sh and phone_play.sh via lib_ownerbuild.sh (R772x) — three near-copies of
+# this loop had already grown, and near-copies of a lookup are how they end up disagreeing.
+. port/validation/lib_ownerbuild.sh 2>/dev/null || { echo "  [FAIL] lib_ownerbuild.sh missing"; exit 1; }
+FULL=$(installed_digest "$ADB")
+BEFORE="${FULL:0:16}"
+echo "  currently installed: ${BEFORE:-<none>}"
+REVERT=$(identify_build "$FULL")
 [ -n "$REVERT" ] && echo "  identified as: $(basename "$REVERT")"
 
 echo "  installing $(basename "$APK") (install -r: saves preserved)"

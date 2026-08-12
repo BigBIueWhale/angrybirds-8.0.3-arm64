@@ -1078,6 +1078,7 @@ ordinary, and the only symptom is sprites that are still the old size on a build
 is the framing fix. The script now takes the build as an argument, so there is **one command per
 intent** and no bare `adb install` that a later line undoes.
 
+<!-- PENDING-DEVICE — phone_session.sh reads the block below and prints it. Keep it runnable. -->
 ```bash
 # ── measure the AUDIO fix (one variable away from the build you are running) ──
 bash port/validation/phone_belyield_test.sh 100
@@ -1089,6 +1090,11 @@ bash port/validation/phone_belyield_test.sh 100 both
 #   installs …-aspectfix2340x1080-belyield100ms.apk = 9d7a055cedb859b2
 #   same audio capture, and it prompts you to open 3-1 and look
 ```
+
+**`phone_session.sh` does NOT run these**, and that is deliberate — the six session steps are
+regression checks that restore what they found, while these two change the build the owner plays. It
+*prints* them at the end of every session, reading this very block, so a window cannot be spent on the
+six checks while the two items actually waiting for hardware go unmentioned (R772x).
 
 `install -r` throughout, and the script never uninstalls — **NEVER `adb uninstall`, it wipes saves and
 stars.** The revert target is no longer a hard-coded pair of hashes: the script reads the hash off the
