@@ -6494,6 +6494,48 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773i — THE "LEAD" IN R773h IS THE LUA INTERPRETER'S LOOP HEAD, ALREADY KNOWN AND ALREADY ACCELERATED. And `ABSHIM_LUPROF` already did what I spent the evening rebuilding.
+
+R773h handed over `engine+0x7d1680` as "the steadiest consumer, NOT identified beyond" a
+reference-counted release path, having disassembled a fragment of it. **One grep of this file would
+have identified it, and I did not run one.**
+
+    OPEN_FINDINGS.md:2232  **engine+0x7d1604 = luaV_execute(L, nexeccalls)** ... Independently
+                           corroborated: this is the exact address the repo's own ABSHIM_LUPROF
+                           already arms, labelled "lua interpreter".
+    OPEN_FINDINGS.md:12485 ...what REMAINS after ABSHIM_LUAVM_FAST already accelerates the
+                           interpreter's loop head (0x7d1680, inside this function).
+
+`0x7d1680` is **the Lua interpreter's dispatch-loop head**, and the disassembly I described as a
+refcount release says so once read against Lua 5.1 rather than in isolation: `tst r3, #12` is
+`hookmask & (LUA_MASKLINE | LUA_MASKCOUNT)` — 4 | 8 — the follow-up `tst r3, #4` is `LUA_MASKLINE`
+alone, and the decrement-to-zero at `[r9,#0x40]` is `--L->hookcount` inside `traceexec`. It is the
+per-instruction debug-hook check at the top of the dispatch loop. Every Lua instruction passes through
+it, which is exactly why it is steady in every interval, load or idle.
+
+### The instrument was right; I gave its output a worse reading than it deserved
+
+Rediscovering the known hottest block is a **good** result for a profiler that had just been fixed —
+it is independent confirmation that the validated TPROF works. R773h presented it as a new lead
+instead, because I read a fragment and stopped.
+
+### The worse finding: I rebuilt instrumentation that already existed
+
+`ABSHIM_LUPROF` times a guest function against wall clock with entry/exit hooks and prints
+`lua interp: N call(s), X ms inside, Y ms wall = Z% of wall`. That is the same technique I built from
+scratch this evening as `ABSHIM_LZMATIME`, and the same denominator question `ABSHIM_EMUTIME` went
+after — **and the answer was already recorded, measured on the A56: the Lua interpreter is 44-46% of
+ALL wall time.**
+
+None of the evening's work is wasted: EMUTIME's 77% is the emulator-wide figure that LUPROF's
+per-function numbers sit inside, TPROF is a general profiler rather than one hard-coded function, and
+R773f's refutation of the LZMA lever needed doing. But LZMATIME did not need writing from scratch, and
+three hours of profiler debugging began from a question this file had already answered.
+
+**The rule this earns: before building an instrument, grep OPEN_FINDINGS.md for the address AND for
+the measurement.** This file is 35,000 lines and holds ~500 findings; that is exactly why it has an
+index, and exactly why "I do not remember seeing it" is not evidence.
+
 ## ✅ R773h — THE DENOMINATOR, MEASURED: the emulator runs **77% of wall clock**. R773g's three gates are all explained, and the profiler now VALIDATES against an independent instrument.
 
 R773g said: establish the denominator before trusting any attribution. Done — and finding it required
