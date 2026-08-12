@@ -5913,8 +5913,30 @@ asserted. `[belshare]`'s `other` bucket — which is where input lands — shows
 Nothing to improve: the harness taps to dismiss dialogs and advance levels, and those taps do not
 land during the multi-second load holds, so the control never shows the stall the mechanism predicts.
 **The benefit is a prediction with a sound mechanism and zero evidence**, and measuring it needs a
-harness that deliberately taps DURING a load — which does not exist yet. Recorded so nobody later
-quotes an input-latency win off this fix without building that first.
+harness that deliberately taps DURING a load.
+
+**R772p: I built that harness (`emu_taplat_load.sh`), ran it, and it MEASURED NOTHING — which is a
+different thing from measuring zero, and the run very nearly hid the difference.** It tapped the
+screen 120 times through a load window that did contain a 6084 ms hold, and reported an empty
+"input calls that crossed the threshold" section plus a tidy `other calls=6 belwait=0 ms` row. That
+reads exactly like "input never waited". The truth: **`nativeInput` appears ZERO times in the log —
+not one tap reached the guest.**
+
+Two reasons, both real:
+  * **Startup is the wrong load.** During the initial load the game is not interactive at all — it
+    has not rendered, and a system dialog is up that swallows touches. The owner's complaint is about
+    menu↔level transitions DURING play, where the game IS interactive and loads still happen. Taps
+    have to land there.
+  * **Coordinates.** 640x360 was a guess; `emu_modern_progress.sh` demonstrably lands taps at
+    ~390x266 on this AVD, and it dismisses the dialog first.
+
+Both are now fixed in the harness, and more importantly **it now refuses to produce the reassuring
+null**: it counts `nativeInput` calls and, at zero, prints "THIS RUN MEASURED NOTHING … the absence
+of input latency below is an ARTEFACT, not a result" with the known causes. A harness that cannot
+tell "no latency" from "no input" is worse than no harness, because its output looks like evidence.
+
+**So the latency question is still open, and is now open HONESTLY** — with a harness that will say so
+rather than answer it wrongly. Nobody should quote an input-latency win off this fix.
 
 ⚠️ **Still the x86 mirror.** The A56's blocks are much smaller (R222: worst mix call 95-113 ms there
 against 3361 ms here), so the phone may sit closer to the cliff than the mirror does, or comfortably
