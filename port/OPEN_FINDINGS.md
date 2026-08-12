@@ -6727,38 +6727,65 @@ ideally with a lower threshold to raise yield counts and stress the path harder)
 **⇒ the criterion is MET** — three arm64 runs, ~43,800 yields, zero incidents. The blocker is no
 longer evidence; it is the flag/logging work below.
 
-⛔ **BUT THE PROMOTION IS NOT `ABSHIM_BELYIELD=1` BY DEFAULT, AND I NEARLY RECORDED THAT IT WAS.**
-`build_apk.sh` couples three flags in one line —
-`-DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD` — and the obvious reading is that only the
-first two are instrumentation, so a shipped build could take the fix alone and skip the logging.
-**That reading is wrong.** `abshim_bel_should_yield()` opens with:
+⛔ **THE PROMOTION IS NOT `ABSHIM_BELYIELD=1` BY DEFAULT.** `build_apk.sh` couples three flags in one
+line — `-DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD`.
+
+🐛 **CORRECTION TO MY OWN FIRST VERSION OF THIS ENTRY, made the same session.** I wrote this up as a
+discovery — *"the obvious reading is that the other two are instrumentation, and that reading is
+wrong"*. **It was already documented.** `build_apk.sh:151`, immediately above the line in question,
+says: *"Implies BELFAIR (it reads that block's waiter counters) and SLOWCALL (it reports from
+sc_dump)."* I traced the source and then presented a comment I had not read as a finding — the exact
+failure [[grep-record-before-building]] exists to prevent, in the file I was editing.
+
+✅ **What the source trace DOES add, and it is the part that matters for shipping:** the comment lumps
+both as "implies", but they are **different kinds of implication**. SLOWCALL is implied only for
+*reporting*. **BELFAIR is load-bearing for the DECISION** — and it is read in two places, not one:
 
 ```c
 if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) <= 0) return 0;   /* mixer not blocked */
 ```
 
-`bf_waiting[]` is declared **only** inside `#ifdef ABSHIM_BELFAIR`. It is not a counter for a report —
-it is the *second of the two conditions* the whole design rests on ("this call has held the lock too
-long **AND** the mixer is actually blocked behind it"). **`ABSHIM_BELYIELD` alone would not compile,
-and if it did it would be a different, worse fix** — one that yields on every long hold whether or
-not anyone is waiting.
+`bf_waiting[]` is declared **only** inside `#ifdef ABSHIM_BELFAIR`, and the yield path reads it
+**twice**: once for that decision, and again in `abshim_bel_yield()` — `for(int _i = 0; _i < 50 &&
+__atomic_load_n(&bf_waiting[1], …)` — to wait for the waiter to actually take the lock rather than
+just yielding into the void. It is not a counter for a report; it is the *second of the two
+conditions* the whole design rests on ("this call has held the lock too long **AND** the mixer is
+actually blocked behind it"). **`ABSHIM_BELYIELD` alone would not compile, and if it did it would be
+a different, worse fix** — one that yields on every long hold whether or not anyone is waiting.
 
 📌 **So the separation that actually exists:**
 
 * **Load-bearing, must ship:** `ABSHIM_BELFAIR`'s `bf_waiting[]` waiter counters + `ABSHIM_BELYIELD`.
-* **Pure instrumentation, should NOT ship:** the periodic `LOG("[belyield] …")` / `[belfair]` lines
-  (they sit inside the same `#ifdef`s but are separable from the counters), and `ABSHIM_SLOWCALL` —
-  which is genuinely independent, since `belyield_now_ns()` was deliberately given its own clock
-  rather than borrowing `slowcall_now_ns()`.
+* **Pure instrumentation, must NOT ship:** `ABSHIM_SLOWCALL`.
 
-⚠️ **Consequence worth stating plainly: every belyield APK the owner has been handed logs periodically.**
-That is fine for a measurement arm and is not what a default build should do.
+✅ **AND THE SEPARATION ALREADY EXISTS — NO SOURCE CHANGE IS NEEDED. (Second correction to this entry;
+I had it as "separable, but needs a new macro".)** The periodic `[belyield]` / `[belfair]` lines are
+emitted only from `sc_dump()`, and `sc_dump()` is defined at `jni_entry.c:2831` **inside the
+`#ifdef ABSHIM_SLOWCALL` that opens at 2736 and closes at 2878**. The yield mechanism itself
+(`abshim_bel_should_yield`, `abshim_bel_yield`) contains no `LOG` at all — checked line by line.
 
-🛑 **NOT DONE. The deliverable and its hash are UNCHANGED.** This entry is the plan and the dependency
-map, written before touching a build, because changing the deliverable cascades into
-`verify_apk.sh`, `reproduce.sh`, the clean-clone reproduction and every pinned hash in the docs. What
-it establishes is that the remaining work is a *build-flag and logging* change, not a code change:
-the mechanism itself needs no edit.
+⇒ **`-DABSHIM_BELFAIR -DABSHIM_BELYIELD` WITHOUT `-DABSHIM_SLOWCALL` is exactly the fix, silent.**
+`belyield_now_ns()` was deliberately given its own clock rather than borrowing `slowcall_now_ns()`
+(the comment at 2727 says so), which is precisely what makes dropping SLOWCALL safe.
+
+⚠️ **Consequence worth stating plainly: every belyield APK the owner has been handed logs periodically**,
+because `build_apk.sh` adds SLOWCALL alongside. Right for a measurement arm, wrong for a default.
+
+🛑 **NOT DONE. The deliverable and its hash are UNCHANGED.** What is left is a `build_apk.sh` change
+only, and the two hazards in it are both already documented in that file:
+
+1. **The default must not rename the artifact.** `ABSHIM_BELYIELD=1` appends `-belyield30ms` to
+   `OUT_APK`. If the flag becomes the default, the deliverable must keep its name — so "on by
+   default" and "explicitly requested" have to be distinguishable at the naming rule. **This is the
+   exact shape of the bug that clobbered the owner's build (R772m), which that file warns about three
+   separate times. Do not treat it as a one-line edit.**
+2. **`ABSHIM_BELYIELD_MS` still defaults to 100 in the source; the measured dial is 30** (R772y, and
+   every arm64 run in R774/R775e used 30).
+
+Then: rebuild, new deliverable hash, and the cascade into `verify_apk.sh`, `reproduce.sh`, the
+clean-clone reproduction, `test_hashhistory.sh` and every pinned hash in the docs. **The evidence
+side is finished (R775e); this is the only work remaining between the owner and a deliverable that
+does not drop audio.**
 
 ## ⭐⭐⭐ R775c — **"+63% GL DRAWS/FRAME" IS A COUNT, NOT A COST ON THIS DEVICE — and the measurement that says so has been in this file since R132**
 
