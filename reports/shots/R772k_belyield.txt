@@ -86,3 +86,30 @@
 08-12 01:52:55.425  3406  3472 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=178ms belwait=174ms body=5ms  (WAITED for the BEL - another call held it)
 08-12 01:52:57.453  3406  3453 I abshim  : [belyield] frame[4501] 25 yield(s) over 30 ms threshold, 39 ms parked
 08-12 01:53:02.471  3406  3453 I abshim  : [belyield] frame[4801] 0 yield(s) over 30 ms threshold, 0 ms parked
+### ---- v5: 100 ms arm, SECOND sample ----
+08-12 06:49:38.404  2399  2441 I abshim  : [belyield] frame[1] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:49:43.593  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=131ms belwait=130ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:49:43.767  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=173ms belwait=173ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:49:43.907  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=140ms belwait=139ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:49:44.060  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=153ms belwait=153ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 06:49:44.211  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=150ms belwait=150ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 06:49:44.533  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=206ms belwait=206ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 06:49:47.858  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=126ms belwait=125ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:49:48.668  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=142ms belwait=142ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:49:52.023  2399  2441 I abshim  : [belyield] frame[301] 69 yield(s) over 100 ms threshold, 144 ms parked
+08-12 06:49:57.406  2399  2441 I abshim  : [belyield] frame[601] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:02.839  2399  2441 I abshim  : [belyield] frame[901] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:08.523  2399  2441 I abshim  : [belyield] frame[1201] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:13.958  2399  2441 I abshim  : [belyield] frame[1501] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:19.017  2399  2441 I abshim  : [belyield] frame[1801] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:24.207  2399  2441 I abshim  : [belyield] frame[2101] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:29.484  2399  2441 I abshim  : [belyield] frame[2401] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:35.349  2399  2441 I abshim  : [belyield] frame[2701] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:40.655  2399  2441 I abshim  : [belyield] frame[3001] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:45.796  2399  2441 I abshim  : [belyield] frame[3301] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:50.922  2399  2441 I abshim  : [belyield] frame[3601] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:50:57.580  2399  2441 I abshim  : [belyield] frame[3901] 8 yield(s) over 100 ms threshold, 90 ms parked
+08-12 06:51:03.725  2399  2441 I abshim  : [belyield] frame[4201] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 06:51:06.361  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=155ms belwait=154ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 06:51:06.620  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=133ms belwait=132ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 06:51:10.376  2399  2441 I abshim  : [belyield] frame[4501] 10 yield(s) over 100 ms threshold, 24 ms parked

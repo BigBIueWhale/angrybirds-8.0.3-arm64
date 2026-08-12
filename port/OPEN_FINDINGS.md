@@ -5934,8 +5934,17 @@ because more yields means more of the exposure the hazard is about:
 At 30 ms only ONE mixer wait crosses `[slowcall]`'s reporting threshold at all, against six at
 100 ms — the audio picture is better still. **A third run repeated the 30 ms arm and reproduced it
 almost exactly: 167 yields against 166, one mixer-wait line, `DONE (FAIL=0)`, all four counters
-zero.** So: **three runs, ~400 yields between them, zero incidents**, and the stress arm is
-repeatable rather than a lucky sample.
+zero.** A fourth run took a SECOND sample of the 100 ms arm — the variant actually recommended, which
+until then had only one: **69 yields against 67, worst wait 206 ms against 158 ms, all four counters
+zero, another `DONE (FAIL=0)` win.** So: **four runs, ~470 yields between them, zero incidents**, and
+both dials are repeatable rather than lucky samples.
+
+Note the 100 ms arm's worst wait moved 158 → 206 ms between samples while the 30 ms arm sat at
+176 ms. **Lowering the threshold did NOT lower the worst case proportionally**, which says the
+residual is not purely threshold-bound — a yield can only happen at a slice boundary, so a guest
+stretch that reaches no boundary is not interruptible by this mechanism at all. Worth knowing before
+anyone tunes the dial expecting linear returns. It does not change the verdict: 158-206 ms sits
+inside what the 371 ms buffer absorbs, and 3361 ms never did.
 That is real evidence against the preemption hazard, and it is still not proof: R772h's boot failure
 was 1-in-3, so an intermittent fault needs more than two samples, and this remains the x86 mirror
 rather than arm64. The artifact name carries the value (`-belyield100ms`, `-belyield30ms`) so two
