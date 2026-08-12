@@ -287,6 +287,10 @@ static gthread *idle_wait_pick(sched*S){
 /* the scheduler core: assumes the GEL is held and S->cur is set up. `gt` is the
  * ENTRY gthread whose return-to-RG_RET completes this call. Runs until then. */
 static int SDBG=-1;
+#ifdef ABSHIM_BELYIELD
+extern int  abshim_bel_should_yield(void);   /* jni_entry.c — owns G.bel and the hold clock */
+extern void abshim_bel_yield(void);
+#endif
 static uc_err run_loop(sched *S, gthread *gt){
     if(SDBG<0){ SDBG = getenv("SCHED_DBG")?1:0; }
     uc_err e=UC_ERR_OK;
@@ -399,6 +403,25 @@ static uc_err run_loop(sched *S, gthread *gt){
         if(SDBG && guard<400) fprintf(stderr,"      -> e=%d pcnow=0x%x pend_blk=%d wk=%d is_eng=%d\n",
             e, pcnow, r->pending_block, r->wait_kind, r->is_engine);
 
+#ifdef ABSHIM_BELYIELD
+        /* R772k: hand the BEL to a starving mixer at a slice boundary — but ONLY for a call that has
+         * already held it pathologically long (see abshim_bel_should_yield). Normal frames never
+         * reach here, so the guest's context-switch rate on the common path is unchanged, which is
+         * what keeps this clear of the preemption-frequency hazard documented ~30 lines above.
+         *
+         * The sequence deliberately MIRRORS the proven `pending_jni` block below: save context, drop
+         * the GEL and broadcast, let the BEL go and retake it, then restore cur/context/TCB. `cur`
+         * stays RUNNING the whole time — as that block's own comment says, this is not a
+         * park-for-signal, the same carrier resumes — so no other run_loop can adopt this gthread. */
+        if(abshim_bel_should_yield()){
+            uc_context_save(S->cpu->uc, r->ctx); r->started=1;
+            pthread_mutex_unlock(&S->gel);
+            pthread_cond_broadcast(&S->gel_cv);
+            abshim_bel_yield();
+            pthread_mutex_lock(&S->gel);
+            S->cur=r; uc_context_restore(S->cpu->uc, r->ctx); wr(S, UC_ARM_REG_C13_C0_3, r->tcb);
+        }
+#endif
         /* pthread_once call-injection: sched_once set once_inject_pc and uc_emu_stop'd this
          * quantum; (re)start the gthread at the init routine with LR=RG_RET so it runs as this
          * thread's own flow (no nested uc_emu_start). Its return-to-RG_RET is handled below. */

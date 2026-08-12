@@ -5805,6 +5805,82 @@ marker is confirmed ABSENT from both the deliverable and the plain play build, p
 `-framepace` artifact. Named as a trailing suffix per R754r, so it composes with the play flags
 instead of overwriting their artifact. Owner's build restored: `a2225cbdadab641a`.
 
+### ⭐⭐⭐⭐ R772k — **A CANDIDATE FIX THAT WORKS: worst mixer wait 3361 ms → 158 ms, 21x, with zero stability regressions in one run. And the first version of it did NOTHING, which is the more useful half of this entry.**
+
+R772j root-caused the dropouts to BEL hold duration and listed two remedies. Option B (mixer without
+the BEL) was closed by disassembly: the NATIVEFRAME hook does `uc_reg_read(uc, UC_ARM_REG_R4…)` on
+the guest's own registers, so it needs exclusive access to the one `uc`. Option A — hand the lock
+over at a slice boundary — carried the hazard `sched.c:362-375` documents, where raising PREEMPTION
+FREQUENCY produced `THROW St9bad_alloc, h_fatal=1` in two independent configurations.
+
+**`ABSHIM_BELYIELD` is designed around that hazard rather than into it.** The yield is gated on TWO
+conditions: the current call must ALREADY have held the BEL beyond `ABSHIM_BELYIELD_MS` (default
+100), and the mixer must actually be blocked on it. A normal ~34.6 ms frame never trips the first.
+Measured, the gate does exactly that:
+
+    [belyield] frame[1]    0 yield(s) …      [belyield] frame[601]  0 yield(s)
+    [belyield] frame[301] 67 yield(s) …      [belyield] frame[901]  0 yield(s)
+
+**Yields happen only in the load window; every other interval is zero.** So the guest's
+context-switch rate on the common path is unchanged, which is the safety argument — the threshold is
+not a tuning knob.
+
+⚠️ **THE FIRST VERSION LOOKED RIGHT AND DID NOTHING.** It used `sched_yield()` after unlocking:
+
+    v1: 70 yield(s) over 100 ms threshold, **0 ms parked** — mixer wait 3364 ms (control: 3361 ms)
+
+Zero effect. **A yield gives up the CPU, not the lock.** We are running when we unlock; the mixer is
+waking from a futex and has not been scheduled yet, so we re-acquire and hand the lock straight back
+to ourselves. The tell was in the probe's own output — "0 ms parked" — which is why that counter was
+printed even at zero. Replaced with a bounded wait for `bf_waiting[1]` to actually drop (0.2 ms
+sleeps, 50 max, so a mixer that never comes costs ≤10 ms):
+
+    v2: 67 yield(s) over 100 ms threshold, **122 ms parked**
+
+**RESULT, same harness, same level progression:**
+
+    worst mixer wait     control 3361 ms  ->  v2  158 ms      (21x)
+    typical bad wait     control 2420 ms  ->  v2  122-149 ms
+    longest render hold  control 6015 ms  ->  v2 5706 ms      (unchanged, as designed)
+
+The long holds are still there — the fix does not shorten the work, it stops the work from OWNING
+the lock. And 136 ms is inside what the 371 ms AudioTrack buffer can absorb, where 3361 ms never
+could be. The residual ~136 ms is the threshold plus handoff, exactly as predicted.
+
+**Stability in that run: `St9bad_alloc` 0, `WATCHDOG` 0, `h_fatal` 0, SIGSEGV/SIGABRT 0**, the run
+finished `DONE (FAIL=0)`, **the game won a level scored from pixels and advanced to the next**, and
+it reached the same `frame[4801]` as the control — no fps cost.
+
+🛑 **NOT SHIPPABLE ON THIS EVIDENCE, and the reason is specific.** The hazard this design dodges is
+INTERMITTENT: R772h's boot failure showed up once in three runs. **n=1 clean says very little about
+an intermittent crash.** Before this goes anywhere near the owner's phone it needs repeat runs
+(several, ideally with a lower threshold to raise yield counts and stress the path harder), and it
+is arm64 that matters, not the mirror. The deliverable and the owner's build are untouched;
+`ABSHIM_BELYIELD` is off by default and exists only in the x86 mirror's flag set so far.
+
+**Threshold is a real dial, and the 30 ms arm was then measured as the STRESS case** — deliberately,
+because more yields means more of the exposure the hazard is about:
+
+    arm            yields (load window)   worst mixer wait   stability
+    control                  -                  3361 ms      0 / 0 / 0 / 0
+    belyield 100 ms         67                   158 ms      0 / 0 / 0 / 0   DONE(FAIL=0), won a level
+    belyield  30 ms        166                   176 ms      0 / 0 / 0 / 0   DONE(FAIL=0), won a level
+
+(counters: `St9bad_alloc` / `WATCHDOG` / `h_fatal` / SIGSEGV-SIGABRT.)
+
+At 30 ms only ONE mixer wait crosses `[slowcall]`'s reporting threshold at all, against six at
+100 ms — the audio picture is better still. **Two runs, 233 yields between them, zero incidents.**
+That is real evidence against the preemption hazard, and it is still not proof: R772h's boot failure
+was 1-in-3, so an intermittent fault needs more than two samples, and this remains the x86 mirror
+rather than arm64. The artifact name carries the value (`-belyield100ms`, `-belyield30ms`) so two
+dials can never share a file.
+
+⚠️ **PROCESS NOTE, second occurrence.** The commit for this entry was refused because the 30 ms run
+was launched WHILE the gate was executing: a provenance row got minted mid-run and the gate correctly
+reported "an aborted run is being counted as fresh evidence". The same mistake cost a gate run
+earlier in this session. **Do not start an emulator run while `precommit.sh` is going** — the gate
+reads the working tree, and a run mutates `reports/shots/` underneath it.
+
 ### ⭐⭐⭐⭐ R772j — **THE OWNER'S AUDIO DROPOUTS, ROOT-CAUSED: A SINGLE `nativeUpdate` HOLDS THE BEL FOR 6015 ms AGAINST A 46.4 ms AUDIO DEADLINE. NOT BARGING, NOT DECODE, NOT THE ASPECT FIX**
 
 R772g proposed lock BARGING and pre-registered the test: of render's acquisitions, how many happen

@@ -472,6 +472,13 @@ if [ "${ABSHIM_DECCOST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHI
 # sc_bucket() and prints from sc_dump) and the full audio path (with no mixer there is no waiter to
 # be barged past, and the probe would truthfully report 0% while measuring nothing).
 if [ "${ABSHIM_BELFAIR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_SLOWCALL -DABSHIM_BELFAIR"; fi
+# ABSHIM_BELYIELD=1 — THE CANDIDATE FIX for R772j, diagnostic until measured. Hands the BEL to a
+# blocked mixer at a slice boundary, but ONLY once the current call has held it beyond
+# ABSHIM_BELYIELD_MS (default 100), so normal ~34 ms frames never yield and the guest's
+# context-switch rate on the common path is untouched — that gating is the safety argument against
+# the preemption-frequency crash sched.c documents, not a tuning knob. Implies BELFAIR (it reads its
+# waiter counters) and hence SLOWCALL + the full audio path.
+if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO -DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"; fi
 # ABSHIM_INPUTLAT=1 — see build_apk.sh: touch -> next-frame-completion, timed inside the shim.
 if [ "${ABSHIM_INPUTLAT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INPUTLAT"; fi
 # ABSHIM_GLEXT_VBO=1 — advertise GL_OES_vertex_buffer_object to the guest, forcing the one
@@ -1010,6 +1017,8 @@ fi
 # R754r made the aspect dial work this way.
 [ "${ABSHIM_DECCOST:-0}" = 1 ] && case "$X86R_APK" in *deccost*) ;; *) X86R_APK="${X86R_APK%.apk}-deccost.apk";; esac
 [ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
+# Carries the THRESHOLD in the name: two dials are different programs and must not share a file.
+[ "${ABSHIM_BELYIELD:-0}" = 1 ] && case "$X86R_APK" in *belyield*) ;; *) X86R_APK="${X86R_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac
 # One line on purpose: test_buildnames.sh pairs a flag with its artifact by matching BOTH on the
 # same line, so a rule split across an if/case is invisible to it -- and an invisible naming rule is
 # exactly the defect it exists to catch (R753q, R754b, R754i all had this shape).

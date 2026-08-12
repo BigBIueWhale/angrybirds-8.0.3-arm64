@@ -2502,6 +2502,22 @@ static uint64_t slowcall_now_ns(void){
  * No atomics, deliberately: every one of these updates happens with the BEL HELD (it is released at
  * the end of shim_call, well after the accumulate below), so the threads are already serialised here
  * — which is the very thing being measured. Adding a lock would perturb it. */
+#ifdef ABSHIM_BELYIELD
+/* R772k. When did the CURRENT holder take the BEL? Written under the lock by its owner and read by
+ * that same thread, so no atomic is needed; a stale read across threads would only mis-time a yield,
+ * never corrupt state. */
+static unsigned long long g_bel_since_ns;
+#ifndef ABSHIM_BELYIELD_MS
+#define ABSHIM_BELYIELD_MS 100
+#endif
+static unsigned long long belyield_now_ns(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+/* Called from run_loop at a slice boundary. TRUE only when this call has already held the lock
+ * pathologically long AND the mixer is actually blocked behind it — see the header comment for why
+ * both conditions matter. */
+int abshim_bel_should_yield(void);
+void abshim_bel_yield(void);
+#endif
 #ifdef ABSHIM_BELFAIR
 /* R772i. Waiters currently BLOCKED on the BEL, by role, and what each acquisition saw.
  * Relaxed atomics: these are counters read for a ratio, never for control flow, so ordering beyond
@@ -2510,6 +2526,40 @@ static uint64_t slowcall_now_ns(void){
 static volatile int  bf_waiting[3];                       /* 0 render, 1 mix, 2 other */
 static unsigned long long bf_acq[3], bf_acq_over_mix[3], bf_acq_over_render[3];
 static unsigned long long bf_acq0[3], bf_over_mix0[3];    /* last dump, for per-interval deltas */
+#endif
+#ifdef ABSHIM_BELYIELD
+extern int sched_yield(void);   /* declared, NOT #include <sched.h>: the shim has its own
+                                 * sched.h and the include path makes that ambiguous. */
+static unsigned long long g_bely_n, g_bely_ns;            /* yields taken, ns spent parked */
+int abshim_bel_should_yield(void){
+    if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) <= 0) return 0;   /* mixer not blocked */
+    unsigned long long since = g_bel_since_ns;
+    if(!since) return 0;
+    return (belyield_now_ns() - since) > (unsigned long long)ABSHIM_BELYIELD_MS * 1000000ull;
+}
+void abshim_bel_yield(void){
+    JNIEnv *e = G.jni.real_env;             /* another thread will overwrite this while we are out */
+    unsigned long long t0 = belyield_now_ns();
+    pthread_mutex_unlock(&G.bel);
+    /* ⚠️ sched_yield() HERE WAS NOT A HANDOFF, and the measurement caught it: the first build took
+     * 70 yields in the load window, reported "0 ms parked", and left the mixer's wait at 3364 ms
+     * against the control's 3361 — i.e. no effect whatever. We are RUNNING when we unlock; the mixer
+     * is waking from a futex and has not been scheduled yet, so we simply re-acquired and handed the
+     * lock back to ourselves. A yield gives up the CPU, not the lock.
+     * So: actually WAIT for the waiter to take it. bf_waiting[1] drops the instant the mixer
+     * acquires (jni_entry.c, BELFAIR block), so this normally exits after one short sleep. The
+     * iteration cap bounds the damage if the mixer never comes (it may have stopped requesting
+     * buffers), because an unbounded wait here would hang the render thread. */
+    for(int _i = 0; _i < 50 && __atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) > 0; _i++){
+        struct timespec _ts = {0, 200000};   /* 0.2 ms — long enough to be scheduled, short enough
+                                              * that a mixer that never comes costs at most 10 ms */
+        nanosleep(&_ts, NULL);
+    }
+    pthread_mutex_lock(&G.bel);
+    G.jni.real_env = e;                     /* same restore as jni_entry.c:2640, same reason */
+    g_bel_since_ns = belyield_now_ns();     /* the hold clock restarts: this is a NEW hold */
+    g_bely_n++; g_bely_ns += g_bel_since_ns - t0;
+}
 #endif
 static unsigned long long sc_w[3], sc_b[3], sc_n[3];      /* belwait ns, body ns, calls */
 static unsigned long long sc_w0[3], sc_b0[3], sc_n0[3];   /* last dump, for per-interval deltas */
@@ -2551,6 +2601,14 @@ static void sc_dump(const char *when){
       bf_acq0[0]=bf_acq[0]; bf_over_mix0[0]=bf_acq_over_mix[0];
       /* Printed even at zero: "render never cut in" and "the probe is not compiled in" must not look
        * the same. That confusion is exactly what the empty mix bucket caused in R772e. */
+#ifdef ABSHIM_BELYIELD
+    { static unsigned long long y0, yns0;
+      unsigned long long yn = g_bely_n - y0, yns = g_bely_ns - yns0;
+      y0 = g_bely_n; yns0 = g_bely_ns;
+      /* Printed even at zero, so "no long hold occurred" and "the probe is absent" stay distinct. */
+      LOG("[belyield] %s %llu yield(s) over %llu ms threshold, %llu ms parked",
+          when, yn, (unsigned long long)ABSHIM_BELYIELD_MS, yns/1000000ull); }
+#endif
       LOG("[belfair] %s render acquired %llu time(s), %llu with the MIXER ALREADY QUEUED (%llu%%); "
           "mix acquired %llu with render queued %llu",
           when, ra, rom, ra ? rom*100ull/ra : 0ull,
@@ -5385,6 +5443,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
       bf_acq[_bfb]++;
       if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) > 0) bf_acq_over_mix[_bfb]++;
       if(__atomic_load_n(&bf_waiting[0], __ATOMIC_RELAXED) > 0) bf_acq_over_render[_bfb]++; }
+#ifdef ABSHIM_BELYIELD
+    g_bel_since_ns = belyield_now_ns();     /* a fresh hold starts here */
+#endif
 #else
     pthread_mutex_lock(&G.bel);                                  /* the BEL: serialise Java entries */
 #endif

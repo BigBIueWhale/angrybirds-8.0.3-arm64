@@ -1,0 +1,69 @@
+# R772k — ABSHIM_BELYIELD candidate fix: worst mixer wait 3361 ms -> 158 ms.
+# v1 used sched_yield() and did NOTHING (0 ms parked, wait 3364 ms) — a yield gives up the CPU,
+# not the lock. v2 waits for the mixer to actually acquire. Both halves kept on purpose.
+# arm: x86shim-nativeframe-openlevels-belyield100ms, emu_modern_progress.sh on abtest34.
+### ---- v1 (sched_yield, NO EFFECT) ----
+08-12 01:23:55.406  3482  3530 I abshim  : [belyield] frame[1] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:01.900  3482  3541 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=3365ms belwait=3364ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:24:04.229  3482  3541 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=2290ms belwait=2287ms body=3ms  (WAITED for the BEL - another call held it)
+08-12 01:24:06.712  3482  3541 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=2379ms belwait=2376ms body=3ms  (WAITED for the BEL - another call held it)
+08-12 01:24:08.794  3482  3530 I abshim  : [belyield] frame[301] 70 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:14.100  3482  3530 I abshim  : [belyield] frame[601] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:19.442  3482  3530 I abshim  : [belyield] frame[901] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:25.072  3482  3530 I abshim  : [belyield] frame[1201] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:30.362  3482  3530 I abshim  : [belyield] frame[1501] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:35.396  3482  3530 I abshim  : [belyield] frame[1801] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:40.533  3482  3530 I abshim  : [belyield] frame[2101] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:24:45.646  3482  3530 I abshim  : [belyield] frame[2401] 0 yield(s) over 100 ms threshold, 0 ms parked
+### ---- v2 (real handoff) ----
+08-12 01:28:50.227  3411  3458 I abshim  : [belyield] frame[1] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:28:53.530  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=136ms belwait=136ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:28:55.358  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=149ms belwait=149ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:28:55.957  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=135ms belwait=134ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 01:28:56.229  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=158ms belwait=156ms body=2ms  (WAITED for the BEL - another call held it)
+08-12 01:28:58.982  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=5706ms belwait=0ms body=5706ms  (THIS call was slow - not lock contention)
+08-12 01:28:59.984  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=122ms belwait=122ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:29:01.452  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=2393ms belwait=0ms body=2393ms  (THIS call was slow - not lock contention)
+08-12 01:29:03.552  3411  3458 I abshim  : [belyield] frame[301] 67 yield(s) over 100 ms threshold, 122 ms parked
+08-12 01:29:08.785  3411  3458 I abshim  : [belyield] frame[601] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:14.084  3411  3458 I abshim  : [belyield] frame[901] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:19.375  3411  3458 I abshim  : [belyield] frame[1201] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:24.704  3411  3458 I abshim  : [belyield] frame[1501] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:29.738  3411  3458 I abshim  : [belyield] frame[1801] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:34.834  3411  3458 I abshim  : [belyield] frame[2101] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:39.940  3411  3458 I abshim  : [belyield] frame[2401] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:45.617  3411  3458 I abshim  : [belyield] frame[2701] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:50.938  3411  3458 I abshim  : [belyield] frame[3001] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:29:56.022  3411  3458 I abshim  : [belyield] frame[3301] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:30:01.102  3411  3458 I abshim  : [belyield] frame[3601] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:30:05.675  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=150ms belwait=0ms body=150ms  (THIS call was slow - not lock contention)
+08-12 01:30:06.429  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=751ms belwait=0ms body=751ms  (THIS call was slow - not lock contention)
+08-12 01:30:07.208  3411  3458 I abshim  : [belyield] frame[3901] 7 yield(s) over 100 ms threshold, 30 ms parked
+08-12 01:30:13.359  3411  3458 I abshim  : [belyield] frame[4201] 0 yield(s) over 100 ms threshold, 0 ms parked
+08-12 01:30:17.484  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=125ms belwait=122ms body=2ms  (WAITED for the BEL - another call held it)
+08-12 01:30:17.499  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=185ms belwait=0ms body=185ms  (THIS call was slow - not lock contention)
+08-12 01:30:18.172  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=183ms belwait=182ms body=1ms  (WAITED for the BEL - another call held it)
+08-12 01:30:18.301  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=128ms belwait=127ms body=2ms  (WAITED for the BEL - another call held it)
+08-12 01:30:18.562  3411  3469 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=126ms belwait=126ms body=0ms  (WAITED for the BEL - another call held it)
+08-12 01:30:18.677  3411  3458 I abshim  : [slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1156ms belwait=0ms body=1156ms  (THIS call was slow - not lock contention)
+08-12 01:30:20.218  3411  3458 I abshim  : [belyield] frame[4501] 10 yield(s) over 100 ms threshold, 34 ms parked
+08-12 01:30:25.238  3411  3458 I abshim  : [belyield] frame[4801] 0 yield(s) over 100 ms threshold, 0 ms parked
+### ---- v3: 30 ms STRESS arm (166 yields, 2.5x the 100 ms arm) ----
+08-12 01:36:30.446  3519  3565 I abshim  : [belyield] frame[1] 1 yield(s) over 30 ms threshold, 1 ms parked
+08-12 01:36:43.832  3519  3565 I abshim  : [belyield] frame[301] 166 yield(s) over 30 ms threshold, 132 ms parked
+08-12 01:36:48.961  3519  3565 I abshim  : [belyield] frame[601] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:36:54.088  3519  3565 I abshim  : [belyield] frame[901] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:36:59.584  3519  3565 I abshim  : [belyield] frame[1201] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:04.830  3519  3565 I abshim  : [belyield] frame[1501] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:09.891  3519  3565 I abshim  : [belyield] frame[1801] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:14.960  3519  3565 I abshim  : [belyield] frame[2101] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:20.165  3519  3565 I abshim  : [belyield] frame[2401] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:25.920  3519  3565 I abshim  : [belyield] frame[2701] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:31.027  3519  3565 I abshim  : [belyield] frame[3001] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:36.033  3519  3565 I abshim  : [belyield] frame[3301] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:41.042  3519  3565 I abshim  : [belyield] frame[3601] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:47.116  3519  3565 I abshim  : [belyield] frame[3901] 17 yield(s) over 30 ms threshold, 62 ms parked
+08-12 01:37:53.153  3519  3565 I abshim  : [belyield] frame[4201] 0 yield(s) over 30 ms threshold, 0 ms parked
+08-12 01:37:57.692  3519  3579 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=179ms belwait=176ms body=3ms  (WAITED for the BEL - another call held it)
+08-12 01:38:00.095  3519  3565 I abshim  : [belyield] frame[4501] 23 yield(s) over 30 ms threshold, 34 ms parked
+08-12 01:38:05.130  3519  3565 I abshim  : [belyield] frame[4801] 0 yield(s) over 30 ms threshold, 0 ms parked
