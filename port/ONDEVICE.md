@@ -1240,7 +1240,15 @@ the phone before saying anything, and **refuses to give a verdict if the ledger 
 all**, because "no ANR" from an empty ledger is an absence of accounting, not of hangs. That is the
 mistake R570 nearly published.
 
-**2. Close R567 — does the index-VBO table stay empty on arm64?** (added 2026-08-06)
+~~**2. Close R567 — does the index-VBO table stay empty on arm64?**~~ ✅ **ALREADY CLOSED ON THIS
+PHONE (cont. 749, 2026-08-06) — DO NOT SPEND WINDOW TIME ON IT.** The `ABSHIM_TABLEHW` capture ran
+on the A56 and gave `abuf peak=37`, `ft peak=2`, and **no `evbo` line at all** — the evbo table
+stays empty on arm64, which is the measurement this asked for. `OPEN_FINDINGS.md` line 113 has
+carried it as CLOSED since; **this list did not, and still told a session to docker-build and
+install `-tblhw.apk` first** (R773aa). Struck through rather than deleted so the closure is
+visible. The commands below are kept only for re-running it deliberately.
+
+~~(the original item)~~ (added 2026-08-06)
 
 ```bash
 docker run --rm --network none -v "$PWD":/work ab-port env ABSHIM_TABLEHW=1 bash /work/port/build_apk.sh

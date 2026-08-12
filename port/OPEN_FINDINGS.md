@@ -6494,6 +6494,41 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773aa — ONDEVICE'S PHONE-WINDOW QUEUE STILL LISTED A TASK CLOSED SIX DAYS AGO, WITH A DOCKER BUILD IN IT
+
+Re-read the "when the phone comes back" list end to end — the thing a session actually works through —
+because the lesson from the wasted night is to cover the whole queue in one window rather than discover
+a second item afterwards. Item 2 should not have been in it:
+
+    **2. Close R567 — does the index-VBO table stay empty on arm64?** (added 2026-08-06)
+    ```bash
+    docker run … ABSHIM_TABLEHW=1 … build_apk.sh      <- a full docker build
+    adb install -r out/…-tblhw.apk
+    # play a level, then: adb logcat -d -s abshim | grep '[tblhw]'
+    ```
+
+**It was closed on this phone on 2026-08-06.** `OPEN_FINDINGS.md:113` has carried it as CLOSED since —
+*"the `ABSHIM_TABLEHW` capture ran on the A56 (cont. 749) → `abuf peak=37`, `ft peak=2`, and no `evbo`
+line at all"* — which is exactly the measurement the item asks for. The **index** knew; the **queue**
+did not, and the queue is what gets worked through.
+
+Cost had it not been caught: a docker build, an install, and a level of play, at the front of a window,
+to re-measure something already answered — while the two items that genuinely need arm64 waited.
+
+Struck through with its closing evidence rather than deleted, per this file's convention; the commands
+stay for anyone deliberately re-running it.
+
+### Same shape, fifth time today, and the ONE mechanism that keeps catching it
+
+R773q (a refuted row in a summary table), R773w (a digest outliving the name that produced it), R773x
+(an audit assurance that stopped covering the recommendation), R773z (a session step whose arm ceased
+to exist), and now this. **In every case the correct information existed elsewhere in the repo and the
+consulted surface was stale.** R773y mechanised one instance; the rest are still caught only by reading.
+
+**The generalisable move, which has now worked four times in one evening: before a window opens, read
+the LIST the window will be worked from, top to bottom, against the index.** That is what found this,
+and it is one command's worth of attention against a docker build's worth of loss.
+
 ## 🛑 R773z — **STEP 5 OF THE DOCUMENTED SIX-STEP PHONE SESSION CANNOT RUN.** Found by auditing the builds a phone session installs.
 
 Extending R773y's audit to every build a phone script installs — not just those a documented *command*
