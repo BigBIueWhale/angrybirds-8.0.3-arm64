@@ -544,6 +544,13 @@ if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_LZMAARGS"
   echo "   !! DIAGNOSTIC BUILD: LZMA argument probe ENABLED (observation only, first calls only)"
 fi
+# ABSHIM_LZMATIME=1 times LzmaDec_DecodeToBuf against wall clock, so R773's "19% of emulated bytes"
+# can be restated in the units the owner feels. Observation only. R736 is why this exists before any
+# native decoder: LVMFAST was correct, -3.1% on the mirror, and worth nothing on the phone.
+if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_LZMATIME"
+  echo "   !! DIAGNOSTIC BUILD: LZMA wall-clock probe ENABLED (its own hooks slow the run; read the SHARE)"
+fi
 # ABSHIM_PNGVERIFY=1 runs a native PNG Paeth un-filter ALONGSIDE the emulated one and asserts they
 # agree byte for byte. It accelerates nothing and changes no behaviour — it exists so that replacing
 # the emulated body later is backed by evidence rather than by the disassembly reading convincingly.
@@ -1106,6 +1113,7 @@ if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmfast.apk";
 # lines above ("a measurement arm must never share a path with a baseline"), and the same
 # suffix-ordering defect R772m fixed in build_apk.sh. A trailing suffix cannot be overridden.
 if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaargs.apk"; fi
+if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmatime.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

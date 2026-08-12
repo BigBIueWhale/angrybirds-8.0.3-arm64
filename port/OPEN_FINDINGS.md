@@ -127,7 +127,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | finding | what remains | needs |
 > |---|---|---|
 > | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
-> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | ⭐ **R773 NAMED THE APPROACH**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. Next: `ABSHIM_LZMAVERIFY` | offline first, then the phone |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram | a new approach, still |
 > | ~~**R753h — zoom extent**~~ **CLOSED (R753w)** | answered from the engine's own bytecode: `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)`, written in exactly one place in the corpus and reading the LIVE screen width. Zoom-out range is screen-width-over-level-width, confirming the extent model against three device measurements. **R729t's `1024 x 768` is CLEARED as a non-cause** — it sits in a `snapPoints` recomputation (R753v) and never reaches the clamp. 3-2 is not defective; it is narrow enough that the screen already covers it, and the only lever left is level design | — |
 > | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
 > | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
@@ -6494,7 +6494,58 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
-## ⭐⭐⭐ R773 — THE NEXT LEVER FOR LEVEL-LOAD LATENCY HAS A NAME AND AN ADDRESS: **LZMA**, 19% of a level entry and 0.3% of gameplay
+## 🛑 R773f — **THE LZMA LEVER IS REFUTED. In WALL CLOCK it is 0.86% of a level entry, not 19%.** The byte profiler overstated it by 24x.
+
+Read this before R773 below, which it corrects. R773 identified LZMA correctly and located it correctly;
+what it got wrong was the size of the prize, because `ABSHIM_GPROF` counts **emulated instruction
+bytes** and I quoted that as though it were time. R773 even said "emulated instruction bytes are a
+proxy for time, not a measurement of it" — and then titled itself "the next lever" anyway.
+
+So the prize was measured before the machine was built. `ABSHIM_LZMATIME` hooks the entry
+(`engine+0x76a2f8`) and **both** exits (`+0x76a8e4`, `+0x76aa58` — the only two, confirmed by checking
+that no unconditional branch in the function leaves its range, so there is no tail call to miss) and
+accumulates wall time, depth-counted so an unbalanced exit cannot corrupt the total.
+
+**Both instruments compiled into ONE binary, one run**, so this is not a cross-run inference:
+
+    interval                GB emulated   LZMA bytes-%   LZMA ms   wall ms   LZMA time-%
+    boot load    [1->301]        6.28        20.13%        247.3    12239       2.02%
+    level entry  [4201->4501]    3.81        20.56%         65.9     7670       0.86%
+    every other interval         1.4-2.8      ~0%            ~0        -         ~0%
+
+They agree exactly on WHERE — the same two load windows, zero everywhere else — and differ by
+**10x to 24x** on HOW MUCH.
+
+### Why, and the transferable part
+
+The LZMA range coder is the **best case for a translating emulator**: a handful of tiny basic blocks,
+translated once, then executed billions of times with perfect locality. GPROF charges every
+re-execution the block's full byte length, so a hot tight loop dominates a byte histogram while costing
+comparatively little time. Measured here: LZMA runs at **~5.4 GB/s of emulated bytes against a run
+average of ~0.55 GB/s — about 10x faster per byte than the average code in this program.**
+
+⚠️ **So `ABSHIM_GPROF`'s output is a WORK profile, not a TIME profile, and must not be quoted as one.**
+That generalises beyond this entry: R102 chose PNGFAST on the same instrument. PNGFAST's win turned out
+to be real and was confirmed on the A56 (113/114/116 s to first gameplay against 119/128/132 s), so
+byte-share is not always misleading — but it needs a wall-clock check before anyone acts on it, and
+from now on it gets one.
+
+### The decision
+
+**Do not write a native LzmaDec.** A perfect, free native decoder saves **~66 ms of a 7.7 s level
+entry**. That is several hundred lines of exacting code carrying a bit-exactness obligation, for under
+1%. R736 is the standing precedent — `ABSHIM_LVMFAST` was correct, was -3.1% on the mirror, and bought
+nothing measurable on the phone.
+
+Everything R773–R773e established stays true and stays recorded: the identification, the hook address,
+the seven-argument signature, the struct map. If some future change makes decode cost matter, the work
+of finding it is done. It just is not worth cashing in now.
+
+**The `#15 / level re-load` row therefore stays OPEN, and LZMA is now a CLOSED branch of it.** The
+~1070 ms per level entry is real; it is simply not concentrated where the byte profiler pointed. The
+next attempt needs a time-based profile of the load window — not another byte histogram.
+
+## ⭐⭐⭐ ~~R773 — THE NEXT LEVER FOR LEVEL-LOAD LATENCY HAS A NAME AND AN ADDRESS: **LZMA**, 19% of a level entry and 0.3% of gameplay~~ **(the 19% is EMULATED BYTES; in time it is 0.86% — see R773f above. The identification below is sound; the size of the prize is not.)**
 
 The open row for "#15 / level re-load" has said *"a fix must make the re-open CHEAP"* and *"needs: a new
 approach"* for days. Here is the approach, measured and identified rather than proposed.

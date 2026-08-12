@@ -614,6 +614,54 @@ static void lza_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
 }
 #endif
 
+#ifdef ABSHIM_LZMATIME
+/* ---- LZMATIME: how many MILLISECONDS of a level entry are actually inside LZMA? -------------------
+ *
+ * R773 measured LZMA at 19% of a level-entry window — but in EMULATED INSTRUCTION BYTES, which is a
+ * proxy for time, not a measurement of it. The decision that figure is meant to inform is whether to
+ * write a native LzmaDec (several hundred lines of exacting code), and R736 is the standing warning
+ * against skipping this step: `ABSHIM_LVMFAST` was correct, was -3.1% on the mirror, and gave nothing
+ * measurable on the phone. Measure the prize before building the machine.
+ *
+ * Entry 0x76a2f8 (R773e: LzmaDec_DecodeToBuf), and BOTH exits — 0x76a8e4 and 0x76aa58, the two
+ * `pop {r4-r11,pc}` matching the entry's push. Hooking one exit would silently accumulate a
+ * never-closed interval down whichever path it missed, which reads as "LZMA is enormous" rather than
+ * as a bug.
+ *
+ * DEPTH-COUNTED rather than a simple flag: an exit seen without an entry (or a re-entry) must not
+ * corrupt the total. The count only closes at depth 0.
+ *
+ * WHAT THIS COSTS, stated because it biases its own result: a UC_HOOK_CODE makes Unicorn compare
+ * every instruction address against three hook points, so the run is slower than a clean one. Both
+ * halves of the ratio come from the SAME run, so the SHARE is the number to read and the absolute
+ * wall time is not comparable to a build without the probe.
+ */
+static unsigned long long lzt_ns, lzt_calls, lzt_t0, lzt_prev_ns, lzt_prev_calls, lzt_prev_dump;
+static int lzt_depth;
+static unsigned long long lzt_now(void){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (unsigned long long)ts.tv_sec*1000000000ull + (unsigned long long)ts.tv_nsec;
+}
+static void lzt_enter(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)uc; (void)addr; (void)size; (void)user;
+    if (lzt_depth++ == 0) lzt_t0 = lzt_now();
+}
+static void lzt_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)uc; (void)addr; (void)size; (void)user;
+    if (lzt_depth > 0 && --lzt_depth == 0){ lzt_ns += lzt_now() - lzt_t0; lzt_calls++; }
+}
+static void lzt_dump(const char *why){
+    unsigned long long now = lzt_now();
+    unsigned long long dns = lzt_ns - lzt_prev_ns, dc = lzt_calls - lzt_prev_calls;
+    unsigned long long wall = lzt_prev_dump ? now - lzt_prev_dump : 0ull;
+    LOG("[lzmatime] %s: %llu call(s), %.1f ms in LZMA of %.1f ms wall (%.1f%%) — cumulative %llu calls, %.1f ms",
+        why, dc, (double)dns/1e6, (double)wall/1e6,
+        wall ? 100.0*(double)dns/(double)wall : 0.0,
+        lzt_calls, (double)lzt_ns/1e6);
+    lzt_prev_ns = lzt_ns; lzt_prev_calls = lzt_calls; lzt_prev_dump = now;
+}
+#endif
+
 #ifdef ABSHIM_PNGFAST
 /* ---- PNGFAST: actually skip the emulated body, having proved the native one agrees -------------
  *
@@ -5643,6 +5691,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 200u);   /* 200, not 20: the top-20 covered only 44% of the load interval, and the audio that R114 removed was in the TAIL of frame[2401] — a subsystem spread over many small blocks is invisible to a top-N */ }
 #endif
+#ifdef ABSHIM_LZMATIME
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); lzt_dump(w); }
+#endif
 #ifdef ABSHIM_INPUTLAT
             il_dump();
 #endif
@@ -6928,6 +6979,18 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
       LOG("[lzmaargs] armed on the LZMA entry (engine+0x76a2f8, R773b) — OBSERVATION ONLY, first %u "
           "calls only. If this never prints, the hook is on the wrong address and any conclusion "
           "drawn from its silence is void.", LZMAARGS_N);
+    }
+#endif
+#ifdef ABSHIM_LZMATIME
+    { static uc_hook hlt[3];
+      uc_hook_add(G.cpu.uc,&hlt[0],UC_HOOK_CODE,(void*)lzt_enter,NULL,
+                  RG_ENGINE+0x76a2f8u, RG_ENGINE+0x76a2f8u);
+      uc_hook_add(G.cpu.uc,&hlt[1],UC_HOOK_CODE,(void*)lzt_exit,NULL,
+                  RG_ENGINE+0x76a8e4u, RG_ENGINE+0x76a8e4u);
+      uc_hook_add(G.cpu.uc,&hlt[2],UC_HOOK_CODE,(void*)lzt_exit,NULL,
+                  RG_ENGINE+0x76aa58u, RG_ENGINE+0x76aa58u);
+      LOG("[lzmatime] armed on LzmaDec_DecodeToBuf (engine+0x76a2f8, exits +0x76a8e4/+0x76aa58) — "
+          "OBSERVATION ONLY. A run reporting 0 calls means the hooks never fired, not that LZMA is free.");
     }
 #endif
 #ifdef ABSHIM_GPROF
