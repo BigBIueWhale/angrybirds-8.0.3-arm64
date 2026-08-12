@@ -6494,6 +6494,49 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773z — **STEP 5 OF THE DOCUMENTED SIX-STEP PHONE SESSION CANNOT RUN.** Found by auditing the builds a phone session installs.
+
+Extending R773y's audit to every build a phone script installs — not just those a documented *command*
+resolves to — turned up two things.
+
+**1. `phone_luavm_ab.sh` installs a file that cannot exist.**
+
+    FAST=out/angrybirds-8.0.3-arm64-luavmfast.apk        <- ABSENT, and unbuildable
+
+`variant_freshness.sh:107` already says why, in its own words: *"`luavmfast` REMOVED from this set. It
+is a PHANTOM — no flag produces `angrybirds-8.0.3-arm64-luavmfast.apk` any more, because the native Lua
+VM became the DEFAULT (R198) and `ABSHIM_LUAVM_FAST=1` now rebuilds the DELIVERABLE under its own
+name."* R285 established that and dropped it from `PHONE_SET`. **The script that installs it was never
+updated**, and its guard aborts with `FATAL: … missing — build it before measuring` — an errand that
+cannot succeed.
+
+`phone_session.sh` still lists it as **step 5 of six**. On a real phone the session would reach step 5
+and abort, having spent the window getting there.
+
+**Repointing `FAST` at the deliverable does not fix it** — I tried, and the script's own next guard
+catches it: *"the shipping and FAST artifacts are identical — there is nothing to compare"*. That guard
+is right. With the native VM as the default there is no separate fast arm to compare against; the
+comparison the script was written for no longer exists.
+
+**And it is already marked superseded** — line 124 prints, at runtime:
+*"[SUPERSEDED] this script never enters a level; its fps numbers are MENU numbers (R238). use
+`phone_nativemix_ab.sh` for a gameplay A/B with a disjoint-ranges verdict."*
+
+So: a superseded script, with a phantom arm, still occupying a step in the one documented session.
+
+**What was changed here, and what deliberately was not.** The abort message now names the phantom,
+says do NOT try to build it, and points at `phone_nativemix_ab.sh`. That is a one-line-class change
+with no behavioural risk. **Removing step 5 from the session was NOT done**: `phone_session.sh`'s plan
+is derived from ONDEVICE.md's list and pinned by `test_phonesession.sh`, so it is a coordinated
+three-file change, and at 20:20 with a device window imminent the right move is to make the failure
+self-explanatory rather than to restructure the session in a hurry. **Named as the next step.**
+
+**2. `luavmverify` fails `verify_apk.sh` — correctly.** *"MISSING performance features the docs claim:
+native Lua VM"*. That build is `ABSHIM_LUAVM_VERIFY=1 ABSHIM_LUAVM_FAST=0` by construction — the shim
+has an `#error` making the two mutually exclusive — so the native VM is genuinely absent and the tool
+is right to say so. Recorded so nobody "fixes" it. `audiotime-audiofmt` audits **APK VERIFY OK**, zero
+asset changes.
+
 ## ✅ R773y — THE PATTERN R773x NAMED IS NOW A CHECK, AND IT IS SELF-INVALIDATING
 
 R773x ended by naming the shape: *a claim scoped to a list needs re-checking whenever the list

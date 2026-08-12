@@ -117,7 +117,21 @@ adb devices | awk 'NR>1 && $2=="device"{f=1} END{exit !f}' || { say "FATAL: no d
 echo "  [SUPERSEDED] this script never enters a level; its fps numbers are MENU numbers (R238)." >&2
 echo "               use phone_nativemix_ab.sh for a gameplay A/B with a disjoint-ranges verdict." >&2
 for f in "$SHIP" "$VERIFY" "$FAST"; do
-  [ -f "$f" ] || { say "FATAL: $f missing — build it before measuring"; exit 1; }
+  # R773z: "build it before measuring" is WRONG for $FAST and would send an operator on an errand that
+  # cannot succeed. `-luavmfast.apk` is a PHANTOM (R285): the native Lua VM became the DEFAULT (R198),
+  # so ABSHIM_LUAVM_FAST=1 rebuilds the DELIVERABLE under its own name and nothing produces that file.
+  # variant_freshness.sh dropped it from PHONE_SET for exactly this reason and says so; this script,
+  # the one that installs it, was never updated. Combined with the [SUPERSEDED] notice above (R238:
+  # these are MENU fps, not gameplay), step 5 of the documented six-step session cannot run at all.
+  if [ ! -f "$f" ]; then
+    case "$f" in
+      *luavmfast*) say "FATAL: $f is a PHANTOM — no flag produces it since the native Lua VM became the"
+                   say "       default (R285/R198). Do NOT try to build it. This script is also"
+                   say "       SUPERSEDED (R238): use phone_nativemix_ab.sh for a gameplay A/B." ;;
+      *)           say "FATAL: $f missing — build it before measuring" ;;
+    esac
+    exit 1
+  fi
 done
 # A flag that silently does nothing produces a clean, believable null result (R131). Prove the three
 # artifacts are actually different binaries before attributing anything to the difference.
