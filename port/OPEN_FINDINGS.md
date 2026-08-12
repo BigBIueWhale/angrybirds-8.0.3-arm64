@@ -31,8 +31,17 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >   "the zoom LIMIT was wrong" wording (R753w is right: the limit reads live screen width) and records
 >   that panning *does* reach the target on the control — the defect is the default scale, not reach.
 >
-> **The build carrying both is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and it is
-> what is on the phone.** Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
+> 🎯 **THE ONE THING WORTH DOING NEXT, and it needs no device: make BELYIELD the default so the
+> DELIVERABLE stops dropping audio.** `af05dc37` is built without it and therefore still drops audio
+> **5 times per playthrough, ~8.4 s dead** (R772n). The evidence side is FINISHED — R772k
+> pre-registered the criterion and R775e met it (three arm64 runs, ~43,800 yields, 0/0/0/0, memory
+> +1% over 41 min). **R775d maps the whole change: it is `build_apk.sh` only, no source edit** —
+> `-DABSHIM_BELFAIR -DABSHIM_BELYIELD` *without* `-DABSHIM_SLOWCALL` is the fix, silent. ⚠️ Read
+> R775d's two hazards first: the naming rule renames the artifact (the R772m shape), and
+> `ABSHIM_BELYIELD_MS` still defaults to 100 while the measured dial is 30.
+>
+> **The build carrying both fixes is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and
+> it is what is on the phone.** Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
 > trade itself (sprites 38.5% smaller — the arithmetic of restoring the authored view). ⚠️ **Do NOT
 > quote "+63% GL draws/frame" as its cost, as this header did until R775c corrected it:** that is a
 > draw COUNT, and R132 measured on this same phone that draws/frame rising 22 → 51 costs no fps at
