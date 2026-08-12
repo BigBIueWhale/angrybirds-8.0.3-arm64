@@ -1167,11 +1167,26 @@ stars.** The revert target is no longer a hard-coded pair of hashes: the script 
 phone and finds the matching file in `out/` (40 APKs, ~1 s), so it identifies whichever of the six
 installable builds you happen to be on rather than shrugging at four of them.
 
-WARNING: the BELYIELD half is **measured on the x86 mirror only** — worst mixer wait 3361 ms -> 158 ms
-over three clean runs, zero crashes — and has **never run on arm64**. The aspect half IS
-device-verified (`reports/shots/PHONE_aspectfix_level43.png`). If the audio half misbehaves on
-hardware, the aspect-only build below is still available and its audio is no worse than the owner's
-current build.
+~~WARNING: the BELYIELD half is **measured on the x86 mirror only** … and has **never run on arm64**.~~
+✅ **SUPERSEDED 2026-08-12/13 — struck through rather than deleted so the reversal is visible.** The
+audio half has now run on arm64 three times: R774 (398 yields, worst mixer wait 295 ms, 0 over the
+371 ms buffer), R775e (**41 minutes, 50,401 frames, 42,996 yields, all four stability counters 0,
+memory +1%**), and R775k on the quiet build (**AudioFlinger underruns 13762 → 13762, growth 0**).
+The aspect half is device-verified twice over: `reports/shots/PHONE_aspectfix_level43.png`, and R775
+measured 3-1 at **1.000x** of its own authored framing against a same-phone 4:3 reference.
+
+⭐ **FOR DAILY USE, INSTALL THE QUIET BUILD — same two fixes, instrumentation compiled out:**
+
+```bash
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+#   sha256 162486ee8cf656a6   (NEVER `adb uninstall` — it wipes saves and stars)
+```
+
+⚠️ **The LOGGING build (`26838af5328fc264`) is still the right one to install when you want to
+MEASURE**, because `phone_belyield_test.sh` reads the `[belyield]`/`[belfair]` lines that the quiet
+build does not emit. Two builds, two purposes — do not "upgrade" a measurement arm to the quiet one
+and then wonder why the harness reports nothing (that failure would look exactly like R773ae's
+empty-capture case).
 
 ```bash
 # aspect correction ALONE (unchanged, still valid)
