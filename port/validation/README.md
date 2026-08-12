@@ -789,6 +789,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_declinecount.sh` | a substitution that can DECLINE must count both arms. @stage1. |
 | `port/validation/test_devclaim.sh` | a DEVICE claim about the current build needs a device row to back it. @stage1. |
 | `port/validation/test_docdigest.sh` | TRUNCATED digests quoted in the docs must match the artifact too. |
+| `port/validation/test_docinstall.sh` | a doc block must not install one APK and then run a script that replaces it. @stage1. |
 | `port/validation/test_fpsmedian.sh` | an fps number must come from the MEDIAN line, never the first window. @stage1. |
 | `port/validation/test_framereplay.sh` | the captured mixer reference must keep replaying, and keep MIXING. @stage1. |
 | `port/validation/test_hashhistory.sh` | when the deliverable's hash moves, the one it REPLACED must not vanish. @stage1. |

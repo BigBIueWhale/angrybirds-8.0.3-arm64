@@ -1070,13 +1070,30 @@ holding the BEL for 6015 ms, present in the CONTROL). **The aspect fix's only re
 cost is -3.8% frame rate** (R772d) plus the framing trade itself (sprites 38.5% smaller, which is
 what restoring the authored view means). It was never an audio bug.
 
+⚠️ **THIS BLOCK USED TO CONTRADICT ITSELF, AND IT WOULD HAVE COST THE WINDOW IT EXISTS TO PROTECT
+(R772w).** It said "install the combined build" and then, four lines below, "run
+`phone_belyield_test.sh 100`" — which installed the audio-ONLY build straight over it. The aspect
+correction would have been reverted silently: `install -r` succeeds, the audio numbers look perfectly
+ordinary, and the only symptom is sprites that are still the old size on a build the reader believes
+is the framing fix. The script now takes the build as an argument, so there is **one command per
+intent** and no bare `adb install` that a later line undoes.
+
 ```bash
-# BOTH FIXES: the authored framing (R768/R769) *and* the audio hold-breaker (R772k)
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk
-#   sha256 9d7a055cedb859b2   (NEVER `adb uninstall` — it wipes saves and stars)
-# one command does the whole audio measurement and prints the revert line:
-#   bash port/validation/phone_belyield_test.sh 100
+# ── measure the AUDIO fix (one variable away from the build you are running) ──
+bash port/validation/phone_belyield_test.sh 100
+#   installs …-pinchzoom-belyield100ms.apk = a6c0ff66c612ad31  — framing UNCHANGED
+#   captures [belyield]/[belshare] for 240 s, prints the revert line, reverts NOTHING by itself
+
+# ── BOTH FIXES: authored framing (R768/R769) *and* the audio hold-breaker (R772k) ──
+bash port/validation/phone_belyield_test.sh 100 both
+#   installs …-aspectfix2340x1080-belyield100ms.apk = 9d7a055cedb859b2
+#   same audio capture, and it prompts you to open 3-1 and look
 ```
+
+`install -r` throughout, and the script never uninstalls — **NEVER `adb uninstall`, it wipes saves and
+stars.** The revert target is no longer a hard-coded pair of hashes: the script reads the hash off the
+phone and finds the matching file in `out/` (40 APKs, ~1 s), so it identifies whichever of the six
+installable builds you happen to be on rather than shrugging at four of them.
 
 WARNING: the BELYIELD half is **measured on the x86 mirror only** — worst mixer wait 3361 ms -> 158 ms
 over three clean runs, zero crashes — and has **never run on arm64**. The aspect half IS

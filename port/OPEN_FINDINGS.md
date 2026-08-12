@@ -6364,6 +6364,70 @@ wrong image base. Every one was caught by the same cheap move: **ask the instrum
 you already found by hand.** The fifth attempt, anchored on a symbol, answered in seconds — and the
 answer demolished a "root cause" that had been written down as settled.
 
+## ⭐⭐ R772w — THE PHONE-WINDOW INSTRUCTIONS CONTRADICTED THEMSELVES, AND FOLLOWING THEM WOULD HAVE UNDONE THE FIX THEY WERE FOR
+
+Found with the phone away, by dry-running the device procedure end to end instead of only reading it.
+
+`ONDEVICE.md`'s "when the phone comes back" block said, in this order:
+
+    adb install -r out/…-aspectfix2340x1080-belyield100ms.apk    # BOTH FIXES  (9d7a055cedb859b2)
+    # one command does the whole audio measurement:
+    #   bash port/validation/phone_belyield_test.sh 100
+
+and `phone_belyield_test.sh` hard-coded `out/…-belyield100ms.apk` (`a6c0ff66c612ad31`). **Performed in
+order, the second line installs the audio-only build over the combined one.** The aspect correction —
+the ROOT-CAUSE fix for the owner's most recent reported bug, 1067 levels, proven write-by-write
+offline, and never yet run on the phone — would have been silently reverted at the start of the one
+window it was waiting for.
+
+Nothing would have said so. `install -r` prints `Success`, the `[belyield]`/`[belshare]` numbers come
+out looking entirely ordinary (they *are* ordinary — the audio fix is genuinely in that build), and the
+only visible symptom is that sprites are the size they always were, on a build the reader believes is
+the framing fix. The most likely outcome is not "the fix failed" but "the fix was never tested and
+nobody noticed", and the phone leaves again.
+
+### Why the gate could not see it
+
+Every doc check in this repo verifies a **fact about an artifact** — does this hash match
+(`verify_claims.sh`, `test_docdigest.sh`), does this file exist, does this feature appear
+(`test_docfeature.sh`). Both lines here were individually TRUE. The defect was in the **sequence**: two
+correct instructions that contradict each other when carried out in order. There was no check of that
+shape at all, which is why 529 fenced blocks of documentation had never been examined for it.
+
+### The fix, and the thing that nearly slipped through twice
+
+`phone_belyield_test.sh` now takes the build as an argument — `audio` (default, one variable from the
+owner's current build, which is what makes it the *measurement*) or `both` (the daily-driver build,
+which also restores the authored framing and prompts the reader to open 3-1 and look). One command per
+intent, and no bare `adb install` for a later line to undo. Its revert target is no longer a
+hard-coded pair of hashes either: it hashes `out/` and identifies whichever of the six installable
+builds is actually on the phone. The old table knew two, so four of six would have printed
+*"could not identify the previous build"* in the window where guessing wrong costs the owner their save.
+
+`test_docinstall.sh` (new, `@stage1`) pins the rule. **Its first version passed while the bug was still
+there.** It modelled the script's choice with a regex over `APK=` assignments, which cannot see
+arguments — so `… 100` and `… 100 both` were indistinguishable to it, and re-injecting the R772w shape
+into the real document did not make it fail. What exposed that was running the mutation against the
+real file rather than trusting a synthetic control: **a check written from a model of the code inherits
+the model's blind spots, and the blind spot here was exactly the thing being checked.** The check now
+executes the script's own selection under `ABSHIM_PRINT_APK=1` — which prints the target and exits
+before adb, before the freshness refusal, before anything needing a device. It carries a negative
+control (the R772w block must fire) *and* an argument-sensitivity control (the same block with `both`
+must not), because the second is the one the first version would have failed.
+
+A third section fell out of it: the two digests the rewritten block quotes sit inside a bash fence as
+`installs …-name.apk = <hash>`, a form `test_docdigest.sh`'s markdown-row pattern does not match. The
+two most consequential hashes in the repo — what goes on the owner's phone next — were unchecked prose.
+They are now verified against the files, with the elided name resolved by globbing `out/` and requiring
+exactly one match rather than guessing.
+
+### Why this matters
+
+The phone is the scarce resource; that is the lesson already written down from wasting a night of it.
+This is the same lesson one level deeper: **it is not enough for the device procedure to exist and be
+correct line by line — it has to be dry-run.** Reading it would not have found this. Running it
+end-to-end with no device attached did, in about a minute, with the phone nowhere near the box.
+
 ## The static hunt for the writer: NOT FOUND, and the first scan LIED about having looked (R772r)
 
 `nativeRenderThread` returns a `.bss` byte at `0x00ABB104`; "false" means nothing had set it. Finding

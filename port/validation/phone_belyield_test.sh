@@ -15,7 +15,7 @@
 #   * captures [belshare] / [slowcall] / [belyield] while the owner plays.
 #   * prints the revert command. It does NOT revert automatically: the owner may want to keep it.
 #
-#   bash port/validation/phone_belyield_test.sh [30|100]     # threshold, default 100
+#   bash port/validation/phone_belyield_test.sh [30|100] [audio|both]
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 . port/validation/lib_adb.sh 2>/dev/null || { echo "  [FAIL] lib_adb.sh missing"; exit 1; }
@@ -23,10 +23,48 @@ ADB=$(resolve_adb) || { echo "  [FAIL] adb could not be resolved — environment
 
 MS="${1:-100}"
 case "$MS" in 30|100) ;; *) echo "  [FAIL] threshold must be 30 or 100 (got '$MS')"; exit 2;; esac
-APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield${MS}ms.apk"
+
+# WHICH BUILD — and why this became an ARGUMENT rather than staying a constant (R772w).
+# ONDEVICE.md's "when the phone comes back" block told the reader to install the COMBINED build
+# (authored framing + audio hold-breaker, 9d7a055cedb859b2) and then, four lines later, to run THIS
+# script — which installed the audio-ONLY build straight over it. Following the documentation exactly
+# therefore reverted the aspect correction, silently: `install -r` succeeds, the audio numbers come
+# out looking perfectly ordinary, and the only symptom is that the sprites are still the old size —
+# on a build the reader believes is the framing fix. It would have cost a phone window to notice.
+#
+#   audio (default)  …-pinchzoom-belyield<MS>ms.apk
+#                    ONE variable away from the build the owner is running (a2225cbdadab641a), which
+#                    is what makes it the MEASUREMENT build: anything that moves is the hold-breaker.
+#   both             …-pinchzoom-aspectfix2340x1080-belyield100ms.apk
+#                    the daily-driver build: also restores the authored camera framing. Sprites then
+#                    render 38.5% smaller — that is what restoring the full designed height MEANS,
+#                    not a regression. The audio measurement stays valid on it: R772e measured the
+#                    aspect half moving render's BEL hold +1.7% and the mixer's wait -0.2%, and R772d
+#                    its frame-rate cost at -3.8%.
+MODE="${2:-audio}"
+case "$MODE" in
+  audio) APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield${MS}ms.apk"
+         BUILDENV="-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=$MS" ;;
+  both)
+    # Only the 100 ms dial has a combined build. REFUSE rather than quietly install the 100 ms one
+    # after being asked for 30 — that substitution is the exact defect this argument exists to end.
+    [ "$MS" = 100 ] || { echo "  [FAIL] 'both' exists only for the 100 ms dial (asked for ${MS} ms)."
+                         echo "         Run:   bash port/validation/phone_belyield_test.sh 100 both"
+                         echo "         or build a combined ${MS} ms variant first."; exit 2; }
+    APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk"
+    BUILDENV="-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1" ;;
+  *) echo "  [FAIL] mode must be 'audio' or 'both' (got '$MODE')"; exit 2 ;;
+esac
+# ABSHIM_PRINT_APK=1 — print the chosen target and stop, before adb, before the freshness refusal,
+# before anything that needs a device or a built variant. This is what lets `test_docinstall.sh` check
+# a documented command against WHAT IT ACTUALLY INSTALLS rather than against a regex model of this
+# file. That distinction is not academic: the first version of that gate modelled the selection with a
+# pattern, could not see the second argument, and passed a doc block that still carried the R772w bug.
+# Running the real selection code is the only way to be sure the doc and the script agree.
+[ "${ABSHIM_PRINT_APK:-0}" = 1 ] && { echo "$APK"; exit 0; }
 [ -f "$APK" ] || { echo "  [FAIL] $APK not built. Build it with:"
                    echo "     docker run --rm --network none -v \"\$PWD\":/work \\"
-                   echo "       -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=$MS -e ABSHIM_SAVGUARD=1 \\"
+                   echo "       $BUILDENV -e ABSHIM_SAVGUARD=1 \\"
                    echo "       -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 \\"
                    echo "       -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 ab-port bash /work/port/build_apk.sh"; exit 1; }
 
@@ -48,18 +86,39 @@ echo "  device: $D"
 P=$("$ADB" shell pm path com.rovio.angrybirds 2>/dev/null | tr -d '\r' | sed 's/^package://')
 BEFORE=$("$ADB" shell sha256sum "$P" 2>/dev/null | tr -d '\r' | awk '{print substr($1,1,16)}')
 echo "  currently installed: ${BEFORE:-<none>}"
-case "$BEFORE" in
-  a2225cbdadab641a) REVERT=out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk ;;
-  af05dc37da3fdd59) REVERT=out/angrybirds-8.0.3-arm64.apk ;;
-  *) REVERT="" ;;
-esac
+# IDENTIFY IT BY SEARCHING out/, NOT FROM A HARD-CODED TABLE (R772w). The table this replaces knew
+# two hashes — the deliverable and the owner's daily build — and by the time it was read there were
+# six installable arm64 builds in play (three aspect dials, two belyield dials, one combined). Four
+# of the six would have printed "could not identify the previous build" and left the reader to pick a
+# revert target from memory, in the one window where getting it wrong costs the owner their game.
+# A lookup over the files themselves cannot go stale as builds are added. 40 APKs hash in ~1 s.
+REVERT=""
+for f in out/angrybirds-8.0.3-arm64*.apk; do
+    [ -f "$f" ] || continue
+    [ "$(sha256sum "$f" | cut -c1-16)" = "$BEFORE" ] || continue
+    # Prefer the shortest name when copies share a hash (ROLLBACK-*/PRESERVED-* duplicates exist):
+    # the canonical file is the one the docs name.
+    if [ -z "$REVERT" ] || [ "${#f}" -lt "${#REVERT}" ]; then REVERT="$f"; fi
+done
+[ -n "$REVERT" ] && echo "  identified as: $(basename "$REVERT")"
 
 echo "  installing $(basename "$APK") (install -r: saves preserved)"
+if [ "$MODE" = both ]; then
+    echo "    mode 'both': this ALSO restores the authored camera framing, so every sprite will look"
+    echo "    38.5% smaller than the build you are on. That is the fix working, not a fault — it is"
+    echo "    how much of the level the 1024x768 authored view was cropping off a 2340x1080 screen."
+else
+    echo "    mode 'audio': framing is UNCHANGED from your current build. For the zoom fix too, pass"
+    echo "    'both' as the second argument."
+fi
 "$ADB" install -r "$APK" 2>&1 | tail -1 | sed 's/^/    /'
 
 "$ADB" logcat -c >/dev/null 2>&1
 OUT=reports/shots; mkdir -p "$OUT"
-LOG="$OUT/phone_belyield${MS}_abshim.txt"
+# The MODE is in the filename. Two runs in one window is the expected use — measure `audio`, then
+# install `both` for daily play — and without it the second run would overwrite the first's evidence
+# under a name that claims to be the only one.
+LOG="$OUT/phone_belyield${MS}_${MODE}_abshim.txt"
 "$ADB" logcat -s abshim > "$LOG" 2>/dev/null &
 LPID=$!
 # R772v: capture the JAVA side too, in a SEPARATE file. When the 1-in-141 black screen happened, only
@@ -68,7 +127,7 @@ LPID=$!
 # surface is created. Whether that surface was ever created is an ActivityManager/SurfaceFlinger
 # question, and nothing in the shim log can answer it. A rare fault you cannot diagnose on its first
 # occurrence effectively has to happen twice; this makes once enough.
-JLOG="$OUT/phone_belyield${MS}_java.txt"
+JLOG="$OUT/phone_belyield${MS}_${MODE}_java.txt"
 "$ADB" logcat -s ActivityManager AndroidRuntime SurfaceFlinger ActivityTaskManager > "$JLOG" 2>/dev/null &
 JPID=$!
 "$ADB" shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -76,6 +135,13 @@ JPID=$!
 echo
 echo "  ==> PLAY NOW. Load a level, finish it, go back to the menu, load another."
 echo "      The dropouts cluster at LOAD/scene transitions, so the menu<->level moves are the test."
+if [ "$MODE" = both ]; then
+    # The framing half cannot be measured from here. Offline it is proven write-by-write (1067 levels,
+    # 4264 camera writes, 0 unexplained — port/tools/verify_aspectfix.py), but whether the result reads
+    # as RIGHT is a human judgement, and 3-1 is the level the owner photographed as mis-framed.
+    echo "      AND: open Poached Eggs 3-1. That is the level you reported. Offline it goes from"
+    echo "      0.613 to 0.996 of the level's own authored height; only you can say if it looks right."
+fi
 echo "      Capturing for 240 s..."
 sleep 240
 kill "$LPID" "$JPID" 2>/dev/null
