@@ -8,7 +8,44 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
-> ### 📍 STATE AS OF 2026-08-10 — READ THIS BEFORE PLANNING ANYTHING
+> ### 📍 STATE AS OF 2026-08-12 — READ THIS BEFORE PLANNING ANYTHING
+>
+> **Added 2026-08-12, and dated rather than folded in, because the block below is a 08-10 snapshot
+> and this file's documented failure mode is prose that keeps reading as current.** `validate_all`
+> stage 5f only checks that the header POINTS AT the newest entry; it cannot check that the words
+> are true.
+>
+> **The deliverable is unchanged: `af05dc37da3fdd59`.** Rebuilt and re-proven three times on
+> 2026-08-12 after shim edits, plus the bare-clone reproduction; the full offline gate is green with
+> 0 stages skipped.
+>
+> **ONE THING NEEDS THE PHONE, and everything for it is built, fresh and audited:** the audio
+> hold-breaker on real arm64. Run **`bash port/validation/phone_belyield_test.sh 30`**, or
+> **`30 both`** to carry the authored-framing fix in the same window. **30 ms is the measured dial
+> (R772y)** — 2.1x the yields for the same total parked time, so no measurable fps cost, and a mixer
+> wait crosses the report threshold in 1 round of 3 instead of 3 of 3. The 100 ms pair remains built
+> as a second arm.
+>
+> **The phone-window queue in `ONDEVICE.md` was audited on 08-12 and two of its four entries were
+> already done** (R773aa: R567's index-VBO capture, closed on this phone 08-06 — with a docker build
+> in it; R773ab: 30+ minutes of play, done for the deliverable by R570 at 41 minutes). Do not
+> re-run those. What is genuinely unsoaked on hardware is the BELYIELD build.
+>
+> **Level-load latency: FOUR levers are now closed** and the cost is understood as diffuse and
+> partly load-bearing — `KEEPINGAME` crashes (R729c), the asset cache (R731g) and a native LZMA
+> decoder (R773f) were each refuted BEFORE being built, and the allocator's share is the UAF
+> quarantine that prevents the level-end crash (R773o). **Be sceptical of any new proposal not first
+> measured against R773m/R773n's per-crossing numbers.**
+>
+> **The largest remaining performance item is the Lua interpreter** (44-46% of wall time). Its work
+> list is current as of 08-12 (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
+> 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
+> (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
+> exists — `ABSHIM_LUAVM_VERIFY` (R773q).
+>
+> ---
+>
+> ### 📍 the 2026-08-10 snapshot follows, kept because its self-critique still applies
 >
 > ⚠️ **THIS HEADER WAS FOUND STALE ON 2026-08-10 AND REWRITTEN.** It still listed two of the four
 > owner bugs as open and named an already-shipped build as "THE ONE NAMED NEXT STEP" — both were
