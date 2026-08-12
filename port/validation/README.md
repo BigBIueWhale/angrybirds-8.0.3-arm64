@@ -634,6 +634,7 @@ drift a reader can see.
 | `port/validation/emu_save_test.sh` | Validate SAVE PERSISTENCE on modern Android (API 34): does the game WRITE progress to its private |
 | `port/validation/hunt_heap_writer.sh` | find what clears PINUSE on a chunk head word. |
 | `port/validation/lib_dialogs.sh` | dismiss the system dialogs that sit on top of the game, in the right order. |
+| `port/validation/index_consistency_check.sh` | the header index must not contradict itself — the row a fresh session reads before planning. |
 | `port/validation/lib_install.sh` | install the APK only once the package service can actually accept it. |
 | `port/validation/lib_ownerbuild.sh` | which build is on the phone right now, identified from the file rather than from memory. |
 | `port/validation/lib_metrics.sh` | report emulator metrics without letting "nothing was measured" read as "clean". |
@@ -796,6 +797,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_fpsmedian.sh` | an fps number must come from the MEDIAN line, never the first window. @stage1. |
 | `port/validation/test_framereplay.sh` | the captured mixer reference must keep replaying, and keep MIXING. @stage1. |
 | `port/validation/test_hashhistory.sh` | when the deliverable's hash moves, the one it REPLACED must not vanish. @stage1. |
+| `port/validation/test_indexconsistency.sh` | one finding, ONE disposition: closed in one header-index row must not be open in another. @stage1. |
 | `port/validation/test_inflatereplay.sh` | the captured inflate_fast reference must keep replaying, and keep DECODING. @stage1. |
 | `port/validation/test_installstall.sh` | an emulator-side `adb install` must be BOUNDED, or a stall is a dead run. @stage1. |
 | `port/validation/test_luavmassert.sh` | prove the native-VM verdict can FAIL, and fails for the right reason. |
