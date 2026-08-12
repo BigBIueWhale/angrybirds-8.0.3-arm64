@@ -6494,6 +6494,50 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773g — I BUILT THE TIME PROFILER R773f ASKED FOR, AND IT IS **NOT TRUSTWORTHY**. Three gates, three impossible answers.
+
+R773f ended "the next attempt needs a time-based profile of the load window — not another byte
+histogram", so I wrote one: a 1 kHz wall-clock sampler (`ABSHIM_TPROF`) over the engine image, on the
+principle that the chance of landing on a block should be proportional to the TIME spent in it.
+
+Getting the sampling gate right — deciding whether a sample counts — defeated three attempts, and
+**each one produced output that looked entirely plausible**:
+
+| gate | what it asks | what it reported |
+|---|---|---|
+| v1 | has a block retired *since the last sample*? | `engine+0x1dd3e4` at **~293 ms in every single interval**, steady to 2% whether loading or idling in a menu |
+| v2 | has a block retired between two back-to-back counter reads? | **3–13 ms** of guest execution per **5000 ms** interval |
+| v3 | is the emulator inside `uc_emu_start` right now (flag from `cpu.c`)? | **98% idle** — 30 ms in-guest of 1739 ms, contradicting v1's 69% |
+
+**v1 was measuring the exit door.** It counts samples taken while the guest is stopped, and those land
+on whatever ran last — which is systematically a RETURN. `engine+0x1dd3e4` is `vpop {d8}` followed by
+`pop {r4-r11,pc}`: the epilogue of `nativeUpdate`. A block that is entered once per frame and returns
+immediately was being credited with ~1 ms of every frame. Had I not disassembled it before writing it
+up, this entry would have announced "nativeUpdate's dispatch costs 7.5% of frame time".
+
+**v2 asked an impossible question.** Two reads of the counter separated by nanoseconds; one emulated
+block takes longer than that, so a running guest almost never shows progress in the window.
+
+**v3 disagrees with v1 by 35x and the disagreement is unresolved.** Either `cpu_run` is not the only
+path into the guest, or the per-slice overhead outside `uc_emu_start` dominates. Not determined.
+
+### What this is worth
+
+The code stays, behind its flag, with the failure modes at the top of its own header so nobody
+rediscovers them — but **nothing from it may be quoted**, and it says so where it would be read.
+
+One thing it did establish, and only because the answer is near zero under every gate: the LZMA band
+costs ~137 ms of a 7548 ms load interval under v1, the same order as `ABSHIM_LZMATIME`'s independently
+measured 247 ms. **R773f's refutation is corroborated by a second instrument.** That is the whole of
+what this run supports.
+
+### For the next attempt
+
+Establish the DENOMINATOR before any attribution: measure how much wall time a run actually spends
+inside `uc_emu_start`, and reconcile it against the frame rate. All three gates above produced
+confident-looking percentages of a quantity none of them had established. A share whose denominator is
+unknown is not a measurement.
+
 ## 🛑 R773f — **THE LZMA LEVER IS REFUTED. In WALL CLOCK it is 0.86% of a level entry, not 19%.** The byte profiler overstated it by 24x.
 
 Read this before R773 below, which it corrects. R773 identified LZMA correctly and located it correctly;

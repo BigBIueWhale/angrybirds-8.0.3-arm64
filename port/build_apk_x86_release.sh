@@ -551,6 +551,13 @@ if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_LZMATIME"
   echo "   !! DIAGNOSTIC BUILD: LZMA wall-clock probe ENABLED (its own hooks slow the run; read the SHARE)"
 fi
+# ABSHIM_TPROF=1 is the TIME profiler R773f asked for: a 1 kHz wall-clock sampler over the engine
+# image, so a share is a share of TIME. GPROF's shares are emulated BYTES and the two differed by 24x
+# on the LZMA coder — a byte histogram cannot tell a hot cheap loop from an expensive one.
+if [ "${ABSHIM_TPROF:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_TPROF"
+  echo "   !! DIAGNOSTIC BUILD: 1 kHz guest TIME profiler ENABLED"
+fi
 # ABSHIM_PNGVERIFY=1 runs a native PNG Paeth un-filter ALONGSIDE the emulated one and asserts they
 # agree byte for byte. It accelerates nothing and changes no behaviour — it exists so that replacing
 # the emulated body later is backed by evidence rather than by the disassembly reading convincingly.
@@ -1114,6 +1121,7 @@ if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmfast.apk";
 # suffix-ordering defect R772m fixed in build_apk.sh. A trailing suffix cannot be overridden.
 if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaargs.apk"; fi
 if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmatime.apk"; fi
+if [ "${ABSHIM_TPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-tprof.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

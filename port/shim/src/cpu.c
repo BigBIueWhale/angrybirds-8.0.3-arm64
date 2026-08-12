@@ -482,7 +482,22 @@ uc_err cpu_run(cpu_t *c, uint32_t start, uint64_t budget){
     uint32_t pc = start;
     t_lj_pending = 0;
     for (;;){
+#ifdef ABSHIM_TPROF
+        /* R773g: the TIME profiler's sampler must know whether the emulator is executing RIGHT NOW,
+         * and neither thing it can see from outside answers that. "Has a block retired since the last
+         * sample" counts samples taken while the guest is stopped, and they land on whatever ran last
+         * — systematically a RETURN, which is how the first run reported nativeUpdate's epilogue at a
+         * suspiciously steady ~293 ms in every interval. "Has a block retired in the last few
+         * nanoseconds" rejects almost everything, because one emulated block takes longer than that:
+         * it reported 3-13 ms of guest execution per 5000 ms interval. Only the emulator thread knows,
+         * so it says so. */
+        extern volatile int g_tp_running;
+        g_tp_running = 1;
+#endif
         uc_err e = uc_emu_start(c->uc, pc, RG_RET, 0, budget);
+#ifdef ABSHIM_TPROF
+        g_tp_running = 0;
+#endif
         if (e != UC_ERR_OK) return e;
         if (t_lj_pending){ t_lj_pending = 0; pc = t_lj_target; continue; }  /* longjmp: resume at setjmp site */
 #ifdef ABSHIM_NATIVEMIX

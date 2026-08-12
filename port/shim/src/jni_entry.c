@@ -662,6 +662,132 @@ static void lzt_dump(const char *why){
 }
 #endif
 
+#ifdef ABSHIM_TPROF
+/* ---- TPROF: a TIME profile of guest code — ⚠️ NOT TRUSTWORTHY YET, DO NOT QUOTE ITS OUTPUT --------
+ *
+ * 🛑 READ THIS BEFORE USING IT (R773g). Three sampling-gate strategies were tried and all three
+ * produced numbers that cannot be right. The code is kept because the failure modes are informative
+ * and the next attempt should not rediscover them, NOT because it works:
+ *
+ *   v1  "count the sample if a block retired since the last sample" — counts samples taken while the
+ *       guest is STOPPED, and they land on whatever ran last, which is systematically a RETURN. It
+ *       duly reported engine+0x1dd3e4 — the `vpop {d8}` / `pop {r4-r11,pc}` epilogue of nativeUpdate —
+ *       at ~293 ms in EVERY 300-frame interval, steady to within 2% whether loading or idling in a
+ *       menu. A profiler measuring the exit door.
+ *   v2  "count it if a block retired between two back-to-back reads of the counter" — those reads are
+ *       nanoseconds apart and one emulated block takes longer than that, so it rejected nearly
+ *       everything: 3-13 ms of guest execution per 5000 ms interval.
+ *   v3  "count it if the emulator thread says it is inside uc_emu_start" (a flag published by
+ *       cpu.c) — reported 98% idle, i.e. 30 ms in-guest out of 1739 ms, which contradicts v1's 69%.
+ *       Either cpu_run is not the only path into the guest, or the slice overhead outside
+ *       uc_emu_start dominates; that was not resolved.
+ *
+ * WHAT THE NEXT ATTEMPT NEEDS: establish the ground truth first — instrument how much wall time is
+ * actually spent inside uc_emu_start over a whole run, and reconcile it with the frame rate — before
+ * trusting any per-block attribution. An instrument whose denominator is unknown cannot produce a
+ * share, and three of these produced confident-looking shares anyway.
+ *
+ * The one thing it DID establish, and only because the answer was near zero either way: the LZMA band
+ * costs ~137 ms of a 7548 ms load interval under v1, the same order as ABSHIM_LZMATIME's independently
+ * measured 247 ms. That corroborates R773f's refutation; nothing else here should be cited.
+ *
+ * ---- original rationale, still valid as motivation ------------------------------------------------
+ *
+ * R773f is why this exists. `ABSHIM_GPROF` weights each basic block by its byte length every time it
+ * runs, and I read that as time. For the LZMA range coder — a handful of tiny blocks, translated once,
+ * executed billions of times — it overstated the real cost by 24x: 20.6% of emulated bytes was 0.86%
+ * of wall clock. A byte histogram cannot tell a hot cheap loop from an expensive one, and the decision
+ * it was informing was whether to write several hundred lines of decoder.
+ *
+ * WHY SAMPLING, AND WHY NOT THE OBVIOUS ALTERNATIVES
+ *   * Timing every block with clock_gettime costs ~20 ns against blocks that often take less than
+ *     that. The instrument would dominate what it measures.
+ *   * Sampling every Nth BLOCK is what GPROF already effectively does — the chance of landing on a
+ *     block is proportional to how often it EXECUTES, which is work again, not time.
+ *   * Sampling on a WALL-CLOCK timer is the standard answer: the chance of landing on a block is
+ *     proportional to the TIME spent in it. That is the property being asked for.
+ *
+ * So: the block hook does one plain store (the current block address) and one counter bump — no clock
+ * call, no lock — and a separate host thread wakes every millisecond and records whatever it finds.
+ *
+ * THE IDLE TRAP, handled rather than discovered later: when the guest is not running (between frames,
+ * blocked on the BEL, waiting on the mixer) `g_tp_cur` keeps its last value, and a naive sampler would
+ * charge all of that dead time to whichever block happened to be last. The sequence counter is the
+ * fix — a sample counts only if the guest has executed at least one block since the previous sample.
+ * Samples that find no progress are counted separately and REPORTED, because "the guest was idle 60%
+ * of the interval" is itself a result and must not be silently folded into a percentage.
+ *
+ * The race on g_tp_cur is deliberate and benign: a torn or stale read costs one misattributed sample
+ * out of thousands, and a lock here would serialise the emulator against the sampler.
+ */
+/* Its own hash, not GPROF's: TPROF must build with GPROF absent, and it did not the first time.
+ * Knuth multiplicative, top 12 bits for 4096 slots. */
+#define TP_HASH(a) (((a) * 2654435761u) >> 20u)
+#define TP_SLOTS  4096u
+#define TP_PROBE  8u
+static struct { uint32_t addr; uint32_t hits; } g_tp[TP_SLOTS];
+static volatile uint32_t g_tp_cur;          /* last block entered, plain store from the hook */
+static volatile uint32_t g_tp_seq;          /* bumped per block, so the sampler can see progress */
+volatile int g_tp_running;                  /* set by cpu.c around uc_emu_start — NOT static */
+static unsigned long long g_tp_samples, g_tp_idle, g_tp_prev_s, g_tp_prev_i;
+static volatile int g_tp_stop;
+
+static void tp_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)uc; (void)size; (void)user;
+    g_tp_cur = (uint32_t)addr;
+    g_tp_seq++;
+}
+static void *tp_sampler(void *arg){
+    (void)arg;
+    uint32_t last_seq = 0;
+    while (!g_tp_stop){
+        struct timespec ts = {0, 1000000L};   /* 1 ms */
+        nanosleep(&ts, NULL);
+        /* TWO reads, not one. The first version asked only "has the guest made progress SINCE the
+         * last sample", which is not the same as "is the guest running NOW" — and the difference is
+         * not academic. When the guest runs briefly and stops, the sample still counts and lands on
+         * whatever block was last, and the last block before handing control back is systematically a
+         * RETURN. The first run of this profiler duly reported engine+0x1dd3e4 at ~293 ms in every
+         * single interval, steady to within 2% whether the game was loading or sitting in a menu —
+         * and that block ends `vpop {d8}` / `pop {r4-r11,pc}`, the epilogue of nativeUpdate. It was
+         * measuring the exit door, not the work.
+         *
+         * A running guest retires millions of blocks a second, so re-reading the counter after the
+         * address settles the question: unchanged means the emulator is not executing right now. */
+        if (!g_tp_running){ g_tp_idle++; continue; }     /* the emulator is not executing right now */
+        uint32_t seq = g_tp_seq;
+        if (seq == last_seq){ g_tp_idle++; continue; }   /* running but stalled (a bridge, a lock) */
+        last_seq = seq;
+        uint32_t a = g_tp_cur, h = TP_HASH(a);
+        for (unsigned i = 0; i < TP_PROBE; i++){
+            uint32_t s = (h + i) & (TP_SLOTS - 1u);
+            if (g_tp[s].addr == a || g_tp[s].addr == 0u){ g_tp[s].addr = a; g_tp[s].hits++; break; }
+        }
+        g_tp_samples++;
+    }
+    return NULL;
+}
+static void tp_dump(const char *why, unsigned topn){
+    unsigned long long ds = g_tp_samples - g_tp_prev_s, di = g_tp_idle - g_tp_prev_i;
+    g_tp_prev_s = g_tp_samples; g_tp_prev_i = g_tp_idle;
+    if (!ds){ LOG("[tprof] %s: 0 samples this interval (%llu idle) — the guest ran no blocks, so there "
+                  "is nothing to attribute", why, di); return; }
+    /* Each sample is ~1 ms of guest-running time, so a share here IS a share of time. */
+    LOG("[tprof] %s: %llu ms sampled in-guest, %llu ms idle (%.0f%% of the interval was NOT the guest)",
+        why, ds, di, 100.0*(double)di/(double)(ds+di));
+    unsigned n = 0; static uint32_t idx[TP_SLOTS];
+    for (unsigned i = 0; i < TP_SLOTS; i++) if (g_tp[i].addr) idx[n++] = i;
+    for (unsigned k = 0; k < topn && k < n; k++){
+        unsigned best = k;
+        for (unsigned i = k + 1; i < n; i++) if (g_tp[idx[i]].hits > g_tp[idx[best]].hits) best = i;
+        uint32_t t = idx[k]; idx[k] = idx[best]; idx[best] = t;
+        LOG("[tprof] #%02u engine+0x%08x  %6.2f%%  samples=%u",
+            k + 1, (unsigned)(g_tp[idx[k]].addr - RG_ENGINE),
+            100.0*(double)g_tp[idx[k]].hits/(double)g_tp_samples, g_tp[idx[k]].hits);
+    }
+}
+#endif
+
 #ifdef ABSHIM_PNGFAST
 /* ---- PNGFAST: actually skip the emulated body, having proved the native one agrees -------------
  *
@@ -5694,6 +5820,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #ifdef ABSHIM_LZMATIME
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); lzt_dump(w); }
 #endif
+#ifdef ABSHIM_TPROF
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); tp_dump(w, 20u); }
+#endif
 #ifdef ABSHIM_INPUTLAT
             il_dump();
 #endif
@@ -6991,6 +7120,23 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
                   RG_ENGINE+0x76aa58u, RG_ENGINE+0x76aa58u);
       LOG("[lzmatime] armed on LzmaDec_DecodeToBuf (engine+0x76a2f8, exits +0x76a8e4/+0x76aa58) — "
           "OBSERVATION ONLY. A run reporting 0 calls means the hooks never fired, not that LZMA is free.");
+    }
+#endif
+#ifdef ABSHIM_TPROF
+    { static uc_hook htp; static pthread_t tpth;
+      uc_hook_add(G.cpu.uc,&htp,UC_HOOK_BLOCK,(void*)tp_block,NULL,
+                  RG_ENGINE, RG_ENGINE + (uint64_t)G.ld.img.image_size);
+      /* Same bound GPROF uses — the MAPPED span, not the file size — so blocks past .bss-extended
+       * segments are not silently outside the profile. */
+      if (pthread_create(&tpth,NULL,tp_sampler,NULL)==0){
+          pthread_detach(tpth);
+          LOG("[tprof] armed: 1 kHz wall-clock sampler over engine+0..0x%x. Shares here are TIME, "
+              "unlike [gprof]'s which are emulated BYTES (R773f: they differed by 24x).",
+              (unsigned)G.ld.img.image_size);
+      } else {
+          LOG("[tprof] FAILED to start the sampler thread — every share below would be 0%% and that "
+              "would mean nothing was measured, not that nothing was slow");
+      }
     }
 #endif
 #ifdef ABSHIM_GPROF
