@@ -6220,6 +6220,41 @@ A boot that silently produces a blank screen is the worst shape of failure for t
 crashes, the process is alive, and the only symptom is that the game never appears. It is also
 exactly the class of defect meant by "the whole system needs to be actually completely correct".
 
+## The static hunt for the writer: NOT FOUND, and the first scan LIED about having looked (R772r)
+
+`nativeRenderThread` returns a `.bss` byte at `0x00ABB104`; "false" means nothing had set it. Finding
+the writer statically was attempted and **failed** — recorded with the method, because the failure is
+instructive and the next person should not repeat the cheap version.
+
+🛑 **The first sweep reported `scanned .text (9622592 bytes) … NO writer found`. It had scanned 324
+bytes.** `capstone`'s `disasm()` STOPS at the first word it cannot decode, and a 9.6 MB `.text` full
+of literal pools and mixed data hits one almost immediately — after **81 instructions**, at
+`0x00037f80`. The confident-sounding null covered 0.003% of the section.
+
+**The positive control caught it, and nothing else would have.** The scan was asked to find the
+`nativeRenderThread` READER at `0x001da904` — an address already disassembled by hand. It could not:
+`*** NOT FOUND — the scan cannot even see the known reader, so the earlier 'NO writer found' proves
+nothing at all ***`. With `md.skipdata = True` the sweep decodes 2,405,648 instructions, reaches the
+end of `.text`, and the control passes.
+
+**What the fixed scan does establish:** the base `0x00ABB0A8` is computed in **40** places, including
+the JNI entries (`nativeGetPossibleOrientations`, `nativeConfig`, `nativeResize`,
+`nativeRenderThread`) and a cluster at `0x001d93e4-0x001d9df8` that is almost certainly the same
+translation unit. **None of that cluster stores to `+0x5c` within 16 instructions of taking the base.**
+
+⚠️ **What it does NOT establish, and the number that must not be quoted:** the same scan reports "78
+stores to `0x00ABB104`". **Those are noise.** It pairs a store with a recent base computation by
+REGISTER NAME, with no liveness or control-flow analysis, across 9 MB in which `r4` is reused
+constantly — the first "hit" is 5.5 KB past its supposed base computation, certainly a different
+function. A heuristic that cannot distinguish a live base register from a reloaded one produces
+candidates, not findings.
+
+**Next step, if this is ever worth pursuing:** Ghidra, which the owner explicitly offered at the
+outset and which does the function-boundary and dataflow analysis a linear sweep cannot. Weighed
+against a defect seen **once in 141 launches and never on the A56**, that is not obviously worth the
+session — the launch check in `phone_belyield_test.sh` will name it if it ever appears on the phone,
+which is the cheap half of the value.
+
 ## Rate — CORRECTED. The first figure was alarmist by a factor of ~47.
 I wrote "**1 of 3** audio-ON mirror runs", which is what a three-sample window showed. **With a
 proper denominator it is about 1 in 141.**
