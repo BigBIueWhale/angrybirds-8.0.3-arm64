@@ -6494,6 +6494,47 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773ac — I TRIED TO MECHANISE R773ab AND WITHDREW IT: **the evidence I justified it with was my own misreading.**
+
+R773ab said the queue's staleness could not be mechanised. Before accepting that I tested a candidate
+rule — *a queue entry naming an R-number the index marks CLOSED* — against the corpus:
+
+    R-numbers cited in the phone-window section : R222 R223 R319 R530 R540 R567 R570 R572 R768 R769 …
+    of those, marked CLOSED in the index        : R567 R570
+
+**Exactly the two stale items, no false positives among the other twelve.** On that basis I wrote
+`test_queuestale.sh`. It was wrong, and so was the basis.
+
+**R570's hit was never a stale task.** It comes from item 0's heading, which cites it as *context* —
+*"(Item 1 below also traces to something that reached them: R570's hang.)"* — and from the paragraph
+I had just written explaining that R570 CLOSED item 3. **The "2 out of 2, no false positives" that
+justified building the check counted a false positive as a true positive.** The rule only ever had one
+real case: item 2's *"Close R567"*.
+
+Three refinements, three new edges:
+
+1. section-scoped — flagged the paragraph explaining the closure, i.e. **punished citing evidence**;
+2. task-line-scoped — flagged item 0's heading, which carries a parenthetical citation;
+3. per-line strikethrough stripping (a genuine bug: `~~.*?~~` with `DOTALL` spanned newlines, deleted
+   the text between two struck passages and glued the remnants onto item 0's heading) — fixed that, and
+   the parenthetical remained.
+
+**Withdrawn and deleted.** A check that fires on legitimate citations gets bypassed rather than fixed —
+this file says so about four earlier guards — and each patch moved the false positive rather than
+removing it. Shipping it would have taxed the correct behaviour this record depends on: naming the
+finding you are relying on.
+
+### What is actually true
+
+**One of the two cases was mechanisable and one was not, and I over-read a coincidence into a rule.**
+Item 2 named its finding; item 3 asserted something the index contradicted, which no pattern catches.
+R773aa's habit — *read the list the window will be worked from, top to bottom, against the index* —
+remains the only thing that has caught both. It is two-for-two by hand and zero-for-three by machine.
+
+The general lesson, which cost three iterations: **validating a heuristic against cases you already
+know the answer to requires checking WHY each hit fired, not just that the count matched.** Both hits
+matched; only one meant what I assumed.
+
 ## 🛑 R773ab — AND THE ITEM BELOW IT WAS STALE TOO. **Two of the queue's four entries were already done.**
 
 Having found item 2 closed (R773aa), the same read was applied to item 3 — *"≥30 minutes of ACTIVE
