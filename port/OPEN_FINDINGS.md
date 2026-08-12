@@ -6834,6 +6834,43 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## 🐛 R775g — **CORRECTION TO R775's LABEL: every one of those captures is POACHED EGGS 3-1 (`Level43`), not "level 1". The measurement is unaffected; it gets STRONGER.**
+
+I labelled R775's three captures *"Poached Eggs level 1"* because I tapped the **first tile of the
+grid**. The engine says otherwise — driving level entries with a clean logcat, the only asset path
+that appears is:
+
+    levels/1_PoachedEggs/Level43
+
+**The grid tiles are numbered PER PAGE, and the grid opens on the LAST page the owner reached.**
+Three independent confirmations, none of them my assumption:
+
+1. The grid shows a **left chevron and no right one** — it is the last page. That also explains two
+   earlier failures in this session that I wrote off as flaky input: a swipe and two chevron taps
+   that "would not page right". They were not flaky. There was nowhere to go.
+2. The page indicator under `145/189` reads **3**.
+3. The arithmetic: Poached Eggs is 63 levels at 21 per page, so page 3 tile 1 = 42 + 1 = **Level43**.
+
+**And a pixel comparison closes it**: the frame captured while the log said `Level43` differs from the
+capture I had labelled "L1_FIXED" by **0.025% of sampled pixels** (mean absolute difference 0.07 of
+765) — the same scene, down to sprite jitter.
+
+✅ **THIS MAKES R775 STRONGER, NOT WEAKER.** Every ratio in it is a comparison of three captures of
+the *same* level, so the numbers do not move: control **1.616x** authored, fix **1.000x**. But the
+level they were taken on is **the exact one the owner reported** — the record has wanted "3-1
+visually verified with the fix" since R729e, and it now has better than visual: 3-1 measured at
+**1.000x of its own authored framing**, against a reference captured on the same phone.
+
+📌 Renamed accordingly, ledger paths and descriptions updated, hashes unchanged:
+`PHONE_aspectfix_3-1_Level43_{CONTROL,FIXED}.png`,
+`PHONE_3-1_Level43_REFERENCE_4x3_authored.png`, `PHONE_3-1_Level43_CONTROL_panned_right.png`.
+
+🐛 **THE LESSON.** I identified a level from **tile position** while the engine was writing the
+level's filename into logcat the whole time. R729e's own entry says identity must come from the
+pause overlay *"not from tile position"* — the same mistake, in the same episode, recorded in this
+file. One `grep -aoE 'levels/[A-Za-z0-9_/]+'` is the whole check, and every phone script that enters
+a level already runs it as a premise. **Read the identity out of the log, never off the grid.**
+
 ## ⭐⭐⭐⭐⭐ R775 — **"WHICH FRAMING IS *CORRECT*?" — SETTLED BY MEASUREMENT AGAINST THE GAME'S OWN AUTHORED ASPECT, ON THE PHONE. The fix is 1.000x; the control is 1.616x.**
 
 The owner stopped me mid-victory-lap with the right objection: I had captured the same level under
@@ -6866,7 +6903,7 @@ Both cannot be true. The measurement below supports **R753w**: the zoom *limit* 
 ⭐ **THE REFERENCE THAT WAS MISSING ALL ALONG: force the phone to the AUTHORED ASPECT.** Rovio's
 `ipad` profile is 1024x768 = 4:3. `adb shell wm size 1440x1080` is the same 4:3 at the phone's own
 1080 px height, so it is directly comparable — and it is what the designers framed. Ran the CONTROL
-build there, same level (Poached Eggs 1), same save. Display reset with `wm size reset` immediately
+build there, same level (Poached Eggs **3-1** = `Level43.lua`), same save. Display reset with `wm size reset` immediately
 after; verified back at `1080x2340`.
 
 **Then measured apparent world scale — px per world unit — off the pixels, two independent ways:**
@@ -6902,8 +6939,8 @@ used to cause is separately fixed and confirmed (R774), so the remaining decisio
 number attached.
 
 📌 Evidence, all pinned by sha256 in `reports/shots/visual_confirmations.tsv`:
-`PHONE_L1_REFERENCE_4x3_authored.png` (the reference), `PHONE_aspectfix_L1_CONTROL.png`,
-`PHONE_aspectfix_L1_FIXED.png`. Phone left on `26838af5328fc264` (both fixes); revert with
+`PHONE_3-1_Level43_REFERENCE_4x3_authored.png` (the reference),
+`PHONE_aspectfix_3-1_Level43_CONTROL.png`, `PHONE_aspectfix_3-1_Level43_FIXED.png`. Phone left on `26838af5328fc264` (both fixes); revert with
 `adb install -r out/angrybirds-8.0.3-arm64.apk`.
 
 🐛 **THE LESSON, and it is the same one this file keeps writing down:** I produced a control/fixed pair
