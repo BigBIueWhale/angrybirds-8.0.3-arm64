@@ -5989,11 +5989,47 @@ strength of that, I "improved" the guard from `trip at 0` — which was correct 
 tenth of the taps`, **a threshold that can never be met**, converting a working check into one that
 fails every run. Restored to a presence check with the reason written in the script.
 
-**What that leaves genuinely established:** input waits measured small (≤11 ms per interval) even in a
-run containing multi-second holds. **What is still NOT established:** whether any tap actually landed
-INSIDE one of those holds — the harness taps on a fixed 1 s cadence and cannot target the window. So
-the latency question stays open, but for a sharper reason than before: not "no input reached the
-guest", but "input reached the guest and never happened to collide with a long hold".
+**And the timestamps settle it: the taps and the long holds NEVER OVERLAPPED — by construction.**
+
+    the three holds >1 s ENDED at   07:47:52.295 (1811 ms)
+                                    07:48:01.289 (5854 ms)
+                                    07:48:03.807 (2438 ms)   -> they ran ~07:47:50 to 07:48:04
+    rendering reached frame[601] at 07:48:11.202
+    tapping began just after that, and ran to ~07:50:22
+
+**Tapping started 7 seconds after the last long hold finished.** So "input waits are small" was
+measured in a window that contained no long hold at all — it says nothing whatever about the
+mechanism, and the harness CANNOT say anything, because waiting for `frame[601]` before tapping is
+precisely what puts the taps after the startup loads. The design forbids the collision it exists to
+create.
+
+**That is the real finding, and it is about the harness, not the shim.** The multi-second holds in
+these runs are STARTUP loads, and the game is not interactive then — no touch can reach it. To
+observe input queued behind a long hold you need an IN-GAME load (a level transition mid-session)
+with taps aimed at that transition, which is what R772p's "drive real navigation" note already said
+and which remains unbuilt.
+
+✅ **AND THEN IT WAS ANSWERED — from the PROVEN harness, without building a third tap script.**
+`emu_modern_progress.sh` drives real navigation, so unlike the tap harnesses it DOES produce in-game
+holds; and control and fixed runs of it already existed. Both contain the collision opportunity the
+tap harnesses could never create:
+
+    run                in-game holds (ms)              input-bucket wait   worst interval
+    control (belfair)  1758, 193, 745, 208, 1259       0.097 ms/call       0.36 ms/call
+    belyield100 #1     1669, 150, 751, 185, 1156       0.049 ms/call       0.50 ms/call
+
+**Input does not queue behind those holds.** A touch stuck behind the 1758 ms hold would put a large
+`belwait` in some interval; the entire bucket totals 16 ms across 165 calls.
+
+**So the mechanism is REFUTED, and the reason is instructive:** "input takes the same lock, therefore
+it waits behind a long hold" is true of the lock and false of the system. Android's input dispatcher
+queues events OUTSIDE the shim and delivers them when the app consumes them — so `nativeInput` is
+called when the guest is available, not while it is blocked. The lock is never the queue.
+
+⚠️ **Held to what it is:** `other` is a mixed bucket (every non-render, non-mix native), so this
+bounds input's wait rather than isolating it. That bound is 0.36 ms/call in a run containing a 1758 ms
+hold, which is enough to answer the question asked. **No input-latency win should be claimed for
+`ABSHIM_BELYIELD`** — the audio win is real and separately measured; this one is not there to have.
 
 **The original write-up follows, kept for the record:**
 
