@@ -54,7 +54,14 @@ fi
 [ "$("$ADB" devices | awk 'NR>1 && $2=="device"' | grep -c .)" -eq 1 ] || { say "FATAL: need exactly 1 device"; exit 1; }
 
 # This reads the SHIPPING deliverable's behaviour, so it must be the thing installed.
-SHIP=out/angrybirds-8.0.3-arm64.apk
+# R775k: …unless you point it somewhere else. `ABAPK=<path>` overrides the target, matching the
+# convention `phone_mem_soak.sh` already uses, and the identity check below then pins THAT build
+# instead. The R286 note under this line predicted the need exactly — "starts protecting the moment
+# this script is pointed at a variant" — and the moment arrived: R775j built a belyield variant with
+# the instrumentation compiled OUT, so the shim can no longer report its own audio behaviour. An
+# AudioFlinger underrun counter is the only instrument left that does not depend on what was removed,
+# which makes measuring a non-deliverable build the whole point rather than an edge case.
+SHIP="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
 # R286: guarded for the same reason as its siblings. Today SHIP is the deliverable, which the guard
 # skips (the claim gate covers it) — so this costs nothing now and starts protecting the moment this
 # script is pointed at a variant, which is exactly when it would otherwise be forgotten.

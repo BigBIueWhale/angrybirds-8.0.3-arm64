@@ -1,5 +1,5 @@
-commit	7c8dd9c3ad3c03598cf85dce27ff63b3cfa9ad9f
+commit	b7588c9f18a07dc2a4c42355456555a09701a8cd
 apk	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6
 entrypoint	port/reproduce.sh
-image	sha256:0ceb44dac721
+image	sha256:e1ab811240e4
 toolchain	apksigner=31.0.2-1 zipalign=1:10.0.0+r36-1 zip=3.0-12build2 python3=3.10.6-1~22.04.1 jdk=17.0.19+10-1~22.04.2 ndk=android-ndk-r26d

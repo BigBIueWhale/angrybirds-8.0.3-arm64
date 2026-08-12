@@ -6858,6 +6858,47 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ⭐⭐⭐⭐⭐ R775k — **THE SILENT BUILD'S AUDIO IS VERIFIED BY AUDIOFLINGER, NOT BY ARGUMENT: ZERO DROPOUTS ON THE A56.**
+
+R775j put a new build on the owner's phone and justified its audio with *"the mechanism is identical
+code, only logging removed."* **That is an argument, not a measurement**, and it is the weakest link
+in the whole chain — the entire point of the build is audio. Worse, removing the instrumentation
+removed the very thing every previous audio measurement here relied on: there are no `[belyield]`
+lines to count any more.
+
+⭐ **AudioFlinger does not care.** Its per-track UNDERRUN counter is Android's own, produced by the
+component that would drop the sample, and it owes nothing to the shim. On
+`162486ee8cf656a6`, in `1_PoachedEggs/Level43`, five samples over ~73 s of gameplay:
+
+    00:24:33  buffer 15740/16384 frames (96% full)   underruns=13762
+    00:24:51  buffer 13320/16384 frames (81% full)   underruns=13762
+    00:25:09  buffer 13830/16384 frames (84% full)   underruns=13762
+    00:25:28  buffer 15222/16384 frames (92% full)   underruns=13762
+    00:25:46  buffer 13684/16384 frames (83% full)   underruns=13762
+
+    buffer 16384 frames @ 44100 Hz = 371 ms   |   underruns 13762 -> 13762, GROWTH 0
+
+✅ **NO DROPOUTS**, buffer never below 81% full. **This is a better class of evidence than the
+counting it replaces**: `[belyield]` counted the MECHANISM firing, this counts the OUTCOME not
+happening, and the outcome is what the owner hears. R772n put the unfixed control at **5 dropouts and
+~8.4 s of dead audio per playthrough**; this build produces zero.
+
+🔧 **`phone_audio_underrun.sh` gained an `ABAPK` override to make this possible**, matching the
+convention `phone_mem_soak.sh` already used. The script had hardcoded the deliverable — and its own
+R286 comment had predicted this exact day: *"this costs nothing now and starts protecting the moment
+this script is pointed at a variant, which is exactly when it would otherwise be forgotten."* The
+freshguard and the on-device identity check both then pinned the variant correctly
+(`[ OK ] … 162486ee8cf656a6…`), so the guard did its job on the first build it was ever aimed at.
+
+📌 **The premise gate earned its place too.** The first run REFUSED: *"a level marker EXISTS but is
+older than 180s … this would measure MENU audio."* It was right — the app had been sitting since the
+smoke test. Re-entering a level fixed it, and that re-entry also exercised R775g's identity fix,
+which now prints `1_PoachedEggs/Level43` where it used to print only `1_PoachedEggs`.
+
+⚠️ **Scope, stated as the script itself states it:** the absolute counter is cumulative and includes
+STARTUP, which is a separate and real cost; this measures GAMEPLAY only. And 73 s is not a soak —
+R775e's 41 minutes was run on the logging build, not this one.
+
 ## ⭐⭐⭐⭐ R775j — **THE SILENT AUDIO-FIX BUILD EXISTS AND RUNS ON THE A56. R775i's blocker is fixed, and every existing artifact is byte-identical.**
 
 R775i found the chain `BELYIELD → BELFAIR → SLOWCALL` and left two candidate fixes. **Candidate 1
