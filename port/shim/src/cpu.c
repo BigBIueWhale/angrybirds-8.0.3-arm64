@@ -494,7 +494,24 @@ uc_err cpu_run(cpu_t *c, uint32_t start, uint64_t budget){
         extern volatile int g_tp_running;
         g_tp_running = 1;
 #endif
+#ifdef ABSHIM_EMUTIME
+        /* R773h: the DENOMINATOR R773g said to establish before any per-block attribution. Two of that
+         * entry's three sampling gates disagreed by 35x about how much of the wall clock the emulator
+         * is even executing for, and neither could be checked because nobody had measured the total.
+         * This measures it directly, at the one place the guest is entered.
+         *
+         * Two clock reads per uc_emu_start (~40 ns). If the slices are short enough for that to matter,
+         * that IS the finding. */
+        struct timespec _et0, _et1; clock_gettime(CLOCK_MONOTONIC, &_et0);
+#endif
         uc_err e = uc_emu_start(c->uc, pc, RG_RET, 0, budget);
+#ifdef ABSHIM_EMUTIME
+        clock_gettime(CLOCK_MONOTONIC, &_et1);
+        { extern volatile unsigned long long g_emu_ns, g_emu_calls;
+          g_emu_ns += (unsigned long long)(_et1.tv_sec - _et0.tv_sec) * 1000000000ull
+                    + (unsigned long long)(_et1.tv_nsec - _et0.tv_nsec);
+          g_emu_calls++; }
+#endif
 #ifdef ABSHIM_TPROF
         g_tp_running = 0;
 #endif

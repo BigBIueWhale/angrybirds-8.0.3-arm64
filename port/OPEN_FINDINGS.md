@@ -6494,6 +6494,66 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773h — THE DENOMINATOR, MEASURED: the emulator runs **77% of wall clock**. R773g's three gates are all explained, and the profiler now VALIDATES against an independent instrument.
+
+R773g said: establish the denominator before trusting any attribution. Done — and finding it required
+first discovering that **I had been instrumenting the wrong function**.
+
+### `cpu_run` is not where the game runs
+
+`ABSHIM_EMUTIME` times each `uc_emu_start` and reports it against wall clock. Pointed at `cpu.c`'s
+`cpu_run` — which held the only `uc_emu_start` in `src/`, so I assumed it was the guest entry — it
+reported **zero calls, in every interval of a complete run**. That path serves `bridge_libc`'s memcmp
+and a dispatch fallback; during gameplay it is idle.
+
+The real entry is **`sched.c:380`**, inside the scheduler's run loop. Moving both instruments there:
+
+    interval        inside uc_emu_start   of wall    share   slices   mean slice
+    boot [1->301]         8245 ms          11618 ms   71.0%   55078     0.150 ms
+    play [601]            4015 ms           5169 ms   77.7%    1018     3.944 ms
+    play [901]            4457 ms           5372 ms   83.0%    1020     4.369 ms
+    play [1801]           3437 ms           5018 ms   68.5%    1022     3.363 ms
+
+**The emulator executes for 68–83% of wall clock, ~77% typically**, in ~3.4 slices per frame. Boot
+slices 55,078 times at 0.15 ms — the scheduler is far finer-grained there.
+
+### That adjudicates all three of R773g's gates
+
+| gate | verdict |
+|---|---|
+| v1 — 69% in-guest | **RIGHT.** It matches the measured 68–83%. Its *attribution* was biased toward exit blocks; its total was sound. |
+| v2 — 0.2% in-guest | **BROKEN**, as suspected: two counter reads nanoseconds apart. |
+| v3 — 98% idle | **RIGHT, AND I MISJUDGED IT.** It faithfully reported that `cpu_run` is idle. I recorded it as a third failure when it was the instrument telling me my model of the shim was wrong. |
+
+### The profiler is now validated, and the exit-block bias is gone
+
+With `g_tp_running` published from the real entry, `ABSHIM_TPROF` and `ABSHIM_EMUTIME` were compiled
+into ONE binary so the profiler could be checked against its own denominator in the same run:
+
+    frame     TPROF ms   EMUTIME ms   ratio
+    [601]        3181        4055      0.78
+    [901]        3093        4201      0.74
+    [1801]       3302        3682      0.90
+    [2401]       3060        4073      0.75
+
+Agreement within 0.59–0.90, typically ~0.78, and **the residual has a mechanism**: TPROF additionally
+requires that a guest block retired since the previous sample, so it excludes time spent inside bridge
+callbacks — which are host code running *within* `uc_emu_start`. So ~22% of emulator-resident time is
+bridge work, which is a result rather than an error.
+
+⭐ **And `engine+0x1dd3e4` — the `nativeUpdate` epilogue that v1 put at ~293 ms in every interval — is
+now 0 ms in every interval.** The bias is not reduced, it is gone.
+
+### The lead this hands over
+
+`engine+0x7d1680` is the steadiest consumer under the validated instrument: **203–358 ms per 300-frame
+interval, in every interval**, load or idle — roughly 0.7 ms of every frame, ~6–7% of in-guest time.
+Disassembly shows a refcount decrement (`ldr r2,[r9,#0x40]` / `sub r2,r2,#1` / branch-if-zero to a free
+path) guarded by `tst r3,#12` and `tst r3,#4`, with pointer swaps at `[r9,#0x14]`/`[r9,#0x18]` — a
+**reference-counted release-and-maybe-free path**. It is NOT identified beyond that, and after R773b
+and R773f the rule here is that a shape is not an identification. Next: name it, then decide whether
+anything can be done about it.
+
 ## 🛑 R773g — I BUILT THE TIME PROFILER R773f ASKED FOR, AND IT IS **NOT TRUSTWORTHY**. Three gates, three impossible answers.
 
 R773f ended "the next attempt needs a time-based profile of the load window — not another byte

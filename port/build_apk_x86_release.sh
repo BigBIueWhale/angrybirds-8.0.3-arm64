@@ -558,6 +558,12 @@ if [ "${ABSHIM_TPROF:-0}" = 1 ]; then
   CUTFLAG="$CUTFLAG -DABSHIM_TPROF"
   echo "   !! DIAGNOSTIC BUILD: 1 kHz guest TIME profiler ENABLED"
 fi
+# ABSHIM_EMUTIME=1 measures the DENOMINATOR R773g said to establish first: what fraction of wall time
+# the emulator is actually executing for. Two clock reads per uc_emu_start.
+if [ "${ABSHIM_EMUTIME:-0}" = 1 ]; then
+  CUTFLAG="$CUTFLAG -DABSHIM_EMUTIME"
+  echo "   !! DIAGNOSTIC BUILD: uc_emu_start wall-clock accounting ENABLED"
+fi
 # ABSHIM_PNGVERIFY=1 runs a native PNG Paeth un-filter ALONGSIDE the emulated one and asserts they
 # agree byte for byte. It accelerates nothing and changes no behaviour — it exists so that replacing
 # the emulated body later is backed by evidence rather than by the disassembly reading convincingly.
@@ -1122,6 +1128,7 @@ if [ "${ABSHIM_LVMFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmfast.apk";
 if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaargs.apk"; fi
 if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmatime.apk"; fi
 if [ "${ABSHIM_TPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-tprof.apk"; fi
+if [ "${ABSHIM_EMUTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-emutime.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

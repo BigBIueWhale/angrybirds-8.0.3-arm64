@@ -788,6 +788,38 @@ static void tp_dump(const char *why, unsigned topn){
 }
 #endif
 
+#if defined(ABSHIM_TPROF) && !defined(ABSHIM_EMUTIME)
+/* sched.c accumulates into these under EITHER flag, so they must exist under either. */
+volatile unsigned long long g_emu_ns, g_emu_calls;
+#endif
+#ifdef ABSHIM_EMUTIME
+/* ---- EMUTIME: how much of the wall clock is the emulator actually executing? ----------------------
+ *
+ * R773g's parting instruction, and the precondition for every per-block time attribution: three
+ * sampling gates produced 69%, 0.2% and 2% for this same quantity and nothing could adjudicate,
+ * because the total had never been measured. A share whose denominator is unknown is not a
+ * measurement. cpu.c times each uc_emu_start; this reports the total against wall clock.
+ *
+ * It is also a result in its own right regardless of profiling. If the emulator executes for only a
+ * small fraction of the frame, then emulation is NOT the frame-rate bottleneck and every optimisation
+ * aimed at guest code — the native Lua VM, PNGFAST, the LZMA idea R773f killed — is working on the
+ * smaller half. That would redirect the whole performance effort, so it is worth two clock reads.
+ */
+volatile unsigned long long g_emu_ns, g_emu_calls;     /* written by cpu.c; NOT static */
+static unsigned long long g_emu_prev_ns, g_emu_prev_calls, g_emu_prev_wall;
+static void emu_dump(const char *why){
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    unsigned long long now = (unsigned long long)ts.tv_sec*1000000000ull + (unsigned long long)ts.tv_nsec;
+    unsigned long long dns = g_emu_ns - g_emu_prev_ns, dc = g_emu_calls - g_emu_prev_calls;
+    unsigned long long wall = g_emu_prev_wall ? now - g_emu_prev_wall : 0ull;
+    if (wall)
+        LOG("[emutime] %s: %.1f ms inside uc_emu_start of %.1f ms wall (%.1f%%), %llu call(s), "
+            "mean slice %.3f ms", why, (double)dns/1e6, (double)wall/1e6,
+            100.0*(double)dns/(double)wall, dc, dc ? (double)dns/1e6/(double)dc : 0.0);
+    g_emu_prev_ns = g_emu_ns; g_emu_prev_calls = g_emu_calls; g_emu_prev_wall = now;
+}
+#endif
+
 #ifdef ABSHIM_PNGFAST
 /* ---- PNGFAST: actually skip the emulated body, having proved the native one agrees -------------
  *
@@ -5822,6 +5854,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
 #endif
 #ifdef ABSHIM_TPROF
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); tp_dump(w, 20u); }
+#endif
+#ifdef ABSHIM_EMUTIME
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); emu_dump(w); }
 #endif
 #ifdef ABSHIM_INPUTLAT
             il_dump();

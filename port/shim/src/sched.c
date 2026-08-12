@@ -377,7 +377,30 @@ static uc_err run_loop(sched *S, gthread *gt){
          * ceiling. The clean, shipped gain is 2.25x fps / 2.1x startup.
          * Until that is fixed the slice is bounded synchronously only: count for a thread that has never
          * reached a bridge, bridge-boundary check for one that has. */
+#if defined(ABSHIM_EMUTIME) || defined(ABSHIM_TPROF)
+        /* R773h: THIS is where the guest actually executes. Both R773g's v3 gate and the first
+         * EMUTIME probe instrumented `cpu_run` in cpu.c, on the strength of it holding the only
+         * uc_emu_start in src/ — which was true and beside the point: that path serves bridge_libc's
+         * memcmp and a dispatch fallback, and during gameplay it is idle. EMUTIME on it reported
+         * literally ZERO calls across every interval of a full run, which is what finally located the
+         * real entry, and it also RETROSPECTIVELY VINDICATES v3: "98% idle" was not a broken gate, it
+         * was an accurate statement about a function that is not running the game. */
+        struct timespec _st0, _st1; clock_gettime(CLOCK_MONOTONIC, &_st0);
+#endif
+#ifdef ABSHIM_TPROF
+        { extern volatile int g_tp_running; g_tp_running = 1; }
+#endif
         e=uc_emu_start(S->cpu->uc, begin, RG_RET, 0, _cnt);
+#ifdef ABSHIM_TPROF
+        { extern volatile int g_tp_running; g_tp_running = 0; }
+#endif
+#if defined(ABSHIM_EMUTIME) || defined(ABSHIM_TPROF)
+        clock_gettime(CLOCK_MONOTONIC, &_st1);
+        { extern volatile unsigned long long g_emu_ns, g_emu_calls;
+          g_emu_ns += (unsigned long long)(_st1.tv_sec - _st0.tv_sec) * 1000000000ull
+                    + (unsigned long long)(_st1.tv_nsec - _st0.tv_nsec);
+          g_emu_calls++; }
+#endif
         dispatch_arm_slice(S->cpu->uc, 0);
         /* STICKY. Do NOT reset to 0: measured, resetting made the adaptive build SLOWER than plain
          * count=0 (13.84 fps vs 21.57 fps play-phase) because a slice that happens to end without
