@@ -5899,6 +5899,23 @@ slice boundary. True, and irrelevant: both sit far below the 371 ms cliff, and t
 listener can hear is whether that cliff is crossed. Tuning below 100 ms buys nothing audible while
 adding preemption exposure — so **100 ms is the dial to prefer**, and this is the argument for it.
 
+➖ **A LATENCY CLAIM I WENT LOOKING FOR AND DID NOT FIND.** Input reaches the guest through
+`shim_call` too (`jni_thunks.gen.c:46`, `MyInputHandler_nativeInput`), so it takes the SAME lock; a
+touch landing inside a 6015 ms hold must therefore wait behind it, and "breaking up long holds also
+cuts input latency" is a tempting thing to assert. **The data does not support it**, so it is not
+asserted. `[belshare]`'s `other` bucket — which is where input lands — shows:
+
+    arm              calls   wait/call   worst interval
+    control            165     0.10 ms         0.36 ms
+    belyield100 #1     163     0.05 ms         0.50 ms
+    belyield100 #2     165     0.05 ms         0.11 ms
+
+Nothing to improve: the harness taps to dismiss dialogs and advance levels, and those taps do not
+land during the multi-second load holds, so the control never shows the stall the mechanism predicts.
+**The benefit is a prediction with a sound mechanism and zero evidence**, and measuring it needs a
+harness that deliberately taps DURING a load — which does not exist yet. Recorded so nobody later
+quotes an input-latency win off this fix without building that first.
+
 ⚠️ **Still the x86 mirror.** The A56's blocks are much smaller (R222: worst mix call 95-113 ms there
 against 3361 ms here), so the phone may sit closer to the cliff than the mirror does, or comfortably
 under it. What transfers is the SHAPE — one long holder, a mixer with ~1 ms of work stranded behind
