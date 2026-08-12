@@ -6796,6 +6796,28 @@ clean-clone reproduction, `test_hashhistory.sh` and every pinned hash in the doc
 side is finished (R775e); this is the only work remaining between the owner and a deliverable that
 does not drop audio.**
 
+📏 **THE CASCADE, MEASURED RATHER THAN GUESSED — `git grep -o 'af05dc37[a-f0-9]*' | wc -l` = 185
+occurrences across 21 files**, including two shim sources (`bridge_file.c`, `jni_entry.c`), four
+ledgers under `reports/shots/`, and `README.md` / `RELEASE_NOTES.md` / `REPRODUCE.md`.
+
+🛑 **AND THE TRAP IS NOT THE COUNT, IT IS THAT MOST OF THEM MUST *NOT* CHANGE.** The 185 split into
+two populations that look identical to `sed`:
+
+* **"the current deliverable is X"** — must be updated, or the docs ship a hash nobody can reproduce.
+* **"measurement M was taken on X"** — `provenance.tsv`, `visual_confirmations.tsv`,
+  `apk_audit.tsv`, `fullrepro.stamp`, and every historical finding in this file. **Rewriting these
+  would falsify the record**: it would claim old evidence came from a build that did not exist when
+  the evidence was taken. That is strictly worse than a stale pointer, and it is the failure this
+  repo has already paid for twice (R710/R711: builds handed over that could not be reproduced,
+  found only by running the owner's own verifier).
+
+⇒ **A global find-and-replace on this hash is a repo-corrupting operation.** Whoever does this must
+classify all 185 by hand or by a rule that can be defended, and `test_hashhistory.sh` ("when the
+deliverable's hash moves, the one it REPLACED must not vanish") exists precisely because the
+replaced hash has to survive in the historical population. Budget it as a session of its own, with a
+docker rebuild plus the full gate plus the clean-clone reproduction per iteration — not as a tail-end
+task. **This paragraph exists so the next session sizes it before starting rather than after.**
+
 ## ⭐⭐⭐ R775c — **"+63% GL DRAWS/FRAME" IS A COUNT, NOT A COST ON THIS DEVICE — and the measurement that says so has been in this file since R132**
 
 The aspect fix has been quoted with `+63% GL draws/frame` as its headline cost since R772, including

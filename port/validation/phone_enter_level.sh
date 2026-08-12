@@ -183,7 +183,15 @@ nowsec=nh*3600+nm*60+ns
 out=[]
 for ln in sys.stdin:
     t=re.match(r"\d\d-\d\d (\d\d):(\d\d):(\d\d)", ln)
-    m=re.search(r"levels/([A-Za-z0-9_]+)", ln)
+    # R775g: this used to be `levels/([A-Za-z0-9_]+)`, which captures ONLY the first path segment —
+    # so `levels/1_PoachedEggs/Level43` was reported as just `1_PoachedEggs`. The premise ("a level
+    # loaded") was still correct, but the IDENTITY was silently thrown away, and the identity is the
+    # part a later capture gets labelled with. On 2026-08-12 I captured three screenshots off the
+    # back of this script and labelled them "Poached Eggs level 1" from the TILE POSITION, because
+    # the tile said 1; the engine was writing Level43 into logcat the whole time and this line
+    # dropped it. The grid numbers tiles PER PAGE and opens on the last page reached, so tile 1 was
+    # 3-1. Keep the full path: it costs nothing and it is the only trustworthy identity there is.
+    m=re.search(r"levels/([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*)", ln)
     if not (t and m): continue
     ts=int(t.group(1))*3600+int(t.group(2))*60+int(t.group(3))
     age=nowsec-ts
