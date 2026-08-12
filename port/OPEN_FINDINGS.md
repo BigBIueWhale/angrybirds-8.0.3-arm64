@@ -127,7 +127,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | finding | what remains | needs |
 > |---|---|---|
 > | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
-> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | a new approach, then the phone |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | ⭐ **R773 NAMED THE APPROACH**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. Next: `ABSHIM_LZMAVERIFY` | offline first, then the phone |
 > | ~~**R753h — zoom extent**~~ **CLOSED (R753w)** | answered from the engine's own bytecode: `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)`, written in exactly one place in the corpus and reading the LIVE screen width. Zoom-out range is screen-width-over-level-width, confirming the extent model against three device measurements. **R729t's `1024 x 768` is CLEARED as a non-cause** — it sits in a `snapPoints` recomputation (R753v) and never reaches the clamp. 3-2 is not defective; it is narrow enough that the screen already covers it, and the only lever left is level design | — |
 > | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
 > | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
@@ -6493,6 +6493,85 @@ the plan, and `truncated = plan[:-1]` then coincidentally equalled the documente
 control report that it could not discriminate. Anchored on the `▶` step header now. A loose pattern
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
+
+## ⭐⭐⭐ R773 — THE NEXT LEVER FOR LEVEL-LOAD LATENCY HAS A NAME AND AN ADDRESS: **LZMA**, 19% of a level entry and 0.3% of gameplay
+
+The open row for "#15 / level re-load" has said *"a fix must make the re-open CHEAP"* and *"needs: a new
+approach"* for days. Here is the approach, measured and identified rather than proposed.
+
+`ABSHIM_GPROF` attributes emulated guest time to guest code by basic block. It had not been re-run since
+R102, which found libpng's Paeth un-filter at 15.2% of an asset-load interval and led to `ABSHIM_PNGFAST`
+— **which shipped and won on hardware** (113/114/116 s to first gameplay against 119/128/132 s on the
+A56). This is the same instrument, one iteration later, asking what dominates now that PNGFAST is in.
+
+The `gprof-mirror` variant was **STALE** (built Aug 8; `jni_entry.c` changed Aug 12), so it was rebuilt
+first — measuring on it as found would have attributed the result to code no longer in the tree.
+
+### The measurement: x86 mirror, `abtest34`, one run that reached gameplay and won a level
+
+Dumps are cumulative by design, so consecutive ones were differenced to recover each 300-frame window:
+
+    interval                GB      share of engine+0x768dc0..0x76a000
+    frame[1]   -> [301]    6.28     20.14%     <- boot + first asset load
+    frame[301] -> [601]    1.44      0.00%
+      ... nine more menu/play intervals, all 0.00-0.02% ...
+    frame[3301]-> [3601]   2.25      0.30%     <- in-level play
+    frame[3601]-> [3901]   2.60      0.00%
+    frame[3901]-> [4201]   3.61     18.98%     <- tap NEXT, level 2 loads
+
+**Two independent load windows at 19-20%, and effectively zero everywhere else — a 63x ratio between
+load and play.** Including the helpers in the same 64 KB band the load figure is 22.46% against 0.35%.
+
+### The identification: it is LzmaDec's range coder, instruction for instruction
+
+The engine is stripped, so the band was disassembled rather than guessed at:
+
+    engine+0x768ec8:  lsr   r12, r3, #11        range >> kNumBitModelTotalBits (11)
+    engine+0x768ed4:  ldrh  r0,  [r0, r1]       prob = *p            <- UInt16, i.e. CLzmaProb
+    engine+0x768ed8:  mul   r12, r0, r12        bound = (range>>11) * prob
+    engine+0x768edc:  cmp   r12, r2             bound vs code
+    engine+0x768ef4:  rsb   r3, r0, #2048       kBitModelTotal - prob
+    engine+0x768ef8:  add   r0, r0, r3, lsr #5  prob += (kBitModelTotal-prob) >> kNumMoveBits(5)
+    engine+0x768f00:  strh  r0, [r3, r1]        *p = prob
+    engine+0x769c6c:  sub   r2, r2, r2, lsr #5  the other arm: prob -= prob >> 5
+    engine+0x768ec4:  orrlo r2, r12, r2, lsl #8 code = (code<<8) | next   (range normalise)
+
+Every constant of the LZMA bit model is present — 11, 2048, 5 — with 16-bit probability storage and the
+8-bit renormalisation. The enclosing function starts at `engine+0x768dc0` (`push {r4-r11,lr}`,
+`sub sp,#92`), the large frame of `LzmaDec_DecodeReal`.
+
+⚠️ **A first pass "found" none of those constants and would have been recorded as inconclusive.** The
+grep was for `lsr #11` and `#0x800`; llvm-objdump writes a tab after the mnemonic and prints 2048 in
+decimal. The instruction was there all along. Pattern-matching a disassembly is only as good as the
+assembler's spelling, and the fix was to read a window of code rather than count matches.
+
+### Why this is the right shape, and why it is not the refuted one
+
+`ABSHIM_KEEPINGAME` is REFUTED and crashes (R729c) because it **skipped a guest lifecycle step** — the
+engine depends on `releaseInGame`, and branching around it lands in non-code. This is the opposite: LZMA
+decode is a **pure function**, compressed bytes in, plaintext out. Completing it natively changes no
+guest state machine, skips no release, and alters no lifetime — the guest still calls its decoder and
+still gets exactly the bytes it would have computed. That is precisely how PNGFAST works, and PNGFAST
+ships.
+
+### What is NOT claimed
+
+* **No speedup is claimed.** 19% of emulated bytes in the load window is an Amdahl CEILING on what a
+  free native decoder could remove, and a native decoder is not free.
+* **Lower bounds, not exact shares.** The dump prints its top 200 blocks; anything outside both dumps'
+  top-200 is invisible, so 61.5% of the level-entry interval is accounted for and the band totals can
+  only be understated.
+* **x86 mirror, not arm64.** The engine payload is the same emulated ARM binary, so the *identity* and
+  the load-versus-play *ratio* carry; the absolute cost does not.
+* Emulated instruction bytes are a proxy for time, not a measurement of it.
+
+### What it would take, in the order this repo requires
+
+1. `ABSHIM_LZMAVERIFY` first, exactly as `ABSHIM_PNGVERIFY` came before `ABSHIM_PNGFAST`: run the native
+   decoder alongside the emulated one and require bit-identical output over a full playthrough, with the
+   count of rows compared and rows skipped both reported. No skipping until that is green.
+2. Only then a `ABSHIM_LZMAFAST` that actually skips the emulated body.
+3. Then an A/B on time-to-first-gameplay and on level-entry latency, mirror then phone.
 
 ## 🛑 R772z — A NULL DEVICE ROW WAS ONE COMMIT AWAY FROM THE EVIDENCE LEDGER, BECAUSE TWO GATES RAN AT ONCE
 
