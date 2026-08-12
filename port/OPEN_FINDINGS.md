@@ -6894,6 +6894,32 @@ active play; one on a shutdown after a long idle, cause unattributed.
 the app ~8 minutes, foreground it, then let Android reclaim it — and diff the shutdown logs. Until
 then this is an observation, not a finding.
 
+### ✅ FIRST HALF OF THAT CONTROL IS RUN — **IDLE ALONE DOES NOT CAUSE IT, and the build survives background/resume cleanly**
+
+Same build (`26838af5`), in `Level43`, `KEYCODE_HOME`, **8 minutes backgrounded**, then foregrounded:
+
+    pid before 12470 -> after 8 min backgrounded 12470 -> after resume 12470   (never reclaimed)
+    h_fatal while backgrounded : 0
+    h_fatal after resume       : 0
+    longest parked nativeUpdate: belwait=2 ms
+
+**Two things follow, and they point in opposite directions — both are worth having.**
+
+* ✅ **A positive result in its own right:** the combined build sits backgrounded for 8 minutes and
+  resumes with the same pid, zero fatals, and no long BEL park. Backgrounding is something an owner
+  does constantly, so this is worth more than the negative it was run to get.
+* ⚠️ **The experiment did NOT reproduce the original condition, and I will not pretend it did.**
+  The distinguishing feature of the R775h event was that Android **reclaimed** the process (`cch`)
+  and `nativeDeinit` ran. Here the process was never reclaimed, so the teardown path was never
+  entered. **What is now excluded is "long background idle alone"; what remains untested is the
+  graceful activity-destroy that follows a reclaim.** The 458 ms→458 s park in the original is also
+  absent here (belwait 2 ms), which fits: that park was one `nativeUpdate` that had already started
+  when the app went away, not a property of being idle.
+
+⇒ **Narrowed, not closed.** The remaining test must force a graceful destroy rather than wait for
+one — and `am force-stop` is the wrong instrument, since it is SIGKILL and never runs `nativeDeinit`.
+Still unattributed, still not a regression, and the deliverable control remains unrun.
+
 ## 🐛 R775g — **CORRECTION TO R775's LABEL: every one of those captures is POACHED EGGS 3-1 (`Level43`), not "level 1". The measurement is unaffected; it gets STRONGER.**
 
 I labelled R775's three captures *"Poached Eggs level 1"* because I tapped the **first tile of the
