@@ -1,5 +1,13 @@
 #!/bin/bash
-# rebuild_pinned.sh — rebuild every DOC-PINNED arm64 artifact and report whether any hash moved.
+# rebuild_pinned.sh — rebuild every DOC-PINNED arm64 artifact AND the phone-path builds, reporting
+# whether any hash moved.
+#
+# THE FOUR BELYIELD BUILDS WERE ADDED AFTER THIS TOOL REPORTED '6/6 unchanged' AND THE PHONE PATH WAS
+# STALE ANYWAY (R773t). They are not doc-pinned in the hash sense, but they are what
+# `phone_belyield_test.sh` installs, and `freshguard` refuses to spend device time on a build older
+# than the shim source. A session that edits port/shim/src and sees '6/6 unchanged' would otherwise
+# reasonably conclude the phone path was ready; on 2026-08-12 it was not, and the refusal would have
+# landed at the start of the device window rather than here.
 #
 # WHY THIS EXISTS (R772g)
 # -----------------------
@@ -36,6 +44,10 @@ angrybirds-8.0.3-arm64-userfix.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -
 angrybirds-8.0.3-arm64-userfix-open.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-deadzone-diag.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_OPENER=1 -e ABSHIM_SLOWCALL=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 "
 
 # BEFORE, so a moved hash is reported against what was actually on disk rather than against a

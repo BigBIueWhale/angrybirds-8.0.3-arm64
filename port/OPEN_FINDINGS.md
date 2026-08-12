@@ -6494,6 +6494,34 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773u — THE FIX FOR R773t, TAKEN RATHER THAN LEFT AS ADVICE: `rebuild_pinned.sh` now covers the phone path, 6 → 10 artifacts
+
+R773t offered two options — extend the tool, or remember to dry-run before every window — and this
+session has spent all day learning that "remember to" is not a mechanism. The tool is extended.
+
+    == rebuilding 10 pinned artifact(s) ==
+      OK   deliverable  af05dc37da3fdd59
+      OK   owner build  a2225cbdadab641a
+      10/10 unchanged — the source change is inert across the documented set.
+
+The four added are exactly what `phone_belyield_test.sh` can install:
+`…-belyield30ms`, `…-aspectfix2340x1080-belyield30ms`, `…-belyield100ms`,
+`…-aspectfix2340x1080-belyield100ms`.
+
+**Why they belong in a tool whose header says DOC-PINNED, when they are not hash-pinned:** because the
+question the tool answers is *"did my shim edit break anything that matters?"*, and `freshguard` will
+refuse device time on any of these four regardless of whether their bytes moved. A session that edits
+`port/shim/src`, runs this, and reads **6/6 unchanged** would reasonably conclude the phone path was
+ready. On 2026-08-12 it was not, and the refusal would have arrived at the start of the device window
+instead of here. The header now says so.
+
+Cost: the run goes from ~9 to ~15 minutes. That is the correct trade for a tool whose entire purpose is
+to be run after touching the shim.
+
+⚠️ **Still not covered, and named so nobody assumes otherwise:** the arm64 `luavmverify` build (stale
+since 08-09, exercisable only on a phone), and every x86 mirror variant. This tool is arm64
+product-path only. Its 10/10 is not a statement about the mirror builds tonight's measurements used.
+
 ## ⚠️ R773t — MY OWN EVENING OF INSTRUMENTATION MADE THE PHONE BUILDS **STALE**, AND THE 21:00 COMMAND WOULD HAVE REFUSED
 
 Caught by dry-running the device procedure ~90 minutes before the window, for the second time today
