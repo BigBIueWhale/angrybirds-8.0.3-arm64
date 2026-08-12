@@ -6565,6 +6565,50 @@ ships.
   the load-versus-play *ratio* carry; the absolute cost does not.
 * Emulated instruction bytes are a proxy for time, not a measurement of it.
 
+### R773b — the hook address, and a CORRECTION to the "pure function" wording above
+
+Followed the call graph outward to find where a native implementation would actually attach.
+
+`engine+0x768dc0` (the range coder, where the 19% burns) is called from **four sites, all inside the
+module**, at `0x769f90`, `0x76a120`, `0x76a664`, `0x76a7e8` — the shape of `LzmaDec_DecodeReal` called
+from `LzmaDec_DecodeToDic`. Walking out, the module has exactly **one entry point reached from outside
+its own address band**:
+
+    engine+0x76a2f8   <- called from engine+0x6cdf24, and from nowhere else in the binary
+
+The call site sets r0-r3 and pushes three more arguments to `[sp]`, `[sp,#4]`, `[sp,#8]` — **seven
+arguments** — and the caller does `cmp r0,#0 / bne <error>` immediately after, i.e. the SDK's `SRes`
+convention where 0 is success. So the interception point is one address with a conventional AAPCS
+signature, which is the good news.
+
+⚠️ **AND IT CORRECTS WHAT I WROTE ABOVE.** R773 called LZMA decode "a pure function, compressed bytes
+in, plaintext out". At the level of the inner coder that is true; at this entry point it is **not**.
+The caller is a LOOP — after the call it reloads two out-params and does a 64-bit decrement
+(`subs r6,r6,r11 / sbc r7,r7,#0`), so this is a **chunked streaming decode** whose state lives in a
+struct across calls. A native implementation must model that struct, not just transform a buffer.
+
+**The argument against the KEEPINGAME comparison still stands, and it is the part that mattered**: no
+guest lifecycle step is skipped, no `releaseInGame` is branched around, and the decoder's own state
+remains in guest memory where the guest can see it. But "pure function" was too easy, and it was the
+sort of simplification that makes an estimate of the work look smaller than it is.
+
+### The struct is LZMA-SDK-shaped and is NOT confirmed stock — do not code against an assumption
+
+r10 holds the state pointer. Offsets touched by the entry function, against stock `CLzmaDec`:
+
+    0x18 code · 0x20 dicBufSize · 0x24 processedPos · 0x28 checkDicSize
+    0x38,0x3c reps[2],reps[3] · 0x40 remainLen · 0x44 needFlush · 0x48 needInitState
+    ^ these line up, including a run of zero-stores that reads exactly like LzmaDec_Init
+
+    0x50 (read twice), 0x58 (touched eight times, 32-bit), 0x60 (strb)
+    ^ these do NOT. In stock layout 0x54..0x67 is `Byte tempBuf[20]`, and repeated 32-bit traffic at
+      0x58 is not how tempBuf is used.
+
+So it is either a different SDK revision or a Rovio wrapper with `CLzmaDec` embedded at offset 0.
+**Recover the layout before writing native code against it** — a struct assumed from a header that does
+not match this binary would produce a decoder that is bit-identical on the easy paths and wrong on the
+rare ones, which is the worst possible failure for a VERIFY harness to miss.
+
 ### What it would take, in the order this repo requires
 
 1. `ABSHIM_LZMAVERIFY` first, exactly as `ABSHIM_PNGVERIFY` came before `ABSHIM_PNGFAST`: run the native
