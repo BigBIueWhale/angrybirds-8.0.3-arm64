@@ -35,10 +35,14 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > DELIVERABLE stops dropping audio.** `af05dc37` is built without it and therefore still drops audio
 > **5 times per playthrough, ~8.4 s dead** (R772n). The evidence side is FINISHED — R772k
 > pre-registered the criterion and R775e met it (three arm64 runs, ~43,800 yields, 0/0/0/0, memory
-> +1% over 41 min). **R775d maps the whole change: it is `build_apk.sh` only, no source edit** —
-> `-DABSHIM_BELFAIR -DABSHIM_BELYIELD` *without* `-DABSHIM_SLOWCALL` is the fix, silent. ⚠️ Read
-> R775d's two hazards first: the naming rule renames the artifact (the R772m shape), and
-> `ABSHIM_BELYIELD_MS` still defaults to 100 while the measured dial is 30.
+> +1% over 41 min). ⚠️ **IT NEEDS A SMALL SOURCE CHANGE AFTER ALL — R775i, settled by the compiler.**
+> This header briefly said "`build_apk.sh` only, no source edit"; that build **does not compile**,
+> because `BELFAIR`'s `bf_*` declarations and `sc_bucket()` are themselves nested inside the
+> `SLOWCALL` `#ifdef`s. The chain is **BELYIELD → BELFAIR → SLOWCALL**. R775i has the two candidate
+> fixes (preprocessor surgery = correct; runtime suppression = 2 lines but still pays SLOWCALL's
+> per-call clock). The `build_apk.sh` half is already worked out and verified there, including the
+> R772m naming hazard — it is written down rather than committed, because a flag that cannot build
+> is worse than no flag. Also still true: `ABSHIM_BELYIELD_MS` defaults to 100, measured dial is 30.
 >
 > **The build carrying both fixes is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and
 > it is what is on the phone.** Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
@@ -6767,15 +6771,13 @@ a different, worse fix** — one that yields on every long hold whether or not a
 * **Load-bearing, must ship:** `ABSHIM_BELFAIR`'s `bf_waiting[]` waiter counters + `ABSHIM_BELYIELD`.
 * **Pure instrumentation, must NOT ship:** `ABSHIM_SLOWCALL`.
 
-✅ **AND THE SEPARATION ALREADY EXISTS — NO SOURCE CHANGE IS NEEDED. (Second correction to this entry;
-I had it as "separable, but needs a new macro".)** The periodic `[belyield]` / `[belfair]` lines are
-emitted only from `sc_dump()`, and `sc_dump()` is defined at `jni_entry.c:2831` **inside the
-`#ifdef ABSHIM_SLOWCALL` that opens at 2736 and closes at 2878**. The yield mechanism itself
-(`abshim_bel_should_yield`, `abshim_bel_yield`) contains no `LOG` at all — checked line by line.
-
-⇒ **`-DABSHIM_BELFAIR -DABSHIM_BELYIELD` WITHOUT `-DABSHIM_SLOWCALL` is exactly the fix, silent.**
-`belyield_now_ns()` was deliberately given its own clock rather than borrowing `slowcall_now_ns()`
-(the comment at 2727 says so), which is precisely what makes dropping SLOWCALL safe.
+🛑 **THIRD CORRECTION, AND THIS ONE WAS SETTLED BY THE COMPILER IN TWO SECONDS — see R775i below.**
+This entry previously claimed *"the separation already exists, no source change is needed:
+`-DABSHIM_BELFAIR -DABSHIM_BELYIELD` without `-DABSHIM_SLOWCALL` is exactly the fix, silent."*
+**That build does not compile.** The reasoning behind it was sound as far as it went — `sc_dump()`
+really is the only emitter and the yield path really contains no `LOG` — but I checked where the
+logging *comes from* and never checked what the counters *depend on*. **R775i has the real
+dependency chain and the two candidate fixes. Do not act on the paragraph this replaced.**
 
 ⚠️ **Consequence worth stating plainly: every belyield APK the owner has been handed logs periodically**,
 because `build_apk.sh` adds SLOWCALL alongside. Right for a measurement arm, wrong for a default.
@@ -6855,6 +6857,62 @@ across.
 findings as a *cost* when the file already contained the measurement showing it is not one on this
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
+
+## 🛑 R775i — **TRIED TO BUILD THE SILENT AUDIO-FIX APK. IT DOES NOT COMPILE, AND THAT REFUTES R775d's "no source change needed".** The dependency is a CHAIN: BELYIELD → BELFAIR → SLOWCALL.
+
+R775d concluded that `-DABSHIM_BELFAIR -DABSHIM_BELYIELD` without `-DABSHIM_SLOWCALL` would give the
+audio fix with no logging and no source edit, and the record header was updated to point at that as
+the remaining work. **I attempted the build. The compiler answered in about two seconds:**
+
+    jni_entry.c:5698: error: call to undeclared function 'sc_bucket'
+    jni_entry.c:5699: error: use of undeclared identifier 'bf_waiting'
+    jni_entry.c:5702: error: use of undeclared identifier 'bf_acq'
+
+🔍 **WHY, and it is the part reading missed twice.** The `bf_*` declarations are at
+`jni_entry.c:2780-2788` under `#ifdef ABSHIM_BELFAIR` — **but that block is itself NESTED inside the
+`#ifdef ABSHIM_SLOWCALL` regions opening at 2726 and 2736.** So is `sc_bucket()` (2825), which the
+BELFAIR waiter block *calls* to classify the calling thread as render / mix / other:
+
+```c
+{ int _bfb = sc_bucket(name);                       /* <- a SLOWCALL function */
+  __atomic_fetch_add(&bf_waiting[_bfb], 1, …);      /* <- SLOWCALL-nested declarations */
+```
+
+⇒ **The chain is `BELYIELD → BELFAIR → SLOWCALL`, not two independent implications.** My earlier
+check established that `sc_dump()` is the only *emitter* and stopped there. **Where the logging comes
+from and what the counters depend on are different questions, and I answered only the first.**
+
+📌 **What WAS verified and is worth keeping, because the next attempt should not redo it.** The
+`build_apk.sh` side is solved. An additive `ABSHIM_BELYIELD_QUIET=1` — a separate branch leaving the
+existing flag string byte-identical, plus a `-quiet` suffix appended after every base-name rule —
+resolves correctly through the real code path (`ABSHIM_PRINT_NAME=1`), including the case that
+matters most:
+
+    owner playset, no quiet : …-pinchzoom-aspectfix2340x1080-belyield30ms.apk        (unchanged)
+    owner playset, quiet    : …-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk  (suffix survives)
+    quiet flags             : -DABSHIM_BELFAIR -DABSHIM_BELYIELD   (no SLOWCALL)
+
+`test_buildnames.sh` passes, so the **R772m** naming hazard is handled. **That change is REVERTED and
+not committed** — a build flag that cannot compile is worse than no flag, and leaving one in the tree
+is how the next session loses an evening.
+
+🔧 **THE TWO CANDIDATE FIXES, and the trade between them:**
+
+1. **Preprocessor surgery** — close and reopen the SLOWCALL regions around the `bf_*` declarations
+   and `sc_bucket()`, guarding them `#if defined(ABSHIM_SLOWCALL) || defined(ABSHIM_BELFAIR)`.
+   Text order is preserved, so a SLOWCALL build preprocesses identically and the four pinned belyield
+   hashes should hold — **but that must be proven by rebuilding them, not assumed.** Two nested
+   `#ifdef`s make this fiddly; it is the correct fix.
+2. **Runtime suppression** — keep SLOWCALL compiled and make `sc_dump()` return early under a new
+   `ABSHIM_BELQUIET`. Two lines, near-zero risk. **But it still pays SLOWCALL's per-JNI-call
+   `clock_gettime`**, so it buys "no log spam" and not "no instrumentation". Acceptable as a stopgap
+   for the owner's daily build; **not** acceptable as the shipping default.
+
+🐛 **THE LESSON, which is the same one three entries in a row have now recorded.** R775d's first
+version repeated a comment as a discovery; its second version reasoned from one half of the
+dependency and got the other half wrong. **Both would have been caught by the two-second build I
+eventually ran.** When a claim is about whether something *compiles*, compiling it is cheaper than
+reading it — and this repo has a docker image sitting right there.
 
 ## 🔍 R775h — **ONE `h_fatal` ON THE COMBINED BUILD, on the SHUTDOWN path after a long background idle. Recorded rather than folded away — and it needs a control before it means anything.**
 
