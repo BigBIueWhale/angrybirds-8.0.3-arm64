@@ -6864,6 +6864,37 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ⚠️ R775p — **THE NEW BUILDS ARE NETWORK-CLEAN — but the first check I ran said so for the WRONG REASON, and that failure mode returns the REASSURING answer.**
+
+The owner's standing requirement is *"remove all phone-homes and annoying internet access of any
+type"*, so a new artifact on their phone has to be re-checked rather than assumed to inherit it.
+Both quiet builds are clean:
+
+| build | live `INTERNET` | `XNTERNET` strip marker |
+|---|---|---|
+| deliverable `af05dc37` | **0** | **1** |
+| `…-belyield30ms-quiet` `1bf098f3` | **0** | **1** |
+| owner's `…-quiet` `162486ee` | **0** | **1** |
+
+🐛 **HOW THAT NEARLY WENT WRONG.** My first pass decoded `AndroidManifest.xml` as UTF-16 — reasonable,
+since AXML string pools often are — and reported `live INTERNET: False` for every build. **The right
+verdict, from a scan that could not have found the string either way**: this manifest's pool is
+**UTF-8**, so the UTF-16 scan matched nothing at all. It also reported `XNTERNET marker: False`, and
+that inconsistency is the only reason I looked again — a strip that ran must leave the marker, so
+"no INTERNET *and* no marker" is not a coherent state.
+
+⚠️ **THE GENERAL HAZARD, which is why this is an entry and not a footnote.** For a check phrased as
+*"is the dangerous string absent?"*, **every way of looking in the wrong place returns PASS.** Wrong
+encoding, wrong file, wrong offset, typo in the pattern — all indistinguishable from clean. This repo
+already enforces the discipline that defeats it (`verify_apk.sh` reads the APK and trusts nothing,
+`net_attempt_audit.sh` counts *bytes*, every `@stage1` suite must declare a negative control), and my
+ad-hoc scan had none of it.
+
+⇒ **Do not hand-roll a "the bad thing is absent" check without a positive control in the same run.**
+Here the control was free and already in the data: the `XNTERNET` marker is the *presence* half —
+proof the strip executed, not merely that its target is missing. **`bash port/verify_apk.sh <apk>` does
+all of this properly; the ad-hoc version exists in this entry only as the cautionary tale.**
+
 ## ➖ R775o — **TWO WAYS TO FORCE A GRACEFUL TEARDOWN, BOTH VOID ON THE A56. R775h's control stays open, and this bears on R567's unresolved ambiguity.**
 
 R775h needs a *graceful* activity destroy — one where `nativeDeinit` runs — and noted that
