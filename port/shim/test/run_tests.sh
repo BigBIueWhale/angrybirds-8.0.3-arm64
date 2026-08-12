@@ -49,10 +49,34 @@ run() {  # $1=name  $2...=extra srcs
   echo
 }
 
+# run_nosrc — same as run(), but WITHOUT -I$SRC on the command line.
+# CFLAGS carries `-I$SRC`, and a plain -I applies to <angle-bracket> includes too. The shim ships its
+# OWN src/sched.h, so a test that includes <pthread.h> — which internally includes <sched.h> —
+# resolves it to the shim's file and dies on `unicorn/unicorn.h: No such file`. That is the include
+# path shadowing a system header, not a real dependency. arm64_cross_test.sh never hit it because it
+# uses -iquote, which affects only "quoted" includes — which is why the same test passed on AArch64
+# and failed here.
+run_nosrc() {  # $1=name  $2...=extra libs
+    local name="$1"; shift
+    echo "== $name =="
+    $CC -Wall -Wextra -O2 -fsanitize=address,undefined -fno-sanitize-recover=all \
+        "$HERE/test_$name.c" "$@" -o "$OUT/test_$name"
+    "$OUT/test_$name"
+    echo
+}
+
 # R693: the thread-role rule. Header-only, so no extra sources. It guards a defect that was MEASURED
 # on the phone — the GL/render thread dispatches nativeMixData once before its first render, and the
 # old first-dispatch latch therefore tagged it AUDIO for ever, pointing every affinity flag at the
 # wrong thread. If this test ever answers MIX for the (mix=1, gl=63) case, that defect is back.
+# R772q: the BELYIELD lock handoff. Wired here as well as into arm64_cross_test.sh, so the sequence
+# is checked on BOTH ABIs — x86 is where every field measurement of the fix was taken, AArch64 is
+# where it will actually run. Header-only apart from pthreads: the shim's own copy is unreachable
+# from a unit test (G.bel and the counters live behind #ifdefs and a JNIEnv), so the twelve lines are
+# replicated verbatim. Pins that the bounded wait HANDS OVER, and that with no waiter it returns at
+# once rather than spinning — an unbounded spin there would stall render, which is worse than the
+# audio glitch it fixes.
+run_nosrc belyield -lpthread
 run aff_role
 run galloc       "$SRC/galloc.c"
 # galloc_check() vs a QUARANTINED heap. Production enables quarantine (cpu.c:69) but the test

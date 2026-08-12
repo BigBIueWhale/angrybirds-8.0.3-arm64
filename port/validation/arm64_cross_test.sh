@@ -143,6 +143,13 @@ run_dev sched       "$DEV"                        900
 run_dev libc        "$DEV"                        900
 run_dev file        "$FILEB"                      600
 run_dev native_init "$DEV $SRC/jni_passthrough.c" 900
+# R772q: the BELYIELD handoff, on the ABI that matters. Every measurement of that fix is on the
+# x86 mirror, and one part of the gap is a real semantic difference rather than a "probably
+# fine": the handoff reads its waiter counter with __ATOMIC_RELAXED, which x86 TSO makes nearly
+# acquire and AArch64 — weakly ordered — does not. No shim sources: G.bel and the counters sit
+# inside jni_entry.c behind #ifdefs and a JNIEnv, so the test replicates the twelve-line sequence
+# verbatim, which is what lets it run here in seconds.
+run_dev belyield    ""                            300
 
 # ---------------------------------------------------------------------------
 # Mode-agnostic core modules, on AArch64. These are pure logic over the mem-ops interface and are

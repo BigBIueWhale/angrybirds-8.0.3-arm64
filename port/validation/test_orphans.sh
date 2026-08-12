@@ -55,9 +55,15 @@ allowed(){
 
 # A file is COVERED if any shell script names it, either directly or through run_tests.sh's
 # `run <name>` helper, which builds test_<name>.c from a bare word.
+#
+# R772q: the helper is no longer only `run`. `run_nosrc` builds a test WITHOUT -I$SRC on the command
+# line (the shim ships its own sched.h, so a test including <pthread.h> otherwise resolves <sched.h>
+# to it), and arm64_cross_test.sh has `run_dev`. Matching the bare word `run ` alone reported a test
+# that IS built as an orphan — a false alarm that invites the fix of silencing the check. The pattern
+# now accepts any `run_<suffix>` variant, so adding a future helper does not silently reopen the gap.
 covered_list(){
     { grep -rhoE '\$HERE/[A-Za-z0-9_]+\.c' --include=*.sh port/ 2>/dev/null | sed 's|\$HERE/||'
-      grep -rhoE '^[[:space:]]*run [a-z0-9_]+' --include=*.sh port/ 2>/dev/null | awk '{print "test_"$2".c"}'
+      grep -rhoE '^[[:space:]]*run(_[a-z]+)? +[a-z0-9_]+' --include=*.sh port/ 2>/dev/null | awk '{print "test_"$NF".c"}'
       grep -rhoE '[A-Za-z0-9_]+\.c' --include=*.sh port/validation port/*.sh 2>/dev/null
     } | LC_ALL=C sort -u
 }

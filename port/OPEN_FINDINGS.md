@@ -6019,9 +6019,30 @@ soak was **242 ms** — still far under the 371 ms buffer, so still zero dropout
 LOWER ceiling than the historical release runs the script cites (~550000kB from ~495000kB), so the
 extra handoffs are not leaking.
 
-🛑 **STILL NOT SHIPPABLE WITHOUT THE DEVICE, and the reason is now narrower.** Five clean runs
-including a 20-minute soak is real evidence against the preemption hazard — but every one of them is
-the x86 MIRROR, and the owner's phone is arm64. That is the gap, not the sample count.
+✅ **AND THE HANDOFF NOW HAS ARM64 EVIDENCE — the first this fix has had.** One part of the x86/arm64
+gap was not a "probably fine" but a real semantic difference: `abshim_bel_yield()` reads its waiter
+counter with `__ATOMIC_RELAXED`, which x86's TSO makes nearly acquire and **AArch64, being weakly
+ordered, does not**. `test_belyield.c` replicates the twelve-line sequence verbatim (the shim's own
+copy is unreachable — `G.bel` and the counters live behind `#ifdef`s and a `JNIEnv`) and runs in the
+arm64 cross suite. Cross-compiled to `ELF 64-bit LSB, ARM aarch64` and executed there:
+
+    bounded-wait handoff         mixer got the lock: YES
+    [ OK ] the fix hands the lock to a blocked waiter
+    [ OK ] with no waiter the handoff returns at once (0.0 ms)
+
+So on the phone's ABI the handoff **does** hand over under a weak memory model, and **cannot stall
+render when no waiter comes** — an unbounded spin there would be worse than the glitch being fixed.
+
+⚠️ **Its negative control did NOT discriminate, on either host, and the test says so rather than
+hiding it.** A bare `sched_yield()` also handed over in this two-thread idle harness — while in the
+real shim it measurably did not (70 yields, 0 ms parked, mixer wait unchanged). So the synthetic
+control cannot tell a working handoff from a lucky one; it prints `[INFO]` explaining exactly that
+instead of a green tick. The positive result stands; the control is weaker than the field observation.
+
+🛑 **STILL NOT SHIPPABLE WITHOUT THE DEVICE, and the reason is now narrower again.** Five clean runs
+plus a 20-minute soak plus an AArch64 handoff test is real evidence — but the runs are all x86
+MIRROR, and what remains untested on arm64 is the fix IN THE SHIM under a real engine, not the
+handoff primitive in isolation.
 The hazard this design dodges is INTERMITTENT: R772h's boot failure showed up once in three runs. **n=1 clean says very little about
 an intermittent crash.** Before this goes anywhere near the owner's phone it needs repeat runs
 (several, ideally with a lower threshold to raise yield counts and stress the path harder), and it
