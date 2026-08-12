@@ -1129,6 +1129,14 @@ if [ "${ABSHIM_LZMAARGS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaargs.apk
 if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmatime.apk"; fi
 if [ "${ABSHIM_TPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-tprof.apk"; fi
 if [ "${ABSHIM_EMUTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-emutime.apk"; fi
+# R773m: BRPROF joins the trailing suffixes. Its name is still set at line ~932 by an ordinary
+# assignment, which the MIRROR and OPENLEVELS rules below it override — so `BRPROF=1 MIRROR=1
+# OPENLEVELS=1 TPROF=1` would have been written to `…-mirror-openlevels-tprof.apk`, silently
+# overwriting the TPROF-only build and making an A/B compare a file against itself. That is the R336
+# hazard this file warns about, and the third flag in one session to need this fix (LZMAARGS in R773e,
+# then LZMATIME/TPROF/EMUTIME pre-emptively). Caught here by reading the naming rules BEFORE building,
+# rather than by hashing the wreckage afterwards.
+if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brprof.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

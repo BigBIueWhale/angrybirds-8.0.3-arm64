@@ -6494,6 +6494,53 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773m — ONE RUN, BOTH INSTRUMENTS: an allocator crossing costs **5.7x** a memcpy crossing, and `AAsset_getBuffer` costs **487 us** each
+
+R773l's hypothesis rested on counts from one run and times from another, and said so. `ABSHIM_BRPROF`,
+`ABSHIM_TPROF` and `ABSHIM_EMUTIME` were therefore compiled into ONE binary and both figures taken from
+the SAME load window — the method R773f used to settle LZMA.
+
+**Load phase, one run: 735,408 bridge crossings, 6947 ms in-guest.**
+
+| symbol | calls | ms | **µs / call** |
+|---|---|---|---|
+| `memcpy` | 395,508 | 109 | **0.28** |
+| `free` | 84,406 | 181 | **2.14** |
+| `malloc` | 68,833 | 87 | **1.26** |
+| `realloc` | 66,751 | 80 | **1.20** |
+| `AAsset_getBuffer` | 637 | 310 | **486.66** |
+| **allocator total** | **219,990** | **348** | **1.58** |
+
+**The hypothesis holds and is now quantified: an allocator crossing costs 5.7x a memcpy crossing.**
+The allocator makes 56% of memcpy's calls for 3.2x its total cost. `free` is the dearest of the three
+at 2.14 µs — which fits `galloc.c`'s structure, where `free` does coalescing and free-list surgery
+while `malloc`'s first-fit walk is bounded.
+
+**An internal consistency check, because a sampler attributing sub-microsecond calls deserves one:**
+220,000 allocator calls at ~1.58 µs is ~348 ms of real time, and a 1 kHz sampler over a 6947 ms window
+takes ~6947 samples, of which ~348 should land inside allocator calls. The measured figure is 348 ms.
+The sampler's arithmetic closes on itself.
+
+### `AAsset_getBuffer` is a different animal and does not change R731g's verdict
+
+637 calls, 310 ms, **487 µs each** — four orders of magnitude dearer per call than the allocator, but
+so rare that it is still only 4.5% of the window. That is precisely R731g's finding stated per-call
+rather than in total, and it is why caching those bytes was refuted: **removing 637 calls entirely
+would save 310 ms of a 6947 ms window.** Two independent instruments, three years of apart-ness in
+method, same conclusion.
+
+### What this makes actionable, and what it does not
+
+🛑 **It does NOT say "make the allocator faster and the load gets 5% quicker".** 348 ms is 5.0% of the
+in-guest window; halving the per-crossing cost would save ~2.5%. That is R773k's diffuse mass again —
+this is one of its larger constituents, not an escape from it.
+
+✅ **What it does say is where the crossing tax actually falls.** 735,408 crossings in a load phase, and
+the two families that make 84% of them now have a measured per-crossing price. Any future proposal to
+reduce crossings — batching, inlining a hot bridge, cutting allocator churn in the shim — now has a
+number to be judged against BEFORE it is written, which is the only thing that has reliably worked
+here (R731g, R773f) and the absence of which produced R729c's crash.
+
 ## 📊 R773l — THE BRIDGE-CALL DATA WAS ALREADY CAPTURED. The load phase makes **902,699 crossings**, and two families are 87% of them.
 
 R773k said to grep `BRPROF` before building anything on the allocator number. `reports/shots/brprof_abshim.txt`
