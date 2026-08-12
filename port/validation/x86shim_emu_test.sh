@@ -82,6 +82,17 @@ echo "=== BEL CONTENTION [belshare]: render vs mix, wait vs body ===" >>"$LOG"
 echo "belshare_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c '\[belshare\]')  (0 = probe absent, NOT 'no contention': needs -DABSHIM_SLOWCALL)" >>"$LOG"
 echo "mix_bucket_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -cE '\[belshare\].* mix ')  (0 = the mixer never ran: needs -DABSHIM_AUDIO; comparison is VOID)" >>"$LOG"
 adb logcat -d -s abshim 2>/dev/null | grep -E '\[belshare\]' >>"$LOG"
+# R772v: if the launch produced NOTHING, capture the JAVA side — this harness is where the 1-in-141
+# black screen actually happened, and at the time only the `abshim` tag was recorded, so the half
+# that matters was missing. The symptom is that nativeInit never follows nativeRenderThread, and
+# nativeInit is called BY Java when the GL surface is created; whether that surface existed is an
+# ActivityManager/SurfaceFlinger question the shim log cannot answer. R772v showed the shim itself
+# behaved correctly in that run (gt IDLE, S->cur NULL, run_loop exited), which leaves Java as the
+# only place to look. Captured ONLY on the failing path so a healthy run's report stays readable.
+if ! grep -aqE 'nativeInit|frame\[[0-9]+\]' "$LOG"; then
+    echo "=== LAUNCH PRODUCED NOTHING — Java side (R772v: cause UNKNOWN, do not assume) ===" >>"$LOG"
+    adb logcat -d -s ActivityManager AndroidRuntime SurfaceFlinger ActivityTaskManager 2>/dev/null | tail -40 >>"$LOG"
+fi
 echo "final_pid: $(adb shell pidof com.rovio.angrybirds 2>/dev/null | tr -d '\r')" >>"$LOG"
 echo "native_crash: $(adb logcat -d 2>/dev/null | grep -ciE 'SIGSEGV|SIGABRT|Fatal signal')" >>"$LOG"
 echo DONE >>"$LOG"
