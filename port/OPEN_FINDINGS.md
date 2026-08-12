@@ -127,7 +127,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | finding | what remains | needs |
 > |---|---|---|
 > | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
-> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram | a new approach, still |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram ⭐ **R773j RE-AIMED IT**: the validated time profile of the load window says asset access + allocator (AAsset_getBuffer 304 ms, free 195, realloc 103, malloc 98) dominate, while both decoders — already accelerated — cost 163 and 119 ms. **"PNG/LZMA-decode bound" does not survive.** | grep BRPROF/SLOWCALL's existing records first |
 > | ~~**R753h — zoom extent**~~ **CLOSED (R753w)** | answered from the engine's own bytecode: `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)`, written in exactly one place in the corpus and reading the LIVE screen width. Zoom-out range is screen-width-over-level-width, confirming the extent model against three device measurements. **R729t's `1024 x 768` is CLEARED as a non-cause** — it sits in a `snapPoints` recomputation (R753v) and never reaches the clamp. 3-2 is not defective; it is narrow enough that the screen already covers it, and the only lever left is level design | — |
 > | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
 > | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
@@ -6493,6 +6493,67 @@ the plan, and `truncated = plan[:-1]` then coincidentally equalled the documente
 control report that it could not discriminate. Anchored on the `▶` step header now. A loose pattern
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
+
+## ⭐⭐ R773j — THE LOAD WINDOW'S TIME PROFILE, FROM THE VALIDATED INSTRUMENT: it is **asset access and the allocator**, not decode. `#15`'s "PNG/LZMA-decode bound" needs revising.
+
+The first thing R773h's validated `ABSHIM_TPROF` was pointed at is the question R773f left open, and this
+time the record was grepped for **every** address before anything was claimed (R773i's rule).
+
+Boot load window, `[frame 1 -> 301]`, 6763 ms of in-guest time, x86 mirror:
+
+| engine+ | ms | % | what it is |
+|---|---|---|---|
+| `0x7d1680` | 358 | 5.3% | Lua dispatch-loop head — **known** (R465), partly accelerated |
+| `0x0374e8` | 304 | 4.5% | **`AAsset_getBuffer`** (PLT) |
+| `0x0374ac` | 195 | 2.9% | **`free`** (PLT) |
+| `0x7c5d78` | 168 | 2.5% | not in the record |
+| `0x75b40c` | 163 | 2.4% | `inflate_fast` — **known** (R465), already ZFAST-accelerated |
+| `0x7c5b8c` | 125 | 1.8% | not in the record |
+| `0x7d2ac8` | 124 | 1.8% | not in the record |
+| `0x6f52d4` | 119 | 1.8% | libpng Paeth region — **known** (R102), already PNGFAST-accelerated |
+| `0x037770` | 103 | 1.5% | **`realloc`** (PLT) |
+| `0x0374c4` | 98 | 1.4% | **`malloc`** (PLT) |
+| `0x036e64` | 90 | 1.3% | **`memcpy`** (PLT) |
+
+**Five of the top eleven are PLT stubs, totalling 790 ms — 11.7% of the window.** `.plt` runs
+`0x036dfc`–`0x037e30` (from the section headers, not assumed); each stub was decoded, its GOT slot
+computed from the `add r12,pc` / `ldr pc,[r12,#disp]!` pair, and the slot matched against `.rel.plt`.
+All five resolve to functions the shim **bridges to host code**.
+
+### Why a 3-instruction stub accumulates hundreds of milliseconds
+
+Not an artefact — the mechanism is the same one R773h identified. `g_tp_cur` is written by the BLOCK
+hook, so entering the stub sets it; the stub's `ldr pc` then lands in the bridge, which is HOST code, so
+**no further guest block retires until the bridged call returns** and the sampler keeps finding the stub.
+The stub's address is therefore standing in for the duration of the bridged call.
+
+That also makes these **lower bounds twice over**: samples during a bridged call longer than the ~1 ms
+sampling period are DROPPED (the "a block must have retired" condition), and the dump prints only its
+top 20 blocks. The true share of bridged-call time is higher than 11.7%.
+
+### What it means for the open `#15 / level re-load` row
+
+That row has read *"~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound"*.
+**"Decode bound" does not survive this measurement.** In the load window the two decoders that were
+supposed to dominate are already accelerated and now cost 163 ms and 119 ms, while **asset access plus
+the allocator cost 304 + 195 + 103 + 98 = 700 ms** — and R773f already showed LZMA at 66 ms in a level
+entry. The load is dominated by *getting at* the assets and by allocation churn, not by decoding them.
+
+That is consistent with the row's own "~137 asset re-opens": 137 re-opens is an access pattern, not a
+decode cost, and the profile now says the access pattern is what it costs.
+
+### NOT claimed
+
+* Mirror, not arm64. Bridged calls are host code, so their cost is the HOST's — the split on a phone
+  will differ, possibly a lot.
+* Boot load, not a level entry: the run's later level entry did not register an LZMA spike, so the
+  window analysed is the first load.
+* `0x7c5d78`, `0x7c5b8c`, `0x7d2ac8` and `0x757074` (~500 ms combined) are unidentified. Named as
+  unidentified rather than guessed at, which is what R773b and R773i cost.
+
+**Next, and it is a measurement not a build:** the shim already counts bridge calls
+(`ABSHIM_BRPROF`, `ABSHIM_SLOWCALL`). Grep the record for what they have already recorded about
+`AAsset_getBuffer` and the allocator before writing anything new.
 
 ## 🛑 R773i — THE "LEAD" IN R773h IS THE LUA INTERPRETER'S LOOP HEAD, ALREADY KNOWN AND ALREADY ACCELERATED. And `ABSHIM_LUPROF` already did what I spent the evening rebuilding.
 
