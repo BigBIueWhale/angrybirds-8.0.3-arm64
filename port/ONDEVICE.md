@@ -1109,17 +1109,30 @@ that is not a speedup and is not quoted as one.** The established claim is the n
 the one that was actually in doubt: *more yielding costs no measurable frame rate.* Zero stability
 counters across ~1230 yields. Mirror, not arm64 — which is what the phone run below settles.
 
+✅ **BOTH OF THESE WERE RUN ON THE A56 ON 2026-08-12 AND BOTH PASSED — R774 (audio) and R775
+(framing).** They are kept below because they are the re-run recipe, not because they are owed.
+
 <!-- PENDING-DEVICE — phone_session.sh reads the block below and prints it. Keep it runnable. -->
 ```bash
-# ── measure the AUDIO fix (one variable away from the build you are running) ──
+# ── DONE 2026-08-12 (R774): audio fix on real arm64 — 398 yields, worst mixer wait 295 ms,
+#    0 waits over the 371 ms buffer, 0 ANRs / 0 crashes. Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30
 #   installs …-pinchzoom-belyield30ms.apk = 6ff0da29f610cd40  — framing UNCHANGED
 #   captures [belyield]/[belshare] for 240 s, prints the revert line, reverts NOTHING by itself
 
-# ── BOTH FIXES: authored framing (R768/R769) *and* the audio hold-breaker (R772k) ──
+# ── DONE 2026-08-12 (R774 audio + R775 framing): both fixes together, equally clean
+#    (388 yields, worst 346 ms). Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30 both
 #   installs …-aspectfix2340x1080-belyield30ms.apk = 26838af5328fc264
 #   same audio capture, and it prompts you to open 3-1 and look
+
+# ── R775's REFERENCE MEASUREMENT — how to re-derive "which framing is correct" from scratch.
+#    An A/B of two builds shows DIFFERENCE; this shows CORRECTNESS, by putting Rovio's own
+#    authored 4:3 aspect on the phone and measuring apparent world scale against it.
+adb shell wm size 1440x1080      # authored 4:3 at the phone's own 1080 px height
+#   ... launch, open Poached Eggs 1 on the CONTROL build, screencap ...
+adb shell wm size reset          # ALWAYS reset; verify it reads back 1080x2340
+#   control measures 1.616x the authored scale, aspectfix 1.000x, predicted 2340/1440 = 1.625
 ```
 
 The 100 ms dial is still built and still fine — `phone_belyield_test.sh 100` and `100 both`

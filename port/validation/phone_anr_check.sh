@@ -128,7 +128,30 @@ fi
 
 if [ -f port/validation/lib_provenance.sh ]; then
     . port/validation/lib_provenance.sh 2>/dev/null
-    type record_build >/dev/null 2>&1 && OUT=reports/shots record_build out/angrybirds-8.0.3-arm64.apk phone_anr_check
+    # R774b: was hardcoded to `out/angrybirds-8.0.3-arm64.apk`, so every ANR capture was filed against
+    # the DELIVERABLE no matter what was installed. Caught live on 2026-08-12 with the combined build
+    # (26838af5…) on the phone and the row claiming af05dc37…. This script reads DEVHASH sixty lines
+    # above and prints it; it just did not use it. Its own comment there says why that is the error
+    # that matters: "reading it as a defect of the current one would be the wrong-build error this repo
+    # keeps paying for". Attribute to what is ACTUALLY installed; fall back only if unidentifiable.
+    _PROV=""
+    . port/validation/lib_ownerbuild.sh 2>/dev/null
+    type identify_build >/dev/null 2>&1 && [ -n "${DEVHASH:-}" ] && _PROV="$(identify_build "$DEVHASH")"
+    if [ -z "$_PROV" ]; then
+        say "  [note] the installed build matches no file in out/ — provenance falls back to the"
+        say "         deliverable's name, which is a LABEL not a measurement. Digest on device:"
+        say "         ${DEVHASH:0:16}…"
+        _PROV=out/angrybirds-8.0.3-arm64.apk
+    fi
+    # R775a: record_build() asks the DEVICE for the environment column, and it does that through
+    # `${ABSHIM_ADB:-adb}` — not through this script's resolved $ADB. adb is not on PATH on this host
+    # (it lives under the Android SDK), so with ABSHIM_ADB unset the getprop fell through and the row
+    # was written with `<not-recorded>` in the environment column. The claim gate then refused the
+    # commit: "a provenance row names a capture but not the environment it ran on". Same class of bug
+    # as R773af — a resolved adb path that never reaches the code that needs it — one layer further
+    # down, and the gate caught this one rather than a human.
+    type record_build >/dev/null 2>&1 && \
+        ABSHIM_ADB="$ADB" OUT=reports/shots record_build "$_PROV" phone_anr_check
 fi
 say
 say "DONE (FAIL=$FAIL)"

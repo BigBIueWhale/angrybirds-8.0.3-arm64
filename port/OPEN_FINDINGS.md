@@ -19,12 +19,21 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 2026-08-12 after shim edits, plus the bare-clone reproduction; the full offline gate is green with
 > 0 stages skipped.
 >
-> **ONE THING NEEDS THE PHONE, and everything for it is built, fresh and audited:** the audio
-> hold-breaker on real arm64. Run **`bash port/validation/phone_belyield_test.sh 30`**, or
-> **`30 both`** to carry the authored-framing fix in the same window. **30 ms is the measured dial
-> (R772y)** — 2.1x the yields for the same total parked time, so no measurable fps cost, and a mixer
-> wait crosses the report threshold in 1 round of 3 instead of 3 of 3. The 100 ms pair remains built
-> as a second arm.
+> **✅ BOTH PHONE-GATED QUESTIONS ARE NOW CLOSED ON THE A56 (2026-08-12, phone reconnected ~21:15).**
+>
+> * **Audio (R774):** the 30 ms hold-breaker confirmed on real arm64 — 398 yields, worst mixer wait
+>   295 ms, **0 waits over the 371 ms buffer**, 0 ANRs / 0 crashes against 173 live ledger entries.
+>   The combined build is equally clean (388 yields, worst 346 ms).
+> * **Framing (R775):** *which* framing is CORRECT is settled by measurement, not by an A/B pair.
+>   Forcing the phone to Rovio's authored 4:3 (`wm size 1440x1080`) gives the reference: the control
+>   renders **1.616x** the authored scale, the aspect fix **1.000x** — against a mechanism-derived
+>   prediction of `2340/1440 = 1.625`. **The fix is the correct one.** R775 also WITHDRAWS the old
+>   "the zoom LIMIT was wrong" wording (R753w is right: the limit reads live screen width) and records
+>   that panning *does* reach the target on the control — the defect is the default scale, not reach.
+>
+> **The build carrying both is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and it is
+> what is on the phone.** Its known cost is **+63% GL draws/frame** (R772b, inherent). Revert with
+> `adb install -r out/angrybirds-8.0.3-arm64.apk`.
 >
 > **The phone-window queue in `ONDEVICE.md` was audited on 08-12 and two of its four entries were
 > already done** (R773aa: R567's index-VBO capture, closed on this phone 08-06 — with a docker build
@@ -6611,6 +6620,114 @@ A misleading `[SKIP]` is worse than a crash. Item 1 of the phone-window queue wo
 "no ANRs" and moved on. **Two of the four queue items were already-done work (R773aa/R773ab); a third
 would have silently declined to run.** Only the belyield test, which resolves adb correctly, was
 actually ready.
+
+## ⭐⭐⭐⭐⭐ R775 — **"WHICH FRAMING IS *CORRECT*?" — SETTLED BY MEASUREMENT AGAINST THE GAME'S OWN AUTHORED ASPECT, ON THE PHONE. The fix is 1.000x; the control is 1.616x.**
+
+The owner stopped me mid-victory-lap with the right objection: I had captured the same level under
+both builds and shown they were **different**, which is not the same as showing which is **correct** —
+*"I'm pretty sure you didn't even try to zoom out."* Correct on both counts. A zoomed-in opening frame
+is only a defect if the player cannot get out of it, and this record has carried an untested claim on
+exactly that point for a long time.
+
+🔍 **THE RECORD CONTRADICTED ITSELF, and nobody had noticed.**
+
+* The aspect-fix entry asserts: *"it is why enabling pinch-zoom could not help: the zoom LIMIT was
+  wrong, not the gesture."*
+* **R753w**, from the engine's own bytecode, says the opposite: `farZoomLevel = gamelua.screenWidth /
+  (rightBorder - leftBorder)`, **reading the LIVE screen width** — a limit that adapts correctly to any
+  screen.
+
+Both cannot be true. The measurement below supports **R753w**: the zoom *limit* is not the defect. The
+**default scale** is, and it is off by a factor this entry now pins.
+
+📌 **The two discriminators the record itself named, and their status:**
+
+1. **Pinch** — *"the measurement that separates the two hypotheses"*. Still not automatable: re-probed
+   this session, `/dev/input/event*` is `crw-rw---- system input` and `sendevent` returns
+   **`Permission denied`** for the adb user. Exactly as recorded. Human-only.
+2. **Pan via `input swipe`** — the record's own *"cheapest discriminator that does NOT need a human"*,
+   marked **"Not attempted."** **Attempted now.** On the CONTROL build, three right-pans from empty sky
+   reveal the towers, the TNT and every pig. ⇒ **It is NOT a hard clamp; the world is reachable.**
+   **But the pigs come up clipped by the BOTTOM edge — and panning cannot recover vertical.**
+
+⭐ **THE REFERENCE THAT WAS MISSING ALL ALONG: force the phone to the AUTHORED ASPECT.** Rovio's
+`ipad` profile is 1024x768 = 4:3. `adb shell wm size 1440x1080` is the same 4:3 at the phone's own
+1080 px height, so it is directly comparable — and it is what the designers framed. Ran the CONTROL
+build there, same level (Poached Eggs 1), same save. Display reset with `wm size reset` immediately
+after; verified back at `1080x2340`.
+
+**Then measured apparent world scale — px per world unit — off the pixels, two independent ways:**
+
+| | mound base width | mound plateau height | verdict |
+|---|---|---|---|
+| authored 4:3 reference (1440x1080) | 1.000 | 1.000 | the designers' framing |
+| control @ 2340x1080 | **1.624** | **1.616** | **62% zoomed in past authored** |
+| **aspectfix @ 2340x1080** | 1.041 | **1.000** (401 px vs 401 px) | **authored framing restored** |
+
+**The engine's predicted error, if it holds world WIDTH constant, is `2340/1440 = 1.625`. Measured
+1.616-1.624.** That is not a fit to a free parameter — it is a prediction from the mechanism, matched
+to under 1%. The width metric's 1.041 for the fix is a measurement artefact: the mound is a trapezoid
+whose base is occluded by a dirt band of different visible height in each capture. The
+contiguity-constrained vertical metric has no such artefact and reads **exactly 401 px in both**.
+
+✅ **ANSWER: the aspect fix is the correct one, and "correct" here means the game's own authored
+framing, measured, on the owner's hardware — not a preference between two screenshots.** The control
+holds world width constant and therefore eats 38.5% of the authored vertical on a 19.5:9 screen; the
+fix restores the authored scale exactly and spends the extra width on showing more world horizontally,
+which is the non-destructive direction.
+
+⚠️ **WHAT THIS DOES *NOT* SAY, stated plainly because the previous entry over-claimed in this exact
+place.** Since the pinch limit reads live screen width, a player on the CONTROL build can probably
+pinch out to roughly this scale by hand. So the fix's contribution is that the **default** is right on
+all 1067 levels, not that the framing was otherwise unreachable. **The earlier "the zoom LIMIT was
+wrong" wording is WITHDRAWN.** The defect is the default scale, off by 1.62x, and that much is
+measured.
+
+📌 The cost is unchanged and still the real trade: **+63% GL draws/frame** (R772b — inherent, uniform
+zoom means restoring vertical widens horizontally onto more background tiles). The audio contention it
+used to cause is separately fixed and confirmed (R774), so the remaining decision is fps, with a
+number attached.
+
+📌 Evidence, all pinned by sha256 in `reports/shots/visual_confirmations.tsv`:
+`PHONE_L1_REFERENCE_4x3_authored.png` (the reference), `PHONE_aspectfix_L1_CONTROL.png`,
+`PHONE_aspectfix_L1_FIXED.png`. Phone left on `26838af5328fc264` (both fixes); revert with
+`adb install -r out/angrybirds-8.0.3-arm64.apk`.
+
+🐛 **THE LESSON, and it is the same one this file keeps writing down:** I produced a control/fixed pair
+and called it proof. A/B shows *difference*; **correctness needs a REFERENCE**, and the reference here
+cost one `wm size` command. The owner supplied the scepticism that the method should have.
+
+## ⭐⭐⭐⭐ R774 — **THE AUDIO FIX IS CONFIRMED ON THE A56.** 398 yields on real arm64, and the 371 ms buffer never drained.
+
+The one thing that could not be settled offline. Phone reconnected 2026-08-12 ~21:15;
+`phone_belyield_test.sh 30` on `SM-A566B` / API 36 / `R5GYC5E7KTJ`, installed over the owner's
+`a2225cbdadab641a` with `install -r`.
+
+    yields taken across the run       398          <- the handoff FIRES on arm64
+    total ms parked                  2722
+    mixer waits logged                  7
+    worst mixer wait                  295 ms
+    waits over the 371 ms buffer        0          <- the dropout mechanism, closed
+    longest BEL hold               14,528 ms
+    St9bad_alloc / WATCHDOG / fatal signal   0 / 0 / 0
+    launch                           OK (render thread started)
+
+**398 handoffs on real hardware.** `test_belyield.c` had shown the sequence works under AArch64's weak
+memory model; this is the fix working *in the shim, under the real engine, on the owner's phone* —
+the gap every previous entry had to state as open.
+
+**Zero waits reached the 371 ms AudioTrack buffer.** R772n put the control at 5 drains per playthrough,
+~8.4 s of dead audio; the worst wait here is 295 ms, which leaves ~20% of the buffer still full.
+
+⭐ **And the hold that proves the mechanism rather than the workaround:** the longest BEL hold on the
+phone is **14,528 ms** — more than twice the mirror's worst (6015 ms) — yet the mixer never waited more
+than 295 ms behind it. The fix does not shorten the long work. It stops that work owning the lock, and
+on hardware that distinction is now measured rather than argued.
+
+⚠️ **What this does NOT establish.** No control arm was run on the phone tonight, so the comparison to
+`a2225cbdadab641a` is the mirror's (R772n) plus the owner's own reported experience, not a same-session
+A/B. And 240 s of play is not a soak: R570 needed 41 minutes to clear the deliverable, and this build
+has not had that.
 
 ## ✅ R773ae — DROVE THE PHONE SCRIPT'S **POST-INSTALL** HALF WITH A STUB `adb`, WHICH NOTHING HAD EXERCISED
 
