@@ -6494,6 +6494,48 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773q — THE LOCKSTEP HARNESS R773p CALLED A PRECONDITION **ALREADY EXISTS**, and a refuted number was still sitting in the summary table
+
+Two things found by grepping instead of building, immediately after R773p.
+
+### 1. `ABSHIM_LUAVM_VERIFY` is the compute-discard-compare harness, already written
+
+R773p said the `NFVERIFY`/`ZFVERIFY` pattern *"must be built before any of them ships"*. It was built.
+`jni_entry.c:1606` — *"a native Lua interpreter, checked in LOCKSTEP against the emulated one"* — and
+`out/angrybirds-8.0.3-arm64-luavmverify.apk` and its x86 twin exist. So the barrier R773p described in
+front of the opcode work is **not** "write a verifier"; it is "extend the native VM under the verifier
+that is already there".
+
+That materially changes the shape of the largest remaining performance item. It does not lower the
+correctness bar — a wrong opcode still corrupts game state — but the instrument for catching that is
+in the tree and has been used.
+
+⚠️ **And its header documents `engine+0x7d1680` with the same disassembly I "rediscovered" today**
+(`ldrb r3,[r9,#0x38]` = `L->hookmask`, `tst r3,#12`). R773i concluded that one grep of OPEN_FINDINGS
+would have identified it; one grep of the file I was **editing all evening** would have too. The rule
+in [[grep-record-before-building]] should read *the record AND the source*.
+
+### 2. A refuted figure was still in the table a reader consults
+
+The "everything measured the same way" table carried:
+
+    | `LzmaDec` inner | ~1.7 s | ~12% of load, R463 |
+
+**R773f refuted that today** — the wall-clock figure is 0.86% of a level entry and 2.0% of the boot
+load. The ~12% came from the byte profiler, which overstates a hot tight loop by ~24x. The row is now
+struck through with a pointer rather than deleted, per this file's own convention, because a summary
+table is exactly where a stale number does the most damage: it is consulted instead of read.
+
+**This is the defect class R454 named** — an entry that reads as current with no forward pointer — and
+it survived in a table three lines below a heading that says "everything now measured the same way".
+
+### The Lua-share figures do NOT conflict
+
+`80.6-81.4%` (R133, in the shim source) and `44-46%` (R465) look contradictory and are not: the record
+already reconciles them as different windows measured by different techniques that *agree*, with 44-46%
+taken over a gameplay-dominated window. Checked before flagging, because "two numbers differ" is not by
+itself a defect and calling it one would be the same over-claim this session has already made twice.
+
 ## 📊 R773p — THE LUA WORK LIST, REFRESHED FROM TONIGHT'S RUN AND FOR FREE: the top three are now **75.7%** of bails, and mean run length is **6.92**, not 4.91
 
 The Lua interpreter is the largest measured cost in the port (44–46% of wall time, R465) and its named
@@ -12898,7 +12940,7 @@ the interpreter's loop head (`0x7d1680`, inside this function).
 |---|---|---|
 | **Lua interpreter** | **44-46%** | already partly accelerated |
 | `inflate_fast` | 17-24% of load | **shipped**, worth 6.5 s |
-| `LzmaDec` inner | ~1.7 s | ~12% of load, R463 |
+| ~~`LzmaDec` inner~~ | ~~~1.7 s~~ | 🛑 **REFUTED BY R773f — this row says ~12% of load and the true WALL-CLOCK figure is 0.86% of a level entry / 2.0% of the boot load.** The 12% came from the byte profiler, which overstates a hot tight loop by ~24x (GPROF weights every re-execution at full byte length; the range coder is translated once and run billions of times). Row kept struck through, not deleted, so the reversal is visible — this table is what a reader consults. |
 
 This reconciles with the oldest numbers in the record — "the frame is 56-73% raw ARM32 emulation" and
 "the phone's own 80.6-81.4% Lua share" — which were measured a completely different way, long before
