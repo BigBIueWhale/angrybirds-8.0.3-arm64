@@ -81,19 +81,23 @@ grep -a 'THIS call was slow' "$LOG" | grep -oE 'body=[0-9]+ms' | sort -t= -k2 -r
 for p in St9bad_alloc WATCHDOG 'Fatal signal'; do
     printf '  %-16s %s\n' "$p" "$(grep -ac "$p" "$LOG")"
 done
-# R772h launch check. If the game came up BLACK, this says why in one line instead of leaving it a
-# mystery. `nativeRenderThread` is a 20-byte getter returning a .bss flag; when that flag is still 0
-# Java never starts the render thread, so `nativeInit` never runs and no frame is ever drawn — the
-# process stays alive showing nothing. Needs no probe: the shim already logs each native's first
-# call. Seen ONCE in 141 recorded launches (~0.7%) and never on the A56, but a launch that produces
-# nothing is exactly the failure worth naming rather than guessing at.
+# R772h/R772v launch check. If the game comes up BLACK this NAMES the symptom in one line instead of
+# leaving it a mystery. It does NOT claim a cause: the original explanation ("nativeRenderThread
+# returned false, so Java never started the render thread") was RETRACTED by R772v — Ghidra showed
+# the flag it returns is written only by nativeDeinit, so on any fresh launch it is still .bss zero
+# and that getter returns false on EVERY first launch, all 140 healthy ones included. The false is
+# normal; the missing nativeInit is the anomaly.
+# Needs no probe: the shim already logs each native's first call. Seen ONCE in 141 recorded launches
+# (~0.7%) and never on the A56.
 if grep -aq 'nativeRenderThread' "$LOG"; then
     if grep -aq 'nativeInit' "$LOG" || grep -aqE 'frame\[[0-9]+\]' "$LOG"; then
         echo "  launch            OK (render thread started)"
     else
-        echo "  launch            *** STALLED AT nativeRenderThread (R772h) — the engine declined to"
-        echo "                    start its render thread, so nothing was ever drawn. NOT this fix:"
-        echo "                    it predates BELYIELD and appears in unmodified builds. Relaunch."
+        echo "  launch            *** NO nativeInit AFTER nativeRenderThread (R772h) — the engine"
+        echo "                    never initialised, so nothing was drawn. CAUSE UNKNOWN (R772v"
+        echo "                    retracted the earlier explanation). NOT this fix: it predates"
+        echo "                    BELYIELD and appears in unmodified builds. Relaunch, and keep"
+        echo "                    this log — it is 1-in-141 and has never been seen on the A56."
     fi
 fi
 echo

@@ -6318,6 +6318,52 @@ A boot that silently produces a blank screen is the worst shape of failure for t
 crashes, the process is alive, and the only symptom is that the game never appears. It is also
 exactly the class of defect meant by "the whole system needs to be actually completely correct".
 
+## 🛑 R772v — GHIDRA FOUND THE WRITER, AND IT RETRACTS THIS ENTRY'S DIAGNOSIS
+
+The writer is `nativeDeinit`, and that breaks the story R772h tells.
+
+**Getting there took three Ghidra runs, and the first two were false nulls** of exactly the kind
+R772r describes. Run 1: "no references to `0x00ABB104`". Run 2 added a positive control and it
+FAILED — *"no function there — Ghidra did not even define one"* at an address that is a 20-byte
+exported symbol. **Cause: Ghidra rebases the shared object to image base `0x10000`, so every file
+vaddr I gave it was wrong by that amount.** Run 3 anchors on the SYMBOL, derives the delta, and the
+control then reproduces the hand-disassembly instruction for instruction:
+
+    001ea900  ldr  r3,[0x1ea910] -> 001ea910
+    001ea904  add  r3,pc,r3
+    001ea908  ldrb r0,[r3,#0x5c] -> 00acb104        <- the control: Ghidra sees the read
+    001ea90c  bx   lr
+
+With the mapping proven, the answer:
+
+    001ef438  WRITE  in Java_..._nativeDeinit
+    001ef52c  WRITE  in Java_..._nativeDeinit
+    001ea908  READ   in Java_..._nativeRenderThread
+
+Verified against the ELF symbol table independently of Ghidra: `0x1df438` (file vaddr) is inside
+`nativeDeinit` at `0x1df2ac`, 768 bytes. Both writes copy a PAIR of bytes (`+0x5c`, `+0x5d`) out of
+stack locals — a settings/state copy on the way down, not a latch on the way up.
+
+🛑 **THEREFORE R772h's DIAGNOSIS IS RETRACTED.** It said the frozen boot happened because
+`nativeRenderThread` returned FALSE and "Java never started the render thread". But the flag's ONLY
+writer is the SHUTDOWN path: on a fresh launch after install `nativeDeinit` has never run, the
+`.bss` byte is still zero, and **`nativeRenderThread` therefore returns false on EVERY first launch —
+including all 140 healthy ones.** `r0=0` is not a symptom of anything; it is the normal cold-start
+value. The reasoning chain "returns false → no render thread → black screen" was built on a value
+that is false in the working case too.
+
+**What survives from R772h:** the observation is still real — one launch in 141 produced `call[4]
+nativeRenderThread` and then nothing, no `nativeInit`, no new tid, no frames. **What does not
+survive:** the explanation. The cause is whatever prevents `nativeInit` from following, and this
+flag is not it.
+
+**What this cost, and the transferable part:** four instruments in a row returned confident "no
+references / no writer" nulls on this one question — a capstone sweep that covered 324 bytes of
+9.6 MB, the same sweep fixed but attributing stores by register name, and two Ghidra runs at the
+wrong image base. Every one was caught by the same cheap move: **ask the instrument to find the thing
+you already found by hand.** The fifth attempt, anchored on a symbol, answered in seconds — and the
+answer demolished a "root cause" that had been written down as settled.
+
 ## The static hunt for the writer: NOT FOUND, and the first scan LIED about having looked (R772r)
 
 `nativeRenderThread` returns a `.bss` byte at `0x00ABB104`; "false" means nothing had set it. Finding
