@@ -6625,6 +6625,91 @@ A misleading `[SKIP]` is worse than a crash. Item 1 of the phone-window queue wo
 would have silently declined to run.** Only the belyield test, which resolves adb correctly, was
 actually ready.
 
+## ✅ R775f — **THE BROKEN STEP IS OUT OF THE DOCUMENTED PHONE SESSION. R773z named it as the next step and deferred it; it is done, across all three files.**
+
+R773z found that step 5 of the six-step session — `phone_luavm_ab.sh` — **cannot run**: it installs
+`out/angrybirds-8.0.3-arm64-luavmfast.apk`, a phantom, because the native Lua VM became the DEFAULT in
+R198 and no flag produces that filename any more. Its guard aborts with *"missing — build it before
+measuring"*, an errand that cannot succeed. **A real session would reach step 5 and die there, having
+already spent the window getting to it.** R773z made the abort self-explanatory but explicitly did not
+remove the step: *"a coordinated three-file change, and at 20:20 with a device window imminent the
+right move is to make the failure self-explanatory rather than to restructure the session in a
+hurry. Named as the next step."*
+
+**Done now, with no window at risk.** The session is FIVE steps:
+
+* `port/ONDEVICE.md` — the step-5 fence replaced by a DO-NOT-PUT-IT-BACK block giving the full
+  reason, the audio step renumbered 6 → 5, and the *"why (5) and (6) come last"* paragraph rewritten.
+  Deleting it silently would have violated this file's own convention and invited a future session to
+  restore a step that has never worked.
+* `port/validation/phone_session.sh` — both `run_step` lines dropped (full and `--short`).
+* `port/validation/test_phonesession.sh` — the short-window subset was `doc_cmds[(1, 4, 5)]`, i.e.
+  steps (2)(5)(6). **Those are POSITIONS, so removing a step shifts them**: the audio step moved from
+  index 5 to index 4, and the tuple is now `(1, 4)`. The subset is still *derived from the document*
+  rather than hard-coded, which is what stops this test from agreeing with a script that has drifted.
+
+📌 **Why repointing was rejected rather than untried.** R773z already tried aiming `FAST` at the
+deliverable; the script's own next guard correctly refuses — *"the shipping and FAST artifacts are
+identical, there is nothing to compare"*. With the native VM as the default there is no separate fast
+arm. The comparison the step existed for does not exist, so the step should not either. For a
+gameplay A/B the working tool is `phone_nativemix_ab.sh` (the dead one also printed `[SUPERSEDED]` at
+runtime: R238, its fps figures are MENU numbers).
+
+✅ `test_phonesession.sh`: **6 passed, 0 failed** — plan == documented order (5 steps), `--short` ==
+(2)(5), and the negative control still discriminates a reordered and a truncated plan.
+
+## 🔧 R775d — **THE DELIVERABLE STILL DROPS AUDIO FIVE TIMES A PLAYTHROUGH, AND PROMOTING THE FIX IS NOT A FLAG FLIP. `BELYIELD` DEPENDS ON `BELFAIR` FOR ITS DECISION INPUT, NOT JUST ITS LOGGING**
+
+`af05dc37da3fdd59` — the shipped deliverable — is built **without** `ABSHIM_BELYIELD`. R772n measured
+what that means in audible units: **the control drops audio 5 times per playthrough, ~8.4 s dead**,
+because 5 of its 6 long BEL blocks outlast the 371 ms AudioTrack buffer. The fix is measured, and
+R774 confirmed it on this phone. So the artifact this repo leads with still carries a defect whose
+fix is sitting in the same tree behind a compile-time flag.
+
+✅ **THE SHIPPING CRITERION WAS PRE-REGISTERED, WHICH IS THE BEST POSSIBLE POSITION TO BE IN.** R772k
+wrote it before any device run: *"what remains untested on arm64 is the fix IN THE SHIM under a real
+engine … n=1 clean says very little about an intermittent crash … it needs repeat runs (several,
+ideally with a lower threshold to raise yield counts and stress the path harder)."* Against that:
+
+| arm64 run | dial | yields | incidents |
+|---|---|---|---|
+| R774 audio-only build | 30 ms (the stress dial) | 398 | 0 ANR / 0 crash / 0 / 0 |
+| R774 combined build | 30 ms | 388 | 0 |
+| R775e soak, this session | 30 ms | see R775e | see R775e |
+
+⛔ **BUT THE PROMOTION IS NOT `ABSHIM_BELYIELD=1` BY DEFAULT, AND I NEARLY RECORDED THAT IT WAS.**
+`build_apk.sh` couples three flags in one line —
+`-DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD` — and the obvious reading is that only the
+first two are instrumentation, so a shipped build could take the fix alone and skip the logging.
+**That reading is wrong.** `abshim_bel_should_yield()` opens with:
+
+```c
+if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) <= 0) return 0;   /* mixer not blocked */
+```
+
+`bf_waiting[]` is declared **only** inside `#ifdef ABSHIM_BELFAIR`. It is not a counter for a report —
+it is the *second of the two conditions* the whole design rests on ("this call has held the lock too
+long **AND** the mixer is actually blocked behind it"). **`ABSHIM_BELYIELD` alone would not compile,
+and if it did it would be a different, worse fix** — one that yields on every long hold whether or
+not anyone is waiting.
+
+📌 **So the separation that actually exists:**
+
+* **Load-bearing, must ship:** `ABSHIM_BELFAIR`'s `bf_waiting[]` waiter counters + `ABSHIM_BELYIELD`.
+* **Pure instrumentation, should NOT ship:** the periodic `LOG("[belyield] …")` / `[belfair]` lines
+  (they sit inside the same `#ifdef`s but are separable from the counters), and `ABSHIM_SLOWCALL` —
+  which is genuinely independent, since `belyield_now_ns()` was deliberately given its own clock
+  rather than borrowing `slowcall_now_ns()`.
+
+⚠️ **Consequence worth stating plainly: every belyield APK the owner has been handed logs periodically.**
+That is fine for a measurement arm and is not what a default build should do.
+
+🛑 **NOT DONE. The deliverable and its hash are UNCHANGED.** This entry is the plan and the dependency
+map, written before touching a build, because changing the deliverable cascades into
+`verify_apk.sh`, `reproduce.sh`, the clean-clone reproduction and every pinned hash in the docs. What
+it establishes is that the remaining work is a *build-flag and logging* change, not a code change:
+the mechanism itself needs no edit.
+
 ## ⭐⭐⭐ R775c — **"+63% GL DRAWS/FRAME" IS A COUNT, NOT A COST ON THIS DEVICE — and the measurement that says so has been in this file since R132**
 
 The aspect fix has been quoted with `+63% GL draws/frame` as its headline cost since R772, including

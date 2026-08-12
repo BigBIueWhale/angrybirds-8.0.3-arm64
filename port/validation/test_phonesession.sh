@@ -114,14 +114,20 @@ print("== 4. --short is the documented short-window subset, not an arbitrary one
 runs = subprocess.run(["bash", SCRIPT, "--dry-run", "--short"], capture_output=True, text=True, timeout=600)
 souts = runs.stdout + runs.stderr
 splan = plan_of(souts)
-# ONDEVICE's short-window advice is steps (2) (5) (6) of the full list.
-want_short = [doc_cmds[i] for i in (1, 4, 5) if i < len(doc_cmds)]
+# ONDEVICE's short-window advice is steps (2) and (5) of the full list.
+# R775f: this used to be (1, 4, 5) — steps (2)(5)(6) — back when the session had six steps. The old
+# step 5, phone_luavm_ab.sh, was REMOVED because it installs an artifact no flag has produced since
+# the native Lua VM became the default (R198), so it aborted every time. Indices are positions in
+# doc_cmds, so dropping a step SHIFTS them: the audio step moved from index 5 to index 4. Deriving
+# want_short from doc_cmds rather than hard-coding names is what keeps this honest — the subset is
+# still read out of the document, not asserted here.
+want_short = [doc_cmds[i] for i in (1, 4) if i < len(doc_cmds)]
 if splan and splan == want_short:
-    ok("--short runs exactly steps 2, 5 and 6 (%s)" % ", ".join(os.path.basename(c) for c in splan))
+    ok("--short runs exactly steps 2 and 5 (%s)" % ", ".join(os.path.basename(c) for c in splan))
 elif not splan:
     bad("--short planned nothing")
 else:
-    bad("--short is not the documented (2)(5)(6) subset",
+    bad("--short is not the documented (2)(5) subset",
         "want: %s\n         got:  %s" % (want_short, splan))
 
 # ---- NEGATIVE CONTROLS, exercising the real comparison --------------------------------------------

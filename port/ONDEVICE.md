@@ -331,30 +331,40 @@ bash port/validation/phone_cpu_affinity.sh          # launch the game first
 > would help.**
 
 ```bash
-# 5. THE BIGGEST OPEN FRAME-RATE QUESTION — settles whether the native Lua VM is worth shipping.
-#    Installs the VERIFYING build first, refuses to proceed unless it reports zero mismatches on
-#    YOUR phone, then A/Bs the fast build and RESTORES the deliverable on every exit path.
-bash port/validation/phone_luavm_ab.sh
+# ── STEP 5 WAS REMOVED 2026-08-12 (R773z found it, R775f did it). DO NOT PUT IT BACK. ──
+#    It was `bash port/validation/phone_luavm_ab.sh`, and it CANNOT RUN. It installs
+#    `out/angrybirds-8.0.3-arm64-luavmfast.apk`, which is a PHANTOM: the native Lua VM became the
+#    DEFAULT in R198, so no flag produces that filename any anymore and the script aborts with
+#    "missing — build it before measuring", an errand that cannot succeed. A real session would
+#    reach step 5 and die there, having already spent the window getting to it.
+#    Repointing it at the deliverable does NOT fix it — the script's own next guard is right that
+#    "the shipping and FAST artifacts are identical, there is nothing to compare". With the native
+#    VM as the default there is no separate fast arm, so the comparison no longer exists.
+#    The script also prints [SUPERSEDED] at runtime (R238: its fps numbers are MENU numbers).
+#    For a gameplay A/B with a disjoint-ranges verdict, use `phone_nativemix_ab.sh`.
 
-# 6. THE LAST OPEN FUNCTIONAL QUESTION — continuous audio on real audio hardware.
+# 5. THE LAST OPEN FUNCTIONAL QUESTION — continuous audio on real audio hardware.
 #    Installs the audio probe, verifies by on-device sha256 that the probe is what is running,
 #    and restores the deliverable on every exit path.
 bash port/validation/phone_audio_check.sh
 ```
 
-> **Why (5) and (6) come last, and why they were missing from this list until 2026-08-01.** They are
-> the only two scripts that INSTALL A DIFFERENT BUILD, and both restore the deliverable when they
-> finish — so running them after (1)-(4) keeps every baseline number above measured on the shipped
-> artifact. They were documented in their own sections but absent from this ordered list, which meant
-> a reader following *"the things worth running, in order"* would finish the session **without
-> touching the two questions the project most wants answered**: whether the native Lua VM's measured
-> **1.125x-1.495x** survives on real silicon, and whether audio plays continuously. Both refuse to run
-> against a stale build (they call `variant_freshness.sh` first, R147), so neither can produce an
-> unattributable result.
+> **Why (5) comes last, and why it was missing from this list until 2026-08-01.** It is the only
+> script here that INSTALLS A DIFFERENT BUILD, and it restores the deliverable when it finishes — so
+> running it after (1)-(4) keeps every baseline number above measured on the shipped artifact. It was
+> documented in its own section but absent from this ordered list, which meant a reader following
+> *"the things worth running, in order"* would finish the session **without touching whether audio
+> plays continuously on real hardware**. It refuses to run against a stale build (it calls
+> `variant_freshness.sh` first, R147), so it cannot produce an unattributable result.
 >
-> **If the window is short, run (2), (5), (6).** (2) records a citable provenance row tying this
-> revision to your device — the gap `RELEASE_NOTES.md` currently discloses — and (5) and (6) are the
-> only two open questions that hardware can answer.
+> ⚠️ **This paragraph used to say "(5) and (6)", and the other one was the native-Lua-VM A/B that
+> R773z proved cannot run at all.** The session is now FIVE steps, not six. The removal and the
+> reason are in the fence above; the count is pinned by `test_phonesession.sh`, which compares this
+> list against what `phone_session.sh --dry-run` actually plans.
+>
+> **If the window is short, run (2) and (5).** (2) records a citable provenance row tying this
+> revision to your device — the gap `RELEASE_NOTES.md` currently discloses — and (5) is the open
+> question that hardware can answer.
 
 
 ## ~~QUEUED EXPERIMENT~~ ✅ **ANSWERED 2026-08-11: core placement does NOT ship. All four cells measured.**

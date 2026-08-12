@@ -187,18 +187,19 @@ run_step(){                       # $1 = label, $2.. = command
 }
 
 if [ "$SHORT" -eq 1 ]; then
-    say "  short-window mode: ONDEVICE's (2) (5) (6) only"
+    say "  short-window mode: ONDEVICE's (2) and (5) only"
     say
     run_step "2. nine on-device assertions"        bash port/validation/phone_verify_all.sh
-    run_step "5. native Lua VM: verify then A/B"   bash port/validation/phone_luavm_ab.sh
-    run_step "6. continuous audio on real hardware" bash port/validation/phone_audio_check.sh
+    run_step "5. continuous audio on real hardware" bash port/validation/phone_audio_check.sh
 else
     run_step "1. install and play, end to end"     bash port/validation/phone_play.sh
     run_step "2. nine on-device assertions"        bash port/validation/phone_verify_all.sh
     run_step "3. load time, 3 launches"            bash port/validation/phone_load_ab.sh 3
     run_step "4. which core the engine runs on"    bash port/validation/phone_cpu_affinity.sh
-    run_step "5. native Lua VM: verify then A/B"   bash port/validation/phone_luavm_ab.sh
-    run_step "6. continuous audio on real hardware" bash port/validation/phone_audio_check.sh
+    # R775f: the old step 5 (phone_luavm_ab.sh) was REMOVED, not reordered. It installs a phantom
+    # artifact that no flag has produced since the native Lua VM became the default (R198), so it
+    # aborted every time — after the session had already spent the window reaching it. See ONDEVICE.md.
+    run_step "5. continuous audio on real hardware" bash port/validation/phone_audio_check.sh
 fi
 
 # ---- what is actually on the device now ------------------------------------------------------------
