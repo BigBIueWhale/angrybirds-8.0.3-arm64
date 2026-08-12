@@ -6864,6 +6864,42 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ⭐⭐⭐⭐ R775l — **ZERO DROPOUTS AGAIN AT MINUTE 28 OF A SOAK, not just after a fresh launch — and an honest accounting of the 5,676 the counter DID move outside the windows.**
+
+R775k's caveat was that 73 s is not a soak. Re-measured **during** the 41-minute run of the quiet
+build, at soak minute ~28 — deep into sustained gameplay rather than moments after a launch:
+
+    01:06:53  buffer 14884/16384 (90% full)   underruns=19438
+    01:07:11  buffer 13346/16384 (81% full)   underruns=19438
+    01:07:29  buffer 14738/16384 (89% full)   underruns=19438
+    01:07:47  buffer 14082/16384 (85% full)   underruns=19438
+    01:08:05  buffer 15474/16384 (94% full)   underruns=19438
+
+**GROWTH 0**, buffer never below 81%. So the fix holds at minute 28, not only at minute 1.
+
+⚠️ **BUT THE ABSOLUTE COUNTER MOVED BETWEEN THE TWO MEASUREMENTS, and glossing that would be exactly
+the kind of quiet omission this file exists to prevent.** R775k read **13762**; this reads **19438**.
+**5,676 counter units accumulated outside both sampled windows** — at 44.1 kHz, ≈**129 ms** of audio,
+across ~41 minutes that included at least one app launch and one level load.
+
+**What that is, and what I am NOT claiming.** `phone_audio_underrun.sh` says in its own output that
+the absolute counter *"is cumulative and includes STARTUP, which is a separate and real cost"*, and
+R132 measured the asset preload at 1.5 fps — startup is exactly where audio starvation is expected.
+So the economical reading is startup plus level load. **But I did not sample across that transition,
+so the 5,676 is UNATTRIBUTED.** It is ~129 ms total, not the 8.4 s per playthrough R772n measured on
+the unfixed control, and none of it occurred in either gameplay window. **It is not evidence of a
+gameplay dropout; it is also not proven to be startup.** Sampling continuously across a level load
+would settle it and has not been done.
+
+📌 **A harness limitation worth knowing before the next long run.** The first attempt REFUSED with
+*"a level marker EXISTS but is older than 180s — this would measure MENU audio"*, which is a false
+negative for soaks by construction: the harness plays **inside one level**, so no new `levels/` marker
+is ever emitted and the marker ages out while gameplay continues. The script anticipates this — *"read
+the phase image before widening `ABSHIM_LEVEL_MAX_AGE`"* — and the phase image showed Level43
+mid-simulation with the tower part-demolished and pigs still standing, i.e. unambiguously being
+played. Widened to 3600 only after looking. **Follow that order; the heuristic is protecting against
+a real failure (R539's 70-minute menu soak) and should not be widened blind.**
+
 ## ⭐⭐⭐⭐⭐ R775k — **THE SILENT BUILD'S AUDIO IS VERIFIED BY AUDIOFLINGER, NOT BY ARGUMENT: ZERO DROPOUTS ON THE A56.**
 
 R775j put a new build on the owner's phone and justified its audio with *"the mechanism is identical
