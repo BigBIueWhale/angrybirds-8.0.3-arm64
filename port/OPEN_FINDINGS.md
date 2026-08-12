@@ -6834,6 +6834,44 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## 🔍 R775h — **ONE `h_fatal` ON THE COMBINED BUILD, on the SHUTDOWN path after a long background idle. Recorded rather than folded away — and it needs a control before it means anything.**
+
+R775e reports `h_fatal 0` across 41 minutes and 9,813 shim log lines, and that is accurate. **After**
+the soak, during ad-hoc level-transition driving in which the app sat backgrounded for about 7.7
+minutes, one appeared:
+
+    [updpath]  FRAME after 462638 ms of skipped updates (frames=471 skipped=470)
+    [slowcall] nativeUpdate total=458456ms belwait=458427ms body=29ms
+    [h_fatal]  abort/exit @stub0x100000d8 caller=engine+0x1d9050 (the FAILING function)
+    shim_call  Java_com_rovio_fusion_AudioOutput_nativeMixData emu=OK (UC_ERR_OK) fatal=1
+    shim_call  … guest fatal SUPPRESSED (offline; not aborting)
+    call[11]   Java_com_rovio_fusion_NativeApplication_nativeDeinit
+    ActivityManager: Process com.rovio.angrybirds (pid 10885) has died: cch CRE
+
+📌 **What is already known about this signature, and it matters.** `stub0x100000d8` /
+`caller=engine+0x1d9050` is the **guest's own abort/exit path**, previously seen and characterised
+at cont. 3478: *"`emu=OK (UC_ERR_OK)` is the whole finding: the emulator executed the guest
+correctly. What followed was a `lua::LuaException` raised by Rovio's own script logic, which then
+aborted."* That entry contrasts it explicitly with `UC_ERR_INSN_INVALID` (R729c), a genuine
+execution fault. **This is the "the game refused it" signature, not the "the port broke it" one.**
+
+📌 **The surrounding facts point at teardown, not gameplay.** `nativeUpdate` had been parked on the
+BEL for **458 seconds** — the app was backgrounded, not running. Android reports the death as
+`cch` (a **cached**-process reclaim, the normal way a backgrounded app goes), and `nativeDeinit` ran
+32 ms after the fatal. The most economical reading is that the mixer thread ran guest code while
+teardown was already under way.
+
+🛑 **WHAT I AM NOT CLAIMING, and the missing measurement is named.** I have **no control**: nobody
+has backgrounded the *deliverable* for 7.7 minutes and watched its shutdown path. Without that, this
+cannot be attributed to BELYIELD, to the aspect fix, or to the port at all — the same abort exists in
+the engine's own error handling. **Do not quote this as a regression, and do not quote R775e as
+"zero fatals under all conditions" either.** The honest statement is: zero across 41 minutes of
+active play; one on a shutdown after a long idle, cause unattributed.
+
+⇒ **The control is cheap and needs the phone:** install the deliverable, reach a level, background
+the app ~8 minutes, foreground it, then let Android reclaim it — and diff the shutdown logs. Until
+then this is an observation, not a finding.
+
 ## 🐛 R775g — **CORRECTION TO R775's LABEL: every one of those captures is POACHED EGGS 3-1 (`Level43`), not "level 1". The measurement is unaffected; it gets STRONGER.**
 
 I labelled R775's three captures *"Poached Eggs level 1"* because I tapped the **first tile of the
