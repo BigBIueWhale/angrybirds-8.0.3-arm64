@@ -5973,6 +5973,30 @@ null**: it counts `nativeInput` calls and, at zero, prints "THIS RUN MEASURED NO
 of input latency below is an ARTEFACT, not a result" with the known causes. A harness that cannot
 tell "no latency" from "no input" is worse than no harness, because its output looks like evidence.
 
+🛑 **RETRACTED (R772t): the "second attempt was also vacuous" conclusion below is WRONG, and so was
+the guard change it prompted.** The shim logs each distinct native's FIRST call only
+(`jni_entry.c:5459`, "without flooding"), so **`nativeInput` appears EXACTLY ONCE however many touches
+arrive** — 1 tap and 900 taps both print 1. Even `modprog_abshim.txt`, a playthrough that
+demonstrably taps through menus, enters levels and wins, contains exactly one such line.
+
+So the second run's "1 of 90 taps" was never a tap count. **It was the presence flag saying touches
+DID reach the guest**, and that run's `[belshare] other` rows (where input lands) are real
+measurements, not artefacts: `belwait` 0-11 ms across ~10 calls per interval, i.e. under ~1 ms/call,
+in a run that also contained a 5854 ms hold.
+
+**Two errors, and the second is worse than the first.** (1) I called a working run vacuous. (2) On the
+strength of that, I "improved" the guard from `trip at 0` — which was correct — to `trip below a
+tenth of the taps`, **a threshold that can never be met**, converting a working check into one that
+fails every run. Restored to a presence check with the reason written in the script.
+
+**What that leaves genuinely established:** input waits measured small (≤11 ms per interval) even in a
+run containing multi-second holds. **What is still NOT established:** whether any tap actually landed
+INSIDE one of those holds — the harness taps on a fixed 1 s cadence and cannot target the window. So
+the latency question stays open, but for a sharper reason than before: not "no input reached the
+guest", but "input reached the guest and never happened to collide with a long hold".
+
+**The original write-up follows, kept for the record:**
+
 **SECOND ATTEMPT, ALSO VACUOUS — and it exposed a hole in the guard itself.** With the fixes above
 (wait for `frame[601]`, dismiss dialogs, tap at 390x266 across level-load transitions) the run reached
 the menu correctly and saw real holds — 5854 / 2438 / 1811 ms — but delivered **1 `nativeInput` call

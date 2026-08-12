@@ -85,13 +85,19 @@ say "==== what the shim's own clocks saw ===="
 # times, so the 120 taps never reached the game and the run measured NOTHING. "No latency found" and
 # "no input happened" must never print the same way.
 NIN=$(grep -ac 'nativeInput' "$ABLOG" 2>/dev/null || echo 0)
-say "nativeInput calls that reached the shim: $NIN  (of $TAPS taps sent)"
-# THRESHOLD, NOT ZERO. The first guard tripped only at exactly 0 — and the second run returned 1,
-# so it stayed silent on a run that was every bit as vacuous. One input event out of ninety taps
-# cannot show or hide a latency effect. Require a tenth of the taps to have landed before treating
-# anything below as a result. "Almost nothing" and "nothing" fail the same way.
-if [ "${NIN:-0}" -lt $((TAPS / 10)) ]; then
-    say "*** THIS RUN MEASURED (ALMOST) NOTHING — too few taps reached the guest, so the absence"
+say "nativeInput seen in the log: $NIN  (presence flag, NOT a tap count — see below)"
+# ⚠️ THIS IS A PRESENCE CHECK AND CANNOT BE A COUNT. The shim logs each distinct native's FIRST call
+# only ("log the FIRST time each distinct native is called ... without flooding", jni_entry.c:5459),
+# so `nativeInput` appears EXACTLY ONCE however many touches arrive — 1 tap and 900 taps both print 1.
+#
+# I got this wrong in both directions. First I tripped only at 0, which was right. Then I "improved"
+# it to demand a tenth of the taps — a threshold that CAN NEVER BE MET, turning a working check into
+# one that fails every run. And on the strength of that broken check I recorded a run as vacuous when
+# its touches had in fact reached the guest.
+# Back to presence: 0 means no touch ever arrived (the real failure); >=1 means input is flowing and
+# the belshare `other` bucket below is measuring something real.
+if [ "${NIN:-0}" -eq 0 ]; then
+    say "*** THIS RUN MEASURED NOTHING — no touch reached the guest at all, so the absence"
     say "    of input latency below is an ARTEFACT, not a result. Known causes: taps during the"
     say "    STARTUP load cannot reach the game (not interactive, dialog on top); and even after"
     say "    first render, tapping one fixed spot may hit nothing the game routes to nativeInput."
