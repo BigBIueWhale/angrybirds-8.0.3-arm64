@@ -81,6 +81,21 @@ grep -a 'THIS call was slow' "$LOG" | grep -oE 'body=[0-9]+ms' | sort -t= -k2 -r
 for p in St9bad_alloc WATCHDOG 'Fatal signal'; do
     printf '  %-16s %s\n' "$p" "$(grep -ac "$p" "$LOG")"
 done
+# R772h launch check. If the game came up BLACK, this says why in one line instead of leaving it a
+# mystery. `nativeRenderThread` is a 20-byte getter returning a .bss flag; when that flag is still 0
+# Java never starts the render thread, so `nativeInit` never runs and no frame is ever drawn — the
+# process stays alive showing nothing. Needs no probe: the shim already logs each native's first
+# call. Seen ONCE in 141 recorded launches (~0.7%) and never on the A56, but a launch that produces
+# nothing is exactly the failure worth naming rather than guessing at.
+if grep -aq 'nativeRenderThread' "$LOG"; then
+    if grep -aq 'nativeInit' "$LOG" || grep -aqE 'frame\[[0-9]+\]' "$LOG"; then
+        echo "  launch            OK (render thread started)"
+    else
+        echo "  launch            *** STALLED AT nativeRenderThread (R772h) — the engine declined to"
+        echo "                    start its render thread, so nothing was ever drawn. NOT this fix:"
+        echo "                    it predates BELYIELD and appears in unmodified builds. Relaunch."
+    fi
+fi
 echo
 echo "  R772j measured the CONTROL on the mirror at: worst mixer wait 3361 ms, worst hold 6015 ms."
 echo "  R222 measured this PHONE's worst mix call at 95-113 ms, so expect phone numbers to be a lot"

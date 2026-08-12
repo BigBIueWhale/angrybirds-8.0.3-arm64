@@ -5868,6 +5868,42 @@ naming section. Anywhere else is a bug waiting for the right flag combination.**
 any variant, CHECK THE HASH of anything the docs pin — the build's own success line will not tell
 you it just overwrote something.
 
+### ⭐⭐⭐⭐⭐ R772n — **THE FIX IN THE UNITS THAT MATTER: the control DROPS AUDIO five times per run, ~8.4 s of it. Every fixed run drops none.**
+
+R772k reported the fix as milliseconds of lock wait, which is the wrong unit for a complaint that was
+"sound buggy and laggy and duplicate and missing". Lock wait only becomes audible when it outlasts
+the buffer. That conversion needs no new runs — it is arithmetic on data already collected.
+
+`bufSize=65536` = 16384 frames stereo/16-bit at 44100 Hz = **371 ms of audio in hand** (R203/R204).
+A mixer block SHORTER than that is invisible: the buffer coasts and refills. A block LONGER than it
+empties the buffer, and the hardware then repeats or silences — which is exactly "duplicate and
+missing".
+
+    arm              blocks logged   that DRAIN the 371 ms buffer   dead audio
+    control                      6                              5       8.4 s
+    belyield100 #1               9                              0       0.0 s
+    belyield100 #2              10                              0       0.0 s
+    belyield30  #1               1                              0       0.0 s
+    belyield30  #2               1                              0       0.0 s
+
+**The control's blocks over the 46.4 ms deadline: 3361, 2501, 2420, 1212, 716, 198 ms.** Five of the
+six outlast the whole buffer. The worst misses **72 consecutive buffers — about 3.4 seconds of dead
+audio in a single event**, and there are five such events in one playthrough.
+
+**Every fixed run: ZERO. Not "fewer", not "shorter" — the buffer never empties at all.** Worst block
+across four fixed runs is 206 ms, which leaves 44-53% of the buffer still full.
+
+**This is why the residual does not need chasing.** R772k noted that dropping the threshold 100 → 30
+ms did not lower the worst block proportionally (206 vs 176 ms) because a yield can only land on a
+slice boundary. True, and irrelevant: both sit far below the 371 ms cliff, and the only thing the
+listener can hear is whether that cliff is crossed. Tuning below 100 ms buys nothing audible while
+adding preemption exposure — so **100 ms is the dial to prefer**, and this is the argument for it.
+
+⚠️ **Still the x86 mirror.** The A56's blocks are much smaller (R222: worst mix call 95-113 ms there
+against 3361 ms here), so the phone may sit closer to the cliff than the mirror does, or comfortably
+under it. What transfers is the SHAPE — one long holder, a mixer with ~1 ms of work stranded behind
+it — and the fix removes the holder's monopoly rather than making it faster.
+
 ### ⭐⭐⭐⭐ R772k — **A CANDIDATE FIX THAT WORKS: worst mixer wait 3361 ms → 158 ms, 21x, with zero stability regressions in one run. And the first version of it did NOTHING, which is the more useful half of this entry.**
 
 R772j root-caused the dropouts to BEL hold duration and listed two remedies. Option B (mixer without
@@ -6092,11 +6128,26 @@ A boot that silently produces a blank screen is the worst shape of failure for t
 crashes, the process is alive, and the only symptom is that the game never appears. It is also
 exactly the class of defect meant by "the whole system needs to be actually completely correct".
 
-## Rate, honestly
-**1 of 3** audio-ON mirror runs this session (control OK, aspectfix#1 FROZE, aspectfix#2 OK); 0 of 2
-audio-OFF runs. That is a tiny sample on the x86 mirror and it does **not** transfer to arm64:
-launches on the A56 have been device-verified repeatedly and this has never been seen there. Do not
-quote a boot-hang rate to the owner off this. What it justifies is one cheap probe.
+## Rate — CORRECTED. The first figure was alarmist by a factor of ~47.
+I wrote "**1 of 3** audio-ON mirror runs", which is what a three-sample window showed. **With a
+proper denominator it is about 1 in 141.**
+
+Detecting this after the fact needs NO new instrumentation: the shim already logs each native's
+FIRST call, so a healthy launch reads `call[4] nativeRenderThread` then `call[5] nativeInit` on a new
+tid, while this failure reads `call[4]` and then nothing. Scanning the whole historical capture
+corpus (`reports/shots/*_abshim.txt`, `x86shim*.txt`):
+
+    logs that reached nativeRenderThread : 140
+      went on to init/render (healthy)   : 140
+      stalled at nativeRenderThread      :   0
+
+**The detector is not blind — the known-frozen capture is a POSITIVE CONTROL and it fires:**
+`nativeRenderThread True / nativeInit False / any frame False -> STALLED`. A zero from a detector
+never shown to detect anything is worth nothing; this one has been shown.
+
+So: **1 observed failure against 140 clean launches on record, ~0.7%** — not 33%. The correction cuts
+both ways: far less alarming than "1 in 3", and still not zero, which is why the launch check is
+worth carrying in the phone script. It has NEVER been seen on the A56.
 
 ## Cheapest next probe, in order
 1. **Log `r0` on return from `nativeRenderThread`, unconditionally** — one line per launch, no flag.
