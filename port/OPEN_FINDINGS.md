@@ -6494,6 +6494,39 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ✅ R773x — THE BUILD I HAVE BEEN RECOMMENDING ALL EVENING HAD NEVER BEEN AUDITED FROM THE FILE
+
+R772u audited the two fix builds against `verify_apk.sh` — the check that reads only the APK and trusts
+nothing in the repo — and ONDEVICE.md has carried that assurance since. **R772y then moved the
+recommendation from the 100 ms pair to the 30 ms pair, and did not extend the audit.** So for most of
+today the doc's audit block named builds that were no longer the ones being recommended, and
+`…-pinchzoom-belyield30ms.apk` — the single build most likely to go on the phone tonight — had never
+been through it. Its siblings had; it had not.
+
+Closed. All five phone-installable builds, audited from the file:
+
+| build | digest | verdict |
+|---|---|---|
+| `angrybirds-8.0.3-arm64.apk` | `af05dc37da3fdd59` | **APK VERIFY OK** — zero asset changes |
+| `…-pinchzoom-belyield30ms.apk` ⭐ | `6ff0da29f610cd40` | 1 = exactly the 5 intended userfix assets |
+| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 |
+| `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
+| `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
+
+The recommended audio build's five are `Level77.lua`, `default.lua`, `gamelogic.lua`,
+`level_selection_layouts.lua`, `settingsWrapper.lua` — the userfix set exactly, engine untouched. All
+five: arm64-v8a only, **0 live INTERNET** with the mangled `XNTERNET` marker proving the strip ran,
+Rovio's three payloads byte-identical, one signer `d56d5b2e…` (which is why `install -r` moves between
+any of them without touching saves).
+
+### The pattern, stated because it is the same one four times today
+
+An assurance was written about a specific set, the set changed underneath it, and the assurance kept
+reading as current. Same shape as R463's refuted row surviving in a summary table (R773q), the memory
+index still naming the 100 ms dial after R772y chose 30 (fixed then), and `-audiofmt.apk`'s digest
+outliving the name that could produce it (R773w). **A claim scoped to a list needs re-checking whenever
+the list changes — and "which builds does a documented command install" is exactly such a list.**
+
 ## 🛑 R773w — R773v's DIAGNOSIS WAS RIGHT, ITS FIX WAS WRONG, AND THE FIX PUT A DIFFERENT PROGRAM UNDER A DOCUMENTED NAME. The gate caught it.
 
 R773v found that `variant_freshness.sh`'s recipe for `audiofmt` (`AUDIOFMT=1 AUDIOTIME=1`) wrote

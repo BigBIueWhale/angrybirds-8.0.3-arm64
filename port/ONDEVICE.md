@@ -1042,10 +1042,26 @@ listing three — a count in a heading rots, so it no longer carries one.)
 **0. THE ASPECT / ZOOM FIX — the owner's most recent reported bug, and the one thing here that is BUILT AND WAITING rather than a check to re-run.** (Item 1 below also traces to something that reached them: R570's hang.)
 (added 2026-08-11, R768–R769f)
 
-🔍 **BOTH FIX BUILDS HAVE NOW BEEN AUDITED THE SAME WAY AS THE DELIVERABLE (R772u).** They were being
-recommended for installation without ever going through `verify_apk.sh`, which reads only the APK and
-trusts nothing in the repo. Result on both `…-belyield100ms.apk` and
-`…-aspectfix2340x1080-belyield100ms.apk`:
+🔍 **ALL FIVE PHONE-INSTALLABLE BUILDS ARE AUDITED FROM THE FILE (R772u, extended R773x).**
+`verify_apk.sh` reads only the APK and trusts nothing in the repo.
+
+⚠️ **R772u covered only the 100 ms pair, and R772y then moved the recommendation to the 30 ms pair —
+so for a while this block's assurance named builds that were no longer the ones being recommended.**
+Closed 2026-08-12: every build any documented command can install has now been through it.
+
+| build | digest | verify_apk verdict |
+|---|---|---|
+| `angrybirds-8.0.3-arm64.apk` (deliverable) | `af05dc37da3fdd59` | **APK VERIFY OK** — zero asset changes |
+| `…-pinchzoom-belyield30ms.apk` ⭐ | `6ff0da29f610cd40` | 1 = exactly the 5 intended userfix assets |
+| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
+| `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
+| `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
+
+⭐ = what the current recommendation installs. The 30 ms audio build's five are
+`Level77.lua`, `default.lua`, `gamelogic.lua`, `level_selection_layouts.lua`, `settingsWrapper.lua`
+— the userfix set exactly, engine untouched.
+
+Common to all five:
 
     arm64-v8a only ........................ OK (matches a 64-bit-only phone)
     live android.permission.INTERNET ...... 0
