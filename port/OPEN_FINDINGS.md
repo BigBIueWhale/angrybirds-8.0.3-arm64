@@ -6494,6 +6494,47 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ⚠️ R773t — MY OWN EVENING OF INSTRUMENTATION MADE THE PHONE BUILDS **STALE**, AND THE 21:00 COMMAND WOULD HAVE REFUSED
+
+Caught by dry-running the device procedure ~90 minutes before the window, for the second time today
+(R772w/R772x were the first). Not by reasoning about it — by running it.
+
+    $ bash port/validation/phone_belyield_test.sh 30
+      [FAIL] a build this run installs is STALE or ABSENT — refusing to spend device time.
+      [STALE] userfix-open-openepisodes-pinchzoom-belyield30ms  (built 08-12 09:31)
+
+The four builds waiting for the phone were built at **09:31**; `jni_entry.c` was last touched at
+**17:42** by tonight's `LZMATIME`/`TPROF`/`EMUTIME` probes. `freshguard` keys on the shim source
+manifest, so every one of them went stale — and the owner's one-command procedure would have refused
+at the start of the window instead of measuring anything.
+
+**`rebuild_pinned.sh` did not cover this.** It rebuilds the six DOC-PINNED artifacts and reported 6/6
+unchanged three times tonight, which is why the deliverable was known safe — but the belyield builds
+are **not** in that set. A green `rebuild_pinned` and a fresh phone path are different claims.
+
+### All four rebuilt, and all four are byte-identical
+
+    …-pinchzoom-belyield30ms.apk                          6ff0da29f610cd40  unchanged
+    …-aspectfix2340x1080-belyield30ms.apk                 26838af5328fc264  unchanged
+    …-pinchzoom-belyield100ms.apk                         a6c0ff66c612ad31  unchanged
+    …-aspectfix2340x1080-belyield100ms.apk                9d7a055cedb859b2  unchanged
+
+So the probes are inert here too, every documented hash stays correct, and no doc needed changing —
+**the staleness was real but the artifacts were not wrong.** That is exactly the distinction
+`freshguard` cannot make, and correctly does not try to: it refuses on provenance, not on content,
+because a build that *cannot be shown* to match its source is unattributable even when it happens to
+be identical.
+
+All four commands now dry-run clean: freshness OK, stopping at the device check.
+
+### The transferable rule
+
+**Editing anything under `port/shim/src` invalidates the phone path, even for code no shipping build
+compiles.** Tonight that cost nothing because the rebuilds were byte-identical and there was time to
+run them. Had the phone arrived at 21:00 with the guard refusing, the window would have gone on a
+docker build. Add the belyield/phone-path builds to whatever `rebuild_pinned.sh` covers, or re-run the
+dry run before every window — the latter is one command and caught it.
+
 ## 🛑 R773s — "CONVERT THE REMAINING NAME ASSIGNMENTS" IS **BAD ADVICE** AND I WROTE IT ONE ENTRY AGO. There are 62, and most are supposed to be assignments.
 
 R773r ended by saying a future session should convert the remaining overridable `X86R_APK=` assignments
