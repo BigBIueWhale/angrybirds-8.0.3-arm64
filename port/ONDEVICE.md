@@ -1263,8 +1263,16 @@ have shown no `evbo` line from an uninstrumented binary and read as confirmation
 
 **3. ≥30 minutes of ACTIVE PLAY, then re-run the check above.**
 
-Just playing is the test. The old hang needed ~29 minutes of gameplay, and the current build has never
-had that on hardware — its device rows are all short tests. The mirror cleared the equivalent point
+⚠️ **THE SENTENCE BELOW IS OUT OF DATE FOR THE DELIVERABLE (R773ab).** `R570` is carried as CLOSED in
+the index: **`af05dc37` has had 41 minutes of ACTIVE play on hardware** (frame 9301 → 69301, single
+pid), the ANR ledger showed no new entry, and it passed **frame 65401 — where R319's hang reproduced
+TWICE**. So the deliverable HAS had this, and a session should not spend 30+ minutes re-establishing
+it. **What is genuinely unsoaked on hardware is the BELYIELD build**, which did not exist when R570
+ran — so play time on `…-belyield30ms` is worth having, and `phone_belyield_test.sh` already asks
+for it.
+
+~~Just playing is the test. The old hang needed ~29 minutes of gameplay, and the current build has never
+had that on hardware — its device rows are all short tests.~~ The mirror cleared the equivalent point
 (frame 65401, R572) but that is x86.
 
 **Not queued, deliberately:** another generic soak. The device queue was closed in R530–R540 and a

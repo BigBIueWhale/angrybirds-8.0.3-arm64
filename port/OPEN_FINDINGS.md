@@ -6494,6 +6494,39 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 🛑 R773ab — AND THE ITEM BELOW IT WAS STALE TOO. **Two of the queue's four entries were already done.**
+
+Having found item 2 closed (R773aa), the same read was applied to item 3 — *"≥30 minutes of ACTIVE
+PLAY"*, justified by:
+
+    "The old hang needed ~29 minutes of gameplay, and the current build has never had that on
+     hardware — its device rows are all short tests."
+
+**`R570` is carried as CLOSED in the index and says the opposite:** `af05dc37` has had **41 minutes of
+active play on hardware** (frame 9301 → 69301, single pid), the ANR ledger showed no new entry, and it
+passed **frame 65401 — the point where R319's hang reproduced twice**. The deliverable has had exactly
+what item 3 demands.
+
+So of the four entries in the queue a phone session works through, **two were already satisfied**:
+item 2 (a docker build + install + a level of play) and item 3 (30+ minutes of gameplay). Together
+that is most of a device window, spent re-establishing things the index already recorded.
+
+### What survives, and it is a real distinction rather than a save
+
+Item 3 is corrected, not deleted, because **the BELYIELD build genuinely is unsoaked on hardware** — it
+did not exist when R570 ran. Play time on `…-belyield30ms` is worth having; play time to re-prove the
+deliverable is not. `phone_belyield_test.sh` already asks for the former. The entry now says which is
+which.
+
+### Six instances, one shape, and the honest conclusion about it
+
+R773q, R773w, R773x, R773z, R773aa, and this. **Every one: the index was right, the surface a reader
+consults was stale.** That is not six unrelated slips; it is the predictable consequence of a 35,000-line
+record whose summary surfaces are maintained by hand. R773y mechanised the one instance that could be
+(artifact audits, self-invalidating by digest). **The phone-window queue cannot be mechanised the same
+way — "is this task still worth doing" is not a checksum** — so the mitigation is the habit R773aa
+named, and it is now two-for-two on the same list in one evening.
+
 ## 🛑 R773aa — ONDEVICE'S PHONE-WINDOW QUEUE STILL LISTED A TASK CLOSED SIX DAYS AGO, WITH A DOCKER BUILD IN IT
 
 Re-read the "when the phone comes back" list end to end — the thing a session actually works through —
