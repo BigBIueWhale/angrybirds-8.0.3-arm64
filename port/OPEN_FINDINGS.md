@@ -6494,6 +6494,54 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## 📊 R773l — THE BRIDGE-CALL DATA WAS ALREADY CAPTURED. The load phase makes **902,699 crossings**, and two families are 87% of them.
+
+R773k said to grep `BRPROF` before building anything on the allocator number. `reports/shots/brprof_abshim.txt`
+already holds it — captured 2026-07-31, thirteen dumps, never mined for this question.
+
+**The first dump is the load phase** (the later twelve are cumulative and reach 65 M crossings, so they
+are dominated by gameplay). Within it:
+
+    902,699 bridge crossings, 152 distinct symbols
+      memcpy   395,025  43.8%      free      82,820   9.2%
+      memcmp   172,355  19.1%      malloc    67,907   7.5%
+      strlen    40,010   4.4%      realloc   66,741   7.4%
+      memset    33,793   3.7%      memchr    12,275   1.4%
+
+    allocator (malloc+free+realloc)   217,468 = 24.1%
+    memcpy + memcmp                   567,380 = 62.9%
+    ------------------------------------------------------
+    those two families                784,848 = 86.9%
+
+⚠️ **A consistency check first, because the file contains two numbers that look comparable and are
+not.** The footer of the LAST dump says `65128957 bridge calls`, and 395,025 of that would be 0.61%,
+not the 43.8% printed beside it. They belong to different dumps: 395,025/0.438 = 902,000, matching the
+first dump's own total, and the top-8 sum to 96.5% of it. **The per-symbol percentages are shares of
+their own dump, not of the run.** Dividing across them would have produced a wrong number that looked
+fine.
+
+### What this supports, and what it does not
+
+Put beside R773j's timings of a load window — allocator 396 ms, memcpy 90 ms — the allocator has
+roughly **half** memcpy's call count but about **four times** its measured cost, which would make each
+allocator crossing several times more expensive than each memcpy crossing.
+
+🛑 **That is a HYPOTHESIS, not a result, and the reason is specific: the counts and the times come from
+DIFFERENT RUNS** — BRPROF on 2026-07-31, TPROF today — of the same harness. This repo's own recurring
+defect is a number carried across runs, and the fix here is cheap and obvious: **build BRPROF and TPROF
+into one binary and take both from the same load window**, exactly as R773f settled the LZMA question
+by putting GPROF and LZMATIME in one build.
+
+### Why this is still the most promising direction
+
+R773k concluded the load cost is diffuse and that the next attempt must move the diffuse mass rather
+than replace one function. **~900,000 bridge crossings in the load phase is what "diffuse mass" looks
+like**, and 87% of it is two families. A crossing has a fixed cost that is *shim-side* — no
+bit-exactness obligation against guest behaviour, unlike every refuted lever — so reducing either the
+per-crossing cost or the crossing count is a different kind of change from the three that failed.
+
+Nothing is built on this yet, and nothing should be until the two instruments agree in one run.
+
 ## 🛑 R773k — R773j OVERSTATED ITS OWN NUMBERS, AND R731g HAD ALREADY REFUTED THE ROUTE IT POINTED AT. **The real finding is that the load cost is DIFFUSE.**
 
 R773j ended by telling the next reader to grep `BRPROF`/`SLOWCALL` before building anything. Doing that
