@@ -1142,6 +1142,19 @@ bash port/validation/phone_belyield_test.sh 30 both
 #   installs …-aspectfix2340x1080-belyield30ms.apk = 26838af5328fc264
 #   same audio capture, and it prompts you to open 3-1 and look
 
+# ── ⭐ HIGHEST-VALUE UNRUN DEVICE EXPERIMENT (R775s): CALIBRATE THE A/B HARNESS WITH A NULL ARM.
+#    phone_nativemix_ab.sh has never been handed the SAME apk twice, so nobody knows its noise
+#    floor — and every "disjoint ranges" verdict on file, positive AND negative, is uncalibrated
+#    without it. "FASTCLUSTER has no effect" means "no effect larger than a floor we never measured".
+#    One session, no new code, and it retroactively grades every small-effect claim in the record.
+bash port/validation/phone_nativemix_ab.sh 3 120 \
+     out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk \
+     out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk
+#    READ IT AS: any A-vs-B spread this reports is NOISE, because the two arms are byte-identical.
+#    If it reports ~0, the harness is sound and R775r's unexplained ~3.5% gap is real and needs a
+#    cause. If it reports percent-scale, R775r's gap is instrument noise and so are several older
+#    verdicts. Either answer is worth more than another comparison run on an uncalibrated tool.
+
 # ── R775's REFERENCE MEASUREMENT — how to re-derive "which framing is correct" from scratch.
 #    An A/B of two builds shows DIFFERENCE; this shows CORRECTNESS, by putting Rovio's own
 #    authored 4:3 aspect on the phone and measuring apparent world scale against it.

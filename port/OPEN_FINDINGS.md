@@ -6864,6 +6864,178 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## 🧭 R775s — **A CONFOUND THIS REPO HAS NEVER ACCOUNTED FOR: adding or removing compiled code RELOCATES THE WHOLE BINARY, and alternation does not cancel that.**
+
+`grep -niE 'code layout|i-cache|cache line'` over ~500 findings returns nothing but R775r. **Every
+build-vs-build A/B here has assumed the arms differ only in the behaviour under test.** Measured on
+two shims that differ by exactly one compile flag:
+
+    dynamic symbols at the SAME address :    15
+    dynamic symbols MOVED               : 2193
+
+⚠️ **THE REPO'S EXISTING DISCIPLINE DOES NOT CATCH THIS, and that is the point.** Alternating arms
+inside one session (R170/R174) cancels **scene** variation; counterbalancing order cancels **thermal
+drift**. Both are *time-varying* nuisances. **Code layout is FIXED PER BUILD** — it is perfectly
+correlated with the arm label, so no amount of interleaving removes it. It is exactly the kind of
+systematic error that a careful randomised design leaves untouched.
+
+✅ **WHICH CLAIMS ARE AND ARE NOT AT RISK — the distinction is whether the `.so` changed:**
+
+* **NOT at risk — the aspect fix.** R772e established entry-by-entry that its two arms differ by
+  "1067 level `.lua` + 3 signature entries … **zero `.so`**". Identical shim, identical layout. Its
+  frame-pacing result (p99 unchanged, tail lighter, ~24.7k frames/arm) is clean, and so is R775's
+  1.616x-vs-1.000x framing measurement, which is geometry off pixels and not timing at all.
+* **NOT at risk — large effects.** Layout noise is percent-scale; it cannot manufacture the native
+  Lua VM's 1.125x–1.495x.
+* **AT RISK — any few-percent claim between builds with different compiled code.** That includes the
+  logging-vs-quiet comparison R775r is about, and it is why R775r refuses to credit the gap to the
+  instrumentation.
+
+🔎 **CHECKED, NOT ASSUMED — every placement/audio flag whose effect was quoted in percent is a
+COMPILE-TIME flag**, so each of those A/Bs compared two different layouts:
+
+    ABSHIM_BIGCORE       in build_apk.sh -> compile-time   (+6.3% idle)
+    ABSHIM_AUDIOCORE     in build_apk.sh -> compile-time   (+13.3%, already struck for other reasons)
+    ABSHIM_AUDIOPRIO     in build_apk.sh -> compile-time   ("NEUTRAL")
+    ABSHIM_FASTCLUSTER   in build_apk.sh -> compile-time   ("no effect")
+
+⚠️ **AND THE NEGATIVE RESULTS ARE AFFECTED TOO, which is the part I did not expect.** *"FASTCLUSTER
+has no effect"* and *"AUDIOPRIO is NEUTRAL"* are claims that an effect is **smaller than something** —
+and nobody has ever measured what that something is. **If the harness's floor is ~2-4%, then "no
+effect" means "no effect larger than a noise floor we never established."** Those conclusions may well
+be right; **they are uncalibrated, which is a different thing from wrong**, and no reading of the
+entries can tell them apart.
+
+🎯 **AND THE CHEAPEST DISCRIMINATOR OF ALL IS MISSING FROM THIS HARNESS: A NULL ARM.**
+`phone_nativemix_ab.sh` takes two APK paths and has never been handed **the same APK twice**. That
+one run answers a question no amount of interpretation can: *what gap does this instrument report
+between two builds that are byte-identical?* If A-vs-A comes back with a 4% spread, then 4% is the
+harness's noise floor and no small-effect verdict it has ever produced means anything; if A-vs-A is
+tight, the instrument is sound and a real gap needs a real cause.
+
+**This repo demands a negative control of every `@stage1` suite** — `precommit.sh` refuses to run one
+that does not declare its known-bad input — **but its measurement harnesses were never held to the
+same standard.** The A-vs-A run costs one session of device time, needs no new code, and would
+retroactively calibrate every disjoint-ranges verdict on file. **Not run here** (the device is busy
+with the very A/B that raised the question), and named so it is not lost.
+
+📌 **The other mitigation, for whoever needs a small-effect answer:** make the arms the same SIZE —
+compile the feature in on both sides and disable it at runtime (a flag check), rather than
+`#ifdef`-ing it out. Then the binaries stay aligned and the difference really is the behaviour. That
+is a bigger change than it sounds for `SLOWCALL`, which is why R775r's third arm was specified and
+not built.
+
+🐛 **How this surfaced is itself the lesson.** I only measured the symbol table because a result
+disagreed with my prediction and I went looking for a mechanism. **The confound was there for every
+prior A/B too; nobody had a reason to look.** A prediction that fails is worth more than one that
+passes, precisely because it forces this kind of search.
+
+## 🔬 R775r — **PRE-REGISTERED AND CONFIRMED: removing the instrumentation does NOT buy frame rate. `NOT ESTABLISHED`, ranges overlap.**
+
+> ✅ **RESULT (the prediction below was written before any of this existed):**
+>
+>     A  logging  n=3   18.77  18.93  19.44     median 18.93   range [18.77, 19.44]
+>     B  quiet    n=3   19.33  19.59  19.64     median 19.59   range [19.33, 19.64]
+>     medians delta +0.66 (+3.5%)   ->   RANGES OVERLAP
+>
+>     NOT ESTABLISHED — the ranges overlap. This repo quotes a speedup only when they are
+>     disjoint; R142's '+1.5% fps' came from overlapping ranges and meant nothing.
+>
+> **The prediction holds.** The +3.5% median gap is not a speedup: B's third round came in at 19.33,
+> below its own first two, and the ranges close. **Do not quote 3.5%, and do not describe the quiet
+> build as faster.**
+>
+> ✅ **The scene control passed too, so this is not a level lottery:** the A and B phase captures
+> differ by **0.06% of sampled pixels** (mean abs diff 0.18 of 765) — the arms met the same scene,
+> which is the property that makes the ratio meaningful.
+>
+> 🐛 **AND I CALLED THE REFUTATION EARLY, ON FIVE OF SIX READINGS.** With A at 18.77/19.44/18.93 and B
+> at only 19.59/19.64, I wrote "my prediction is refuted" and started explaining an unexplained gap.
+> One reading later the gap was gone. **That is the same impatience that produced the round-1 "4.4%
+> faster" story this entry exists to resist** — the discipline is not just pre-registering the
+> prediction, it is waiting for the design to finish before judging it against the data.
+
+**Original pre-registration follows, unedited.** Written while `phone_nativemix_ab.sh` was mid-run:
+
+**Written while `phone_nativemix_ab.sh` is mid-run, before the verdict exists.** Round 1 of 3 is in:
+
+    A  logging (SLOWCALL compiled IN)   18.77 fps   (53.28 ms/frame)
+    B  quiet   (SLOWCALL compiled OUT)  19.59 fps   (51.05 ms/frame)   <- 4.4% faster
+
+That looks like the instrumentation costing 2.23 ms per frame. **I predict it will not survive three
+rounds, and the arithmetic is why.**
+
+🔍 **THE SHIM'S OWN COUNTERS RULE THE MECHANISM OUT.** From the 41-minute logging soak:
+
+    [belfair] frame[50401] render acquired 300 time(s); mix acquired 287
+
+**~600 BEL/JNI acquisitions per 300 frames ≈ 2 per frame.** `SLOWCALL` adds two `clock_gettime` reads
+per call — on arm64 these are vDSO, ~25 ns — so its per-frame cost is `2 × 2 × 25 ns ≈ 100 ns`,
+about **0.0002% of a 53 ms frame**. `sc_dump()` fires once per ~300 frames and cannot matter either.
+
+⇒ **A 2.23 ms/frame difference is four orders of magnitude larger than the mechanism can produce.**
+
+📌 **PREDICTION (pre-registered):** the three-round ranges will **OVERLAP**, and round 1's gap is scene
+or thermal variation.
+
+🔬 **ADDED BEFORE THE VERDICT, AND IT CORRECTS THE SENTENCE THIS PARAGRAPH ORIGINALLY CARRIED.** I
+wrote that "these two APKs differ only in the `SLOWCALL` defines". **True of the SOURCE, misleading
+about the BINARY** — removing code relocates everything after it. Measured on the two shipped shims:
+
+    dynamic symbols at the SAME address :    15
+    dynamic symbols MOVED               : 2193
+    uc_emu_start   0x c9944 -> 0x c8cf8   (the emulator hot entry, moved 3,148 bytes)
+    shim_call      0x 9b37c -> 0x 9aea0
+
+⇒ **These are not "the same program with logging removed" at the microarchitectural level; they are
+two different code layouts.** Alignment of hot loops against cache lines and branch-predictor
+structures differs throughout, and percent-scale frame-time effects from layout alone are ordinary.
+
+**So the actionable conclusion holds and gets STRONGER, whichever way the ranges fall: a reproducible
+fps gap here could NOT be attributed to the instrumentation, because it is confounded with a
+whole-binary relocation that the same build flag caused.** Separating the two would need a third arm
+— e.g. `SLOWCALL` compiled in but its body `#if 0`-ed to a similar size — and that has not been
+built. **Do not claim the quiet build is faster.**
+
+🐛 **AND MY FIRST ESTIMATE OF THIS WAS WRONG IN A WAY WORTH KEEPING.** I initially derived "44,601 JNI
+crossings per frame" as the rate that *would* explain the gap, and reached for the record's work on
+"reducing crossings" as support. Those are **Lua↔C** crossings, a different layer entirely; JNI
+entries are ~2 per frame. I nearly rescued a broken prediction by borrowing a number from the wrong
+boundary — the same shape as R773i, where a hot block was mis-identified by matching a name rather
+than a layer.
+
+## ⚠️ R775q — **RUNNING THE GATE WHILE A DEVICE HARNESS HOLDS THE RUNLOCK PRODUCES TWO RED SUITES THAT LOOK LIKE CODE DEFECTS AND ARE NOT.**
+
+`precommit.sh` was run while `phone_nativemix_ab.sh` held the run lock. Two `@stage1` suites failed:
+
+    [FAIL] test_phoneprov.sh   — the run never reached the build-resolution block
+                                 — this test would be vacuous
+    [FAIL] test_phoneverify.sh — build identity was not resolved
+                               — fault-family check produced no verdict
+                               — bezel check did NOT fail on a capture that has the band
+
+**Nothing is broken.** `phone_verify_all.sh` calls `acquire_run_lock`, `lib_runlock.sh` refuses an
+unrelated concurrent run — *"an unrelated concurrent run still gets refused, which is the whole point
+of the lock"* — so the subject under test produced no output, and its tests correctly refused to
+report a vacuous pass. **Every one of those lines is a component behaving exactly as designed.**
+
+🐛 **The trap is what the FAILURE TEXT invites you to do.** *"bezel check did NOT fail on a capture
+that has the band — it may always pass"* reads like a broken assertion, and the natural response is
+to go edit the bezel check. It is fine. The subject simply never ran.
+
+📌 **Note the symmetry with R605**, recorded in `lib_runlock.sh` itself: there, self-deadlock produced
+a **SKIP** that *"looks like a scheduling detail rather than a broken check"* and hid a real fault for
+a long time. This is the mirror image — a scheduling detail wearing the costume of a broken check.
+The same lock, the same ambiguity, opposite directions.
+
+🔧 **THE FIX, specified but NOT built.** Those two suites should distinguish *"my subject refused
+because a foreign run holds the lock"* from *"my subject is broken"*, and report a **loud SKIP** with
+the holder named. The refusal is detectable — the subject prints a `[runlock]` line naming the holding
+script and pid. **Not implemented here deliberately**: a skip path added in a hurry is how a suite
+stops testing without anyone noticing, which this repo has already paid for once, and it must be
+keyed on the exact refusal string with its own negative control. **Until then: if these two are the
+only red suites, check `pgrep -af phone_` before believing them.**
+
 ## ⚠️ R775p — **THE NEW BUILDS ARE NETWORK-CLEAN — but the first check I ran said so for the WRONG REASON, and that failure mode returns the REASSURING answer.**
 
 The owner's standing requirement is *"remove all phone-homes and annoying internet access of any
@@ -7018,7 +7190,19 @@ Android reporting nothing and the shim's own fatal counter at zero. Combined wit
 AudioFlinger underrun growth at minute 28 of this same run), the quiet build is now verified on the
 two axes that made it worth building: **it does not crash and it does not drop audio.**
 
-## ⭐⭐⭐⭐ R775l — **ZERO DROPOUTS AGAIN AT MINUTE 28 OF A SOAK, not just after a fresh launch — and an honest accounting of the 5,676 the counter DID move outside the windows.**
+## ⭐⭐⭐ R775l — **ZERO DROPOUTS AGAIN AT MINUTE 28 OF A SOAK, not just after a fresh launch.** ~~and an honest accounting of the 5,676 the counter DID move outside the windows~~
+
+> 🛑 **HALF OF THIS ENTRY IS WITHDRAWN — READ R775n BEFORE ACTING ON ANY NUMBER BELOW.** The
+> **"5,676 unattributed underruns" DID NOT EXIST**: the two readings it subtracts belong to
+> **different AudioTracks in different app instances**, and `Underruns` is a per-track counter. There
+> was no accumulation, so the "≈129 ms, probably startup" paragraph explains a phenomenon that is not
+> there. R775n also **answers** the question this entry left open — sampling one track continuously
+> across a level exit and re-entry gives **zero** underruns through the load.
+>
+> **The minute-28 result below is UNAFFECTED and stands**: it is a single track sampled seconds apart,
+> which is a valid series. Only the cross-window subtraction was wrong. This banner exists because
+> `index_consistency_check.sh` (R775b) guards the header tables and **cannot see a body entry
+> contradicted by a later one** — the gap is real and this is the manual mitigation.
 
 R775k's caveat was that 73 s is not a soak. Re-measured **during** the 41-minute run of the quiet
 build, at soak minute ~28 — deep into sustained gameplay rather than moments after a launch:
