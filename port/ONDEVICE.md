@@ -1078,18 +1078,39 @@ ordinary, and the only symptom is sprites that are still the old size on a build
 is the framing fix. The script now takes the build as an argument, so there is **one command per
 intent** and no bare `adb install` that a later line undoes.
 
+**USE THE 30 ms DIAL (R772y).** The threshold had never been chosen on evidence — this document only
+ever named 100, while the script quietly accepted 30 with nothing to tell anyone when they would want
+it. Six alternating mirror rounds, 420 s of gameplay each:
+
+| dial | yields | ms parked | rounds with a mixer wait over the report threshold | fps range |
+|---|---|---|---|---|
+| 100 ms | 67–81 | 123–154 | **3 of 3** (138, 159, 182 ms) | [58.03, 58.53] |
+| **30 ms** | 170–173 | 136–154 | **1 of 3** (130 ms) | [58.46, 58.88] |
+
+2.1× the yields for the **same total parked time** — each yield is simply shorter — which is why the
+frame rate does not move. 30 ms is the higher arm in all three pairings, but **the ranges overlap, so
+that is not a speedup and is not quoted as one.** The established claim is the negative one, and it is
+the one that was actually in doubt: *more yielding costs no measurable frame rate.* Zero stability
+counters across ~1230 yields. Mirror, not arm64 — which is what the phone run below settles.
+
 <!-- PENDING-DEVICE — phone_session.sh reads the block below and prints it. Keep it runnable. -->
 ```bash
 # ── measure the AUDIO fix (one variable away from the build you are running) ──
-bash port/validation/phone_belyield_test.sh 100
-#   installs …-pinchzoom-belyield100ms.apk = a6c0ff66c612ad31  — framing UNCHANGED
+bash port/validation/phone_belyield_test.sh 30
+#   installs …-pinchzoom-belyield30ms.apk = 6ff0da29f610cd40  — framing UNCHANGED
 #   captures [belyield]/[belshare] for 240 s, prints the revert line, reverts NOTHING by itself
 
 # ── BOTH FIXES: authored framing (R768/R769) *and* the audio hold-breaker (R772k) ──
-bash port/validation/phone_belyield_test.sh 100 both
-#   installs …-aspectfix2340x1080-belyield100ms.apk = 9d7a055cedb859b2
+bash port/validation/phone_belyield_test.sh 30 both
+#   installs …-aspectfix2340x1080-belyield30ms.apk = 26838af5328fc264
 #   same audio capture, and it prompts you to open 3-1 and look
 ```
+
+The 100 ms dial is still built and still fine — `phone_belyield_test.sh 100` and `100 both`
+(`a6c0ff66c612ad31`, `9d7a055cedb859b2`) — and is worth a second arm if the 30 ms one misbehaves on
+real hardware. The two combined builds differ in **exactly one payload entry**, `libAngryBirdsClassic.so`
+(the shim), plus the three signature files: every one of the 1067 aspect-corrected levels is
+byte-identical between them, so switching dials cannot change the framing.
 
 **`phone_session.sh` does NOT run these**, and that is deliberate — the six session steps are
 regression checks that restore what they found, while these two change the build the owner plays. It

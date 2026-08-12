@@ -6494,6 +6494,62 @@ control report that it could not discriminate. Anchored on the `▶` step header
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
 
+## ⭐⭐ R772y — THE BELYIELD THRESHOLD WAS NEVER CHOSEN ON EVIDENCE. IT IS NOW: **30 ms**, AND MORE YIELDING COSTS NO FRAME RATE
+
+`phone_belyield_test.sh` has accepted `30` or `100` from the day it was written. `ONDEVICE.md` only
+ever named 100. Nothing anywhere said what the dial does to the thing the owner actually cares about,
+so an operator picking one was guessing — and the natural guess is wrong in an interesting way: 30 ms
+takes **2.1x the lock handoffs**, which sounds like it must cost frame rate.
+
+Six alternating rounds on the mirror through `emu_luains_ab.sh` (the harness that reads the MEDIAN
+window, aborts a round that failed to install, and alternates rather than batching), 420 s of gameplay
+each:
+
+    dial     yields    ms parked   mixer wait over report threshold    fps range
+    100 ms   67-81     123-154     3 of 3 rounds (138, 159, 182 ms)    [58.03, 58.53]
+     30 ms   170-173   136-154     1 of 3 rounds (130 ms)              [58.46, 58.88]
+
+**Same total parked time for 2.1x the yields.** Each yield is simply shorter, and the total time handed
+away — about 140 ms out of a 420 s round, 0.03% of wall clock — is what a frame rate could notice. That
+is the mechanism, and it is why the two arms sit on top of each other.
+
+🛑 **30 ms is the higher arm in all three pairings and I am NOT claiming a speedup: the ranges OVERLAP.**
+This repo's rule exists because R142's "+1.5% fps" came from overlapping ranges and meant nothing. The
+established result is the NEGATIVE one, which is also the one that was in doubt: **more yielding costs
+no measurable frame rate.** With that settled, the audio side decides, and it prefers 30 ms — a mixer
+wait crosses the reporting threshold in one round out of three instead of three out of three.
+
+Stability: zero `St9bad_alloc`, zero `WATCHDOG`, zero fatal signals in all six rounds, across ~1230
+yields. This is the mirror, not arm64; the phone run is what settles that half.
+
+### The vacuity guard is the point, not decoration (all six rounds: x86 mirror, `ab-emu-361` emulator)
+
+An A/B between two thresholds says nothing if neither threshold engaged — the flag would be present and
+inert, and "no cost" would be the shape of "nothing happened". Every round therefore reports its own
+yield count and the threshold string its build printed: 81 vs 173 in round 1, 68 vs 170, 67 vs 170. The
+arms really are behaving differently, so the fps comparison between them means something.
+
+**And the guard nearly reported the opposite.** `reports/shots/luains_*_full.txt` is reused by every A/B
+this harness drives, so a PREVIOUS comparison's `B3` was sitting on disk reading *0 yields, no
+threshold line* — indistinguishable from "the 30 ms dial never engaged", which would have made the
+whole result vacuous in exactly the direction that looks like a finding. My first fix compared file
+mtimes against the harness log — which the harness is still WRITING — so every completed round looked
+older than the run that produced it and all six were discarded. Rounds are identified by the threshold
+string their build emits: content, not timestamps.
+
+### What shipped with it
+
+`…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264` — the combined build at the chosen dial,
+which did not exist, so `phone_belyield_test.sh 30 both` used to refuse. Audited from the file the same
+way as the deliverable: arm64-v8a only, 0 live INTERNET with the `XNTERNET` marker present, Rovio's
+three payloads byte-identical, signer `d56d5b2e`, and exactly the intended 1071 asset changes.
+
+The two combined builds differ in **exactly one payload entry** — `lib/arm64-v8a/libAngryBirdsClassic.so`,
+the shim — plus the three signature files. All 1067 aspect-corrected levels are byte-identical between
+them, so changing dials cannot change the framing. That entry-by-entry diff is also the proof the dial
+reached the binary: `-e ABSHIM_BELYIELD_MS=30` is a compile-time constant, not a string, so `strings`
+cannot see it and a build that silently ignored the flag would have produced an identical shim.
+
 ### R772x-b — and the five STANDALONE harnesses, plus the same silent-null bug twice in my own patch
 
 `phone_session.sh` brackets a session, but `phone_luavm_ab`, `phone_audio_check`, `phone_belshare_check`,

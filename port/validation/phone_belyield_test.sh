@@ -35,24 +35,39 @@ case "$MS" in 30|100) ;; *) echo "  [FAIL] threshold must be 30 or 100 (got '$MS
 #   audio (default)  …-pinchzoom-belyield<MS>ms.apk
 #                    ONE variable away from the build the owner is running (a2225cbdadab641a), which
 #                    is what makes it the MEASUREMENT build: anything that moves is the hold-breaker.
-#   both             …-pinchzoom-aspectfix2340x1080-belyield100ms.apk
+#   both             …-pinchzoom-aspectfix2340x1080-belyield<MS>ms.apk
 #                    the daily-driver build: also restores the authored camera framing. Sprites then
 #                    render 38.5% smaller — that is what restoring the full designed height MEANS,
 #                    not a regression. The audio measurement stays valid on it: R772e measured the
 #                    aspect half moving render's BEL hold +1.7% and the mixer's wait -0.2%, and R772d
 #                    its frame-rate cost at -3.8%.
+#
+# WHICH THRESHOLD? **30**, on six mirror rounds (R772y). The dial had never been chosen on evidence:
+# the docs only ever named 100, and this script accepted 30 without saying when anyone would want it.
+# Measured, alternating, 420 s of gameplay per round:
+#
+#     dial     yields    ms parked   worst mixer wait          fps range
+#     100 ms   67-81     123-154     138/159/182 ms  (3 of 3)  [58.03, 58.53]
+#      30 ms   170-173   136-154     130 ms          (1 of 3)  [58.46, 58.88]
+#
+# 2.1x the yields for the SAME total parked time — each yield is just shorter — which is why the frame
+# rate does not move. 30 ms is the higher arm in all three pairings, but the ranges OVERLAP, so this
+# repo's rule says that is NOT a speedup and it is not quoted as one. The claim is the negative one,
+# and it is the one that was in doubt: **more yielding costs no measurable frame rate**, and at 30 ms
+# a mixer wait crosses the reporting threshold in one round out of three instead of three out of
+# three. Zero stability counters across ~1230 yields in six rounds. Mirror, not arm64.
 MODE="${2:-audio}"
 case "$MODE" in
   audio) APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield${MS}ms.apk"
          BUILDENV="-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=$MS" ;;
   both)
-    # Only the 100 ms dial has a combined build. REFUSE rather than quietly install the 100 ms one
-    # after being asked for 30 — that substitution is the exact defect this argument exists to end.
-    [ "$MS" = 100 ] || { echo "  [FAIL] 'both' exists only for the 100 ms dial (asked for ${MS} ms)."
-                         echo "         Run:   bash port/validation/phone_belyield_test.sh 100 both"
-                         echo "         or build a combined ${MS} ms variant first."; exit 2; }
-    APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk"
-    BUILDENV="-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1" ;;
+    # BOTH DIALS NOW HAVE A COMBINED BUILD (R772y built the 30 ms one). This arm used to refuse
+    # anything but 100 — correctly, since silently substituting the 100 ms build for a 30 ms request
+    # is the exact defect the argument exists to end. The refusal is gone because the build exists,
+    # not because the rule was relaxed: the path still carries $MS, so a dial without a build fails
+    # at the "not built" check below with the command that produces it.
+    APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield${MS}ms.apk"
+    BUILDENV="-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=$MS -e ABSHIM_ASPECTFIX=1" ;;
   *) echo "  [FAIL] mode must be 'audio' or 'both' (got '$MODE')"; exit 2 ;;
 esac
 # ABSHIM_PRINT_APK=1 — print the chosen target and stop, before adb, before the freshness refusal,
