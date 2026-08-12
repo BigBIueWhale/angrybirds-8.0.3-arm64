@@ -6005,8 +6005,24 @@ could be. The residual ~136 ms is the threshold plus handoff, exactly as predict
 finished `DONE (FAIL=0)`, **the game won a level scored from pixels and advanced to the next**, and
 it reached the same `frame[4801]` as the control — no fps cost.
 
-🛑 **NOT SHIPPABLE ON THIS EVIDENCE, and the reason is specific.** The hazard this design dodges is
-INTERMITTENT: R772h's boot failure showed up once in three runs. **n=1 clean says very little about
+✅ **A 20-MINUTE SOAK — six times longer than any previous run of this fix — PASSED CLEAN.** Short
+runs are the wrong shape for an intermittent hazard, so `emu_soak.sh` (which samples memory and
+health once a minute over a long session) was pointed at the 100 ms build:
+
+    h_fatal over the whole session : 0   (8380 shim log lines, so this was measured)
+    frames advanced in every sample but one (a single flat sample is a level load)
+    RSS 683996kB -> 740640kB over 20 min = 108%   [ OK ] not a leak
+    St9bad_alloc 0   WATCHDOG 0   SIGSEGV 0        DONE (FAIL=0)
+
+**~46,800 frames, 87 lock handoffs taken, zero incidents**, and the worst mixer wait across the whole
+soak was **242 ms** — still far under the 371 ms buffer, so still zero dropouts. Memory ends at a
+LOWER ceiling than the historical release runs the script cites (~550000kB from ~495000kB), so the
+extra handoffs are not leaking.
+
+🛑 **STILL NOT SHIPPABLE WITHOUT THE DEVICE, and the reason is now narrower.** Five clean runs
+including a 20-minute soak is real evidence against the preemption hazard — but every one of them is
+the x86 MIRROR, and the owner's phone is arm64. That is the gap, not the sample count.
+The hazard this design dodges is INTERMITTENT: R772h's boot failure showed up once in three runs. **n=1 clean says very little about
 an intermittent crash.** Before this goes anywhere near the owner's phone it needs repeat runs
 (several, ideally with a lower threshold to raise yield counts and stress the path harder), and it
 is arm64 that matters, not the mirror. The deliverable and the owner's build are untouched;

@@ -113,3 +113,27 @@
 08-12 06:51:06.361  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=155ms belwait=154ms body=0ms  (WAITED for the BEL - another call held it)
 08-12 06:51:06.620  2399  2452 I abshim  : [slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=133ms belwait=132ms body=1ms  (WAITED for the BEL - another call held it)
 08-12 06:51:10.376  2399  2441 I abshim  : [belyield] frame[4501] 10 yield(s) over 100 ms threshold, 24 ms parked
+### ---- v6: 20-MINUTE SOAK of the 100 ms arm (emu_soak.sh) ----
+    1  4501       683996     0   fg
+    2  6901       698460     0   fg
+    3  9301       708984     0   fg
+    4  11401      711580     0   fg
+    5  13801      722328     0   fg
+    6  16201      723092     0   fg
+    7  18601      725968     0   fg
+    8  21001      726184     0   fg
+    9  23101      727196     0   fg
+   10  25501      730428     0   fg
+   11  27901      730680     0   fg
+   12  30301      733776     0   fg
+   13  32701      733756     0   fg
+   14  35101      735292     0   fg
+   15  37501      735236     0   fg
+   16  39901      736000     0   fg
+   17  42001      739912     0   fg
+   18  44401      740672     0   fg
+   19  46801      740624     0   fg
+   20  49201      740640     0   fg
+  h_fatal over the whole session: 0  (0 = no crash; 8380 shim log lines, so this was measured)
+  RSS 683996kB -> 740640kB over 20 min = 108% of the first sample
+DONE (FAIL=0)
