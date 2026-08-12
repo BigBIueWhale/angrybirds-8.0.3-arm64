@@ -6864,6 +6864,46 @@ findings as a *cost* when the file already contained the measurement showing it 
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
 
+## ➖ R775o — **TWO WAYS TO FORCE A GRACEFUL TEARDOWN, BOTH VOID ON THE A56. R775h's control stays open, and this bears on R567's unresolved ambiguity.**
+
+R775h needs a *graceful* activity destroy — one where `nativeDeinit` runs — and noted that
+`am force-stop` is the wrong instrument because SIGKILL never runs it. Two candidate triggers, both
+tried on the phone, both producing **nothing**:
+
+| lever | pid | `nativeDeinit` | `nativeInit` | `nativeResize`/`Resume` | `h_fatal` |
+|---|---|---|---|---|---|
+| `wm size 1440x1080` | unchanged | 0 | 0 | 0 | 0 |
+| `wm density 450 → 490` | unchanged | 0 | 0 | 0 | 0 |
+
+✅ **The absence is meaningful, because the control says these names ARE logged when they happen** —
+the 41-minute soak capture contains `nativeInit` ×2, `nativeResize` ×1, `nativeResume` ×1. So the app
+received **no lifecycle callback at all**, rather than the shim failing to report one.
+
+📌 **`wm size` is explained: the manifest declares `configChanges=0x4f0`**, which the record already
+established (cont. 12600) covers screenSize/orientation — the activity handles resize itself and is
+never destroyed. **`wm density` is NOT explained**, and that is the interesting half: cont. 12628
+records density as *"a config change explicitly OUTSIDE `configChanges=0x4f0` … so Android **must**
+recreate"*, and it did not — on the emulator then, on the A56 now.
+
+🔍 **THIS IS EVIDENCE ON AN OPEN QUESTION, and it is worth more than the negative it came from.**
+cont. 12633 left two readings of that non-recreation and said they are not equivalent:
+
+* **(a)** the activity really was not recreated; or
+* **(b)** it WAS recreated and `nativeInit` is simply not called again — in which case *"R567's central
+  evidence inherits exactly that assumption"* and would be a LOGGING pattern, not a lifecycle fact.
+
+That test could only see `nativeInit`. **This one watched `nativeDeinit`, `nativeResize` and
+`nativeResume` as well, and all three are silent too.** Under **(b)** a recreated activity should
+still re-enter through *some* surface callback — `nativeResize`/`nativeResume` are exactly the route
+cont. 12633 proposed — and none fired. **That is a point for (a), which would leave R567's reasoning
+intact.** Not conclusive: "no callback observed" can still mean "no config change was ever delivered
+to this app", which is a third reading neither entry has excluded.
+
+⇒ **R775h's control remains OPEN and two methods are now crossed off**, which is the useful output —
+the next attempt should not spend the window re-trying `wm size`/`wm density`. What has NOT been tried
+is what actually happened naturally: letting Android reclaim a cached process under real memory
+pressure.
+
 ## 🐛 R775n — **R775l's "5,676 UNATTRIBUTED UNDERRUNS" DID NOT EXIST. I subtracted two counters belonging to DIFFERENT AudioTracks. Zero underruns across a level load, measured properly.**
 
 R775l reported that the absolute underrun counter moved **13762 → 19438** between two measurements
