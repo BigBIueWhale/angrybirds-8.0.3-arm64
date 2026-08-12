@@ -127,7 +127,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > | finding | what remains | needs |
 > |---|---|---|
 > | **R588** | unchanged from above — the write-after-free rate is x86-mirror-only; `ABSHIM_WAFLOG` exists for arm64 but no soak has ever run it on hardware | the phone |
-> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram 🛑 **R773k: THE COST IS DIFFUSE — stop hunting for one function.** R773j re-aimed it and overstated;: the validated time profile of the load window says asset access + allocator (AAsset_getBuffer 304 ms, free 195, realloc 103, malloc 98) dominate, while both decoders — already accelerated — cost 163 and 119 ms. **"PNG/LZMA-decode bound" does not survive.** Three levers now refuted for the SAME reason, not three: KEEPINGAME crashed (R729c), the asset cache was refuted before building (R731g), the LZMA decoder likewise (R773f). Nothing in the top 20 exceeds ~5% and 63% of the window is below the reporting threshold | a change that moves the diffuse mass, not a faster single function |
+> | **#15 / level re-load** | **the PROBLEM is open, the obvious LEVER is closed.** ~137 asset re-opens and ~1070 ms on every level entry, PNG/LZMA-decode bound. `ABSHIM_KEEPINGAME` is **REFUTED — it crashes** (R729c, `UC_ERR_INSN_INVALID`), now enforced by `port/REFUTED.tsv` + the build's refusal (R753u). **Do not re-litigate skipping the release**; a fix must make the re-open CHEAP. PSS baseline for any such work: ~728 MB | 🛑 **R773 NAMED AN APPROACH AND R773f KILLED IT**: the load-window hot spot is LZMA's range decoder (`engine+0x768dc0`), **19% of a level entry vs 0.3% of gameplay**, disassembly-identified. Pure function, so it takes the PNGFAST treatment (verify bit-identical, then skip) and NOT the refuted KEEPINGAME shape. **In WALL CLOCK it is 0.86% of a level entry, not 19% — the byte profiler overstated it 24x.** Do not write the decoder. The ~1070 ms is real but is NOT concentrated there; the next attempt needs a TIME profile of the load window, not another byte histogram 🛑 **R773k: THE COST IS DIFFUSE — stop hunting for one function.** R773j re-aimed it and overstated;: the validated time profile of the load window says asset access + allocator (AAsset_getBuffer 304 ms, free 195, realloc 103, malloc 98) dominate, while both decoders — already accelerated — cost 163 and 119 ms. **"PNG/LZMA-decode bound" does not survive.** Three levers now refuted for the SAME reason, not three: KEEPINGAME crashed (R729c), the asset cache was refuted before building (R731g), the LZMA decoder likewise (R773f). Nothing in the top 20 exceeds ~5% and 63% of the window is below the reporting threshold **R773o: FOUR levers now closed, and part of the mass is LOAD-BEARING** — the allocator's 348 ms is the UAF quarantine (cont.104), which cannot be removed without reintroducing the level-end crash. Per-crossing prices are in R773m/R773n; measure any new proposal against them first | scepticism, and a measurement before a build |
 > | ~~**R753h — zoom extent**~~ **CLOSED (R753w)** | answered from the engine's own bytecode: `farZoomLevel = gamelua.screenWidth / (rightBorder - leftBorder)`, written in exactly one place in the corpus and reading the LIVE screen width. Zoom-out range is screen-width-over-level-width, confirming the extent model against three device measurements. **R729t's `1024 x 768` is CLEARED as a non-cause** — it sits in a `snapPoints` recomputation (R753v) and never reaches the clamp. 3-2 is not defective; it is narrow enough that the screen already covers it, and the only lever left is level design | — |
 > | **R753q — `deadzone-diag` hash** | a clean rebuild lands on `f46b0399`, the pin R729 **discarded** as wrong before adopting `c9c60f65`. Evidence R729 pinned a COLLIDED artifact, but **not proven**. The doc now records what the recipe demonstrably builds | offline; read R729's collision note |
 > | **the `.inputs.sha256` sidecar** | ✅ **CLOSED, not open** — listed only so nobody re-opens it: `build_apk.sh` records its inputs and `test_artifactfresh.sh` compares (R753r). The earlier **mtime** idea is REJECTED, not pending: it flags everything, because `shim/src/*.gen.c` is written by the build |  — |
@@ -6493,6 +6493,60 @@ the plan, and `truncated = plan[:-1]` then coincidentally equalled the documente
 control report that it could not discriminate. Anchored on the `▶` step header now. A loose pattern
 that happens to work is a pattern that will be wrong the first time the output grows — the same shape
 as R772w's first gate, in the same session.
+
+## 🧊 R773o — THE ALLOCATOR'S COST IS THE **UAF QUARANTINE**, WHICH IS LOAD-BEARING FOR CORRECTNESS. Fourth lever, closed by reading.
+
+R773n named `galloc.c` as the lever and said the dominant cost was *"coalescing and free-list surgery
+in `free` — explicitly a guess"*. Reading `galloc_free` settles it, and the guess was wrong.
+
+**Most frees never reach the coalescing code at all.** `galloc_free` is a quarantine front-end:
+
+    qh_has(a,p)          open-addressed hash probe over a 262,144-slot set   (double-free guard)
+    gl_can(a,p)          weighted canary = FOUR gm_rd32 reads of guest memory
+    qh_ins(a,p)          second hash probe + insert
+    ... and only when the 131,072-deep ring is full:
+    gl_can(a,oldest)     four MORE guest reads, to compare the canary
+    qh_del / qh_ins      two more hash probes
+    galloc_free_real()   <- the coalescing. Reached only on eviction.
+
+So a typical free costs **~8 guest-memory reads and 2–3 hash probes**, and defers the actual work.
+That is why `free` (2.14 µs) is dearer than `malloc` (1.26 µs) even though the first-fit walk lives in
+`malloc` — R773n's inference that "it is not the walk" was right, for the wrong reason.
+
+### 🛑 And it cannot simply be removed
+
+The quarantine **is** the UAF fix (cont.104): a block written after free is deliberately LEAKED so its
+address is never reused, because reclaiming it let a later allocation reuse the address and the stale
+write corrupted the new object — the level-end crash. The record is explicit that narrowing it
+reintroduced the fault: *"A modest limit like 512 wrongly excluded long-string `_Rep`s -> reintroduced
+the UAF (observed as a stuck LDREX refcount fault)."* And R586 measured **256 ≤ WAF events < 512 in 12
+minutes of play**, so the mechanism fires constantly rather than being theoretical insurance.
+
+**The 348 ms the allocator costs in a load window is therefore mostly the price of not crashing.**
+It is not headroom.
+
+### That is four levers, and the pattern is now the finding
+
+| lever | why it failed |
+|---|---|
+| `ABSHIM_KEEPINGAME` — skip the release | **crashes** (R729c) — the engine depends on it |
+| path-keyed asset cache | refuted before building (R731g) — platform calls are 266 ms of a route |
+| native LZMA decoder | refuted before building (R773f) — 0.86% of a level entry in wall clock |
+| **allocator / `galloc`** | **its cost is a correctness mechanism** (this entry) |
+
+R773k called the load cost diffuse. This sharpens it: **the diffuse mass is not merely spread out, a
+substantial part of it is load-bearing.** The allocator is 5% of the window and the quarantine is why;
+the Lua interpreter is 44–46% of wall time and the native VM already takes what it can (R465, R736).
+
+**What remains honest to say about level-load latency: it is understood, it is not obviously
+reducible, and the next person should be sceptical of any proposal that has not first been measured
+against the numbers now in R773m/R773n.** That is a better place than this row has been in for days —
+it stops being an open invitation to guess.
+
+⚠️ Not claimed: that no allocator improvement exists. `QUARANTINE_N` is 131,072 and `QHASH_SZ` 262,144;
+a cheaper canary or a smaller-but-still-safe ring might exist. But R704 measured the heap budget and
+**argues against widening**, narrowing reintroduced the UAF, and any change here risks the crash class
+this project spent the longest fixing. That is a high bar, correctly.
 
 ## 🛑 R773n — THERE IS NO "CROSSING TAX". The bridge transition is **under 0.025 µs**; the 8x spread is the work each bridge DOES. R773m's framing is corrected.
 
