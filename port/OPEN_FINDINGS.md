@@ -44,8 +44,14 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > R772m naming hazard — it is written down rather than committed, because a flag that cannot build
 > is worse than no flag. Also still true: `ABSHIM_BELYIELD_MS` defaults to 100, measured dial is 30.
 >
-> **The build carrying both fixes is `…-aspectfix2340x1080-belyield30ms.apk` = `26838af5328fc264`, and
-> it is what is on the phone.** Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
+> ⭐ **THE BUILD ON THE PHONE IS `…-aspectfix2340x1080-belyield30ms-quiet.apk` = `162486ee8cf656a6`**
+> — both fixes with the instrumentation compiled out (R775j), audio confirmed by AudioFlinger's own
+> underrun counter rather than by the shim logging it no longer has (R775k: 13762 → 13762, growth 0).
+> **Its logging twin `26838af5328fc264` is NOT retired — it is the build to install when you want to
+> MEASURE**, since `phone_belyield_test.sh` reads `[belyield]` lines the quiet build does not emit.
+> (This line said `26838af5` was "what is on the phone" for about an hour after that stopped being
+> true. **Run `"$ADB" shell pm path` + `sha256sum` rather than believing it** — the standing rule for
+> device facts in this project, and this header has now broken it twice.) Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
 > trade itself (sprites 38.5% smaller — the arithmetic of restoring the authored view). ⚠️ **Do NOT
 > quote "+63% GL draws/frame" as its cost, as this header did until R775c corrected it:** that is a
 > draw COUNT, and R132 measured on this same phone that draws/frame rising 22 → 51 costs no fps at
