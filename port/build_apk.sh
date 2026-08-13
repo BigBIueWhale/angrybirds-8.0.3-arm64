@@ -406,6 +406,16 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-noluains.apk" ;;
     esac
 fi
+# ABSHIM_LUAINSA=1 — R775aq's CASE-A native insert (relocate the colliding node). The other 32.5%
+# of `occupied(needs relink)`. Separate flag from LUAINSB on purpose: LUAINSB is SHIPPED in the play
+# build, and an unproven change sharing its flag would move e7b2c21b2f18f166.
+if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAINSA"
+    case "$OUT_APK" in
+        *luainsa*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luainsa.apk" ;;
+    esac
+fi
 # ABSHIM_FRAMEHIST=1 — R775al: per-frame interval histogram, reported as p50/p90/p99 frame time.
 # MEASUREMENT ONLY, and the reason it exists is that fps_gameplay.py cannot resolve anything this
 # project now changes: 9 window means, ~10% noise floor (R775u). One clock_gettime per frame.

@@ -1740,6 +1740,12 @@ static unsigned long long lvm_insb_wsteps;
 static unsigned long long lvm_ca_len[8], lvm_ca_n, lvm_ca_steps, lvm_ca_guard, lvm_ca_broken,
                           lvm_ca_unread;
 #endif
+#ifdef ABSHIM_LUAINSA
+/* R775aq: the case-A (relocate) native insert. Separate flag from LUAINSB so the SHIPPED play build
+ * e7b2c21b2f18f166 cannot move while this is unproven. */
+static unsigned long long lvm_insa_ok, lvm_insa_walk, lvm_insa_rehash, lvm_insa_odd,
+                          lvm_insa_unread, lvm_insa_wlen[8];
+#endif
 /* Called from BOTH lvm_dump (VERIFY) and lvmf_dump (FAST), and that is the whole reason it is a
  * function. The first version of this printed from lvmf_dump only — which lives under
  * ABSHIM_LUAVM_FAST, the one flag a VERIFY build cannot have. The lockstep run would then have
@@ -1801,6 +1807,13 @@ static void lvm_insb_dump(void){
         lvm_ca_len[6], lvm_ca_len[7],
         lvm_ca_n ? (double)lvm_ca_steps / (double)lvm_ca_n : 0.0, lvm_ca_n,
         lvm_ca_guard, lvm_ca_broken, lvm_ca_unread);
+#endif
+#ifdef ABSHIM_LUAINSA
+    LOG("[luavmst] case-A insert (relocate): committed=%llu | declined walk=%llu rehash=%llu "
+        "odd=%llu unread=%llu | chain steps 0=%llu 1=%llu 2=%llu 3=%llu 4-8=%llu 9+=%llu",
+        lvm_insa_ok, lvm_insa_walk, lvm_insa_rehash, lvm_insa_odd, lvm_insa_unread,
+        lvm_insa_wlen[0], lvm_insa_wlen[1], lvm_insa_wlen[2], lvm_insa_wlen[3],
+        lvm_insa_wlen[4] + lvm_insa_wlen[5], lvm_insa_wlen[6] + lvm_insa_wlen[7]);
 #endif
 #ifdef ABSHIM_LUAVM_VERIFY
     LOG("[luavmst] case-B COMPLETENESS: tables diffed=%llu  skipped(too big)=%llu  unreadable=%llu"
@@ -2574,7 +2587,7 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                   if (!lvm_r32(uc, bmpk + 8u, &bmphash)){lvm_insb_unread++; goto lvm_declined; }
                   if (!lvm_r32(uc, h + 0x10u, &bnode)){ lvm_insb_unread++;  goto lvm_declined; }
                   bothern = bnode + (bmphash & ((1u << blsz) - 1u)) * HG_NODE_SZ;
-                  if (bothern != mp) { lvm_insb_relocate++;
+                  if (bothern != mp) {
 #if defined(ABSHIM_GPROF)
                       /* R775am: BEFORE deciding whether case A is worth building, measure the thing
                        * that made it look unattractive. R775ad called `while (gnext(othern) != mp)`
@@ -2597,6 +2610,93 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                         }
                         if (k >= 4096u) lvm_ca_guard++; }
 #endif
+#ifdef ABSHIM_LUAINSA
+                      /* ---- R775aq: the CASE-A INSERT (RELOCATE), transcribed from the binary ----
+                       *
+                       * R775an measured the walk this case was declined for at **0.28 nodes** (72.1%
+                       * need zero steps; the deepest seen in 1.7 M is 3), so the "unbounded read
+                       * loop" objection is gone. This is the remaining 32.5% of `occupied(needs
+                       * relink)`. Read out of libAngryBirdsClassic.so at 0x7c5f84-0x7c5fb8:
+                       *
+                       *   0x7c5f84  mov r0,r3          othern = gnext(othern)      -- the walk
+                       *   0x7c5f88  ldr r3,[r0,#0x10]  gnext(othern)
+                       *   0x7c5f8c  cmp r3,r8          ...until it equals mp
+                       *   0x7c5f98  str sb,[r0,#0x10]  gnext(pred) = n
+                       *   0x7c5f9c  ldm ip!,{r0-r3} / stm sb!,{r0-r3} / ldr r3,[ip] / str r3,[sb]
+                       *                                *n = *mp  -- all 20 bytes, next included
+                       *   0x7c5fb0  str lr,[r8,#0x10]  gnext(mp) = NULL
+                       *   0x7c5fb4  str lr,[r8,#4]     setnilvalue(gval(mp))
+                       *   then the SHARED tail at 0x7c5dd4 writes mp+8/mp+12 (the new key), and
+                       *   luaV_settable writes mp+0..7 (the value) and t->flags.
+                       *
+                       * mp STAYS the insertion point here — unlike case B, where `mov r8,sb` makes
+                       * the free node the target. That asymmetry is the whole difference and is the
+                       * easiest thing to get backwards.
+                       *
+                       * The setnilvalue at mp+4 is then OVERWRITTEN by the 8-byte value store, so
+                       * the final state is what is predicted; the completeness diff is what proves
+                       * no other byte moved.
+                       *
+                       * THE getfreepos WALK IS DUPLICATED FROM CASE B ON PURPOSE. Factoring it out
+                       * would change the token stream of the LUAINSB-only build, and that build is
+                       * SHIPPED as `e7b2c21b2f18f166`. Keeping the shipped path textually identical
+                       * is worth ten duplicated lines until case A is promoted too, at which point
+                       * they should be unified in one deliberate change. */
+                      { uint32_t pred = bothern, pnx = 0, afree = 0, alast = 0, anktt = 0, anvtt = 0;
+                        uint32_t mv0 = 0, mv1 = 0, mk0 = 0, mk1 = 0, mnx = 0;
+                        unsigned astep = 0, awalk = 0; int aok = 1;
+                        for (awalk = 0; awalk < 4096u; awalk++){
+                            if (!lvm_r32(uc, pred + 16u, &pnx)) { aok = 0; break; }
+                            if (pnx == mp) break;
+                            if (!pnx) { aok = 0; break; }      /* mp not in this chain */
+                            pred = pnx;
+                        }
+                        if (awalk >= 4096u || !aok) { lvm_insa_walk++; goto lvm_a_decline; }
+                        if (pred == mp)             { lvm_insa_odd++;  goto lvm_a_decline; }
+                        if (!lvm_r32(uc, h + 0x14u, &alast)) { lvm_insa_unread++; goto lvm_a_decline; }
+                        for (astep = 0; astep < 4096u; astep++){
+                            if (alast <= bnode) break;
+                            alast -= HG_NODE_SZ;
+                            if (!lvm_r32(uc, alast + 12u, &anktt)) { lvm_insa_unread++; goto lvm_a_decline; }
+                            if (anktt == 0u){ afree = alast; break; }
+                        }
+                        if (!afree) { if (astep >= 4096u) lvm_insa_walk++; else lvm_insa_rehash++;
+                                      goto lvm_a_decline; }
+                        if (afree == mp || afree == pred) { lvm_insa_odd++; goto lvm_a_decline; }
+                        if (!lvm_r32(uc, afree + 4u, &anvtt)) { lvm_insa_unread++; goto lvm_a_decline; }
+                        if (anvtt != 0u)            { lvm_insa_odd++;  goto lvm_a_decline; }
+                        /* mp's whole node, read BEFORE anything is predicted to move */
+                        if (!lvm_r32(uc, mp,        &mv0) || !lvm_r32(uc, mp + 4u,  &mv1)
+                         || !lvm_r32(uc, mp + 8u,   &mk0) || !lvm_r32(uc, mp + 12u, &mk1)
+                         || !lvm_r32(uc, mp + 16u,  &mnx)) { lvm_insa_unread++; goto lvm_a_decline; }
+                        lvm_wa[0] = L + 0x18u;  lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u; /* savedpc  */
+                        lvm_wa[1] = h + 0x14u;  lvm_wv[1][0] = afree;   lvm_ww[1] = 4u; /* lastfree */
+                        lvm_wa[2] = pred + 16u; lvm_wv[2][0] = afree;   lvm_ww[2] = 4u; /* relink   */
+                        lvm_wa[3] = afree;      lvm_wv[3][0] = mv0; lvm_wv[3][1] = mv1; /* *n=*mp   */
+                        lvm_wa[4] = afree + 8u; lvm_wv[4][0] = mk0; lvm_wv[4][1] = mk1;
+                        lvm_wa[5] = afree + 16u;lvm_wv[5][0] = mnx;     lvm_ww[5] = 4u;
+                        lvm_wa[6] = mp;         lvm_wv[6][0] = bvv; lvm_wv[6][1] = bvtt;/* new value*/
+                        lvm_wa[7] = mp + 8u;    lvm_wv[7][0] = bkv; lvm_wv[7][1] = bktt;/* new key  */
+                        lvm_wa[8] = mp + 16u;   lvm_wv[8][0] = 0u;      lvm_ww[8] = 4u; /* next=NULL*/
+                        lvm_wa[9] = h + 6u;     lvm_wv[9][0] = 0u;      lvm_ww[9] = 1u; /* flags=0  */
+                        lvm_nw = 10;
+                        { unsigned b = awalk < 1u ? 0u : awalk < 2u ? 1u : awalk < 3u ? 2u
+                                     : awalk < 5u ? 3u : awalk < 9u ? 4u : awalk < 17u ? 5u
+                                     : awalk < 33u ? 6u : 7u;
+                          lvm_insa_wlen[b]++; }
+                        lvm_insa_ok++;
+#ifdef ABSHIM_LUAVM_VERIFY
+                        { uint32_t nb = (1u << blsz) * HG_NODE_SZ;
+                          insbc_armed = 0;
+                          if (nb > INSBC_MAX) insbc_skipped++;
+                          else if (!insbc_read(uc, bnode, nb, insbc_before)
+                                || !insbc_read(uc, h, 32u, insbc_hbefore)) insbc_unread++;
+                          else { insbc_node = bnode; insbc_nbytes = nb; insbc_h = h; insbc_armed = 1; } }
+#endif
+                        break; }
+lvm_a_decline: ;
+#endif
+                      lvm_insb_relocate++;
                       goto lvm_declined; }
                   /* getfreepos as a READ-ONLY walk. The 4096 guard is a corrupt-memory backstop of
                    * the same kind hg_str carries, NOT a performance cap — see the header. */

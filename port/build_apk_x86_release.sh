@@ -443,6 +443,7 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; f
 # remaining insert decline. OPT-IN: the deliverable carries LUAVM_FAST, so a default-on branch in
 # that family would move the shipped hash the way R775ae's two counters nearly did.
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSB"; fi
+if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSA"; fi
 # ABSHIM_FRAMEHIST=1 — see build_apk.sh. Per-frame interval histogram (R775al).
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEHIST"; fi
 # ABSHIM_LVMCOST=1 — MEASUREMENT ONLY (R542). Times the native-VM entry path, sampled 1/256, split
@@ -1176,6 +1177,8 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.a
 # instance of a defect this file has already named twice — "the assignment form up there is the
 # defect, not any one flag" — so new flags go HERE, not up there.
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsb.apk"; fi
+# ABSHIM_LUAINSA=1 — see build_apk.sh. Appended, per R775am/ao.
+if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsa.apk"; fi
 # <<< X86 NAMING BLOCK END (R775ao)
 
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, building NOTHING. Modelled on the same

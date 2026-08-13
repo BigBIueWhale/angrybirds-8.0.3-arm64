@@ -122,7 +122,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** The
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7619,6 +7619,67 @@ would have broken every reproducibility claim in the repo on the very next commi
 answers: 1,925 collisions across 90 entangled rules ⇒ guard the write and leave the names alone;
 34 collisions concentrated in 2 rules that append cleanly ⇒ fix the names *and* guard. Picking
 either fix by principle would have been wrong in one of the two files.
+
+## ⭐⭐⭐⭐⭐ R775aq — **CASE A IS BUILT AND VERIFIED TOO. Together the two inserts take SETTABLE bails down 76% and mean run length from 5.67 to 6.39 (+12.7%).**
+
+R775an measured the walk that case A had been declined for at 0.28 nodes, so it was built the same
+way case B was: write set read out of the binary, pure dry-run model, lockstep + whole-table
+completeness diff. `ABSHIM_LUAINSA`, a **separate flag from LUAINSB** — the play build ships LUAINSB,
+and an unproven change sharing its flag would have moved `e7b2c21b2f18f166`.
+
+📐 **THE ASYMMETRY THAT IS EASY TO GET BACKWARDS.** In case B, `mov r8,sb` makes the FREE node the
+insertion point. In case A, **`mp` stays the insertion point** and the colliding node is copied out
+to the free slot: `gnext(pred)=n`, `*n=*mp` (all 20 bytes, `next` included), `gnext(mp)=NULL`,
+`setnilvalue(gval(mp))`, then the shared tail writes the new key at `mp+8` and settable the value at
+`mp+0`. Ten predicted writes against case B's seven. The `setnilvalue` at `mp+4` is then overwritten
+by the 8-byte value store — predicted as final state, and the completeness diff is what proves
+nothing else moved.
+
+✅ **LOCKSTEP, ON A BUILD CARRYING BOTH CASES**
+(`reports/shots/x86shim_R775aq_caseA_lockstep.txt`):
+
+    [luavm]   op 9 SETTABLE seen=13,140,297  mismatch=0     DISAGREES: 0
+    [luavmst] case-A insert (relocate): committed=1,485,702 | walk=0 rehash=10,434 odd=0 unread=0
+              chain steps 0=1,070,411  1=415,256  2=33  3=2  4+=0
+    [luavmst] COMPLETENESS: tables diffed=4,403,529  UNPREDICTED BYTES=0
+
+The chain-step histogram reproduces R775an's 0.28 mean exactly, now from the executing path rather
+than a read-only probe. **`walk=0` and `odd=0`**: the 4096 guard never fired and neither invariant
+(`pred != mp`, free node not in a chain) ever failed.
+
+📊 **THE BENEFIT, x86 FAST, LUAINSB vs LUAINSB+LUAINSA:**
+
+    metric                    B only        B + A        change
+    mean run length             6.13         6.39        +4.2%
+    total bails           49,239,103   46,551,193        -5.5%
+    SETTABLE bails         3,394,378    1,625,355       -52.1%   (6.9% -> 3.5% of bails)
+    relocate(A) declines   1,748,128        10,440       -99.4%
+
+⭐ **CUMULATIVE, against the pre-Lua-work control R775ai measured on this same harness: mean run
+length 5.67 -> 6.39 (+12.7%), SETTABLE bails 6,790,128 -> 1,625,355 (-76.1%).** SETTABLE has gone
+from the third-largest bail cause (12.9%) to 3.5%.
+
+🔁 **AN UNPLANNED CROSS-SESSION REPRODUCTION.** The B-only arm came out at **6.13**, the exact figure
+R775ai measured for the same configuration in a different session, from a differently-named build,
+after ~20 intervening commits. Nothing was tuned to make that happen.
+
+⚠️ **THE WORKLOAD MATCH IS WEAKER HERE THAN IT WAS FOR CASE B, and it is quoted rather than
+glossed.** `occupied(needs relink)` was 5,288,091 vs 5,189,211 — **1.87% apart**, against the 0.0018%
+the case-B A/B achieved. The effect (4.2%) is larger than the mismatch, so the direction holds, but
+this pair is not the like-for-like the earlier one was.
+
+🔒 **THE SHIPPED BUILD DID NOT MOVE — PROVEN, and it was the reason for several design choices.** All
+new code sits under `ABSHIM_LUAINSA`, and the one edit inside the existing block (hoisting
+`lvm_insb_relocate++` past two `#if`-vanishing regions) was chosen so the LUAINSB-only token stream
+is textually unchanged. `rebuild_pinned.sh`: **12/12 unchanged**, deliverable `1bf098f32f67d452`,
+play build `e7b2c21b2f18f166`. The getfreepos walk is DUPLICATED rather than factored out for the
+same reason, and that duplication is marked for removal when case A is promoted.
+
+⏭️ **NOT PROMOTED, AND WHY.** Case B was promoted only after **device** evidence — a disjoint A/B on
+the A56 and a 20-minute soak (R775aj). **The phone disconnected mid-session and the box's Android
+SDK has since vanished entirely**, so neither can be run. Promoting on x86 evidence alone would be
+R507's mistake with extra steps. The arm64 build is one command away when the phone returns:
+`ABSHIM_LUAINSA=1` added to the play build's flag set.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
