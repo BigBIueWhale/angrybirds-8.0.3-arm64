@@ -52,20 +52,50 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > variants and the owner's build `162486ee8cf656a6` are unchanged; `…-belyield30ms-quiet.apk` was
 > RETIRED because the flip made it an alias of the deliverable.
 >
-> 🎯 **NEXT:** nothing of this size is outstanding. The open items are the ones each entry names —
-> R775h's teardown control (needs a natural cached-process reclaim), and the Lua interpreter at
-> 44-46% of wall time, which is the largest remaining PERFORMANCE item and has never been
-> attempted against a calibrated harness (see the floor above).** `af05dc37` is built without it and therefore still drops audio
-> **5 times per playthrough, ~8.4 s dead** (R772n). The evidence side is FINISHED — R772k
-> pre-registered the criterion and R775e met it (three arm64 runs, ~43,800 yields, 0/0/0/0, memory
-> +1% over 41 min). ⚠️ **IT NEEDS A SMALL SOURCE CHANGE AFTER ALL — R775i, settled by the compiler.**
-> This header briefly said "`build_apk.sh` only, no source edit"; that build **does not compile**,
-> because `BELFAIR`'s `bf_*` declarations and `sc_bucket()` are themselves nested inside the
-> `SLOWCALL` `#ifdef`s. The chain is **BELYIELD → BELFAIR → SLOWCALL**. R775i has the two candidate
-> fixes (preprocessor surgery = correct; runtime suppression = 2 lines but still pays SLOWCALL's
-> per-call clock). The `build_apk.sh` half is already worked out and verified there, including the
-> R772m naming hazard — it is written down rather than committed, because a flag that cannot build
-> is worse than no flag. Also still true: `ABSHIM_BELYIELD_MS` defaults to 100, measured dial is 30.
+> ### 📍 STATE AS OF 2026-08-13 (R775ca) — SUPERSEDES THE 08-12 TEXT ABOVE WHERE THEY DISAGREE
+>
+> **What used to sit at this spot was a SPLICE of two paragraphs — a 08-13 "NEXT" sentence written
+> into the middle of a 08-11 BELYIELD one — and the wreckage still named `af05dc37` as the
+> deliverable.** This is the exact failure mode the top of this file warns about, committed in the
+> file's own header. Three of its claims are withdrawn outright:
+>
+> * ⛔ ~~"the Lua interpreter … has never been attempted against a calibrated harness"~~ — **it was
+>   attempted, on 08-13, and the thread is CLOSED.** The summary is directly below.
+> * ⛔ ~~"IT NEEDS A SMALL SOURCE CHANGE AFTER ALL … that build **does not compile**"~~ — obsolete,
+>   not wrong-when-written. R775aa made BELYIELD the DEFAULT; the deliverable `1bf098f32f67d452`
+>   ships it, is device-verified on the A56, and reproduces byte-for-byte from a bare clone.
+> * ⛔ ~~"`ABSHIM_BELYIELD_MS` defaults to 100"~~ — true only on the explicit `ABSHIM_BELYIELD=1`
+>   path. **The default build hardcodes 30** (`build_apk.sh:176`), deliberately: a value-carrying
+>   dial must not reach an artifact whose name cannot carry the value.
+>
+> 🏁 **THE LUA / PERFORMANCE THREAD IS CLOSED ON MEASUREMENT, not on argument.** Every direction now
+> carries a number:
+>
+> * **More native opcodes** — **89.0% of remaining bails are structurally blocked** (R775av).
+> * **Cheaper VM entry** — 106 ns/entry; a 420 s run recovers 0.42 s = 0.10% of wall (R542).
+> * **The two table inserts** — built, lockstep-verified, UBSan-clean; **+7.1% mean run length in
+>   gameplay** (R775bp, corrected down from the card-up +12.7%) and no resolvable fps move (R775bq).
+> * **Lua↔C crossings** — there is no crossing tax to remove (R773n).
+> * **Which guest code is actually hot** — **diffuse: hottest block 2.71%, and it is `luaV_execute`'s
+>   own opcode dispatch** (R775bz).
+>
+> The last one is what closes it. The emulator's 61% of frame time (R775bt) is spent emulating the
+> **Lua interpreter itself** — the exact code the native VM already replaces as far as it
+> structurally can. **The profile and the bail analysis agree from opposite directions**, which is
+> why this reads as a closure rather than a pause.
+>
+> 📏 **The floors bind all of the above: ~10% on the phone harness (R775u), and the x86 mirror is
+> 82-86% CPU-bound (R775bs).** A percent-scale claim under those floors is *unresolved*, not true.
+>
+> 🎯 **WHAT IS GENUINELY OPEN** — small, and none of it is performance:
+>
+> * **R775h's teardown control** — needs a natural cached-process reclaim to observe.
+> * **A long unattended soak of `1bf098f32f67d452` on the A56.** R775e soaked the *variant* for 41
+>   min; the shipped default has not had that specific run. Phone-gated.
+> * **`phone_luainsb_ab.sh`'s case-A arm** — prepared, dry-run clean (R775bd/bc). Phone-gated.
+>
+> 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
+> assumed.** Everything closed above was closed without it.
 >
 > ⭐ **THE BUILD ON THE PHONE IS
 > `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`
@@ -9035,6 +9065,47 @@ dropped the table. Fixed — and then the fix returned rows **#181-#200**, the *
 because the last dump's rows are the last 200 lines and `tail -20` takes their end. **A profile read
 from the wrong end looks like a flat, uninteresting distribution** — which is very nearly the
 conclusion, and would have been reached for entirely the wrong reason.
+
+## 🛑 R775ca — **THE RECORD'S OWN HEADER CARRIED A SPLICED, STALE PARAGRAPH NAMING THE WRONG DELIVERABLE. No gate covered it, and the two whose names suggest they do are pointed at other files.**
+
+The top of this file warns, in its own words, that its documented failure mode is prose *"that keeps
+reading as current"*. It then carried, for two days, a header paragraph that was both:
+
+* **SPLICED** — a 08-13 `🎯 NEXT:` sentence had been written into the middle of a 08-11 BELYIELD
+  paragraph, joining them mid-clause into `…(see the floor above).** ` + `` `af05dc37` is built
+  without it and therefore still drops audio`` , with a stray `**` left at the seam.
+* **STALE IN FOUR LOAD-BEARING CLAIMS.** Each was checked against the artefact, not reasoned about:
+
+| the header said | actually | checked by |
+|---|---|---|
+| the deliverable is `af05dc37` | `1bf098f32f67d452` | `sha256sum out/angrybirds-8.0.3-arm64.apk` |
+| the BELYIELD build **"does not compile"** and "needs a small source change after all" | it is the DEFAULT path and it ships | R775aa; `build_apk.sh:170-178` |
+| "`ABSHIM_BELYIELD_MS` defaults to 100" | 100 only on the explicit `ABSHIM_BELYIELD=1` path — **the default build hardcodes 30** | `build_apk.sh:176` |
+| the Lua interpreter "has never been attempted against a calibrated harness" | attempted, and closed, the same day | R775aq/av/bp/bq/br/bz |
+
+✅ **THE SCOPE IS BOUNDED — which matters, because "the header is stale" invites a panic rewrite that
+would do more damage than the rot.** The old hash appears **61 times in this file and 0 times in
+`README.md`**; all 61 sit inside dated historical entries, which is exactly where a superseded hash
+belongs and must NOT be "fixed". `README.md` pins `1bf098f32f67d452` in all three of its live places
+(the release line, the determinism line, the artefact table). **The rot was confined to the header.**
+
+🔍 **WHY NO GATE CAUGHT IT — and this is the part worth keeping.** `validate_all` stage 5f is titled
+*"the project record's header points at its newest entry"*, which reads as if it covers this file. It
+does not: 5f runs `memory_header_check.sh` against the `.claude` conversation record — a different
+document — and it checks a POINTER (entry count, newest id), never prose. 5g does the same for
+`MEMORY.md` and is explicit that *"It cannot check whether a prose claim is still TRUE"*. So the one
+document a fresh session opens first has the weakest guarantee of the three, and the two gates whose
+titles imply otherwise are both aimed elsewhere. **`index_consistency_check.sh` is the only thing
+guarding this header, and by design it only reads blockquoted TABLE rows — the rot was in a
+paragraph.**
+
+⛔ **NOT claimed: that a new gate belongs here.** A checker able to catch this would have to decide
+whether an English sentence is still true, which is precisely what 5f, 5g and 5h all decline to do,
+each for a stated reason. What was missing is cheaper and is what this entry actually did: when the
+header is read at the opening of a session, re-derive its **artefact-level** claims — the hash on
+disk, the flag in the build script — from the artefacts. Those are the claims that mislead hardest,
+they are the ones a stale header gets wrong first, and each took one command.
+
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
