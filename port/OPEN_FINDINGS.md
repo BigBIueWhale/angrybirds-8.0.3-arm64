@@ -8361,8 +8361,41 @@ the old ones: *"that table is used to verify what is about to be installed on a 
 protects any line matching `\bR\d{2,}[a-z]{0,2}\b` from a hash bump, so a **current-state row that
 happens to cite a finding** is treated as history and left stale — the README row cites `R775aj`, two
 ONDEVICE rows cite others. R775ab's test asserts the filter does not rewrite dated claims; **nothing
-asserts it does not over-protect current ones.** Fixed by hand here, with the citations left intact.
-The over-protection direction is now a known, unguarded gap.
+asserted it does not over-protect current ones.** Fixed by hand here; **the mechanism is fixed in
+R775bh below.**
+
+## ⭐⭐⭐ R775bh — **THE DATED-LINE FILTER OVER-PROTECTED LOOKUP TABLES, and the test could not see it because it only checked one direction.**
+
+R775bg left this as a known gap. Closing it took one structural rule and exposed why the existing
+test was blind to it.
+
+🔍 **THE DISCRIMINATOR IS STRUCTURAL, NOT SEMANTIC.** R775ab's `DATED` regex protects any line citing
+`R\d{2,}`, which is right for a narrative sentence — *"on 2026-08-05, `af05dc37` measured 26-28 fps"*
+is a claim about a past state and must never be rewritten. It is wrong for
+`| file | digest | note citing R772w |`: **a lookup row is not a claim about the past, and a lookup
+that is out of date is simply incorrect.** Table rows are now bumped even when they cite a finding,
+and only the hash is replaced — the citation survives untouched.
+
+🕳️ **THE TEST WAS ONE-SIDED, WHICH IS WHY THIS SURVIVED.** `test_bumpdated.sh` asserts, in four
+cases, that the filter does **not rewrite** dated claims. **Nothing asserted it does not
+over-protect current ones**, so the entire failure direction had no case at all — and the tool and
+its test each carried a copy of the predicate, so I could change the tool and the suite would still
+pass while silently testing the old logic. Both halves fixed: the copy is synced, and a fixture table
+row citing `R772w` must now be bumped *and* keep its citation.
+
+✅ **THE NEW CASE DISCRIMINATES, checked rather than assumed:**
+
+    OLD predicate would SKIP that row : True   -> stale digest survives
+    NEW predicate skips it            : False  -> row is bumped
+
+**A test that passes under both the old and new implementation would have been decoration.** This one
+fails against the predicate as it stood this morning, which is the only property that makes it worth
+having.
+
+📌 **The general shape, worth carrying:** a guard written to prevent damage in one direction needs a
+test in *both*, because the direction nobody tested is where it will silently do harm. Here the harm
+was three wrong digests in a table whose stated purpose is *"verifying what is about to be installed
+on a phone"*.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

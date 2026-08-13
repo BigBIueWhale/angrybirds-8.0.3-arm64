@@ -42,6 +42,7 @@ Screenshots: \`reports/shots/PHONE_WIN_${OLD:0:8}_*.png\` captured 2026-08-05.
 On 2026-08-05 \`${OLD:0:8}\` measured 26-28 fps with sound.
 The third row was added on \`${OLD:0:8}\` (R557/R558).
 Superseded per cont. 749 on \`${OLD:0:8}\`.
+| \`…-arm64-luavmverify.apk\` | \`${OLD:0:16}…\` | installed BY phone_luavm_ab.sh (verified: R772w) |
 EOF
 
 # Run the tool's replacement with its own predicate. Extracted verbatim from the tool so a change
@@ -50,9 +51,11 @@ OUT=$(python3 - "$T/doc.md" "$OLD" "$NEW" <<'PYEOF'
 import sys, re
 p, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 DATED = re.compile(r'20\d\d-\d\d-\d\d|\bR\d{2,}[a-z]{0,2}\b|\bcont\.\s*\d+')
+TABLE = re.compile(r'^\s*\|')
 out, skipped = [], []
 for line in open(p, encoding='utf-8').read().split('\n'):
-    if (old in line or any(old[:k] in line for k in (24, 16, 12, 8))) and DATED.search(line):
+    if (old in line or any(old[:k] in line for k in (24, 16, 12, 8))) \
+       and DATED.search(line) and not TABLE.match(line):
         skipped.append(line.strip()[:110]); out.append(line); continue
     line = line.replace(old, new)
     for k in (24, 16, 12, 8):
@@ -84,6 +87,23 @@ done
 printf '%s' "$body" | grep -q "PHONE_WIN_${OLD:0:8}_\*.png" \
   && ok "a screenshot filename on a dated line is left alone" \
   || bad "a screenshot filename was rewritten — the README would point at files that do not exist"
+
+# 5b. R775bh: A TABLE ROW MUST BE BUMPED EVEN THOUGH IT CITES A FINDING.
+# This is the OVER-protection direction, and until now nothing tested it. DATED matches any
+# `R\d{2,}` token, so a current-state lookup row that mentions a finding was treated as history and
+# left stale — on 2026-08-13 that silently kept three wrong digests, including two in ONDEVICE.md's
+# install table, whose whole job is verifying what is about to go on a phone. A narrative sentence
+# can be a claim about the past; `| file | digest | note |` is a lookup, and a stale lookup is wrong.
+if printf '%s' "$body" | grep -F 'luavmverify.apk' | grep -q "${NEW:0:16}"; then
+    ok "a TABLE ROW citing a finding IS bumped (the over-protection direction, R775bh)"
+else
+    bad "a current-state table row citing a finding was left stale — this is how ONDEVICE.md's
+         install table kept three wrong digests while every gate stayed green"
+fi
+# ...and its citation must survive the bump untouched.
+printf '%s' "$body" | grep -F 'luavmverify.apk' | grep -q 'R772w' \
+  && ok "and the finding citation inside that row is untouched" \
+  || bad "the bump ate the citation as well as the hash"
 
 # 6. the skips are REPORTED, not silent
 [ "$(printf '%s' "$OUT" | grep -c '\[SKIPPED\]')" -ge 4 ] \

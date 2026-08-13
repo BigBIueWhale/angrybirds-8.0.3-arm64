@@ -60,9 +60,27 @@ p, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 # does. Skipped lines are PRINTED, not silently left, because a silent skip is how the other half of
 # this class of bug survives.
 DATED = re.compile(r'20\d\d-\d\d-\d\d|\bR\d{2,}[a-z]{0,2}\b|\bcont\.\s*\d+')
+# R775bh: A MARKDOWN TABLE ROW IS NEVER A HISTORICAL CLAIM, whatever it cites.
+#
+# R775ab built DATED to stop a hash bump rewriting history, and it works. But it OVER-protects in one
+# shape, and that shape is the dangerous one: a CURRENT-STATE lookup row that happens to mention a
+# finding. On 2026-08-13 it left three stale digests behind — the README "to PLAY" row (cites R775aj)
+# and two rows of ONDEVICE.md's install table (cite others). test_docdigest caught them and said
+# exactly why it matters: "that table is used to verify what is about to be installed on a phone."
+#
+# The discriminator is structural, not semantic. A narrative sentence can be a claim about the past;
+# `| file | digest | note |` is a lookup, and a lookup that is out of date is simply wrong. So table
+# rows are bumped even when they cite a finding — and the citation itself is left untouched, because
+# only the hash is replaced.
+#
+# NOTE the asymmetry this fixes. R775ab's test asserts the filter does not REWRITE dated claims;
+# nothing asserted it does not OVER-PROTECT current ones, so the failure direction had no test at
+# all. test_bumpdated.sh now covers both.
+TABLE = re.compile(r'^\s*\|')
 out, skipped = [], []
 for line in open(p, encoding='utf-8').read().split('\n'):
-    if (old in line or any(old[:k] in line for k in (24, 16, 12, 8))) and DATED.search(line):
+    if (old in line or any(old[:k] in line for k in (24, 16, 12, 8))) \
+       and DATED.search(line) and not TABLE.match(line):
         skipped.append(line.strip()[:110]); out.append(line); continue
     line = line.replace(old, new)
     for k in (24, 16, 12, 8):
