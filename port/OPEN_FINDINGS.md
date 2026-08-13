@@ -8472,6 +8472,14 @@ missed the present-tense line would have been decoration** — both directions a
 and the direction I would not have thought to test — *"can the record still talk about its own
 past?"* — is the one that would have made the gate unlivable.
 
+✅ **AND THE OBVIOUS FOLLOW-UP AUDIT CAME BACK CLEAN, which is worth one line so nobody repeats it.**
+The backspace bug is a class — *a check that reports success because its pattern can never match* —
+so every script under `port/validation/`, `port/tools/` and `port/` was scanned for literal control
+characters: **0 files, 0 occurrences.** The mangled escape existed only in the file being written at
+the time and was fixed before commit. (The first version of *that* scan was itself broken — `grep -c`
+returns `0` and exits non-zero, so `|| echo 0` printed two zeros and the arithmetic collapsed. Redone
+in Python. Auditing for vacuous checks with a vacuous check is at least on theme.)
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
