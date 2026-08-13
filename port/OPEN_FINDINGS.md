@@ -8784,6 +8784,46 @@ commits, and a played episode level. **Frame time does not move, and R542's 106 
 genuinely different (79-91% CPU-bound, R132) and because *"the two machines have disagreed before"*
 (R107, R132). **Everything offline that could be priced has been.**
 
+## 🛑 R775bs — **THE x86 EMULATOR IS 82-86% CPU-BOUND, NOT RASTERISER-BOUND. My SwiftShader hypothesis is refuted, the fps null is fully explained — and the device expectation I gave was WRONG.**
+
+R775bb left *"what dominates x86 frame time"* explicitly unidentified and offered a hypothesis with
+nothing resting on it: a software rasteriser. **The instrument to settle it already existed and was
+compiled out** — the `[perf]` line is behind `#if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)`,
+this build sets `-DABSHIM_RELEASE`, and `ABSHIM_PERF` **was never plumbed into the x86 script at
+all**, so passing it did nothing. Plumbed, named (appended, per R775ao), and captured by the harness:
+
+    [perf] frames=32700 wall=4999ms | IN-shim=4140ms (82%) of which GLbridge=26ms
+           | OUT-shim(Java swap/vsync)=857ms (17%)
+    [perf] frames=33000 wall=5654ms | IN-shim=4869ms (86%) ... GLbridge=24ms | OUT-shim=781ms (13%)
+
+🛑 **THE RASTERISER HYPOTHESIS IS DEAD: the GL bridge is 24-26 ms of ~5,000 ms — 0.5%.** The emulator
+itself is 82-86%. **x86 frame time is CPU-bound**, and my guess was wrong in the specific way worth
+recording: it was plausible, unmeasured, and I had already labelled it as such — which is the only
+reason it did no damage.
+
+✅ **AND THE fps NULL IS NOW COMPLETELY EXPLAINED, with no hand-waving left.** The machine is
+CPU-bound, so CPU work *does* matter here — but the inserts improve **entry overhead**, which R542
+priced at **106 ns per zero-opcode entry, 0.10% of wall in total**. A 7.1% improvement to a 0.10%
+slice cannot move an 82% CPU cost. **Both facts are measured; the null follows from them.**
+
+⚠️ **AND IT CORRECTS THE DEVICE GUIDANCE I GAVE ONE ENTRY AGO.** R775bq/R775br said the A56 is *"a
+very different balance from this emulator"* and called a device fps difference *plausible*. **The
+balances are nearly identical:**
+
+    x86 emulator (measured here)  IN-shim 82-86%   GL bridge 0.5%
+    A56          (R132)           CPU     79-91%   eglSwapBuffers 1-2%
+
+**Both are CPU-bound in the same proportion.** So the x86 null is *more* likely to transfer than I
+said, not less, and the honest expectation for the device is **a null**, with a difference being the
+surprise. That does not make the device run pointless — R107 and R132 record the two machines
+disagreeing before, and the run is cheap — but **I should not have called a difference plausible on
+the strength of a balance difference that does not exist.**
+
+📌 **THE PATTERN, for the fifth or sixth time today: the instrument existed and was switched off.**
+`[perf]` has been in the shim for hundreds of findings; nothing had ever enabled it on x86 because
+the flag was never wired. **The question "what dominates frame time" was answerable in one build the
+whole time.**
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

@@ -446,6 +446,11 @@ if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSB"; fi
 if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSA"; fi
 # ABSHIM_FRAMEHIST=1 — see build_apk.sh. Per-frame interval histogram (R775al).
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEHIST"; fi
+# ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
+# -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
+# time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
+# into this script at all, so `-e ABSHIM_PERF=1` silently did nothing.
+if [ "${ABSHIM_PERF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PERF"; fi
 # ABSHIM_LVMCOST=1 — MEASUREMENT ONLY (R542). Times the native-VM entry path, sampled 1/256, split
 # by whether the run retired anything. R541's gate: eliminating 106M zero-opcode entries is only
 # worth building if an entry is expensive. Read-only; implies the FAST loop it measures.
@@ -1179,6 +1184,8 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.a
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsb.apk"; fi
 # ABSHIM_LUAINSA=1 — see build_apk.sh. Appended, per R775am/ao.
 if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsa.apk"; fi
+# Appended, per R775ao — an assignment here would eat whatever named the build.
+if [ "${ABSHIM_PERF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-perf.apk"; fi
 # <<< X86 NAMING BLOCK END (R775ao)
 
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, building NOTHING. Modelled on the same

@@ -167,6 +167,11 @@ adb logcat -d -s Framework AndroidRuntime abshim 2>/dev/null | grep -iE 'Framewo
 # four saved logs and got zero, not because the runs saw no levels but because nobody wrote them
 # down. That is R238's premise problem one step removed: R238 asks "was it in a level at all", this
 # asks "which ones", and a performance or correctness claim is scoped by the answer.
+# R775bs: capture the wall-time split when the build carries it. Without this the [perf] line is
+# emitted and then filtered away by the greps below, which is how "what dominates frame time" stayed
+# unanswered while the instrument for it already existed.
+echo "=== WALL-TIME SPLIT (only present in an ABSHIM_PERF build) ===" >>"$LOG"
+adb logcat -d -s abshim 2>/dev/null | grep -a '\[perf\]' | tail -3 >>"$LOG"
 echo "=== DISTINCT LEVEL SCRIPTS REACHED (the run's own coverage) ===" >>"$LOG"
 sort -u /tmp/lvseen.txt 2>/dev/null > /tmp/lv.txt
 # R775bm: keep a few WHOLE lines as well. The path alone answers "which", not "why" — 975 distinct
