@@ -8167,6 +8167,49 @@ the request and read a finding I had no reason to expect was relevant. **Auditin
 looked at is a different search than checking what you are about to write** — and it is the one that
 found a wrong sentence sitting in the header.
 
+## ⭐⭐⭐ R775bc — **DRY-RAN THE QUEUED DEVICE PROCEDURE AND IT REFUSED: the control arm was stale. Caught with no phone attached, which is the entire point.**
+
+With every clause of the owner's request now audited and the remaining work phone-gated, the useful
+move is the one this record already prescribes: **dry-run the device procedure while the phone is
+away** (R772w/R772x found two window-costing defects that way, which reading never would).
+
+🐛 **THE SCRIPT COULD NOT BE DRY-RUN AT ALL, and that was the first defect.** `phone_luainsb_ab.sh`
+resolved `adb` as its very first action, so with the SDK missing it printed `[SKIP] adb not
+resolvable` and exited **without ever checking that the two arms exist, are fresh, or even differ**.
+A dry run that validates nothing is indistinguishable from one that validates everything. The
+device-independent half now runs FIRST, and the skip message says precisely what was and was not
+checked.
+
+🐛 **AND THEN IT IMMEDIATELY REFUSED, correctly.** With the checks reachable, the very first dry run
+said:
+
+    [FAIL] a build this run installs is STALE or ABSENT — refusing to spend device time.
+       [STALE] …-framehist-luainsb-belyield30ms-quiet  (built 08-13 09:48)
+
+The control arm predated later `jni_entry.c` edits. **Taken to the phone, that run would have burned
+window time on a refusal** — or, without `freshguard`, produced a number attributed to source that
+did not build it. Rebuilt; the dry run now reports both arms fresh and **distinct**
+(`1cf67d1006183a69` vs `4e07f045df01a91a`), then skips only the device half.
+
+🔧 **TWO OTHER PREPARATIONS, both from findings made hours apart today:**
+* **The arms are overridable** (`ABSHIM_AB_VAR` / `ABSHIM_AB_CTL`). The script was written for the
+  case-B A/B and hardcoded that pair; the queued window is case A. Hardcoding would have meant
+  editing a tracked file to run one experiment — the thing `ABSHIM_APK` exists to prevent (R478/R770).
+* **Frame time is now captured alongside the counters**, because R775bb changed what the device run
+  is for: the A56 is **79-91% CPU-bound** in gameplay (R132) while the x86 mirror showed an fps null,
+  so the device fps number is the interesting one rather than a formality. Reported as
+  `n/a (build lacks ABSHIM_FRAMEHIST)` when absent, never as 0.
+
+▶️ **THE WINDOW IS NOW ONE COMMAND**, with both arms built, fresh, distinct and instrumented:
+
+    ABSHIM_AB_VAR=out/…-aspectfix2340x1080-luainsa-framehist-luainsb-belyield30ms-quiet.apk \
+    ABSHIM_AB_CTL=out/…-aspectfix2340x1080-framehist-luainsb-belyield30ms-quiet.apk \
+      bash port/validation/phone_luainsb_ab.sh 2 70
+
+**If the ranges are disjoint, the remaining steps are already specified**: a 20-minute in-level soak
+(R775aj's shape), then promotion by the R775ak procedure. Nothing about the next device session now
+requires a decision that can be made offline.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

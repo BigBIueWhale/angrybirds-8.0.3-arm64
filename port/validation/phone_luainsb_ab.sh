@@ -38,17 +38,15 @@
 #   bash port/validation/phone_luainsb_ab.sh [rounds] [secs-per-round]
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
-. "$HERE/lib_adb.sh" 2>/dev/null
-ADB=""
-[ -n "$ABSHIM_ADB" ] && ADB="$ABSHIM_ADB"
-[ -z "$ADB" ] && ADB=$(resolve_adb 2>/dev/null)
-[ -z "$ADB" ] && ADB=adb
-command -v "$ADB" >/dev/null 2>&1 || [ -x "$ADB" ] || {
-    echo "  [SKIP] adb not resolvable — pass ABSHIM_ADB=/path/to/adb"; exit 0; }
-
 ROUNDS="${1:-2}"; SECS="${2:-70}"
-VAR=out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
-CTL=out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+# R775bc: the arms are OVERRIDABLE. This script was written for the case-B A/B and hardcoded that
+# pair; the next device window is the case-A A/B, and a hardcoded pair means either editing a tracked
+# file to run one experiment (the thing ABSHIM_APK exists to avoid, R478/R770) or measuring the wrong
+# arms. Defaults are unchanged, so the case-B invocation still works exactly as before.
+#
+#   ABSHIM_AB_VAR=out/<candidate>.apk ABSHIM_AB_CTL=out/<current>.apk bash …/phone_luainsb_ab.sh
+VAR="${ABSHIM_AB_VAR:-out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk}"
+CTL="${ABSHIM_AB_CTL:-out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk}"
 for f in "$VAR" "$CTL"; do
     [ -f "$f" ] || { echo "  [FAIL] missing $f — build it first"; exit 1; }
 done
@@ -58,6 +56,23 @@ done
 # check is how two of them end up disagreeing, and `test_freshguard.sh` requires this one.
 . "$HERE/lib_freshguard.sh" 2>/dev/null || { echo "  [FAIL] lib_freshguard.sh missing"; exit 1; }
 freshguard "$VAR" "$CTL" || exit 1
+[ "$(sha256sum "$VAR"|cut -c1-16)" != "$(sha256sum "$CTL"|cut -c1-16)" ] \
+  && echo "  arms: VAR $(sha256sum "$VAR"|cut -c1-16)  CTL $(sha256sum "$CTL"|cut -c1-16)  (distinct)" \
+  || { echo "  [FAIL] both arms are the SAME BYTES — this would compare a build with itself"; exit 1; }
+
+# R775bc: adb is resolved HERE, after everything that does not need a device. It used to be the very
+# first thing, so with the SDK absent the script printed "[SKIP] adb not resolvable" and exited
+# WITHOUT ever checking that the two arms exist, are fresh, or even differ. That made it impossible
+# to dry-run the procedure while the phone is away — which is exactly when dry-running is the only
+# thing available, and exactly what R772w/R772x say to do (they found two window-costing defects
+# that reading never would). Everything above is now exercised by a no-device run.
+. "$HERE/lib_adb.sh" 2>/dev/null
+ADB=""
+[ -n "$ABSHIM_ADB" ] && ADB="$ABSHIM_ADB"
+[ -z "$ADB" ] && ADB=$(resolve_adb 2>/dev/null)
+[ -z "$ADB" ] && ADB=adb
+command -v "$ADB" >/dev/null 2>&1 || [ -x "$ADB" ] || {
+    echo "  [SKIP] adb not resolvable — the ARMS above were validated; the device half was not."; exit 0; }
 
 D=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1; exit}')
 [ -n "$D" ] || { echo "  [SKIP] no device attached — plug the phone in and unlock it"; exit 0; }
@@ -93,8 +108,13 @@ round() {
     sb=$(printf '%s' "$raw" | grep -oE '\[luavmbail\] SETTABLE +op 9 +ended [0-9]+ runs \([0-9.]+%' \
          | tail -1 | grep -oE '\([0-9.]+%' | tr -d '(%')
     cb=$(printf '%s' "$raw" | grep -oE 'case-B insert: committed=[0-9]+' | tail -1 | cut -d= -f2)
+    # R775bb made the DEVICE fps number the interesting one: the A56 is 79-91% CPU-bound in gameplay
+    # (R132) while the x86 mirror showed a null, so a null there predicts nothing here. Captured only
+    # if the build carries ABSHIM_FRAMEHIST; absent otherwise, and reported as absent rather than 0.
+    fh=$(printf '%s' "$raw" | grep -oE 'frame ms p50=[0-9.]+' | tail -1 | cut -d= -f2)
     [ -z "$mean" ] && { echo "     VOID: no [luavmfast] dump in the window (raise secs)" | tee -a "$LOG"; echo VOID; return; }
-    echo "     MEAN run length $mean | SETTABLE ${sb:-?}% of bails | case-B commits ${cb:-0}" | tee -a "$LOG"
+    echo "     MEAN run length $mean | SETTABLE ${sb:-?}% of bails | case-B commits ${cb:-0}"\
+"${fh:+ | frame p50 ${fh} ms}${fh:- | frame p50 n/a (build lacks ABSHIM_FRAMEHIST)}" | tee -a "$LOG"
     printf '%s\t%s\t%s\n' "$mean" "${sb:-}" "${cb:-0}"
 }
 
