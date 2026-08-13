@@ -97,6 +97,14 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
 > assumed.** Everything closed above was closed without it.
 >
+> 🔴 **THIS HEADER CONTRADICTS ITSELF ABOUT THE PHONE, AND IT IS NOT RESOLVABLE OFFLINE (R775cf).**
+> The line below says `162486ee8cf656a6`; ~90 lines further down this same blockquote says
+> *"THE PHONE STILL HOLDS `e7b2c21b2f18f166`"*. They cannot both be true. **It matters: measured from
+> the bytes, `162486ee` carries NO case-B insert, while `e7b2c21b` carries the insert R775be found
+> UNDEFINED BEHAVIOUR in.** Do not pick one by reading. `"$ADB" shell pm path com.rovio.angrybirds`
+> then `sha256sum` settles it in one command — which is what the note under this line already says to
+> do, and which nobody did.
+>
 > ⭐ **THE BUILD ON THE PHONE IS
 > `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`
 > = `162486ee8cf656a6`**
@@ -9155,6 +9163,47 @@ deliberately keeps superseded artifacts named-but-struck rather than deleting th
 automation of this check must read strikethrough as "resolved", or it will punish the record for
 following its own rule.
 
+
+## 🔴 R775cf — **THE HEADER STATES TWO INCOMPATIBLE THINGS ABOUT WHICH BUILD IS ON THE PHONE, AND ONE OF THEM HAS KNOWN UB. Not resolvable without the device.**
+
+Both sentences are in the CURRENT header blockquote, about ninety lines apart:
+
+| line | claim | case-B insert? (read from the bytes) |
+|---|---|---|
+| ~100 | *"THE BUILD ON THE PHONE IS … `162486ee8cf656a6`"* | **no** — `lvm_insb` absent |
+| ~191 | *"the play build is now `0dea7b517e20b691` and THE PHONE STILL HOLDS `e7b2c21b2f18f166`"* | **yes** — and this is the build R775be found UB in |
+
+⚠️ **THE STAKES ARE NOT COSMETIC.** `e7b2c21b2f18f166` is the artifact R775be caught doing
+`1u << blsz` with `blsz` an unbounded guest byte — the exact x86/arm64 divergence class — and it was
+superseded by `0dea7b517e20b691` for that reason. **If the phone really holds `e7b2c21b`, the owner
+is playing a binary with known undefined behaviour in it.** If it holds `162486ee`, they are playing
+one with no case-B insert at all, and the UB cannot arise. The two readings differ in whether a live
+defect is on the device.
+
+⛔ **I AM NOT GUESSING WHICH.** The phone is disconnected (`adb devices` empty, checked), and both
+claims are load-bearing enough that picking the more recent-looking one is exactly how the header got
+into this state. **One command settles it when the device returns:**
+
+    "$ADB" shell pm path com.rovio.angrybirds        # -> /data/app/…/base.apk
+    "$ADB" shell sha256sum <that path>               # -> compare against out/*.apk
+
+🔍 **WHY NO GATE CAUGHT IT, and this is the reusable part.** `index_consistency_check.sh` exists for
+precisely this — R775b wrote it after two index rows contradicted each other for two days — but **by
+deliberate design it reads only blockquoted TABLE rows** (`> |`), because the body of this record has
+many legitimate tables where one id means different things. **These two claims are PROSE.** So the
+guard against self-contradiction covers the tabular half of the header and nothing else, and the
+contradiction sat in the uncovered half. That is a known, documented limit rather than a bug in the
+checker — worth stating so the next person does not assume a green
+`INDEX CONSISTENCY FAIL=0` means the header agrees with itself.
+
+📌 **Found while checking something else entirely** — whether today's +7.1% Lua inserts (R775bp) are
+in what the owner actually plays. **They are not**, on either reading of the record: measured from
+the bytes, the DELIVERABLE `1bf098f32f67d452` has neither `lvm_insb` nor `lvm_insa`, and only the
+explicitly-named `-luainsb-` artifacts carry case B. **That is fine and worth stating plainly rather
+than leaving implied** — R775bq measured the fps effect as null and R542 bounds what any run-length
+gain can buy at 0.10% of wall, so the inserts' absence from the shipped build costs nothing
+measurable. `verify_apk.sh`'s "native table insert" line refers to R504's OLDER insert, which the
+deliverable does carry; it is not today's work.
 
 ## 🛑 R775ce — **TWO SELF-TESTS WROTE SIMULATED OUTPUT INTO THE REAL DEVICE-EVIDENCE PATH. I know it misleads, because it misled me this morning.**
 
