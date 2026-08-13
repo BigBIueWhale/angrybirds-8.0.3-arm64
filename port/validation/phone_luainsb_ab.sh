@@ -60,6 +60,50 @@ freshguard "$VAR" "$CTL" || exit 1
   && echo "  arms: VAR $(sha256sum "$VAR"|cut -c1-16)  CTL $(sha256sum "$CTL"|cut -c1-16)  (distinct)" \
   || { echo "  [FAIL] both arms are the SAME BYTES — this would compare a build with itself"; exit 1; }
 
+# R775bd: PROVE THE ARMS DIFFER IN THE INTENDED WAY, not merely that their hashes differ.
+# R775am showed a filename can lie about contents — a build carrying the case-B insert was written
+# under a name that said nothing about it. "Distinct hashes" is satisfied by ANY difference,
+# including one caused only by code layout (R775s: 2193 of 2208 symbols move between builds that
+# differ by one flag). So compare the FEATURE MARKERS compiled into each shim and print them.
+#
+# NOTE the explicit library path: `ls lib/arm64-v8a/*.so | head -1` picks libadcolony32.so under a
+# case-insensitive locale, and that library contains none of these markers — so the first version of
+# this check reported "no markers anywhere", including for a feature known to be present.
+armmark() {  # $1 = apk -> prints "<caseA> <caseB> <framehist>"
+    local d; d=$(mktemp -d)
+    unzip -o -q "$1" 'lib/arm64-v8a/libAngryBirdsClassic.so' -d "$d" 2>/dev/null
+    local so="$d/lib/arm64-v8a/libAngryBirdsClassic.so"
+    if [ ! -f "$so" ]; then rm -rf "$d"; echo "? ? ?"; return; fi
+    printf '%s %s %s\n' \
+        "$(strings -a "$so" | grep -c 'case-A insert')" \
+        "$(strings -a "$so" | grep -c 'case-B insert')" \
+        "$(strings -a "$so" | grep -c 'framehist')"
+    rm -rf "$d"
+}
+read -r VA VB VF <<<"$(armmark "$VAR")"
+read -r CA CB CF <<<"$(armmark "$CTL")"
+echo "  markers  VAR: case-A=$VA case-B=$VB framehist=$VF"
+echo "           CTL: case-A=$CA case-B=$CB framehist=$CF"
+if [ "$VA$VB$VF" = "$CA$CB$CF" ]; then
+    # OVERRIDABLE, because there is a legitimate case and testing this check found it: the two
+    # BELYIELD dials differ only by `-DABSHIM_BELYIELD_MS=30` vs `=100`, a compile-time VALUE that
+    # produces no distinct string. Marker equality is the right DEFAULT — the common cause is a
+    # mistaken pair — but it must not block a real dial comparison, so it asks rather than forbids.
+    if [ "${ABSHIM_AB_ALLOW_SAME_MARKERS:-0}" = 1 ]; then
+        echo "  [note] arms carry the same feature markers; proceeding because"
+        echo "         ABSHIM_AB_ALLOW_SAME_MARKERS=1 (a value-dial comparison, e.g. BELYIELD_MS)"
+    else
+        echo "  [FAIL] the two arms carry the SAME feature markers. Their bytes differ, but nothing"
+        echo "         identifiable differs — most likely code layout only (R775s: 2193 of 2208"
+        echo "         symbols move between builds differing by one flag). Refusing: this would"
+        echo "         spend device time measuring two builds of the same program."
+        echo "         If they differ by a compile-time VALUE (e.g. BELYIELD_MS 30 vs 100), set"
+        echo "         ABSHIM_AB_ALLOW_SAME_MARKERS=1 — deliberately, and say so in the writeup."
+        exit 1
+    fi
+fi
+[ "$VF" = "$CF" ] || echo "  [note] the arms differ in FRAMEHIST too — frame-time numbers are not comparable between them"
+
 # R775bc: adb is resolved HERE, after everything that does not need a device. It used to be the very
 # first thing, so with the SDK absent the script printed "[SKIP] adb not resolvable" and exited
 # WITHOUT ever checking that the two arms exist, are fresh, or even differ. That made it impossible

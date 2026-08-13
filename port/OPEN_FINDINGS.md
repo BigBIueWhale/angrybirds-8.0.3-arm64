@@ -8210,6 +8210,42 @@ did not build it. Rebuilt; the dry run now reports both arms fresh and **distinc
 (R775aj's shape), then promotion by the R775ak procedure. Nothing about the next device session now
 requires a decision that can be made offline.
 
+## ⭐⭐⭐ R775bd — **"THE HASHES DIFFER" IS NOT "THE ARMS DIFFER AS INTENDED". The A/B now proves it from the compiled binary — and testing that check found a false positive in it.**
+
+R775bc left the device window one command away with both arms fresh and distinct. **Distinct by
+hash**, which R775am is precisely the reason to distrust: a build carrying the case-B insert was
+once written under a filename that said nothing about it. And R775s measured that **2193 of 2208
+symbols move between builds differing by one flag** — so "different bytes" is satisfied by layout
+alone.
+
+🔍 **SO THE SCRIPT NOW READS THE MARKERS OUT OF THE SHIM** and prints them before spending device
+time:
+
+    markers  VAR: case-A=1 case-B=1 framehist=2
+             CTL: case-A=0 case-B=1 framehist=2
+
+**The arms differ by exactly case A**, with case B and the fps instrument matched on both sides.
+That is a statement about the compiled binary, not about a filename or a hash.
+
+🐛 **THE FIRST VERSION OF THIS CHECK REPORTED "NO MARKERS ANYWHERE" — including for case B, which is
+in the shipped play build and prints on the phone.** Cause: `ls lib/arm64-v8a/*.so | head -1` picks
+`libadcolony32.so` under a case-insensitive locale, and that library contains none of them. **A check
+that answers "absent" when it is looking at the wrong file is worse than no check**, because absence
+reads as information. Fixed to the explicit library path, and the reason is in the comment so the
+next `ls | head -1` does not reappear.
+
+🐛 **AND TESTING THE REFUSAL FOUND A FALSE POSITIVE IN IT.** Fed the two BELYIELD dials — a
+**legitimate** A/B — the check refused: they differ only by `-DABSHIM_BELYIELD_MS=30` vs `=100`, a
+compile-time VALUE that produces no distinct string. Marker equality is still the right default,
+since the common cause is a mistaken pair, but it must not block real work: it is now overridable
+with `ABSHIM_AB_ALLOW_SAME_MARKERS=1`, which prints its own note so the writeup has to mention it.
+**Both paths verified, plus the same-bytes refusal.**
+
+📌 **This is the R775am lesson applied one layer earlier.** There, a wrong filename destroyed an
+artifact after the fact. Here the question is asked *before* the measurement: not "are these two
+files different?" but "do they differ in the way the experiment claims?" — the only version of the
+question that can invalidate a result.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
