@@ -60,7 +60,22 @@ esac
 EOF
 chmod +x "$TMP/adb"
 
-OUT=$(PATH="$TMP:$PATH" timeout 240 bash port/validation/phone_verify_all.sh 2>&1)
+# R775ce: the production evidence path must be untouched by this test. Recorded BEFORE the run so
+# the assertion below compares against reality rather than against an assumption.
+PRODLOG=reports/shots/phone_verify/verify.txt
+PRODBEFORE="absent"; [ -f "$PRODLOG" ] && PRODBEFORE=$(stat -c '%Y:%s' "$PRODLOG")
+
+OUT=$(PATH="$TMP:$PATH" ABSHIM_VERIFY_OUT="$TMP/out" timeout 240 bash port/validation/phone_verify_all.sh 2>&1)
+
+PRODAFTER="absent"; [ -f "$PRODLOG" ] && PRODAFTER=$(stat -c '%Y:%s' "$PRODLOG")
+if [ "$PRODBEFORE" = "$PRODAFTER" ]; then
+    ok "the stub run did NOT touch $PRODLOG (a fixture there is indistinguishable from a device run)"
+else
+    bad "this test overwrote the real evidence path: $PRODBEFORE -> $PRODAFTER"
+fi
+[ -f "$TMP/out/verify.txt" ] \
+  && ok "the run's log went to the redirected directory, so the override is actually in force" \
+  || bad "ABSHIM_VERIFY_OUT was ignored — the redirect is not working and the guard above is vacuous"
 
 # 1. THE NEGATIVE. Fed a capture with the real band, the bezel check must fail.
 printf '%s' "$OUT" | grep -q 'the band is still there' \
@@ -91,7 +106,9 @@ printf '%s' "$OUT" | grep -qE 'PASS=[0-9]+ FAIL=[0-9]+ SKIP=[0-9]+' \
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
-EXPECT=7
+EXPECT=9   # R775ce: 7 -> 9, for the two guards that keep this test's own fixture out of the real
+           # evidence path. Bumping this number is meant to be a deliberate act — that is the whole
+           # point of the lock — so it is changed here in the same commit that adds the assertions.
 TOT=$((PASS+FAIL))
 [ "$TOT" -eq "$EXPECT" ] || { echo "  [FAIL] expected $EXPECT assertions, ran $TOT"; FAIL=$((FAIL+1)); }
 [ "$FAIL" -eq 0 ] && echo "ALL PHONEVERIFY CASES BEHAVE" || echo "PHONEVERIFY SELF-TEST FAILED"

@@ -97,11 +97,22 @@ EOF
 chmod +x "$TMP/adb"
 }
 
-STRAY=reports/shots/phone_verify/provenance.tsv
+# R775ce: this test drives the REAL phone_verify_all.sh, so with the output path hardcoded it wrote
+# its stub's verify.txt and shot.png into reports/shots/phone_verify/ — the path a genuine A56 run
+# uses. A fixture there is indistinguishable from device evidence (R775cc: I read one as exactly
+# that). Redirected into $TMP.
+#
+# STRAY MUST FOLLOW THE REDIRECT OR THIS TEST GOES VACUOUS. The stray is by definition "a ledger
+# written NEXT TO the verify log instead of into the tracked one", so pinning it to the old absolute
+# path while OUT moves would assert about a file nothing can write any more — it would pass for ever,
+# which is the exact failure class R775cb/cc/cd were about. Derived from $VOUT for that reason.
+VOUT="$TMP/vout"
+STRAY="$VOUT/provenance.tsv"
 # Clear the stray BEFORE each run, so "was a stray written" asks about THIS run. Found the hard way:
 # a mutation run wrote one, it survived, and the next run of the CORRECT code still reported the
 # failure — a test that stays red after the bug is gone teaches people to ignore it.
-run_verify(){ rm -f "$STRAY"; PATH="$TMP:$PATH" timeout 300 bash port/validation/phone_verify_all.sh 2>&1; }
+run_verify(){ rm -f "$STRAY"; PATH="$TMP:$PATH" ABSHIM_VERIFY_OUT="$VOUT" \
+              timeout 300 bash port/validation/phone_verify_all.sh 2>&1; }
 
 echo "== 1. a MATCHING install records a row in the TRACKED ledger =="
 restore                       # start from the real file

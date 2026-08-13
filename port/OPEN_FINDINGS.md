@@ -9156,6 +9156,44 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🛑 R775ce — **TWO SELF-TESTS WROTE SIMULATED OUTPUT INTO THE REAL DEVICE-EVIDENCE PATH. I know it misleads, because it misled me this morning.**
+
+`phone_verify_all.sh` hardcoded `OUT=reports/shots/phone_verify`, and **two stage-1 suites drive that
+very script against a stub adb** — `test_phoneverify.sh` and `test_phoneprov.sh`. Both therefore
+deposited a stub `verify.txt` and `shot.png` into the directory a genuine A56 run writes to, and
+`reports/shots/*` is gitignored, so nothing in the repo distinguished them.
+
+🐛 **The harm is not hypothetical and it is not old: it happened hours earlier, to me.** In R775cc I
+opened that `verify.txt`, read `[ OK ] all constructors ran (init_array 125/125)` beside the fault
+line, and concluded the historical "fault families zero" claims were cleared. It was the fixture.
+The tells were `pid 4321` (the stub's literal) and an mtime matching the precommit I had just run —
+**not anything in the content, which is exactly as convincing as the real thing.**
+
+✅ **FIXED:** `OUT="${ABSHIM_VERIFY_OUT:-reports/shots/phone_verify}"`, both callers redirected into
+their own `$TMP`, and the stale fixtures deleted — after confirming they were stub-authored rather
+than assuming it (`shot.png` was **byte-identical to `reports/shots/PROOF_22_PHONE_splash.png`**, the
+image the stub feeds through `exec-out screencap`). `test_phoneverify.sh` gained two guards: the
+production path is unchanged across the run (recorded BEFORE it, compared after), and the redirected
+log actually exists — **the second exists so the first cannot pass by the run having written nowhere
+at all.** Its assertion-count lock was bumped 7 → 9 in the same commit, which is what that lock is
+for.
+
+⚠️ **MY FIRST FIX WAS INCOMPLETE, AND READING DID NOT FIND IT.** Having redirected
+`test_phoneverify.sh`, I checked the directory and `shot.png` was still there with a *newer* mtime.
+The second caller, `test_phoneprov.sh:104`, was invoking the same script with no override. What
+exposed it was a **touch-test — delete the artifact, re-run, see whether it comes back** — which took
+one command and settled what a careful reading of one file could not: *the file I had just fixed was
+not the only writer.*
+
+🔁 **AND THE FIX NEARLY REINTRODUCED THE DEFECT I SPENT THE DAY REMOVING.** `test_phoneprov.sh`
+asserts `[ -f "$STRAY" ] && bad "a stray ledger was written…"` with
+`STRAY=reports/shots/phone_verify/provenance.tsv`. Redirecting `OUT` while leaving `STRAY` pinned to
+the old absolute path would have left it testing for a file **nothing can write any more — a
+permanent, silent pass**, i.e. R775cb/cc/cd exactly. `STRAY` is now derived from the redirected dir.
+**A path constant that describes "next to the output" must move when the output moves**, and that is
+worth stating because the vacuous version would have looked like a clean green suite.
+
+
 ## ➖ R775cd — **SWEPT THE WHOLE CLASS after R775cb/cc. It is SMALL: one more instance, and it is minor. Recorded so the sweep is not repeated.**
 
 Two vacuous-pass defects in two attempts (R775cb, R775cc) is the kind of hit rate that justifies
