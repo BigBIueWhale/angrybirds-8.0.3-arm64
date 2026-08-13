@@ -8981,6 +8981,19 @@ grep for.**
 📌 **The recovery recipe is in memory**, because the SDK has now vanished twice and the third time
 should cost one command rather than a day of "blocked".
 
+⚖️ **AND THE OBVIOUS OVER-CORRECTION IS ALREADY ANSWERED — do not go re-litigate every "closed"
+claim on the strength of this one.** The largest such claim is *"arm64 execution on this box is
+closed"*, and **R714 already re-tested it in exactly the sceptical spirit this entry invites**:
+`qemu-system-aarch64` extracted from `ab-qemu-probe`, the 7-byte `-soundhw` → `-pidfile` patch
+applied and sha256-verified, `arm64_real_run.sh` launched, **100 minutes of TCG** — and the closure
+**HELD**. R714's own framing is the right one: it deserved *"the same scepticism rather than
+deference"*, it got it, and it survived.
+
+**So the two look alike and are not.** "adb is gone" was an *availability* claim about a tool that
+existed elsewhere; "arm64 will not execute here" is a *capability* claim that was measured and
+re-measured. **The lesson is to check which kind a blocker is — not to assume every blocker is the
+soft kind.**
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
