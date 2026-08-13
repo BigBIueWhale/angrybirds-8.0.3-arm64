@@ -8519,6 +8519,44 @@ without fault under both inserts** — the end-to-end complement to the write-le
 a win, not the phone, and not a frame-rate measurement. The device evidence for case A is still the
 open item, and it is still one command away.
 
+## 🛑 R775bl — **RAN A REFUTED HARNESS AND GOT 0/5 — but ran the CONTROL first, so the inserts were exonerated instead of blamed. Seventh time the record already knew.**
+
+Wanting broader Lua coverage than R775bk's single level, I ran `emu_level_sweep.sh` — which
+substitutes five never-executed level scripts — against a `luainsb+luainsa` build. **Every level
+failed at frame 1.** On its face: my inserts break level loading.
+
+✅ **THE CONTROL SAYS OTHERWISE, AND I RAN IT BEFORE CONCLUDING ANYTHING.** Same config with the
+inserts compiled out:
+
+    VARIANT (luainsb+luainsa) : LEVEL SWEEP pass=0 fail=5
+    CONTROL (plain levelsub)  : LEVEL SWEEP pass=0 fail=5
+
+**Identical.** The harness fails on its own; the inserts are untouched by this result.
+
+📌 **AND THE RECORD ALREADY SAID SO — R136bs refuted this route.** Swapping the level file underneath
+the engine makes *the guest* call `abort()`: level loading is tied to the tutorial state the engine
+is actually in, so the substitution takes the engine's own error path. Its closing line is the one I
+should have read first: *"**The control is the entire finding.** With only the bird-named levels
+tested, the honest-looking conclusion — 'the blue, yellow and black bird levels crash the port' — was
+one substitution away, and it would have sent the next session hunting a defect that does not
+exist."*
+
+😐 **SEVENTH TIME TODAY THE REPO ALREADY HELD THE ANSWER — but the failure mode was different, and
+better.** The previous six were wrong claims or duplicated work. Here the *methodology* held: faced
+with a 5/5 failure in code I had just written, I ran the control before writing a word. **What I lost
+was two emulator runs (~25 min), not correctness.** Grepping `emu_level_sweep` in the record first
+would have cost seconds.
+
+🔒 **REGISTERED so the next session cannot spend those runs again.** `REFUTED_APPROACHES.tsv` gains
+`levelsub-sweep`, with the 2026-08-13 matched-control re-confirmation attached — the registry now
+carries a refutation I re-derived by hand, which is exactly the material it exists to hold.
+
+⚠️ **AND THE COVERAGE QUESTION STAYS OPEN, honestly.** R775bk's evidence remains one level
+(`MightyLeagueLevels/Learning5`, played, 0 h_fatal, scoring). **Broader Lua coverage under the
+inserts is NOT demonstrated offline**, and the route that looked like it would provide it is closed.
+The remaining honest options are the device (where real progression exists) or a longer single-level
+soak — not this harness.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
