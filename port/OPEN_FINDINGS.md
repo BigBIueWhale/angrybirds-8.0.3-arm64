@@ -6915,6 +6915,46 @@ confound does not touch it either.
 24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
 at all three sites.
 
+## 🔩 R775z — **THE DESIGN FOR THE DEFAULT FLIP, worked out before touching it: `ABSHIM_BELYIELD=1` keeps its bytes, and the pure quiet artifact must be RETIRED, not kept.**
+
+R775x settled *whether*; R775y settled *how big*. The remaining unknown was what a default-on flag
+does to the **pinned artifact set**, and it turns out there is a collision that a careless flip would
+create silently.
+
+**If the base build gains `BELFAIR + BELYIELD(30 ms) + quiet` by default:**
+
+| artifact | flags after the change | outcome |
+|---|---|---|
+| `angrybirds-8.0.3-arm64.apk` | `+BELFAIR +BELYIELD`, no SLOWCALL | **new hash — the point of the exercise** |
+| `…-belyield30ms.apk` (`ABSHIM_BELYIELD=1`) | adds `SLOWCALL` on top of a base that already has the rest | **flag set unchanged → SAME BYTES**, pin holds |
+| `…-belyield30ms-quiet.apk` (`QUIET=1`) | identical to the new base | 🛑 **SAME BYTES AS THE DELIVERABLE, UNDER A SECOND NAME** |
+| `…-pinchzoom-…-belyield30ms-quiet.apk` (owner's) | base + userfix + aspectfix | still distinct, new hash |
+
+🛑 **THE THIRD ROW IS THE TRAP, and it is R336/R773v in mirror image.** Those entries are about a
+*different program* appearing under a *documented name*. This is the inverse: the **same program under
+two names**, which is just as corrosive — two pinned rows, two sets of provenance, and nothing in the
+repo saying they are the same file. `rebuild_pinned.sh` would happily report both "unchanged" forever.
+
+⇒ **`…-arm64-belyield30ms-quiet.apk` must be REMOVED from the pinned set when the default flips**,
+because at that moment it stops being a variant and becomes an alias. **It exists today precisely
+because the default has not flipped yet** (R775j built it as the candidate), and it should not outlive
+the thing it was a candidate for.
+
+📌 **The rest of the design, so the next session does not re-derive it:**
+
+* `ABSHIM_BELYIELD=1` **keeps its current meaning and its four pinned hashes** — it now reads as "add
+  the instrumentation", since the mechanism is already in the base. Its `-belyield30ms` suffix stays
+  honest: the build genuinely differs from the base.
+* **`ABSHIM_BELYIELD=0` must exist and must be named** — a value-carrying flag whose value is absent
+  from the artifact name is the exact defect the gate rejected once already. Suffix `-nobelyield`.
+* The deliverable's **name does not change**, only its bytes — which is what the hash-history gate
+  (`test_hashhistory.sh`) exists to police: when the deliverable's hash moves, the one it replaced
+  must not vanish.
+
+**Still not executed.** But the sequence is now: flip + name the opt-out, rebuild, retire the alias
+from `rebuild_pinned.sh`, update the one assertion at `rebuild_pinned.sh:92`, let the doc gates name
+the stale references, re-run the bare-clone reproduction.
+
 ## 📐 R775y — **I OVERSTATED THE CASCADE. The functional surface is ONE LINE, and the docs are gate-protected. R775d's "repo-corrupting operation" framing is withdrawn.**
 
 R775d sized the BELYIELD promotion by counting: *"185 occurrences across 21 files … a global
