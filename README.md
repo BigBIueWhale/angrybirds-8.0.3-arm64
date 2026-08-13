@@ -178,7 +178,7 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 |---|---|---|
 | **reference** | `out/angrybirds-8.0.3-arm64.apk` = `1bf098f32f67d452` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
 | **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520` | the same port **plus the four fixes below**. Superseded — see the next row. |
-| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk` = `162486ee8cf656a6` | **the four fixes PLUS the two the owner reported after them**, and the build actually on their phone. Instrumentation compiled out. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `e7b2c21b2f18f166` | **the four fixes PLUS the two the owner reported after them, PLUS the case-B Lua insert**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets 8% further per entry (R775aj, disjoint on the A56). Instrumentation compiled out. |
 
 ⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
 
@@ -216,9 +216,10 @@ docker run --rm --network none -v "$PWD":/work \
   -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
   -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
   -e ABSHIM_ASPECTFIX=1 -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 \
+  -e ABSHIM_LUAINSB=1 \
   ab-port bash /work/port/build_apk.sh
-# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
-#    = 162486ee8cf656a6
+# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
+#    = e7b2c21b2f18f166
 
 ```
 
@@ -226,7 +227,7 @@ Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars
 the committed debug keystore is what makes `-r` work across rebuilds:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk   # the build to PLAY (162486ee8cf656a6)
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk   # the build to PLAY (e7b2c21b2f18f166)
 # ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)

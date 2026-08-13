@@ -107,7 +107,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > ✅ **R775aj CONFIRMED IT ON THE A56** — disjoint 1.078x-1.083x mean run length (x86's +8.1% lands
 > dead centre), SETTABLE 14.1% -> 8.1% of bails, 20-min in-level soak clean (0 crashes, 0 h_fatal,
 > memory +7% plateauing), 3,564,777 case-B commits with invariants intact. **Not an fps claim and
-> must not be quoted as one** — the fps harness cannot resolve 8% (R775u). The
+> must not be quoted as one** — the fps harness cannot resolve 8% (R775u). ⭐ **R775ak PROMOTED it:
+> the build to play is now `e7b2c21b2f18f166`; the deliverable is untouched at `1bf098f32f67d452`.**
+> The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7343,6 +7345,44 @@ fixed 900 is still detected as too short.
 (3.05 M lockstep checks, 0 mismatches, 0 unpredicted bytes), benefit (measured twice, on two
 machines, disjoint on device), and stability (soak). **It is still not an fps claim, and nobody
 should quote it as one.**
+
+## ⭐⭐⭐⭐ R775ak — **PROMOTED: the build to play is now `e7b2c21b2f18f166`. Nothing a player can see changed; the deliverable did not move.**
+
+The recommendation across `README.md`, `RELEASE_NOTES.md`, `port/ONDEVICE.md` and
+`port/REPRODUCE.md` moves from `162486ee8cf656a6` to the same build **plus `ABSHIM_LUAINSB`**:
+`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk`.
+`play_recommendation_check.sh` holds all four in agreement, and the phone was verified to be running
+the promoted hash rather than assumed to be (R536).
+
+🔒 **THE DELIVERABLE DID NOT MOVE.** `angrybirds-8.0.3-arm64.apk` is still `1bf098f32f67d452` — the
+faithful reference port, unchanged, and the thing `verify_apk.sh` checks. What moved is the
+*recommendation*, which is a different object: the reference port is what the project claims to have
+built, and the play build is the one with the quality-of-life fixes on top. Confusing the two is how
+R775t put a superseded build in front of a reader. `rebuild_pinned.sh` now rebuilds **12/12**
+artifacts to identical hashes, with the owner assertion retargeted and the predecessor still pinned
+one row above — superseded, not retired.
+
+👁️ **WHY PROMOTING SOMETHING INVISIBLE IS THE RIGHT CALL HERE, and where the line is.** This changes
+no pixel, no sound, no save, no control. Against its predecessor it differs only in how far the
+native Lua VM gets before handing back — 8% further, disjoint on the owner's own phone. **A change
+that alters what the player experiences would not qualify for a quiet promotion**; the aspect fix
+(R772) is the counter-example, since it makes every sprite 38.5% smaller and had to be offered
+rather than slipped in. The test is not "is it better", it is "would the owner be surprised".
+
+📋 **THE BAR THAT WAS ACTUALLY CLEARED**, written out because R507 is in this file as the case that
+did not clear it and shipped anyway:
+
+    correctness   3,045,593 lockstep-verified commits, mismatch 0, and 0 unpredicted bytes over
+                  3,045,134 whole-table diffs — the write set was read out of the binary (R775ah)
+    benefit       measured on TWO machines: x86 +8.1%, A56 +7.8-8.3%, ranges disjoint (R775ai/aj)
+    stability     20-minute in-level soak: 0 crashes, 0 h_fatal, memory +7% and plateauing
+    inertness     12/12 pinned artifacts reproduce byte-identically; the flag is opt-in, so the
+                  deliverable's bytes were never at risk
+
+⚠️ **STILL NOT AN FPS CLAIM.** Every number above is an exact counter. R775u's ~10% fps floor means
+the frame-rate effect of this change is *unmeasurable with the instruments this project has*, and
+"unmeasurable" is not "zero" in either direction. If a future session wants an fps number here it
+needs a better instrument first, not a longer run of the existing one.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

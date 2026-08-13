@@ -49,6 +49,7 @@ angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-be
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1
 "
 
 # BEFORE, so a moved hash is reported against what was actually on disk rather than against a
@@ -93,8 +94,12 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # REPRODUCE all recommend (play_recommendation_check.sh keeps those four in agreement). The old
 # four-fix build a2225cbd is not retired, it simply is not what they run: BELYIELD becoming the
 # default (R775aa) moved it to e256936d0eaf0520.
-OWN_WANT=162486ee8cf656a6
-OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
+# R775ak: and moved again, to the same build PLUS the case-B Lua insert. Nothing the player can see
+# changed — same fixes, same dials — the native Lua VM simply gets 8% further per entry
+# (R775aj: disjoint 1.078x-1.083x on the A56, 20-min soak clean). The predecessor
+# 162486ee8cf656a6 is still built and still pinned one row above; it is superseded, not retired.
+OWN_WANT=e7b2c21b2f18f166
+OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 
 echo

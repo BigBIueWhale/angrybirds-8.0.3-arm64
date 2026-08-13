@@ -54,13 +54,26 @@ APK="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
 # The deliverable check above could never have caught it: that artifact was named correctly; the
 # problem was that the OTHER one — the one actually on the phone — was named nowhere.
 # Three things, because naming it is not enough if the name or the recipe is wrong:
-# R775aa: this name is HARDCODED and therefore needs maintenance whenever the recommended build
-# changes — it broke the moment BELYIELD became the default and the play build moved to the
-# quiet aspectfix variant. Kept hardcoded on purpose: deriving it from the docs would make this
-# check verify the documents against themselves, which is precisely the circularity that let the
-# original defect through. play_recommendation_check.sh does the cross-document agreement job;
-# this one asserts that a build OTHER THAN the reference port is named at all.
-PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk"
+# R775aa: this name WAS hardcoded, and it broke the moment BELYIELD became the default and the play
+# build moved to the quiet aspectfix variant. The reason given for hardcoding it was right as far as
+# it went — deriving the name from the DOCS would make this check verify the documents against
+# themselves, the exact circularity that let the original defect through.
+#
+# R775ak: but "not from the docs" does not mean "from a literal". It broke a SECOND time on the
+# promotion to the luainsb build, so the maintenance trap is now demonstrated rather than
+# hypothetical. The name is taken from `port/tools/rebuild_pinned.sh` — the BUILD RECIPE, which is
+# not a document and cannot be made to agree with the docs by editing the docs. The check keeps its
+# anti-circular property (docs are still verified against something external) and loses the trap.
+PLAY_APK=$(grep -oE 'out/angrybirds-8\.0\.3-arm64-[A-Za-z0-9.-]*\.apk' port/tools/rebuild_pinned.sh \
+           | sed -n '/OWN/!p' | tail -1)
+PLAY_APK=$(grep -A1 '^OWN_WANT=' port/tools/rebuild_pinned.sh \
+           | grep -oE 'out/angrybirds-8\.0\.3-arm64-[A-Za-z0-9.-]*\.apk' | head -1)
+if [ -z "$PLAY_APK" ]; then
+    bad "could not read the play build out of port/tools/rebuild_pinned.sh — this check is guessing"
+    PLAY_APK="out/__unresolved__.apk"
+else
+    ok "play build resolved from the build recipe, not a literal: $(basename "$PLAY_APK")"
+fi
 # RELEASE_NOTES.md had the IDENTICAL defect and was missed by the first pass of this check:
 # "the deliverable. Sideload it:" pointing at the reference port, zero mentions of the play
 # build. Fixing README alone would have left the other user-facing door open, so both are
@@ -98,13 +111,24 @@ else
         echo "  [INFO] $PLAY_APK not built here — hash NOT VERIFIED (a skip is not a pass)"
     fi
     # and the documented recipe must actually produce that filename
-      # R775aa: this flag list is hardcoded beside PLAY_APK above and must move WITH it. When
-      # BELYIELD became the default the play build gained ASPECTFIX+BELYIELD+QUIET, and leaving
-      # the list behind made the check report a drift that was real — in the test, not the README.
-    GOT=$(env ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 \
-              ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_ASPECTFIX=1 \
-                ABSHIM_BELYIELD=1 ABSHIM_BELYIELD_MS=30 ABSHIM_BELYIELD_QUIET=1 ABSHIM_PRINT_NAME=1 \
-              bash port/build_apk.sh 2>/dev/null | tail -1 | cut -f1)
+      # R775aa: this flag list was hardcoded beside PLAY_APK and had to move WITH it; when BELYIELD
+      # became the default, leaving the list behind made the check report a drift that was real in
+      # the TEST, not the README.
+      #
+      # R775ak: it is now READ OUT OF THE README, which is what the failure message always claimed
+      # it was doing ("the README documents a flag set…"). Against a hardcoded list this check could
+      # only ever compare build_apk.sh's naming to the test's own memory — a README whose flags had
+      # silently drifted would still have passed. Parsing the documented block makes the assertion
+      # match its wording AND removes the maintenance trap that has now sprung twice.
+    FLAGS=$(awk '/^# THE BUILD TO PLAY/{f=1} f{print} f&&/ab-port bash/{exit}' README.md \
+            | grep -oE '\-e ABSHIM_[A-Z_]+=[A-Za-z0-9]+' | sed 's/^-e //' | tr '\n' ' ')
+    if [ -z "$FLAGS" ]; then
+        bad "could not read the documented flag set out of README.md — this check is guessing"
+        GOT=""
+    else
+        ok "README flag set parsed ($(printf '%s' "$FLAGS" | wc -w) flags), not assumed"
+        GOT=$(env $FLAGS ABSHIM_PRINT_NAME=1 bash port/build_apk.sh 2>/dev/null | tail -1 | cut -f1)
+    fi
     if [ "$GOT" = "$(basename "$PLAY_APK")" ]; then
         ok "the README's documented flag set still resolves to that filename"
     else
