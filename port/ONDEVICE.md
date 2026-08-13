@@ -643,7 +643,7 @@ adb logcat -c && adb logcat -s abshim                  # clear, then watch ONLY 
 ⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
 reported from real play. To actually PLAY, install
 `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk`
-= `e7b2c21b2f18f166` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
+= `0dea7b517e20b691` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
 the authored camera framing, the audio hold-breaker and the case-B Lua insert, with the
 instrumentation compiled out.
 (The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520`.)
@@ -1200,7 +1200,7 @@ measured 3-1 at **1.000x** of its own authored framing against a same-phone 4:3 
 
 ```bash
 adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
-#   sha256 e7b2c21b2f18f166   (NEVER `adb uninstall` — it wipes saves and stars)
+#   sha256 0dea7b517e20b691   (NEVER `adb uninstall` — it wipes saves and stars)
 ```
 
 ⚠️ **The LOGGING build (`26838af5328fc264`) is still the right one to install when you want to

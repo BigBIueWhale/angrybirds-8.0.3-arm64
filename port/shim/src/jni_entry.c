@@ -2569,6 +2569,19 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                   if (bmk & 0x04u)                    { lvm_insb_black++;   goto lvm_declined; }
                   if (!hg_r8(uc, h + 7u, &blsz))      { lvm_insb_unread++;  goto lvm_declined; }
                   if (blsz == 0u)                     { lvm_insb_dummy++;   goto lvm_declined; }
+                  /* R775be: BOUND THE SHIFT. `blsz` is a guest byte (0-255) and is used below as
+                   * `1u << blsz`, which is UNDEFINED BEHAVIOUR for blsz >= 32 — and shift-count
+                   * masking is one of the few places x86 and AArch64 genuinely differ, so this is
+                   * exactly the class of bug that shows up on the phone and not on the mirror.
+                   *
+                   * It is UNREACHABLE today: hg_str returns 0 for `lsz > 31` BEFORE setting
+                   * hg_main_node, hg_native clears hg_main_node on entry, and this block requires
+                   * hg_main_node non-zero — so blsz, re-read from the same byte in the same
+                   * instruction, is already known <= 31. **That is an invariant established ~1,200
+                   * lines away and stated nowhere near here**, and the GPROF probe above re-checks
+                   * `clsz <= 31u` locally while this path did not. One comparison removes the
+                   * asymmetry and the UB together; declining is safe by construction. */
+                  if (blsz > 31u)                     { lvm_insb_odd++;     goto lvm_declined; }
                   if (!lvm_r32(uc, h + 8u, &bmeta))   { lvm_insb_unread++;  goto lvm_declined; }
                   if (bmeta){ uint8_t mf = 0;
                       if (!hg_r8(uc, bmeta + 6u, &mf)){ lvm_insb_unread++;  goto lvm_declined; }

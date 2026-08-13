@@ -139,6 +139,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build for its own documented fixes. ⭐⭐ **R775ba then proved the PLAY build REPRODUCES byte-identically
 > from a bare clone (never checked before — only the deliverable was) and carries the same signer, so
 > it has now been asked every question the deliverable is asked, with none outstanding.**
+> 🛑 **R775be found UNDEFINED BEHAVIOUR in the shipped case-B insert — `1u << blsz` with blsz a
+> guest byte, unbounded — unreachable via hg_str's guard but exactly the x86/arm64 divergence class.
+> Fixed; the play build is now `0dea7b517e20b691` and THE PHONE STILL HOLDS `e7b2c21b2f18f166`
+> until the next device session.**
 > The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -8245,6 +8249,45 @@ with `ABSHIM_AB_ALLOW_SAME_MARKERS=1`, which prints its own note so the writeup 
 artifact after the fact. Here the question is asked *before* the measurement: not "are these two
 files different?" but "do they differ in the way the experiment claims?" — the only version of the
 question that can invalidate a result.
+
+## 🛑 R775be — **UNDEFINED BEHAVIOUR IN THE SHIPPED CASE-B INSERT: an unbounded shift by a guest byte. Unreachable, real, and fixed — the play build is now `0dea7b517e20b691`.**
+
+Looking for what else could differ between x86 and arm64 before the device window — the one class of
+bug that shows up on the phone and not on the mirror — found one in code that is **already shipping**.
+
+    hg_str        (line 1361)  if (lsz  > 31u) return 0;      <- bounded
+    GPROF probe   (line 2520)  && clsz <= 31u                 <- bounded
+    case-B insert (mine)       if (blsz == 0u) decline;       <- NO UPPER BOUND
+
+`blsz` is `t->lsizenode`, **a guest byte, 0-255**, used three times as `1u << blsz`. For `blsz >= 32`
+that is **undefined behaviour**, and shift-count masking is one of the few places x86 and AArch64
+genuinely differ — so the failure mode is precisely "passes 3 M lockstep checks on the mirror, does
+something else on the A56".
+
+✅ **IT IS UNREACHABLE, and I checked rather than assumed.** `hg_str` returns 0 for `lsz > 31`
+**before** setting `hg_main_node`; `hg_native` clears `hg_main_node` on entry; this block requires it
+non-zero. So `blsz` — the same byte, re-read in the same instruction — is already known ≤ 31.
+
+⚠️ **THAT IS AN ARGUMENT, NOT A GUARD, AND IT LIVES 1,200 LINES AWAY.** The GPROF probe thirty lines
+above re-checks the bound locally; the shipped path did not. **One comparison removes the asymmetry
+and the UB together**, and declining is safe by construction. Added.
+
+📦 **CONSEQUENCE, STATED PLAINLY: the play build moved `e7b2c21b2f18f166` → `0dea7b517e20b691`.**
+Only that one artifact — the deliverable does not carry `LUAINSB` and is still `1bf098f32f67d452`,
+and `rebuild_pinned` is back to **12/12 unchanged** against the new assertion. The four documents,
+`rebuild_pinned`'s owner assertion and both device-window arms were all updated together, and the
+window's dry run passes again (`VAR fc212ec6…` / `CTL 753bc847…`, markers still differing by exactly
+case A).
+
+📱 **THE PHONE IS ONE BUILD BEHIND UNTIL THE NEXT DEVICE SESSION, and that is worth saying rather
+than hiding**: it holds `e7b2c21b2f18f166`. The two differ by an unreachable comparison, so R775aj's
+device evidence — disjoint A/B, 20-minute soak — transfers by construction rather than by assumption.
+The next session installs a newer build than either, so the drift closes on its own.
+
+📌 **WHY FIX AN UNREACHABLE BUG AT ALL.** Because "unreachable" here is a property of a *caller* that
+nothing at the use site records, and this file is full of invariants that were true until something
+moved. The cost was one comparison and one artifact hash; the alternative was a UB that only
+misbehaves on the architecture the owner actually runs.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

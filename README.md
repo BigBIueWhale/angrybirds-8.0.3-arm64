@@ -219,7 +219,7 @@ docker run --rm --network none -v "$PWD":/work \
   -e ABSHIM_LUAINSB=1 \
   ab-port bash /work/port/build_apk.sh
 # -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
-#    = e7b2c21b2f18f166
+#    = 0dea7b517e20b691
 
 ```
 
@@ -227,7 +227,7 @@ Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars
 the committed debug keystore is what makes `-r` work across rebuilds:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk   # the build to PLAY (e7b2c21b2f18f166)
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk   # the build to PLAY (0dea7b517e20b691)
 # ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)

@@ -65,7 +65,7 @@ Rovio's 8.0.3 *unmodified*, which deliberately includes the four defects reporte
 The build to play adds the fixes.
 
 - ⭐ **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk`**
-  = `e7b2c21b2f18f166` — **THE BUILD TO PLAY**, and the one on the owner's phone. It is the four-fix
+  = `0dea7b517e20b691` — **THE BUILD TO PLAY**, and the one on the owner's phone. It is the four-fix
   build below **plus the two defects reported after it**, with the instrumentation compiled out:
   **authored camera framing** (`ABSHIM_ASPECTFIX`) — measured against Rovio's own 4:3 aspect on the
   phone itself, the unfixed build renders **1.616x** the authored scale and this one **1.000x**,
