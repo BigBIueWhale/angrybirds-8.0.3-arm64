@@ -8921,6 +8921,33 @@ the exit**, because a dry run with no device never reaches it. **The parts of a 
 cannot reach are exactly where an unrehearsed step hides**, and on this project that step costs the
 owner their game build rather than a rerun.
 
+## ⭐⭐⭐ R775bw — **AUDITED EVERY DEVICE SCRIPT'S EXIT PATH. One auto-restores, and it would have handed back the superseded build with an `[ OK ]`.**
+
+R775bv fixed one exit path; the lesson generalises, so all fifteen `phone_*.sh` scripts that install
+anything were checked for what they leave behind.
+
+🔍 **ONLY ONE AUTO-RESTORES: `phone_session.sh`**, via an EXIT trap, to the build present at entry —
+and it verifies the restore on-device by sha256, which is careful work. **The others only PRINT a
+revert line**, so the operator decides. That is a better distribution than I expected and worth
+recording, because "which of these silently changes my phone?" is not answerable by reading fifteen
+scripts in a hurry.
+
+⚠️ **BUT ITS SUCCESS MESSAGE IS NOW MISLEADING, for the same reason as R775bv.** It restores
+`e7b2c21b2f18f166` and prints `[ OK ] restored and verified` — while the current play build is
+`0dea7b517e20b691`. **An `[ OK ]` after a correctness fix has moved the recommendation reads as "you
+are up to date", and the owner would have no reason to look further.**
+
+✅ **THE RULE IS UNCHANGED AND THE FACT IS ADDED.** Restoring what was there stays the behaviour —
+**R772x exists precisely because a session once ended by replacing the build the owner chose**, and
+silently installing something *different* from what they had would be the worse failure of the two.
+So the restore is untouched, and a `[note]` now says the build is superseded and gives the one-line
+command to move. Comparison is against `rebuild_pinned.sh`'s `OWN_WANT` — the recipe, not a document.
+
+📌 **THE DISTINCTION WORTH KEEPING:** *restore* and *recommend* are different jobs. Conflating them
+in either direction breaks something — restore-to-latest overrides the owner's choice, restore-only
+hides that their choice has been superseded. **Doing the first and reporting the second is the only
+combination that is both safe and honest.**
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

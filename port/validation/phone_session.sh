@@ -167,6 +167,23 @@ restore_entry(){
     now=$(installed_digest "$ADB")
     if [ "$now" = "$ENTRY_HASH" ]; then
         say "  [ OK ] restored and verified on-device by sha256 (${ENTRY_HASH:0:16}…)"
+        # R775bw: restoring what was there is CORRECT and stays the rule (R772x exists because a
+        # session once ended by replacing the owner's chosen build). But "what was there" can be
+        # SUPERSEDED, and silently handing it back with an [ OK ] reads as "you are up to date".
+        # Right now it would: the phone holds e7b2c21b2f18f166 while R775be's shift-bound fix moved
+        # the play build to 0dea7b517e20b691. So the restore is unchanged and the FACT is added.
+        # The comparison uses rebuild_pinned.sh's OWN_WANT — the build recipe, not a document.
+        _pw=$(grep -oE '^OWN_WANT=[0-9a-f]{16}' port/tools/rebuild_pinned.sh 2>/dev/null | head -1 | cut -d= -f2)
+        if [ -n "$_pw" ] && [ "${ENTRY_HASH:0:16}" != "$_pw" ]; then
+            _pa=""
+            for _c in out/angrybirds-8.0.3-arm64-*.apk; do
+                [ -f "$_c" ] || continue
+                [ "$(sha256sum "$_c" | cut -c1-16)" = "$_pw" ] && { _pa="$_c"; break; }
+            done
+            say "  [note] that build is SUPERSEDED — the current recommendation is ${_pw}."
+            [ -n "$_pa" ] && say "         to move to it:  $ADB install -r $_pa" \
+                          || say "         (not built here; see README's 'to PLAY' row)"
+        fi
     else
         say "  [FAIL] COULD NOT RESTORE IT — the device is on ${now:0:16}…, not ${ENTRY_HASH:0:16}…"
         say "         By hand: $ADB install -r $ENTRY   (never 'adb uninstall' — it wipes saves)"
