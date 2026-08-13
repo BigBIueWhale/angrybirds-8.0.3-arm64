@@ -8,14 +8,23 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
-> ### 📍 STATE AS OF 2026-08-12 — READ THIS BEFORE PLANNING ANYTHING
+> ### 📍 STATE AS OF 2026-08-12 — ⛔ **SUPERSEDED. READ THE 08-13/08-14 BLOCK BELOW FIRST.**
+>
+> 🔴 **THIS BLOCK IS THE OLDEST TEXT IN THE HEADER AND IT SITS AT THE TOP, under what used to read
+> "READ THIS BEFORE PLANNING ANYTHING" (R775cj).** Its dating convention is right — a block that stops
+> being true is dated, not silently reworded — but the ORDER defeats it: a fresh session meets the
+> most stale state block first, wearing the most emphatic heading in the file. **Concretely, the line
+> below saying "the deliverable is unchanged: `af05dc37da3fdd59`" HAS BEEN FALSE SINCE 2026-08-13,**
+> when R775aa made BELYIELD the default and the deliverable became **`1bf098f32f67d452`**. Everything
+> here still describes real measurements; treat it as history, and take current state from below.
 >
 > **Added 2026-08-12, and dated rather than folded in, because the block below is a 08-10 snapshot
 > and this file's documented failure mode is prose that keeps reading as current.** `validate_all`
 > stage 5f only checks that the header POINTS AT the newest entry; it cannot check that the words
 > are true.
 >
-> **The deliverable is unchanged: `af05dc37da3fdd59`.** Rebuilt and re-proven three times on
+> **~~The deliverable is unchanged: `af05dc37da3fdd59`.~~ ⛔ FALSE SINCE 2026-08-13 — the deliverable
+> is `1bf098f32f67d452` (R775aa).** What follows was true of `af05dc37` on 08-12: rebuilt and re-proven three times on
 > 2026-08-12 after shim edits, plus the bare-clone reproduction; the full offline gate is green with
 > 0 stages skipped.
 >
@@ -97,7 +106,13 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
 > assumed.** Everything closed above was closed without it.
 >
-> 🔴 **THIS HEADER CONTRADICTS ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVES IT
+> ✅ **RESOLVED ON HARDWARE 2026-08-14 (R775cl): the phone DID hold `e7b2c21b2f18f166`, and it has
+> been replaced with `162486ee8cf656a6` via `install -r`. Saves intact (Poached Eggs 3,387,100 /
+> 148-189 stars). `phone_verify_all` PASS=8 FAIL=0, audio live, gameplay verified by eye. The
+> contradiction below is settled — the line naming `162486ee` is now TRUE because it was INSTALLED,
+> not because it was right.**
+>
+> 🔴 **(historical) THIS HEADER CONTRADICTED ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVED IT
 > (R775ch): the line below is the OLDEST of the three — written 08-13 00:51 — and the best-supported
 > reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in.
 > ⭐ **THE FIX IS TO INSTALL `162486ee8cf656a6` — the build named on the line below — NOT the UB-fixed
@@ -9170,6 +9185,117 @@ deliberately keeps superseded artifacts named-but-struck rather than deleting th
 automation of this check must read strikethrough as "resolved", or it will punish the record for
 following its own rule.
 
+
+## ⭐⭐⭐ R775cl — **DEVICE SESSION: R775cf IS RESOLVED ON HARDWARE — the phone DID hold the UB build, exactly as the git-dated timeline predicted. Remediated, saves intact, and the port plays.**
+
+The A56 came back (`R5GYC5E7KTJ`, `SM-A566B`, api 36, arm64-v8a, adb bound to `127.0.0.1:5037` only).
+
+🎯 **THE ANSWER, read off the device rather than argued:**
+
+    pm path  -> /data/app/~~qZnKUOX27INlB7rCJwJ44Q==/com.rovio.angrybirds-.../base.apk
+    sha256   -> e7b2c21b2f18f166…
+
+**`e7b2c21b2f18f166` — the superseded build with R775be's latent UB.** R775ch called this from
+`git log -S` alone: the `162486ee` claim was the OLDEST of the three (08-13 00:51), the ledger row
+second-oldest (04:21) and pre-dating the case-B build reaching the phone at ~09:05, and the
+`e7b2c21b` statement newest (16:05). **The dating was right and the header's top-line claim was
+wrong.** R775cg's first conclusion — that the ledger made this reading "least supported" — was
+already withdrawn for reasoning about an age in a file with no clock; hardware confirms the
+withdrawal was correct.
+
+✅ **TWO OF TODAY'S FIXES FIRED CORRECTLY ON THEIR FIRST REAL ENCOUNTER, hours after being written:**
+
+* **R775cf's fallback.** The installed build is absent from `out/`, so the old code would have said
+  only *"matches NO build in out/"*. It printed
+  `[note] the RECORD cites this digest — the phone is running a build that was superseded or
+  renamed`, with the citing lines. **The one case worth a device window is the one it used to go
+  vague on.**
+* **R775cc, caught in the wild, in BOTH directions inside ten minutes.** Before the game was
+  launched: `h_fatal: 0 wild: 0 logic: 0 (abshim lines: 0)` → **SKIP**, *"zero faults here is absence
+  of evidence"*. After launching and playing: **`[ OK ] all three fault families are zero across 3326
+  abshim line(s)`**. This morning the first of those would have been a green tick over an EMPTY
+  BUFFER — the vacuous pass, observed on real hardware rather than argued from source.
+
+🔧 **REMEDIATED per R775ci:** `install -r` (never `uninstall`) of
+`162486ee8cf656a6`, digest read back off the device to confirm. **The owner's saves survived**, which
+is the whole reason for the `-r` rule and the committed debug keystore: Poached Eggs **Score
+3,387,100 / 148 of 189 stars**, Tutorial 28/45, every episode unlocked, per-level stars intact
+(`PROOF_33_PHONE_saves.png`).
+
+📋 **`phone_verify_all.sh` on the new build: PASS=8 FAIL=0 SKIP=1**, and a provenance row recorded
+naming the right artifact. Cutout band reclaimed (left=0), resolver retry loop gone (8 opens, it was
+thousands), constructors **125/125**, process alive, **audio LIVE** (mixer present and AudioFlinger
+holds a track). The single SKIP is the screenshot-diff latency method hitting its documented
+protocol limit — `ABSHIM_INPUTLAT` answers it from inside at **43.3 ms = 1.14-1.22 frames,
+frame-bound**.
+
+🎮 **AND IT PLAYS — verified by looking, not by a scorer** (`win_detect.py` has scored WIN on an
+image that had not won, which is why this project insists on eyes). Poached Eggs 1-1: slingshot
+loaded with the whole structure in frame, HIGHSCORE 31730 from the owner's save; one shot took
+**SCORE 0 → 8040**, the pig destroyed, the tower collapsing, trajectory dots on screen, `frame[8701]`
+— with **zero fault lines** through live gameplay. Pinned: `PROOF_32/33/34/35_PHONE_*.png`.
+
+🔁 **AND THE COMMIT GATE CAUGHT R775cg's LABEL SEMANTICS BITING FOR REAL.** `test_devclaim.sh`
+refused the commit: *"README.md asserts something about `1bf098f3…` on hardware, but no provenance
+row names it."* Correct, and it is exactly the mechanism R775cg described — `record_build()` is keyed
+by LABEL and REPLACES in place, so recording `phone_verify` for the play build **overwrote the
+deliverable's own device attestation**. Documented in the morning, demonstrated in the evening.
+
+**Fixed by measuring, not by editing prose:** installed the deliverable, launched it, ran the full
+verification (**PASS=8 FAIL=0**, faults zero across 3,454 abshim lines, constructors 125/125, audio
+live, provenance row `phone_verify <- angrybirds-8.0.3-arm64.apk 1bf098f32f67…`), then `install -r`
+the owner's build back and read the digest off the device to confirm `162486ee8cf656a6` is what the
+phone holds. **So the deliverable's hardware claim is now backed by a run from today**, and the
+owner keeps the build with their fixes.
+
+⚠️ **What that ledger row means, precisely:** *"the last `phone_verify` run happened on
+`1bf098f3`"* — NOT *"the deliverable is installed"*. It is not. One row per label cannot express
+both, which is the limitation R775cg recorded and deliberately did not paper over with a timestamp
+column.
+
+📌 **The screenshots were renamed into the `PROOF_*` namespace before committing.** `reports/shots/*`
+is gitignored except that prefix, so device evidence written under any other name is destroyed by the
+next clone — the same "evidence that vanishes is not evidence" problem R775ce fixed for the stub
+path.
+
+## 🛑 R775cj — **THE HEADER'S OLDEST STATE BLOCK SITS AT THE TOP UNDER "READ THIS BEFORE PLANNING ANYTHING", AND IT NAMED THE WRONG DELIVERABLE. Found by scanning, not by luck this time.**
+
+R775cf turned up by accident, which is a bad way to find contradictions in the document a fresh
+session reads first. So I scanned the header blockquote properly: extract every 16-hex digest,
+attribute each to the ROLE its sentence claims (`deliverable` / `on the phone` / `play build` /
+`owner's build`), and group. Roles with more than one distinct digest are candidates.
+
+    role 'deliverable' : 3 distinct   <-- af05dc37da3fdd59 (line 18), 1bf098f32f67d452, 0dea7b517e20b691
+    role 'phone'       : 2 distinct   <-- the known R775cf pair
+    role 'play build'  : 2 distinct   <-- both in ONE sentence, legitimate
+    role 'owner'       : 1 distinct
+
+🔴 **`af05dc37da3fdd59` was still being asserted as THE DELIVERABLE, at line 18 of the file** — false
+since 2026-08-13, when R775aa made BELYIELD the default and the deliverable became
+`1bf098f32f67d452`. **This is the SECOND time today the header's documented failure mode bit
+(R775ca was the first), and this instance is structurally worse.**
+
+📐 **WHY IT SURVIVED R775ca: the ordering defeats the convention.** This file dates a block rather
+than rewording it, which is right — history stays visible. But the state blocks run FORWARD in time,
+so **the oldest, most-stale block sits at the TOP**, and it carried the most emphatic heading in the
+document: *"STATE AS OF 2026-08-12 — READ THIS BEFORE PLANNING ANYTHING"*. A fresh session obeys that
+heading, reads line 18, and leaves with the wrong deliverable hash — never reaching the 08-13 block
+below that corrects it. R775ca fixed the *spliced paragraph* further down and did not question what
+was above it.
+
+✅ **FIXED by superseding in place, not deleting.** The 08-12 heading now reads
+**⛔ SUPERSEDED — READ THE 08-13/08-14 BLOCK BELOW FIRST**, and the false line is struck through with
+the correction beside it. The measurements in that block were real and stay readable as history;
+only their claim to be *current* is withdrawn. Re-scanned after the edit: the only live
+`deliverable` digests in the header are `1bf098f32f67d452` and one sentence that explicitly says
+*"the deliverable is untouched at `1bf098f32f67d452`"*.
+
+⛔ **NOT turning the scan into a gate, for a reason R775cd already demonstrated.** Two of the four
+flagged roles were false positives on inspection — `play build` names two digests inside a single
+sentence (*"the play build is now X and THE PHONE STILL HOLDS Y"*), which is exactly correct prose.
+Distinguishing that from a real conflict needs judgment, and R775cd measured what a scanner without
+judgment produces here: a false positive filed against correct code. **The scan is a five-line script
+worth RE-RUNNING when the header changes; it is not worth trusting unattended.**
 
 ## ⭐ R775ci — **THE RIGHT REMEDIATION IS `162486ee8cf656a6`, NOT the UB-fixed insert build. The two differ by ONE thing, and today's own measurements say that thing is worthless.**
 
