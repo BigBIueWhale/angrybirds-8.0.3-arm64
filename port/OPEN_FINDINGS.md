@@ -8437,8 +8437,40 @@ top-down reader would act on wrongly.
 📌 **WHY THIS COUNTS AS WORK AND NOT TIDYING.** Three of today's findings (R775t, R775az, R775ba)
 are all one failure: *a claim and the thing it describes drifting apart*. The header is where that
 drift is most expensive, because it is what a hurried session reads INSTEAD of the findings — and it
-is the one document with no gate watching it. **That gap is real and remains: nothing checks the
-header's build recommendation against the four documents that are checked.**
+was the one document with no gate watching it. **R775bj below closes that.**
+
+## ⭐⭐⭐ R775bj — **THE RECORD'S HEADER IS NOW GATED LIKE THE OTHER FOUR DOCUMENTS — with today's actual defective line as the negative control.**
+
+R775bi ended by naming the gap: nothing checked the header's build recommendation. Closing it needed
+one idea and then three bugs of my own.
+
+🎯 **THE IDEA: the header is a document, the body is a record.** A naive "no superseded hash in
+OPEN_FINDINGS.md" would be wrong — the body is *supposed* to contain old hashes, and R775ab exists to
+stop a bump rewriting them. So the scan covers only the quoted header block under `## Open`, and a
+line there may still name an old hash **if it frames it as history** ("became", "moved", "was",
+"superseded", "PROMOTED"). What must not appear is a **present-tense recommendation naming a build
+that is no longer the one**. The expected hash comes from `rebuild_pinned.sh` — the build recipe, not
+another document, so this cannot be satisfied by editing prose (R775ak's non-circularity trick).
+
+🐛 **THREE BUGS IN WRITING IT, all mine, all caught by testing rather than reading:**
+* **A literal backspace in the regex.** My generator used a non-raw Python string, so every `\b` in
+  `\b[0-9a-f]{16}\b` became **0x08**. The check ran, matched nothing, and reported success —
+  **a green result from a regex that could never match**. Exactly R775bd's failure shape (a check
+  answering "absent" while looking at the wrong thing), one layer down.
+* **`.split("\n")` became a real newline** in the same way, breaking the embedded Python outright.
+  That one at least failed loudly.
+* **The deliverable hash was flagged as a competing recommendation** — it legitimately shares the
+  line (*"…; the deliverable is untouched at `1bf098f3…`"*). Now excluded, also from the recipe.
+
+✅ **FOUR CASES, and the first is the real line.** The defective header R775bi found is replayed
+verbatim and must be caught; the same hash framed as history must pass, or the record could not
+describe its own past; the current hash must pass; and the deliverable on the same line must not be
+counted. **A checker that flagged the historical mention would have been unusable, and one that
+missed the present-tense line would have been decoration** — both directions are pinned.
+
+📌 **This is R775bh's lesson recurring within a day:** the guard needed a test in both directions,
+and the direction I would not have thought to test — *"can the record still talk about its own
+past?"* — is the one that would have made the gate unlivable.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

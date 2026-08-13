@@ -69,6 +69,58 @@ printf '  RELEASE_NOTES.md -> %s\n' "${N:-<none found>}"
 printf '  port/ONDEVICE.md -> %s\n' "${O:-<none found>}"
 printf '  port/REPRODUCE.md -> %s\n' "${P:-<none found>}"
 
+# ---- R775bj: THE RECORD'S OWN HEADER IS A DOCUMENT TOO -------------------------------------------
+# R775bi found OPEN_FINDINGS.md's header saying "the build to play is now e7b2c21b2f18f166" forty
+# lines above another entry saying 0dea7b517e20b691. The same file disagreed with itself about which
+# APK to install — R775t's failure exactly — and this checker could not see it, because it scans the
+# four user-facing documents and not the record.
+#
+# The header is where it matters most: it is what a hurried session reads INSTEAD of the findings.
+#
+# WHY IT IS NOT SIMPLY "no superseded hash in OPEN_FINDINGS.md". The body is a HISTORY and is
+# supposed to contain old hashes — that is the point of it, and R775ab exists to stop a bump
+# rewriting them. So the scan is limited to the header block (the quoted region under `## Open`),
+# and a line there may still name an old hash when it marks it as history: "became", "moved", "was",
+# "superseded", "PROMOTED", "still holds". What must not appear is a PRESENT-TENSE recommendation
+# naming a build that is no longer the one.
+#
+# The expected hash comes from port/tools/rebuild_pinned.sh — the BUILD RECIPE, not a document, so
+# this cannot be satisfied by editing prose (the same non-circularity R775ak gave test_readmehash).
+header_play_check() {
+    local doc="${1:-port/OPEN_FINDINGS.md}" recipe="${2:-port/tools/rebuild_pinned.sh}"
+    [ -f "$doc" ] && [ -f "$recipe" ] || { echo "  [note] header check skipped (missing input)"; return 0; }
+    local want; want=$(grep -oE '^OWN_WANT=[0-9a-f]{16}' "$recipe" | head -1 | cut -d= -f2)
+    # The DELIVERABLE hash legitimately shares a line with the play build ("...; the deliverable is
+    # untouched at 1bf098f3..."), so it must not be read as a competing recommendation. Taken from
+    # the same recipe, for the same non-circularity.
+    local deliv; deliv=$(grep -oE '"\$DEL" = "[0-9a-f]{16}"' "$recipe" | head -1 | grep -oE '[0-9a-f]{16}')
+    [ -n "$want" ] || { echo "  [FAIL] no OWN_WANT in $recipe — the header check has no reference"; return 1; }
+    python3 - "$doc" "$want" "${deliv:-none}" <<'PYEOF'
+import sys, re, io
+doc, want, deliv = sys.argv[1], sys.argv[2], sys.argv[3]
+L = io.open(doc, encoding="utf-8").read().split(chr(10))
+try:    start = next(i for i, l in enumerate(L) if l.startswith("## Open"))
+except StopIteration: print("  [note] no '## Open' header block found"); sys.exit(0)
+end = next((i for i in range(start + 1, len(L)) if L[i].startswith("## ")), len(L))
+PLAY = re.compile(r'build to play|to PLAY|play build', re.I)
+HIST = re.compile(r'\b(became|moved|was|superseded|PROMOTED|still holds|predecessor|earlier)\b', re.I)
+bad = 0
+for i in range(start, end):
+    l = L[i]
+    if not PLAY.search(l): continue
+    hs = re.findall(r'\b[0-9a-f]{16}\b', l)
+    if not hs: continue
+    if HIST.search(l): continue           # explicitly framed as history
+    for h in hs:
+        if h == deliv: continue          # the reference port, not a play recommendation
+        if h != want:
+            print(f"  [FAIL] header line {i+1} names {h[:12]}… as the build to play, but the recipe")
+            print(f"         says {want[:12]}… — the record disagrees with itself (R775bi)")
+            bad += 1
+sys.exit(1 if bad else 0)
+PYEOF
+}
+
 fail=0
 found=0
 for v in "$R" "$N" "$O" "$P"; do [ -n "$v" ] && found=$((found+1)); done
@@ -93,5 +145,8 @@ else
     done
     [ "$fail" = 0 ] && echo "  [ OK ] all $found document(s) recommend the same build to play"
 fi
+header_play_check "$D/port/OPEN_FINDINGS.md" "$D/port/tools/rebuild_pinned.sh" \
+  || { echo "  [FAIL] the record's header recommends a build the recipe does not"; fail=1; }
+[ "$fail" = 0 ] && echo "  [ OK ] the record's header agrees with the build recipe"
 echo "PLAY RECOMMENDATION FAIL=$fail"
 exit 0

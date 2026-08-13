@@ -72,6 +72,40 @@ mk "$T/vacuous" "" "" "$APK_NEW"
 [ "$(fc "$T/vacuous")" = "1" ] && ok "fewer than two recommendations FAILS rather than passing on nothing" \
                                || bad "a scan that compared nothing reported success"
 
+# ------------------------------------------- 5b. R775bj: the RECORD'S HEADER is a document too
+# R775bi found OPEN_FINDINGS.md's header saying "the build to play is now e7b2c21b2f18f166" forty
+# lines above an entry saying 0dea7b517e20b691 — the same file disagreeing with itself about which
+# APK to install, invisible here because this checker scanned only the four user-facing docs. The
+# header is what a hurried session reads INSTEAD of the findings, so it matters most there.
+mkhdr(){ # $1=dir  $2=wording  $3=hash named
+    mkdir -p "$1/port/tools"
+    { echo "# Open findings"; echo "## Open"
+      echo "> **R775ak PROMOTED it:"
+      echo "> $2 \`$3\`; the deliverable is untouched at \`1bf098f32f67d452\`.**"
+      echo "## next section"; } > "$1/port/OPEN_FINDINGS.md"
+    printf 'OWN_WANT=0dea7b517e20b691\n[ "$DEL" = "1bf098f32f67d452" ]\n' > "$1/port/tools/rebuild_pinned.sh"
+}
+hdrflags(){ run "$1" | grep -cE "names .* as the build to play"; }
+
+mkhdr "$T/hdrbad" "the build to play is now" "e7b2c21b2f18f166"
+[ "$(hdrflags "$T/hdrbad")" = 1 ] \
+  && ok "a header naming a SUPERSEDED build as current is CAUGHT (the real R775bi line), and the" \
+  || bad "the defective header line R775bi found is not caught"
+[ "$(hdrflags "$T/hdrbad")" = 1 ] \
+  && ok "  deliverable hash on that same line is NOT counted as a competing recommendation" \
+  || bad "the deliverable hash was miscounted as a play recommendation"
+
+mkhdr "$T/hdrhist" "the build to play became" "e7b2c21b2f18f166"
+[ "$(hdrflags "$T/hdrhist")" = 0 ] \
+  && ok "the same hash framed as HISTORY passes (a record must be able to describe its own past)" \
+  || bad "a historical mention was flagged"
+
+mkhdr "$T/hdrok" "the build to play is now" "0dea7b517e20b691"
+[ "$(hdrflags "$T/hdrok")" = 0 ] \
+  && ok "a header naming the CURRENT build passes" \
+  || bad "the current build was flagged"
+
+
 # ---------------------------------------------------------- 6. the repo's own documents
 [ "$(fc .)" = "0" ] && ok "the repo's own three documents agree" \
                     || bad "the repo's documents disagree about which build to play"
