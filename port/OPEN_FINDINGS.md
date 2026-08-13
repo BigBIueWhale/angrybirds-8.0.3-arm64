@@ -101,8 +101,11 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > ✅ **R775ah BUILT the case-B insert and VERIFIED it** — 3,045,593 commits, mismatch 0, and 0
 > unpredicted bytes over 3,045,134 whole-table diffs (a new completeness check that closes R453's
 > "the verifier only checks what the model predicts" hole). Its write set was disassembled out of the
-> engine, not taken from Lua source. **What is NOT known is whether it is worth shipping: benefit is
-> unmeasured, and must be measured in bails and run length, never fps (R775ac/R775s).** The
+> engine, not taken from Lua source. ✅ **R775ai MEASURED the benefit on a like-for-like x86 A/B:
+> SETTABLE bails -50.0%, total bails -6.5%, mean run length 5.67 -> 6.13 (+8.1%), and the prediction
+> made from the control alone held to within 0.8%.** These are exact counts, NOT an fps claim.
+> **Still needed before shipping: an arm64 build and device evidence** — R507 shipped the free-path
+> insert on correctness alone and its FPS question is still open. The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7235,6 +7238,49 @@ not measured.** The next step is a FAST build measured in **bails and run length
 between builds differing by one flag). R507 is the cautionary case — it shipped the *free-path*
 insert on correctness evidence alone and never measured FPS, which is what `ABSHIM_NOLUAINS` exists
 to settle and still has not.
+
+## ⭐⭐⭐⭐⭐ R775ai — **MEASURED: case B HALVES SETTABLE bails and lifts mean run length 8.1%. The prediction, computed from the control alone, was right to within 0.8% on every quantity.**
+
+The A/B R775ah asked for. Two FAST+MIRROR builds differing by exactly `-DABSHIM_LUAINSB`, each run
+through `x86shim_emu_test.sh` in `ab-emu-34` for the same 6×90 s
+(`reports/shots/x86shim_R775ai_AB_control.txt`, `…_AB_luainsb.txt`):
+
+    metric                    control        LUAINSB          change
+    SETTABLE bails          6,790,128      3,394,427         -50.0%    (12.9% -> 6.9% of all bails)
+    total bails            52,637,306     49,239,052          -6.5%
+    opcodes retired       298,315,629    301,686,114          +1.1%
+    MEAN RUN LENGTH              5.67           6.13          +8.1%
+    zero-length runs            15.8%          10.4%          -5.4 pp
+    native insert declines  6,552,425      1,264,093         -80.7%
+    case-B commits                  —      3,395,588
+
+✅ **THE TWO RUNS ARE LIKE-FOR-LIKE, and that is checked rather than hoped.** `occupied(needs
+relink)` came out **5,288,327 vs 5,288,234** — the arms reached the same point in the same workload
+to within **0.0018%**. Without that agreement the counts above would be comparing two different
+playthroughs, which is the failure mode every previous A/B in this file had to argue around.
+
+🎯 **THE PREDICTION WAS WRITTEN FROM CONTROL NUMBERS AND R775ah'S RATIOS, AND IT HELD:**
+
+    case-B commits    predicted 3,423,092   measured 3,395,588   -0.8%
+    SETTABLE bails    predicted 3,367,036   measured 3,394,427   +0.8%
+    total bails      predicted 49,214,214  measured 49,239,052   +0.1%
+    mean run length   predicted 6.06 (a floor)  measured 6.13    beat it, as the floor implied
+
+That is worth more than the effect size. A number that lands where a *mechanism* said it would is
+evidence the mechanism is understood; an unpredicted improvement of the same size would only be
+evidence that something changed. The floor was explicitly a floor because avoided bails also let
+runs retire more opcodes — and retired opcodes did rise, +1.1%.
+
+📊 **These are EXACT COUNTS, not timings.** They carry none of R775ac's ~10% fps noise floor and
+none of R775s's code-layout confound, which is precisely why this A/B was specified in bails and run
+length. **What they do NOT establish is a frame-rate gain**: the native VM now does 8.1% more work
+per entry, and R521's lesson stands that removing emulated work does not automatically move frames.
+Anyone quoting this as an fps number is quoting it wrong.
+
+⏭️ **SHIPPING STILL NEEDS TWO THINGS**, neither of which this run supplies: an **arm64** build (the
+verification above is x86-mirror; the shim is the same source, but R614's rule is that the mirror
+must be *shown* to still mirror), and **device evidence** — R507 shipped the free-path insert on
+correctness alone and its FPS question is still open, which is the mistake not to repeat twice.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
