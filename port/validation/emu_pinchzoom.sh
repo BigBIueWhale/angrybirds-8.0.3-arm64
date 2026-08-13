@@ -39,7 +39,12 @@ adb shell wm size "${W}x${H}" >/dev/null 2>&1; adb shell wm density "$DPI" >/dev
 say "screen: $(adb shell wm size|tr -d '\r') / uid=$(adb shell whoami|tr -d '\r')"
 
 cp "$APK" /tmp/ut.apk
-timeout 300 adb install -r /tmp/ut.apk 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null || { echo "  [FAIL] lib_install.sh missing"; exit 1; }
+# R775au: was raw `adb install`, which stalls ~44% of the time in this emulator (R775as measured
+# it head to head: install 5 ok/4 stalled vs push+pm 9 ok/0). install_apk pushes then pm-installs,
+# with a bounded push, identity verified on both sides and retries. Six sibling scripts already
+# used it; these did not, which is the same defect R775as found in x86shim_emu_test.sh.
+install_apk /tmp/ut.apk 3 2>&1 | tail -1 | sed 's/^/  /' | tee -a "$LOG"
 
 # --- find the touchscreen rather than hardcoding it: the node differs between emulator and phone --
 TS=$(adb shell 'getevent -pl 2>/dev/null' | awk '/^add device/{d=$4} /ABS_MT_POSITION_X/{print d; exit}' | tr -d '\r')

@@ -25,7 +25,12 @@ adb shell settings put global airplane_mode_on 1 >/dev/null 2>&1
 # looked right (sys.boot_completed flips true in ~6s) and was refuted — `pm path android` answered
 # in 2s and the install still hung for 16 minutes.
 cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
-timeout 600 adb install -r "$APK" >/tmp/inst.log 2>&1 || echo "install: STALLED or failed (>600s)" >>"$LOG"
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null || { echo "  [FAIL] lib_install.sh missing"; exit 1; }
+# R775au: was raw `adb install`, which stalls ~44% of the time in this emulator (R775as measured
+# it head to head: install 5 ok/4 stalled vs push+pm 9 ok/0). install_apk pushes then pm-installs,
+# with a bounded push, identity verified on both sides and retries. Six sibling scripts already
+# used it; these did not, which is the same defect R775as found in x86shim_emu_test.sh.
+install_apk "$APK" 3 >/tmp/inst.log 2>&1 || echo "install: FAILED (install_apk, 3 tries)" >>"$LOG"
 echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1

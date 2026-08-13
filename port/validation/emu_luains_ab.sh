@@ -78,7 +78,11 @@ adb shell settings put global airplane_mode_on 1 >/dev/null 2>&1
 cp -f "$APK" /tmp/stage.apk && APK=/tmp/stage.apk
 INSTOK=0
 for att in 1 2 3; do
-  timeout 300 adb install -r "$APK" >/tmp/inst.log 2>&1 && { INSTOK=1; break; }
+# R775au: was raw `adb install`, which stalls ~44% of the time in this emulator (R775as measured
+# it head to head: install 5 ok/4 stalled vs push+pm 9 ok/0). install_apk pushes then pm-installs,
+# with a bounded push, identity verified on both sides and retries. Six sibling scripts already
+# used it; these did not, which is the same defect R775as found in x86shim_emu_test.sh.
+  install_apk "$APK" 1 >/tmp/inst.log 2>&1 && { INSTOK=1; break; }
   echo "install attempt $att stalled/failed" >>"$LOG"
   adb kill-server >/dev/null 2>&1; sleep 3; adb start-server >/dev/null 2>&1; adb wait-for-device; sleep 5
 done

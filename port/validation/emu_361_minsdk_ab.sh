@@ -134,7 +134,26 @@ esac
 say
 say "== PREMISE 2 + the actual experiment: install the targetSdk=30 variant =="
 adb uninstall "$PKG" >/dev/null 2>&1
-OUTI=$(timeout 600 adb install -r "$V" 2>&1)
+# R775au: DELIBERATELY STILL `adb install`, unlike the four sibling scripts converted alongside it.
+# This script's measurement IS whether the documented user command accepts the APK on API 36.1, so
+# swapping in push+pm would change the thing under test — the same reasoning that keeps
+# emu_install_commands.sh on the raw forms.
+#
+# But the stall does apply, and a stall is NOT a rejection: with a bare `timeout` the output comes
+# back empty and the classifier below reads it as a failed install, which would be a WRONG ANSWER
+# rather than a lost run. So the timeout is now distinguished from a verdict and retried. R775as
+# measured the stall at ~44% per attempt, so three attempts leave ~8.5% of runs unresolved — and
+# those say VOID rather than "rejected".
+OUTI=""; ISTALL=0
+for _ia in 1 2 3; do
+    OUTI=$(timeout 600 adb install -r "$V" 2>&1); _rc=$?
+    if [ "$_rc" != 124 ]; then ISTALL=0; break; fi
+    ISTALL=1; echo "  install attempt $_ia STALLED (>600s) — a stall is not a rejection, retrying"
+done
+if [ "$ISTALL" = 1 ]; then
+    OUTI="VOID: install stalled 3x (>600s each). This is the R508/R775as transfer stall, NOT a
+    verdict about whether the package manager accepts this APK."
+fi
 # Print the WHOLE install output on failure. The first version kept `tail -2`, which on a rejected
 # install is the bottom of a Java stack trace — so the actual reason ("Failure [-124: ... requires the
 # resources.arsc ...]") was discarded by the very line meant to report it, and the run had to be redone.
