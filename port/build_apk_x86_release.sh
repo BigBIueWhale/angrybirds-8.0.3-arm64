@@ -886,9 +886,6 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_NOLUAINS:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-noluains.apk"
 # Same rule, same reason: LUAINSB is measured against a MIRROR control, so it must win over mirror's
 # name or the two arms become one file (R336).
-[ "${ABSHIM_LUAINSB:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luainsb.apk"
-[ "${ABSHIM_LUAINSB:-0}" = 1 ] && [ "${ABSHIM_GPROF:-0}" = 1 ] \
-                                            && X86R_APK="angrybirds-8.0.3-x86shim-luainsb-gprof.apk"
 # R307: REALAUDIO changes CUTFLAG, so it changes the BYTES, so it needs its own filename —
 # without this it wrote angrybirds-8.0.3-x86shim-release.apk, the name seven shipped proofs are
 # tied to. I added the flag in R303 and named the hazard in R306 without noticing I had just
@@ -1160,6 +1157,18 @@ if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmver
 # printed the same path. An appended suffix composes with whatever named the build; an assignment
 # discards it.
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
+# R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
+# merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
+# ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote
+# `angrybirds-8.0.3-x86shim-gprof-mirror-openlevels.apk` — a name that says nothing about LUAINSB
+# and is the exact artifact R775ag's 67/33 measurement cites. The build OVERWROTE it with a
+# different program. The finding survived only because R775ah had independently reproduced the
+# split (66.8% vs 67.0%) on a separate build; the artifact-to-claim link did not.
+#
+# An appended suffix cannot be overridden by a later rule, which is the whole difference. Seventh
+# instance of a defect this file has already named twice — "the assignment form up there is the
+# defect, not any one flag" — so new flags go HERE, not up there.
+if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsb.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

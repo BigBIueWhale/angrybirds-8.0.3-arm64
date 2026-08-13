@@ -1735,6 +1735,11 @@ static unsigned long long lvm_insb_ok, lvm_insb_relocate, lvm_insb_black, lvm_in
 static unsigned long long lvm_insb_mt, lvm_insb_nonstr, lvm_insb_mpnonstr, lvm_insb_rehash;
 static unsigned long long lvm_insb_walk, lvm_insb_odd, lvm_insb_unread, lvm_insb_wlen[8];
 static unsigned long long lvm_insb_wsteps;
+#if defined(ABSHIM_GPROF)
+/* R775am: case-A chain-walk length. Counter only; see the probe for why it is GPROF-gated. */
+static unsigned long long lvm_ca_len[8], lvm_ca_n, lvm_ca_steps, lvm_ca_guard, lvm_ca_broken,
+                          lvm_ca_unread;
+#endif
 /* Called from BOTH lvm_dump (VERIFY) and lvmf_dump (FAST), and that is the whole reason it is a
  * function. The first version of this printed from lvmf_dump only — which lives under
  * ABSHIM_LUAVM_FAST, the one flag a VERIFY build cannot have. The lockstep run would then have
@@ -1789,6 +1794,14 @@ static void lvm_insb_dump(void){
         lvm_insb_wlen[0], lvm_insb_wlen[1], lvm_insb_wlen[2], lvm_insb_wlen[3], lvm_insb_wlen[4],
         lvm_insb_wlen[5], lvm_insb_wlen[6], lvm_insb_wlen[7],
         lvm_insb_ok ? 1.0 + (double)lvm_insb_wsteps / (double)lvm_insb_ok : 0.0, lvm_insb_ok);
+#if defined(ABSHIM_GPROF)
+    LOG("[luavmst] case-A chain walk (nodes stepped to find mp's predecessor): 0=%llu 1=%llu 2=%llu "
+        "3=%llu 4=%llu 5=%llu 6=%llu 7+=%llu | mean=%.2f over %llu | guard=%llu broken=%llu unread=%llu",
+        lvm_ca_len[0], lvm_ca_len[1], lvm_ca_len[2], lvm_ca_len[3], lvm_ca_len[4], lvm_ca_len[5],
+        lvm_ca_len[6], lvm_ca_len[7],
+        lvm_ca_n ? (double)lvm_ca_steps / (double)lvm_ca_n : 0.0, lvm_ca_n,
+        lvm_ca_guard, lvm_ca_broken, lvm_ca_unread);
+#endif
 #ifdef ABSHIM_LUAVM_VERIFY
     LOG("[luavmst] case-B COMPLETENESS: tables diffed=%llu  skipped(too big)=%llu  unreadable=%llu"
         "  UNPREDICTED BYTES=%llu %s",
@@ -2561,7 +2574,30 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                   if (!lvm_r32(uc, bmpk + 8u, &bmphash)){lvm_insb_unread++; goto lvm_declined; }
                   if (!lvm_r32(uc, h + 0x10u, &bnode)){ lvm_insb_unread++;  goto lvm_declined; }
                   bothern = bnode + (bmphash & ((1u << blsz) - 1u)) * HG_NODE_SZ;
-                  if (bothern != mp)                  { lvm_insb_relocate++;goto lvm_declined; }
+                  if (bothern != mp) { lvm_insb_relocate++;
+#if defined(ABSHIM_GPROF)
+                      /* R775am: BEFORE deciding whether case A is worth building, measure the thing
+                       * that made it look unattractive. R775ad called `while (gnext(othern) != mp)`
+                       * "an unbounded read loop inside what must be a bounded native path" — an
+                       * assumption, and the last such assumption (getfreepos's walk) turned out to
+                       * cost 1.2 nodes. This walks the SAME chain read-only and histograms its
+                       * length; nothing branches on it.
+                       *
+                       * GPROF-gated because the PLAY BUILD now carries LUAINSB (R775ak). Two more
+                       * increments inside this block would move `e7b2c21b2f18f166` — the identical
+                       * hazard R775ae had to dodge when these counters were still deliverable-only. */
+                      { uint32_t ow = bothern, nx = 0; unsigned k = 0;
+                        for (; k < 4096u; k++){
+                            if (!lvm_r32(uc, ow + 16u, &nx)) { lvm_ca_unread++; break; }
+                            if (nx == mp) { lvm_ca_len[k < 7u ? k : 7u]++; lvm_ca_n++;
+                                            lvm_ca_steps += k; break; }
+                            if (!nx) { lvm_ca_broken++; break; }   /* mp not in this chain: impossible
+                                                                    * unless the model is wrong */
+                            ow = nx;
+                        }
+                        if (k >= 4096u) lvm_ca_guard++; }
+#endif
+                      goto lvm_declined; }
                   /* getfreepos as a READ-ONLY walk. The 4096 guard is a corrupt-memory backstop of
                    * the same kind hg_str carries, NOT a performance cap — see the header. */
                   if (!lvm_r32(uc, h + 0x14u, &blast)){ lvm_insb_unread++;  goto lvm_declined; }

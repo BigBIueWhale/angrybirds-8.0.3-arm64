@@ -112,7 +112,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 🔧 **R775al built a ~4x tighter fps instrument (`ABSHIM_FRAMEHIST`, ~30,000 frame intervals,
 > measured floor ~3% vs the old ~10%) and the fps A/B STILL OVERLAPS — no frame-rate difference
 > established for case B on x86, consistent with R64's ~89% of wall time in `eglSwapBuffers`. The
-> A56 fps number is still OPEN.** The
+> A56 fps number is still OPEN.** 🛑 **R775am: the assignment-form build name DESTROYED an evidence
+> artifact (7th instance) — `LUAINSB` now appends, but ~20 other flags still use the broken form and
+> converting them, with a `test_buildnames.sh` flag-PAIR case, is the strongest candidate for a
+> dedicated change.** ⭐ **R775an MEASURED the case-A chain walk at 0.28 nodes (72.1% need ZERO
+> steps; deepest ever seen is 3 in 1.7 M) — R775ad's "unbounded read loop" is REFUTED and case A,
+> the remaining third of insert declines, is the obvious next build.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7447,6 +7452,81 @@ intermittent >600 s install stall (R508/R509, cause still unknown) and correctly
 with `ABSHIM_INSTALL_TIMEOUT=1200` printed `watchdog 2160s (boot 240 + install 1200 + measure 540 +
 margin 180)` and completed. Before R775aj that retry could not have worked — the fixed 900 s
 watchdog would have killed it mid-measurement.
+
+## 🛑 R775am — **THE ASSIGNMENT-FORM BUILD NAME FINALLY DESTROYED EVIDENCE: `MIRROR+OPENLEVELS+LUAINSB+GPROF` overwrote the artifact R775ag's measurement cites, with a different program.**
+
+Building the case-A probe, the intended output was a LUAINSB build. What was written was
+`angrybirds-8.0.3-x86shim-gprof-mirror-openlevels.apk` — **a name with no `luainsb` in it, and the
+exact filename R775ag names as the artifact its 67/33 split came from.** `LUAINSB` was assigned at
+line ~889 and the `GPROF+MIRROR` rule ~30 lines below reassigned over it, so a build containing the
+case-B insert was written under the name of a build that does not.
+
+🔍 **HOW IT WAS CAUGHT AND WHAT IT COST.** Caught by reading the `DONE ->` line, not by any gate.
+**The R775ag FINDING survives — but only by luck of process, not by design:** R775ah had already
+reproduced the split independently (66.8% against 67.0%) on a different build, so the claim rests on
+two measurements rather than the one whose artifact was destroyed. **The artifact-to-claim link did
+not survive**, and the original bytes are gone. What now sits at that filename is the same
+*configuration* rebuilt from current source — which is not the same thing, because the source has
+moved since (this build carries the GPROF dump line that did not exist then). It is honestly a
+faithful rebuild, not a restoration.
+
+📛 **THIS IS THE SEVENTH INSTANCE, AND THE FILE HAD ALREADY DIAGNOSED IT TWICE** — *"the assignment
+form up there is the defect, not any one flag"*, written beside the fifth. R775al hit the sixth an
+hour earlier with `FRAMEHIST` and fixed only that flag. **Fixing the instance and not the form is
+what let the seventh happen**, and the seventh is the one that overwrote evidence rather than merely
+threatening to. `LUAINSB` is now an APPENDED suffix, where a later rule cannot reach it, and the
+comment beside it says new flags go there.
+
+⚠️ **WHAT IS STILL UNFIXED, SAID PLAINLY.** The remaining ~20 assignment-form rules are untouched;
+any two of them that can be set together are the same bug waiting. Converting them all is a
+mechanical change with real blast radius (every one of those names appears in evidence), so it is
+NOT being done as a side effect of a Lua measurement. **It is now the strongest candidate for a
+dedicated change**, and it should be paired with a `test_buildnames.sh` case that sets every
+plausible flag PAIR and asserts the resulting names are distinct — the gate that exists caught none
+of the seven.
+
+📉 **Two attempts died at the R508/R509 install stall** (>1200 s), correctly refused rather than
+measuring an app that was never installed. Disk was checked and is not the cause (2.0 TB free, 44%).
+**The third attempt installed and the measurement is R775an below.**
+
+## ⭐⭐⭐⭐ R775an — **MEASURED: the case-A chain walk is 0.28 nodes. R775ad's "unbounded read loop" is REFUTED, and the remaining third of insert declines is tractable.**
+
+R775ad declined case A on the grounds that finding `mp`'s chain predecessor needs
+`while (gnext(othern) != mp)` — *"an UNBOUNDED READ LOOP inside what must be a bounded native
+path"*. That was an argument, not a measurement, and the last identical argument (getfreepos's walk,
+R775ah) turned out to cost 1.2 nodes. So it was measured the same way: walk the same chain read-only
+at the decline point and histogram the length. Nothing branches on it
+(`reports/shots/x86shim_R775an_caseA_chainwalk.txt`):
+
+    steps to reach mp's predecessor:  0=1,236,444  1=478,057  2=42  3=3  4+=0
+    mean 0.28 over 1,714,546 walks | guard=0  broken=0  unread=0
+
+    72.1%  gnext(othern) IS mp already — zero steps
+    27.9%  one step
+    0.0026%  more than one (45 walks in 1.7 million); the deepest ever seen is 3
+
+⇒ **THE LOOP IS NOT UNBOUNDED IN PRACTICE; IT BARELY EXISTS.** A "loop" that runs zero times in 72%
+of cases and three times at worst across 1.7 M samples is not the hazard the decline was built on.
+**Case A — the other 32.5% of `occupied(needs relink)` — is tractable, and its write set is already
+disassembled** (R775ah read it out at `0x7c5f84`-`0x7c5fb8`: `gnext(othern)=n`, `*n=*mp` as a 20-byte
+copy, `gnext(mp)=NULL`, `setnilvalue(gval(mp))`, then the shared key/value tail — 9 predicted writes
+against case B's 7).
+
+✅ **`broken=0` is the load-bearing zero here.** It counts walks that ran off the end of the chain
+without finding `mp` — i.e. the model being wrong about which chain `mp` is in. Zero, 1.7 M times.
+
+📌 **THIS IS THE SECOND TIME THE SAME ASSUMPTION WAS WRONG IN THE SAME FUNCTION.** `getfreepos`'s
+walk was assumed unbounded and measured 1.2; this walk was assumed unbounded and measured 0.28. Both
+assumptions were reasonable from reading Lua's source, and both were wrong about the *workload*.
+Lua's tables here are small and freshly built, so chains are short — a property of Angry Birds' Lua,
+not of Lua. **The lesson is not "walks are cheap"; it is that a loop's bound is a property of the
+data and this project can measure it in one run for the price of a counter.**
+
+⏭️ **Case A is now the obvious next build**, and it inherits everything case B established: the
+disassembled write set, the dry-run discipline, the compute-discard-compare verifier, and the
+whole-table completeness diff that would catch an unmodelled store. Expect roughly half of case B's
+effect — A is 32.5% against B's 67.5% of the same parent — so on the order of 3-4% more mean run
+length, and once again **not** an fps claim (R775al).
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
