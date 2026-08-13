@@ -6952,14 +6952,26 @@ thermal component and no 9-window median — the properties that give the fps ha
 `LUAVM_VERIFY` additionally answers the question that actually matters for a VM change (*is it still
 correct?*), which no fps number can.
 
-🔒 **AND R542 MAKES THIS BINDING, NOT MERELY ADVISABLE.** The native-VM **hook path is 2.76% of wall
-time**, with zero-opcode entries worth at most 0.10% — a ceiling the DO-NOT list carries precisely
-because *"it binds every Lua-VM idea"* (checked by `test_donotclaims.sh`). **2.76% is roughly a
-quarter of this harness's ~10% floor.** So it is not that an fps A/B *might* miss a Lua VM win —
-**the entire achievable envelope of that work sits inside the noise, by a factor of 3.6.** An fps
-measurement of Lua VM work cannot succeed even in principle.
+🐛 **A CLAIM I MADE HERE AND WITHDREW WITHIN THE HOUR.** I wrote that R542's **2.76% hook-path**
+figure *"makes this binding"* — that the whole achievable envelope of Lua VM work sits 3.6x inside
+the fps noise floor, so an fps A/B *"cannot succeed even in principle"*. **That misreads the
+number.** Its own context (cont. 2219) says the opposite of what I used it for:
 
-⇒ **Measure Lua work in bails and run length; do NOT quote fps for it at all.** This is the practical payoff of R775u: not that the fps
+> *the emulator's own dispatch overhead is already bounded and small — R541 measured the entire
+> native-VM hook path at 2.76% of wall time … So this 58.3% is the **guest's own work**, not
+> emulation overhead standing in front of it.*
+
+**2.76% bounds the HOOK MECHANISM's overhead — the cost of intercepting — not the gain available
+from executing more opcodes natively.** Cutting bails moves work from the emulated interpreter
+into native execution; it attacks the guest's own 44-46%, and nothing here bounds that at 2.76%.
+I took a ceiling on one thing and applied it to another because the DO-NOT list's shorthand —
+*"it binds every Lua-VM idea"* — reads like a general limit when it is a limit on hook-path
+optimisation specifically.
+
+⇒ **The recommendation stands on its own evidence and is unchanged: measure Lua work in BAILS and
+RUN LENGTH.** Those counters are exact, and R773p already states the work list in them. Whether a
+given bail fix also clears the ~10% fps floor is now an OPEN question rather than a settled
+impossibility — and the counters will answer it long before an fps A/B could. This is the practical payoff of R775u: not that the fps
 harness is bad, but that this repo already owns better instruments for its biggest remaining
 question, and would have reached for the worse one out of habit.
 
