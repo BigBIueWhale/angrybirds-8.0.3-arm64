@@ -780,6 +780,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_halfrate_check.sh` | settle ABSHIM_HALFRATE in one command, WITHOUT letting fps stand in for pitch. |
 | `port/validation/phone_mem_soak.sh` | does resident memory grow without bound on the PHYSICAL A56? @needs-device. |
 | `port/validation/phone_luainsb_ab.sh` | the case-B Lua insert on the A56, alternating arms, measured in EXACT COUNTERS (mean run length, SETTABLE bail share) — deliberately NOT fps, which cannot resolve 8% (R775u/R775aj). @needs-device. |
+| `port/validation/fps_gameplay.py` ⚠️ | 9 window means, ~10% noise floor (R775u). **Superseded for anything under ~10% by `ABSHIM_FRAMEHIST` (R775al): ~30,000 frame intervals, p50/p90/p99, measured floor ~3%.** Still fine for coarse checks. |
 | `port/validation/phone_nativemix_ab.sh` | does the native mix block actually raise the frame rate, ALTERNATING. |
 | `port/validation/proof_sources.sh` | record where each shipped PROOF_*.png came from. |
 | `port/validation/reproof.sh` | re-capture every proof image whose attribution the gate has invalidated. |

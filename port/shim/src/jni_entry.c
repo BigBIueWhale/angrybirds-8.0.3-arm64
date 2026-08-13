@@ -2977,6 +2977,65 @@ static void lvm_dump(void){
 #endif  /* ABSHIM_LUAVM_VERIFY: lvm_dump */
 #endif
 
+#ifdef ABSHIM_FRAMEHIST
+/* ---- R775al: A FRAME-TIME INSTRUMENT THAT CAN RESOLVE A FEW PERCENT ---------------------------
+ *
+ * WHY THE EXISTING ONE CANNOT. `fps_gameplay.py` divides 300 frames by the wall-clock gap between
+ * two logcat lines and takes the median of the ~9 windows a run produces. R775u measured what that
+ * costs: per-window rates swing 14-24 fps, so the noise floor is ~1.8 fps on an ~18 fps base — about
+ * **10%**. Every performance change this project has made since is smaller than that, which is why
+ * the record keeps having to say "below the floor" and why R775ai/aj had to be argued in bail counts
+ * instead. The blocker is not the game; it is the instrument.
+ *
+ * TWO THINGS ARE WRONG WITH IT, and they compound:
+ *   1. NINE SAMPLES. The standard error of a median over 9 points is large no matter how clean each
+ *      point is. A run produces ~10,000 frames and throws away all but 9 numbers.
+ *   2. A WINDOW MEAN IS NOT ROBUST. 300 frames spanning a scene change average a cheap scene with an
+ *      expensive one and report something that describes neither. That is most of the 14-24 spread:
+ *      it is CONTENT VARIANCE being read as noise.
+ *
+ * WHAT THIS DOES INSTEAD: bucket EVERY frame interval and report percentiles. n goes from 9 to
+ * ~10,000, and p50 is immune to a handful of expensive frames rather than being dragged by them —
+ * a scene change moves the tail, which is where it belongs and where p90/p99 will show it.
+ *
+ * 0.25 ms BUCKETS, chosen against the target: at a ~38 ms frame that is 0.66% resolution, so an 8%
+ * effect is ~12 buckets wide. 1 ms buckets would have been 2.6% and marginal.
+ *
+ * ⚠️ **THIS INSTRUMENT'S OWN NOISE FLOOR MUST BE MEASURED BEFORE IT IS USED TO CLAIM ANYTHING** —
+ * same build, repeated runs, look at the spread of p50. That is exactly what R775u had to do to the
+ * old one, and asserting a floor is how the old one's was overstated for months. A finer instrument
+ * that has not been characterised is not better, it is just more confident. */
+#define FH_BUCKETS 513u              /* 0.25 ms each: 0..128 ms, index 512 = overflow */
+static unsigned long long fh_bucket[FH_BUCKETS], fh_n, fh_sum_us;
+static uint64_t fh_last;
+static void fh_sample(uint64_t now_ns){
+    if (fh_last && now_ns > fh_last){
+        uint64_t d = now_ns - fh_last, i = d / 250000ull;
+        fh_bucket[i > 512ull ? 512u : (unsigned)i]++;
+        fh_sum_us += d / 1000ull;
+        fh_n++;
+    }
+    fh_last = now_ns;
+}
+/* Smallest bucket whose cumulative count reaches p. Returns the bucket INDEX. */
+static unsigned fh_pct(double p){
+    unsigned long long want = (unsigned long long)(p * (double)fh_n + 0.5), c = 0;
+    if (!want) want = 1;
+    for (unsigned i = 0; i < FH_BUCKETS; i++){ c += fh_bucket[i]; if (c >= want) return i; }
+    return 512u;
+}
+static void fh_dump(const char *why){
+    if (!fh_n){ LOG("[framehist] %s: 0 frame intervals sampled", why); return; }
+    double p50 = fh_pct(0.50) * 0.25, p90 = fh_pct(0.90) * 0.25, p99 = fh_pct(0.99) * 0.25;
+    double mean = (double)fh_sum_us / (double)fh_n / 1000.0;
+    /* fps is printed FROM p50 and labelled as such. A median frame time and a mean frame rate are
+     * different statistics and 1000/mean != mean(1000/x); conflating them is how a robust number
+     * turns back into a fragile one at the last step. */
+    LOG("[framehist] %s: n=%llu intervals | frame ms p50=%.2f p90=%.2f p99=%.2f mean=%.2f"
+        " | overflow(>128ms)=%llu | p50 => %.2f fps",
+        why, fh_n, p50, p90, p99, mean, fh_bucket[512], p50 > 0.0 ? 1000.0 / p50 : 0.0);
+}
+#endif
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,
@@ -6056,6 +6115,11 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     { size_t ln=strlen(name);
       int isframe = ln>=12 && (!strcmp(name+ln-12,"nativeRender") || !strcmp(name+ln-12,"nativeUpdate"));
       if(isframe){ static unsigned rf; static unsigned long d0;
+#ifdef ABSHIM_FRAMEHIST
+        /* R775al: ONE clock_gettime per frame, ~20 ns against a ~38 ms frame — 5e-7 of it. */
+        { struct timespec _fh; clock_gettime(CLOCK_MONOTONIC,&_fh);
+          fh_sample((uint64_t)_fh.tv_sec*1000000000ull+(uint64_t)_fh.tv_nsec); }
+#endif
 #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)
         /* Emulation share of wall time, sampled with the frame log. Separates the port's own cost
          * from the rasteriser's, which is what SwiftShader-based numbers cannot do. */
@@ -6116,6 +6180,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
             rf, g_gl_draws, g_gl_draws-d0, g_gl_clears, g_gl_useprog); d0=g_gl_draws;
 #ifdef ABSHIM_FRAMEPACE
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); fp_dump(w); }
+#endif
+#ifdef ABSHIM_FRAMEHIST
+            { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); fh_dump(w); }
 #endif
 #ifdef ABSHIM_GPROF
             /* Piggy-backs on the existing 300-frame heartbeat rather than adding a second cadence,

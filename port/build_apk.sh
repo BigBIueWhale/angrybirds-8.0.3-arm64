@@ -406,6 +406,16 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-noluains.apk" ;;
     esac
 fi
+# ABSHIM_FRAMEHIST=1 — R775al: per-frame interval histogram, reported as p50/p90/p99 frame time.
+# MEASUREMENT ONLY, and the reason it exists is that fps_gameplay.py cannot resolve anything this
+# project now changes: 9 window means, ~10% noise floor (R775u). One clock_gettime per frame.
+if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_FRAMEHIST"
+    case "$OUT_APK" in
+        *framehist*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-framehist.apk" ;;
+    esac
+fi
 # ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert, on arm64. Chains the new key at a free node when
 # the colliding node is already in its own main position; declines case A (the relocate, which needs
 # `while (gnext(othern) != mp)`) and everything unclassifiable. R775ag measured B at 67% of the

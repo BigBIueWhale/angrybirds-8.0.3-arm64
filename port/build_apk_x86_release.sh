@@ -443,6 +443,8 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; f
 # remaining insert decline. OPT-IN: the deliverable carries LUAVM_FAST, so a default-on branch in
 # that family would move the shipped hash the way R775ae's two counters nearly did.
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSB"; fi
+# ABSHIM_FRAMEHIST=1 — see build_apk.sh. Per-frame interval histogram (R775al).
+if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEHIST"; fi
 # ABSHIM_LVMCOST=1 — MEASUREMENT ONLY (R542). Times the native-VM entry path, sampled 1/256, split
 # by whether the run retired anything. R541's gate: eliminating 106M zero-opcode entries is only
 # worth building if an entry is expensive. Read-only; implies the FAST loop it measures.
@@ -1151,6 +1153,13 @@ if [ "${ABSHIM_BRPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brprof.apk"; f
 # MIRROR/OPENLEVELS rules override, so a verify build combined with them would land on a baseline name.
 # Fifth flag to need this; the assignment form up there is the defect, not any one flag.
 if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmverify.apk"; fi
+# R775al: FRAMEHIST APPENDS, and this is the sixth proof that the assignment form above is the bug.
+# I first added it up there as `X86R_APK="…-framehist.apk"` and it silently ATE the LUAINSB name —
+# MIRROR+FRAMEHIST and MIRROR+FRAMEHIST+LUAINSB both wrote one file, so the second build overwrote
+# the first and the two A/B arms became the same bytes. Caught only because the two DONE lines
+# printed the same path. An appended suffix composes with whatever named the build; an assignment
+# discards it.
+if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"

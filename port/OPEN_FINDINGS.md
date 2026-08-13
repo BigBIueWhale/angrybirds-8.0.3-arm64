@@ -109,7 +109,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > memory +7% plateauing), 3,564,777 case-B commits with invariants intact. **Not an fps claim and
 > must not be quoted as one** — the fps harness cannot resolve 8% (R775u). ⭐ **R775ak PROMOTED it:
 > the build to play is now `e7b2c21b2f18f166`; the deliverable is untouched at `1bf098f32f67d452`.**
-> The
+> 🔧 **R775al built a ~4x tighter fps instrument (`ABSHIM_FRAMEHIST`, ~30,000 frame intervals,
+> measured floor ~3% vs the old ~10%) and the fps A/B STILL OVERLAPS — no frame-rate difference
+> established for case B on x86, consistent with R64's ~89% of wall time in `eglSwapBuffers`. The
+> A56 fps number is still OPEN.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7383,6 +7386,67 @@ did not clear it and shipped anyway:
 the frame-rate effect of this change is *unmeasurable with the instruments this project has*, and
 "unmeasurable" is not "zero" in either direction. If a future session wants an fps number here it
 needs a better instrument first, not a longer run of the existing one.
+
+## ⭐⭐⭐ R775al — **BUILT THE BETTER FPS INSTRUMENT (~4x tighter). Ran the fps A/B with it. THE ARMS STILL OVERLAP — no frame-rate difference established for case B.**
+
+R775ak ended by saying an fps number here needs a better instrument, not a longer run. So: built one,
+characterised it, used it, and it says *no*. Recording the negative because a tool that was built and
+then quietly not believed is worse than no tool.
+
+🔧 **`ABSHIM_FRAMEHIST`** buckets **every** frame interval at 0.25 ms and reports p50/p90/p99/mean.
+Against `fps_gameplay.py`, which divides 300 frames by a logcat timestamp gap and takes the median of
+the ~9 windows a run yields, it changes two things that compound:
+
+* **n goes from 9 to ~30,000.** A run renders ~30 k frames and the old tool kept nine numbers.
+* **A window mean is not robust.** 300 frames spanning a scene change average a cheap scene with an
+  expensive one and describe neither — most of R775u's 14-24 fps "noise" is CONTENT VARIANCE read as
+  noise. A percentile puts a scene change in the tail, where it belongs.
+
+📏 **ITS FLOOR WAS MEASURED, NOT ASSERTED** — the discipline R775u had to apply to the old one, and
+the reason its floor went unstated for months. Same build, repeated runs:
+
+    CONTROL   mean 18.17 / 17.86 ms      spread 1.7%
+    VARIANT   mean 17.62 / 18.11 ms      spread 2.7%
+
+⇒ **~3%, against the old instrument's ~10% (R775u). About 4x tighter, and now a measured property
+rather than a hope.**
+
+🔴 **AND IT IS STILL NOT ENOUGH. THE ARMS OVERLAP:**
+
+    mean frame ms   CONTROL 17.86-18.17    VARIANT 17.62-18.11
+    p50  frame ms   CONTROL 16.75-17.00    VARIANT 16.50-17.00
+
+**No fps difference is established for the case-B insert.** By this repo's accept rule (R239,
+disjoint ranges) that is the end of it. **"Not shown" is not "no effect"** — the variant's own two
+runs differ by as much as the arms do, which is precisely what "the instrument cannot resolve this"
+looks like.
+
+🧠 **AND THAT IS CONSISTENT WITH WHAT THE RECORD ALREADY SAYS.** R64 measured **~89% of wall time
+blocked OUTSIDE the shim in `eglSwapBuffers`**, and R521's lesson is that removing emulated work does
+not automatically move frames. A change that makes the native Lua VM retire 8% more per entry is
+acting on a minority of a minority of frame time. The counters in R775ai/aj are not contradicted by
+this — they measure a different quantity, exactly as they said they did.
+
+✅ **WHAT THIS BUYS ANYWAY.** The instrument is reusable and characterised, so the next performance
+change gets a **3%** yardstick instead of a 10% one, and "below the floor" is now a statement with a
+measured floor behind it. **The A56 number is still open** — the phone disconnected mid-session, and
+the phone is NOT swap-bound the way this emulator is (device frame times are 36-66 ms against the
+emulator's ~17 ms), so the device answer could differ and must be taken, not inferred.
+
+🐛 **A NAMING COLLISION I INTRODUCED AND CAUGHT IN THE SAME MINUTE.** `ABSHIM_FRAMEHIST` was first
+added to the x86 script in the ASSIGNMENT form (`X86R_APK="…-framehist.apk"`), which **ate the
+LUAINSB name**: `MIRROR+FRAMEHIST` and `MIRROR+FRAMEHIST+LUAINSB` both wrote one filename, so the
+second build silently overwrote the first and the two A/B arms would have been the *same bytes*.
+Visible only because the two `DONE ->` lines printed the same path. This is R336 for the sixth time
+and the file already says so — *"the assignment form up there is the defect, not any one flag"*.
+Fixed by appending, and the collided artifact was deleted rather than kept, because a file built
+twice from different sources cannot be attributed to either.
+
+✅ **The watchdog fix from R775aj was exercised end to end here**: one control run hit the
+intermittent >600 s install stall (R508/R509, cause still unknown) and correctly VOIDED; the retry
+with `ABSHIM_INSTALL_TIMEOUT=1200` printed `watchdog 2160s (boot 240 + install 1200 + measure 540 +
+margin 180)` and completed. Before R775aj that retry could not have worked — the fixed 900 s
+watchdog would have killed it mid-measurement.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
