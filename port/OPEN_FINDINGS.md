@@ -104,8 +104,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > engine, not taken from Lua source. ✅ **R775ai MEASURED the benefit on a like-for-like x86 A/B:
 > SETTABLE bails -50.0%, total bails -6.5%, mean run length 5.67 -> 6.13 (+8.1%), and the prediction
 > made from the control alone held to within 0.8%.** These are exact counts, NOT an fps claim.
-> **Still needed before shipping: an arm64 build and device evidence** — R507 shipped the free-path
-> insert on correctness alone and its FPS question is still open. The
+> ✅ **R775aj CONFIRMED IT ON THE A56** — disjoint 1.078x-1.083x mean run length (x86's +8.1% lands
+> dead centre), SETTABLE 14.1% -> 8.1% of bails, 20-min in-level soak clean (0 crashes, 0 h_fatal,
+> memory +7% plateauing), 3,564,777 case-B commits with invariants intact. **Not an fps claim and
+> must not be quoted as one** — the fps harness cannot resolve 8% (R775u). The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7281,6 +7283,66 @@ Anyone quoting this as an fps number is quoting it wrong.
 verification above is x86-mirror; the shim is the same source, but R614's rule is that the mirror
 must be *shown* to still mirror), and **device evidence** — R507 shipped the free-path insert on
 correctness alone and its FPS question is still open, which is the mistake not to repeat twice.
+
+## ⭐⭐⭐⭐⭐ R775aj — **IT TRANSFERS. On the A56, disjoint: 1.078x-1.083x mean run length, SETTABLE 14.1% -> 8.1% of bails, 20-minute soak clean.**
+
+The two things R775ai said were missing. Built arm64 as the owner's **exact** daily configuration
+plus the one flag (`…-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `e7b2c21b2f18f166`,
+against their `162486ee8cf656a6`), and alternated the arms on the phone
+(`reports/shots/phone_luainsb_ab.txt`):
+
+    round 1   VARIANT  mean 7.16   SETTABLE 8.1%    case-B commits 817,547
+              CONTROL  mean 6.64   SETTABLE 14.1%   case-B commits 0
+    round 2   CONTROL  mean 6.63   SETTABLE 14.1%
+              VARIANT  mean 7.18   SETTABLE 8.1%
+
+    VARIANT 7.16-7.18   CONTROL 6.63-6.64   ->  DISJOINT, 1.078x-1.083x
+
+📐 **THE PROXY RATIO TRANSFERRED, WHICH WAS NOT A FOREGONE CONCLUSION.** x86 measured **+8.1%**; the
+device band is **+7.8% to +8.3%** — the proxy figure sits dead centre. R107 is this project's
+precedent for a proxy ratio *failing* to transfer and R132 caught the two machines disagreeing **4x**
+about the cost of a single bridge crossing, so "same source, therefore same result" is not an
+argument accepted here. The SETTABLE bail share moved 14.1% -> 8.1% on device against 12.9% -> 6.9%
+on x86: a ~6 pp drop both times, from different absolute baselines.
+
+🚫 **FRAME RATE WAS DELIBERATELY NOT MEASURED, and the harness says so in its own header.** R775u put
+the fps floor at ~1.8 fps on an ~18 fps base — about 10%. An 8% change in how far the native VM gets
+per entry is not an 8% change in frames (R521), and even if it were it would sit *under* the floor.
+Running `phone_luavm_level_ab.sh` here would have produced overlapping ranges and the conclusion "no
+difference detected", which a later reader would quote as "no difference". So `phone_luainsb_ab.sh`
+measures **exact counters, which have no noise floor**, and refuses to pretend otherwise.
+
+🧪 **20-MINUTE SOAK, IN A LEVEL, CLEAN** (`reports/shots/phone_R775aj_luainsb_soak.txt`): resident
+memory 700,608 -> 753,956 kB (**+7%, plateauing** — the per-5-minute rise fell from +25 MB to +15 MB),
+**same pid throughout, 0 native crashes, 0 `h_fatal`**. Cumulative on device afterwards:
+**3,564,777 case-B commits, `walkguard=0 odd=0 unread=0`** — the two invariants R775ah chose to check
+rather than assume held across another 3.5 M inserts on real silicon, and the walk mean is **1.19**
+nodes against x86's 1.21.
+
+🐛 **I CAUGHT MYSELF COMMITTING R238 AGAIN, IN THE SOAK.** The first soak attempt was started
+straight after the A/B, so the app was sitting where the last `install -r` left it — **not in a
+level**. It printed `levels seen so far=0` and *"no level loaded yet — run phone_enter_level.sh first
+for a valid premise"*. A memory soak on the menu is not evidence about gameplay; it would have
+consumed 20 minutes of a phone window and produced a number about the wrong scene. Stopped it by its
+exact task id (never a pattern kill), entered `1_PoachedEggs/Level43`, restarted. **The premise check
+existed and did its job — which is the argument for writing them.**
+
+🐛 **AND A REAL DEFECT IN THE EMULATOR HARNESS, found by arithmetic rather than by a run.**
+`x86shim_emu_test.sh` guarded itself with a fixed `sleep 900` while its own phases can legitimately
+take `240 (boot cap) + 600 (install cap) + 540 (6x90 s) = 1380 s`. So a slow-but-legal run was killed
+**480 s before it could finish**, and a killed measurement does not look like a failure — the log
+just has fewer progression lines, i.e. it reads like a short run. **This made R775af's own advice
+impossible to follow:** its refusal prints *"Raise ABSHIM_INSTALL_TIMEOUT and retry"*, and every
+raise past ~120 s bought a truncated log instead of a completed run. Two guards, each correct alone,
+that together produced a quieter failure than either would alone. The watchdog is now **computed**
+from `INST_T`, and `test_emuwatchdog.sh` parses the phase budgets out of the script itself — so a
+change to any of them is caught rather than silently outgrown — with a negative control proving a
+fixed 900 is still detected as too short.
+
+⚖️ **WHAT THIS DOES AND DOES NOT LICENSE.** The evidence bar R507 failed is now met: correctness
+(3.05 M lockstep checks, 0 mismatches, 0 unpredicted bytes), benefit (measured twice, on two
+machines, disjoint on device), and stability (soak). **It is still not an fps claim, and nobody
+should quote it as one.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

@@ -1,0 +1,145 @@
+#!/bin/bash
+# phone_luainsb_ab.sh — the case-B Lua insert ON THE A56, measured in COUNTERS, not fps. @device
+#
+# WHY THIS EXISTS, AND WHY IT DOES NOT MEASURE FRAME RATE
+# ------------------------------------------------------
+# R775ai measured the case-B insert on the x86 mirror: SETTABLE bails -50.0%, total bails -6.5%,
+# mean run length 5.67 -> 6.13 (+8.1%). The obvious next move is "check it on the phone", and the
+# obvious instrument is `phone_luavm_level_ab.sh`, which reports fps.
+#
+# THAT INSTRUMENT CANNOT RESOLVE THIS EFFECT. R775u put the fps harness's noise floor at ~1.8 fps on
+# a ~18 fps base — about 10% — because per-window rates swing 14-24. An 8.1% change in how far the
+# native VM gets per entry is not an 8.1% change in frames (R521: removing emulated work does not
+# automatically move frames), and even if it were, it would sit UNDER the floor. Running the fps
+# harness here would produce overlapping ranges and the honest conclusion "no difference detected",
+# which a later reader would very likely quote as "no difference" — the exact confusion R775u was
+# written to stop.
+#
+# So this measures what the x86 A/B measured: EXACT COUNTERS, which have no noise floor at all.
+#   * `[luavmfast] ... MEAN x per bail`   -- how far the native VM gets before handing back
+#   * `[luavmbail] SETTABLE op 9`          -- the bail this change is supposed to remove
+#   * `[luavmst] case-B insert: committed` -- proof the path RAN, without which "no divergence" and
+#                                             "never executed" look identical (R775ah's own defect)
+#
+# WHAT IT ESTABLISHES: whether the x86 ratio TRANSFERS to real silicon. R107 is the precedent for a
+# proxy ratio failing to transfer, and R132 caught the two machines disagreeing 4x about the cost of
+# one bridge crossing, so "same source, therefore same result" is not an argument this repo accepts.
+#
+# ALTERNATING IS NOT DECORATION (R669): arms alternate so thermal drift or a warming cache cannot be
+# credited to whichever ran second.
+#
+# EVERY ROUND ASSERTS A LEVEL (R238/R669). The native VM's whole benefit is executing level Lua, so
+# a round measured on the menu compares the thing to itself. phone_enter_level.sh refuses unless the
+# shim log shows a level loaded; a round that cannot get there is VOIDED, not quietly counted.
+#
+# SAFETY: `install -r` only — saves and stars survive. It NEVER uninstalls. The revert target is read
+# off the phone, and the revert command is printed at the end; it does not revert by itself.
+#
+#   bash port/validation/phone_luainsb_ab.sh [rounds] [secs-per-round]
+set +e
+HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
+. "$HERE/lib_adb.sh" 2>/dev/null
+ADB=""
+[ -n "$ABSHIM_ADB" ] && ADB="$ABSHIM_ADB"
+[ -z "$ADB" ] && ADB=$(resolve_adb 2>/dev/null)
+[ -z "$ADB" ] && ADB=adb
+command -v "$ADB" >/dev/null 2>&1 || [ -x "$ADB" ] || {
+    echo "  [SKIP] adb not resolvable — pass ABSHIM_ADB=/path/to/adb"; exit 0; }
+
+ROUNDS="${1:-2}"; SECS="${2:-70}"
+VAR=out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
+CTL=out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+for f in "$VAR" "$CTL"; do
+    [ -f "$f" ] || { echo "  [FAIL] missing $f — build it first"; exit 1; }
+done
+# FRESHNESS. R772w's lesson: an APK older than the shim source is a build of something else, and the
+# window is spent measuring it. Refuse rather than warn — a warning in a 200-line log is not read.
+# Uses the SHARED freshguard rather than a hand-rolled mtime compare: a near-copy of a freshness
+# check is how two of them end up disagreeing, and `test_freshguard.sh` requires this one.
+. "$HERE/lib_freshguard.sh" 2>/dev/null || { echo "  [FAIL] lib_freshguard.sh missing"; exit 1; }
+freshguard "$VAR" "$CTL" || exit 1
+
+D=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1; exit}')
+[ -n "$D" ] || { echo "  [SKIP] no device attached — plug the phone in and unlock it"; exit 0; }
+echo "  device: $D"
+. port/validation/lib_ownerbuild.sh 2>/dev/null || { echo "  [FAIL] lib_ownerbuild.sh missing"; exit 1; }
+FULL=$(installed_digest "$ADB"); BEFORE="${FULL:0:16}"
+REVERT=$(identify_build "$FULL")
+echo "  currently installed: ${BEFORE:-<none>}$([ -n "$REVERT" ] && echo "  ($(basename "$REVERT"))")"
+echo "  rounds=$ROUNDS  secs/round=$SECS   arms alternate; every round must reach a level"
+echo
+
+OUT=reports/shots; mkdir -p "$OUT"
+# Host temp state goes under the project convention, never a bare /tmp path (test_tmphygiene.sh).
+TMPD="${ABSHIM_TMPDIR:-${TMPDIR:-/tmp}/abshim}"; mkdir -p "$TMPD"
+LOG="$OUT/phone_luainsb_ab.txt"; : >"$LOG"
+echo "phone_luainsb_ab  device=$D rounds=$ROUNDS secs=$SECS" >>"$LOG"
+
+# one round: $1 = arm label, $2 = apk. Prints "MEAN<tab>SETTABLE_BAILS<tab>CASEB_COMMITS" or VOID.
+round() {
+    local arm="$1" apk="$2" mean sb cb
+    echo "  -- $arm: install -r $(basename "$apk")" | tee -a "$LOG"
+    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "     install FAILED" | tee -a "$LOG"; echo VOID; return; }
+    # enter_level force-stops and navigates; it REFUSES unless the shim log shows a level loaded.
+    if ! bash port/validation/phone_enter_level.sh >"$TMPD/enter.log" 2>&1; then
+        echo "     VOID: never reached a level — $(tail -1 "$TMPD/enter.log")" | tee -a "$LOG"
+        echo VOID; return
+    fi
+    "$ADB" logcat -c >/dev/null 2>&1
+    sleep "$SECS"
+    # Counters are cumulative from process start and dump every 300 frames, so take the LAST one.
+    local raw; raw=$("$ADB" logcat -d -s abshim 2>/dev/null)
+    mean=$(printf '%s' "$raw" | grep -oE 'MEAN [0-9.]+ per bail' | tail -1 | awk '{print $2}')
+    sb=$(printf '%s' "$raw" | grep -oE '\[luavmbail\] SETTABLE +op 9 +ended [0-9]+ runs \([0-9.]+%' \
+         | tail -1 | grep -oE '\([0-9.]+%' | tr -d '(%')
+    cb=$(printf '%s' "$raw" | grep -oE 'case-B insert: committed=[0-9]+' | tail -1 | cut -d= -f2)
+    [ -z "$mean" ] && { echo "     VOID: no [luavmfast] dump in the window (raise secs)" | tee -a "$LOG"; echo VOID; return; }
+    echo "     MEAN run length $mean | SETTABLE ${sb:-?}% of bails | case-B commits ${cb:-0}" | tee -a "$LOG"
+    printf '%s\t%s\t%s\n' "$mean" "${sb:-}" "${cb:-0}"
+}
+
+VM=""; CM=""; VS=""; CS=""
+for r in $(seq 1 "$ROUNDS"); do
+    echo "== round $r/$ROUNDS ==" | tee -a "$LOG"
+    if [ $((r % 2)) = 1 ]; then order="VARIANT CONTROL"; else order="CONTROL VARIANT"; fi
+    for arm in $order; do
+        if [ "$arm" = VARIANT ]; then res=$(round VARIANT "$VAR" | tail -1)
+        else                          res=$(round CONTROL "$CTL" | tail -1); fi
+        [ "$res" = VOID ] && continue
+        m=$(printf '%s' "$res" | cut -f1); s=$(printf '%s' "$res" | cut -f2)
+        if [ "$arm" = VARIANT ]; then VM="$VM $m"; VS="$VS $s"; else CM="$CM $m"; CS="$CS $s"; fi
+    done
+done
+
+echo | tee -a "$LOG"
+echo "== RESULT ==" | tee -a "$LOG"
+python3 - "$VM" "$CM" "$VS" "$CS" <<'PY' | tee -a "$LOG"
+import sys
+def nums(s): return [float(x) for x in s.split() if x]
+vm,cm,vs,cs = (nums(a) for a in sys.argv[1:5])
+if not vm or not cm:
+    print("  [FAIL] one arm produced no valid round — nothing to compare, and a one-armed");
+    print("         comparison is not a weaker result, it is not a result."); raise SystemExit
+print(f"  mean run length  VARIANT {vm}  -> {min(vm):.2f}-{max(vm):.2f}")
+print(f"                   CONTROL {cm}  -> {min(cm):.2f}-{max(cm):.2f}")
+# THE ACCEPT RULE (R239): claim a difference only when the sample RANGES DO NOT OVERLAP.
+if min(vm) > max(cm):
+    print(f"  ✅ DISJOINT — the variant runs longer per entry on this device: "
+          f"{min(vm)/max(cm):.3f}x-{max(vm)/min(cm):.3f}x")
+elif min(cm) > max(vm):
+    print(f"  ⚠ DISJOINT THE OTHER WAY — the variant is WORSE on device: "
+          f"{min(cm)/max(vm):.3f}x-{max(cm)/min(vm):.3f}x")
+else:
+    print("  ○ RANGES OVERLAP — no difference established by this sample. That is 'not shown',")
+    print("    NOT 'no effect': add rounds before concluding anything.")
+if vs and cs:
+    print(f"  SETTABLE share of bails  VARIANT {min(vs):.1f}-{max(vs):.1f}%   CONTROL {min(cs):.1f}-{max(cs):.1f}%")
+PY
+echo | tee -a "$LOG"
+if [ -n "$REVERT" ]; then
+    echo "  to put your build back:  \"\$ADB\" install -r $REVERT" | tee -a "$LOG"
+    echo "  NEVER 'adb uninstall' — it wipes saves and stars." | tee -a "$LOG"
+else
+    echo "  ⚠ could not identify the previous build ($BEFORE) — pick the revert target deliberately." | tee -a "$LOG"
+fi
+echo "  log: $LOG"

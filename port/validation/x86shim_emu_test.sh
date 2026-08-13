@@ -9,7 +9,22 @@ set +e
 # box runs the owner's services and the standing rule is: kill only by exact id. The
 # emulator this script starts is the only one it may stop, so its PID is captured and used.
 
-( sleep 900; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &   # watchdog
+# R775aj: THE WATCHDOG IS COMPUTED, NOT 900. It was a fixed 900 s while the phases below can
+# legitimately take 240 (boot cap) + INST_T (600 by default) + 540 (6x90 s of measurement) = 1380 s.
+# So the watchdog fired 480 s BEFORE a slow-but-legal run could finish, killing the emulator in the
+# middle of the measurement — and a killed measurement does not look like a failure, it looks like a
+# short run with fewer progression lines.
+#
+# That made R775af's own advice unactionable: its refusal message says "Raise ABSHIM_INSTALL_TIMEOUT
+# and retry", and raising it past ~120 s only moved the failure from an honest refusal to a
+# truncated log. A guard that silently converts one failure mode into a quieter one is worse than no
+# guard, which is the shape of defect this file keeps finding.
+#
+# INST_T is resolved HERE, before the watchdog that depends on it, rather than at its point of use.
+INST_T="${ABSHIM_INSTALL_TIMEOUT:-600}"
+WATCHDOG=$(( 240 + INST_T + 540 + 180 ))   # boot cap + install cap + measurement + margin
+echo "   watchdog ${WATCHDOG}s (boot 240 + install $INST_T + measure 540 + margin 180)"
+( sleep "$WATCHDOG"; adb emu kill 2>/dev/null; { P=$(cat "${EMUPIDF:-/tmp/abshim-emu.pid}" 2>/dev/null); [ -n "$P" ] && kill -9 "$P" 2>/dev/null; } ) &   # watchdog
 # R478/R770: overridable. This was hardcoded, and R478 stayed UNRESOLVED partly because the only
 # way to test a different mirror build was to overwrite a PROTECTED artifact name (seven PROOF
 # attributions cite `-x86shim-release.apk`). An env var costs one line and touches no evidence.
@@ -36,7 +51,9 @@ cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
 # carried on and "watched the shim boot" for an app that was never installed, so the failure
 # produced a plausible-looking log instead of an obvious stop. Overridable for the same reason
 # ABSHIM_APK is (R478/R770): the alternative is editing a tracked file to run one experiment.
-INST_T="${ABSHIM_INSTALL_TIMEOUT:-600}"
+# Resolved at the top of this file now (R775aj) — the watchdog has to be sized from it, and a
+# second `INST_T=` here would let the two drift apart, which is how the tension arose in the first
+# place.
 # R775af, second half: this used to log the stall and CARRY ON, then exit 0. The run that follows
 # is watching an app that is not installed, so it produces a full, plausible-looking log —
 # progression shots, "launched; watching the shim boot+render" — for a measurement that cannot

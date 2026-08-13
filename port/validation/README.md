@@ -779,6 +779,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 | `port/validation/phone_halfrate_check.sh` | settle ABSHIM_HALFRATE in one command, WITHOUT letting fps stand in for pitch. |
 | `port/validation/phone_mem_soak.sh` | does resident memory grow without bound on the PHYSICAL A56? @needs-device. |
+| `port/validation/phone_luainsb_ab.sh` | the case-B Lua insert on the A56, alternating arms, measured in EXACT COUNTERS (mean run length, SETTABLE bail share) — deliberately NOT fps, which cannot resolve 8% (R775u/R775aj). @needs-device. |
 | `port/validation/phone_nativemix_ab.sh` | does the native mix block actually raise the frame rate, ALTERNATING. |
 | `port/validation/proof_sources.sh` | record where each shipped PROOF_*.png came from. |
 | `port/validation/reproof.sh` | re-capture every proof image whose attribution the gate has invalidated. |
@@ -787,6 +788,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_axmlsdk.sh` | the targetSdk patcher must edit the RIGHT attribute, and fail when it edits none. @stage1. |
 | `port/validation/test_blastradius.sh` | no script may kill by PATTERN. This box runs the owner's own services. @stage1. |
 | `port/validation/test_bumpdated.sh` | the deliverable-hash bump must not rewrite DATED claims — scope is per-line, not per-file. @stage1. |
+| `port/validation/test_emuwatchdog.sh` | the emulator watchdog must OUTLAST the run it guards — a fixed 900 s killed slow-but-legal runs 480 s early, and a killed measurement reads as a short run, not a failure (R775aj). @stage1. |
 | `port/validation/test_buildnames.sh` | every build variant must write a DISTINCT, correctly-labelled APK. @stage1. |
 | `port/validation/test_capped.sh` | regression tests for capped_counts.py and lib_metrics.sh's saturated_report. |
 | `port/validation/test_declinecount.sh` | a substitution that can DECLINE must count both arms. @stage1. |
