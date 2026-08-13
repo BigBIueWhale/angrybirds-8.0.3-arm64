@@ -126,7 +126,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
 > ⭐⭐ **R775aq BUILT AND VERIFIED CASE A** (`ABSHIM_LUAINSA`; mismatch 0, 0 unpredicted bytes over
 > 4.4 M table diffs). Together the two inserts: SETTABLE bails **-76.1%**, mean run length
-> **5.67 -> 6.39 (+12.7%)**. **NOT PROMOTED — needs A56 evidence.**
+> **5.67 -> 6.39 (+12.7%)** — ⚠️ **but that is a CARD-UP scene; in GAMEPLAY it is 7.56 -> 8.10 = +7.1% (R775bp).** **NOT PROMOTED — needs A56 evidence.**
 > 🔬 **R775ar: that +12.7% moves x86 frame time by nothing measurable** (ranges overlap).
 > Mechanism unknown — R775bb withdrew the R64 citation (R64 measured COLD FIRST LAUNCH).
 > ⚠️ **R132 measured the A56 at 79-91% CPU-bound, eglSwapBuffers 1-2%, so the x86 null predicts
@@ -8670,6 +8670,42 @@ repo (`emu_episode_win.sh`'s coordinate space), in the source (`bridge_asset.c`'
 data (one timestamp) — never in my reasoning about it. **`ABSHIM_DISMISS` stays opt-in**, so the
 entire recorded series remains comparable and the new scene is something a future measurement chooses
 deliberately.
+
+## 🛑 R775bp — **THE HEADLINE "+12.7%" IS A CARD-UP NUMBER. In actual gameplay the two Lua inserts are worth +7.1% — the scene inflated the figure 1.8x.**
+
+With `ABSHIM_DISMISS` finally working, the obvious question is the one I had been answering in the
+wrong scene all day: **what are the inserts worth in gameplay?** Three arms, same harness, card
+dismissed:
+
+    no inserts   MEAN 7.56 per bail    SETTABLE 7.8% of bails
+    case B       MEAN 7.91             SETTABLE 4.1%      (+4.6%)
+    case B + A   MEAN 8.10             SETTABLE 2.1%      (+2.4%)
+                                       ---------------------------
+                                       total: +7.1%
+
+✅ **THE ARMS ARE MATCHED TO 0.02%** — `occupied(needs relink)` came out 5,188,078 / 5,187,540 /
+5,188,659 across the three. That is the check that makes a three-way comparison mean anything, and it
+is tighter here than the two-arm comparison R775aq relied on (1.87%).
+
+🛑 **AND IT CORRECTS THE NUMBER I HAVE BEEN QUOTING.** R775aq's *"5.67 → 6.39, +12.7%"* was measured
+behind the tutorial instruction card. **In gameplay the same work is +7.1% — the paused scene
+overstated it by 1.8x.** Nothing about the inserts changed; the scene did. The direction, the
+mechanism and the ordering (B larger than A, roughly 2:1) all reproduce; **only the magnitude was
+scene-inflated**, and it was inflated in the flattering direction.
+
+📌 **WHY THE CARD-UP SCENE EXAGGERATES.** With the card up the game is *"only partly simulating"* —
+less physics, less per-frame gameplay Lua, so `SETTABLE` inserts are a **larger share** of what the
+VM does (7.8% of bails in gameplay vs 12.9% card-up before any inserts). Removing a fixed cost from a
+smaller total is a bigger percentage. **The inserts were always going to look better in the quieter
+scene**, and nothing in the earlier entries said which scene they described because nothing had
+measured it.
+
+⚖️ **WHAT STANDS AND WHAT IS RESTATED.** Correctness is untouched — lockstep, completeness diff,
+UBSan, invariants, the played level. The **decision** is untouched: +7.1% for two verified inserts is
+worth having. What is restated is the **claim**: the honest headline is *"+7.1% mean run length in
+gameplay, +12.7% in a paused scene"*, and any future quote should say which. **The A56 measurement
+now has a target that is not inflated**, which matters, because a device run compared against 12.7%
+would have looked like a failure to transfer when it was nothing of the kind.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
