@@ -90,6 +90,42 @@ echo "   expected $EXPECT"
 echo "   clone    $GOT"
 if [ "$GOT" = "$EXPECT" ]; then
   echo "  [ OK ] BYTE-IDENTICAL — a bare clone reproduces the deliverable offline"
+  # ---- R775ba: AND THE BUILD THE OWNER ACTUALLY PLAYS -------------------------------------------
+  # Everything above proves the DELIVERABLE reproduces. That is not the artifact on the phone, and
+  # not the one README/RELEASE_NOTES/ONDEVICE/REPRODUCE tell a reader to install. Their reproduction
+  # rested on `rebuild_pinned.sh`, which rebuilds in the WORKING TREE — where untracked files and
+  # prior state can supply something the clone would not have. R775az found the same shape of gap in
+  # verify_apk.sh ("the deliverable has no network" != "the build you run has no network"), so the
+  # question is asked here too rather than assumed.
+  #
+  # Reuses the clone that is already built, so it costs one extra build_apk.sh, not a second clone.
+  PLAY_NAME=angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
+  PLAY_WANT="$(sha256sum "out/$PLAY_NAME" 2>/dev/null | cut -d' ' -f1)"
+  if [ -z "$PLAY_WANT" ]; then
+    echo "  [note] the play build is not present here, so its reproduction was NOT checked"
+  else
+    echo "== rebuilding the PLAY build in the same clone (the artifact the docs recommend) =="
+    if ( cd "$WORK/repo" && docker run --rm --network none -v "$PWD":/work \
+           -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 \
+           -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
+           -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1 \
+           ab-port bash /work/port/build_apk.sh ) >"$WORK/play.log" 2>&1; then
+      PLAY_GOT="$(sha256sum "$WORK/repo/out/$PLAY_NAME" 2>/dev/null | cut -d' ' -f1)"
+      echo "   expected $PLAY_WANT"
+      echo "   clone    ${PLAY_GOT:-<no apk produced>}"
+      if [ "$PLAY_GOT" = "$PLAY_WANT" ]; then
+        echo "  [ OK ] the PLAY build also reproduces byte-identically from a bare clone"
+      else
+        echo "  [FAIL] the play build does NOT reproduce from a clone — the artifact the docs tell"
+        echo "         a reader to install cannot be rebuilt from committed content alone."
+        exit 1
+      fi
+    else
+      echo "  [FAIL] the play build did not build in the clone. Last lines:"
+      tail -12 "$WORK/play.log" | sed 's/^/         /'
+      exit 1
+    fi
+  fi
   # R644b: --full is the only check that runs the command the README actually gives the user
   # (port/reproduce.sh), and it cannot live in the offline gate because its first step needs the
   # network. So it is run "deliberately" — which means, in practice, run once and then forgotten,

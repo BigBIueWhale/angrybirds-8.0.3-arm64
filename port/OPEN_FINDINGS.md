@@ -136,7 +136,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > R773n's own, now annotated in place.** ✅ **R775az CONFIRMED the network strip on the PLAY build
 > `e7b2c21b2f18f166` (not just the deliverable): 0 live INTERNET, every network permission mangled,
 > zero libc network symbols — and fixed `verify_apk.sh`, which had been reporting FAILURES:1 on that
-> build for its own documented fixes.** The stale figures below are kept for history:
+> build for its own documented fixes. ⭐⭐ **R775ba then proved the PLAY build REPRODUCES byte-identically
+> from a bare clone (never checked before — only the deliverable was) and carries the same signer, so
+> it has now been asked every question the deliverable is asked, with none outstanding.**
+> The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -8068,6 +8071,55 @@ structural assertion that the default arm remains `bad()`.
 disagreed across two findings; here, prose and exit code disagreed inside one script. **A verifier
 whose message and verdict disagree teaches readers to ignore one of them** — and the one they learn
 to ignore is whichever is less convenient.
+
+## ⭐⭐⭐⭐⭐ R775ba — **THE BUILD ON THE PHONE HAD NEVER BEEN PROVEN REPRODUCIBLE FROM A BARE CLONE. It is now, byte-identically.**
+
+R775az's gap had a shape worth generalising: *"the deliverable has no network"* and *"the build you
+run has no network"* are different claims, and only the first had been checked. Asking the same
+question of the owner's **central** requirement — *"the process … should be a reproducible automated
+process that happens inside the docker container"* — found the same hole in a more important place.
+
+🔍 **`clean_clone_repro.sh` IS HARDCODED TO THE DELIVERABLE.** It clones tracked content only, runs
+`port/reproduce.sh`, and compares `out/angrybirds-8.0.3-arm64.apk`. **Nothing in it ever touched the
+play build.** That artifact's reproduction rested entirely on `rebuild_pinned.sh`, which rebuilds in
+the **working tree** — where 1,741 ignored paths, prior `out/` contents and other local state can
+supply something a fresh clone would not have. "12/12 unchanged" is a strong claim about
+determinism and a *weak* one about self-containedness.
+
+✅ **NOW CHECKED, AND IT PASSES:**
+
+    deliverable  expected 1bf098f32f67d452…   clone 1bf098f32f67d452…   [ OK ]
+    PLAY build   expected e7b2c21b2f18f166…   clone e7b2c21b2f18f166…   [ OK ]
+
+**Both reproduce byte-identically from a bare clone, offline.** The play build is rebuilt inside the
+*same* clone the deliverable was just verified in, so it costs one extra `build_apk.sh` rather than a
+second clone — and it runs BEFORE the freshness stamp is written, so the stamp now certifies both or
+neither.
+
+📌 **WHY THIS ONE MATTERED MOST.** The owner's request names reproducibility explicitly, and every
+document tells a reader to install the play build. Until now the reproducibility claim and the
+install recommendation pointed at **different artifacts**, and only the one nobody is told to install
+had been proven. That is precisely the R775t failure — a claim and a recommendation drifting apart —
+except the drift was between two *guarantees* rather than two documents.
+
+🔁 **THE GENERAL LESSON, now stated once for reuse:** every guarantee in this repo should be asked
+*"which artifact?"*.
+
+✅ **THE SIGNATURE, asked in the same turn rather than left as a next item.** Run inside `ab-port`
+(which has `apksigner`), both artifacts verify AND carry the **same** signer:
+
+    deliverable  Signer #1 SHA-256  d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4
+    PLAY build   Signer #1 SHA-256  d56d5b2eabc7953917e5d85605842548b0dfafe183b0aa1b75174b5fffd5deb4
+
+**That identity is load-bearing for the owner's saves**, not a formality: Android refuses to update
+across a different signer, so a shared certificate is exactly why `install -r` can swap builds
+without an uninstall — and why the standing "NEVER `adb uninstall`" rule is followable at all. The
+committed debug keystore (`port/debug.ks`) is what makes it stable across rebuilds; a per-build
+random key would have forced uninstall-and-lose-everything on every update.
+
+📋 **So the play build has now been asked every question the deliverable is asked:** network strip
+(R775az), reproducibility from a bare clone (here), performance features present, 16 KB alignment,
+asset provenance, identity, and signature. **None outstanding.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
