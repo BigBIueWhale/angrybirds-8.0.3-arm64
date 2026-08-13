@@ -86,9 +86,33 @@ if ! install_apk "$APK" 3 >/tmp/inst.log 2>&1; then
     exit 1
 fi
 echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
-: > /tmp/lvseen.txt
+: > /tmp/lvseen.txt; : > /tmp/lvctx.txt
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+# R775bn: ABSHIM_DISMISS=1 — tap the tutorial instruction card away so the run measures ACTUAL
+# GAMEPLAY. R775bm found every x86 measurement to date was taken with that card up ("only partly
+# simulating"), which scopes every absolute figure this harness has ever produced.
+#
+# OPT-IN, and that is deliberate rather than timid: every prior measurement was taken WITHOUT the
+# dismiss, so turning it on by default would silently make new numbers incomparable with the whole
+# recorded series. A flag keeps both scenes available and makes which one was used explicit.
+#
+# The checkmark sits at ~(0.633 W, 0.86 H) — read off R775bm's screenshot and expressed as a
+# FRACTION, because the tap must survive a different AVD resolution (R772w: coordinates calibrated
+# elsewhere land on menus here).
+if [ "${ABSHIM_DISMISS:-0}" = 1 ]; then
+    sleep 45
+    SZ=$(adb shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1)
+    W=${SZ%x*}; H=${SZ#*x}
+    if [ -n "$W" ] && [ -n "$H" ]; then
+        TX=$(( W * 633 / 1000 )); TY=$(( H * 86 / 100 ))
+        echo "dismiss: screen ${W}x${H}, tapping the instruction card's checkmark at ($TX,$TY)" >>"$LOG"
+        adb shell input tap "$TX" "$TY" >/dev/null 2>&1; sleep 3
+        adb shell input tap "$TX" "$TY" >/dev/null 2>&1; sleep 3
+    else
+        echo "dismiss: could not read wm size — card NOT dismissed, scene unchanged" >>"$LOG"
+    fi
+fi
 echo "launched; watching the shim boot+render (progression shots every 90s)" >>"$LOG"
 for t in 1 2 3 4 5 6; do
   sleep 90
@@ -101,6 +125,10 @@ for t in 1 2 3 4 5 6; do
   # nobody looked in time is worse than no number: it invites the conclusion that no level loaded.
   adb logcat -d 2>/dev/null | grep -aoE '(data/)?levels/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*(\.lua)?' \
     | sed 's|^data/||' >> /tmp/lvseen.txt 2>/dev/null
+  # R775bn: harvest WHOLE lines here too, not at the end. Twice now the end-of-run scan came back
+  # empty because logcat had rotated — the same mistake in the same file, once for the paths and
+  # once for their context. Checkpoint-time is the only time the evidence is still there.
+  adb logcat -d 2>/dev/null | grep -aE 'levels/[A-Za-z0-9_]+/' | head -4 >> /tmp/lvctx.txt 2>/dev/null
   echo "  +$((t*90))s: screenshot=${nb}B  pid=$(adb shell pidof com.rovio.angrybirds 2>/dev/null|tr -d '\r')  ${fr}" >>"$LOG"
 done
 echo "=== boot call[] sequence (first-call log, now un-flooded) ===" >>"$LOG"
@@ -132,7 +160,7 @@ sort -u /tmp/lvseen.txt 2>/dev/null > /tmp/lv.txt
 # `grep -o` had discarded the surrounding text, so open-vs-execute could not be told apart from the
 # log afterwards. A coverage figure whose MEANING is unrecoverable invites the wrong reading.
 echo "  sample lines (what the reference actually was):" >>"$LOG"
-adb logcat -d 2>/dev/null | grep -aE 'levels/[A-Za-z0-9_]+/' | head -3 | cut -c1-160 | sed 's/^/    /' >>"$LOG"
+sort -u /tmp/lvctx.txt 2>/dev/null | head -3 | cut -c1-160 | sed 's/^/    /' >>"$LOG"
 echo "  distinct: $(grep -c . /tmp/lv.txt 2>/dev/null || echo 0)" >>"$LOG"
 head -20 /tmp/lv.txt 2>/dev/null | sed 's/^/    /' >>"$LOG"
 echo "=== Lua VM LOCKSTEP VERDICT ===" >>"$LOG"

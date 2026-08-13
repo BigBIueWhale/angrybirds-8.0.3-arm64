@@ -8592,6 +8592,43 @@ long runs, **~5.0 M case-A and ~6.2 M case-B commits with `odd=0`, `walkguard=0`
 time**, plus 0 unpredicted bytes and 0 UBSan traps. **Level-variety coverage is the open part**, and
 it is now measured rather than assumed — which is the only reason it is stateable at all.
 
+## 🛑 R775bn — **THE 1,082 LEVEL SCRIPTS ARE THE LEVEL-SELECT UI, and the shim's own comment says so. I made the same rotation mistake twice, and the "dismiss the card" fix missed because `wm size` and the rendered frame disagree.**
+
+Three sub-questions from R775bm, each answered by something already in the repo or by a measurement
+that corrected me.
+
+🔢 **THE COUNT IS ENUMERATION, CONFIRMED TWO WAYS.** With the capture harvesting at every checkpoint
+it reports **`distinct: 1082`** — and R136aq's figure for the whole game is *"1082 level scripts"*.
+**Every** script, in a run that never left the tutorial. The mechanism is stated in this project's own
+source, `bridge_asset.c:512`: *"Redirecting every `data/levels/` open would also hit **menu previews
+and level-select thumbnails**."* So the level-select UI opens all of them. **Whether those opens
+EXECUTE each script's Lua is still not proven**, and I am not claiming it — the honest position is
+"1,082 opened by the level-select UI; execution unproven".
+
+🐛 **I MADE THE SAME MISTAKE TWICE IN ONE FILE.** R775bm fixed the *path* harvest to run at every
+checkpoint because the end-of-run scan lost everything to logcat rotation — and then I added the
+*context* harvest at the end, where it came back empty for exactly the same reason. **Fixed at the
+same point as the paths.** Twice is not bad luck; it is a shape I do not see when writing a
+capture: *the evidence expires before the summary runs*.
+
+🐛 **AND `ABSHIM_DISMISS` MISSED, for a reason worth keeping.** The tap was placed as a fraction of
+the screen, deliberately, so it would survive a different AVD (R772w). But `wm size` reports
+**320x640 portrait** while the game renders **640x320 landscape** — the screenshot's axes and the
+device's axes are transposed, so `(0.633 W, 0.86 H)` landed nowhere near the checkmark. **Fraction
+arithmetic does not save you if the two coordinate systems are rotated relative to each other**, and
+the flag stays opt-in so nothing recorded before it is affected.
+
+⚖️ **WHAT THIS CHANGES FOR THE PORT: nothing, and that is the point of writing it down.** The
+inserts' evidence is unaffected — call volume, invariants, lockstep, whole-table completeness, UBSan,
+and a played episode level. What moved is the **honesty of the scope**: the x86 absolute figures
+describe the tutorial scene, the level-variety claim is "opened, not played", and both are now
+written where the next reader will see them instead of inferring something better.
+
+⏹️ **AND I AM STOPPING THIS THREAD HERE.** Three runs have gone into a sub-question whose answer
+changes no decision. The remaining piece — open-vs-execute — is one line in the next run's log, and
+the capture that will produce it is now correct. **Spending another emulator cycle to close it today
+would be completeness for its own sake.**
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
