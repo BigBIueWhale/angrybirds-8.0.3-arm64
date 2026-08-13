@@ -7110,6 +7110,15 @@ on the majority path at all.
 That is the check worth doing on any new counter — a split that does not sum to its parent means the
 classifier is miscounting, and nothing else in the output would have shown it.
 
+✅ **AND THE RATIO IS STABLE, checked for free against a later dump in the same run:**
+
+    03:21:28   B 2,127,710   A 1,025,359   B share 67.5%   total 3,153,069
+    03:24:57   B 3,343,714   A 1,647,404   B share 67.0%   total 4,991,118
+
+**The share moved 0.5 pp while the sample grew 58%.** So B's dominance is a property of the
+workload, not of when the counter happened to be read — which is exactly the doubt a single
+snapshot leaves open, and it cost nothing to close because the dump is periodic (R775ae).
+
 📌 **The absolute counts are ~3x R773p's because this run played longer** (6.27 M absent-key inserts
 vs 2.23 M). **The RATIOS are what transfer**, and the parent structure reproduced itself: 98.4%
 absent-key, 99.4% free-node — the same shape R773p measured on a different run. That reproduction is
