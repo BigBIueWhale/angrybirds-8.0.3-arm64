@@ -7054,6 +7054,29 @@ right, and the counters do not currently split A from B. **Splitting `occupied(n
 1,171,615 into A and B is the cheapest next measurement** — it is another counter on an existing
 probe, and it decides whether the tractable half is B alone.
 
+✅ **THE PROBE IS BUILT (R775ae) — and the deliverable is byte-identical with it in.**
+`[luavmst] collision split: B(own main position, chain) / A(out of position, RELOCATE) /
+unclassifiable`, using the same arithmetic as `hg_str` (main position = `node + (hash & (2^lsz-1)) *
+HG_NODE_SZ`, string hash precomputed at `TString+8`, node layout `i_val +0 / key value +8 / key tt
++12 / next +16`). Non-string keys are counted **unclassifiable** rather than guessed.
+
+🔒 **Gated on `ABSHIM_GPROF`, and that was not optional.** The `lvm_st_*` counters it sits beside are
+under `#if defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)`, and **the deliverable carries
+`LUAVM_FAST`** — so two more increments there would have silently moved the deliverable's hash, hours
+after it was bumped, device-verified and re-reproduced. GPROF is *not* in the deliverable, so the
+probe cannot reach it. **Proven, not argued: rebuilt the deliverable with the probe in and it is
+still `1bf098f32f67d452`.**
+
+▶️ **TO GET THE NUMBER** (the box has `/dev/kvm`, so the mirror is available):
+
+    ABSHIM_MIRROR=1 ABSHIM_GPROF=1 ABSHIM_OPENLEVELS=1  …  port/build_apk_x86_release.sh
+    ABSHIM_APK=<that apk> bash port/validation/x86shim_emu_test.sh
+    grep '\[luavmst\] collision split' <the run's abshim log>
+
+`x86shim_emu_test.sh` already greps the `[luavmst]` family and takes `ABSHIM_APK` (R478/R770), so no
+harness work is needed. **Read it as: B large ⇒ build the chain-insert; A large ⇒ the remaining
+declines are mostly the unbounded-walk case and this item is smaller than 83% suggests.**
+
 📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
 unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
 bail does. That is not a limitation of this implementation; it is what the boundary means."*

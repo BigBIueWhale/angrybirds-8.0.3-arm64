@@ -1702,6 +1702,20 @@ static unsigned long long lvm_st_absent, lvm_st_nilslot, lvm_st_barrier, lvm_st_
 static unsigned long long lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown;
 /* R495: main position free (cheap insert) vs occupied (would need chain relinking). */
 static unsigned long long lvm_st_mainfree, lvm_st_maincoll;
+#ifdef ABSHIM_GPROF
+/* R775ae: split the COLLISION case into Lua's own two sub-cases. `occupied(needs relink)` is
+ * 1,171,615 declines — 83% of everything the native insert still refuses — but luaH_newkey
+ * treats them very differently:
+ *   B: the colliding node IS in its own main position -> chain the new key at a free node.
+ *      Three pointer writes, no chain walk, no node copy. Tractable.
+ *   A: it is NOT -> relocate it, which needs `while (gnext(othern) != mp)` to find its chain
+ *      predecessor. An UNBOUNDED READ LOOP inside what must be a bounded native path.
+ * Which of the two dominates decides whether this work is worth starting, and nothing measures
+ * it today. GPROF-gated on purpose: the deliverable carries LUAVM_FAST (so the counters above
+ * ARE shipped) but not GPROF, so this probe cannot change the shipped bytes — verified by
+ * rebuilding the deliverable to the same hash after adding it. COUNTER ONLY, nothing branches. */
+static unsigned long long lvm_st_collA, lvm_st_collB, lvm_st_collunk;
+#endif
 static unsigned long long lvm_ins_ok, lvm_ins_dec;   /* R504 */
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
@@ -2358,6 +2372,23 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                 } else lvm_st_tunknown++;
                 /* R495 step 1: is the CHEAP case (main position free, no relinking) common? */
                 if (hg_main_free) lvm_st_mainfree++; else lvm_st_maincoll++;
+#ifdef ABSHIM_GPROF
+                /* R775ae. Same arithmetic as hg_str: main position = node + (hash & (2^lsz-1))
+                 * * HG_NODE_SZ, with the string hash PRECOMPUTED at TString+8. Node layout:
+                 * i_val +0, key value +8, key tt +12, next +16. Only string keys are
+                 * classifiable this way; anything else is counted unknown rather than guessed. */
+                if (!hg_main_free && hg_main_node) {
+                    uint32_t cktt = 0, ckval = 0, chash = 0, cnode = 0; uint8_t clsz = 0;
+                    if (hg_r32(uc, hg_main_node + 12u, &cktt) && cktt == 4u
+                        && hg_r32(uc, hg_main_node + 8u, &ckval)
+                        && hg_r32(uc, ckval + 8u, &chash)
+                        && hg_r8(uc, h + 7u, &clsz) && clsz <= 31u
+                        && hg_r32(uc, h + 0x10u, &cnode)) {
+                        uint32_t cmain = cnode + (chash & ((1u << clsz) - 1u)) * HG_NODE_SZ;
+                        if (cmain == hg_main_node) lvm_st_collB++; else lvm_st_collA++;
+                    } else lvm_st_collunk++;
+                }
+#endif
 #ifndef ABSHIM_NOLUAINS
                 /* R504: the native no-collision INSERT. Every decline below was measured in R503.
                  * The write set is key(8) + flags(1) + value(8) + savedpc(4) and is COMPLETE by
@@ -2653,6 +2684,10 @@ static void lvmf_dump(void){
         lvm_st_freepos, lvm_st_rehash, lvm_st_tunknown);
     LOG("[luavmst] main position: FREE(no relink)=%llu  occupied(needs relink)=%llu",
         lvm_st_mainfree, lvm_st_maincoll);
+#ifdef ABSHIM_GPROF
+    LOG("[luavmst] collision split: B(own main position, chain)=%llu  A(out of position, RELOCATE)=%llu  unclassifiable=%llu",
+        lvm_st_collB, lvm_st_collA, lvm_st_collunk);
+#endif
     LOG("[luavmst] native insert: committed=%llu declined=%llu", lvm_ins_ok, lvm_ins_dec);
     /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
      * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish

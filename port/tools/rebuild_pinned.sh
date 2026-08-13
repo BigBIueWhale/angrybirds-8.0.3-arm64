@@ -87,9 +87,15 @@ done <<< "$PINNED"
 # installed on the owner's phone. Named so a moved hash cannot scroll past as one row among six.
 echo
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
-OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk 2>/dev/null | cut -c1-16)
 [ "$DEL" = "1bf098f32f67d452" ] && echo "  OK   deliverable  1bf098f32f67d452" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 1bf098f32f67d452)"
-[ "$OWN" = "a2225cbdadab641a" ] && echo "  OK   owner build  a2225cbdadab641a" || echo "  !!   OWNER BUILD MOVED: $OWN (expected a2225cbdadab641a)"
+# R775ae: the owner build moved twice on 2026-08-13 and this assertion tracked neither. It is now
+# the QUIET combined build — what the owner actually plays and what README/RELEASE_NOTES/ONDEVICE/
+# REPRODUCE all recommend (play_recommendation_check.sh keeps those four in agreement). The old
+# four-fix build a2225cbd is not retired, it simply is not what they run: BELYIELD becoming the
+# default (R775aa) moved it to e256936d0eaf0520.
+OWN_WANT=162486ee8cf656a6
+OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
+[ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 
 echo
 if [ "$MOVED" -eq 0 ]; then
