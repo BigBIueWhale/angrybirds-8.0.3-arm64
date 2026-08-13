@@ -6985,6 +6985,23 @@ verifier before the relink**, or there is no way to know the insert did what the
 have done. `ABSHIM_LUAVM_VERIFY` already proves the existing model exact over 55,030,836
 predictions — the new path must join it, not bypass it.
 
+🧩 **THE VERIFIER'S SHAPE, mapped from `ABSHIM_NFVERIFY` (`jni_entry.c:4999`), so the next session
+starts from a design rather than a blank file.** NFVERIFY's structure is: a reference buffer holding
+what the guest path WOULD have produced, a `pending` flag, and `cmp`/`diff` counters —
+`g_nf_ref[32768]`, `g_nf_verify_pending`, `g_nf_v_cmp`, `g_nf_v_diff`. It runs the native path, keeps
+the reference result, compares, and counts.
+
+**The SETTABLE analogue is harder in one specific way, and that is the whole difficulty:** NFVERIFY
+compares a *value* (a mixed audio buffer) that the guest recomputes independently. A table insert
+MUTATES guest state, so there is nothing to compare against unless the reference is produced
+*without* committing. Hence R773p's phrase **compute-discard-compare**: run the native insert to
+produce the resulting node/link layout, DISCARD it, let the interpreter do the real insert, then
+compare what the native path would have written against what the interpreter actually wrote.
+
+⇒ **The verifier must therefore be able to run the native insert with its commit suppressed.** That
+is a design constraint on the insert itself, not just on the verifier — and it is the reason this
+precondition cannot be bolted on afterwards. **Build the insert with a dry-run mode from the start.**
+
 📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
 unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
 bail does. That is not a limitation of this implementation; it is what the boundary means."*
