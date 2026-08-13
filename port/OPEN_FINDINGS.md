@@ -9187,6 +9187,18 @@ into this state. **One command settles it when the device returns:**
     "$ADB" shell pm path com.rovio.angrybirds        # -> /data/app/…/base.apk
     "$ADB" shell sha256sum <that path>               # -> compare against out/*.apk
 
+✅ **AND THE SCRIPT THAT WOULD ANSWER IT WAS BLIND AT EXACTLY THAT CASE — now fixed.**
+`phone_verify_all.sh` already resolves the installed digest against **every** `out/*arm64*.apk` and
+records the match to the tracked ledger, so running it first would normally settle this. But
+`e7b2c21b2f18f166` **no longer exists in `out/`**, and the no-match branch just said
+*"matches NO build in out/ — results would be unattributable"* **without naming it.** The one
+possibility worth the device window — a superseded build still installed — is by definition the one
+absent from `out/`, so the check went vague precisely where it mattered. It now greps the record for
+the digest and prints the citing lines, distinguishing *"superseded/renamed, here is the context"*
+from *"this repo never produced it"*. Additive and read-only: it can only print, never change the
+verdict. Two cases added to `test_phoneverify.sh` (lock bumped 9 → 11), each driving the real runner
+with a stub reporting a digest that matches nothing on disk.
+
 🔍 **WHY NO GATE CAUGHT IT, and this is the reusable part.** `index_consistency_check.sh` exists for
 precisely this — R775b wrote it after two index rows contradicted each other for two days — but **by
 deliberate design it reads only blockquoted TABLE rows** (`> |`), because the body of this record has

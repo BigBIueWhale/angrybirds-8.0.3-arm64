@@ -99,7 +99,27 @@ if [ -n "$ISHA" ]; then
         ( OUT=reports/shots
           ABSHIM_AVD="device:${MODEL:-unknown}/api${SDK:-?}"
           record_build "$BUILD" "phone_verify" ) | tee -a "$LOG"
-    else bad "installed digest ${ISHA%${ISHA#????????????}}… matches NO build in out/ — results would be unattributable"; fi
+    else
+        bad "installed digest ${ISHA%${ISHA#????????????}}… matches NO build in out/ — results would be unattributable"
+        # R775cf: "matches NO build in out/" is the WORST case to be vague about, because the most
+        # alarming possibility is precisely a build that no longer exists on disk — a SUPERSEDED one
+        # still installed on the phone. That is not hypothetical: the header contradicts itself over
+        # whether the A56 holds 162486ee… or e7b2c21b…, and e7b2c21b is the artifact R775be found
+        # undefined behaviour in AND is absent from out/. Without this the script would reject it
+        # without ever naming it, leaving the one question the device was needed for unanswered.
+        # Read-only, additive: it can only print, never change the verdict above.
+        _SH16=$(printf '%s' "$ISHA" | cut -c1-16)
+        _CITE=$(grep -rhoaE ".{0,86}${_SH16}.{0,50}" port/OPEN_FINDINGS.md README.md port/ONDEVICE.md \
+                     RELEASE_NOTES.md 2>/dev/null | head -3)
+        if [ -n "$_CITE" ]; then
+            say "  [note] the RECORD cites this digest — the phone is running a build that was"
+            say "         superseded or renamed. Context, so it can be identified without guessing:"
+            printf '%s\n' "$_CITE" | sed 's/^/           /' | tee -a "$LOG"
+        else
+            say "  [note] this digest appears nowhere in the record either — it is not a build this"
+            say "         repo has ever produced or described. Reinstall from out/ before measuring."
+        fi
+    fi
 else
     skip "device has no sha256sum — cannot attribute these results to a build"
 fi

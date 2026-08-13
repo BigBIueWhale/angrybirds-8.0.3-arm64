@@ -104,9 +104,46 @@ printf '%s' "$OUT" | grep -q '\[SKIP\].*marker present' \
 printf '%s' "$OUT" | grep -qE 'PASS=[0-9]+ FAIL=[0-9]+ SKIP=[0-9]+' \
   && ok "the summary reports PASS/FAIL/SKIP separately" || bad "the summary does not separate the three"
 
+# ---------------------------------------------------------------- R775cf: an UNKNOWN digest must be NAMED
+# "matches NO build in out/" is the worst case to be vague about: the most alarming possibility is a
+# SUPERSEDED build still installed on the phone, which by definition is no longer in out/. The header
+# currently contradicts itself over whether the A56 holds 162486ee… or e7b2c21b… — and e7b2c21b is
+# both absent from out/ AND the artifact R775be found undefined behaviour in.
+write_stub(){   # $1 = dir, $2 = digest the fake device reports
+  mkdir -p "$1"
+  cat > "$1/adb" <<STUBEOF
+#!/bin/bash
+a="\$*"
+case "\$a" in
+  devices) echo "List of devices attached"; printf 'STUB\tdevice\n' ;;
+  "shell pm path com.rovio.angrybirds") echo "package:/data/app/base.apk" ;;
+  "shell sha256sum '/data/app/base.apk' 2>/dev/null") echo "$2 /data/app/base.apk" ;;
+  "shell pidof com.rovio.angrybirds") echo 4321 ;;
+  "exec-out screencap -p") cat "$PWD/$PRE" ;;
+  "logcat -d -s abshim") echo "I abshim : init_array 125/125"; echo "I abshim : frame[900]" ;;
+  *) : ;;
+esac
+STUBEOF
+  chmod +x "$1/adb"
+}
+run_with(){ write_stub "$TMP/alt" "$1"
+            PATH="$TMP/alt:$PATH" ABSHIM_VERIFY_OUT="$TMP/alt-out" \
+              timeout 240 bash port/validation/phone_verify_all.sh 2>&1; }
+
+CITED_DIGEST="e7b2c21b2f18f166$(printf '0%.0s' $(seq 1 48))"
+O2=$(run_with "$CITED_DIGEST")
+printf '%s' "$O2" | grep -q 'the RECORD cites this digest' \
+  && ok "an installed build that is GONE from out/ but cited in the record is NAMED, not just rejected" \
+  || bad "a superseded build on the phone would be reported as unattributable with no way to identify it"
+
+O3=$(run_with "$(printf 'deadbeef%.0s' $(seq 1 8))")
+printf '%s' "$O3" | grep -q 'appears nowhere in the record either' \
+  && ok "a digest the repo has never produced is reported as exactly that" \
+  || bad "an entirely unknown build is not distinguished from a superseded one"
+
 echo
 echo "PASS=$PASS FAIL=$FAIL"
-EXPECT=9   # R775ce: 7 -> 9, for the two guards that keep this test's own fixture out of the real
+EXPECT=11  # R775ce/cf: 7 -> 9 -> 11, for the guards that keep this test's own fixture out of the real
            # evidence path. Bumping this number is meant to be a deliberate act — that is the whole
            # point of the lock — so it is changed here in the same commit that adds the assertions.
 TOT=$((PASS+FAIL))
