@@ -122,7 +122,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** The
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7680,6 +7680,45 @@ the A56 and a 20-minute soak (R775aj). **The phone disconnected mid-session and 
 SDK has since vanished entirely**, so neither can be run. Promoting on x86 evidence alone would be
 R507's mistake with extra steps. The arm64 build is one command away when the phone returns:
 `ABSHIM_LUAINSA=1` added to the play build's flag set.
+
+## ⭐⭐⭐ R775ar — **A 12.7% RUN-LENGTH GAIN MOVES x86 FRAME TIME BY NOTHING MEASURABLE. The insensitivity is a property of the workload, not of the effect being small.**
+
+R775al ran the fps A/B on case B alone (+8.1% run length), got overlapping ranges, and left the
+honest caveat that *"not shown" is not "no effect"* — the effect might simply have been under the
+instrument's ~3% floor. Case A makes the combined change **+12.7%**, half again as large, on the
+same instrument. So the question is worth re-asking with the bigger lever, and the answer is the
+same:
+
+    mean frame ms   NO INSERTS 17.86-18.17    BOTH INSERTS 17.88-18.04
+    p50  frame ms   NO INSERTS 16.75-17.00    BOTH INSERTS 16.75-17.00
+    ranges OVERLAP  ->  NO DIFFERENCE ESTABLISHED
+
+while between those *exact* arms the native VM went **5.67 -> 6.39 opcodes per entry (+12.7%)** and
+SETTABLE bails fell **76.1%**. Two runs per arm, ~30,000 frame intervals each, `ABSHIM_FRAMEHIST`
+(measured floor ~3%, R775al).
+
+⇒ **THIS UPGRADES THE CLAIM.** After R775al the honest reading was "too small to see". It is now
+"**frame time on this emulator is insensitive to Lua-VM efficiency across at least a 12.7% change**",
+which is a statement about the workload rather than about the size of one change. It matches R64's
+measurement that **~89% of wall time is blocked outside the shim in `eglSwapBuffers`**, and it is
+R521's lesson demonstrated rather than quoted: removing emulated work does not move frames when
+frames are not waiting on emulated work.
+
+📌 **WHAT IT DOES NOT SAY.** It is an **x86-emulator** result. The A56 renders 36-66 ms frames
+against this emulator's ~17 ms and is not swap-bound the same way, so **the device answer is still
+open and must be measured, not inferred** — the same reservation R775al recorded, now with more
+reason to actually take the measurement, because the device is where the two machines have disagreed
+before (R107, R132).
+
+🧾 **AND IT VINDICATES THE MEASUREMENT CHOICE.** R775ai/aj/aq were all specified in bails and run
+length, over explicit objection that fps is what a player feels. Had they been specified in fps,
+three real, independently reproduced improvements — including one that halved a bail cause and one
+that reproduced to the digit across sessions — would each have been recorded as "no effect".
+
+🐛 **The install stall (R508/R509) cost four runs this session** — >600 s, >1200 s, twice at >1800 s —
+each correctly refused rather than measured. Disk is not the cause (2.0 TB free). It is now frequent
+enough to be a material tax on every x86 measurement, and the harness's refusal is the only reason
+none of them became a quiet wrong number.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
