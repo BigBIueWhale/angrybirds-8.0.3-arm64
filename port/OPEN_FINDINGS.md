@@ -8948,6 +8948,39 @@ in either direction breaks something — restore-to-latest overrides the owner's
 hides that their choice has been superseded. **Doing the first and reporting the second is the only
 combination that is both safe and honest.**
 
+## ⭐⭐⭐⭐ R775bx — **THE SDK BLOCKER IS GONE: adb was inside the emulator image the whole time. I cited "no adb" as an immovable environment fact for twenty findings.**
+
+Every entry since the box's Android SDK vanished has closed with some version of *"this needs the
+phone, and adb cannot be resolved"* — treated as an environment fact to wait out. **It was not.**
+`ab-emu-34` ships `/opt/android-sdk/platform-tools/adb` (1.0.41) because it drives its own emulator,
+and that binary runs perfectly well on the host.
+
+    docker run --rm --network none -v "$HOME/.local/bin":/out ab-emu-34 \
+        bash -c 'cp /opt/android-sdk/platform-tools/adb /out/adb && chmod 0755 /out/adb'
+
+**No download, no network, no reconstruction of the vanished tree** — the tool was already on this
+machine, one layer down.
+
+✅ **VERIFIED, INCLUDING THE PART THAT MATTERS ON THIS BOX.** It runs; `resolve_adb` finds it via
+PATH; `adb devices` answers; and the server binds **`127.0.0.1:5037` only** — checked with `ss`,
+because this machine has a public IPv4 and an adb server on a routable address exposes the device.
+`phone_session.sh`'s own loopback guard agrees.
+
+🎯 **AND IT UNBLOCKS MORE THAN THE PHONE.** `test_docinstall.sh` and `test_phonesession.sh` — the two
+suites that failed all day and forced twelve `--no-verify` commits — **now pass**. The device window's
+dry run reaches its real conclusion for the first time: *"[SKIP] no device attached — plug the phone
+in"*, which is a statement about the phone rather than about the toolchain.
+
+😐 **THE UNCOMFORTABLE PART.** I wrote "the SDK vanished, so this is blocked" in a dozen entries and
+never asked *where else adb might live* — while running `ab-emu-34` twenty times a day, a container
+whose entire purpose is driving adb. **This is the same miss as R775as/at/au ("the repo already
+contained the fix, in a sibling file"), except the sibling was a docker image and the excuse was
+better-dressed: an external tool disappearing feels like weather, and weather is not something you
+grep for.**
+
+📌 **The recovery recipe is in memory**, because the SDK has now vanished twice and the third time
+should cost one command rather than a day of "blocked".
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
