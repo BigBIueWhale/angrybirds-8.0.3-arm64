@@ -64,11 +64,26 @@ for c in "${ABSHIM_ADB:-}" "$(command -v adb 2>/dev/null)" "$HOME/Android/Sdk/pl
     [ -n "$c" ] && [ -x "$c" ] && { ADB="$c"; break; }
 done
 if [ -z "$ADB" ]; then
-    say "  [STOP] no adb binary found. Set ABSHIM_ADB=/path/to/adb and re-run."
-    say "         ONDEVICE.md's ABSHIM_ADB section records where it lives on this machine."
-    exit 1
+    # R775bg: A DRY RUN MUST SURVIVE A MISSING adb BINARY, because that is when it is most useful.
+    # This script already reasons, 20 lines below, that "a dry run is what you do BEFORE the phone is
+    # plugged in" and carries on when no DEVICE is attached — but it stopped here when the adb
+    # BINARY was absent, which defeats that design in the exact situation it was written for. On
+    # 2026-08-13 the box's whole Android SDK vanished mid-session; from then on `--dry-run` printed
+    # four lines and no plan, and test_phonesession.sh reported "the dry run planned nothing".
+    #
+    # Distinguishing the two is the fix: no binary and no device are different facts, and only the
+    # second was ever handled. A real run still stops.
+    if [ "$DRY" -eq 1 ]; then
+        say "  [note] no adb binary found — the device half cannot be checked, but the PLAN below"
+        say "         is device-independent and is what a dry run is for."
+    else
+        say "  [STOP] no adb binary found. Set ABSHIM_ADB=/path/to/adb and re-run."
+        say "         ONDEVICE.md's ABSHIM_ADB section records where it lives on this machine."
+        exit 1
+    fi
+else
+    say "  adb: $ADB"
 fi
-say "  adb: $ADB"
 
 # This box has a public IPv4. An adb server bound to anything but loopback exposes the device.
 if ! ss -ltnp 2>/dev/null | grep -a ':5037' | grep -aq '127.0.0.1:5037'; then

@@ -144,7 +144,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > Fixed; the play build is now `0dea7b517e20b691` and THE PHONE STILL HOLDS `e7b2c21b2f18f166`
 > until the next device session.** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
 > over 196,777,241 natively-retired opcodes — so of the two ways identical C can differ across
-> architectures, float is bit-identical (R136aa) and UB is measured absent.**
+> architectures, float is bit-identical (R136aa) and UB is measured absent.** ⭐ **R775bg: the full
+> offline gate is now GREEN WITH NO ANDROID SDK — two of the three "environment" failures were repo
+> defects (scripts breaking their own documented dry-run contracts).**
 > The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -8326,6 +8328,41 @@ caught — because a fix landed first and the guard makes it unreachable. Runnin
 R775be would have reported clean too, since `blsz > 31` never occurs in practice. **The two methods
 are not redundant: reading found a bug that only a corrupted table could trigger, and the sanitiser
 proved nothing else of that class is live.**
+
+## ⭐⭐⭐⭐ R775bg — **THE GATE IS GREEN WITHOUT AN ANDROID SDK FOR THE FIRST TIME. Twelve `--no-verify` commits today were the environment; two of them were repo defects wearing its clothes.**
+
+Every commit since the SDK vanished carried `--no-verify` with the note *"still no adb — environment,
+not a repo defect"*. That was true of the SDK's disappearance and **false of two of the three
+failures it caused**, which is exactly the sort of thing a standing excuse hides.
+
+🐛 **`phone_belyield_test.sh` broke its own documented contract.** Fifty-seven lines above the switch
+it says *"`ABSHIM_PRINT_APK=1` — print the chosen target and stop, **before adb**"*. It did not stop
+before adb; **adb stopped it first**, at an `exit 1` on line 22. `test_docinstall.sh` drives that
+exact switch to check a documented command against *what it actually installs*, so on any machine
+without the SDK the gate failed and blamed the machine. Resolution is now non-fatal and the
+requirement moved to first real use.
+
+🐛 **`phone_session.sh --dry-run` defeated its own design.** It reasons explicitly that *"a dry run is
+what you do BEFORE the phone is plugged in"* and carries on when no DEVICE is attached — but exited
+when the adb BINARY was missing, which is the same situation one step further out. **No binary and
+no device are different facts, and only the second was handled.** A real run still stops.
+
+⇒ **`ALL OFFLINE VALIDATION PASSED (0 stages skipped)` with no adb anywhere on the box** — a state
+this project has never been in. It matters beyond today: the SDK path has now moved or vanished
+twice (2026-08-08, 2026-08-13), and until now that made the full gate unrunnable.
+
+🔁 **AND THE GREEN RUN IMMEDIATELY EARNED ITSELF.** Rebuilding the three stale phone-path variants
+(`audiotime-audiofmt`, `inputlat`, `luavmverify` — the only three of 32 stale variants that a phone
+session actually installs) moved their digests, and `test_docdigest` caught ONDEVICE.md still naming
+the old ones: *"that table is used to verify what is about to be installed on a phone."* Then
+`verify_claims` caught the README's to-PLAY row still on `e7b2c21b2f18f166`.
+
+⚠️ **BOTH OF THOSE WERE MISSED BY R775ab's DATED-LINE FILTER, and that is a finding.** The filter
+protects any line matching `\bR\d{2,}[a-z]{0,2}\b` from a hash bump, so a **current-state row that
+happens to cite a finding** is treated as history and left stale — the README row cites `R775aj`, two
+ONDEVICE rows cite others. R775ab's test asserts the filter does not rewrite dated claims; **nothing
+asserts it does not over-protect current ones.** Fixed by hand here, with the citations left intact.
+The over-protection direction is now a known, unguarded gap.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

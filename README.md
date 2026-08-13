@@ -178,7 +178,7 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 |---|---|---|
 | **reference** | `out/angrybirds-8.0.3-arm64.apk` = `1bf098f32f67d452` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
 | **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520` | the same port **plus the four fixes below**. Superseded — see the next row. |
-| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `e7b2c21b2f18f166` | **the four fixes PLUS the two the owner reported after them, PLUS the case-B Lua insert**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets 8% further per entry (R775aj, disjoint on the A56). Instrumentation compiled out. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `0dea7b517e20b691` | **the four fixes PLUS the two the owner reported after them, PLUS the case-B Lua insert**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets 8% further per entry (R775aj, disjoint on the A56). Instrumentation compiled out. |
 
 ⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
 

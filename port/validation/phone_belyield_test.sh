@@ -19,7 +19,16 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 . port/validation/lib_adb.sh 2>/dev/null || { echo "  [FAIL] lib_adb.sh missing"; exit 1; }
-ADB=$(resolve_adb) || { echo "  [FAIL] adb could not be resolved — environment, not a repo defect"; exit 1; }
+# R775bg: RESOLVED BUT NOT REQUIRED YET. This used to `exit 1` here when adb was absent, which
+# silently broke this script's OWN documented contract 57 lines below — "ABSHIM_PRINT_APK=1 — print
+# the chosen target and stop, BEFORE adb". It did not stop before adb; adb stopped it first.
+#
+# The cost was not theoretical: `test_docinstall.sh` drives exactly that switch to check a documented
+# command against WHAT IT ACTUALLY INSTALLS, so on any machine without the SDK the gate failed with
+# "phone_belyield_test.sh did not resolve under ABSHIM_PRINT_APK=1" — reported as an environment
+# problem when it was this line. Same shape as R775az (prose and behaviour disagreeing) and R775bc
+# (a device check running before the checks that need no device).
+ADB=$(resolve_adb) || ADB=""
 
 MS="${1:-100}"
 case "$MS" in 30|100) ;; *) echo "  [FAIL] threshold must be 30 or 100 (got '$MS')"; exit 2;; esac
@@ -92,6 +101,7 @@ esac
 . port/validation/lib_freshguard.sh 2>/dev/null || { echo "  [FAIL] lib_freshguard.sh missing"; exit 1; }
 freshguard "$APK" || exit 1
 
+[ -n "$ADB" ] || { echo "  [FAIL] adb could not be resolved — environment, not a repo defect"; exit 1; }
 D=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1; exit}')
 [ -n "$D" ] || { echo "  [FAIL] no device attached — plug the phone in and unlock it"; exit 1; }
 echo "  device: $D"
