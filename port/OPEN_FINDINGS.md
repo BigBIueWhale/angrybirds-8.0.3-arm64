@@ -44,8 +44,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > which **has no entry anywhere in this repo**, and it is a third of the floor. The supported claim is
 > R772e's pacing null over ~24.7k frames/arm.
 >
-> 🎯 **THE ONE THING WORTH DOING NEXT, and it needs no device: make BELYIELD the default so the
-> DELIVERABLE stops dropping audio.** `af05dc37` is built without it and therefore still drops audio
+> ✅ **DONE 2026-08-13 (R775aa): BELYIELD IS THE DEFAULT. The deliverable is now
+> `1bf098f32f67d452` and no longer drops audio.** The reasoning is R775x: `G.bel` is OUR mutex,
+> so the dropout was an artifact the PORT introduced and a faithful port should not have it.
+> Device-verified (`phone_verify_all` PASS=8 FAIL=0, fault families zero, provenance row
+> `device:SM-A566B/api36`) and **reproduced byte-for-byte from a bare clone**. The four belyield
+> variants and the owner's build `162486ee8cf656a6` are unchanged; `…-belyield30ms-quiet.apk` was
+> RETIRED because the flip made it an alias of the deliverable.
+>
+> 🎯 **NEXT:** nothing of this size is outstanding. The open items are the ones each entry names —
+> R775h's teardown control (needs a natural cached-process reclaim), and the Lua interpreter at
+> 44-46% of wall time, which is the largest remaining PERFORMANCE item and has never been
+> attempted against a calibrated harness (see the floor above).** `af05dc37` is built without it and therefore still drops audio
 > **5 times per playthrough, ~8.4 s dead** (R772n). The evidence side is FINISHED — R772k
 > pre-registered the criterion and R775e met it (three arm64 runs, ~43,800 yields, 0/0/0/0, memory
 > +1% over 41 min). ⚠️ **IT NEEDS A SMALL SOURCE CHANGE AFTER ALL — R775i, settled by the compiler.**
