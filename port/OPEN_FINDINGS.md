@@ -8557,6 +8557,41 @@ inserts is NOT demonstrated offline**, and the route that looked like it would p
 The remaining honest options are the device (where real progression exists) or a longer single-level
 soak — not this harness.
 
+## 🛑 R775bm — **THE x86 MEASUREMENTS WERE TAKEN BEHIND THE TUTORIAL INSTRUCTION CARD. The ratios survive; the absolute numbers are scoped, and I found it by looking at the screenshot.**
+
+Chasing R775bl's open coverage question, I added a "which levels did this run reach?" line to
+`x86shim_emu_test.sh` — nothing had ever recorded it, so *"how much level variety did that
+measurement cover?"* was unanswerable after the fact. **Three defects fell out, two of them mine.**
+
+🐛 **First run reported `distinct: 0`** — for a run that retired 291 M opcodes. Taken at face value
+that reads as *"the harness never reaches a level"*, R238's exact failure. **It was my capture:** it
+scanned `logcat -d` once at the end, and the level load had long since rotated out. Now harvested at
+every checkpoint. **A coverage number that reads 0 because nobody looked in time is worse than none.**
+
+🖼️ **Then I looked at the screenshot, and it corrected me twice.** `x86shim_t6.png` shows the game
+**in the tutorial level, behind its instruction card, SCORE 0** — so a level *is* loaded, and the
+run is **not free gameplay**. The record already warns about exactly this shape: *"an instruction
+card or modal leaves the scene only partly simulating."*
+
+⚖️ **WHAT THAT DOES AND DOES NOT COST.** The A/B **ratios stand**: both arms ran the identical
+harness and agreed on `occupied(needs relink)` to **0.0018%**, so they measured the same scene and
+the comparison is matched. What is now scoped is the **absolute** figures — "mean run length 6.39",
+"SETTABLE 3.5% of bails" describe *the tutorial level with its card up*, not free play. **R775ai/aq's
+conclusions are unchanged; their generality is narrower than a reader would assume**, and nothing in
+those entries said so because nothing measured it.
+
+🔢 **975 distinct level scripts appear in the log — and I am NOT claiming that as coverage.** A run
+that never left the tutorial card cannot have *played* 975 levels; this is enumeration. Whether those
+opens **execute** each script's Lua (which would be real insert-path coverage) or only read metadata
+is **unresolved**, because my capture used `grep -o` and discarded the surrounding line. Fixed to
+keep sample whole lines, so the next run can answer it. **Recording the number without the mechanism
+would have been the overclaim this file exists to prevent.**
+
+✅ **WHAT REMAINS SOLID.** Call-volume coverage of the inserts is very large and clean: across the
+long runs, **~5.0 M case-A and ~6.2 M case-B commits with `odd=0`, `walkguard=0`, `unread=0` every
+time**, plus 0 unpredicted bytes and 0 UBSan traps. **Level-variety coverage is the open part**, and
+it is now measured rather than assumed — which is the only reason it is stateable at all.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

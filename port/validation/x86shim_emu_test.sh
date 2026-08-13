@@ -86,6 +86,7 @@ if ! install_apk "$APK" 3 >/tmp/inst.log 2>&1; then
     exit 1
 fi
 echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
+: > /tmp/lvseen.txt
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "launched; watching the shim boot+render (progression shots every 90s)" >>"$LOG"
@@ -94,6 +95,12 @@ for t in 1 2 3 4 5 6; do
   nb=$(adb exec-out screencap -p 2>/dev/null | wc -c)
   adb exec-out screencap -p > /work/reports/shots/x86shim_t${t}.png 2>/dev/null
   fr=$(adb logcat -d -s abshim 2>/dev/null | grep -oE 'frame\[[0-9]+\] GL draws=[0-9]+' | tail -1)
+  # R775bm: harvest level markers EVERY checkpoint, not once at the end. The first version scanned
+  # only after the last window and reported "distinct: 0" for a run that was demonstrably sitting in
+  # a level — logcat had simply rotated the load line away. A coverage number that reads 0 because
+  # nobody looked in time is worse than no number: it invites the conclusion that no level loaded.
+  adb logcat -d 2>/dev/null | grep -aoE '(data/)?levels/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*(\.lua)?' \
+    | sed 's|^data/||' >> /tmp/lvseen.txt 2>/dev/null
   echo "  +$((t*90))s: screenshot=${nb}B  pid=$(adb shell pidof com.rovio.angrybirds 2>/dev/null|tr -d '\r')  ${fr}" >>"$LOG"
 done
 echo "=== boot call[] sequence (first-call log, now un-flooded) ===" >>"$LOG"
@@ -113,6 +120,21 @@ adb logcat -d -s Framework AndroidRuntime abshim 2>/dev/null | grep -iE 'Framewo
 #     that number is not a failure count.
 #   * `[luavm] <<< the native prediction DISAGREES` — emitted ONLY when lvm_bad is set. THIS is the
 #     failure signal, and it does not contain the word "mismatch" at all.
+# R775bm: WHICH LEVELS DID THIS RUN ACTUALLY REACH? Nothing recorded it, so "how much level
+# variety did that measurement cover?" was unanswerable after the fact — I tried to answer it from
+# four saved logs and got zero, not because the runs saw no levels but because nobody wrote them
+# down. That is R238's premise problem one step removed: R238 asks "was it in a level at all", this
+# asks "which ones", and a performance or correctness claim is scoped by the answer.
+echo "=== DISTINCT LEVEL SCRIPTS REACHED (the run's own coverage) ===" >>"$LOG"
+sort -u /tmp/lvseen.txt 2>/dev/null > /tmp/lv.txt
+# R775bm: keep a few WHOLE lines as well. The path alone answers "which", not "why" — 975 distinct
+# scripts in a run that never left the tutorial card is obviously enumeration rather than play, but
+# `grep -o` had discarded the surrounding text, so open-vs-execute could not be told apart from the
+# log afterwards. A coverage figure whose MEANING is unrecoverable invites the wrong reading.
+echo "  sample lines (what the reference actually was):" >>"$LOG"
+adb logcat -d 2>/dev/null | grep -aE 'levels/[A-Za-z0-9_]+/' | head -3 | cut -c1-160 | sed 's/^/    /' >>"$LOG"
+echo "  distinct: $(grep -c . /tmp/lv.txt 2>/dev/null || echo 0)" >>"$LOG"
+head -20 /tmp/lv.txt 2>/dev/null | sed 's/^/    /' >>"$LOG"
 echo "=== Lua VM LOCKSTEP VERDICT ===" >>"$LOG"
 echo "luavm_DISAGREES_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c 'DISAGREES')  (0 = no divergence)" >>"$LOG"
 adb logcat -d -s abshim 2>/dev/null | grep -E '\[luavm\] ' | tail -40 >>"$LOG"
