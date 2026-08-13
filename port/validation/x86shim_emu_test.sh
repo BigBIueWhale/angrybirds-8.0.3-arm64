@@ -31,7 +31,24 @@ adb shell settings put global airplane_mode_on 1 >/dev/null 2>&1
 # looked right (sys.boot_completed flips true in ~6s) and was refuted — `pm path android` answered
 # in 2s and the install still hung for 16 minutes.
 cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
-timeout 600 adb install -r "$APK" >/tmp/inst.log 2>&1 || echo "install: STALLED or failed (>600s)" >>"$LOG"
+# R775af: the 600 was hardcoded and it is not always enough. On 2026-08-13 a 94 MB mirror build
+# took >600 s to install into ab-emu-34 on this box and the run was VOID — worse, the script
+# carried on and "watched the shim boot" for an app that was never installed, so the failure
+# produced a plausible-looking log instead of an obvious stop. Overridable for the same reason
+# ABSHIM_APK is (R478/R770): the alternative is editing a tracked file to run one experiment.
+INST_T="${ABSHIM_INSTALL_TIMEOUT:-600}"
+# R775af, second half: this used to log the stall and CARRY ON, then exit 0. The run that follows
+# is watching an app that is not installed, so it produces a full, plausible-looking log —
+# progression shots, "launched; watching the shim boot+render" — for a measurement that cannot
+# exist. A caller checking $? saw success. Refuse instead: an install that did not happen is not
+# a run, and the exit code has to say so.
+if ! timeout "$INST_T" adb install -r "$APK" >/tmp/inst.log 2>&1; then
+    echo "install: STALLED or failed (>${INST_T}s)" >>"$LOG"
+    echo "  [FAIL] install did not complete in ${INST_T}s — NOT running the measurement against" >&2
+    echo "         an uninstalled app. Raise ABSHIM_INSTALL_TIMEOUT and retry." >&2
+    tail -3 /tmp/inst.log >&2 2>/dev/null
+    exit 1
+fi
 echo "install [$(tail -1 /tmp/inst.log)]" >>"$LOG"
 adb logcat -c >/dev/null 2>&1
 adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1

@@ -7087,6 +7087,38 @@ contradicted by a later body entry**, which is precisely R491 vs R773p. Both tim
 was found by reading, not by a gate — and this one was pointing at the largest remaining performance
 item in the project.
 
+## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
+
+First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
+`timeout 600`** to install into `ab-emu-34` on this box. The script logged it — and then carried on:
+
+    install: STALLED or failed (>600s)
+    install []
+    launched; watching the shim boot+render (progression shots every 90s)
+
+**It launched nothing, watched nothing, took progression screenshots of nothing, and exited 0.**
+`pm list packages | grep -c rovio` = **0** throughout. A caller checking `$?` saw success; a reader
+skimming the log saw a complete run.
+
+🐛 **AND THE DANGEROUS READING IS THE OBVIOUS ONE.** The `[luavmst] collision split` line would
+simply have been ABSENT from that log, and the natural conclusion is *"the probe does not fire"* —
+sending the next hours into debugging a counter that was never given a chance to run. The actual
+cause was three lines earlier in the same file. **This is the project's signature defect** (absence
+read as evidence) **wearing a new costume: absence of a measurement read as a measurement of
+absence.**
+
+✅ **BOTH HALVES FIXED.**
+
+* `ABSHIM_INSTALL_TIMEOUT` (default 600) — overridable for exactly the reason `ABSHIM_APK` is
+  (R478/R770): the alternative is editing a tracked file to run one experiment.
+* **The script now REFUSES** when the install does not complete — non-zero exit, a message naming
+  the override, and the tail of `/tmp/inst.log`. An install that did not happen is not a run.
+
+📌 **Why 600 s was not enough here is not established** — the box was quiet, `/dev/kvm` is present,
+and the same image has installed this artifact before. Emulator storage throughput is the obvious
+suspect and is not measured. **Recorded as unexplained rather than blamed**, because the fix (refuse,
+and let the operator raise the budget) does not depend on knowing.
+
 ## 🧮 R775ac — **THE LUA WORK MUST NOT BE JUDGED BY THE FPS HARNESS. R775u's floor makes that instrument blind to it, and ten exact counters already exist.**
 
 The header calls the Lua interpreter *"the largest remaining performance item"* (44-46% of wall
