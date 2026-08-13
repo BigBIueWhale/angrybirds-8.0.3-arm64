@@ -9156,6 +9156,54 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🛑 R775cc — **"ALL THREE FAULT FAMILIES ARE ZERO" COULD BE SAID ABOUT AN EMPTY LOG BUFFER — in the script every "device-verified" claim rests on.**
+
+`phone_verify_all.sh` produces the line this project quotes as device verification. Its check 3b
+counted three fault families and passed when all three were zero:
+
+    LG=$(adb logcat -d -s abshim)
+    HF=$(...grep -ac 'h_fatal');  UAF=$(...);  LGE=$(...)
+    if HF==0 && UAF==0 && LGE==0; then ok "all three fault families are zero"
+
+**Three `grep -c` over an EMPTY buffer return 0, 0, 0.** A run where the app never launched, or whose
+abshim lines had scrolled out of the 5 MiB ring, reported `[ OK ] all three fault families are zero`
+— a pass on the *absence* of evidence.
+
+🎯 **WHAT MAKES THIS CLEAR-CUT RATHER THAN A JUDGEMENT CALL: the fix already exists in the same file,
+eleven lines below, reading the SAME `$LG`.** Check 3c does
+`skip "no init_array line in the buffer - it scrolled, or this launch predates the log"`, and carries
+a measured rationale for it (the app emits ~202 lines/min, the ring holds at most ~225 min, so
+*"an absent line at this age carries no information either way"*). The failure mode was identified
+and applied to one of two neighbouring checks.
+
+✅ **FIXED and TESTED — `port/validation/test_faultcheck.sh` (new, `@stage1`, 11 cases).** An empty
+buffer is now a SKIP naming what to do about it; a populated clean buffer still passes; all five
+fault probes (`h_fatal`, `uaf-survive`/`zero page`/`wild`, `St9bad_alloc`, `St12length_error`,
+`logicerr`) still fail. The suite extracts the REAL region between `# >>> FAULTCHECK BEGIN/END`
+markers — the idiom `test_buildoverwrite.sh` already uses — and its **negative control reconstructs
+the pre-fix condition by neutering the guard in that same region, then confirms it reports OK about
+an empty buffer.** The vacuous pass is demonstrated, not asserted.
+
+⚠️ **THE HISTORICAL IMPACT IS UNDETERMINED, AND THAT IS THE HONEST ANSWER — I tried to determine it
+and could not.** The reasoning that *would* settle it is sound: any run that also printed
+`ok "all constructors ran (init_array 125/125)"` had a populated buffer, since 3c parses the same
+`$LG`. But **no capture of a real device run survives to apply it to.** `reports/shots/*` is
+gitignored, and `test_phoneverify.sh:63` runs the REAL `phone_verify_all.sh` from the repo root with
+a stubbed `PATH`, writing its simulated output to the very same
+`reports/shots/phone_verify/verify.txt` — so a genuine capture lives only until the next commit. The
+provenance ledger proves the runner DID execute on the A56 (`phone_verify_userfix … phone_verify_all.sh
+device:SM-A566B/api36 20260809`); it does not record what that run's buffer held.
+
+🐛 **AND I READ THE STUB'S OUTPUT AS A REAL DEVICE RUN, briefly, and drew a conclusion from it.** I
+found `verify.txt`, saw `[ OK ] all constructors ran (init_array 125/125)` beside the fault line, and
+concluded the historical claim was cleared. It was a fixture: `pid 4321` is `test_phoneverify.sh`'s
+stub, and the file's mtime was the precommit I had just run. **This is precisely the hazard that
+test's own header records having been caught once before** — a stub minting something that reads as
+device evidence. What exposed it was checking the mtime and the pid, not the content: **the content
+of a good simulation is indistinguishable from the real thing, so provenance has to be checked
+separately from plausibility.**
+
+
 ## 🛑 R775cb — **A QUEUED 40-MINUTE DEVICE PROCEDURE HAD A PREMISE CHECK THAT COULD NOT FAIL. Found by reading it while the phone was away — the one thing that window was good for.**
 
 `phone_mem_soak.sh` is one of the three items waiting on hardware. Its stated contract includes the

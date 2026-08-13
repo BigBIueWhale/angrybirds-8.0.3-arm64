@@ -159,6 +159,7 @@ say "== 3b. engine fault counters (the invariant, not a symptom) =="
 # "wild memory access absorbed into fresh zero pages" is the shim papering over an out-of-bounds
 # guest access so the run SURVIVES - quietly. Both markers ship in the release shim, so a phone run
 # can see them; nothing was looking.
+# >>> FAULTCHECK BEGIN  (extracted and exercised by test_faultcheck.sh — keep it self-contained)
 LG=$(adb logcat -d -s abshim 2>/dev/null)
 HF=$(printf '%s' "$LG" | grep -ac 'h_fatal')
 UAF=$(printf '%s' "$LG" | grep -acE 'uaf-survive|zero page|wild')
@@ -166,12 +167,23 @@ UAF=$(printf '%s' "$LG" | grep -acE 'uaf-survive|zero page|wild')
 # CORRUPT-LENGTH symptoms of the engine's documented COW _Rep hazard: the run can continue for minutes
 # after one, so "the game still looks fine" is not evidence against them.
 LGE=$(printf '%s' "$LG" | grep -acE 'logicerr|St11logic_error|St9bad_alloc|St12length_error')
-say "  h_fatal: ${HF:-0}   wild-access/uaf: ${UAF:-0}   logic/alloc/length errors: ${LGE:-0}"
-if [ "${HF:-0}" -eq 0 ] && [ "${UAF:-0}" -eq 0 ] && [ "${LGE:-0}" -eq 0 ]; then
-    ok "all three fault families are zero in the current log buffer"
+# R775cc: AN EMPTY BUFFER MUST NOT READ AS "NO FAULTS". Three greps over nothing return 0, 0, 0, and
+# this reported `[ OK ] all three fault families are zero` — a pass on the ABSENCE of evidence, and
+# "fault families zero" is quoted in the record as device verification. The check eleven lines below
+# already guards exactly this case for its own marker, with a measured rationale ("an absent line at
+# this age carries no information either way"); it reads the SAME $LG and this one simply never got
+# the same treatment. A skip says "not measured", which is the truth when nothing was captured.
+LGN=$(printf '%s' "$LG" | grep -ac 'abshim')
+say "  h_fatal: ${HF:-0}   wild-access/uaf: ${UAF:-0}   logic/alloc/length errors: ${LGE:-0}   (abshim lines: ${LGN:-0})"
+if [ "${LGN:-0}" -eq 0 ]; then
+    skip "the abshim log buffer holds NOTHING for this app - zero faults here is absence of evidence,
+       not evidence of absence. Launch the game, play briefly, and re-run before quoting this."
+elif [ "${HF:-0}" -eq 0 ] && [ "${UAF:-0}" -eq 0 ] && [ "${LGE:-0}" -eq 0 ]; then
+    ok "all three fault families are zero across ${LGN} abshim line(s) in the current log buffer"
 else
     bad "faults present - h_fatal ${HF:-0}, wild ${UAF:-0}, logic/alloc/length ${LGE:-0}; the session is degraded even if it looks fine"
 fi
+# <<< FAULTCHECK END
 
 say
 say "== 3c. did the engine actually come up whole? =="
