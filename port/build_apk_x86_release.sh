@@ -768,6 +768,13 @@ python3 /work/port/depermission.py "$WORK/AndroidManifest.xml" "$WORK/AndroidMan
 # from out/ is therefore load-bearing, not an oversight — which is why the emu_* scripts that name it
 # sit unrunnable rather than someone simply building it. If you need it, expect to either restore the
 # old binary or accept re-attributing those seven proofs, and do it deliberately.
+# >>> X86 NAMING BLOCK BEGIN (R775ao) — do not move the markers.
+# Everything between these two markers is PURE naming: it reads env vars and assigns X86R_APK, and
+# touches nothing else. test_buildnames_pairs.sh extracts this exact region and evaluates it once per
+# flag PAIR, which is what makes a ~400-combination sweep take a second instead of ~400 container
+# builds. It evaluates THESE LINES, not a reimplementation of them — the distinction that makes the
+# test worth having (ABSHIM_PRINT_NAME below does the same job for a single in-container run, but
+# sits after the shim compile and so is too slow to sweep).
 X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 [ "${ABSHIM_SKIP_AUDIO_DECODE:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-noaudiodec.apk"
 [ "${ABSHIM_NO_CUTOUT_FIX:-0}" = 1 ] && X86R_APK="angrybirds-8.0.3-x86shim-nocutout.apk"
@@ -1169,6 +1176,19 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.a
 # instance of a defect this file has already named twice — "the assignment form up there is the
 # defect, not any one flag" — so new flags go HERE, not up there.
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsb.apk"; fi
+# <<< X86 NAMING BLOCK END (R775ao)
+
+# ABSHIM_PRINT_NAME=1 — resolve the output name and exit, building NOTHING. Modelled on the same
+# switch in build_apk.sh, and added for the same reason it was added there: the naming rules are
+# spread over ~90 blocks and are where a real collision hid. A test that re-implemented them would
+# be testing its own copy; this makes the REAL code path answer in milliseconds.
+#
+# R775ao: build_apk.sh got this switch and a collision test; THIS file — which has ~4x more naming
+# rules and the assignment form that build_apk.sh mostly avoids — never did. That asymmetry is why
+# seven collisions happened here and were each found by eye. Emits NAME<TAB>FLAGS: the property that
+# matters is not "two settings differ" but "two settings compile DIFFERENT BINARIES yet would write
+# the SAME FILE", and only the flags can distinguish those.
+if [ "${ABSHIM_PRINT_NAME:-0}" = 1 ]; then printf '%s\t%s\n' "$X86R_APK" "$CUTFLAG"; exit 0; fi
 
 echo "== 3/5 swap ABIs: x86_64 shim in; 32-bit engine as emulated payload; strip other ABIs =="
 cd "$WORK"
@@ -1290,6 +1310,38 @@ find "$WORK" -exec touch -d @315532800 {} +
 (cd "$WORK" && TZ=UTC zip -q -r -X /tmp/uns_x86.apk .)
 zipalign -f -p 4 /tmp/uns_x86.apk /tmp/al_x86.apk
 
+# ---- R775ao: REFUSE TO OVERWRITE AN ARTIFACT THAT WAS BUILT FROM DIFFERENT FLAGS ---------------
+#
+# R775am cost this project an evidence artifact: MIRROR+OPENLEVELS+LUAINSB+GPROF resolved to
+# `…-gprof-mirror-openlevels.apk` — the name R775ag's measurement cites — and overwrote it with a
+# different program. Seven such collisions have been found by eye. A sweep of every flag PAIR
+# through the real naming block then measured the actual surface: **1,925 of 4,950 pairs silently
+# eat one flag's contribution to the name.**
+#
+# WHY THIS AND NOT "FIX THE 90 ASSIGNMENT RULES". Renaming them would change artifact names that
+# appear throughout the evidence (proof_provenance, findings, harness defaults), so the cure would
+# do a more certain damage than the disease. The name is not what has to be unique — what must not
+# happen is one build silently REPLACING a differently-compiled binary. So the check moves to the
+# write: remember the flags each artifact was built from, and refuse when they disagree.
+#
+# This would have stopped R775am at the point of damage rather than after it.
+# >>> X86 OVERWRITE GUARD BEGIN (R775ao) — test_buildoverwrite.sh evaluates this exact region.
+FLAGDIR="$OUTDIR/.buildflags"; mkdir -p "$FLAGDIR"
+FLAGF="$FLAGDIR/$X86R_APK.flags"
+if [ -f "$OUTDIR/$X86R_APK" ] && [ -f "$FLAGF" ]; then
+    PREV=$(cat "$FLAGF")
+    if [ "$PREV" != "$CUTFLAG" ] && [ "${ABSHIM_OVERWRITE_DIFFERENT:-0}" != 1 ]; then
+        echo "  [FAIL] $X86R_APK already exists and was built from DIFFERENT flags." >&2
+        echo "         existing: $PREV" >&2
+        echo "         this run: $CUTFLAG" >&2
+        echo "         Writing it would replace a differently-compiled binary under a name that" >&2
+        echo "         other evidence may cite (R775am destroyed one exactly this way). Give this" >&2
+        echo "         build its own name, or set ABSHIM_OVERWRITE_DIFFERENT=1 if you mean it." >&2
+        exit 1
+    fi
+fi
+# <<< X86 OVERWRITE GUARD END (R775ao)
+
 echo "== 5/5 sign =="
 # Use the SAME committed keystore as the arm64 build. /tmp/debug.ks was wiped by --rm every
 # run, so keytool minted a FRESH RANDOM KEY per build: two builds of identical source produced
@@ -1319,5 +1371,6 @@ if [ "$(stat -c %Y "$OUTDIR/$X86R_APK")" -lt "$ABSHIM_BUILD_START" ]; then
   echo "         file belongs to an earlier build with different flags. Refusing to report success." >&2
   exit 1
 fi
+printf '%s' "$CUTFLAG" > "$FLAGF"      # R775ao: recorded only after a successful write
 echo "DONE -> $OUTDIR/$X86R_APK"
 unzip -l "$OUTDIR/$X86R_APK" | grep -E 'lib/x86_64|classes.dex'

@@ -117,7 +117,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > converting them, with a `test_buildnames.sh` flag-PAIR case, is the strongest candidate for a
 > dedicated change.** ⭐ **R775an MEASURED the case-A chain walk at 0.28 nodes (72.1% need ZERO
 > steps; deepest ever seen is 3 in 1.7 M) — R775ad's "unbounded read loop" is REFUTED and case A,
-> the remaining third of insert declines, is the obvious next build.** The
+> the remaining third of insert declines, is the obvious next build.** ⭐ **R775ao MEASURED the
+> naming defect at 1,925 of 4,950 flag pairs (38.9%) and fixed it AT THE WRITE — artifacts now carry
+> their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
+> cites.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7527,6 +7530,54 @@ disassembled write set, the dry-run discipline, the compute-discard-compare veri
 whole-table completeness diff that would catch an unmodelled store. Expect roughly half of case B's
 effect — A is 32.5% against B's 67.5% of the same parent — so on the order of 3-4% more mean run
 length, and once again **not** an fps claim (R775al).
+
+## ⭐⭐⭐⭐ R775ao — **MEASURED THE NAMING DEFECT'S REAL SURFACE: 1,925 of 4,950 flag PAIRS eat a flag's name. Fixed at the WRITE, not by renaming 90 rules.**
+
+R775am called the assignment-form build name "the strongest candidate for a dedicated change" and
+guessed the surface was the ~20 remaining rules. **That guess was two orders of magnitude low.**
+
+🔬 **THE SWEEP.** `build_apk_x86_release.sh`'s naming block is now bracketed by markers, so a test
+can extract and evaluate **the real 407 lines** — not a reimplementation — once per combination.
+Every pair of the 100 naming flags it references was run through it
+(`reports/shots/R775ao_flagpair_collisions.txt`):
+
+    naming flags: 100      pairs tested: 4,950
+    PAIRS WHERE ONE FLAG'S NAME CONTRIBUTION IS SILENTLY EATEN: 1,925  (38.9%)
+
+Each of those is a pair that compiles two different binaries and writes them to one filename. Seven
+had been found by eye across the project's life.
+
+🛠️ **THE FIX IS AT THE WRITE, AND THAT IS A DELIBERATE CHOICE.** Making 90 assignment rules compose
+would rename artifacts cited in `proof_provenance.tsv`, in findings, and as harness defaults — **a
+certain damage to cure a possible one**, and this file already has R336's lesson that renaming
+evidence is how attribution breaks. The filename does not have to be unique. What must never happen
+is a build silently REPLACING a differently-compiled binary. So each artifact now carries the
+`CUTFLAG` it was built from in `out/.buildflags/<name>.flags`, and a build whose flags differ from
+the recorded ones **refuses**:
+
+    [FAIL] angrybirds-8.0.3-x86shim-adlerfast.apk already exists and was built from DIFFERENT flags.
+           existing:  -DABSHIM_ADLERFAST
+           this run:  -DABSHIM_ADLERVERIFY -DABSHIM_ADLERFAST
+
+**Verified end to end with real container builds, both directions:** the differing pair is refused
+(exit 1), and a same-flags rebuild still succeeds (exit 0). That second one is not a formality —
+`rebuild_pinned.sh` rebuilds all twelve artifacts on every run, so a guard that refused legitimate
+rebuilds would have broken every reproducibility claim in the repo.
+
+🔒 **`ABSHIM_PRINT_NAME` now exists for the x86 script too.** `build_apk.sh` has had it (and a
+collision test) for a long time; the file with **4x more naming rules and the assignment form** had
+neither. That asymmetry is the reason seven collisions happened here and each was caught by eye.
+
+✅ **`test_buildoverwrite.sh`** evaluates the extracted guard against four situations — absent, same,
+different, and the explicit override — plus asserts the sidecar is written only *after* a successful
+build and that the guard precedes signing (**refusing after the write would be theatre**).
+
+⚠️ **WHAT IS STILL TRUE: 1,925 pairs still produce misleading NAMES.** The guard stops the damage,
+not the confusion — a build can still be called something that hides a flag, it just cannot
+overwrite a differently-built artifact of that name. Renaming remains available and is now a
+*documented* choice not to make, with the number attached. **The same guard is NOT yet on
+`build_apk.sh`**, which has fewer assignment rules but the same hazard; that is the honest next step
+and it is not being claimed as done.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
