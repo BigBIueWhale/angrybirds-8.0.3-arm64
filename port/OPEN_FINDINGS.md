@@ -124,6 +124,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
 > write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** ⭐ **R775at then found that the target has NO `sha256sum`, so every x86 run had been measuring an UNVERIFIED artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34. 🛑 R775au: that fact was ALREADY in `emu_origcompare.sh` — the THIRD time this session the repo already contained what I was building; framing corrected, and the other 5 emu scripts converted off raw `adb install`.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
+> ⛔ **R775av: THAT WORK LIST IS SPENT — re-measured after the inserts, 89.0% of bails are
+> structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
+> down to 3.5%. Do NOT target another opcode; the only things that could reopen it are a cheaper
+> Lua→C boundary or a native allocator.** The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -7840,6 +7844,50 @@ verdict and retried three times, and an unresolved run reports **VOID** rather t
 
 `emu_origcompare.sh`'s remaining raw call is a guarded fallback (`if install_apk exists … else`) and
 is correct as it stands. `arm64_real_run.sh` targets the phone, not an emulator, and was left alone.
+
+## ⭐⭐⭐⭐⭐ R775av — **THE LUA WORK LIST IS EXHAUSTED, MEASURED: 89.0% of remaining bails are structurally blocked and the header's work list is stale. Re-derived from the post-insert run.**
+
+Every plan in this file still quotes R773p: *"`CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails"*. That
+list is now **wrong about its own biggest item** — R775aq took `SETTABLE` from 12.9% to 3.5% — so a
+future session reading it would target something already done. Re-measured from the build carrying
+both inserts:
+
+    CALL      op 28   40.1% of bails      structurally blocked: R471 measured its callees 92.5% C,
+                                          and a native VM cannot run a C function without
+                                          re-entering the emulator — bailing IS the boundary
+    TFORLOOP  op 33   35.3%               same ceiling: R491 measured its iterators 100% C, and it
+                                          is a CALL with a fixed argument shape
+    NEWTABLE  op 10   10.0%               needs ALLOCATION, which means calling the guest allocator,
+                                          which is the same re-entry
+    TAILCALL  op 29    3.6%               a call
+    ----------------------------------------------------------------------------------------------
+                      89.0%               BLOCKED
+    SETTABLE  op 9     3.5%               was 12.9% — the rest is rehash / dummynode / non-string
+    LEN / FORPREP / UNM / other  ~7.5%    small and fragmented
+
+⇒ **THE REACHABLE PRIZE IS GONE.** Not "hard" — *reached*. `SETTABLE` was the last large tractable
+item (R492: *"`SETTABLE` IS NOW THE WHOLE REACHABLE PRIZE"*), and R775ah/aq took it. What is left is
+89% boundary-crossing plus a fragmented ~11%, of which the biggest single piece is the `SETTABLE`
+remainder that declines for allocation, dummynode or non-string keys — the same three reasons.
+
+📌 **R136q SAID THIS AND WAS RIGHT FOR THE WRONG REASON.** It called the native VM "at a structural
+ceiling", and R136p rightly objected that this was *an argument from bail causes, not a measurement*.
+The objection stood for a long time and drove real work — including this session's, which found two
+tractable cases inside the "blocked" pile and proved them worth **+12.7% run length**. The
+conclusion has now been earned by measurement rather than asserted: the causes were re-counted
+AFTER the tractable part was removed.
+
+⚠️ **WHAT WOULD CHANGE THIS.** Nothing on the current list is worth attacking opcode-by-opcode. Two
+things could reopen it, and both are structural rather than incremental:
+* **making the Lua→C boundary cheaper** rather than avoiding it — 89% of bails are that crossing, so
+  its per-crossing cost is the whole game (R773m/R773n priced crossings; that is where to start);
+* **a native allocator**, which would unblock `NEWTABLE` (10.0%) and the `SETTABLE` rehash tail
+  together. R492/R493 declined it as "not worth reimplementing" when `SETTABLE` was 20% and cheaper;
+  that trade has now shifted, and the judgement deserves re-taking rather than inheriting.
+
+🚫 **AND WHAT IS NOT WORTH DOING:** more per-opcode native implementations. `LEN`, `FORPREP` and
+`UNM` are 1.7%, 1.3% and 0.8% — together under 4% of bails, i.e. under 0.4% of run length by the
+ratio R775aq measured. That is below every instrument this project owns, including the new one.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
