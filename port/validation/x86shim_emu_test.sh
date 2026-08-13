@@ -213,6 +213,17 @@ adb logcat -d -s abshim 2>/dev/null | grep -E '\[luaop\]|\[luavmfast\]|\[luavmru
 # A static audit of tags over-reports badly (98 of 113 shim tags are simply for other builds), so the
 # check is per-run and empirical: compare the tags THIS run actually emitted against the tags that
 # reached this file. Anything in the difference is a measurement that was taken and discarded.
+# R775by: the guest profile's TOP-BLOCK rows, when the build carries GPROF. They share the [gprof]
+# tag with the summary line, so a `tail -N` over the whole family keeps the summaries (emitted last
+# per dump) and drops the 200 rows that say WHERE the time went — the one thing the profiler is for.
+# Take the last dump's rows explicitly.
+if adb logcat -d -s abshim 2>/dev/null | grep -aq '\[gprof\] #'; then
+    echo "=== GUEST PROFILE: hottest emulated blocks (last dump) ===" >>"$LOG"
+    # Each dump emits 200 rows (#01..#200), so the LAST dump's rows are the final 200 matches —
+    # and its HOTTEST are the first 20 of those. `tail -20` alone returns #181..#200, the coldest
+    # rows in the table, which is the opposite of what a profile is read for.
+    adb logcat -d -s abshim 2>/dev/null | grep -a '\[gprof\] #' | tail -200 | head -20 >>"$LOG"
+fi
 echo "=== INSTRUMENTS EMITTED BUT NOT CAPTURED (this run's own blind spots) ===" >>"$LOG"
 # Exclude all-numeric brackets: `frame[10201]` is a progress counter, not an instrument tag, and
 # the first version reported 33 of them alongside the 5 real findings — noise that would train a

@@ -8994,6 +8994,48 @@ existed elsewhere; "arm64 will not execute here" is a *capability* claim that wa
 re-measured. **The lesson is to check which kind a blocker is — not to assume every blocker is the
 soft kind.**
 
+## ⛔ R775bz — **PROFILED THE GUEST IN GAMEPLAY: the 61% is the Lua interpreter, DIFFUSELY. Hottest block 2.71%, and it is `luaV_execute`'s own dispatch. No new target.**
+
+R775bt found 61% of frame time is Unicorn running the game's ARM32 code and deliberately stopped
+there. **The one legitimate follow-up is "which code?"** — because a concentrated answer would be a
+new native-path target of the kind the Lua VM once was. Profiled with `ABSHIM_GPROF` **in the
+gameplay scene** (every previous guest profile was card-up, and R775bp showed what that distorts):
+
+    #01  engine+0x007de8b4   2.71%      #05/06 engine+0x007c800c/38  1.36% each
+    #02  engine+0x007c8348   1.76%      #07    engine+0x007c8070     1.28%
+    #03  engine+0x007c84fc   1.56%      #09    engine+0x007d1724     1.13%
+    #04  engine+0x007d1b9c   1.38%      #11    engine+0x007c8400     1.03%
+    … by #181 the rows are 0.12% each, over 53,796 distinct blocks
+
+⇒ **DIFFUSE. The hottest single block is 2.71% and the table is at ~1% by rank 11.** There is no
+concentrated hot spot to attack — the same shape R773k found for the load window (*"nothing in the
+top 20 exceeds ~5%"*), now established for gameplay.
+
+🎯 **AND THE HOT BLOCKS ARE THE LUA INTERPRETER — identified, not inferred from address ranges.**
+Disassembled against the landmarks decoded earlier today:
+
+* **`#09 engine+0x007d1724` is `luaV_execute`'s OPCODE DISPATCH** — `ubfx ip, r6, #6, #8 / and r3,
+  r6, #0x3f`, byte-for-byte the instruction sequence I decoded in R775ah to find `SETTABLE`.
+* **`#04 0x007d1b9c`** decodes operands the same way (`ubfx r2, r6, #0xe, #9` — the B/C field split).
+* `#02 0x007c8348` is a function prologue in the `luaH_*` neighbourhood; `#01 0x007de8b4` is a
+  byte-loop (`ldrb r0,[r2,#-1]`), the shape of a string/compare helper.
+
+**So the emulator's 61% is dominated by emulating the Lua interpreter itself** — the exact thing the
+native VM exists to replace, and which R775av measured as **89% structurally blocked** from further
+native replacement. **The profile and the bail analysis agree from opposite directions.**
+
+⛔ **THE LAST PERFORMANCE LEAD IS CLOSED, and closed with a measurement rather than an argument.**
+Every direction now has a number: opcodes (89% blocked), entries (106 ns, 0.10%), crossings (no
+tax), allocator (load-bearing), **and now the guest profile itself (diffuse, top block 2.71%,
+hottest code already targeted)**.
+
+🐛 **Two capture defects on the way, both mine, both the same shape as R775bt's.** The top-block rows
+share the `[gprof]` tag with the summary, so a `tail -N` over the family kept the summaries and
+dropped the table. Fixed — and then the fix returned rows **#181-#200**, the *coldest* in the table,
+because the last dump's rows are the last 200 lines and `tail -20` takes their end. **A profile read
+from the wrong end looks like a flat, uninteresting distribution** — which is very nearly the
+conclusion, and would have been reached for entirely the wrong reason.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
