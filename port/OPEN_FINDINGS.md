@@ -8893,6 +8893,34 @@ next `[perf-split]` announces itself instead of costing a cycle.** The three def
 this were each found by noticing an absence by hand; absences are precisely what a person does not
 notice.
 
+## 🛑 R775bv — **THE PREPARED DEVICE WINDOW WOULD HAVE ENDED BY RESTORING A SUPERSEDED BUILD. Found by reading the exit path, not by running it.**
+
+The case-A window has been dry-run, marker-checked and freshness-gated. **Its exit path was still
+wrong**, and it took reading the last twenty lines to see it.
+
+🔍 **`phone_luainsb_ab.sh` reverted to "whatever was installed before".** That is correct when the
+owner is already on the recommended build, and **wrong the moment they are not — which is exactly
+where things stand.** The phone holds `e7b2c21b2f18f166`; R775be's shift-bound fix moved the play
+build to `0dea7b517e20b691`. So the session would have measured, printed *"to put your build back"*,
+and left the owner on a **superseded** build while every document recommended a different one.
+
+**That is R772x's failure with the sign flipped.** R772x found a session *ending by replacing the
+build the owner chose*; this would have ended by faithfully restoring one that no longer exists in
+any recommendation — and the closing line would have called it success either way.
+
+✅ **NOW IT NAMES BOTH, and prefers the recipe.** When the pre-existing build differs from
+`rebuild_pinned.sh`'s `OWN_WANT`, the script says so and offers the **current** play build first,
+with "put back exactly what was there" as the explicit alternative. **The target comes from the build
+recipe, not from a document** — the same non-circularity R775ak gave `test_readmehash` and R775bj
+gave the header check. Resolver verified against the real `out/` tree; the dry run still passes with
+arms fresh, distinct, and differing by exactly case A.
+
+📌 **WHY THIS KIND OF DEFECT SURVIVES DRY-RUNNING.** Every check I built for this window validates
+the **inputs** — arms exist, are fresh, are distinct, carry the right markers. **Nothing validated
+the exit**, because a dry run with no device never reaches it. **The parts of a procedure a rehearsal
+cannot reach are exactly where an unrehearsed step hides**, and on this project that step costs the
+owner their game build rather than a rerun.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

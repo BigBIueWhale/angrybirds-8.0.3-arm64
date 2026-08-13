@@ -200,7 +200,30 @@ if vs and cs:
     print(f"  SETTABLE share of bails  VARIANT {min(vs):.1f}-{max(vs):.1f}%   CONTROL {min(cs):.1f}-{max(cs):.1f}%")
 PY
 echo | tee -a "$LOG"
-if [ -n "$REVERT" ]; then
+# R775bv: RESTORE TO THE CURRENT PLAY BUILD, not merely to whatever happened to be installed.
+#
+# The revert target was "what was there before", which is right when the owner is already on the
+# recommended build and WRONG the moment they are not. Right now they are not: the phone holds
+# e7b2c21b2f18f166 and R775be's shift-bound fix moved the play build to 0dea7b517e20b691. Reverting
+# blindly would end a device session by reinstalling a superseded build and calling it success —
+# R772x's failure ("a full session ENDED by replacing the build the owner chose") with the sign
+# flipped.
+#
+# So: name BOTH. What was there before is a fact about their phone and they may want it back; the
+# current recommendation comes from rebuild_pinned.sh's OWN_WANT — the build RECIPE, not a document.
+PLAY_WANT=$(grep -oE '^OWN_WANT=[0-9a-f]{16}' port/tools/rebuild_pinned.sh 2>/dev/null | head -1 | cut -d= -f2)
+PLAY_APK=""
+if [ -n "$PLAY_WANT" ]; then
+    for c in out/angrybirds-8.0.3-arm64-*.apk; do
+        [ -f "$c" ] || continue
+        [ "$(sha256sum "$c" | cut -c1-16)" = "$PLAY_WANT" ] && { PLAY_APK="$c"; break; }
+    done
+fi
+if [ -n "$PLAY_APK" ] && [ "$BEFORE" != "$PLAY_WANT" ]; then
+    echo "  ⚠ the build that was on the phone ($BEFORE) is NOT the current recommendation." | tee -a "$LOG"
+    echo "     install the CURRENT play build:  \"\$ADB\" install -r $PLAY_APK" | tee -a "$LOG"
+    echo "     ...or put back exactly what was there: ${REVERT:-<unidentified>}" | tee -a "$LOG"
+elif [ -n "$REVERT" ]; then
     echo "  to put your build back:  \"\$ADB\" install -r $REVERT" | tee -a "$LOG"
     echo "  NEVER 'adb uninstall' — it wipes saves and stars." | tee -a "$LOG"
 else
