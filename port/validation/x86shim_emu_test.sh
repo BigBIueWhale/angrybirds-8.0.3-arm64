@@ -171,7 +171,10 @@ adb logcat -d -s Framework AndroidRuntime abshim 2>/dev/null | grep -iE 'Framewo
 # emitted and then filtered away by the greps below, which is how "what dominates frame time" stayed
 # unanswered while the instrument for it already existed.
 echo "=== WALL-TIME SPLIT (only present in an ABSHIM_PERF build) ===" >>"$LOG"
-adb logcat -d -s abshim 2>/dev/null | grep -a '\[perf\]' | tail -3 >>"$LOG"
+# R775bt: match '[perf' not '[perf]' — the SECOND line is '[perf-split]', which breaks IN-shim into
+# emulator vs bridges vs JNI, and the literal-bracket grep silently excluded exactly the line that
+# answers "is the remaining cost something we could optimise, or the emulator itself".
+adb logcat -d -s abshim 2>/dev/null | grep -a '\[perf' | tail -4 >>"$LOG"
 echo "=== DISTINCT LEVEL SCRIPTS REACHED (the run's own coverage) ===" >>"$LOG"
 sort -u /tmp/lvseen.txt 2>/dev/null > /tmp/lv.txt
 # R775bm: keep a few WHOLE lines as well. The path alone answers "which", not "why" — 975 distinct

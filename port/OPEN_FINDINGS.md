@@ -8824,6 +8824,44 @@ the strength of a balance difference that does not exist.**
 the flag was never wired. **The question "what dominates frame time" was answerable in one build the
 whole time.**
 
+## ⭐⭐⭐⭐⭐ R775bt — **61% OF FRAME TIME IS UNICORN EMULATING THE GAME'S OWN ARM32 CODE. That is where the port's cost lives, and it reframes every performance question.**
+
+R775bs found IN-shim at 82-86% but could not say what inside it. There is a **second** line —
+`[perf-split]` — and my capture grepped for the literal `[perf]`, which does not match `[perf-split]`.
+**The one line that answers "is the remaining cost something we could optimise, or the emulator
+itself" was excluded by a bracket.** Widened, in gameplay:
+
+    [perf-split] IN-shim=4633ms = emulator=3342ms (61% of frame)
+                 + bridges=563ms (10%, 906,470 calls, GL 24ms)
+                 + JNI=726ms   (13%: dispatch 1ms + ART-blocking 725ms)
+    [perf]       OUT-shim (Java swap/vsync) 777ms (14%)
+
+⇒ **THE WHOLE FRAME, ACCOUNTED:** emulator **61%**, JNI/ART **13%**, bridges **10%**, swap/vsync
+**14%**. The rasteriser is 24 ms — **0.4%**.
+
+🎯 **THIS IS THE ANSWER TO "WHERE DOES THE TIME GO", and it is not where any of today's work was.**
+The 61% is Unicorn translating and running **the game's own ARM32 code** — physics, engine C++, the
+parts of Lua the native VM still hands back. Everything measured today (inserts, entries, crossings,
+the allocator) lives in the other 39%, and most of that is JNI/ART blocking and vsync, which are
+**waiting**, not computing.
+
+📌 **AND IT EXPLAINS THE NATIVE LUA VM's HISTORICAL WIN.** The VM was worth **1.27-1.4x** (R239/R669)
+precisely because it removes work from *this* 61% — retiring opcodes natively instead of emulating
+the interpreter. **That was the big lever, it was already pulled, and today's +7.1% is the tail of
+it.** Nothing about that is disappointing; it is what "the reachable prize is reached" (R775av) looks
+like measured from the other side.
+
+⚠️ **WHAT IT DOES NOT LICENSE.** *"Make the emulator faster"* is not a proposal — it is a category.
+Unicorn's ARM32 translation is third-party, the port is bit-exactness-bound to it (R136aa's
+5,776-pair float proof rests on it), and this project has no measurement of what a different
+translation strategy would cost or buy. **I am recording the 61% as a FACT, not as a plan**, and
+explicitly not proposing to act on it: the last time a large fraction invited an obvious plan
+(R773m's "reduce crossings"), the plan was refuted by the next measurement.
+
+📌 **Bracket-precision, again.** `[perf]` vs `[perf-split]` is the third capture defect in two days
+of the same shape — grep the tag, lose the sibling. **The instrument was on, the run was right, and
+the answer was thrown away by a character.**
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
