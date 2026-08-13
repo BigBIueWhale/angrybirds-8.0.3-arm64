@@ -97,7 +97,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
 > assumed.** Everything closed above was closed without it.
 >
-> 🔴 **THIS HEADER CONTRADICTS ITSELF ABOUT THE PHONE, AND IT IS NOT RESOLVABLE OFFLINE (R775cf).**
+> 🔴 **THIS HEADER CONTRADICTS ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVES IT
+> (R775ch): the line below is the OLDEST of the three — written 08-13 00:51 — and the best-supported
+> reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in. Install
+> `0dea7b517e20b691` (same build, shift bounded) next time the phone is attached. Confirm first with
+> `pm path` + `sha256sum`; the UB is guarded and the game plays, so this is housekeeping, not an
+> emergency.**
 > The line below says `162486ee8cf656a6`; ~90 lines further down this same blockquote says
 > *"THE PHONE STILL HOLDS `e7b2c21b2f18f166`"*. They cannot both be true. **It matters: measured from
 > the bytes, `162486ee` carries NO case-B insert, while `e7b2c21b` carries the insert R775be found
@@ -9164,6 +9169,43 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🔴 R775ch — **DATED THE THREE CLAIMS WITH `git log -S`, AND IT RESOLVES R775cf THE OTHER WAY: the phone most likely holds `e7b2c21b2f18f166` — the build with the UB.**
+
+`git log -S` is a clock the record does not have. Applying it to the conflicting claims and to the
+ledger row gives a single ordered timeline, every entry a commit date rather than prose:
+
+| when (2026-08-13) | what | source |
+|---|---|---|
+| **00:51** | header sentence *"THE BUILD ON THE PHONE IS `162486ee8cf656a6`"* written | `305c00a` — *"Correct a device claim in the header that I made stale an hour ago"* |
+| **04:21** | ledger `phone_verify` row moves `af05dc37…` → `1bf098f3…`, `env=device:SM-A566B/api36` | `4310c08` (R775aa) — a REAL device run |
+| **09:05** | case-B insert measured **on the A56** (disjoint 1.078x-1.083x, soak clean) | `bd239bd` (R775aj) — so a case-B build was installed by then |
+| **09:24** | play build promoted to `e7b2c21b2f18f166` | `0641788` (R775ak) |
+| **16:05** | *"the play build is now `0dea7b51…` and THE PHONE STILL HOLDS `e7b2c21b`"* | `c59409f` (R775be) |
+| 18:03 | last ledger touch — an **emulator** row (`env=abtest34`) | `c1f6042` (R775bk), not device evidence |
+
+🎯 **Ordered, the contradiction stops being symmetric.** The `162486ee` claim is the **OLDEST** of the
+three (00:51) — not the most current, which is how it reads sitting at the top of the header. The
+ledger row is **second oldest** (04:21) and **pre-dates the case-B build reaching the phone at
+~09:05**. The `e7b2c21b` statement is the **newest** (16:05), written by the session that had spent
+that morning doing device work with exactly that build.
+
+⇒ **The best-supported reading is that the A56 holds `e7b2c21b2f18f166`.** Nothing recorded an
+install after 16:05, and R775aj's 09:05 device run is direct evidence a case-B build was on the phone
+— which `162486ee` is not (measured: `lvm_insb` absent).
+
+😌 **AND THE PRACTICAL RISK IS LOW, which is why this is a correction and not an alarm.** R775be
+characterised the defect as `1u << blsz` with an unbounded guest byte, **"unreachable via `hg_str`'s
+guard"** — latent undefined behaviour of the x86/arm64 divergence class, not a live crash path. The
+game plays. The right action is unhurried: install `0dea7b517e20b691`, the same build with the shift
+bounded, next time the phone is attached.
+
+🐛 **I GOT THIS WRONG TWENTY MINUTES AGO AND THE ERROR IS INSTRUCTIVE.** R775cg concluded the ledger
+made the UB reading *"the least supported"*, because `1bf098f32f67d452` could not exist before 08-13
+so the row "must be recent". **That is inference about an age, in a file whose central finding —
+mine, in the same entry — is that it carries no timestamps.** The fix was one command I had not
+thought to run on it. **When a document has no clock, do not reason about when it was written: ask
+the version control system, which does.**
+
 ## ➖ R775cg — **THE PROVENANCE LEDGER CANNOT ANSWER "WHAT IS INSTALLED NOW" — it has no timestamp, and its rows are REPLACED IN PLACE. It does supply a third answer to R775cf.**
 
 Trying to settle R775cf from the tracked ledger instead of from prose. `reports/shots/provenance.tsv`
@@ -9193,8 +9235,15 @@ x86 sibling share one). The `20260809` values sit in that srcid column, where a 
 
 ⇒ The ledger supports *"the last time `phone_verify_all.sh` ran on the A56, the device held
 `1bf098f32f67d452`"*. It cannot support *"the device holds it now"*, because a later install by any
-route that does not call `record_build` leaves no trace. **It makes the alarming reading — the phone
-carrying `e7b2c21b`'s undefined behaviour — the LEAST supported of the three. It does not exclude it.**
+route that does not call `record_build` leaves no trace.
+
+⛔ **THE SENTENCE THAT STOOD HERE IS WITHDRAWN.** It said this made the phone-carries-`e7b2c21b`
+reading *"the LEAST supported of the three"* — reasoning that the ledger row was recent because
+`1bf098f32f67d452` post-dates R775aa. **R775ch dated the row instead of inferring its age: it was
+written at 04:21 on 08-13, BEFORE the case-B build was put on the phone at ~09:05 and before the
+16:05 statement that the phone still holds it.** The ledger is not late evidence overriding the
+prose; it is early evidence the prose supersedes. **The conclusion inverts — see R775ch.** I had the
+undated-ness of this file in hand and still guessed at an age instead of running `git log -S`.
 
 📝 **NOT proposing a timestamp column.** Adding one would change a format that `test_provshape.sh`,
 `test_proofprov.sh`, `test_phoneprov.sh` and the claim gate all assert against, to buy ordering
