@@ -9156,6 +9156,42 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## ➖ R775cd — **SWEPT THE WHOLE CLASS after R775cb/cc. It is SMALL: one more instance, and it is minor. Recorded so the sweep is not repeated.**
+
+Two vacuous-pass defects in two attempts (R775cb, R775cc) is the kind of hit rate that justifies
+looking at the rest rather than waiting to trip over the third. Scanned every `phone_*.sh` and
+`emu_*.sh` for the shape: **a pass guarded by a counter that reads zero because nothing was
+measured** — `X=$(… grep -c …)` or `$(… wc -l)`, then `[ $X -eq 0 ] && ok`.
+
+**Three candidates; two were already right.**
+
+* `phone_verify_all.sh:121` (resolver markers `H`/`O`) — **already correct.** The 0-and-0 case routes
+  to `skip "neither marker present — the log buffer may predate this build's launch"`, and only a
+  *non-zero-but-small* count reaches `ok`. My scanner flagged it because a 5-line lookback cannot see
+  which branch an `ok` belongs to; reading it settled it in seconds. **A scanner that finds candidates
+  and a human who classifies them is the right division here** — an automated verdict would have
+  logged a false positive against correct code.
+* `phone_verify_all.sh:182` — that is R775cc's own fix.
+* `emu_cutout.sh:190` — **genuine, and the only new one.**
+
+🔍 **The new instance, stated at its real size.** `CUTLINES_CTL=$(grep -ac '\[cutout\]' …control…)`
+returns 0 when the control log was never captured, and `ABSHIM_CUTOUT_ARM=fixed` sets
+`CUTLINES_CTL=0` in the script itself. Either way this scored
+`[ OK ] the control never logged [cutout] (arms really differ)` — **asserting the arms differ when
+there was no second arm.**
+
+⚖️ **It is materially less severe than R775cb/cc, and is labelled so rather than presented as a third
+equivalent find.** The guard immediately above already raises `bad` when the control shows no band,
+so a control-less run still ends `CUTOUT TEST FAILED`. The cost was an inflated PASS count and a
+false sentence — not a false verdict. **FIXED:** the no-control case is now a `[note]` scoring
+neither PASS nor FAIL, which is what "not measured" deserves in a script that has no `skip`.
+
+✅ **THE NEGATIVE RESULT IS THE POINT.** Across 23 `phone_*.sh` and every `emu_*.sh`, the class holds
+exactly three members, two of which were already handled correctly by their authors. **The
+verification layer is in better shape than two consecutive hits suggested**, and this is written down
+so the next session does not re-run the sweep to rediscover that.
+
+
 ## 🛑 R775cc — **"ALL THREE FAULT FAMILIES ARE ZERO" COULD BE SAID ABOUT AN EMPTY LOG BUFFER — in the script every "device-verified" claim rests on.**
 
 `phone_verify_all.sh` produces the line this project quotes as device verification. Its check 3b

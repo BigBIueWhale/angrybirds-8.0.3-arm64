@@ -187,8 +187,20 @@ else
                             || say "  note: ${L_FIX} px remain in the fixed arm"
 fi
 [ "${CUTLINES_FIX:-0}" -ge 1 ] && ok "the fixed build logged [cutout]" || bad "the fixed build never logged [cutout] — the code did not run"
-[ "${CUTLINES_CTL:-0}" -eq 0 ] && ok "the control never logged [cutout] (arms really differ)" \
-                               || bad "the control logged [cutout] — the arms are not what they claim"
+# R775cd: "the control never logged [cutout]" is only evidence if a control arm actually RAN. With
+# ABSHIM_CUTOUT_ARM=fixed this script sets CUTLINES_CTL=0 itself, and `grep -c` over a control log
+# that was never captured returns 0 too — either way this scored a PASS asserting "arms really
+# differ" when there was no second arm to differ from. Low severity, and stated as such: the missing
+# band already raises `bad` above, so the run still ends CUTOUT TEST FAILED. What it cost was a
+# spurious PASS and a sentence that was not true. A note scores neither, which is the honest verdict.
+if [ -z "$L_CTL" ] || [ ! -f "$OUT/cutout_control_abshim.txt" ]; then
+    say "  [note] no control arm ran (or its log was not captured), so '[cutout] absent from the"
+    say "         control' is not evidence that the arms differ — deliberately neither PASS nor FAIL"
+elif [ "${CUTLINES_CTL:-0}" -eq 0 ]; then
+    ok "the control never logged [cutout] (arms really differ)"
+else
+    bad "the control logged [cutout] — the arms are not what they claim"
+fi
 
 say
 say "PASS=$PASS FAIL=$FAIL"
