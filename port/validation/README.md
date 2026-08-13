@@ -786,6 +786,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_audioassert.sh` | prove the audio verdict can FAIL, fails for the right reason, and above all. |
 | `port/validation/test_axmlsdk.sh` | the targetSdk patcher must edit the RIGHT attribute, and fail when it edits none. @stage1. |
 | `port/validation/test_blastradius.sh` | no script may kill by PATTERN. This box runs the owner's own services. @stage1. |
+| `port/validation/test_bumpdated.sh` | the deliverable-hash bump must not rewrite DATED claims — scope is per-line, not per-file. @stage1. |
 | `port/validation/test_buildnames.sh` | every build variant must write a DISTINCT, correctly-labelled APK. @stage1. |
 | `port/validation/test_capped.sh` | regression tests for capped_counts.py and lib_metrics.sh's saturated_report. |
 | `port/validation/test_declinecount.sh` | a substitution that can DECLINE must count both arms. @stage1. |

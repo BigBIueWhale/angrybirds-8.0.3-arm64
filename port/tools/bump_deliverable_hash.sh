@@ -48,14 +48,29 @@ for f in $CUR; do
     before=$(grep -c "$OLD\|$SHORT_OLD" "$f" 2>/dev/null || true)
     [ "${before:-0}" -eq 0 ] && continue
     python3 - "$f" "$OLD" "$NEW" <<'PYEOF'
-import sys
+import sys, re
 p, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
-s = open(p, encoding='utf-8').read()
-# full form first, then any truncated prefix used for readability in prose
-s = s.replace(old, new)
-for k in (24, 16, 12, 8):
-    s = s.replace(old[:k], new[:k])
-open(p, 'w', encoding='utf-8').write(s)
+# R775ab: SKIP ANY LINE THAT DATES ITSELF. The scope argument above is about FILES, but the hazard is
+# per LINE: these four documents assert the current artifact AND carry dated measurements, and a
+# string replace cannot tell "the deliverable is X" from "on 2026-08-05, X measured 26-28 fps".
+# Bumping af05dc37 -> 1bf098f3 rewrote eight such claims, including screenshot paths to files that do
+# not exist, and attributed a month of measurements to a build that was hours old. That is the exact
+# "rewriting history into a lie" this tool's own header warns against, committed by this tool.
+# A current-state assertion does not carry a date or cite a finding; a historical one nearly always
+# does. Skipped lines are PRINTED, not silently left, because a silent skip is how the other half of
+# this class of bug survives.
+DATED = re.compile(r'20\d\d-\d\d-\d\d|\bR\d{2,}[a-z]{0,2}\b|\bcont\.\s*\d+')
+out, skipped = [], []
+for line in open(p, encoding='utf-8').read().split('\n'):
+    if (old in line or any(old[:k] in line for k in (24, 16, 12, 8))) and DATED.search(line):
+        skipped.append(line.strip()[:110]); out.append(line); continue
+    line = line.replace(old, new)
+    for k in (24, 16, 12, 8):
+        line = line.replace(old[:k], new[:k])
+    out.append(line)
+open(p, 'w', encoding='utf-8').write('\n'.join(out))
+for sk in skipped:
+    print("      [SKIPPED — dated/cited, review by hand] " + sk)
 PYEOF
     after=$(grep -c "$OLD\|$SHORT_OLD" "$f" 2>/dev/null || true)
     echo "  $f: $before reference(s) -> ${after:-0} remaining"

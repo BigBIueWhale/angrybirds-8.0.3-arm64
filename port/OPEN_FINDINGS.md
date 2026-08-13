@@ -6995,11 +6995,16 @@ seven *other* corruptions were found by grepping the bumped files for `1bf098f3`
 date, **after** the first one proved the tool could do this. **Nothing in the repo checks for a hash
 sitting next to a date that precedes it.**
 
-🔧 **THE FIX, specified not built** (the full gate was mid-run and R775w is a fresh lesson about
-editing live things): `bump_deliverable_hash.sh` should **refuse any line containing a date or an
-`R<number>` citation** and print them for a human, rather than rewriting them. Current-state
-assertions do not carry dates; historical ones almost always do. A stricter version could require the
-line to also name `angrybirds-8.0.3-arm64.apk`.
+✅ **FIXED AND GATED.** `bump_deliverable_hash.sh` now skips any line matching a date
+(`20\d\d-\d\d-\d\d`), an `R<number>` citation, or a `cont. N` reference, and **prints each skip for
+review** — a silent skip is how the mirror-image bug (a genuine current-state line left stale)
+survives. Three markers, not one: grepping by DATE found the seven reattributions, grepping by
+R-NUMBER found the retired alias still listed in the audit table. Neither alone finds both.
+
+`test_bumpdated.sh` (@stage1, 7 cases) pins the behaviour in both directions: the current-state
+assertion must still be updated, and a dated measurement / finding citation / `cont.` reference /
+screenshot filename must each survive untouched. Case 7 checks the tool still carries the
+predicate, so the suite cannot drift into testing a copy of the logic instead of the tool.
 
 📌 All eight restored by hand. **If you bump the hash again, grep the four files for the NEW hash
 adjacent to any date and check each one** — the tool will have done this to you too.
