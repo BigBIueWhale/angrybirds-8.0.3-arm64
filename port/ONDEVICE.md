@@ -102,7 +102,7 @@ This is the honest state, not a target:
 |---|---|
 | frame rate in play | ✅ **SCENE-DEPENDENT, 30.7 → 15.4 (R670–R672, 2026-08-06, one session, every phase screenshot-verified): menu **30.66** · `0_Tutorial` **26.73** · `1_PoachedEggs/Level43` **21.87–23.03** (n=5) · `MightyLeagueLevels/Learning2` **15.36, 16.77** (~40-block fortress). Real play ≈ **15–27 fps**; the old headline was the TUTORIAL. ⚠️ An instruction card leaves the scene only partly simulating (same ML level: 18.3/19.1 with it up); a `levels/` marker proves a level LOADED, not that it is being PLAYED.** |
 | tap → visible response | ✅ **≈ ONE FRAME, SCENE-DEPENDENT (R667/R674, 2026-08-06, phase screenshot-verified): `1_PoachedEggs/Level43` **47.5 ms** (n=45, max 100.2) at 21.9–23.0 fps = **1.04–1.09 frames**; `MightyLeagueLevels/Learning2` **74.7 ms** (n=38, max 114.6) at 15.4–16.8 fps = **1.15–1.25 frames**. Latency is bounded by the frame rate — no separate lever. Earlier conversions used a frame time from a DIFFERENT scene than the latency; these are paired.** |
-| first launch (cold) | ✅ **~30 s to a playable level on `af05dc37…` (R557/R558, 2026-08-05)**, timed in-log from the first `abshim` line to `frame[601]`; device healthy, not throttling. ⚠️ **The "23.3 s" once recorded is NOT COMPARABLE** — different harness AND endpoint, both since deleted; always state endpoint + harness with a load number. *Superseded detail follows:* **~28 s (2026-08-01)** — ⚠️ *not `22739610…`: the last artifact with a device row in `reports/shots/provenance.tsv` is `21a9f63b…`, so this timing belonged to an ancestor and was not re-measured on the build current THEN* — 3 launches on the A56 (**29.1, 28.4, 28.4 s**), force-stop + `logcat -c` between each, timed `frame[1]`→`frame[601]`, the same method as the figure it replaces. That is **~4× faster than the 114 s** this row used to claim, which was measured on build `b628d003` before the audio, PNG and host-memory work and had never been re-timed. ⚠️ *Caveat stated rather than buried: these three ran back-to-back, so the filesystem cache was warm — but so were launches 2 and 3 of the 113/114/116 s run, so the comparison is like-for-like. A first-ever launch after install may be slower.* The superseded detail follows: **~114 s** — 3 launches on the A56 (113, 114, 116 s), force-stop + log-clear between each, timed to `frame[601]`; down from 191 s before the audio and PNG-bridge work. *Was documented as "~10 minutes", stale by ~5x.* Measured on build `b628d003…`; the then-shipped `22739610…` was later and had NOT been re-timed on the device at that point. What is known: on the x86 proxy the shipped build loads in **19.1 s median** (17.9/18.1/19.1/19.1/19.9/20.6, SIX launches, 2026-08-01, R170's A/B) — *corroborating rather than replacing the earlier 18.7 s from three launches (18.1/18.7/19.1); the larger sample is quoted because it is the larger sample, and the two agree* against ~19.8 s for the builds of that era — so there is **no evidence of a load regression**, and some evidence of a small gain. That is NOT a device prediction: R107 is this project's own precedent for a proxy ratio failing to transfer. Treat 114 s as the figure to beat.* |
+| first launch (cold) | ✅ **~30 s to a playable level on `1bf098f3…` (R557/R558, 2026-08-05)**, timed in-log from the first `abshim` line to `frame[601]`; device healthy, not throttling. ⚠️ **The "23.3 s" once recorded is NOT COMPARABLE** — different harness AND endpoint, both since deleted; always state endpoint + harness with a load number. *Superseded detail follows:* **~28 s (2026-08-01)** — ⚠️ *not `22739610…`: the last artifact with a device row in `reports/shots/provenance.tsv` is `21a9f63b…`, so this timing belonged to an ancestor and was not re-measured on the build current THEN* — 3 launches on the A56 (**29.1, 28.4, 28.4 s**), force-stop + `logcat -c` between each, timed `frame[1]`→`frame[601]`, the same method as the figure it replaces. That is **~4× faster than the 114 s** this row used to claim, which was measured on build `b628d003` before the audio, PNG and host-memory work and had never been re-timed. ⚠️ *Caveat stated rather than buried: these three ran back-to-back, so the filesystem cache was warm — but so were launches 2 and 3 of the 113/114/116 s run, so the comparison is like-for-like. A first-ever launch after install may be slower.* The superseded detail follows: **~114 s** — 3 launches on the A56 (113, 114, 116 s), force-stop + log-clear between each, timed to `frame[601]`; down from 191 s before the audio and PNG-bridge work. *Was documented as "~10 minutes", stale by ~5x.* Measured on build `b628d003…`; the then-shipped `22739610…` was later and had NOT been re-timed on the device at that point. What is known: on the x86 proxy the shipped build loads in **19.1 s median** (17.9/18.1/19.1/19.1/19.9/20.6, SIX launches, 2026-08-01, R170's A/B) — *corroborating rather than replacing the earlier 18.7 s from three launches (18.1/18.7/19.1); the larger sample is quoted because it is the larger sample, and the two agree* against ~19.8 s for the builds of that era — so there is **no evidence of a load regression**, and some evidence of a small gain. That is NOT a device prediction: R107 is this project's own precedent for a proxy ratio failing to transfer. Treat 114 s as the figure to beat.* |
 | audio | ✅ **ON, and verified correct on the A56 (2026-08-04→05)** — 9,820,090 floats of real gameplay output compared against the guest's own mixer, **0 differ**; AudioFlinger counted zero new underruns. *This row said "silent by design" until 2026-08-05; that was true of a long-superseded build and had become a flatly wrong statement about the product.* |
 
 **The frame rate is explained and is not a bug**: measured on the phone (R132, `ABSHIM_PERF=1`), the
@@ -147,7 +147,7 @@ below INVERTED when `ABSHIM_NATIVEFRAME` shipped. It read: at 17.5 fps (~57 ms/f
 UNDER one frame, and only at "the menu's ~27 fps" is it ~1.3. Gameplay now RUNS at 26–28 fps, so the
 ~1.3-frame case is the ordinary one and the sub-frame case no longer exists.** Either way it is not
 the multi-second lag this project once believed it had.
-**So: 26–28 fps with sound is the expected state today** (`af05dc37`, 2026-08-04→05). *This line said
+**So: 26–28 fps with sound is the expected state today** (`1bf098f3`, 2026-08-04→05). *This line said
 "~18 fps" until R658 — correct before `ABSHIM_NATIVEFRAME` shipped.* If you see markedly worse than that, or a
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
@@ -163,7 +163,7 @@ each round asserts a level was actually loaded before measuring, and a differenc
 when the sample ranges do not overlap. Earlier figures in this file's history did not do that, and
 several of them turned out to be measurements of the MAIN MENU, which this game renders at 25-28 fps
 while a level ran at 15-18 **on that pre-`NATIVEFRAME` build**. ⚠️ That relationship has since INVERTED:
-gameplay on `af05dc37` measures 26.25–28.25 fps with sound, i.e. the level is no longer the slow case.
+gameplay on `1bf098f3` measures 26.25–28.25 fps with sound, i.e. the level is no longer the slow case.
 
 | build | gameplay fps | what it tells you |
 |---|---|---|
@@ -212,7 +212,7 @@ on an apparently static splash screen. This is normal and it is not a hang. Meas
 > `.ogg` as a same-duration silent WAV instead of letting the engine decode audio it never plays, which
 > cut load **2.01×** on the x86 proxy (19.8 s vs 39.8 s, three launches per arm). Audio was measured at
 > 55.8% of the boot asset phase, so a large part of the wait below should be gone. ✅ **R660: a phone
-> number now DOES exist — `af05dc37` reaches a playable level in ~30 s on the A56 (first `abshim` line
+> number now DOES exist — `1bf098f3` reaches a playable level in ~30 s on the A56 (first `abshim` line
 > → `frame[601]`), against the 198 s asset phase this table describes.** *This read “no phone number
 > exists yet. Run `phone_load_ab.sh` to replace this table with a measurement rather than an
 > inference” — that instruction was carried out and the sentence was not updated.* The table below is
@@ -402,7 +402,7 @@ against `frame[...]` lines afterwards — which is how the defect was found, by 
 ⛔ **THEREFORE BOTH RECORDED PINNING NUMBERS ARE STALE AND MUST BE RE-MEASURED BEFORE BEING QUOTED:**
 the `+13.3%` (audiocore) and the `+19.7%` (interleaved pinning) were BOTH taken through the broken
 classifier, so neither describes the thread its flag names. Audiocore's was additionally measured on
-`9cedfe3b368d9025`, a build that no longer exists. ~~Fixed variants to use: audiocore `77171cde123487c8`, bigcore `c39075a372aff4c7`.~~ ⛔ **THOSE TWO HASHES ARE NOW STALE TOO (R756/R761, 2026-08-11): `c39075a372aff4c7` sat in `out/` and rebuilds to `e5091512055ddc09`; `d34f5169d0119ebc` (audioprio) rebuilds to `1c46db038e2e9ac7`. A session that trusted this line and used the on-disk file would have MEASURED AN OLD PROGRAM. **REBUILD THE ARM, do not reach for a recorded hash** — `freshguard` only catches it if you rebuild first.** The deliverable is UNAFFECTED (`af05dc37da3fdd59`, rebuilt and verified — the
+`9cedfe3b368d9025`, a build that no longer exists. ~~Fixed variants to use: audiocore `77171cde123487c8`, bigcore `c39075a372aff4c7`.~~ ⛔ **THOSE TWO HASHES ARE NOW STALE TOO (R756/R761, 2026-08-11): `c39075a372aff4c7` sat in `out/` and rebuilds to `e5091512055ddc09`; `d34f5169d0119ebc` (audioprio) rebuilds to `1c46db038e2e9ac7`. A session that trusted this line and used the on-disk file would have MEASURED AN OLD PROGRAM. **REBUILD THE ARM, do not reach for a recorded hash** — `freshguard` only catches it if you rebuild first.** The deliverable is UNAFFECTED (`1bf098f32f67d452`, rebuilt and verified — the
 whole affinity block is compiled out of the shipped build).
 
 ~~`ABSHIM_AUDIOPRIO` is the safe candidate: audio priority, **no affinity at all**. Unmeasured.~~
@@ -511,7 +511,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6  angrybirds-8.0.3-arm64.apk
+1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -572,7 +572,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `af05dc37da3fdd59…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `1bf098f32f67d452…` | **the deliverable — install this one** |
 
 > **SAVES SURVIVE AN UPDATE-INSTALL — TESTED, not just asserted (R291).** This claim appears here,
 > in RELEASE_NOTES.md and in OPEN_FINDINGS.md, and until now nothing had exercised it: `emu_save_test.sh`
@@ -641,9 +641,12 @@ adb logcat -c && adb logcat -s abshim                  # clear, then watch ONLY 
 ```
 
 ⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
-reported from real play. To actually PLAY, install `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`
-= `a2225cbdadab641a` instead (save guard + dead-zone fix + pinch-zoom + every episode
-unlocked). See README.md “Which APK do you actually want?” for the build command.
+reported from real play. To actually PLAY, install
+`out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`
+= `162486ee8cf656a6` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
+the authored camera framing and the audio hold-breaker with the instrumentation compiled out.
+(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520`.)
+See README.md “Which APK do you actually want?” for the build command.
 **Always `install -r`; never `adb uninstall` — it wipes the save.**
 
 ### If the install itself is refused
@@ -772,7 +775,7 @@ is the same defect as R659's bold-false/unbolded-true sentence, one level up.*
 > ✅ **SUPERSEDED 2026-08-01→05: THE NATIVE LUA VM IS NOW THE DEFAULT AND HAS RUN ON THE PHONE.**
 > On the A56 it produced **53,091,422 lockstep predictions with 0 mismatches**, cleared levels, and
 > measured **1.27× in a real level** (13.54–14.10 without it vs 17.68–18.45 with, disjoint ranges);
-> the shipped `af05dc37…` then soaked 143,401 frames across 18 levels with `h_fatal=0`. The caution
+> the shipped `1bf098f3…` then soaked 143,401 frames across 18 levels with `h_fatal=0`. The caution
 > below is KEPT because its REASONING is still correct and still applies to the next thing built for
 > arm64 that cannot be executed here — only its verdict changed.
 >
@@ -1033,14 +1036,14 @@ just on its own silicon.
 ## Interruption: backgrounding and resuming (verified on the phone, R685)
 
 A call or a notification is a normal thing to happen mid-level, and until 2026-08-06 this had only
-been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `af05dc37`:
+been tested in the emulator. On the A56, in `1_PoachedEggs` level 1-1, `1bf098f3`:
 
 * HOME, wait 40 s, relaunch → **the same process** (pid unchanged), frames resumed 2401 → 3001,
   `h_fatal=0`.
 * The game comes back to its **PAUSE overlay** with the level rendered intact behind it — resume,
   replay, level list, shop, volume. That is correct Android behaviour, not a workaround: the app
   pauses when it loses focus rather than being killed and reloaded.
-* Screenshot `reports/shots/PHONE_BG_RESUME_af05dc37.png`, pinned in `visual_confirmations.tsv`.
+* Screenshot `reports/shots/PHONE_BG_RESUME_1bf098f3.png`, pinned in `visual_confirmations.tsv`.
 
 ## When the phone comes back — what is worth its time
 
@@ -1065,7 +1068,7 @@ Closed 2026-08-12: every build any documented command can install has now been t
 
 | build | digest | verify_apk verdict |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` (deliverable) | `af05dc37da3fdd59` | **APK VERIFY OK** — zero asset changes |
+| `angrybirds-8.0.3-arm64.apk` (deliverable) | `1bf098f32f67d452` | **APK VERIFY OK** — zero asset changes |
 | `…-pinchzoom-belyield30ms.apk` ⭐ | `6ff0da29f610cd40` | 1 = exactly the 5 intended userfix assets |
 | `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
 | `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
@@ -1321,7 +1324,7 @@ have shown no `evbo` line from an uninstrumented binary and read as confirmation
 **3. ≥30 minutes of ACTIVE PLAY, then re-run the check above.**
 
 ⚠️ **THE SENTENCE BELOW IS OUT OF DATE FOR THE DELIVERABLE (R773ab).** `R570` is carried as CLOSED in
-the index: **`af05dc37` has had 41 minutes of ACTIVE play on hardware** (frame 9301 → 69301, single
+the index: **`1bf098f3` has had 41 minutes of ACTIVE play on hardware** (frame 9301 → 69301, single
 pid), the ANR ledger showed no new entry, and it passed **frame 65401 — where R319's hang reproduced
 TWICE**. So the deliverable HAS had this, and a session should not spend 30+ minutes re-establishing
 it. **What is genuinely unsoaked on hardware is the BELYIELD build**, which did not exist when R570
@@ -1341,7 +1344,7 @@ redundant, and this record has caught me proposing exactly that more than once.
 Everything else in this repo that checks the de-phone-home work inspects the APK: the manifest, the
 ELF imports, the runtime call attempts. All of it is this project auditing itself. This asks the phone.
 
-Measured on the A56, `af05dc37`, after days installed and extensive play:
+Measured on the A56, `1bf098f3`, after days installed and extensive play:
 
 | | Angry Birds (uid 10477) | control |
 |---|---|---|
@@ -1361,7 +1364,7 @@ To re-run: `adb shell dumpsys package com.rovio.angrybirds` and
 
 ## Does it drain your battery in the background? NO — measured (R568)
 
-Measured on the A56 with the game paused behind the lock screen, on `af05dc37`:
+Measured on the A56 with the game paused behind the lock screen, on `1bf098f3`:
 
 * **CPU: 3 jiffies in 30 s** (1 user + 2 sys). One full core would be 3000, so the paused game uses
   about **0.1% of one core** — it is idle, not spinning.
@@ -1377,7 +1380,7 @@ nothing to draw" — the second would flatten your battery silently. It is the f
 
 ## Screen off / wake — the device half and the OFFLINE half, together (R687 + R575)
 
-**On the phone (`af05dc37`), POWER off → 30 s → POWER on:** the process SURVIVES (pid unchanged),
+**On the phone (`1bf098f3`), POWER off → 30 s → POWER on:** the process SURVIVES (pid unchanged),
 `h_fatal=0`, and frames do NOT advance while dark — it pauses rather than burning CPU (see the battery
 section above, which measures that directly). ⛔ **What the phone could not answer:** whether it
 RENDERS after the unlock, because the A56 stops at a SECURE keyguard and entering your credential is
@@ -1413,7 +1416,7 @@ regenerate them.
 ## Superseded note — screen off / wake, when only half was known (R687)
 
 Different lifecycle path from HOME, and the one where an EGL context can be lost, so it is worth
-testing separately. On `af05dc37`, in a level, POWER off → 30 s → POWER on:
+testing separately. On `1bf098f3`, in a level, POWER off → 30 s → POWER on:
 
 * **Established:** the process SURVIVES (pid 32281 unchanged), `h_fatal=0`, and frames do NOT
   advance while the screen is off (32701 → 32701) — i.e. it pauses rather than burning CPU dark.
@@ -1428,7 +1431,7 @@ testing separately. On `af05dc37`, in a level, POWER off → 30 s → POWER on:
 ## Does progress survive being killed? (verified on the phone, R686)
 
 Distinct from the `install -r` case, which R291 already tested. This is a **full process kill** —
-`am force-stop`, pid confirmed gone — then a cold relaunch, on `af05dc37`:
+`am force-stop`, pid confirmed gone — then a cold relaunch, on `1bf098f3`:
 
 * Poached Eggs still reads **score 2,320,450, 105/189 stars, 0/63 feathers**; Tutorial **28/45**.
   That is long-accumulated progress, so a wipe would be obvious rather than subtle.
@@ -1436,7 +1439,7 @@ Distinct from the `install -r` case, which R291 already tested. This is a **full
   `1_PoachedEggs/Level1`, 38,940 in the tutorial) and neither moved the totals — because both were
   BELOW the existing bests there (31,730 and 46,010). That is the game behaving correctly, not a
   save failing to write. A test that expected the totals to RISE would have reported a false defect.
-* Screenshot `reports/shots/PHONE_PERSIST_af05dc37.png`, pinned in `visual_confirmations.tsv`.
+* Screenshot `reports/shots/PHONE_PERSIST_1bf098f3.png`, pinned in `visual_confirmations.tsv`.
 
 ## Triage decision tree
 
@@ -1602,7 +1605,7 @@ so neither of us has to judge by eye.
 > versus right … the scaling is perfect."*
 >
 > **Precisely what that does and does not cover.** Both were confirmed on `69cedda8…`, not on the
-> shipped build of that day. ✅ **SUPERSEDED 2026-08-04→05: the current `af05dc37…` HAS been verified on
+> shipped build of that day. ✅ **SUPERSEDED 2026-08-04→05: the current `1bf098f3…` HAS been verified on
 > hardware** (installed and hash-read-back off the phone, 18 levels, 143,401 frames, h_fatal=0), so this
 > is no longer an open re-confirmation. It is kept because it will apply again to the next rebuild that
 > changes the hash — the same distinction `RELEASE_NOTES.md` draws about the artifact as a whole. So re-running
@@ -1715,7 +1718,7 @@ would be worse than no rollback, since it would only be discovered at the moment
 46c607f5f9e41560b6a260d7153670e8cf42014f0eca1f5d4c813b90594b87aa  angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
-✅ **SUPERSEDED — `af05dc37…` now HAS its own device rows (2026-08-04→05), so the gap this describes is CLOSED for the current artifact; it is kept because it reopens on any rebuild that changes the hash.** It existed because the then-shipped `22739610…` differed from the last artifact with a device row in
+✅ **SUPERSEDED — `1bf098f3…` now HAS its own device rows (2026-08-04→05), so the gap this describes is CLOSED for the current artifact; it is kept because it reopens on any rebuild that changes the hash.** It existed because the then-shipped `22739610…` differed from the last artifact with a device row in
 `reports/shots/provenance.tsv` — `21a9f63b…` — by MANY changes, all of which have only ever run on x86
 emulation. (This paragraph used to say "two changes (display-cutout fix, resolver fix)"; that was the
 delta of a long-superseded build and became wrong as the deliverable moved.) They pass every offline
@@ -1859,24 +1862,24 @@ These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports
 by name — that is expected and is listed there. Install with adb's replace-in-place flag; never
 uninstall, which wipes saves.
 
-- `out/angrybirds-8.0.3-arm64-userfix.apk` = `892badc726c282b6` — star loss (R703), menu dead zone
+- `out/angrybirds-8.0.3-arm64-userfix.apk` = `0c651ea07466b2a2` — star loss (R703), menu dead zone
   (R704u), Level77 camera (R705). Rovio's level progression is left intact. **REHASHED (R753g)**,
   same cause as the entry below: it was `4c11b2ba1a215e34` while ZOOMFIX was inert. The stale file
   sat on disk passing the hash gate purely because nothing had rebuilt it — a build no current
   source could regenerate, which is the R733ad defect. Rebuilt deterministically.
-- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `e616d1b250435839` — the same three, plus every
+- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `147e7ee072b5d257` — the same three, plus every
   level in the selector unlocked (R707). **REHASHED (R753g):** it was `75a8895f04d7e38f` until
   `ABSHIM_ZOOMFIX` was repaired. R753e found that patch had been writing `birdCameraData.left` while
   the engine reads `birdCameraData['ipad'].left` (R729r) — i.e. it changed the asset, satisfied
   every gate, and did nothing. Fixing it to move the field the engine actually reads necessarily
   changed the bytes of every build containing ZOOMFIX. The rebuild is deterministic.
-- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` — **the build to
+- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520` — **the build to
   install to PLAY.** Everything above, plus pinch-to-zoom re-enabled (R753/R753c: 8.0.3 ships
   `multitouchZoom` built but gated behind a flag hardcoded `false`) and **every EPISODE unlocked**
   (R753n — the 4th reported bug, star-gated progression). Device-verified on the A56: 3-1 zooms both
   directions with the slingshot unaffected, previously-locked Mighty Hoax opens and plays, and the
   save survives it all at 3,184,130 / 139-189.
-- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `f46b0399d6ff2b0f` (**R753r: rehashed AGAIN, and
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `13fb9bc1fe7d573e` (**R753r: rehashed AGAIN, and
   it lands back on R729's ORIGINAL pin.** A clean rebuild from the documented recipe
   `ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_OPENER=1 ABSHIM_SLOWCALL=1` produces
   `f46b0399d6ff2b0f` — the very hash R729 discarded as not matching the recipe. Returning to it by

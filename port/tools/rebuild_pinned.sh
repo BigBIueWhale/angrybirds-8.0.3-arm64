@@ -48,7 +48,6 @@ angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk|-e A
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
-angrybirds-8.0.3-arm64-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 "
 
@@ -89,7 +88,7 @@ done <<< "$PINNED"
 echo
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk 2>/dev/null | cut -c1-16)
-[ "$DEL" = "af05dc37da3fdd59" ] && echo "  OK   deliverable  af05dc37da3fdd59" || echo "  !!   DELIVERABLE MOVED: $DEL (expected af05dc37da3fdd59)"
+[ "$DEL" = "1bf098f32f67d452" ] && echo "  OK   deliverable  1bf098f32f67d452" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 1bf098f32f67d452)"
 [ "$OWN" = "a2225cbdadab641a" ] && echo "  OK   owner build  a2225cbdadab641a" || echo "  !!   OWNER BUILD MOVED: $OWN (expected a2225cbdadab641a)"
 
 echo

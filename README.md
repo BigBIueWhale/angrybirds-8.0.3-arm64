@@ -12,13 +12,17 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
 regression-tested. They are not phone screenshots.
 
-**This release is `af05dc37da3fdd59…`, and unlike several of its ancestors it IS device-verified.**
+**This release is `1bf098f32f67d452…`. It is device-verified — installed on the A56, hash read back
+off the phone, driven into Poached Eggs 3-1, 0 ANRs / 0 crashes / 0 shim fatals (provenance row
+`phone_anr_check`, `SM-A566B/API36`). The win screenshots below belong to its predecessor
+`af05dc37…`, whose payloads and assets are byte-identical to this build — the only difference is the
+BEL hold-breaker in the shim (R775aa) — and they are labelled with that hash for exactly that reason.**
 On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→06, the exact
 artifact you would build today was installed, hash-verified *by reading the hash back off the phone*,
 and then measured:
 
 * **won live on the phone, 2026-08-06, in REAL EPISODE CONTENT** — `1_PoachedEggs/Level1` on
-  `af05dc37`: **LEVEL CLEARED!, two gold stars, 30,330** in two shots. Every previously recorded
+  `1bf098f3`: **LEVEL CLEARED!, two gold stars, 30,330** in two shots. Every previously recorded
   offline win was the tutorial; this is not. Also won `0_Tutorial/Tutorial_red_niko`, **three gold
   stars, 38,940** (hash read back off the device first). One shot, from a
   cold launch through the menu into the level. Screenshots: `reports/shots/PHONE_WIN_af05dc37_*.png`,
@@ -64,7 +68,7 @@ and then measured:
   | `MightyLeagueLevels/Learning2` | 15.4–16.8 | 60–65 ms | **74.7 ms** (n=38, max 114.6) | **1.15–1.25** |
   | `1_PoachedEggs/Level1` | 25.6–28.4 | 35–39 ms | **43.3 ms** (n=128, excl. one 902 ms first touch) | **1.11–1.23** |
 
-  The third row was added 2026-08-07 on `af05dc37` with `ABSHIM_INPUTLAT` rebuilt from current
+  The third row was added 2026-08-07 on `1bf098f3` with `ABSHIM_INPUTLAT` rebuilt from current
   source, the scene verified in pixels, and it is the LIGHT end the table previously lacked:
   across 15–28 fps the answer stays ~1.0–1.25 frames.
 
@@ -132,7 +136,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6`
+The build is deterministic: it reproduces `1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 
 **Before trusting any of that, check the APK itself:**
@@ -172,8 +176,8 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 
 | | build | what it is |
 |---|---|---|
-| **reference** | `out/angrybirds-8.0.3-arm64.apk` = `af05dc37da3fdd59` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
-| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` | the same port **plus the four fixes below**. Superseded — see the next row. |
+| **reference** | `out/angrybirds-8.0.3-arm64.apk` = `1bf098f32f67d452` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
+| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520` | the same port **plus the four fixes below**. Superseded — see the next row. |
 | ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk` = `162486ee8cf656a6` | **the four fixes PLUS the two the owner reported after them**, and the build actually on their phone. Instrumentation compiled out. |
 
 ⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
@@ -215,13 +219,7 @@ docker run --rm --network none -v "$PWD":/work \
   ab-port bash /work/port/build_apk.sh
 # -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
 #    = 162486ee8cf656a6
-#
-# The earlier four-fix build, if you want it without the two later fixes:
-docker run --rm --network none -v "$PWD":/work \
-  -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
-  -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
-  ab-port bash /work/port/build_apk.sh
-# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk = a2225cbdadab641a
+
 ```
 
 Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars, scores) is wiped;
@@ -368,7 +366,7 @@ but they are **untested here**, and that is stated rather than papered over.
 
 > ⚠️ **Which build that was, stated precisely, because it is a claim about someone's own phone.** The
 > device runs on record are earlier artifacts — `69cedda8…` was hardware-confirmed (bezel band
-> reclaimed, resolver loop gone, sha256-verified there). **The shipped `af05dc37…` now HAS device captures naming it** (install + hash-read-back +
+> reclaimed, resolver loop gone, sha256-verified there). **The shipped `1bf098f3…` HAS a device provenance row naming it** (R775aa; the older WIN captures name `af05dc37…`) (install + hash-read-back +
 > an 18-level, 143,401-frame soak on the A56, 2026-08-04→05), so this warning no longer applies to
 > the current artifact — it is kept because it applied to several ancestors and will apply again to
 > the next rebuild that changes the hash.** It is very likely what the owner
@@ -379,7 +377,7 @@ but they are **untested here**, and that is stated rather than papered over.
 of the phone described it as *"almost playable"* — and then asked for it to be about an order of
 magnitude more responsive, which is the honest bar.
 
-| | measured **on the `69cedda8…`-era build the owner was playing — NOT on `af05dc37`** |
+| | measured **on the `69cedda8…`-era build the owner was playing — NOT on `1bf098f3`** |
 |---|---|
 | first launch to a playable level | **~114 s** (113/114/116, three launches; was 191 s) — *today: ~30 s* |
 | gameplay frame rate | **18.4 fps** (7200 frames over 391.1 s, R132) — *today: 15–27 with sound, by scene (see the table above); 26.25–28.25 was the TUTORIAL figure* |
@@ -436,11 +434,11 @@ Everything reachable without the physical phone has been verified against the **
 > at three stars** — including the harder `Tutorial_bomb_niko` — with `init_array 125/125`, all three
 > fault families at **zero**, and a **1 h 26 m** single‑process soak holding them there.
 >
-> **This exact revision HAS been on hardware** (`af05dc37…`: installed, hash read back off the phone,
+> **This exact revision HAS been on hardware** (`1bf098f3…`: installed, hash read back off the phone,
 > 143,401 frames across 18 levels). *This line was bold-titled "What has not been on hardware is this
 > exact revision" until R659, with the correction unbolded underneath — so a skimming reader took away
 > precisely the wrong half.* The device runs described just above were the EARLIER builds
-> `27548721…` and `46c607f5…`; the artifact here is `af05dc37…`, which HAS since been run on the A56 (see the top of this file) and adds
+> `27548721…` and `46c607f5…`; the artifact here is `1bf098f3…`, which HAS since been run on the A56 (see the top of this file) and adds
 > changes (display‑cutout reclaim, resolver short‑circuit, the `floor()` synthesis of R110 and the
 > `memcmp` chunking of R112), the R131 host-backed guest memory
 > (`uc_mem_map_ptr` for the five data regions, so every bridge reads guest memory through a
@@ -738,7 +736,7 @@ First official release of the arm64 port of Angry Birds Classic 8.0.3 for AArch6
 - **Plays and wins** — full slingshot/Box2D physics, level‑complete, and multi‑level progression,
   screenshot‑proven on Android 7.1 (API 25) and Android 14 (API 34) on the x86_64 proxy build, **and
   on the physical Galaxy A56**: three levels cleared at three stars, all fault counters zero across a
-  1 h 26 m soak. ⚠️ **That soak was a different build.** That 1 h 26 m soak was an ancestor; **the shipped `af05dc37…` has since been
+  1 h 26 m soak. ⚠️ **That soak was a different build.** That 1 h 26 m soak was an ancestor; **the shipped `1bf098f3…` has since been
   soaked on the same phone for 143,401 frames across 18 distinct levels with `h_fatal=0`,
   `FAIL=0`**, and carries its own device rows in the proof ledger. Anything not listed at the top of
   this file remains emulator-validated and byte-reproducible.

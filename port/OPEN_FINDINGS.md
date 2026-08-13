@@ -57,7 +57,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > R772m naming hazard — it is written down rather than committed, because a flag that cannot build
 > is worse than no flag. Also still true: `ABSHIM_BELYIELD_MS` defaults to 100, measured dial is 30.
 >
-> ⭐ **THE BUILD ON THE PHONE IS `…-aspectfix2340x1080-belyield30ms-quiet.apk` = `162486ee8cf656a6`**
+> ⭐ **THE BUILD ON THE PHONE IS
+> `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`
+> = `162486ee8cf656a6`**
 > — both fixes with the instrumentation compiled out (R775j), audio confirmed by AudioFlinger's own
 > underrun counter rather than by the shim logging it no longer has (R775k: 13762 → 13762, growth 0).
 > **Its logging twin `26838af5328fc264` is NOT retired — it is the build to install when you want to

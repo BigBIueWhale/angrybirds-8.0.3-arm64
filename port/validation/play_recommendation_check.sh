@@ -57,24 +57,31 @@ grab() {   # $1 = file, $2 = marker regex -> the apk basename this document reco
 R=$(grab "$D/README.md"        '\*\*to PLAY\*\*')
 N=$(grab "$D/RELEASE_NOTES.md" 'BUILD TO PLAY')
 O=$(grab "$D/port/ONDEVICE.md" 'FOR DAILY USE')
+# R775ab: ONDEVICE.md and REPRODUCE.md ALSO carry a recommendation phrased "To actually PLAY,
+# install …", and this check missed both — they went stale twice over (wrong hash AND superseded
+# build) while it reported all-agree. A marker list is only as good as its coverage, so the two
+# phrasings are both scanned now, and a document may state its recommendation either way.
+[ -z "$O" ] && O=$(grab "$D/port/ONDEVICE.md" 'To actually PLAY')
+P=$(grab "$D/port/REPRODUCE.md" 'To actually PLAY')
 
 printf '  README.md        -> %s\n' "${R:-<none found>}"
 printf '  RELEASE_NOTES.md -> %s\n' "${N:-<none found>}"
 printf '  port/ONDEVICE.md -> %s\n' "${O:-<none found>}"
+printf '  port/REPRODUCE.md -> %s\n' "${P:-<none found>}"
 
 fail=0
 found=0
-for v in "$R" "$N" "$O"; do [ -n "$v" ] && found=$((found+1)); done
+for v in "$R" "$N" "$O" "$P"; do [ -n "$v" ] && found=$((found+1)); done
 if [ "$found" -lt 2 ]; then
     # Fewer than two markers means the check is comparing nothing. Say so; do not pass silently —
     # "0 disagreements" out of a scan that found no recommendations is this project's signature defect.
     echo "  [FAIL] fewer than two documents state a build to play ($found found) — this check would be vacuous"
     fail=1
 else
-    for pair in "README:$R" "RELEASE_NOTES:$N" "ONDEVICE:$O"; do
+    for pair in "README:$R" "RELEASE_NOTES:$N" "ONDEVICE:$O" "REPRODUCE:$P"; do
         name=${pair%%:*}; val=${pair#*:}
         [ -z "$val" ] && continue
-        for other in "$R" "$N" "$O"; do
+        for other in "$R" "$N" "$O" "$P"; do
             [ -z "$other" ] && continue
             if [ "$val" != "$other" ]; then
                 echo "  [FAIL] $name recommends a different build to play than another document does"

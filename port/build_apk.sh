@@ -156,9 +156,25 @@ fi
 # jni_entry.c before BELFAIR could compile without SLOWCALL at all).
 # ADDITIVE ON PURPOSE: the unset path is byte-for-byte the string it always was, so the four pinned
 # belyield artifacts keep their hashes.
-if [ "${ABSHIM_BELYIELD:-0}" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
+# R775x/R775z: BELYIELD IS NOW ON BY DEFAULT, and the reason is faithfulness rather than preference.
+# `G.bel` is THIS SHIM's mutex, taken in shim_call because the port runs one guest CPU under a coarse
+# lock; Rovio's game has no such lock. R772j's 6015 ms hold is therefore an artifact the PORT
+# introduces, and the deliverable — "the faithful port, Rovio's behaviour, bugs included" — was
+# carrying a defect the original does not have. Removing it makes the reference artifact MORE
+# faithful. (Contrast the aspect fix, which changes what Rovio actually shipped and so stays opt-in.)
+#
+# THE DIAL IS HARDCODED 30 HERE ON PURPOSE. ABSHIM_BELYIELD_MS is deliberately NOT consulted on this
+# path: a value-carrying flag whose value does not reach the artifact name is the defect the gate
+# rejected once already, and the default build's name cannot carry a dial. Want another dial? Use
+# ABSHIM_BELYIELD=1, which names it.
+_BY="${ABSHIM_BELYIELD:-default}"
+if [ "$_BY" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
-elif [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then
+elif [ "$_BY" = 0 ]; then
+    :   # explicit opt-out — nothing added; the name gains -nobelyield below
+elif [ "$_BY" != 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=30"
+elif [ "$_BY" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWCALL -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
     # NAMED LATER, not here — see the R772k note by the -silent rule. Naming it at this point is
     # exactly the bug that clobbered the owner's build: the PLAYSET rule below reassigns OUT_APK
@@ -916,6 +932,12 @@ if [ "${ABSHIM_BELYIELD:-0}" = 1 ]; then case "$OUT_APK" in *belyield*) ;; *) OU
 # earlier wholesale assignment (the PLAYSET rule) can discard it — that is the R772m shape.
 if [ "${ABSHIM_BELYIELD:-0}" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
     case "$OUT_APK" in *-quiet.apk) ;; *) OUT_APK="${OUT_APK%.apk}-quiet.apk";; esac
+fi
+# R775z: the OPT-OUT is value-carrying and therefore must appear in the name. A build without the
+# hold-breaker is a materially different program from the default, and two different programs must
+# never share one filename — the R336 rule this project has already paid for three times.
+if [ "${ABSHIM_BELYIELD:-default}" = 0 ]; then
+    case "$OUT_APK" in *nobelyield*) ;; *) OUT_APK="${OUT_APK%.apk}-nobelyield.apk";; esac
 fi
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, running NO build. The naming rules are
 # spread over a dozen variant blocks and were where a real collision hid (see the comment above), so

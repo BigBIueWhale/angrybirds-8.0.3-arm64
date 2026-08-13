@@ -54,7 +54,13 @@ APK="${ABAPK:-out/angrybirds-8.0.3-arm64.apk}"
 # The deliverable check above could never have caught it: that artifact was named correctly; the
 # problem was that the OTHER one — the one actually on the phone — was named nowhere.
 # Three things, because naming it is not enough if the name or the recipe is wrong:
-PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk"
+# R775aa: this name is HARDCODED and therefore needs maintenance whenever the recommended build
+# changes — it broke the moment BELYIELD became the default and the play build moved to the
+# quiet aspectfix variant. Kept hardcoded on purpose: deriving it from the docs would make this
+# check verify the documents against themselves, which is precisely the circularity that let the
+# original defect through. play_recommendation_check.sh does the cross-document agreement job;
+# this one asserts that a build OTHER THAN the reference port is named at all.
+PLAY_APK="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk"
 # RELEASE_NOTES.md had the IDENTICAL defect and was missed by the first pass of this check:
 # "the deliverable. Sideload it:" pointing at the reference port, zero mentions of the play
 # build. Fixing README alone would have left the other user-facing door open, so both are
@@ -92,8 +98,12 @@ else
         echo "  [INFO] $PLAY_APK not built here — hash NOT VERIFIED (a skip is not a pass)"
     fi
     # and the documented recipe must actually produce that filename
+      # R775aa: this flag list is hardcoded beside PLAY_APK above and must move WITH it. When
+      # BELYIELD became the default the play build gained ASPECTFIX+BELYIELD+QUIET, and leaving
+      # the list behind made the check report a drift that was real — in the test, not the README.
     GOT=$(env ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_ZOOMFIX=1 ABSHIM_OPENLEVELS=1 \
-              ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_PRINT_NAME=1 \
+              ABSHIM_OPENEPISODES=1 ABSHIM_PINCHZOOM=1 ABSHIM_ASPECTFIX=1 \
+                ABSHIM_BELYIELD=1 ABSHIM_BELYIELD_MS=30 ABSHIM_BELYIELD_QUIET=1 ABSHIM_PRINT_NAME=1 \
               bash port/build_apk.sh 2>/dev/null | tail -1 | cut -f1)
     if [ "$GOT" = "$(basename "$PLAY_APK")" ]; then
         ok "the README's documented flag set still resolves to that filename"
