@@ -49,7 +49,11 @@ FWD = re.compile(r"\b(should|next step|worth (doing|building)|where to start|the
 try: lines = io.open(target, encoding="utf-8").read().split("\n")
 except Exception: sys.exit(0)
 for n, l in enumerate(lines, 1):
-    if "[REFUTED-OK" in l: continue          # explicit, reviewable override
+    # The override may sit on the matching line OR within the next few lines. Forcing it onto the
+    # line itself would mean jamming "[REFUTED-OK: ...]" into the middle of a bolded sentence; an
+    # acknowledgement belongs BESIDE the text it acknowledges. 6 lines is enough for a wrapped
+    # paragraph and short enough that it cannot silence something further down.
+    if any("[REFUTED-OK" in x for x in lines[n-1:n+6]): continue
     # Quoting or marking a refutation. Both quote DELIMITERS count, because this file wraps long
     # quotations across lines and the closing `"*` can land on a line of its own — the first version
     # of this rule only looked for the opener and duly flagged the continuation of my own withdrawal.

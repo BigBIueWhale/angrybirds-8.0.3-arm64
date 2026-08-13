@@ -130,8 +130,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
 > <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
 > ✅ **R775ax: refuted DIRECTIONS are now gated like refuted flags — `port/REFUTED_APPROACHES.tsv` +
-> `test_refuted_approaches.sh`, negative-controlled with the actual sentence that fooled me.** The
-> stale figures below are kept for history:
+> `test_refuted_approaches.sh`, negative-controlled with the actual sentence that fooled me.
+> ⭐ R775ay: it caught a FIFTH instance within one turn — `galloc.c` as "the lever" is superseded
+> (R773o: the allocator's cost IS the UAF quarantine, "not headroom"), and the flagged sentence was
+> R773n's own, now annotated in place.** The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -7982,9 +7984,46 @@ markdown table rows.
 tell "cites to refute" from "cites to support" — R775aw did cite the refuting finding. It cannot
 judge whether a *new* argument defeats an old refutation; that is a human call, and the
 `[REFUTED-OK: why]` override exists for exactly that, deliberately ugly so reopening a measured-dead
-direction is a visible act. And it only knows the five rows it has been told. **The general problem
-— body entry contradicting body entry — is still not gated, and `index_consistency_check.sh` still
-only compares header rows to body dispositions (R775l/R775ad).**
+direction is a visible act. And it only knows the rows it has been told.
+
+## ⭐⭐⭐⭐ R775ay — **THE GATE EARNED ITS KEEP IN ONE TURN: it caught a FIFTH instance, and the offending sentence was not mine — it was R773n's, superseded by a later entry and never annotated.**
+
+Immediately after building R775ax I went looking for the next performance lever, and the honest one
+looked like `galloc.c` — R773n says so in as many words, and R775aw had just repeated it as "the one
+direction backed by measurement".
+
+🔍 **THE RECORD HAD ALREADY MEASURED IT AND SAID THE OPPOSITE.** R773o *read* `galloc_free` instead of
+reasoning about it: a free is a quarantine front-end — **~8 guest-memory reads and 2-3 hash probes**,
+with the coalescing deferred and usually never reached. That quarantine **is** the UAF fix; narrowing
+it reintroduced the level-end crash, and R586 measured **256-512 WAF events in 12 minutes of play**.
+Its verdict: *"The ~348 ms the allocator costs in a load window is therefore mostly the price of not
+crashing. It is not headroom."*
+
+**So `galloc` was a fifth instance** — and unlike the first four this one was *inherited*: R773n's
+recommendation was sound on its own evidence and was refined by a later entry that never went back to
+annotate it. **R775aw repeated it in good faith by citing the earlier finding and not the later one.**
+
+✅ **REGISTERING IT MADE THE GATE FIND THE ROOT, NOT MY COPY.** With `galloc-headroom` added, the
+scanner flagged **line 9754 — R773n's own paragraph**, not R775aw's. That is the body-entry-
+contradicts-body-entry case I had just written off as ungateable, caught mechanically the first time
+the registry was extended. R773n is now annotated in place with its refinement rather than rewritten:
+its reasoning was correct on the evidence it had, and the correction is worth more attached to it
+than substituted for it.
+
+🔧 **TWO DEFECTS IN MY OWN GATE, FOUND BY USING IT** (both fixed, both the sort a self-test written
+alongside the code would not have caught):
+* **The pattern was order-dependent** — `(galloc|allocator).{0,60}(lever|…)` missed "*the lever is …
+  galloc.c*", i.e. the exact phrasing in the record. Now matches either order.
+* **The override had to be on the matching line**, which for a wrapped bold sentence means jamming
+  `[REFUTED-OK: …]` into the middle of it. An acknowledgement belongs *beside* the text; the window
+  is now the following 6 lines.
+
+📌 **THE HONEST SCORE.** Five instances in one session, and the gate now covers the mechanisable
+part: it catches a *proposal* of a registered dead direction wherever it appears, including in
+entries written years of findings apart. It still cannot judge a genuinely new argument, still cannot
+tell citation-to-refute from citation-to-support, and still knows only what it is told —
+**`index_consistency_check.sh` remains header-vs-body only (R775l/R775ad)**. What changed is that the
+recurring, expensive subset is no longer left to whether the next session happens to grep well.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
@@ -9755,6 +9794,19 @@ removing 100,000 `strlen` crossings saves under 3 ms. There is no uniform price 
 `galloc.c` — shim code, fully under our control, with no bit-exactness obligation against guest
 behaviour.** That is a materially better position than any of the three refuted levers, all of which
 required reproducing guest semantics exactly.
+[REFUTED-OK: historical recommendation, kept verbatim; annotated below rather than edited]
+
+⚠️ **SUPERSEDED IN PART, and this note was added by a GATE rather than by a reader (R775ay).** The
+entry above (R773o, further up this file) then *read* `galloc_free` instead of reasoning about it and
+found that "the work inside the allocator" is overwhelmingly the **UAF quarantine** — ~8 guest-memory
+reads and 2-3 hash probes per free, deferring the coalescing entirely. **That cost is a correctness
+mechanism, not headroom**: narrowing the ring reintroduced the level-end crash, and R586 measured
+256-512 WAF events in 12 minutes of play. So `galloc.c` is *not* the open lever this paragraph
+implies. What survives is the narrow residue R773o names explicitly — a cheaper canary or a
+smaller-but-still-safe ring — behind a deliberately high bar.
+
+**Left in place rather than rewritten**: R773n's reasoning was sound on the evidence it had, and the
+correction is worth more attached to it than substituted for it.
 
 ⚠️ **One hypothesis of mine is refuted in passing.** I had assumed `galloc_malloc`'s first-fit free-list
 walk was the allocator's cost. `free` (2.14 µs) is dearer than `malloc` (1.26 µs), and the walk is in
