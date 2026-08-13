@@ -142,7 +142,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 🛑 **R775be found UNDEFINED BEHAVIOUR in the shipped case-B insert — `1u << blsz` with blsz a
 > guest byte, unbounded — unreachable via hg_str's guard but exactly the x86/arm64 divergence class.
 > Fixed; the play build is now `0dea7b517e20b691` and THE PHONE STILL HOLDS `e7b2c21b2f18f166`
-> until the next device session.**
+> until the next device session.** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
+> over 196,777,241 natively-retired opcodes — so of the two ways identical C can differ across
+> architectures, float is bit-identical (R136aa) and UB is measured absent.**
 > The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -8288,6 +8290,42 @@ The next session installs a newer build than either, so the drift closes on its 
 nothing at the use site records, and this file is full of invariants that were true until something
 moved. The cost was one comparison and one artifact hash; the alternative was a UB that only
 misbehaves on the architecture the owner actually runs.
+
+## ⭐⭐⭐⭐ R775bf — **BOTH LUA INSERTS RUN CLEAN UNDER UBSan: zero traps over 196,777,241 natively-retired opcodes. The x86→arm64 divergence risk for this code is now measured, not argued.**
+
+R775be fixed an unbounded shift by reading the code. The obvious next question is whether the same
+class hides elsewhere in what I added this session — and the honest way to answer it is not more
+reading. **`emu_ubsan_probe.sh` already exists for exactly this**, and its rationale is the concern
+stated better than I put it:
+
+> *"Two architectures running the SAME C can only disagree through: (a) floating point, and (b)
+> undefined behaviour. (a) is already measured — R136aa proved every arithmetic result bit-identical
+> between x86 and AArch64 over 5,776 pairs. That leaves UB."*
+
+▶️ Built `ubsan-openlevels-luainsb-luainsa` (name read off the `DONE ->` line, per R775am) and ran a
+full load plus playthrough (`reports/shots/R775bf_ubsan_luainsab.txt`):
+
+    [ OK ] [luavmfast] runs=30,805,776, 196,777,241 opcodes retired natively
+    [ OK ] ZERO undefined-behaviour traps across a full load + Lua execution
+
+✅ **THE COVERAGE CHECK IS THE LOAD-BEARING HALF**, and the probe enforces it itself: *"a clean UBSan
+result is worthless otherwise."* 196 M opcodes retired means the native VM — carrying **both**
+inserts — genuinely executed; a clean sanitiser over code that never ran would prove nothing, which
+is the same defect shape as R775ah's counters printing from a dump a VERIFY build cannot reach.
+
+⚖️ **WHAT THIS DOES AND DOES NOT CLOSE, in the probe's own careful terms.** It does **not** close the
+standing gap that the arm64 build has never *executed* anywhere — the arm64 emulator will not boot on
+this host and the cross path cannot reach Lua. What it does is **shrink what that gap can still
+hide**: of the only two mechanisms by which identical C can differ across architectures, floating
+point was already measured bit-identical (R136aa) and undefined behaviour is now measured absent for
+this code. **That is not the same as running it on the phone, and the queued device session remains
+the thing that settles it.**
+
+📌 **Sequence worth noting.** The static read found a real UB that the sanitiser would then never have
+caught — because a fix landed first and the guard makes it unreachable. Running UBSan *before*
+R775be would have reported clean too, since `blsz > 31` never occurs in practice. **The two methods
+are not redundant: reading found a bug that only a corrupted table could trigger, and the sanitiser
+proved nothing else of that class is live.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
