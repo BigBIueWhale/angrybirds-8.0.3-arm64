@@ -7002,6 +7002,31 @@ compare what the native path would have written against what the interpreter act
 is a design constraint on the insert itself, not just on the verifier — and it is the reason this
 precondition cannot be bolted on afterwards. **Build the insert with a dry-run mode from the start.**
 
+🔬 **AND THE EXISTING INSERT'S DECLINE POINT IS ONE LINE, read at `jni_entry.c:2377`:**
+
+    if (!nn || !hg_main_free)  { lvm_ins_dec++; goto lvm_declined; }
+
+R504 implemented **only** the main-position-free path, and its safety argument is explicit about why
+that was the tractable half: *"It touches neither `next` nor `lastfree` — the node was free, so no
+relinking happens — and it allocates nothing, so no GC step runs."*
+
+⚠️ **The relink case breaks all three of those clauses at once**, which is why it is 83% of the
+remaining declines rather than an oversight. Lua 5.1's `luaH_newkey` collision path must:
+
+1. call `getfreepos` — **walk DOWN from `Table->lastfree`** looking for a nil key (layout, 32-bit:
+   `node` at `+0x10`, `lastfree` at `+0x14`);
+2. **decline if it reaches `node`** — that is the rehash case, an allocator, 35,041 of 2,229,543
+   (1.6%) and explicitly not worth reimplementing;
+3. decide whether the colliding node sits in *its own* main position, and either **relocate the
+   colliding node** to the free slot or **chain the new key** there;
+4. update the `next` offsets for whichever it did, and **write `lastfree`**.
+
+⇒ **So the write set grows from R504's `key(8) + flags(1) + value(8) + savedpc(4)` to include `next`
+links and `lastfree`.** That matters more than it sounds, and R504 says why: *"the verifier compares
+only the writes the model PREDICTS, so a guest write we fail to predict is invisible to it (R453 —
+that is how zfast's missing `state->mode = TYPE` survived verification)."* **Enumerate the relink
+write set BEFORE writing the verifier**, or the verifier will bless an incomplete model.
+
 📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
 unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
 bail does. That is not a limitation of this implementation; it is what the boundary means."*
