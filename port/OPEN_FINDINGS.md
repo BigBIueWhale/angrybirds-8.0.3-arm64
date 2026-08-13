@@ -6915,6 +6915,41 @@ confound does not touch it either.
 24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
 at all three sites.
 
+## ⚖️ R775x — **THE AUDIO DROPOUT IS A PORT ARTIFACT, NOT ROVIO'S BEHAVIOUR — so shipping BELYIELD in the deliverable makes it MORE faithful, not less. The promotion question was never actually asked.**
+
+R775d treats "make BELYIELD the default" as a cost/benefit call weighed against a hash cascade. **The
+prior question was skipped: *should* the reference artifact carry it at all?** The README is explicit
+about what the deliverable is — *"the faithful port. Rovio's behaviour, bugs included"* — and by that
+standard, adding a behavioural fix looks like exactly the wrong thing to do to it.
+
+🔍 **BUT THE DROPOUT IS NOT ROVIO'S BUG.** `G.bel` is a `pthread_mutex_t` in **this shim's** global
+state, taken in `shim_call` — our JNI entry wrapper — because this port runs **one guest CPU under a
+coarse lock**. Rovio's game has no such lock. R772j's root cause is one `nativeUpdate` holding *our*
+mutex for 6015 ms while *our* mixer thread waits; on real 8.0.3 on real hardware there is nothing to
+hold and nothing to wait.
+
+⇒ **The dropout is introduced BY the emulation.** So the deliverable as built today is not faithful —
+**it has a defect the original does not**, and "bugs included" was never meant to cover bugs we added.
+`ABSHIM_BELYIELD` does not change Rovio's behaviour; it removes an artifact of ours.
+
+📌 **THE DISTINCTION THAT DECIDES IT, and it applies to every future flag:**
+
+| kind of change | belongs in the deliverable? | examples |
+|---|---|---|
+| removes an artifact the PORT introduced | **yes — required for faithfulness** | `ABSHIM_BELYIELD` (BEL contention), the UAF quarantine, `ZFAST`/`ADLERFAST` correctness work |
+| changes what ROVIO shipped | **no — belongs in a userfix build** | open episodes, pinch-zoom re-enable, save protection, the aspect fix |
+
+⚠️ **The aspect fix sits on the "no" side and should stay there**, even though it is the more visible
+improvement. `zoom = ipad.sx` is Rovio's own code doing what Rovio wrote; the port reproduces it
+correctly. That it looks wrong on a 19.5:9 phone is a consequence of hardware Rovio never targeted —
+a defensible thing to fix for a player, and not a faithfulness repair. **Keeping these two in
+different categories is what stops "the deliverable" from drifting into "the build I like best."**
+
+⇒ **Decision: BELYIELD belongs in the deliverable; the aspect fix does not.** That resolves the
+question R775d was weighing without ever stating. The remaining work is unchanged and still real —
+the 185-reference cascade, classified current-vs-historical (R775d) — but it is now work with a
+settled reason behind it rather than an open judgement call.
+
 ## 🛑 R775w — **I EDITED A SHELL SCRIPT WHILE IT WAS RUNNING AND DESTROYED THE LAST STEP OF MY OWN EXPERIMENT.**
 
 While the null-arm run was in flight I added a header comment to `phone_nativemix_ab.sh` — the very
