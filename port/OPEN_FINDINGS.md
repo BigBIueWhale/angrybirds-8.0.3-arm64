@@ -9186,6 +9186,40 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 📊 R775cm — **THE OWNER'S BUILD, MEASURED ON THE A56: ~23-25 fps median in gameplay, genuinely fluctuating 18-30. The "trend" is not one — it reversed between runs, re-confirming R614.**
+
+First frame-rate measurement of the build the owner actually runs (`162486ee8cf656a6` — aspect fix +
+belyield, no case-B insert), in a verified gameplay scene: Poached Eggs 1-1, slingshot armed,
+structure intact, **no instruction card** (R775bm's 1.8x distortion does not apply — the scene was
+looked at, `reports/shots/phone_fps_ownerbuild_long_before.png`).
+
+| window | n | min | MEDIAN | max | within-window trend | spread |
+|---|---|---|---|---|---|---|
+| 120 s | 10 | 21.40 | 25.82 | 29.73 | +3.7% | 1.39x |
+| 330 s | 26 | 18.13 | **25.12** | 30.01 | **-10.9%** | 1.66x |
+| 330 s | 26 | 19.14 | **23.28** | 29.65 | **+22.3%** | 1.55x |
+
+🛑 **THE HARNESS REFUSED ITS OWN FIRST NUMBER, AND IT WAS RIGHT TO.** The 120 s run printed
+*"UNRELIABLE MEDIAN: this scene varies 1.39x and n=10 is too small to pin it down… aim for n>=25"*.
+**That number was not quoted.** The guard is R612's, built after an n=11 menu run reported a median
+ABOVE the max of a later n=29 sample of the same scene — and it fired on the first attempt here.
+
+🔁 **THEN THE TREND GUARD FIRED TWICE, IN OPPOSITE DIRECTIONS — which is the actual result.** R614
+prescribes: *"Re-measure; if the trend persists, report the trend rather than a median."* It did not
+persist. **-10.9% then +22.3% on the same build, same scene, same device.** So the within-window
+trend is not decay, not warm-up, and not a property of this build: it is the multi-minute
+fluctuation R614 documented, **re-confirmed here on a build and a scene it had never been observed
+on.** Following the protocol produced a better answer than either median would have.
+
+⇒ **WHAT IS QUOTABLE: ~23-25 fps median, with the instantaneous rate genuinely ranging 18-30 fps.**
+Not "24 fps" — the spread is real, it is the game, and a single median hides it.
+
+⚖️ **AND IT DOES NOT SHOW AN ASPECT-FIX COST.** The deliverable's recorded figure is 26-28 fps with
+sound; this build medians 23-25. **That gap is ~8%, under this harness's measured ~10% floor
+(R775u), so it is UNRESOLVED, not a cost.** Reading it as one would repeat exactly the error R775v
+withdrew — the phantom "-3.8% fps" that cited a finding with no entry. The supported statement about
+the aspect fix's cost remains R772e's pacing null over ~24.7k frames per arm.
+
 ## ⭐⭐⭐ R775cl — **DEVICE SESSION: R775cf IS RESOLVED ON HARDWARE — the phone DID hold the UB build, exactly as the git-dated timeline predicted. Remediated, saves intact, and the port plays.**
 
 The A56 came back (`R5GYC5E7KTJ`, `SM-A566B`, api 36, arm64-v8a, adb bound to `127.0.0.1:5037` only).
