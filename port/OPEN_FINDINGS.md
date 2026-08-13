@@ -99,10 +99,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > 🔴 **THIS HEADER CONTRADICTS ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVES IT
 > (R775ch): the line below is the OLDEST of the three — written 08-13 00:51 — and the best-supported
-> reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in. Install
-> `0dea7b517e20b691` (same build, shift bounded) next time the phone is attached. Confirm first with
-> `pm path` + `sha256sum`; the UB is guarded and the game plays, so this is housekeeping, not an
-> emergency.**
+> reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in.
+> ⭐ **THE FIX IS TO INSTALL `162486ee8cf656a6` — the build named on the line below — NOT the UB-fixed
+> insert build (R775ci).** The two differ only by the case-B insert, which R775bq measured at a NULL
+> fps effect, R542 bounds at 0.10% of wall, and R775be found the UB in; `162486ee` also has device
+> evidence and `0dea7b51` has none. Confirm first with `pm path` + `sha256sum`. The UB is guarded and
+> the game plays, so this is housekeeping, not an emergency.**
 > The line below says `162486ee8cf656a6`; ~90 lines further down this same blockquote says
 > *"THE PHONE STILL HOLDS `e7b2c21b2f18f166`"*. They cannot both be true. **It matters: measured from
 > the bytes, `162486ee` carries NO case-B insert, while `e7b2c21b` carries the insert R775be found
@@ -9168,6 +9170,44 @@ deliberately keeps superseded artifacts named-but-struck rather than deleting th
 automation of this check must read strikethrough as "resolved", or it will punish the record for
 following its own rule.
 
+
+## ⭐ R775ci — **THE RIGHT REMEDIATION IS `162486ee8cf656a6`, NOT the UB-fixed insert build. The two differ by ONE thing, and today's own measurements say that thing is worthless.**
+
+R775ch concluded the A56 most likely holds `e7b2c21b2f18f166` and named `0dea7b517e20b691` — the same
+build with the shift bounded — as the fix. **That was the reflexive answer: patch the defect, keep
+the feature.** Comparing the candidates byte-wise first says otherwise.
+
+| build | `lvm_insb` | `lvm_insa` | `.so` size | everything else |
+|---|---|---|---|---|
+| `162486ee8cf656a6` | **absent** | absent | 9,219,744 | `nativeframe`, `luavmfast`, `wavsub` |
+| `0dea7b517e20b691` | present | absent | 9,221,584 | identical |
+
+**They differ by the case-B insert and nothing else — 1,840 bytes.** (`belyield` shows absent in both
+because these are the `-quiet` builds: R775j/R775k compile the instrumentation out and keep the fix.)
+
+🎯 **So the choice is simply "case-B insert: yes or no", and this project already priced it TODAY:**
+
+* **R775bq — the fps effect is NULL**, in gameplay as well as card-up, and below the harness's
+  measured ~10% floor (R775u).
+* **R542 — the ceiling on what ANY run-length gain can buy is 0.10% of wall time.** R775bp's +7.1%
+  mean run length is real and still cannot move a frame rate.
+* **R775be — the insert is the code that carried the undefined behaviour.** `1u << blsz`, unbounded
+  guest byte, the x86/arm64 divergence class: the one class hardest to test without the device.
+
+⇒ **`162486ee8cf656a6` gives the owner every user-facing fix — stars (R703), dead zone (R704u), Level
+77 zoom (R705), authored framing (R775), belyield audio (R774) — with the insert path absent
+entirely, at no measurable cost.** Removing code beats bounding it when the code buys nothing.
+
+📌 **`0dea7b517e20b691` also has NO device evidence.** It was built at 16:05 on 08-13 *after* the UB
+was found, and no device row or prose records it ever running on the A56. `162486ee` does have a
+device record (R775k: AudioFlinger underrun counter 13762 → 13762, growth 0). **Recommending the
+insert build would mean putting a never-device-run binary on the phone to fix a latent defect in a
+feature worth 0.10%.**
+
+⚠️ **`e7b2c21b2f18f166` IS ABSENT FROM `out/`** — it cannot be inspected or reinstalled from this
+repo. That is not a problem for the fix (we are replacing it), but it is the concrete reason
+R775cf's follow-through mattered: without that change, `phone_verify_all.sh` would meet this build on
+the phone and report only *"matches NO build in out/"*, naming nothing.
 
 ## 🔴 R775ch — **DATED THE THREE CLAIMS WITH `git log -S`, AND IT RESOLVES R775cf THE OTHER WAY: the phone most likely holds `e7b2c21b2f18f166` — the build with the UB.**
 
