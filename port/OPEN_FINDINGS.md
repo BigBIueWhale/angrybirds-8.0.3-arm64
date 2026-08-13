@@ -122,7 +122,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** The
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** ⭐ **R775at then found that the target has NO `sha256sum`, so every x86 run had been measuring an UNVERIFIED artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7758,6 +7758,45 @@ the fix, in a sibling file, unused": this one, and `test_readmehash.sh` hardcodi
 `rebuild_pinned.sh` already knew (R775ak). **Grepping for an existing helper is cheaper than four
 lost runs**, and both times the reasoning that skipped it was the same — the local code looked
 self-sufficient.
+
+## ⭐⭐⭐⭐ R775at — **EVERY x86 MEASUREMENT RAN WITHOUT CONFIRMING WHICH BINARY WAS INSTALLED, because the target has no `sha256sum`. Closed with an algorithm it does have.**
+
+R775as's switch to `install_apk` surfaced a line that had been true all along and was simply never
+printed: `running artifact UNVERIFIED`. Chasing it found something worse than a cosmetic gap.
+
+🔍 **THE CAUSE IS NOT PERMISSIONS — IT IS A MISSING TOOL**, and testing beat guessing. The obvious
+hypothesis was that `/data/app/…/base.apk` is unreadable by the shell user. Probed directly:
+
+    ls -l /data/app/com.rovio.angrybirds-1/base.apk  ->  -rw-r--r-- system system 98435948   (readable)
+    sha256sum <that path>                            ->  /system/bin/sh: sha256sum: not found
+    sha256sum after `adb root`                       ->  still not found
+    toybox applets matching 'sum'                    ->  cksum md5sum sha1sum
+
+**There is no SHA-256 on this target at all.** `device_digest` therefore returned empty, the identity
+check was skipped, and **every x86 measurement this project has taken proceeded without ever
+confirming that the APK it measured was the APK it built.** That is the exact question R336 and
+R775am are about, unanswered for a whole class of runs — and invisible because the old raw
+`adb install` path never even attempted the check.
+
+🛠️ **FIXED WITH AN ALGORITHM THE TARGET HAS, not a 94 MB round trip.** New `device_verify` tries
+`sha256sum`, falls back to `sha1sum` (present) compared against sha1 of the same host file, and only
+then to size. **SHA-1 is unfit for adversarial use and entirely fit for this one** — the question is
+"is this the file I built", and the alternative in force was no check whatsoever. It returns THREE
+outcomes — confirmed / contradicted / could-not-establish — because collapsing "unknown" into either
+of the other two is precisely how the gap stayed invisible. Verified live:
+
+    install [  install: ok, device verified running the requested APK (via sha1)]
+
+The 40-case `lib_install_test.sh` still passes, including its "no sha + wrong size is still a
+MISMATCH" and "never reads as verified" controls.
+
+📛 **A PRECISION NOTE I ALMOST GOT WRONG.** The probe reported `api=25`, and the tempting conclusion
+was "`ab-emu-34` is mislabelled". **It is not.** The image carries **two** AVDs — `abtest` (API 25)
+and `abtest34` (API 34) — and `x86shim_emu_test.sh` launches `-avd abtest`. So the container name is
+accurate and the *harness* chooses the older AVD. The real consequence stands and is worth stating:
+**every x86 measurement taken through `x86shim_emu_test.sh`, including all of this session's, ran on
+Android 7.1 / API 25**, whatever the container is called. Findings that say "ran in `ab-emu-34`" are
+naming the container, not the API, and a reader will assume otherwise.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

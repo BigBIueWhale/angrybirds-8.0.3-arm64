@@ -117,6 +117,41 @@ install_classify() {                  # $1 = the pm install output
 device_digest() {                     # $1 = device path
     adb shell "sha256sum '$1' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r'
 }
+# R775at: SHA-256 IS NOT AVAILABLE ON EVERY TARGET, and the silent consequence was that the identity
+# check simply did not happen. `ab-emu-34` — whose name says 34 and which is actually **API 25** —
+# has no `sha256sum` at all; toybox there offers only `cksum md5sum sha1sum`. So `device_digest`
+# returned empty, `install_apk` printed "running artifact UNVERIFIED", and every x86 measurement
+# proceeded without ever confirming which binary was installed. That is the one question this
+# project cares most about (R336, R775am), unanswered on a whole class of runs.
+#
+# The fix is an ALGORITHM the target actually has, not a transfer: fall back to sha1sum on the
+# device and compare it against sha1 of the same host file. SHA-1 is unfit for adversarial use and
+# entirely fit for this one — the question is "is this the file I built", where the alternative
+# currently in force is no check at all. A size comparison stays as the last resort and, as before,
+# says so rather than passing as verified.
+#
+# Returns 0 if identity is CONFIRMED, 1 if it is CONTRADICTED, 2 if it could not be established.
+# Three outcomes because collapsing "unknown" into either of the others is exactly how the gap
+# stayed invisible.
+device_verify() {                     # $1 = device path   $2 = host file
+    local dev="$1" host="$2" d h
+    d=$(adb shell "sha256sum '$dev' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r')
+    if [ -n "$d" ]; then
+        h=$(sha256sum "$host" | cut -d' ' -f1)
+        [ "$d" = "$h" ] && { echo "sha256"; return 0; } || { echo "sha256"; return 1; }
+    fi
+    d=$(adb shell "sha1sum '$dev' 2>/dev/null" 2>/dev/null | awk 'NF{print $1; exit}' | tr -d '\r')
+    if [ -n "$d" ]; then
+        h=$(sha1sum "$host" | cut -d' ' -f1)
+        [ "$d" = "$h" ] && { echo "sha1"; return 0; } || { echo "sha1"; return 1; }
+    fi
+    d=$(adb shell "stat -c %s '$dev' 2>/dev/null" 2>/dev/null | tr -d '\r')
+    if [ -n "$d" ]; then
+        h=$(stat -c %s "$host")
+        [ "$d" = "$h" ] && { echo "size-only"; return 2; } || { echo "size-only"; return 1; }
+    fi
+    echo "none"; return 2
+}
 
 # Push + install with retries. Echoes progress; caller decides what to do on failure.
 #
@@ -234,8 +269,20 @@ install_apk() {                       # $1 = host path to apk   $2 = tries (defa
                       | sed 's/package://' | tr -d '\r' | head -1)
                got=$([ -n "$path" ] && device_digest "$path")
                if [ -z "$got" ]; then
+                   # R775at: before giving up, try an algorithm this target HAS. On API 25 there is
+                   # no sha256sum, which used to end the check here and leave the run unverified.
+                   local alg rc
+                   alg=$(device_verify "$path" "$apk"); rc=$?
+                   if [ "$rc" = 0 ]; then
+                       echo "  install: ok, device verified running the requested APK (via $alg)"
+                       return 0
+                   elif [ "$rc" = 1 ]; then
+                       echo "  install: reported Success, but the installed APK does NOT match the"
+                       echo "           requested one (compared by $alg) — NOT installed."
+                       return 1
+                   fi
                    echo "  install: reported Success, but the installed APK could not be hashed"
-                   echo "           (path='${path:-unknown}') — running artifact UNVERIFIED"
+                   echo "           (path='${path:-unknown}', best available: $alg) — artifact UNVERIFIED"
                    return 0
                fi
                if [ "$got" != "$want" ]; then
