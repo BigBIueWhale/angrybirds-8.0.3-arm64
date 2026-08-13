@@ -94,8 +94,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > quarantine that prevents the level-end crash (R773o). **Be sceptical of any new proposal not first
 > measured against R773m/R773n's per-crossing numbers.**
 >
-> **The largest remaining performance item is the Lua interpreter** (44-46% of wall time). Its work
-> list is current as of 08-12 (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
+> **The largest remaining performance item is the Lua interpreter** (44-46% of wall time). ⚠️ **READ
+> R775ad BEFORE PICKING A TARGET: `TFORLOOP` is the biggest item on the list below and is worth ZERO —
+> R491 measured its iterators at 100% C (`lua=0`), so a native implementation converts a bail into a
+> bail. The honest first target is `SETTABLE` (20% of bails, viable, 99.5% absent-key insert).** The
+> counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
+> (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
 > exists — `ABSHIM_LUAVM_VERIFY` (R773q).
@@ -6926,6 +6930,51 @@ confound does not touch it either.
 ⇒ **Stop quoting "-3.8%".** Say instead: *the aspect fix has no measurable frame-pacing cost over
 24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
 at all three sites.
+
+## 🛑 R775ad — **THE HEADER SENDS THE NEXT SESSION AT `TFORLOOP` FIRST. R491 REFUTED IT AS WORTH ZERO, AND R773p RE-LISTED IT WITHOUT SAYING SO.**
+
+The header quotes R773p's work list as current: *"`CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails."*
+`TFORLOOP` is the largest single item on it — **3,366,756 declines, 100% of its dispatches** — so it is
+what anyone starting this work would reach for.
+
+🛑 **R491 (cont. 666) already killed it, by measurement, and titled the entry accordingly:**
+
+    ⭐ `TFORLOOP` IS 100% C ITERATORS — the biggest remaining Lua target is worth ZERO
+    [luacall] OP_TFORLOOP iterators: lua=0 (0.0%)  C=15,928,324 (100.0%)  unreadable=0
+
+**`TFORLOOP` calls its iterator, the iterator is always a C function, and a native VM cannot execute a
+C function without re-entering the emulator.** R491's words: it is *"a `CALL` with extra steps"*.
+Implementing it natively converts a bail into a bail. The measurement has been taken twice —
+15,928,324 and 7,394,909 iterator calls, `lua=0` both times, and `test_donotclaims.sh` verifies the
+second figure still matches its evidence.
+
+⚠️ **R773p (2026-08-12) is LATER than R491 and re-lists `TFORLOOP` anyway, with no mention of it.** It
+is not wrong about the *counts* — it refreshed them honestly and they are exact — but it presents a
+decline-rate ranking as a work list, and decline rate is not reachability. **The header then
+propagated the ranking.**
+
+✅ **THE CORRECTED LIST, from R491's own table plus what has since been retired:**
+
+| opcode | share of bails | reachable natively? |
+|---|---|---|
+| `TFORLOOP` | 22.8% | 🛑 **NO — 100% C iterators, measured twice** |
+| `CALL` | 21.8% | ⚠️ **partly** — the "76-92% C callees" figure is RETIRED (`test_donotclaims` checks it is gone); the measured split is `lua=16,964,797 (23.8%) / C=54,230,167 (76.2%)`, so roughly a quarter is Lua→Lua and reachable |
+| `SETTABLE` | 20.0% | ✅ **YES, and the cause is named: 99.5% absent-key insert** |
+| `NEWTABLE` | 7.5% | needs allocation |
+| `LEN` / `SETGLOBAL` | 2.7% | small |
+
+⇒ **`SETTABLE` is the honest first target** — a fifth of all bails, viable, with its single dominant
+cause already measured. **Not `TFORLOOP`**, whatever the decline-rate ranking suggests.
+
+📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
+unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
+bail does. That is not a limitation of this implementation; it is what the boundary means."*
+
+🐛 **This is the R775l gap again, and it is now twice-demonstrated.** `index_consistency_check.sh`
+(R775b) catches a finding closed in one header row and open in another; **it cannot see a body entry
+contradicted by a later body entry**, which is precisely R491 vs R773p. Both times the contradiction
+was found by reading, not by a gate — and this one was pointing at the largest remaining performance
+item in the project.
 
 ## 🧮 R775ac — **THE LUA WORK MUST NOT BE JUDGED BY THE FPS HARNESS. R775u's floor makes that instrument blind to it, and ten exact counters already exist.**
 
