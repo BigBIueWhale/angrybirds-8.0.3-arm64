@@ -40,8 +40,12 @@ adb shell settings put global airplane_mode_on 1 >/dev/null 2>&1
 # R508/R509: bound the install. Three soaks wedged 16-19 minutes with
 # `adb install` ASLEEP at 0:00 CPU, no dex2oat, pm idle, disk 3% full, host load 2.3 — the TRANSFER
 # stalls intermittently. ⚠️ R509: staging off the bind mount is NOT the fix — the stall recurred
-# with the APK already staged. The CAUSE IS UNKNOWN. `timeout` is what matters: it makes a stall a
-# visible failure instead of a dead run, whatever the cause turns out to be.
+# with the APK already staged.
+# ✅ R775as LOCALISED IT: it is the `adb install` STREAMING PATH, not the emulator, not storage and
+# not the bind mount. Measured head to head inside one boot, alternating: `adb install` 5 ok /
+# 4 STALLED against `push`+`pm install` 9 ok / 0 stalled, with every stalled install followed ~1 s
+# later by a push that worked. The bound below is kept anyway — it is what turns any future stall
+# into a visible failure rather than a dead run, whatever its cause.
 # NOTE the discarded hypothesis: this is NOT the package manager racing a -wipe-data boot. That
 # looked right (sys.boot_completed flips true in ~6s) and was refuted — `pm path android` answered
 # in 2s and the install still hung for 16 minutes.
@@ -59,10 +63,25 @@ cp -f "$APK" /tmp/stage.apk 2>/dev/null && APK=/tmp/stage.apk
 # progression shots, "launched; watching the shim boot+render" — for a measurement that cannot
 # exist. A caller checking $? saw success. Refuse instead: an install that did not happen is not
 # a run, and the exit code has to say so.
-if ! timeout "$INST_T" adb install -r "$APK" >/tmp/inst.log 2>&1; then
-    echo "install: STALLED or failed (>${INST_T}s)" >>"$LOG"
-    echo "  [FAIL] install did not complete in ${INST_T}s — NOT running the measurement against" >&2
-    echo "         an uninstalled app. Raise ABSHIM_INSTALL_TIMEOUT and retry." >&2
+# R775as: USE THE SHARED `install_apk`, WHICH PUSHES AND THEN `pm install`s.
+#
+# This script used raw `adb install -r`, and that single command cost FOUR runs in one session
+# (>600 s, >1200 s, twice >1800 s). A probe (emu_install_probe.sh) then measured the two paths
+# head to head inside one boot, alternating: **`adb install` 5 ok / 4 STALLED; `push` + `pm install`
+# 9 ok / 0 stalled** — and every stalled install was followed within ~1 second, in the same boot, by
+# a push that succeeded. So the emulator was never wedged; the stall is in the install-streaming
+# path specifically.
+#
+# The fix needed no invention: `lib_install.sh::install_apk` has done push-then-pm since R508, with
+# a bounded push, sha256 verified on both sides and retries, and SIX other emu_* scripts already
+# use it. **This script simply never adopted it.** That is the whole defect — the repo had the
+# answer and the harness that most needed it was the one not using it.
+. /work/port/validation/lib_install.sh 2>/dev/null || { echo "  [FAIL] lib_install.sh missing" >&2; exit 1; }
+if ! install_apk "$APK" 3 >/tmp/inst.log 2>&1; then
+    echo "install: FAILED or stalled (install_apk, 3 tries)" >>"$LOG"
+    cat /tmp/inst.log >>"$LOG" 2>/dev/null
+    echo "  [FAIL] install did not complete — NOT running the measurement against an" >&2
+    echo "         uninstalled app (R775af)." >&2
     tail -3 /tmp/inst.log >&2 2>/dev/null
     exit 1
 fi

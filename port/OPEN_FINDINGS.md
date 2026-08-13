@@ -122,7 +122,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** The
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7719,6 +7719,45 @@ that reproduced to the digit across sessions — would each have been recorded a
 each correctly refused rather than measured. Disk is not the cause (2.0 TB free). It is now frequent
 enough to be a material tax on every x86 measurement, and the harness's refusal is the only reason
 none of them became a quiet wrong number.
+
+## ⭐⭐⭐⭐ R775as — **THE INSTALL STALL IS SOLVED: it is the `adb install` streaming path. The fix already existed in this repo and the worst-affected harness was the only one not using it.**
+
+R508/R509 investigated this stall and concluded *"the CAUSE IS UNKNOWN"*, ruling out dex2oat, the
+package manager, disk, and — via R509 — the `/work` bind mount. It then cost **four runs in this
+session alone**. That tax finally justified an experiment rather than another timeout.
+
+🔬 **`emu_install_probe.sh`** runs both install paths head to head inside ONE emulator boot,
+alternating, several rounds (`reports/shots/R775as_install_probe.txt`):
+
+    adb install      5 ok / 4 STALLED   (44%)
+    push + pm install   9 ok / 0 stalled
+
+🎯 **AND THE PAIRING IS WHAT MAKES IT CONCLUSIVE, not the totals.** Every stalled `adb install` was
+followed — same boot, ~1 second later, same 94 MB file — by a `push` that completed in 1 s. Four
+times. So the emulator was not wedged, adbd was not wedged, storage was not slow, and the file was
+readable. **The stall lives in the install-streaming path specifically**, which is the one thing
+R508/R509 never separated out because `adb install` does the transfer and the install as one
+command.
+
+😐 **THE FIX REQUIRED NO INVENTION, AND THAT IS THE UNCOMFORTABLE PART.**
+`lib_install.sh::install_apk` has done push-then-`pm install` **since R508** — bounded push, sha256
+verified on both sides, retries, error classification — and **six other `emu_*` scripts already use
+it**. `x86shim_emu_test.sh`, the harness that runs nearly every x86 measurement and that lost four
+runs today, simply never adopted it. The repo had the answer for dozens of findings and the script
+that needed it most was the one still calling raw `adb install -r`. Switched; verified end to end
+with a real run that installed and measured cleanly.
+
+🔍 **ONE THING GOT WORSE-LOOKING AND BETTER.** The new install line reads
+`(path='…/base.apk') — running artifact UNVERIFIED`: on `ab-emu-34` the installed APK cannot be
+hashed device-side, so `install_apk` refuses to claim it verified identity. **The old path did not
+verify either — it just never said so.** An honest "unverified" is strictly more informative than
+silence, and it is a real gap now visible for someone to close.
+
+📌 **THE PATTERN WORTH CARRYING.** Two of this session's defects were "the repo already contained
+the fix, in a sibling file, unused": this one, and `test_readmehash.sh` hardcoding a name that
+`rebuild_pinned.sh` already knew (R775ak). **Grepping for an existing helper is cheaper than four
+lost runs**, and both times the reasoning that skipped it was the same — the local code looked
+self-sufficient.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
