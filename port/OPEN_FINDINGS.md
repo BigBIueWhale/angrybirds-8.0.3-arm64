@@ -97,7 +97,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The largest remaining performance item is the Lua interpreter** (44-46% of wall time). ⚠️ **READ
 > R775ad BEFORE PICKING A TARGET: `TFORLOOP` is the biggest item on the list below and is worth ZERO —
 > R491 measured its iterators at 100% C (`lua=0`), so a native implementation converts a bail into a
-> bail. The honest first target is `SETTABLE` (20% of bails, viable, 99.5% absent-key insert).** The
+> bail. The honest first target is `SETTABLE` (20% of bails, viable, 99.5% absent-key insert).**
+> ✅ **R775ah BUILT the case-B insert and VERIFIED it** — 3,045,593 commits, mismatch 0, and 0
+> unpredicted bytes over 3,045,134 whole-table diffs (a new completeness check that closes R453's
+> "the verifier only checks what the model predicts" hole). Its write set was disassembled out of the
+> engine, not taken from Lua source. **What is NOT known is whether it is worth shipping: benefit is
+> unmeasured, and must be measured in bails and run length, never fps (R775ac/R775s).** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7127,6 +7132,109 @@ what makes the new split credible rather than a single-run curiosity.
 ⇒ **The work list is now: build the case-B chain insert with a dry-run mode (R775ad's constraint),
 verify it compute-discard-compare against the interpreter, and decline A.** Declining A is not a
 compromise — it is 32.5%, and the bounded path buys the other two thirds.
+
+## ⭐⭐⭐⭐⭐ R775ah — **BUILT AND VERIFIED: the case-B native insert. 3,045,593 commits, 0 mismatches, and — the part that is new — 0 UNPREDICTED BYTES across 3,045,134 whole-table diffs.**
+
+The work item R775ag scoped is done and graded. `ABSHIM_LUAINSB` adds the chain insert to
+`lvm_model`'s SETTABLE case: when the key is absent and the colliding node already sits in its own
+main position, take a free node, chain it, and write key and value there.
+
+🔬 **THE WRITE SET WAS READ OUT OF THE BINARY, NOT THE LUA SOURCE.** R775ad enumerated it from Lua
+5.1 and marked it *"a PREDICTION, not a measurement"*. It has now been disassembled from
+`libAngryBirdsClassic.so`, reached by decoding the dispatch table rather than guessing:
+
+    luaV_execute loop  0x7d1680   ldrb r3,[r9,#0x38] / tst r3,#0xc   -- the hookmask test the shim models
+    dispatch           0x7d1738   addls pc,pc,r3,lsl#2  =>  op N at 0x7d1740 + 4N
+    SETTABLE (op 9)    0x7d215c   -> bl 0x7d0e30 = luaV_settable      (op 26 -> 0x7d1ce4, the
+                                                                       address the shim already pins)
+    luaH_set           0x7c5b8c   tail-calls newkey at 0x7c5d78
+    newkey             0x7c5d78   mainposition -> mp; 0x7c5dc8 is exactly
+                                  `!ttisnil(gval(mp)) || mp == dummynode`
+    getfreepos         0x7c5e28   INLINED, rotated: `sub r3,r3,#0x14` then `ldr r2,[r3,#0x20]`
+                                  reads the CANDIDATE's key tt at +12; found node ends up in r9
+    lastfree store     0x7c5f64   `str sb,[r4,#0x14]`  -- ONE store
+    case split         0x7c5f78   `cmp r0,r8`  : othern == mp ? B : A
+    case B             0x7c5fe0   ldr r3,[r8,#0x10] / str r3,[sb,#0x10] / str sb,[r8,#0x10] / mov r8,sb
+    common tail        0x7c5dd4   str key->value,[mp,#8] / str key->tt,[mp,#0xc]
+    luaV_settable      0x7d0f04   `stm r3,{r0,r1}` value, `strb r2,[sl,#6]` flags = 0
+    savedpc            0x7d2168   `str r4,[sb,#0x18]`, r4 = pc+4
+
+**Seven stores. No allocation, no GC step, no other field.** Two things fell out that reading the
+source would not have given:
+
+* **The per-iteration `t->lastfree--` has no observable trace.** The C is
+  `while (t->lastfree-- > t->node)`, but the compiler hoisted the store out of the loop and writes
+  `lastfree` exactly once, at 0x7c5f64. R775ad flagged this field as *"the easiest one to miss"* and
+  was right that it must be modelled — it is just modelled as one write, not many.
+* **The node layout and `HG_NODE_SZ` are confirmed independently**, from luaH_set's inlined
+  `luaH_getstr` at 0x7c5c48: `ldr r2,[r1,#8]` (hash at TString+8), `bic r0,r2,ip,lsl r0`
+  (`hash & (2^lsz-1)`), `add r0,r0,r0,lsl #2` + `lsl #2` (×20), then +12 key tt, +8 key value,
+  +0x10 next. That is the same arithmetic R775ae's classifier used, so the 67/33 split was computed
+  with the right formula.
+
+✅ **THE MODEL IS A PURE DRY RUN, and that is forced rather than stylistic.** `lvm_model` runs
+*before* the guest instruction in VERIFY builds, so a model that mutated `lastfree` as it walked
+would corrupt the state it is about to be graded against. The walk reads; the single `lastfree`
+update is emitted as a predicted write like any other.
+
+🆕 **THE COMPLETENESS CHECK — this is the part that is genuinely new, and it closes R453.** The
+standing hole in every verification in this project is that *the verifier compares only the writes
+the model PREDICTS*, so a store nobody thought of is invisible; that is how zfast's missing
+`state->mode = TYPE` survived. Reading the disassembly is the strongest answer available **by
+inspection, and it is still inspection.** So the VERIFY build now snapshots the Table header and the
+**entire node array** before the guest runs the SETTABLE, diffs both afterwards, and subtracts the
+bytes the model claimed. Anything left over is an unmodelled store, caught mechanically.
+
+▶️ **THE RUN** — `angrybirds-8.0.3-x86shim-luainsb-openlevels-luavmverify.apk` in `ab-emu-34` with
+`/dev/kvm`, 9 minutes of gameplay, app live at `frame[21901]`
+(`reports/shots/x86shim_R775ah_luainsb_lockstep.txt`):
+
+    [luavm]   op 9 SETTABLE seen=13,731,695  mismatch=0        luavm_DISAGREES_lines: 0
+    [luavm]   arithmetic: encounters = predicted + declined -> CLOSES
+    [luavmst] case-B insert: committed=3,045,593 | relocate(A)=1,563,332 rehash=97,903
+              dummy=36,428 black=202 mp-nonstr=7 meta=5 key-nonstr=0 walkguard=0 odd=0 unread=0
+    [luavmst] case-B COMPLETENESS: tables diffed=3,045,134  skipped(too big)=459  unreadable=0
+              UNPREDICTED BYTES=0
+    [luavmst] case-B getfreepos walk: 1=2,727,782  2=21,144  3-4=280,333  5-8=8,824  9-16=7,508
+              17-32=2  33-64=0  65+=0  | mean 1.21 nodes
+
+📏 **THE WALK IS FREE, AND THAT WAS THE OPEN QUESTION.** R775ad called `getfreepos` an unbounded
+walk and treated it as a hazard. Measured: **87.6% of commits find a free node on the FIRST look**,
+the mean is **1.21 nodes**, and the deepest bucket reached in three million inserts is 17-32, twice.
+`walkguard=0` — the 4096 corruption backstop never fired. **So no performance cap is needed**, which
+is why one was deliberately not invented up front: picking a bound before seeing the distribution is
+the implement-before-measure mistake R492 named, and the histogram answered it in one run.
+
+🔁 **THE 67/33 SPLIT REPRODUCED ON A DIFFERENT BUILD.** Case B's own total is
+`committed + rehash = 3,143,496` against `A = 1,563,332` — **66.8%**, where R775ag measured 67.0% on
+a MIRROR+GPROF+FAST build in a different run. Two builds, two runs, two configurations, 0.2 pp
+apart.
+
+✅ **`odd=0` over three million inserts.** Two invariants this model would otherwise have silently
+leaned on — a nil-KEY node never carries a value, and the free node can never be `mp` — are checked
+rather than assumed, and never once failed.
+
+🐛 **A DEFECT IN THE INSTRUMENT, CAUGHT BEFORE IT PRODUCED A NUMBER.** The counters were first
+printed only from `lvmf_dump()`, which lives under `ABSHIM_LUAVM_FAST` — **the one flag a VERIFY
+build cannot have** (they are mutually exclusive by `#error`, correctly). The lockstep run would
+then have reported `DISAGREES: 0` and printed nothing about case B, so *"the model is correct"* and
+*"the path never executed once"* would have produced **byte-identical logs**. That is precisely the
+failure the harness's own comment warns about — "not logged" read as "none occurred" — reappearing
+one layer down. Fixed by factoring `lvm_insb_dump()` and calling it from **both** dumps; the
+`committed=` count is what tells the two apart, and the first run (before the fix) is retained as
+exactly the weaker evidence it is.
+
+🔒 **THE DELIVERABLE IS UNTOUCHED, PROVEN NOT ARGUED.** `rebuild_pinned.sh` rebuilt all eleven
+documented artifacts after this change: **11/11 unchanged**, deliverable still `1bf098f32f67d452`,
+owner build still `162486ee8cf656a6`. The flag is opt-in for the same reason R775ae's two counters
+had to be GPROF-gated — this code sits in a family the deliverable *does* compile.
+
+⏭️ **WHAT IS NOT YET KNOWN: whether it is worth shipping.** Correctness is settled; **benefit is
+not measured.** The next step is a FAST build measured in **bails and run length, never fps**
+(R775ac: the fps harness noise floor is ~10%, and R775s's layout confound moves 2193 of 2208 symbols
+between builds differing by one flag). R507 is the cautionary case — it shipped the *free-path*
+insert on correctness evidence alone and never measured FPS, which is what `ABSHIM_NOLUAINS` exists
+to settle and still has not.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

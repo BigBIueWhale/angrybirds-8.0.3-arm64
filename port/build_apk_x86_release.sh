@@ -438,6 +438,11 @@ if [ "${ABSHIM_LUAVM_RUNLEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAOP -D
 if [ "${ABSHIM_LUAVM_FAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAVM_FAST"; fi
 # ABSHIM_NOLUAINS=1 — see build_apk.sh. The mirror arm for the native SETTABLE insert's FPS A/B.
 if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NOLUAINS"; fi
+# ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert (chain the new key at a free node when the
+# colliding node already sits in its own main position). R775ag measured that case at 67% of every
+# remaining insert decline. OPT-IN: the deliverable carries LUAVM_FAST, so a default-on branch in
+# that family would move the shipped hash the way R775ae's two counters nearly did.
+if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSB"; fi
 # ABSHIM_LVMCOST=1 — MEASUREMENT ONLY (R542). Times the native-VM entry path, sampled 1/256, split
 # by whether the run retired anything. R541's gate: eliminating 106M zero-opcode entries is only
 # worth building if an entry is expensive. Read-only; implies the FAST loop it measures.
@@ -877,6 +882,11 @@ X86R_APK="angrybirds-8.0.3-x86shim-release.apk"
 # arm would silently overwrite the variant and both arms would be the same file. That exact
 # collision is what test_buildnames.sh exists for; it has caught it three times already.
 [ "${ABSHIM_NOLUAINS:-0}" = 1 ]             && X86R_APK="angrybirds-8.0.3-x86shim-noluains.apk"
+# Same rule, same reason: LUAINSB is measured against a MIRROR control, so it must win over mirror's
+# name or the two arms become one file (R336).
+[ "${ABSHIM_LUAINSB:-0}" = 1 ]              && X86R_APK="angrybirds-8.0.3-x86shim-luainsb.apk"
+[ "${ABSHIM_LUAINSB:-0}" = 1 ] && [ "${ABSHIM_GPROF:-0}" = 1 ] \
+                                            && X86R_APK="angrybirds-8.0.3-x86shim-luainsb-gprof.apk"
 # R307: REALAUDIO changes CUTFLAG, so it changes the BYTES, so it needs its own filename —
 # without this it wrote angrybirds-8.0.3-x86shim-release.apk, the name seven shipped proofs are
 # tied to. I added the flag in R303 and named the hazard in R306 without noticing I had just

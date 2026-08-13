@@ -1717,6 +1717,86 @@ static unsigned long long lvm_st_mainfree, lvm_st_maincoll;
 static unsigned long long lvm_st_collA, lvm_st_collB, lvm_st_collunk;
 #endif
 static unsigned long long lvm_ins_ok, lvm_ins_dec;   /* R504 */
+#ifdef ABSHIM_LUAINSB
+/* R775ah: the CASE-B native insert — chain the new key at a free node when the colliding node is
+ * already in its own main position. R775ag measured this at 67% of every remaining insert decline
+ * (stable to 0.5 pp over a 58% larger sample), so it is the tractable two thirds; case A, which
+ * needs `while (gnext(othern) != mp)`, declines here and stays with the emulator.
+ *
+ * OPT-IN, and that is not caution for its own sake. The deliverable carries LUAVM_FAST, so every
+ * counter in this family IS shipped — R775ae had to put its two increments behind GPROF for exactly
+ * this reason. A new default-on branch here would move `1bf098f32f67d452` silently.
+ *
+ * WALK LENGTH IS MEASURED, NOT BOUNDED. `getfreepos` walks down from `t->lastfree`, and the honest
+ * thing to say is that nobody has measured how far. A guard against corrupt memory is not the same
+ * as a performance bound, and picking a bound before seeing the distribution would be the mistake
+ * R492 named: implement-before-measure. The histogram decides whether a real cap is needed. */
+static unsigned long long lvm_insb_ok, lvm_insb_relocate, lvm_insb_black, lvm_insb_dummy;
+static unsigned long long lvm_insb_mt, lvm_insb_nonstr, lvm_insb_mpnonstr, lvm_insb_rehash;
+static unsigned long long lvm_insb_walk, lvm_insb_odd, lvm_insb_unread, lvm_insb_wlen[8];
+static unsigned long long lvm_insb_wsteps;
+/* Called from BOTH lvm_dump (VERIFY) and lvmf_dump (FAST), and that is the whole reason it is a
+ * function. The first version of this printed from lvmf_dump only — which lives under
+ * ABSHIM_LUAVM_FAST, the one flag a VERIFY build cannot have. The lockstep run would then have
+ * reported `luavm_DISAGREES_lines: 0` and printed no case-B counters at all, so "no divergence"
+ * and "the path never executed once" would have produced the identical log. That is the exact
+ * failure the harness's own comment warns about ("not logged" read as "none occurred"), and the
+ * committed count below is what tells the two apart. */
+/* ---- R775ah COMPLETENESS: diff the whole table, not just the bytes we guessed ------------------
+ *
+ * R453 is the standing hole in this project's verification: *"the verifier compares only the writes
+ * the model PREDICTS, so a guest write we fail to predict is invisible to it — that is how zfast's
+ * missing `state->mode = TYPE` survived verification."* Reading newkey out of the binary is the
+ * strongest answer available by inspection, and it is still inspection.
+ *
+ * This is the empirical answer. Before the guest runs the SETTABLE, snapshot the Table header and
+ * the entire node array; after it runs, diff them and subtract the bytes the model claimed. Any
+ * byte left over is a store the model does not know about — the R453 case, caught mechanically
+ * rather than by having thought of it. VERIFY-only and deliberately expensive: correctness runs are
+ * not timed, and a cheap check that misses the thing it exists to find is worth nothing.
+ *
+ * Tables whose node array exceeds the buffer are SKIPPED AND COUNTED, never silently truncated — a
+ * partial diff that reports "no extra writes" would be the same false pass in a new costume. */
+#define INSBC_MAX 16384u
+#ifdef ABSHIM_LUAVM_VERIFY
+static uint32_t insbc_node, insbc_nbytes, insbc_h;
+static unsigned char insbc_before[INSBC_MAX], insbc_hbefore[32];
+static int insbc_armed;
+static unsigned long long insbc_checked, insbc_skipped, insbc_extra, insbc_unread;
+static int insbc_read(uc_engine *uc, uint32_t a, unsigned n, unsigned char *dst){
+    { const unsigned char *hp = cpu_hostmem(a, n); if (hp){ memcpy(dst, hp, n); return 1; } }
+    return uc_mem_read(uc, a, dst, n) == UC_ERR_OK;
+}
+/* Is byte `a` covered by one of the writes the model predicted this instruction? */
+static int insbc_predicted(uint32_t a){
+    for (int i = 0; i < lvm_nw; i++){
+        uint32_t w = lvm_ww[i] ? lvm_ww[i] : 8u;
+        if (a >= lvm_wa[i] && a < lvm_wa[i] + w) return 1;
+    }
+    return 0;
+}
+#endif  /* ABSHIM_LUAVM_VERIFY: the completeness diff has no meaning in a FAST build */
+static void lvm_insb_dump(void){
+    LOG("[luavmst] case-B insert: committed=%llu | declined relocate(A)=%llu black=%llu dummy=%llu "
+        "meta=%llu key-nonstr=%llu mp-nonstr=%llu rehash=%llu walkguard=%llu odd=%llu unread=%llu",
+        lvm_insb_ok, lvm_insb_relocate, lvm_insb_black, lvm_insb_dummy, lvm_insb_mt,
+        lvm_insb_nonstr, lvm_insb_mpnonstr, lvm_insb_rehash, lvm_insb_walk, lvm_insb_odd,
+        lvm_insb_unread);
+    /* Walk length is the thing no one has measured. Buckets are NODES EXAMINED (bstep+1), so
+     * "1" means getfreepos found a free node on its first look and the walk cost nothing. */
+    LOG("[luavmst] case-B getfreepos walk (nodes examined): 1=%llu 2=%llu 3-4=%llu 5-8=%llu "
+        "9-16=%llu 17-32=%llu 33-64=%llu 65+=%llu | mean=%.2f over %llu commits",
+        lvm_insb_wlen[0], lvm_insb_wlen[1], lvm_insb_wlen[2], lvm_insb_wlen[3], lvm_insb_wlen[4],
+        lvm_insb_wlen[5], lvm_insb_wlen[6], lvm_insb_wlen[7],
+        lvm_insb_ok ? 1.0 + (double)lvm_insb_wsteps / (double)lvm_insb_ok : 0.0, lvm_insb_ok);
+#ifdef ABSHIM_LUAVM_VERIFY
+    LOG("[luavmst] case-B COMPLETENESS: tables diffed=%llu  skipped(too big)=%llu  unreadable=%llu"
+        "  UNPREDICTED BYTES=%llu %s",
+        insbc_checked, insbc_skipped, insbc_unread, insbc_extra,
+        insbc_extra ? "<<< the model is INCOMPLETE" : "(0 = every store the guest made was modelled)");
+#endif
+}
+#endif
 static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint32_t sp,
                      uint32_t *pnext);
 /* ---- lvm_index: gettable WITH the __index chain (R136p) ---------------------------------------
@@ -1858,6 +1938,35 @@ static void lvm_hook(uc_engine *uc, uint64_t addr, uint32_t sz, void *ud){
                 if (got[1] != lvm_wv[i][1]) bad = 1;
             }
         }
+#ifdef ABSHIM_LUAINSB
+        /* R775ah: the COMPLETENESS half. The loop above proved every predicted write landed; this
+         * proves no OTHER byte of the table moved. Runs even when `bad` is set — a model that is
+         * both wrong and incomplete should report both, not stop at the first. */
+        if (insbc_armed){
+            static unsigned char aft[INSBC_MAX], haft[32];
+            insbc_armed = 0;
+            if (!insbc_read(uc, insbc_node, insbc_nbytes, aft) || !insbc_read(uc, insbc_h, 32u, haft))
+                insbc_unread++;
+            else {
+                unsigned long long extra = 0;
+                for (uint32_t o = 0; o < insbc_nbytes; o++)
+                    if (aft[o] != insbc_before[o] && !insbc_predicted(insbc_node + o)){
+                        if (!extra && insbc_extra < 8ull)
+                            LOG("[luavmst] case-B UNPREDICTED node byte at +%u (node %08x): "
+                                "%02x -> %02x", o, insbc_node, insbc_before[o], aft[o]);
+                        extra++;
+                    }
+                for (uint32_t o = 0; o < 32u; o++)
+                    if (haft[o] != insbc_hbefore[o] && !insbc_predicted(insbc_h + o)){
+                        if (extra < 2ull && insbc_extra < 8ull)
+                            LOG("[luavmst] case-B UNPREDICTED Table byte at +%u (t %08x): "
+                                "%02x -> %02x", o, insbc_h, insbc_hbefore[o], haft[o]);
+                        extra++;
+                    }
+                insbc_extra += extra; insbc_checked++;
+            }
+        }
+#endif
         if (bad){
             lvm_bad++; if (lvm_op < 64u) lvm_badop[lvm_op]++;
             if (lvm_bad <= 8u){
@@ -2389,6 +2498,114 @@ static int lvm_model(uc_engine *uc, uint32_t pc, uint32_t L, uint32_t base, uint
                     } else lvm_st_collunk++;
                 }
 #endif
+#ifdef ABSHIM_LUAINSB
+                /* ---- R775ah: the CASE-B INSERT, transcribed from the BINARY --------------------
+                 *
+                 * R775ad enumerated this write set from Lua 5.1 source and marked it a PREDICTION.
+                 * It has now been read out of `libAngryBirdsClassic.so` instead, so the list below
+                 * is what the ARM actually stores, in the order it stores it:
+                 *
+                 *   newkey        0x7c5d78   mainposition -> mp, then `!ttisnil(gval(mp)) ||
+                 *                            mp == dummynode` decides collision   (0x7c5dc8)
+                 *   getfreepos    0x7c5e28   inlined; walks DOWN by 0x14, tests the candidate's
+                 *                            KEY tt at +12, leaves the found node in r9
+                 *   lastfree      0x7c5f64   `str sb,[r4,#0x14]`  -- ONE store, hoisted out of the
+                 *                            loop by the compiler, so the per-iteration decrement
+                 *                            in the C source has no observable trace
+                 *   case split    0x7c5f78   `cmp r0,r8` : othern == mp ? B : A
+                 *   case B        0x7c5fe0   ldr r3,[r8,#0x10] / str r3,[sb,#0x10] /
+                 *                            str sb,[r8,#0x10] / mov r8,sb        -- three words
+                 *   common tail   0x7c5dd4   str key->value,[mp,#8] / str key->tt,[mp,#0xc]
+                 *   settable      0x7d0f04   `stm r3,{r0,r1}` value, `strb r2,[sl,#6]` flags=0
+                 *   savedpc       0x7d2168   `str r4,[sb,#0x18]`, r4 = pc+4
+                 *
+                 * That is the WHOLE write set: 7 stores, no allocation, no GC step, no other field.
+                 * Enumerating it from the binary is the point — R453's lesson is that the verifier
+                 * only checks writes the model PREDICTS, so a store we never thought of is
+                 * invisible to it, and reading the source would not have shown the hoist.
+                 *
+                 * IT IS A PURE DRY RUN. Nothing here touches guest memory; the walk reads, and the
+                 * single `lastfree` update is emitted as a predicted write like any other. That is
+                 * forced, not stylistic: lvm_model runs BEFORE the guest instruction in VERIFY
+                 * builds, so a model that mutated as it walked would corrupt the very state it is
+                 * about to be graded against.
+                 *
+                 * Declines are counted separately from R504's `lvm_ins_dec` so the two paths can be
+                 * told apart in the dump; nothing here falls through into the free path. */
+                if (hg_main_node && !hg_main_free) {
+                  uint32_t mp = hg_main_node, bmeta = 0, bkv = 0, bktt = 0, bvv = 0, bvtt = 0;
+                  uint32_t bnode = 0, blast = 0, bmpk = 0, bmpktt = 0, bmphash = 0, bothern = 0;
+                  uint32_t bfree = 0, bnxt = 0, bnvtt = 0, bnktt = 0;
+                  uint8_t  bmk = 0, blsz = 0;
+                  unsigned bstep = 0;
+                  /* Same guards as the free path, same order, same reasons (R503/R504). */
+                  if (!hg_r8(uc, h + 5u, &bmk))       { lvm_insb_unread++;  goto lvm_declined; }
+                  if (bmk & 0x04u)                    { lvm_insb_black++;   goto lvm_declined; }
+                  if (!hg_r8(uc, h + 7u, &blsz))      { lvm_insb_unread++;  goto lvm_declined; }
+                  if (blsz == 0u)                     { lvm_insb_dummy++;   goto lvm_declined; }
+                  if (!lvm_r32(uc, h + 8u, &bmeta))   { lvm_insb_unread++;  goto lvm_declined; }
+                  if (bmeta){ uint8_t mf = 0;
+                      if (!hg_r8(uc, bmeta + 6u, &mf)){ lvm_insb_unread++;  goto lvm_declined; }
+                      if (!(mf & 0x02u))              { lvm_insb_mt++;      goto lvm_declined; } }
+                  if (!lvm_r32(uc, key, &bkv) || !lvm_r32(uc, key + 4u, &bktt))
+                                                      { lvm_insb_unread++;  goto lvm_declined; }
+                  if (bktt != 4u)                     { lvm_insb_nonstr++;  goto lvm_declined; }
+                  if (!lvm_r32(uc, val, &bvv) || !lvm_r32(uc, val + 4u, &bvtt))
+                                                      { lvm_insb_unread++;  goto lvm_declined; }
+                  /* THE CASE SPLIT (0x7c5f6c-0x7c5f7c): othern = mainposition(t, key2tval(mp)).
+                   * Computable only for a string key; anything else declines rather than guesses,
+                   * exactly as R775ae's probe counted them unclassifiable rather than assuming. */
+                  if (!lvm_r32(uc, mp + 12u, &bmpktt)){ lvm_insb_unread++;  goto lvm_declined; }
+                  if (bmpktt != 4u)                   { lvm_insb_mpnonstr++;goto lvm_declined; }
+                  if (!lvm_r32(uc, mp + 8u, &bmpk))   { lvm_insb_unread++;  goto lvm_declined; }
+                  if (!lvm_r32(uc, bmpk + 8u, &bmphash)){lvm_insb_unread++; goto lvm_declined; }
+                  if (!lvm_r32(uc, h + 0x10u, &bnode)){ lvm_insb_unread++;  goto lvm_declined; }
+                  bothern = bnode + (bmphash & ((1u << blsz) - 1u)) * HG_NODE_SZ;
+                  if (bothern != mp)                  { lvm_insb_relocate++;goto lvm_declined; }
+                  /* getfreepos as a READ-ONLY walk. The 4096 guard is a corrupt-memory backstop of
+                   * the same kind hg_str carries, NOT a performance cap — see the header. */
+                  if (!lvm_r32(uc, h + 0x14u, &blast)){ lvm_insb_unread++;  goto lvm_declined; }
+                  for (bstep = 0; bstep < 4096u; bstep++){
+                      if (blast <= bnode) break;              /* while (lastfree-- > node) */
+                      blast -= HG_NODE_SZ;
+                      if (!lvm_r32(uc, blast + 12u, &bnktt)){ lvm_insb_unread++; goto lvm_declined; }
+                      if (bnktt == 0u){ bfree = blast; break; }
+                  }
+                  if (!bfree){ if (bstep >= 4096u) lvm_insb_walk++; else lvm_insb_rehash++;
+                               goto lvm_declined; }
+                  /* Invariants Lua maintains but this model would silently rely on: a nil-KEY node
+                   * is never in a chain and never carries a value, and it can never be mp (mp has a
+                   * non-nil value, hence a key). Checked rather than assumed — if either is ever
+                   * false the table is not the shape this model was read off. */
+                  if (bfree == mp)                    { lvm_insb_odd++;     goto lvm_declined; }
+                  if (!lvm_r32(uc, bfree + 4u, &bnvtt)){lvm_insb_unread++;  goto lvm_declined; }
+                  if (bnvtt != 0u)                    { lvm_insb_odd++;     goto lvm_declined; }
+                  if (!lvm_r32(uc, mp + 16u, &bnxt))  { lvm_insb_unread++;  goto lvm_declined; }
+                  { unsigned b = bstep < 1u ? 0u : bstep < 2u ? 1u : bstep < 3u ? 2u
+                                : bstep < 5u ? 3u : bstep < 9u ? 4u : bstep < 17u ? 5u
+                                : bstep < 33u ? 6u : 7u;
+                    lvm_insb_wlen[b]++; lvm_insb_wsteps += bstep; }
+#ifdef ABSHIM_LUAVM_VERIFY
+                  /* Arm the completeness diff (see INSBC_MAX above). VERIFY only: in a FAST build
+                   * the guest never runs this instruction, so there is no "after" to diff against
+                   * — the model IS the execution. Snapshotting there would compare the model to
+                   * itself and pass unconditionally, which is worse than not checking. */
+                  { uint32_t nb = (1u << blsz) * HG_NODE_SZ;
+                    insbc_armed = 0;
+                    if (nb > INSBC_MAX) insbc_skipped++;
+                    else if (!insbc_read(uc, bnode, nb, insbc_before)
+                          || !insbc_read(uc, h, 32u, insbc_hbefore)) insbc_unread++;
+                    else { insbc_node = bnode; insbc_nbytes = nb; insbc_h = h; insbc_armed = 1; } }
+#endif
+                  lvm_wa[0] = L + 0x18u;   lvm_wv[0][0] = pc + 4u; lvm_ww[0] = 4u; /* savedpc     */
+                  lvm_wa[1] = h + 0x14u;   lvm_wv[1][0] = bfree;   lvm_ww[1] = 4u; /* lastfree=n  */
+                  lvm_wa[2] = bfree + 16u; lvm_wv[2][0] = bnxt;    lvm_ww[2] = 4u; /* gnext(n)    */
+                  lvm_wa[3] = mp + 16u;    lvm_wv[3][0] = bfree;   lvm_ww[3] = 4u; /* gnext(mp)=n */
+                  lvm_wa[4] = bfree + 8u;  lvm_wv[4][0] = bkv; lvm_wv[4][1] = bktt;/* key    8B   */
+                  lvm_wa[5] = bfree;       lvm_wv[5][0] = bvv; lvm_wv[5][1] = bvtt;/* value  8B   */
+                  lvm_wa[6] = h + 6u;      lvm_wv[6][0] = 0u;      lvm_ww[6] = 1u; /* flags = 0   */
+                  lvm_nw = 7; lvm_insb_ok++; break; }
+#endif
 #ifndef ABSHIM_NOLUAINS
                 /* R504: the native no-collision INSERT. Every decline below was measured in R503.
                  * The write set is key(8) + flags(1) + value(8) + savedpc(4) and is COMPLETE by
@@ -2689,6 +2906,9 @@ static void lvmf_dump(void){
         lvm_st_collB, lvm_st_collA, lvm_st_collunk);
 #endif
     LOG("[luavmst] native insert: committed=%llu declined=%llu", lvm_ins_ok, lvm_ins_dec);
+#ifdef ABSHIM_LUAINSB
+    lvm_insb_dump();
+#endif
     /* R468: PRINT the run-length histogram. It has been maintained at every bail and never logged,
      * so nobody could see the DISTRIBUTION behind the 4.91 mean -- and a mean cannot distinguish
      * "every run is short" from "most are 1-2 with a long tail", which are different problems with
@@ -2747,6 +2967,12 @@ static void lvm_dump(void){
                 (unsigned long long)lvm_opseen[o], (unsigned long long)lvm_badop[o]);
     }
     if (lvm_bad) LOG("[luavm] <<< the native prediction DISAGREES — it must NOT be allowed to execute");
+#ifdef ABSHIM_LUAINSB
+    /* R775ah: a VERIFY run's whole purpose is to grade the case-B model, so its exercise count has
+     * to appear in the SAME dump as the verdict. Without this the lockstep log proves nothing about
+     * a path it never mentions. */
+    lvm_insb_dump();
+#endif
 }
 #endif  /* ABSHIM_LUAVM_VERIFY: lvm_dump */
 #endif

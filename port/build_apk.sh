@@ -406,6 +406,21 @@ if [ "${ABSHIM_NOLUAINS:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-noluains.apk" ;;
     esac
 fi
+# ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert, on arm64. Chains the new key at a free node when
+# the colliding node is already in its own main position; declines case A (the relocate, which needs
+# `while (gnext(othern) != mp)`) and everything unclassifiable. R775ag measured B at 67% of the
+# remaining insert declines, stable across a 58% larger sample.
+#
+# OPT-IN, and the naming below is not decoration. The deliverable carries LUAVM_FAST, so this code
+# sits in a family that IS shipped; the flag is the only thing keeping the shipped bytes at
+# 1bf098f32f67d452. An unnamed variant would overwrite the deliverable's own filename (R336).
+if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAINSB"
+    case "$OUT_APK" in
+        *luainsb*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luainsb.apk" ;;
+    esac
+fi
 # ABSHIM_LUAPROF=1 — the LUA-COST variant, on arm64: luatime (share of wall clock) + the per-opcode
 # histogram + the run-length/callee split, together in one build so a single device run prices the
 # native-VM question end to end.
