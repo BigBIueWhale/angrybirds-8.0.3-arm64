@@ -126,8 +126,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > ⛔ **R775av: THAT WORK LIST IS SPENT — re-measured after the inserts, 89.0% of bails are
 > structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
-> down to 3.5%. Do NOT target another opcode; the only things that could reopen it are a cheaper
-> Lua→C boundary or a native allocator.** The stale figures below are kept for history:
+> down to 3.5%. Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
+> expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
+> <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
+> figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -7877,17 +7879,73 @@ tractable cases inside the "blocked" pile and proved them worth **+12.7% run len
 conclusion has now been earned by measurement rather than asserted: the causes were re-counted
 AFTER the tractable part was removed.
 
-⚠️ **WHAT WOULD CHANGE THIS.** Nothing on the current list is worth attacking opcode-by-opcode. Two
-things could reopen it, and both are structural rather than incremental:
-* **making the Lua→C boundary cheaper** rather than avoiding it — 89% of bails are that crossing, so
-  its per-crossing cost is the whole game (R773m/R773n priced crossings; that is where to start);
-* **a native allocator**, which would unblock `NEWTABLE` (10.0%) and the `SETTABLE` rehash tail
-  together. R492/R493 declined it as "not worth reimplementing" when `SETTABLE` was 20% and cheaper;
-  that trade has now shifted, and the judgement deserves re-taking rather than inheriting.
+⚠️ **WHAT WOULD CHANGE THIS.** Nothing on the current list is worth attacking opcode-by-opcode.
+
+🛑 **CORRECTION (R775aw), made one turn after writing it.** This entry first recommended *"making the
+Lua→C boundary cheaper — its per-crossing cost is the whole game (R773m/R773n priced crossings; that
+is where to start)"*. **R773n REFUTES exactly that, and I cited it as support.** Its measured finding
+is that the transition costs **under 0.025 µs** — `strlen` does 40,193 crossings for less than the
+1 ms reporting threshold — and that `memset` at 2.33 µs/crossing is dearer than the allocator at
+1.26, which no fixed per-crossing overhead can explain. Its conclusion is verbatim: *"'Reduce the
+number of crossings' is a weak lever and R773m should not have implied otherwise."* **The
+recommendation is withdrawn.**
+
+✅ **WHAT R773n ACTUALLY POINTS AT, and it survives:** *"The lever is the work inside the expensive
+bridges, and for the allocator that work is `galloc.c` — shim code, fully under our control, with no
+bit-exactness obligation against guest behaviour."* That is the one direction here backed by
+measurement rather than by counting.
+
+* **`galloc.c` — the allocator's own work.** `free` 2.14 µs and `malloc` 1.26 µs per crossing, and
+  R773o already found ~348 ms of a level load is allocator time that is **load-bearing** (the UAF
+  quarantine). Unlike every refuted lever, it needs no bit-exact reproduction of guest semantics.
+* **A native allocator would unblock `NEWTABLE` (10.0%) and the `SETTABLE` rehash tail together** —
+  and note it lands on the SAME lever, since a native `NEWTABLE` must still obtain memory. R492/R493
+  declined it when `SETTABLE` was 20% and cheaper; that trade has shifted, so the judgement deserves
+  re-taking rather than inheriting. **It is the same target as the bullet above, approached from the
+  Lua side.**
 
 🚫 **AND WHAT IS NOT WORTH DOING:** more per-opcode native implementations. `LEN`, `FORPREP` and
 `UNM` are 1.7%, 1.3% and 0.8% — together under 4% of bails, i.e. under 0.4% of run length by the
 ratio R775aq measured. That is below every instrument this project owns, including the new one.
+
+## 🛑 R775aw — **THE FOURTH MISS, AND THE WORST KIND: I recommended a direction the record had REFUTED, and cited the refutation as support. One turn after writing the lesson about this.**
+
+R775av closed by naming two structural directions. The first — *"making the Lua→C boundary cheaper …
+its per-crossing cost is the whole game (R773m/R773n priced crossings; that is where to start)"* — is
+**refuted by R773n**, whose title is literally *"THERE IS NO 'CROSSING TAX'"*:
+
+    strlen   40,193 crossings, below the 1 ms cut  ->  transition is < 0.025 µs
+    memset    2.33 µs/crossing   vs   malloc 1.26  ->  a "simple" bridge dearer than the allocator
+
+If a fixed per-crossing overhead dominated, `memcpy` at 0.28 and `memset` at 2.33 could not both be
+true. R773n's own words: *"'Reduce the number of crossings' is a weak lever and R773m should not have
+implied otherwise."*
+
+😖 **I DID NOT MERELY MISS IT — I CITED IT.** The sentence pointed at R773m/R773n as the place to
+start, which is true only in the sense that it is the place the idea was already killed. **A
+citation is a claim to have read the thing**, and this one was made from the memory of a grep result
+rather than from the entry.
+
+🔍 **WHY THE GREP DID NOT CATCH IT, which is the transferable part.** Before writing R775av I *did*
+grep — for `CALL` and `NEWTABLE`, the **subjects**. Nothing in that search was wrong. But the false
+sentence was about **crossing cost**, which I never searched for, because it appeared in the
+*recommendation* rather than in the analysis. **Grep the recommendation, not just the subject.** A
+forward-looking sentence is a claim about the future that rests on claims about the past, and those
+need the same check as anything else in this file.
+
+✅ **WHAT SURVIVES IS BETTER-FOUNDED THAN WHAT I WROTE**, and R773n hands it over directly: *"The
+lever is the work inside the expensive bridges, and for the allocator that work is `galloc.c` — shim
+code, fully under our control, with no bit-exactness obligation."* `free` at 2.14 µs and `malloc` at
+1.26 µs are where the time is, R773o already measured ~348 ms of a level load as allocator time, and
+**a native `NEWTABLE` would land on that same lever** since it still has to obtain memory. The two
+directions R775av listed as separate are one target seen from two sides.
+
+📊 **FOUR TIMES IN ONE SESSION** (R775ak, R775as, R775at, and this). The first three were duplicated
+*work*; this one and R775at were false *claims*, which are worse because they outlive the session in
+a file other people plan from. Both were caught by reading the source rather than by any gate, and
+no gate in this repo can catch "this sentence contradicts finding N" — `index_consistency_check.sh`
+compares header rows to body dispositions and R775l/R775ad already recorded that it cannot see a
+body entry contradicted by another body entry. **That remains true and unfixed.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
