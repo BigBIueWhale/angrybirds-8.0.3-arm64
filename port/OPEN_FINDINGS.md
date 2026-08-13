@@ -140,7 +140,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > ⛔ **R775av: THAT WORK LIST IS SPENT — re-measured after the inserts, 89.0% of bails are
 > structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
-> down to 3.5%. Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
+> down to 3.5%. ⛔ **R775br: ALL FOUR Lua directions are now PRICED and closed — more opcodes (89%
+> blocked), fewer VM entries (106 ns each, 0.10% total, R542), cheaper crossings (no tax, R773n),
+> native allocator (the cost IS the UAF quarantine, R773o). Nothing here is worth another build.**
+> Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
 > expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
 > <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
 > ✅ **R775ax: refuted DIRECTIONS are now gated like refuted flags — `port/REFUTED_APPROACHES.tsv` +
@@ -8721,12 +8724,18 @@ matters.** Four runs, alternating arms, card dismissed:
 **The null holds in gameplay.** The doubt R775bp raised is answered, and answered in the scene the
 player actually sees.
 
-🧮 **AND IT IS NOT A MYSTERY — it is what the arithmetic predicts.** Mean run length measures opcodes
-retired *per native-VM entry*, so a +7.1% improvement removes **entry overhead**, not Lua execution
-time. R542 measured a zero-opcode entry at the same order as the work it saves; the reachable
-frame-time effect is therefore small, and R775al's measured floor is **~3%**. **An effect of ~1-3%
-against a ~3% floor is undetectable by construction** — the null is consistent, not disappointing,
-and no larger instrument would change the physics.
+🧮 **AND IT IS NOT A MYSTERY — R542 already PRICED the thing this improves.** Mean run length is
+opcodes retired *per native-VM entry*, so +7.1% removes **entry overhead**, not Lua execution time.
+And R542 measured that overhead directly: **a zero-opcode entry costs 106 ns, and eliminating every
+one of them recovers 0.10% of wall time — "THE LINE IS CLOSED".**
+
+    zero-opcode entry   106 ns      removing ALL of them:  0.10% of wall
+    working entry       556 ns
+
+**So the ceiling on what run length can buy in frame time is a fraction of one percent**, against an
+instrument floor of ~3% (R775al). **The null is not a limitation of the measurement — it is the
+arithmetic**, and a better instrument would only measure the same nothing more precisely. This also
+retro-explains R775ar's card-up null, which I had wrongly attributed to `eglSwapBuffers` (R775bb).
 
 ⚖️ **SO THE HONEST SUMMARY OF THE WHOLE LUA EFFORT IS THIS:** two inserts, independently verified to
 this project's strongest standard (3 M lockstep checks, 0 unpredicted bytes across 3 M whole-table
@@ -8740,6 +8749,40 @@ cold-boot figure never applied and the real mechanism is still unidentified (R77
 question is therefore still open and still worth taking**, but it should now be judged against
 +7.1%, and against the same ~3% instrument floor — which means a device fps difference is
 *plausible* rather than *expected*, and a null there would also be a legitimate answer.
+
+## ⛔ R775br — **THE LUA PERFORMANCE THREAD IS COMPLETE: all four directions are now PRICED, not merely argued. Nothing here is worth another build.**
+
+Following R775bq's mechanism to its next lever — *"fewer VM entries"* — found it already measured,
+and with that the last open direction closes. **Every route out of the Lua interpreter now has a
+number attached:**
+
+    direction                       verdict                                          finding
+    more opcodes natively           89.0% of bails structurally blocked (Lua->C       R775av
+                                    re-entry or allocation); SETTABLE, the last
+                                    large tractable item, is DONE
+    fewer VM entries                a zero-opcode entry costs 106 ns; removing        R542
+                                    ALL of them recovers 0.10% of wall time
+    cheaper Lua->C crossings        no crossing tax: transition <0.025 us, and        R773n
+                                    memset (2.33 us) beats malloc (1.26)
+    a native allocator              galloc's cost IS the UAF quarantine — "not        R773o
+                                    headroom", narrowing it reintroduced the crash
+
+**Four directions, four measurements, no remaining candidate above the noise.** That is a different
+statement from R136q's original *"structural ceiling"*, which R136p correctly objected was an
+argument from bail causes rather than a measurement — and which this session disproved by finding
+two tractable cases inside the supposedly-blocked pile worth **+7.1% in gameplay**. The ceiling is
+real; it just was not where it was first claimed to be, and it is now established the way this file
+requires.
+
+✅ **AND THE DELIVERED RESULT, stated once, honestly:** the native Lua VM retires **+7.1% more
+opcodes per entry in gameplay** than before this session, from two inserts verified by 3 M lockstep
+checks, 0 unpredicted bytes over 3 M whole-table diffs, 0 UBSan traps, clean invariants over ~11 M
+commits, and a played episode level. **Frame time does not move, and R542's 106 ns says it cannot.**
+
+📌 **WHAT IS LEFT IS NOT LUA.** The remaining open item in this whole area is the **A56 measurement**
+— not because a device run would find more Lua headroom, but because the device's balance is
+genuinely different (79-91% CPU-bound, R132) and because *"the two machines have disagreed before"*
+(R107, R132). **Everything offline that could be priced has been.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
