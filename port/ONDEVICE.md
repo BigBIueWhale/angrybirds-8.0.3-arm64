@@ -265,6 +265,49 @@ can settle:** real-hardware frame-rate under the emulation lock, and the real Ma
 shader-compile path (the emulator uses software SwiftShader). This guide maps every `abshim` log
 line to a diagnosis so one `adb logcat` run pinpoints anything device-specific.
 
+## ⭐ FIRST, BEFORE THE SIX: the phone is probably running a superseded build (R775ci)
+
+**Deliberately NOT a numbered step, and deliberately not in a fenced block containing a `phone_*.sh`
+command** — `test_phonesession.sh` derives the session order from the fenced blocks that follow the
+next heading, so a step added here would become a phantom seventh the orchestrator never runs.
+
+**What is believed, and how strongly.** R775ch dated the record's three conflicting claims with
+`git log -S` and found the A56 most likely holds **`e7b2c21b2f18f166`** — a build that is **absent
+from `out/`** and that R775be found latent undefined behaviour in (`1u << blsz`, unbounded guest
+byte). It is *latent*: guarded by `hg_str`, so the game plays and nothing looks wrong. **Housekeeping,
+not an emergency.**
+
+**Step 1 — confirm, do not assume.** This is the standing rule for device facts here, and it is one
+command:
+
+```bash
+"$ADB" shell pm path com.rovio.angrybirds          # -> package:/data/app/…/base.apk
+"$ADB" shell sha256sum <that path>                 # -> compare against the table below
+```
+
+| digest | what it is | action |
+|---|---|---|
+| `e7b2c21b2f18f166…` | the superseded insert build with the latent UB | replace, per step 2 |
+| `162486ee8cf656a6…` | already the recommended build | nothing to do |
+| `1bf098f32f67d452…` | the faithful DELIVERABLE — no user fixes | replace if you want the fixes |
+| anything else | `phone_verify_all.sh` will name it from the record (R775cf) | read what it says |
+
+**Step 2 — install the recommended build. `install -r`, NEVER `uninstall`** (uninstall wipes saves
+and stars; the committed debug keystore is why `-r` works):
+
+```bash
+"$ADB" install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+"$ADB" shell sha256sum "$("$ADB" shell pm path com.rovio.angrybirds | sed 's/package://' | tr -d '\r')"
+# expect: 162486ee8cf656a6…
+```
+
+**Why THAT build and not the UB-fixed insert build `0dea7b517e20b691` (R775ci).** The two differ by
+exactly one thing — the case-B Lua insert, 1,840 bytes. R775bq measured its fps effect as **null**,
+R542 bounds what any run-length gain can buy at **0.10% of wall**, and R775be found the UB *in that
+insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger underrun counter
+13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
+**Removing code beats bounding it when the code buys nothing.**
+
 ## When the phone is connected: the six things worth running, in order
 
 > **One command runs all six in this order:** `bash port/validation/phone_session.sh`
