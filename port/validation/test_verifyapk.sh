@@ -211,6 +211,34 @@ else
     bad "authenticity was neither checked nor declared unchecked — a silent gap in the strongest claim"
 fi
 
+# ---- R775az: the asset verdict must depend on WHICH artifact is being checked -------------------
+# verify_apk.sh is what README calls the first command for anyone assessing this port. Pointed at the
+# build the owner PLAYS it used to print "APK VERIFY FAILURES: 1" for 1071 deliberate level
+# corrections, while its own prose said "a FIX build changes assets ON PURPOSE ... the DELIVERABLE
+# must show ZERO here". The prose adjudicated; the exit code did not follow. These cases pin the
+# three-way rule so it cannot collapse back to either extreme.
+grep -q 'angrybirds-8.0.3-arm64.apk)' "$V" && grep -q 'userfix' "$V" \
+  && ok "the asset verdict distinguishes deliverable / declared-fix build / unrecognised" \
+  || bad "verify_apk.sh no longer classifies the asset difference by artifact"
+if awk '/case "\$\(basename "\$A"\)" in/,/esac/' "$V" | grep -A3 '\*)' | grep -q 'bad '; then
+    ok "an UNRECOGNISED filename with modified assets is still a FAILURE"
+else
+    bad "the default arm no longer fails — an unknown modified APK would pass"
+fi
+DEL=out/angrybirds-8.0.3-arm64.apk
+PLAY=$(ls out/*aspectfix*luainsb*quiet.apk 2>/dev/null | head -1)
+if [ -f "$DEL" ] && [ -n "$PLAY" ] && [ -f "$PLAY" ]; then
+    ln -sf "$(cd "$(dirname "$PLAY")" && pwd)/$(basename "$PLAY")" "$T/unnamed-build.apk"
+    bash "$V" "$T/unnamed-build.apk" 2>&1 | tail -1 | grep -q 'FAILURES' \
+      && ok "behavioural: the play build under an UNRECOGNISED name still fails" \
+      || bad "behavioural: an unrecognised name with modified assets PASSED"
+    bash "$V" "$PLAY" 2>&1 | tail -1 | grep -q 'VERIFY OK' \
+      && ok "behavioural: the play build under its OWN name passes (the false alarm is gone)" \
+      || bad "behavioural: the play build still reports a failure for its documented fixes"
+else
+    echo "  [SKIP] deliverable and/or play build not built here — behavioural cases not run"
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL VERIFYAPK CASES HOLD" || echo "VERIFYAPK FAILURES: $fails"
 exit "$fails"

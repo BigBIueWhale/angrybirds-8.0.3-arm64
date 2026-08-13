@@ -220,7 +220,30 @@ else
         # exactly the assets carrying their bug fixes. A verifier that reads only the APK cannot know
         # which is intended, and should not guess; what it CAN do is say precisely what changed so
         # the reader can match it against the documented fix list. Listing beats adjudicating.
-        bad "$DIFF asset(s) differ from the original — the game content was modified"
+        # R775az: WHO gets a FAILURE for this, and who gets a note.
+        #
+        # The comment above concludes "listing beats adjudicating" and is right that a verifier
+        # reading only the APK cannot know which changes were intended. But it then called bad() for
+        # ALL builds, while the very next lines print "a FIX build changes assets ON PURPOSE … the
+        # DELIVERABLE must show ZERO here". So the prose already adjudicated and the exit code did
+        # not follow it: pointing this script — the one README calls "the first command for anyone
+        # assessing it" — at the build the owner actually PLAYS printed `APK VERIFY FAILURES: 1` for
+        # 1071 deliberate level corrections. A reader would reasonably conclude the port is broken.
+        #
+        # It still adjudicates by NAME ONLY, never by content: the deliverable must show zero, a
+        # build whose filename declares asset-changing fixes gets a note, and anything else is still
+        # a failure — so an unrecognised APK with modified content cannot slip through.
+        case "$(basename "$A")" in
+          angrybirds-8.0.3-arm64.apk)
+            bad "$DIFF asset(s) differ from the original — the game content was modified" ;;
+          *userfix*|*aspectfix*|*openepisodes*|*zoomfix*|*pinchzoom*|*-open*|*savguard*)
+            say "  [note] $DIFF asset(s) differ from the original — EXPECTED for this build: its"
+            say "         filename declares asset-changing fixes. The deliverable is the untouched"
+            say "         one. Names follow so the change can be matched against the fix list." ;;
+          *)
+            bad "$DIFF asset(s) differ from the original, and this filename declares no asset-changing
+           fix — an UNRECOGNISED modification" ;;
+        esac
         # Restrict to names present in the ORIGINAL, i.e. genuine MODIFICATIONS. Without that filter
         # the list also picks up ADDITIONS (assets/data/script_paths.json, added by every build) and
         # prints 4 names under a count of 3 — a discrepancy that would make a reader distrust the

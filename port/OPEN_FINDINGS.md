@@ -133,7 +133,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > `test_refuted_approaches.sh`, negative-controlled with the actual sentence that fooled me.
 > ⭐ R775ay: it caught a FIFTH instance within one turn — `galloc.c` as "the lever" is superseded
 > (R773o: the allocator's cost IS the UAF quarantine, "not headroom"), and the flagged sentence was
-> R773n's own, now annotated in place.** The stale figures below are kept for history:
+> R773n's own, now annotated in place.** ✅ **R775az CONFIRMED the network strip on the PLAY build
+> `e7b2c21b2f18f166` (not just the deliverable): 0 live INTERNET, every network permission mangled,
+> zero libc network symbols — and fixed `verify_apk.sh`, which had been reporting FAILURES:1 on that
+> build for its own documented fixes.** The stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -8024,6 +8027,47 @@ entries written years of findings apart. It still cannot judge a genuinely new a
 tell citation-to-refute from citation-to-support, and still knows only what it is told —
 **`index_consistency_check.sh` remains header-vs-body only (R775l/R775ad)**. What changed is that the
 recurring, expensive subset is no longer left to whether the next session happens to grep well.
+
+## ⭐⭐⭐⭐ R775az — **`verify_apk.sh` FAILED THE BUILD THE OWNER PLAYS, for doing exactly what it is supposed to do. Also: the network strip is confirmed intact on that build, not just on the deliverable.**
+
+Stepping back from process work to re-check the owner's actual requirements, one turned out never to
+have been verified on the right artifact.
+
+✅ **THE NETWORK STRIP HOLDS ON THE PLAY BUILD `e7b2c21b2f18f166`**, which is what is on the phone and
+what all four documents recommend — as distinct from the deliverable, which is what `verify_apk.sh`
+checks by default and what every previous network claim was about:
+
+    live android.permission.INTERNET : 0
+    every permission in the manifest: … XNTERNET, XCCESS_NETWORK_STATE, XET_ACCOUNTS,
+                                      X2D_MESSAGE, XECEIVE, XEGISTRATION, XEND, XIND_GET_…
+    [ OK ] no unmangled network permission of any kind remains
+    [ OK ] the shim imports ZERO libc network symbols, and still NAMES them (hard-fail bridge present)
+
+**"The deliverable has no network" and "the build you are running has no network" are different
+claims**, and only the first had been checked. They now both hold.
+
+🐛 **AND THE CHECK ITSELF WAS MISREPORTING.** Pointed at that same play build, `verify_apk.sh` ended
+with **`APK VERIFY FAILURES: 1`** — for the 1071 assets its aspect fix corrects on purpose. Its own
+output four lines earlier says *"a FIX build changes assets ON PURPOSE … the DELIVERABLE
+`angrybirds-8.0.3-arm64.apk` must show ZERO here"*, and the code comment above the call concludes
+*"listing beats adjudicating"* — **but it then called `bad()` for every build regardless. The prose
+adjudicated and the exit code did not follow it.**
+
+That matters more than a cosmetic mismatch: `README.md` calls this *"the first command for anyone
+assessing it"*. Anyone who ran it against the build they actually play saw a FAILURE and would
+reasonably conclude the port was broken.
+
+🔒 **FIXED BY NAME ONLY, NEVER BY CONTENT** — the deliverable must still show zero; a build whose
+filename *declares* asset-changing fixes gets a note; **anything else still fails**, so an
+unrecognised APK with modified content cannot slip through. Verified all three ways, including
+behaviourally: the play build under its own name now passes, and **the same file under an
+unrecognised name still fails**. Those two cases are now in `test_verifyapk.sh` alongside a
+structural assertion that the default arm remains `bad()`.
+
+📌 **The pattern is the same one as R775aw's, one level down.** There, prose and recommendation
+disagreed across two findings; here, prose and exit code disagreed inside one script. **A verifier
+whose message and verdict disagree teaches readers to ignore one of them** — and the one they learn
+to ignore is whichever is less convenient.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
