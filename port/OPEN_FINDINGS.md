@@ -8862,6 +8862,37 @@ explicitly not proposing to act on it: the last time a large fraction invited an
 of the same shape — grep the tag, lose the sibling. **The instrument was on, the run was right, and
 the answer was thrown away by a character.**
 
+## ⭐⭐⭐ R775bu — **THE HARNESS NOW REPORTS ITS OWN BLIND SPOTS: which instruments this run emitted and then discarded. It found five on the first try.**
+
+Three capture defects in two days, all the same shape — an instrument ran and its output never
+reached the log — and each cost a full emulator cycle. **The common failure is that they are
+invisible: a log that never mentions an instrument looks exactly like a build that does not have
+one.**
+
+🚫 **A STATIC AUDIT DOES NOT WORK, and measuring that was worth the five minutes.** Comparing every
+`LOG("[tag]")` in the shim against the harness's greps reports **98 of 113 tags "uncaptured"** —
+almost all false positives, because most belong to other builds with their own harnesses, and
+because `framehist` is captured by its *content* rather than its tag. A check with a 90% false-positive
+rate is one nobody reads.
+
+✅ **SO THE CHECK IS PER-RUN AND EMPIRICAL:** compare the tags **this** run actually emitted against
+the tags that reached this run's log. The difference is, by construction, measurement that was taken
+and thrown away. First run:
+
+    38 tag(s): [10201] [10501] … [adler] [fopen] [nativeframe] [onion-skip] [pngverify]
+
+🐛 **33 of those 38 were `frame[10201]`-style counters** — my bracket regex treating a progress
+number as an instrument tag. **Noise at that ratio trains a reader to skip the section**, which is
+exactly how a useful check decays into decoration, so all-numeric brackets are now excluded. Tested
+against the real output rather than assumed: the frame numbers drop, `[adler] [fopen] [nativeframe]
+[onion-skip] [pngverify]` and hyphenated tags like `[perf-split]` survive.
+
+📌 **THE FIVE ARE REAL AND MINOR — and that is the point.** None of them changes a conclusion; they
+are feature confirmations and asset-layer notes. **The value is not this run's five, it is that the
+next `[perf-split]` announces itself instead of costing a cycle.** The three defects that motivated
+this were each found by noticing an absence by hand; absences are precisely what a person does not
+notice.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded

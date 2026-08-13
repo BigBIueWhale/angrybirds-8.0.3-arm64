@@ -203,6 +203,29 @@ adb logcat -d -s abshim 2>/dev/null | grep -E '\[luaop\]|\[luavmfast\]|\[luavmru
 #     mix bucket is EMPTY. An empty mix bucket looks exactly like "the mixer never waits".
 # The R772d framepace arms had audio compiled out, so their mix bucket would have been empty; that is
 # precisely the failure mode this counts rather than assumes.
+# R775bu: WHICH INSTRUMENTS DID THIS RUN EMIT AND THEN THROW AWAY?
+#
+# Three times in two days a measurement was lost to the capture rather than the run: [perf-split]
+# excluded because the grep said "[perf]"; the level paths scanned after logcat had rotated; their
+# context scanned at the end for the same reason. Each cost a full emulator cycle, and each was
+# invisible — a log that never mentions an instrument looks exactly like a build that lacks it.
+#
+# A static audit of tags over-reports badly (98 of 113 shim tags are simply for other builds), so the
+# check is per-run and empirical: compare the tags THIS run actually emitted against the tags that
+# reached this file. Anything in the difference is a measurement that was taken and discarded.
+echo "=== INSTRUMENTS EMITTED BUT NOT CAPTURED (this run's own blind spots) ===" >>"$LOG"
+# Exclude all-numeric brackets: `frame[10201]` is a progress counter, not an instrument tag, and
+# the first version reported 33 of them alongside the 5 real findings — noise that would train a
+# reader to skip the whole section, which is how a useful check becomes decoration.
+adb logcat -d -s abshim 2>/dev/null | grep -aoE '\[[a-zA-Z][a-zA-Z0-9_-]*\]' | sort -u > /tmp/emitted.txt
+grep -aoE '\[[a-zA-Z][a-zA-Z0-9_-]*\]' "$LOG" | sort -u > /tmp/kept.txt
+MISSED=$(comm -23 /tmp/emitted.txt /tmp/kept.txt | tr '\n' ' ')
+if [ -n "$MISSED" ]; then
+    echo "  $(comm -23 /tmp/emitted.txt /tmp/kept.txt | wc -l) tag(s): $MISSED" >>"$LOG"
+    echo "  (each is an instrument that RAN and whose output this log does not contain)" >>"$LOG"
+else
+    echo "  none — every instrument this run emitted is represented above" >>"$LOG"
+fi
 echo "=== BEL CONTENTION [belshare]: render vs mix, wait vs body ===" >>"$LOG"
 echo "belshare_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -c '\[belshare\]')  (0 = probe absent, NOT 'no contention': needs -DABSHIM_SLOWCALL)" >>"$LOG"
 echo "mix_bucket_lines: $(adb logcat -d -s abshim 2>/dev/null | grep -cE '\[belshare\].* mix ')  (0 = the mixer never ran: needs -DABSHIM_AUDIO; comparison is VOID)" >>"$LOG"
