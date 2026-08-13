@@ -1,0 +1,30 @@
+# REFUTED_APPROACHES.tsv — DIRECTIONS that were measured and killed. Machine-readable on purpose.
+#
+# WHY THIS FILE EXISTS (R775ax)
+# -----------------------------
+# `REFUTED.tsv` already does this for build FLAGS, and its own header states the failure exactly:
+# *"'nobody has measured this' and 'someone measured this and it failed' look identical from a task
+# list, and nothing but prose distinguished them. Prose is what a hurried session skips."*
+#
+# That is precisely what happened four times in one session (R775ak/as/at/aw) — and none of the four
+# involved a build flag, so `REFUTED.tsv` could not have caught any of them. The worst, R775aw,
+# RECOMMENDED a direction R773n had refuted and cited R773n as support for it. A flag registry
+# guards the build; nothing guarded the sentence.
+#
+# So this file registers refuted DIRECTIONS by the words a future session would use to propose one,
+# and `test_refuted_approaches.sh` fails when a document proposes one in forward-looking language.
+#
+# WHAT IT DELIBERATELY DOES NOT DO. It cannot tell "cites to refute" from "cites to support" — R775aw
+# did cite the refuting finding, so a citation check would have passed it. It also cannot judge
+# whether a NEW argument defeats an old refutation; that is a human call. It makes the refutation
+# ARRIVE at the moment of writing, which is the same and only thing REFUTED.tsv does for builds.
+#
+# TO OVERRIDE: put [REFUTED-OK: why] on the line. That is deliberately ugly and deliberately
+# reviewable — the point is that reopening a measured-dead direction should be a visible act.
+#
+# Columns: id <TAB> regex (case-insensitive) <TAB> finding <TAB> one-line refutation
+crossing-tax	reduce.{0,25}crossings|per-crossing cost|crossing tax|fewer crossings	R773n	THERE IS NO CROSSING TAX: the transition is <0.025 us (strlen does 40,193 crossings under the 1 ms cut) and memset at 2.33 us/crossing is dearer than malloc at 1.26, which no fixed overhead can explain. The lever is the WORK inside expensive bridges (galloc.c), not their count.
+lzma-decoder	native LZMA|write the LZMA decoder|reimplement.{0,20}LZMA	R773f	In WALL CLOCK the LZMA range decoder is 0.86% of a level entry, not the 19% the byte profiler showed — overstated 24x. R773k then found the load cost is DIFFUSE (asset access + allocator dominate). Do not write the decoder.
+asset-cache	asset cache|cache the assets|caching assets	R731g	Refuted BEFORE being built. The level re-load cost is not asset re-open latency in the way this assumes; R773k's time profile shows AAsset_getBuffer 304 ms against a diffuse remainder with nothing over ~5%.
+keepingame	skip.{0,20}releaseInGame|KEEPINGAME	R729c	CRASHES: the engine depends on releaseInGame; skipping it branches the guest into non-code (UC_ERR_INSN_INVALID at engine+0xa5e644), measured on the A56. Also enforced for builds by REFUTED.tsv.
+tforloop-native	native.{0,20}TFORLOOP|TFORLOOP.{0,20}(native|implement)	R491	TFORLOOP's iterators are 100% C (lua=0), so a native implementation converts a bail into a bail. It is a CALL with a fixed argument shape and inherits CALL's 92.5%-C ceiling (R471).

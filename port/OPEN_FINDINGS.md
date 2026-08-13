@@ -129,7 +129,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > down to 3.5%. Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
 > expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
 > <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
-> figures below are kept for history:
+> ✅ **R775ax: refuted DIRECTIONS are now gated like refuted flags — `port/REFUTED_APPROACHES.tsv` +
+> `test_refuted_approaches.sh`, negative-controlled with the actual sentence that fooled me.** The
+> stale figures below are kept for history:
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
 > (R773r: 55,030,836 predictions, MISMATCH 0). The harness R773p called a precondition already
@@ -7942,10 +7944,47 @@ directions R775av listed as separate are one target seen from two sides.
 
 📊 **FOUR TIMES IN ONE SESSION** (R775ak, R775as, R775at, and this). The first three were duplicated
 *work*; this one and R775at were false *claims*, which are worse because they outlive the session in
-a file other people plan from. Both were caught by reading the source rather than by any gate, and
-no gate in this repo can catch "this sentence contradicts finding N" — `index_consistency_check.sh`
-compares header rows to body dispositions and R775l/R775ad already recorded that it cannot see a
-body entry contradicted by another body entry. **That remains true and unfixed.**
+a file other people plan from. Both were caught by reading the source rather than by any gate.
+**R775ax below now fixes the mechanisable half of that.**
+
+## ⭐⭐⭐⭐ R775ax — **BUILT THE GATE FOR IT: a refuted-DIRECTION registry, with the sentence that fooled me as the negative control.**
+
+R775aw ended by saying no gate can catch "this sentence contradicts finding N", and that it remained
+unfixed. Most of that is true and stays true. **A useful part of it is mechanisable, and the repo
+already had the shape of the answer.**
+
+🔁 **`REFUTED.tsv` ALREADY DOES THIS FOR BUILD FLAGS**, and its header states the failure better than
+I did: *"'nobody has measured this' and 'someone measured this and it failed' look identical from a
+task list, and nothing but prose distinguished them. Prose is what a hurried session skips."* **It
+could not have caught any of the four, because none of them was a flag.** So the gap was not the
+idea; it was the scope.
+
+🆕 **`port/REFUTED_APPROACHES.tsv`** registers refuted DIRECTIONS by the words a future session would
+use to propose one — the crossing tax (R773n), the native LZMA decoder (R773f), the asset cache
+(R731g), `KEEPINGAME` (R729c), native `TFORLOOP` (R491) — and `test_refuted_approaches.sh` fails when
+a tracked document proposes one in forward-looking language.
+
+✅ **THE NEGATIVE CONTROL IS THE REAL SENTENCE.** R775av's text is replayed verbatim through the real
+scanner and must be flagged. That matters because of the specific way it fooled me: **it CITED
+R773n**, so the obvious cheap check — "does this line reference the relevant finding?" — would have
+passed it. The control proves the gate catches the case that actually happened rather than a
+convenient caricature of it.
+
+🔧 **THE EXCLUSIONS WERE MEASURED, NOT GUESSED.** Before choosing the rule: of 27 mentions of refuted
+approaches across the record, only **3** sat in forward-looking context, and all 3 were the
+refutation itself or a quotation of it. The first implementation still produced **two false
+positives on real text** — the wrapped continuation of my own withdrawal (the closing `"*` sits on
+its own line) and a table row reading `| … | unchanged, as it should be |`. Both are prose shape,
+not judgement, so both are excluded by rule: quote delimiters at either end, `🛑` markers, and
+markdown table rows.
+
+⚖️ **WHAT IT DELIBERATELY CANNOT DO, stated so nobody trusts it further than it goes.** It cannot
+tell "cites to refute" from "cites to support" — R775aw did cite the refuting finding. It cannot
+judge whether a *new* argument defeats an old refutation; that is a human call, and the
+`[REFUTED-OK: why]` override exists for exactly that, deliberately ugly so reopening a measured-dead
+direction is a visible act. And it only knows the five rows it has been told. **The general problem
+— body entry contradicting body entry — is still not gated, and `index_consistency_check.sh` still
+only compares header rows to body dispositions (R775l/R775ad).**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
