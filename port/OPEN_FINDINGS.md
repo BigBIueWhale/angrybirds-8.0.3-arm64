@@ -9035,7 +9035,7 @@ gameplay scene** (every previous guest profile was card-up, and R775bp showed wh
     #02  engine+0x007c8348   1.76%      #07    engine+0x007c8070     1.28%
     #03  engine+0x007c84fc   1.56%      #09    engine+0x007d1724     1.13%
     #04  engine+0x007d1b9c   1.38%      #11    engine+0x007c8400     1.03%
-    … by #181 the rows are 0.12% each, over 53,796 distinct blocks
+    … by #181 the rows are 0.12% each, over 53,802 distinct blocks, lost=0 (0.000%)
 
 ⇒ **DIFFUSE. The hottest single block is 2.71% and the table is at ~1% by rank 11.** There is no
 concentrated hot spot to attack — the same shape R773k found for the load window (*"nothing in the
@@ -9047,8 +9047,28 @@ Disassembled against the landmarks decoded earlier today:
 * **`#09 engine+0x007d1724` is `luaV_execute`'s OPCODE DISPATCH** — `ubfx ip, r6, #6, #8 / and r3,
   r6, #0x3f`, byte-for-byte the instruction sequence I decoded in R775ah to find `SETTABLE`.
 * **`#04 0x007d1b9c`** decodes operands the same way (`ubfx r2, r6, #0xe, #9` — the B/C field split).
-* `#02 0x007c8348` is a function prologue in the `luaH_*` neighbourhood; `#01 0x007de8b4` is a
-  byte-loop (`ldrb r0,[r2,#-1]`), the shape of a string/compare helper.
+* `#02 0x007c8348` is a function prologue in the `luaH_*` neighbourhood.
+* **`#01 0x007de8b4` — THE HOTTEST BLOCK IN THE GAME — is Lua's STRING-INTERNING HASH**
+  (`luaS_newlstr`). First written up here as "a byte-loop … the shape of a string/compare helper",
+  which was a guess; it is now an identification, because the loop matches Lua 5.1's hash line
+  operation-for-operation and branches back to itself:
+
+      0x7de8b4  ldrb  r0, [r2, #-1]        ; (unsigned char)str[l1-1]
+      0x7de8bc  lsl   r3, r5, #5           ; h << 5
+      0x7de8c4  add   r3, r3, r5, lsr #2   ; + (h >> 2)
+      0x7de8cc  add   r3, r3, r0           ; + the byte
+      0x7de8d0  eor   r5, r5, r3           ; h ^= …
+      0x7de8d4  bls   #0x7de8b4            ; loop
+
+      lstring.c:  h = h ^ ((h<<5) + (h>>2) + cast(unsigned char, str[l1-1]));
+
+⛔ **AND IT STILL OPENS NOTHING — the arithmetic, stated before anyone gets excited.** The block is
+**2.71% of the emulator's share, and the emulator is 61% of wall (R775bt) ⇒ 1.65% of frame time if
+it were made FREE.** That is under the phone harness's measured ~10% floor (R775u) and under the x86
+mirror's resolution too. **A named hot spot is not a lever; it is a named hot spot.** What the
+identification actually buys is confidence in the headline: with `#01` (string hash), `#04` (operand
+decode) and `#09` (opcode dispatch) all positively identified as Lua core, "the 61% is the Lua
+interpreter" rests on disassembly rather than on address-range proximity.
 
 **So the emulator's 61% is dominated by emulating the Lua interpreter itself** — the exact thing the
 native VM exists to replace, and which R775av measured as **89% structurally blocked** from further
@@ -9065,6 +9085,14 @@ dropped the table. Fixed — and then the fix returned rows **#181-#200**, the *
 because the last dump's rows are the last 200 lines and `tail -20` takes their end. **A profile read
 from the wrong end looks like a flat, uninteresting distribution** — which is very nearly the
 conclusion, and would have been reached for entirely the wrong reason.
+
+🔢 **CORRECTION (same day):** this entry first said **53,796** distinct blocks. The capture says
+**53,802** — re-read from `reports/shots/R775bz_gameplay_guest_profile.txt` rather than from my
+notes. It changes nothing about the conclusion, which is the reason to fix it rather than a reason
+not to: an unsupported figure is the R775v defect, and R775v was a number that *also* would not have
+changed anyone's mind. The same line now carries the profiler's own loss figure, **`lost=0
+(0.000%)`**, stable across every dump — so the diffuseness is a property of the guest, not of a
+sampler that dropped the tail.
 
 ## 🛑 R775ca — **THE RECORD'S OWN HEADER CARRIED A SPLICED, STALE PARAGRAPH NAMING THE WRONG DELIVERABLE. No gate covered it, and the two whose names suggest they do are pointed at other files.**
 
@@ -9105,6 +9133,109 @@ each for a stated reason. What was missing is cheaper and is what this entry act
 header is read at the opening of a session, re-derive its **artefact-level** claims — the hash on
 disk, the flag in the build script — from the artefacts. Those are the claims that mislead hardest,
 they are the ones a stale header gets wrong first, and each took one command.
+
+✅ **ADDENDUM — the same re-derivation was then run across the OTHER FOUR user-facing documents, and
+they are CLEAN.** Every APK filename and every 16-hex hash named in `README.md`, `RELEASE_NOTES.md`,
+`port/REPRODUCE.md` and `port/ONDEVICE.md` was resolved against the actual contents of `out/`:
+
+* **2 filenames and 13 hashes did not resolve — and all 15 are ALREADY marked superseded by the very
+  prose that names them**: `~~…-arm64-audio.apk~~ — RETIRED (R276)`, `…-luavmfast.apk` labelled
+  *"a PHANTOM"* and *"THAT COMMAND CANNOT WORK"*, `9cedfe3b` *"a build that no longer exists"*,
+  `f46b0399` *"the very hash R729 discarded"*, `a2225cbd` *"Rolled back to"*, and so on.
+* **Two of the 13 are not APK digests at all** — `3f7c7bcc30409d06` is the sha256 of 8,290
+  `nativeInit` records and `a4407f9f28cae7f1` of 7,793 ctor-allocation records. A checker that
+  assumes every 16-hex string is an artifact hash mis-reads both.
+* **ZERO live dangling artefact claims.** This independently confirms the scope conclusion above —
+  the rot really was confined to the header — and is recorded here so the audit is not repeated.
+
+⚠️ **The NAIVE version of this check false-positives, which is why it is written down rather than
+turned into a gate on the spot.** A filename/hash sweep that ignores the `~~strikethrough~~`
+convention reports **15 failures on a clean tree**. The convention is load-bearing: this project
+deliberately keeps superseded artifacts named-but-struck rather than deleting the sentence, so any
+automation of this check must read strikethrough as "resolved", or it will punish the record for
+following its own rule.
+
+
+## 🛑 R775cb — **A QUEUED 40-MINUTE DEVICE PROCEDURE HAD A PREMISE CHECK THAT COULD NOT FAIL. Found by reading it while the phone was away — the one thing that window was good for.**
+
+`phone_mem_soak.sh` is one of the three items waiting on hardware. Its stated contract includes the
+guard that exists because of R539, where **a soak rendered a MENU for 70 minutes** and only
+`distinct level files > 0` caught it. As written, that guard could not have caught it again:
+
+    LV  = $ADB logcat -d -s abshim | grep -o 'levels/...' | sort -u | wc -l   # line 79, before
+    LVE = $ADB logcat -d -s abshim | grep -o 'levels/...' | sort -u | wc -l   # line 107, after
+    [ "$LVE" -eq 0 ] && FAIL=1
+
+**`logcat -d` dumps the WHOLE ring buffer**, so `LVE` counted levels loaded *before the soak
+started*. And the script's own `[INFO]` line, eight lines above, instructs the operator to *"run
+port/validation/phone_enter_level.sh first for a valid premise"* — which loads a level and writes
+exactly those `levels/…` lines into that buffer. **Following the script's documented procedure
+guaranteed the check passed vacuously.** A 40-minute unattended run would have printed
+`PHONE MEM SOAK FAIL=0` while measuring a menu, which is R539 verbatim.
+
+📊 **This is not a house style I misread — it is the odd one out.** `logcat -c` before measuring
+appears in **12 of the 23 `phone_*.sh` scripts** (`phone_load_ab`, `phone_luainsb_ab`,
+`phone_audio_check`, `phone_enter_level`, `phone_deadzone`, `phone_halfrate_check`,
+`phone_belyield_test`, `phone_luavm_ab`, `phone_nativemix_ab`, `phone_play`, `phone_belshare_check`,
+`phone_luavm_level_ab`). The soak never cleared, and **no suite exercises it at all** — `grep -l
+phone_mem_soak port/validation/test_*.sh port/precommit.sh port/validate_all.sh` returns nothing, so
+none of the 75 suites and 760 cases touched this file. **(That was true when written and is not
+now: `test_memsoak.sh` was added the same day — see below.)**
+
+✅ **FIXED:** the buffer is cleared immediately before the sampling loop, the pre-run count is kept
+but relabelled *"state BEFORE the soak — informational only"*, and the end-of-run count is reported
+as during-run evidence.
+
+🔎 **AND THE CLASS WAS SWEPT, not left at the first instance — the other two are SAFE, by
+construction, and that is recorded so nobody re-audits them.** Of the 13 `phone_*.sh` scripts that
+read `logcat -d`, eleven clear first; the two that do not are both fine:
+
+* **`phone_verify_all.sh`** (4 reads, 0 clears) — its pass condition is `H <= 32`, i.e. *the resolver
+  retry loop is GONE*. Stale buffer content can only ADD `/etc/hosts` opens, pushing it toward
+  **failing**, so whole-buffer errs conservative. The zero case is an explicit `skip` whose reason
+  already names this exact concern: *"the log buffer may predate this build's launch"*. Its fault
+  scan at line 162 is a detector, where a wider buffer likewise means more caught, not less. It even
+  carries a `⚠️ CORRECTED` note about having once divided a whole-buffer dump by a 50-minute window.
+* **`phone_fps.sh`** (1 read, 0 clears) — immune by construction. Its analyzer WINDOWS BY TIMESTAMP
+  (`win = [x for x in rows if x[0] >= end - secs]`, with the date included so midnight cannot wrap)
+  and derives each rate as a delta between consecutive frame markers,
+  `(fr[i+1]-fr[i]) / (t[i+1]-t[i])` — **never a whole-buffer count divided by the window**, which is
+  the precise error that would make stale rows matter. Pre-window rows simply fall outside `win`.
+
+**So the soak was the only genuine instance, and the direction of error is what separates them:** a
+pass-condition reading stale evidence goes vacuously GREEN, while a fault-detector or a
+timestamp-windowed rate does not. *"Does this script clear the buffer?"* is the wrong question;
+*"can stale rows make this check PASS?"* is the right one.
+
+✅ **THEN THE FIX WAS ACTUALLY TESTED — `port/validation/test_memsoak.sh` (new, `@stage1`, 7 cases).**
+This entry first said the fix was verified by `bash -n` and a reading, which was true for about an
+hour and is exactly the sort of sentence this record lets rot. A device script CAN be exercised
+without a device: a fake `adb` on `ABSHIM_ADB` (which `resolve_adb` consults FIRST) answers the four
+subcommands the soak actually reads, with a plain file standing in for the logcat ring buffer. That
+drives the REAL script end-to-end — identity check, premise check, sampling loop, verdict.
+
+🎯 **The case that matters is the NEGATIVE CONTROL, and it fires:** the pre-fix script is
+reconstructed by deleting its `logcat -c` line (`sed`, from the real file, so it cannot drift), run
+against the same simulated device with a pre-seeded buffer and NO level loaded during the run, and it
+reports **`PHONE MEM SOAK FAIL=0` — a vacuous pass.** The fixed script reports `FAIL=1` with *"no
+level loaded during the soak"*. **So the defect is demonstrated, not merely argued, and the fix is
+shown to close it.** The suite also proves the fix is not simply always-fail (genuine during-run
+gameplay still passes), that the wrong-build refusal and the no-device fast-exit still work, and that
+the per-round wait still defaults to 50 s so no real soak's timing moved.
+
+⚠️ **STILL NOT ASSERTED: that any of this behaves correctly on the A56.** Nothing here touches
+hardware; it tests the LOGIC, on a simulation of four adb answers. Two things bound the risk deliberately: the per-minute VmRSS column is printed
+*before* the verdict, so a wrong verdict cannot destroy the measurement; and the new failure message
+names the one way it can be wrong — **a soak that stays in ONE level and never reloads it would also
+read 0.** A guard that can be wrong in a stated, visible way is strictly better than one that was
+guaranteed to be silently right.
+
+🎯 **The general point, which is why this is an entry and not just a commit.** R772w/R772x
+established that dry-running the device procedure while the phone is away finds defects reading
+"cannot". This one was found by *reading*, not running — because the script has no dry-run mode, and
+**only 2 of the 23 `phone_*.sh` scripts have one** (`phone_session.sh`, `phone_luainsb_ab.sh`). For
+the other 21, careful reading is the only pre-window verification available, and it is worth the
+hour it costs against a scarce 40-minute window.
 
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.

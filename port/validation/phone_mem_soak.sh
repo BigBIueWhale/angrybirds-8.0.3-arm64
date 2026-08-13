@@ -18,8 +18,10 @@
 # a long session: exactly what the owner would hit and the emulator would not.
 #
 # WHAT IT ASSERTS
-#   * the premise: a level must actually load (R539's soak rendered a MENU for 70 minutes because a
-#     modal sat over the game, and only `distinct level files > 0` caught it)
+#   * the premise: a level must actually load DURING THE RUN (R539's soak rendered a MENU for 70
+#     minutes because a modal sat over the game, and only `distinct level files > 0` caught it).
+#     R775cb: the logcat buffer is CLEARED before sampling. Without that, `logcat -d` returned the
+#     whole ring buffer including pre-run history, so this guard passed on stale evidence.
 #   * the build: the hash on the device must match the artifact under test, read back off the phone
 #   * the measurement: VmRSS sampled from /proc/<pid>/status, first vs last vs max
 #
@@ -80,7 +82,16 @@ LV=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE 'levels/[A-Za-z0-9_/]+' 
 if [ "${LV:-0}" -eq 0 ]; then
   say "  [INFO] no level loaded yet — run port/validation/phone_enter_level.sh first for a valid premise"
 fi
-say "  pid=$PID  levels seen so far=$LV"
+say "  pid=$PID  levels seen so far=$LV (state BEFORE the soak — informational only)"
+
+# R775cb: CLEAR THE BUFFER, OR THE PREMISE CHECK PASSES ON EVIDENCE FROM BEFORE THE RUN.
+# `logcat -d` dumps the WHOLE ring buffer, so the end-of-run count below used to include levels
+# loaded before the soak ever started -- and the [INFO] line above tells the operator to run
+# phone_enter_level.sh first, which writes exactly those `levels/...` lines. Following this script's
+# own instructions therefore GUARANTEED that the R539 guard ("this measured a MENU, not gameplay")
+# passed vacuously, on stale evidence, which is the single failure it exists to catch. 12 other
+# phone_* scripts already clear before measuring; this one never did, and no suite exercises it.
+"$ADB" logcat -c >/dev/null 2>&1
 
 # 3. SAMPLE. VmRSS straight from /proc/<pid>/status, once a minute, while nudging play along.
 say "  minute  VmRSS_kB"
@@ -92,7 +103,10 @@ for m in $(seq 1 "$MINUTES"); do
   # naive version first and the gate caught it.
   pan_to_slingshot 3 1 >/dev/null 2>&1 || "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
   "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
-  sleep 50
+  # R775cb: the per-round wait is a variable ONLY so a simulated-device test can drive this script
+  # end-to-end in seconds instead of minutes. The DEFAULT IS UNCHANGED at 50 s — nothing about a real
+  # soak moves. A script that cannot be exercised is how the vacuous premise check survived this long.
+  sleep "${ABSHIM_SOAK_SLEEP:-50}"
   R=$("$ADB" shell cat /proc/"$PID"/status 2>/dev/null | awk '/VmRSS/{print $2}' | tr -d '\r')
   [ -z "$R" ] && { say "  [FAIL] process gone at minute $m — it did not survive the soak"; FAIL=1; break; }
   [ -z "$FIRST" ] && FIRST=$R
@@ -105,8 +119,14 @@ if [ -n "$FIRST" ] && [ -n "$LAST" ] && [ "$FAIL" = 0 ]; then
   D=$(( LAST - FIRST )); PC=$(( D * 100 / (FIRST>0?FIRST:1) ))
   say "  first=${FIRST} kB  last=${LAST} kB  max=${MAX} kB  delta=${D} kB (${PC}%)"
   LVE=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -aoE 'levels/[A-Za-z0-9_/]+' | sort -u | wc -l)
-  say "  distinct level files during the run: $LVE"
-  [ "${LVE:-0}" -eq 0 ] && { say "  [FAIL] no level loaded — this measured a MENU, not gameplay (R539)"; FAIL=1; }
+  say "  distinct level files logged DURING the run: $LVE  (buffer cleared before sampling)"
+  if [ "${LVE:-0}" -eq 0 ]; then
+    say "  [FAIL] no level loaded during the soak — this measured a MENU, not gameplay (R539)"
+    say "         HONEST CAVEAT: a soak that stayed in ONE level and never reloaded it would also"
+    say "         read 0 here. The per-minute VmRSS column above is still valid data — read it"
+    say "         before discarding the run. This verdict is about the PREMISE, not the memory."
+    FAIL=1
+  fi
   # A plateau is the pass condition; the number itself is not a verdict.
   if [ "$PC" -le 25 ]; then say "  [ OK ] resident memory grew ${PC}% and did not run away"
   else say "  [WARN] resident memory grew ${PC}% — inspect the per-minute column for a flattening slope"; fi
