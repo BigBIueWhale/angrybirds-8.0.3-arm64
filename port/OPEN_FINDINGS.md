@@ -9164,6 +9164,44 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## ➖ R775cg — **THE PROVENANCE LEDGER CANNOT ANSWER "WHAT IS INSTALLED NOW" — it has no timestamp, and its rows are REPLACED IN PLACE. It does supply a third answer to R775cf.**
+
+Trying to settle R775cf from the tracked ledger instead of from prose. `reports/shots/provenance.tsv`
+is the right place to look — it is the committed, machine-written record of device claims, and it
+exists precisely because *"device evidence never reached provenance.tsv and the on-device claim lived
+only in prose"*. Its `phone_verify` row says:
+
+    phone_verify   1bf098f32f67d452…   angrybirds-8.0.3-arm64.apk   device:SM-A566B/api36
+
+**A THIRD answer.** The header's two prose claims are `162486ee8cf656a6` and `e7b2c21b2f18f166`; the
+ledger — written by `phone_verify_all.sh` after it hashed the APK *on the device* — names the
+DELIVERABLE. Of the three it is the only one produced by a machine that read the phone, and
+`1bf098f32f67d452` did not exist before R775aa on 2026-08-13, so the row is recent.
+
+⛔ **AND IT STILL DOES NOT CLOSE R775cf, for a structural reason worth knowing.** `record_build()` is
+keyed by LABEL and updates **in place**:
+
+    if grep -q "^${label}\t" "$tsv"; then awk '$1==lbl {print new; next} {print}' …   # REPLACE
+    else printf '%s\n' "$row" >> "$tsv"; fi                                           # append
+
+So a row holds its **first-appearance** position while its contents are overwritten by the newest run
+carrying that label. **File order is not chronology** — which is why device rows for builds from
+08-13 sit above rows annotated `20260809`, an anomaly that looks like corruption and is not. And
+there is **no timestamp field at all**: the six columns are label, sha256, apk, script, environment,
+and a SOURCE-STATE id (`shim_sources.sha256`, deliberately ABI-independent so an arm64 build and its
+x86 sibling share one). The `20260809` values sit in that srcid column, where a date does not belong.
+
+⇒ The ledger supports *"the last time `phone_verify_all.sh` ran on the A56, the device held
+`1bf098f32f67d452`"*. It cannot support *"the device holds it now"*, because a later install by any
+route that does not call `record_build` leaves no trace. **It makes the alarming reading — the phone
+carrying `e7b2c21b`'s undefined behaviour — the LEAST supported of the three. It does not exclude it.**
+
+📝 **NOT proposing a timestamp column.** Adding one would change a format that `test_provshape.sh`,
+`test_proofprov.sh`, `test_phoneprov.sh` and the claim gate all assert against, to buy ordering
+information that the one-command device check settles outright. Recorded as a KNOWN LIMIT instead, so
+the next session does not spend the time I just did discovering that file order means something other
+than it appears to.
+
 ## 🔴 R775cf — **THE HEADER STATES TWO INCOMPATIBLE THINGS ABOUT WHICH BUILD IS ON THE PHONE, AND ONE OF THEM HAS KNOWN UB. Not resolvable without the device.**
 
 Both sentences are in the CURRENT header blockquote, about ninety lines apart:
@@ -9179,6 +9217,12 @@ superseded by `0dea7b517e20b691` for that reason. **If the phone really holds `e
 is playing a binary with known undefined behaviour in it.** If it holds `162486ee`, they are playing
 one with no case-B insert at all, and the UB cannot arise. The two readings differ in whether a live
 defect is on the device.
+
+🔢 **A THIRD ANSWER CAME FROM THE TRACKED LEDGER (R775cg): `1bf098f32f67d452`, the DELIVERABLE** —
+machine-written by `phone_verify_all.sh` after hashing the APK on the device, and therefore the only
+one of the three not written by hand. It is UNDATED and its row is replaced in place, so it means
+"the last `phone_verify` run saw this", not "this is installed now". **It makes the UB reading the
+least supported of the three without excluding it.**
 
 ⛔ **I AM NOT GUESSING WHICH.** The phone is disconnected (`adb devices` empty, checked), and both
 claims are load-bearing enough that picking the more recent-looking one is exactly how the header got
