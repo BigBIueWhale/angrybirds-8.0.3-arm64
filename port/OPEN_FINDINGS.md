@@ -8707,6 +8707,40 @@ gameplay, +12.7% in a paused scene"*, and any future quote should say which. **T
 now has a target that is not inflated**, which matters, because a device run compared against 12.7%
 would have looked like a failure to transfer when it was nothing of the kind.
 
+## ✅ R775bq — **THE fps NULL SURVIVES THE SCENE CHANGE: in real gameplay, +7.1% of VM efficiency still moves frame time by nothing measurable — and the arithmetic says that is exactly right.**
+
+R775bp raised a fair doubt about my own earlier conclusion: **the fps null was measured card-up**, in
+a scene that is *"only partly simulating"*. If the CPU is barely working there, of course frame time
+would not respond. **In gameplay the CPU is working — so the null had to be re-tested where it
+matters.** Four runs, alternating arms, card dismissed:
+
+    mean frame ms   NO INSERTS 17.71-17.95    BOTH INSERTS 17.81-18.32
+    ranges OVERLAP  ->  no difference established
+    same-arm spread: none 1.3%, both 2.8%   (instrument floor ~3%, R775al)
+
+**The null holds in gameplay.** The doubt R775bp raised is answered, and answered in the scene the
+player actually sees.
+
+🧮 **AND IT IS NOT A MYSTERY — it is what the arithmetic predicts.** Mean run length measures opcodes
+retired *per native-VM entry*, so a +7.1% improvement removes **entry overhead**, not Lua execution
+time. R542 measured a zero-opcode entry at the same order as the work it saves; the reachable
+frame-time effect is therefore small, and R775al's measured floor is **~3%**. **An effect of ~1-3%
+against a ~3% floor is undetectable by construction** — the null is consistent, not disappointing,
+and no larger instrument would change the physics.
+
+⚖️ **SO THE HONEST SUMMARY OF THE WHOLE LUA EFFORT IS THIS:** two inserts, independently verified to
+this project's strongest standard (3 M lockstep checks, 0 unpredicted bytes across 3 M whole-table
+diffs, 0 UBSan traps, invariants clean over ~11 M commits, a played episode level), **worth +7.1%
+mean run length in gameplay and no measurable frame time on this emulator.** Both halves are the
+result. **Reporting only the first would have been the thing this file exists to prevent.**
+
+📌 **WHAT THAT LEAVES FOR THE DEVICE, precisely.** R132 measured the A56 at **79-91% CPU-bound** in
+gameplay with `eglSwapBuffers` at 1-2% — a very different balance from this emulator, where R64's
+cold-boot figure never applied and the real mechanism is still unidentified (R775bb). **The device
+question is therefore still open and still worth taking**, but it should now be judged against
++7.1%, and against the same ~3% instrument floor — which means a device fps difference is
+*plausible* rather than *expected*, and a null there would also be a legitimate answer.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
