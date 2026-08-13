@@ -108,10 +108,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > dead centre), SETTABLE 14.1% -> 8.1% of bails, 20-min in-level soak clean (0 crashes, 0 h_fatal,
 > memory +7% plateauing), 3,564,777 case-B commits with invariants intact. **Not an fps claim and
 > must not be quoted as one** — the fps harness cannot resolve 8% (R775u). ⭐ **R775ak PROMOTED it:
-> the build to play is now `e7b2c21b2f18f166`; the deliverable is untouched at `1bf098f32f67d452`.**
+> the build to play became `e7b2c21b2f18f166`, and R775be's shift bound then moved it to
+> **`0dea7b517e20b691`** — the CURRENT one; the deliverable is untouched at `1bf098f32f67d452`.**
 > 🔧 **R775al built a ~4x tighter fps instrument (`ABSHIM_FRAMEHIST`, ~30,000 frame intervals,
 > measured floor ~3% vs the old ~10%) and the fps A/B STILL OVERLAPS — no frame-rate difference
-> established for case B on x86, mechanism NOT established (R775bb withdrew the R64 explanation: R64 measured COLD FIRST LAUNCH). The
+> established for case B on x86, mechanism NOT established
+> (R775bb withdrew the R64 explanation: R64 measured COLD FIRST LAUNCH). The
 > A56 fps number is still OPEN.** 🛑 **R775am: the assignment-form build name DESTROYED an evidence
 > artifact (7th instance) — `LUAINSB` now appends, but ~20 other flags still use the broken form and
 > converting them, with a `test_buildnames.sh` flag-PAIR case, is the strongest candidate for a
@@ -122,7 +124,19 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, mechanism unknown — R775bb withdrew the R64 citation. ⚠️ **AND R132 measured the A56 at 79-91% CPU-bound with eglSwapBuffers at 1-2%, so the x86 null gives NO reason to expect a null on the phone; if anything the opposite. The A56 fps measurement is the interesting one, not a formality.**** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** ⭐ **R775at then found that the target has NO `sha256sum`, so every x86 run had been measuring an UNVERIFIED artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34. 🛑 R775au: that fact was ALREADY in `emu_origcompare.sh` — the THIRD time this session the repo already contained what I was building; framing corrected, and the other 5 emu scripts converted off raw `adb install`.** The
+> ⭐⭐ **R775aq BUILT AND VERIFIED CASE A** (`ABSHIM_LUAINSA`; mismatch 0, 0 unpredicted bytes over
+> 4.4 M table diffs). Together the two inserts: SETTABLE bails **-76.1%**, mean run length
+> **5.67 -> 6.39 (+12.7%)**. **NOT PROMOTED — needs A56 evidence.**
+> 🔬 **R775ar: that +12.7% moves x86 frame time by nothing measurable** (ranges overlap).
+> Mechanism unknown — R775bb withdrew the R64 citation (R64 measured COLD FIRST LAUNCH).
+> ⚠️ **R132 measured the A56 at 79-91% CPU-bound, eglSwapBuffers 1-2%, so the x86 null predicts
+> NOTHING about the phone — if anything the opposite. The A56 fps run is the interesting one.**
+> ⭐ **R775as: the install stall is the `adb install` STREAMING path** (5 ok/4 stalled vs push+pm
+> 9 ok/0); the fix, `lib_install.sh::install_apk`, already existed and 6 sibling scripts used it.
+> ⭐ **R775at: the emulator has NO `sha256sum`**, so every x86 run had measured an UNVERIFIED
+> artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34.
+> 🛑 **R775au: that fact was ALREADY in `emu_origcompare.sh`** — third time in one session the repo
+> already held what I was building; framing corrected, 5 more emu scripts moved off raw `adb install`.
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > ⛔ **R775av: THAT WORK LIST IS SPENT — re-measured after the inserts, 89.0% of bails are
 > structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
@@ -134,7 +148,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > ⭐ R775ay: it caught a FIFTH instance within one turn — `galloc.c` as "the lever" is superseded
 > (R773o: the allocator's cost IS the UAF quarantine, "not headroom"), and the flagged sentence was
 > R773n's own, now annotated in place.** ✅ **R775az CONFIRMED the network strip on the PLAY build
-> `e7b2c21b2f18f166` (not just the deliverable): 0 live INTERNET, every network permission mangled,
+> `0dea7b517e20b691` (not just the deliverable; re-verified after R775be moved it): 0 live INTERNET, every network permission mangled,
 > zero libc network symbols — and fixed `verify_apk.sh`, which had been reporting FAILURES:1 on that
 > build for its own documented fixes. ⭐⭐ **R775ba then proved the PLAY build REPRODUCES byte-identically
 > from a bare clone (never checked before — only the deliverable was) and carries the same signer, so
@@ -8396,6 +8410,35 @@ having.
 test in *both*, because the direction nobody tested is where it will silently do harm. Here the harm
 was three wrong digests in a table whose stated purpose is *"verifying what is about to be installed
 on a phone"*.
+
+## ⭐⭐⭐ R775bi — **THE HEADER HAD DEGRADED INTO A 1,447-CHARACTER LINE AND NAMED THE WRONG BUILD TO PLAY. Both fixed; the network claim was stale in the same way and is re-verified.**
+
+Fifteen appends in one session turned the header — *the first thing anyone reads* — into something
+worse than the findings it summarises. Measured rather than eyeballed: **one line of 1,447
+characters**, another of 133, unclosed nested bold (`****`), and wrapping broken wherever an insert
+ignored the column width.
+
+🛑 **AND IT NAMED THE WRONG BUILD TO PLAY.** R775ak's line still read *"the build to play is now
+`e7b2c21b2f18f166`"* while R775be, forty lines below, said `0dea7b517e20b691`. **The same document
+disagreed with itself about which APK to install** — the exact R775t failure, and
+`play_recommendation_check.sh` cannot see it because it scans README/RELEASE_NOTES/ONDEVICE/REPRODUCE
+and **not this file**. A reader scanning top-down hits the superseded hash first.
+
+🔁 **AND MY OWN R775ba DISCIPLINE CAUGHT A THIRD ONE WHILE FIXING THE SECOND.** R775az's header claim
+— *"the network strip holds on the play build `e7b2c21b2f18f166`"* — was true when written and stale
+the moment R775be moved the artifact. **"Which artifact?" applies to the record's own claims, not
+just to the checks.** Re-verified on `0dea7b517e20b691`: 0 live INTERNET, no unmangled network
+permission, zero libc network symbols. The claim now names the build it describes.
+
+✅ **The run-on is now thirteen readable lines with every pointer preserved**, the play-build
+statement resolves to one current hash, and the header no longer contains a sentence that a
+top-down reader would act on wrongly.
+
+📌 **WHY THIS COUNTS AS WORK AND NOT TIDYING.** Three of today's findings (R775t, R775az, R775ba)
+are all one failure: *a claim and the thing it describes drifting apart*. The header is where that
+drift is most expensive, because it is what a hurried session reads INSTEAD of the findings — and it
+is the one document with no gate watching it. **That gap is real and remains: nothing checks the
+header's build recommendation against the four documents that are checked.**
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
