@@ -102,7 +102,21 @@ adb shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >
 # elsewhere land on menus here).
 if [ "${ABSHIM_DISMISS:-0}" = 1 ]; then
     sleep 45
-    SZ=$(adb shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1)
+    # R775bo: measure the SCREENSHOT, not `wm size`. This first used wm size and computed a tap at
+    # (202,550) — a y beyond the rendered frame's height entirely, so it hit nothing. wm size reports
+    # the device's natural 320x640 PORTRAIT while the game renders 640x320 LANDSCAPE.
+    #
+    # The authority is emu_episode_win.sh, which demonstrably navigates this AVD and whose own note
+    # reads "tap 219,143 — screenshot ~232,143": its taps live in SCREENSHOT space. So the frame is
+    # what must be measured. Asking the repo which coordinate space works beat deriving one.
+    adb exec-out screencap -p > /tmp/dismiss_probe.png 2>/dev/null
+    SZ=$(python3 - /tmp/dismiss_probe.png <<'PYD' 2>/dev/null
+import struct, sys
+d = open(sys.argv[1], 'rb').read(33)
+if d[:8] == b'\x89PNG\r\n\x1a\n':
+    w, h = struct.unpack('>II', d[16:24]); print(f"{w}x{h}")
+PYD
+)
     W=${SZ%x*}; H=${SZ#*x}
     if [ -n "$W" ] && [ -n "$H" ]; then
         TX=$(( W * 633 / 1000 )); TY=$(( H * 86 / 100 ))

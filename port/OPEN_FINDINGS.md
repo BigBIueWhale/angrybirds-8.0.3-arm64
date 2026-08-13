@@ -8629,6 +8629,48 @@ changes no decision. The remaining piece — open-vs-execute — is one line in 
 the capture that will produce it is now correct. **Spending another emulator cycle to close it today
 would be completeness for its own sake.**
 
+## ⭐⭐⭐⭐ R775bo — **THE CARD IS DISMISSED AND FREE PLAY MEASURES 8.10 OPCODES PER BAIL, not 6.39. The scoping R775bm flagged was worth 27%, and the 1,082 question is closed as enumeration.**
+
+R775bn's dismiss failed because it derived the tap from `wm size` (320x640 portrait) while the game
+renders 640x320 landscape. **The fix came from asking the repo rather than doing coordinate
+geometry**: `emu_episode_win.sh` demonstrably navigates this AVD, and its own note reads *"tap
+219,143 — screenshot ~232,143"* — its taps live in **screenshot space**. So the frame is what must be
+measured, and `ABSHIM_DISMISS` now reads the PNG header instead of asking the window manager.
+
+🖼️ **IT WORKS, and the picture is the proof**: `R775bo_x86_free_play.png` shows the card gone —
+slingshot with a bird loaded, three more waiting, pause button, full landscape. **Free play, not a
+modal.**
+
+📊 **AND THE SCENE MATTERS MORE THAN I EXPECTED:**
+
+    behind the instruction card   MEAN 6.39 per bail    SETTABLE 3.5% of bails
+    free play (card dismissed)    MEAN 8.10 per bail    SETTABLE 2.1% of bails
+
+**+27% on mean run length, from the same build.** R775bm's scoping note was not pedantry: the
+absolute figures this harness has produced *for its whole history* describe a paused tutorial scene,
+and gameplay is a materially different regime. **The A/B ratios are untouched** — matched arms, same
+scene, `occupied(needs relink)` agreeing to 0.0018% — but every absolute number in the series now has
+a known scope and a measured gameplay counterpart.
+
+🔢 **AND THE 1,082 QUESTION IS CLOSED — as enumeration, definitively.** The context lines the fixed
+capture finally kept are unambiguous:
+
+    16:28:55.948  E Lua : scripts/data/levels/0_Tutorial/Tutorial_6_niko.lua
+    16:28:55.948  E Lua : scripts/data/levels/0_Tutorial/Tutorial_birdquake.lua
+    16:28:55.948  E Lua : scripts/data/levels/0_Tutorial/Tutorial_blues_niko.lua
+
+**The same millisecond for all of them** — 1,082 paths emitted in one batch, under a `scripts/` path
+root. That is a listing, not 1,082 executions, and it matches `bridge_asset.c:512`'s note about
+level-select previews. **So "1,082 levels" was never coverage, and is now recorded as enumeration
+with the evidence attached** rather than left as an open question a later reader might resolve
+optimistically.
+
+📌 **Three defects, three fixes, and the pattern in all of them is the same:** the answer was in the
+repo (`emu_episode_win.sh`'s coordinate space), in the source (`bridge_asset.c`'s comment), or in the
+data (one timestamp) — never in my reasoning about it. **`ABSHIM_DISMISS` stays opt-in**, so the
+entire recorded series remains comparable and the new scene is something a future measurement chooses
+deliberately.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
