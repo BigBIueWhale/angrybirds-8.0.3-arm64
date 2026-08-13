@@ -7027,6 +7027,33 @@ only the writes the model PREDICTS, so a guest write we fail to predict is invis
 that is how zfast's missing `state->mode = TYPE` survived verification)."* **Enumerate the relink
 write set BEFORE writing the verifier**, or the verifier will bless an incomplete model.
 
+📝 **FIRST DRAFT OF THAT ENUMERATION, from Lua 5.1's `luaH_newkey` — a PREDICTION, not a
+measurement.** Recorded so the next session starts by *checking* a list rather than deriving one,
+and marked as unverified because this project's rule is measure-before-implement:
+
+**`getfreepos` writes even when it succeeds** — `while (t->lastfree-- > t->node)` decrements on
+*every* iteration including the returning one, so **`t->lastfree` (+0x14) is always written**, and
+by an amount depending on how far it walked. That is a write R504's free-path model never had to
+predict, and the easiest one to miss.
+
+    case A — colliding node is OUT of its main position (relocate it):
+      gnext(othern) = n        write `next` of the chain predecessor (found by walking the chain)
+      *n = *mp                 copy the WHOLE node: key value+tt, next, and i_val
+      gnext(mp) = NULL         clear mp's next
+      setnilvalue(gval(mp))    mp value tt := nil
+      gkey(mp)->value/tt = key then the key write, as in the free path
+
+    case B — colliding node IS in its own main position (chain the new key):
+      gnext(n) = gnext(mp)     new node inherits mp's chain
+      gnext(mp) = n            mp points at the new node
+      (mp := n)                key/value writes then land on n, not mp
+
+⚠️ **Case A walks the chain to find the predecessor (`while (gnext(othern) != mp)`)** — an unbounded
+read loop inside what must be a bounded native path. That is a decline condition candidate in its own
+right, and the counters do not currently split A from B. **Splitting `occupied(needs relink)` =
+1,171,615 into A and B is the cheapest next measurement** — it is another counter on an existing
+probe, and it decides whether the tractable half is B alone.
+
 📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
 unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
 bail does. That is not a limitation of this implementation; it is what the boundary means."*
