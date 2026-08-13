@@ -6915,6 +6915,46 @@ confound does not touch it either.
 24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
 at all three sites.
 
+## 📐 R775y — **I OVERSTATED THE CASCADE. The functional surface is ONE LINE, and the docs are gate-protected. R775d's "repo-corrupting operation" framing is withdrawn.**
+
+R775d sized the BELYIELD promotion by counting: *"185 occurrences across 21 files … a global
+find-and-replace on this hash is a repo-corrupting operation … budget it as a session of its own."*
+**Counting is not classifying, and the count was doing the scaring.** Broken down:
+
+    port/OPEN_FINDINGS.md          93  historical findings          LEAVE
+    reports/shots/provenance.tsv   35  capture provenance           LEAVE
+    reports/shots/*.tsv, .stamp     8  ledgers                      LEAVE
+    port/ONDEVICE.md               20  mostly historical prose      review
+    README / RELEASE_NOTES /       17  user-facing claims           UPDATE
+      REPRODUCE.md
+    scripts + shim sources         12  see below
+
+🔍 **OF THE TWELVE IN CODE, ELEVEN ARE COMMENTS** — prose citing past measurements
+(`test_readmehash`, `build_apk.sh`, `phone_verify_all`, `net_attempt_audit`, `emu_cpucost`,
+`lib_ownerbuild`, `jni_entry.c`, `bridge_file.c` …). **Exactly one is an executable assertion:**
+
+    port/tools/rebuild_pinned.sh:92
+      [ "$DEL" = "af05dc37da3fdd59" ] && echo "  OK   deliverable …" || echo "  !!   DELIVERABLE MOVED"
+
+✅ **AND THE DOC REFERENCES CANNOT ROT SILENTLY, because the gates DERIVE the truth:**
+`test_dochash.sh` reads `out/angrybirds-8.0.3-arm64.apk` and `sha256sum`s it; `verify_claims.sh` does
+the same for every documented artifact. **A doc left holding the old hash is compared against the new
+file and FAILS.** So the "miss one reference and ship an unreproducible claim" scenario — the R710/R711
+failure R775d invoked — is precisely the one already mechanised.
+
+⇒ **REVISED ASSESSMENT.** The dangerous population (the historical ledgers and findings) is
+identified **by file**, not by judgement, so "do not touch `reports/shots/*.tsv` or
+`OPEN_FINDINGS.md`" is a mechanical rule rather than 185 case-by-case decisions. The functional
+change is one line. The user-facing docs are gate-checked. **What remains is genuinely just: rebuild,
+update the docs the gate names, re-run the clean-clone reproduction.** Still not trivial — it is a
+docker rebuild plus the full gate plus the bare-clone repro — but it is an afternoon of mechanical
+work with a safety net, not the minefield I described.
+
+🐛 **The lesson is about my own sizing.** I produced a number (185), attached a scary label to it, and
+recorded that as the reason to defer. **Neither the number nor the label survived ten minutes of
+actually looking** — and the deferral had already propagated into the header and the memory index as
+"needs its own session".
+
 ## ⚖️ R775x — **THE AUDIO DROPOUT IS A PORT ARTIFACT, NOT ROVIO'S BEHAVIOUR — so shipping BELYIELD in the deliverable makes it MORE faithful, not less. The promotion question was never actually asked.**
 
 R775d treats "make BELYIELD the default" as a cost/benefit call weighed against a hash cascade. **The
