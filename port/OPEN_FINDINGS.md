@@ -9186,6 +9186,62 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🛑 R775ck — **THE RUN LOCK WORKS; THE SELF-TESTS MISREPORTED IT AS TWELVE DEFECTS.** A refused lock must read as "nothing was measured", not as "the code is broken".
+
+Ran `validate_all.sh` in the background and then made a commit. The commit's `precommit.sh` runs the
+same `@stage1` suites, and the gate came back:
+
+    [FAIL] test_phoneprov.sh (2 failures)
+          [FAIL] the run never reached the build-resolution block — this test would be vacuous
+    [FAIL] test_phoneverify.sh (10 failures)
+          [FAIL] ABSHIM_VERIFY_OUT was ignored — the redirect is not working
+          [FAIL] bezel check did NOT fail on a capture that has the band — it may always pass
+    [FAIL] the self-tests CHANGED reports/shots/provenance.tsv — a test is minting provenance rows.
+
+**Every one of those is false, and together they describe a catastrophe that did not happen** — a
+broken redirect, an always-passing bezel detector, a test forging device provenance. The cause is one
+line: `phone_verify_all.sh:32` does `acquire_run_lock … || exit 1`. The background gate held the
+lock, the commit's copy of the runner refused and exited, and **every assertion downstream of that
+early exit failed.** `lib_runlock.sh` behaved exactly as designed — it exists because two concurrent
+runs once blended two builds into one log and a finding (R61) was recorded from evidence that may
+never have existed.
+
+✅ **NOTHING WAS DAMAGED, checked rather than assumed:** `git diff HEAD -- reports/shots/provenance.tsv`
+= **0 lines**; the suites' snapshot/restore traps had already put the ledger back, so even the
+"minting rows" alarm was transient. The commit was **refused**, which is correct — and `--no-verify`
+was not used, which would have committed on the strength of a diagnosis not yet made.
+
+🐛 **THE COST IS REAL EVEN THOUGH THE FAILURE WAS NOT.** My first reading was "damage", and a detour
+went into establishing that nothing was wrong. The messages are specific, alarming, and point at
+exactly the code edited an hour earlier (R775ce's redirect and guards). **A false failure that
+indicts your most recent change is the most expensive kind.**
+
+⇒ **FIXED — and NOT with a skip.** The first design was to SKIP on a held lock. That is wrong here by
+R775cc's own rule: a skipping suite exits 0, the gate reads it as a PASS, and an
+externally-triggerable skip becomes a way for real failures to hide. **Refusing the commit while
+another evidence run is in flight is correct behaviour.** So the failure stays and the twelve
+fictions are replaced by one true sentence, keyed on the narrow signature `[runlock] REFUSING TO RUN`
+(never "exited non-zero"), placed **before** the assertions that would otherwise invent findings from
+an empty capture.
+
+📐 **TWO PLACEMENT DETAILS THAT WERE LOAD-BEARING.** In `test_phoneverify.sh` the bail must precede
+the `PRODBEFORE`/`PRODAFTER` comparison — a refused run writes nothing, so that guard would compare
+absent-to-absent and **pass spuriously**, planting the very defect class this entry is about. In
+`test_phoneprov.sh` the runner is called as `OUT1=$(run_verify)`, a command substitution, so an
+`exit` inside the function would only leave the subshell; the check had to follow each assignment.
+
+🧪 **NEGATIVE-CONTROLLED, and the control is isolated.** `lib_runlock.sh` honours `$ABSHIM_RUNLOCK`,
+so the control holds its OWN lock file — a control that grabbed the production lock would block real
+runs, creating the hazard it tests for. With the lock held: **exit non-zero ✓, the one true message
+present ✓, all three fictions absent ✓**; with it free, **11/11 and FAIL=0**. The holder deliberately
+writes no pid record: `lib_runlock` reads a pid to detect a LEAKED lock and break it, so a written-
+but-dead pid would let the run proceed and make the control **silently vacuous**.
+
+📌 **Operational rule, the cheap half:** do not run `validate_all.sh` concurrently with a commit —
+they execute the same suites and share `reports/shots` plus one lock. ⚠️ Related gap, noted not
+fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
+evidence-producing device run is unprotected against exactly the collision this entry describes.
+
 ## 📊 R775cm — **THE OWNER'S BUILD, MEASURED ON THE A56: ~23-25 fps median in gameplay, genuinely fluctuating 18-30. The "trend" is not one — it reversed between runs, re-confirming R614.**
 
 First frame-rate measurement of the build the owner actually runs (`162486ee8cf656a6` — aspect fix +

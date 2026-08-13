@@ -67,6 +67,29 @@ PRODBEFORE="absent"; [ -f "$PRODLOG" ] && PRODBEFORE=$(stat -c '%Y:%s' "$PRODLOG
 
 OUT=$(PATH="$TMP:$PATH" ABSHIM_VERIFY_OUT="$TMP/out" timeout 240 bash port/validation/phone_verify_all.sh 2>&1)
 
+# R775ck: another evidence run holding the lock is NOT a defect in this code. phone_verify_all.sh
+# does `acquire_run_lock || exit 1` (line 32), so a concurrent validate_all.sh makes it exit before
+# doing anything, and every assertion below then fails describing a catastrophe that did not happen:
+# "the redirect is not working", "the bezel check may always pass", "a test is minting provenance
+# rows". Twelve fictions, all pointing at whichever code was edited most recently.
+#
+# Deliberately still a FAILURE, not a skip: a skipping suite exits 0 and the gate reads that as a
+# PASS, so an externally-triggerable skip is a way for real failures to hide (R775cc). Refusing the
+# commit while another evidence run is in flight is correct -- it just has to say why.
+#
+# Placed HERE, before the PRODBEFORE/PRODAFTER comparison: a refused run writes nothing, so that
+# guard would compare absent-to-absent and PASS SPURIOUSLY. Exiting also bypasses the EXPECT lock,
+# which is correct -- a truncated run would otherwise trip it and add a second misleading failure.
+if printf '%s' "$OUT" | grep -q '\[runlock\] REFUSING TO RUN'; then
+    bad "another evidence run holds the run lock — this suite measured NOTHING (not a code defect)"
+    echo "         Serialise: do not run validate_all.sh concurrently with a commit. They execute"
+    echo "         the same @stage1 suites and share reports/shots plus one lock."
+    echo
+    echo "PASS=$PASS FAIL=$FAIL"
+    echo "PHONEVERIFY SELF-TEST FAILED (runlock — nothing was measured)"
+    exit 1
+fi
+
 PRODAFTER="absent"; [ -f "$PRODLOG" ] && PRODAFTER=$(stat -c '%Y:%s' "$PRODLOG")
 if [ "$PRODBEFORE" = "$PRODAFTER" ]; then
     ok "the stub run did NOT touch $PRODLOG (a fixture there is indistinguishable from a device run)"

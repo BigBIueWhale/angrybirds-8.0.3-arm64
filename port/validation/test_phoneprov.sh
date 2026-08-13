@@ -114,11 +114,25 @@ STRAY="$VOUT/provenance.tsv"
 run_verify(){ rm -f "$STRAY"; PATH="$TMP:$PATH" ABSHIM_VERIFY_OUT="$VOUT" \
               timeout 300 bash port/validation/phone_verify_all.sh 2>&1; }
 
+# R775ck: see test_phoneverify.sh. A held run lock makes phone_verify_all.sh exit before the block
+# under test, and this suite then reports "the run never reached the build-resolution block" and
+# "the mismatch was not reported" — true statements that misattribute the cause. run_verify is
+# called in a command substitution, so an exit INSIDE it would only leave the subshell.
+runlock_bail(){
+    printf '%s' "$1" | grep -q '\[runlock\] REFUSING TO RUN' || return 0
+    bad "another evidence run holds the run lock — this suite measured NOTHING (not a code defect)"
+    echo "         Serialise: do not run validate_all.sh concurrently with a commit."
+    echo
+    echo "PHONEPROV SELF-TEST FAIL=$FAIL (runlock — nothing was measured)"
+    exit 1
+}
+
 echo "== 1. a MATCHING install records a row in the TRACKED ledger =="
 restore                       # start from the real file
 BEFORE=$(grep -c . "$TSV" 2>/dev/null || echo 0)
 mkstub "$SHA"
 OUT1=$(run_verify)
+runlock_bail "$OUT1"
 if ! printf '%s' "$OUT1" | grep -q "running $APK"; then
     # If the run never resolved the build, everything below would pass or fail for unrelated
     # reasons. Say so loudly rather than reporting a green suite that tested nothing.
@@ -163,6 +177,7 @@ mkstub "0000000000000000000000000000000000000000000000000000000000000000"
 # invented provenance that had not happened. The question was always "did THIS run add one".
 N_BEFORE=$(grep -ac '^phone_verify	' "$TSV" 2>/dev/null || echo 0)
 OUT2=$(run_verify)
+runlock_bail "$OUT2"
 N_AFTER=$(grep -ac '^phone_verify	' "$TSV" 2>/dev/null || echo 0)
 if [ "$N_AFTER" -gt "$N_BEFORE" ]; then
     bad "a row was recorded for a digest matching no build in out/ — that is invented provenance (rows $N_BEFORE -> $N_AFTER)"
