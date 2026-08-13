@@ -6966,6 +6966,25 @@ propagated the ranking.**
 ⇒ **`SETTABLE` is the honest first target** — a fifth of all bails, viable, with its single dominant
 cause already measured. **Not `TFORLOOP`**, whatever the decline-rate ranking suggests.
 
+📍 **AND THE ENTRY POINT IS ALREADY NARROWED TO ONE CASE, from R773p's own breakdown:**
+
+    [luavmst] absent-key(insert)=2,229,543 of 2,261,797 declines (98.4%)
+    [luavmst]   free-node(cheap)=2,194,502   rehash(allocator)=35,041      <- 98.4% need NO allocator
+    [luavmst]   main position: FREE(no relink)=1,057,928  occupied(needs relink)=1,171,615
+    [luavmst] native insert: committed=818,565  declined=1,410,978          <- it ALREADY EXISTS
+
+**A native insert is already implemented and commits 818,565 times.** The 1,410,978 it still
+declines are dominated by the **`occupied(needs relink)` = 1,171,615** case — inserting where the
+main position is taken, which requires Lua's free-node relink. That single case is the work.
+
+🔒 **PRECONDITION, stated by R773p and NOT optional:** the Lua opcodes carry *"the highest
+correctness bar in the project — a wrong opcode corrupts game STATE, and there is no differential
+available for a path that changes what the guest would have done; the
+`ABSHIM_NFVERIFY`/`ABSHIM_ZFVERIFY` compute-discard-compare pattern must come first."* **Build the
+verifier before the relink**, or there is no way to know the insert did what the interpreter would
+have done. `ABSHIM_LUAVM_VERIFY` already proves the existing model exact over 55,030,836
+predictions — the new path must join it, not bypass it.
+
 📌 R491's framing is the part worth carrying: *"roughly 45% of all Lua bails are structurally
 unreachable by a native VM — they are the boundary where Lua calls into C, and crossing it IS what a
 bail does. That is not a limitation of this implementation; it is what the boundary means."*
