@@ -11,6 +11,20 @@
 #   * The ABSOLUTES are NOT comparable across sessions unless the scene matches. Read the phase PNGs
 #     before quoting an fps from this harness as "the frame rate".
 #
+# ⚠️ THIS INSTRUMENT'S NOISE FLOOR IS MEASURED: ~1.8 fps (~10%) — DO NOT QUOTE ANYTHING SMALLER.
+# R775u ran this harness with the SAME APK in both arms, the negative control it had never been
+# given. It reported 20.12 vs 17.95 fps — 12.1% apart, from byte-identical builds. Ruled out by
+# measurement, not argument: same scene (phase captures differ by 0.08% of pixels), no thermal
+# throttling (scaling_max == cpuinfo_max on every cluster), GraphicsThread stable on the big cluster,
+# comparable window counts. The cause is ordinary: fps here is a MEDIAN OF WINDOWS and the per-window
+# rate genuinely swings 14-24 fps as physics load varies, pooled sd 3.05 fps. The standard error of a
+# median over 9 windows is ~1.27 fps, so two arms carry ~1.79 fps of difference when nothing changed.
+#
+#   * the OVERLAP test below is therefore doing real work — trust it, and do not "improve" it into a
+#     mean comparison, which would report differences this instrument cannot resolve;
+#   * to resolve a 3% effect you need ~48 windows per arm, roughly 10 minutes of gameplay each
+#     (SE falls as 1/sqrt(n)) — buy the windows or do not make the claim.
+#
 # WHY THIS EXISTS
 # ---------------
 # R236 measured the windowed native mixer at median 18.80 fps against the deliverable's 16.99 — about

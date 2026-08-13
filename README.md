@@ -173,9 +173,29 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 | | build | what it is |
 |---|---|---|
 | **reference** | `out/angrybirds-8.0.3-arm64.apk` = `af05dc37da3fdd59` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
-| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` | the same port **plus the four fixes**, and the build actually on the owner's phone |
+| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `a2225cbdadab641a` | the same port **plus the four fixes below**. Superseded — see the next row. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk` = `162486ee8cf656a6` | **the four fixes PLUS the two the owner reported after them**, and the build actually on their phone. Instrumentation compiled out. |
 
-The four fixes, each device-verified on the A56:
+⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
+
+* **authored camera framing** (`ABSHIM_ASPECTFIX`) — the engine sets `zoom = ipad.sx`, a scale
+  authored for 1024x768 with no screen-size term, so on a 19.5:9 phone it holds world WIDTH constant
+  and eats **38.5% of the authored vertical** on every level. Measured against Rovio's own aspect on
+  the phone itself (`adb shell wm size 1440x1080`): the unfixed build renders **1.616x** the authored
+  scale, the fixed build **1.000x**, against a mechanism-derived prediction of `2340/1440 = 1.625`
+  (R775). Verified on Poached Eggs **3-1**, the level that was reported.
+* **audio dropouts** (`ABSHIM_BELYIELD`, 30 ms dial) — one `nativeUpdate` could hold the big engine
+  lock for 6015 ms while the mixer waited, against a 371 ms buffer: **5 dropouts and ~8.4 s of dead
+  audio per playthrough** (R772n). The fix hands the lock over once a call has held it past the
+  threshold *and* the mixer is actually blocked. On the A56: 42,996 yields across a 41-minute soak,
+  every stability counter zero, and **AudioFlinger's own underrun counter reports zero growth**
+  (R774/R775e/R775k) — including across a level load.
+
+⚠️ **`-quiet` matters.** The same build without it (`26838af5328fc264`) logs `[belyield]`/`[belfair]`
+periodically, which is right for measuring and wrong for playing. **Install the quiet one to play;
+install the logging one if you want `phone_belyield_test.sh` to have something to read.**
+
+The four earlier fixes, each device-verified on the A56:
 
 * **save/star protection** (`ABSHIM_SAVGUARD`) — the stars-resetting report;
 * **menu dead zone** (`ABSHIM_KEEPASSETS`) — 1,890 ms → 137 ms after a UI operation;
@@ -187,18 +207,28 @@ The four fixes, each device-verified on the A56:
 Build it with:
 
 ```bash
+# THE BUILD TO PLAY — the four fixes plus the framing and audio fixes, instrumentation out:
+docker run --rm --network none -v "$PWD":/work \
+  -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
+  -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
+  -e ABSHIM_ASPECTFIX=1 -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 \
+  ab-port bash /work/port/build_apk.sh
+# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+#    = 162486ee8cf656a6
+#
+# The earlier four-fix build, if you want it without the two later fixes:
 docker run --rm --network none -v "$PWD":/work \
   -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
   -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
   ab-port bash /work/port/build_apk.sh
-# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk
+# -> out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk = a2225cbdadab641a
 ```
 
 Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars, scores) is wiped;
 the committed debug keystore is what makes `-r` work across rebuilds:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk   # the build to PLAY
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk   # the build to PLAY (162486ee8cf656a6)
 # ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)

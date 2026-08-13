@@ -31,6 +31,19 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >   "the zoom LIMIT was wrong" wording (R753w is right: the limit reads live screen width) and records
 >   that panning *does* reach the target on the control — the defect is the default scale, not reach.
 >
+> 📏 **BEFORE QUOTING ANY FRAME-RATE NUMBER, READ R775u. THE HARNESS FLOOR IS MEASURED: ~1.8 fps
+> (~10%).** `phone_nativemix_ab.sh` was finally given its own negative control — the SAME APK in both
+> arms — and reported **20.12 vs 17.95 fps, 12.1% apart, from byte-identical builds**. Scene, thermal,
+> core placement, window count and slot order were each tested and eliminated; the cause is that fps
+> here is a **median of ~9 windows** and the per-window rate genuinely swings **14-24 fps**
+> (pooled sd 3.05 → SE of a median-of-9 ≈ 1.27 fps). **Consequences:** the overlap test is doing real
+> work and must not be "improved" into a mean comparison; **no effect under ~10% from a 120 s run is
+> resolvable** (resolving 3% needs ~48 windows/arm, ~10 min each); and several older percent-scale
+> claims are **below the floor rather than refuted** (R775u lists which — `AUDIOCORE`'s +13.3% is the
+> one that is *not*). ⚠️ **`-3.8% fps` for the aspect fix is WITHDRAWN (R775v)** — it cited `R772d`,
+> which **has no entry anywhere in this repo**, and it is a third of the floor. The supported claim is
+> R772e's pacing null over ~24.7k frames/arm.
+>
 > 🎯 **THE ONE THING WORTH DOING NEXT, and it needs no device: make BELYIELD the default so the
 > DELIVERABLE stops dropping audio.** `af05dc37` is built without it and therefore still drops audio
 > **5 times per playthrough, ~8.4 s dead** (R772n). The evidence side is FINISHED — R772k
@@ -51,7 +64,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > MEASURE**, since `phone_belyield_test.sh` reads `[belyield]` lines the quiet build does not emit.
 > (This line said `26838af5` was "what is on the phone" for about an hour after that stopped being
 > true. **Run `"$ADB" shell pm path` + `sha256sum` rather than believing it** — the standing rule for
-> device facts in this project, and this header has now broken it twice.) Its measured cost is **-3.8% average frame rate** (R772d) plus the framing
+> device facts in this project, and this header has now broken it twice.) Its cost is **no measurable frame-pacing change over ~24.7k frames per arm** (R772e); the **"-3.8% average frame rate" figure once quoted here is WITHDRAWN — R775v: it cites R772d, which has no entry, and 3.8% is a third of this harness's measured ~10% floor (R775u)** plus the framing
 > trade itself (sprites 38.5% smaller — the arithmetic of restoring the authored view). ⚠️ **Do NOT
 > quote "+63% GL draws/frame" as its cost, as this header did until R775c corrected it:** that is a
 > draw COUNT, and R132 measured on this same phone that draws/frame rising 22 → 51 costs no fps at
@@ -6847,7 +6860,7 @@ care about eighteen more draw calls.
 unchanged (34-49 ms), over-100 ms unchanged (3 vs 3), and the fixed arm's tail is **lighter** — 261
 frames ≥34 ms vs 374, 4.7 sigma in the good direction.
 
-✅ **What survives as the fix's real cost:** **-3.8% average frame rate** (R772d), and the framing
+✅ **What survives as the fix's real cost:** ~~-3.8% average frame rate~~ **WITHDRAWN, see R775v** — the well-powered result is R772e's pacing null over ~24.7k frames/arm; and the framing
 trade itself — sprites render 38.5% smaller, which is not a defect but the arithmetic of restoring
 the authored view (R775 measures that restoration at 1.000x).
 
@@ -6863,6 +6876,146 @@ across.
 findings as a *cost* when the file already contained the measurement showing it is not one on this
 hardware. Repeating a figure is not re-establishing it. `grep -n 'draws' port/OPEN_FINDINGS.md`
 would have surfaced R132 at any point in those four findings.
+
+## 🛑 R775v — **"THE ASPECT FIX COSTS -3.8% FPS" IS AN ORPHAN CITATION. R772d HAS NO ENTRY, AND -3.8% IS BELOW THE NOISE FLOOR ANYWAY.**
+
+Found by applying R775u's floor to my own writing rather than only to older claims.
+
+🔍 **THE CITATION LEADS NOWHERE.** `grep -rn 'R772d' --include=*.md` returns **five** mentions across
+the whole repo, and **not one of them is an entry**:
+
+    OPEN_FINDINGS.md:54     "Its measured cost is -3.8% average frame rate (R772d)"     <- citation
+    OPEN_FINDINGS.md:6850   "-3.8% average frame rate (R772d)"                          <- citation
+    ONDEVICE.md:1102        "cost is -3.8% frame rate (R772d)"                          <- citation
+    OPEN_FINDINGS.md:6308   "R772d already noted this"                                  <- citation
+    OPEN_FINDINGS.md:9309   "R772d left the cause UNKNOWN…"                             <- prose in R772e
+
+**There is no `### R772d` heading anywhere.** No method, no sample size, no arm description, no
+capture. The figure is quoted three times as a *measured cost* and its measurement is not in the
+record.
+
+⚠️ **AND I PROPAGATED IT TODAY.** Line 54 is a header block I wrote this session; R775c leans on it as
+"what survives as the fix's real cost". I took a number from an existing sentence and re-stated it as
+measured, which is the same move as R775d's first version — repeating the record back to itself and
+mistaking that for verification.
+
+📉 **EVEN IF THE RUN HAPPENED, THE NUMBER IS UNRESOLVABLE.** R775u puts this harness's floor at
+**~1.8 fps ≈ 10%** for a median-of-9 pair. **-3.8% is a third of that.** Unless R772d used far more
+windows than the standard run — and nothing on file says what it used — the figure cannot be
+distinguished from zero by the instrument that most plausibly produced it.
+
+✅ **WHAT IS ACTUALLY ESTABLISHED ABOUT THE ASPECT FIX'S COST, and it is not nothing:** R772e ran
+frame *pacing* over **~24.7k frames per arm** — two orders of magnitude more data than a 120 s
+median — and found p99 unchanged, over-100 ms unchanged (3 vs 3), and the fixed arm's tail *lighter*
+(261 frames ≥34 ms vs 374). **That is a well-powered null result on pacing**, and it is the claim
+worth making. The `.so` is byte-identical between those arms (R772e point 2), so R775s's layout
+confound does not touch it either.
+
+⇒ **Stop quoting "-3.8%".** Say instead: *the aspect fix has no measurable frame-pacing cost over
+24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
+at all three sites.
+
+## 🛑 R775w — **I EDITED A SHELL SCRIPT WHILE IT WAS RUNNING AND DESTROYED THE LAST STEP OF MY OWN EXPERIMENT.**
+
+While the null-arm run was in flight I added a header comment to `phone_nativemix_ab.sh` — the very
+script executing. **Bash does not read a script into memory; it reads it incrementally from a byte
+offset.** Inserting ~14 lines shifted every later byte under the running interpreter, which resumed
+mid-token:
+
+    phone_nativemix_ab.sh: line 199: challenger: command not found
+    phone_nativemix_ab.sh: line 218: syntax error near unexpected token `done'
+
+**It then ran a bogus fourth round and died before printing its verdict.** The file on disk is fine —
+`bash -n` passes, and the edit itself was valid; the damage was entirely to the in-flight process.
+
+📌 **What it cost, stated exactly:** the harness's own `== verdict ==` block — medians, ranges, and
+its `NOT ESTABLISHED` line — **was never produced for the null arm.** The overlap in R775u is
+computed by hand from the readings, not quoted from the tool. That is a real weakening: the whole
+point of that block is that the tool decides, not the person hoping for an answer.
+
+📌 **The readings survive, with a boundary.** Rounds 1-3 completed normally before the corruption
+(20.12 / 17.95 / 18.78 / 18.89 / 17.85 / 18.49). The two that follow — A 19.49, B 17.38 — come from
+the malformed loop and are reported separately; the misparse hit control flow, not the measurement,
+so they are real numbers from the same APK, but they are **not** part of the designed n=3 design.
+
+🐛 **THE RULE, which I knew and violated anyway because the edit felt "just a comment":** *never
+modify a script that is currently executing.* Comment-only is not safe — the interpreter cares about
+byte offsets, not semantics. Wait for the run, or edit a copy. This is the second time this session
+that touching a live system mid-run cost something (the first: running `precommit` against a held
+runlock, R775q), and both had the same shape — an action that is harmless in isolation, taken while
+something else was depending on the state.
+
+## 🧭🧭 R775u — **THE NULL ARM RAN, AND IT PUTS A NUMBER ON THE NOISE FLOOR: ~1.8 fps (~10%) BETWEEN BYTE-IDENTICAL BUILDS. Every percent-scale fps claim in this record is below it.**
+
+R775s named the missing negative control; it has now been run. Both arms of `phone_nativemix_ab.sh`
+were **the same APK** (`162486ee8cf656a6`). Any difference it reports is, by construction, noise.
+
+    round 1   A 20.12      B 17.95        <- same build, 12.1% apart
+    round 2   B 18.78      A 18.89
+    round 3   A 17.85      B 18.49
+    ------------------------------------------------------------------
+    A  median 18.89  range [17.85, 20.12]      B  median 18.49  range [17.95, 18.78]
+    median delta 0.40 fps (2.1%)   RANGES OVERLAP   spread across all six: 2.27 fps = 12.7%
+
+⚠️ **The harness's own verdict block never printed — I corrupted the run at its last step (R775w),
+so the overlap above is computed by hand rather than quoted from the tool.** Two further readings
+(A 19.49, B 17.38) came from the malformed loop that followed; including them the spread is
+**2.74 fps = 15.8%**, but they are outside the designed n=3 and are not used for the numbers here.
+
+📌 **Against the pre-registration in R775s, scored honestly: 2 of 3.** Ranges overlap ✓, verdict
+would have been NOT ESTABLISHED ✓, median delta "under ~1.5%" ✗ — it is 2.1%.
+
+⛔ **AND THE COMFORTABLE EXPLANATIONS ARE ALL RULED OUT, each by measurement rather than argument:**
+
+| candidate | test | result |
+|---|---|---|
+| level lottery | A/B phase captures compared pixelwise | **0.08% of pixels differ — same scene** |
+| thermal throttling | `scaling_max` vs `cpuinfo_max` on all clusters, plus cpu7 frequency sampled every 12 s for the whole 12-minute run | **equal, and the ceiling never moved across 60 samples**; cpu7 averaged **2.46 GHz** of a 2.91 GHz max with 38/60 samples ≥2.5 GHz — the prime core was near max throughout, not capped |
+| hot thread demoted to a little core | `GraphicsThread` last-CPU sampled every 10 s for the whole run — **69 samples across all 4 arm launches** | **64 on cpu7 (93%)**, plus 3 cpu5 / 1 cpu6 / 1 cpu4 — **all big cluster, NEVER a little core**. The scheduler is not moving the hot thread. |
+| too few sub-windows | window count per arm | **8-9 each, comparable** |
+| positional / first-slot bias | round 2 ran `B A`; a warm-up or thermal bias predicts B > A | **A 18.89 > B 18.78 — no first-slot advantage** |
+
+✅ **THE ACTUAL CAUSE IS ORDINARY, AND VISIBLE ONLY BY OPENING A SINGLE ARM.** `fps_gameplay.py`
+reports a MEDIAN OF WINDOWS, and within one arm those windows are enormously spread:
+
+    r1 A   9 windows   min 15.36   median 20.12   max 23.86
+    r1 B   8 windows   min 14.15   median 17.95   max 23.27
+    r2 B   9 windows   min 14.76   median 18.78   max 24.00
+
+**Per-window frame rate genuinely swings 14-24 fps during play** — physics load varies shot to shot.
+Pooled `sd = 3.05 fps`, so the standard error of a median over 9 windows is `1.25·sd/√9 ≈ 1.27 fps`,
+and the difference of two such medians carries `≈1.79 fps`. **The observed 2.17 fps null-arm gap is
+1.2 standard errors. It is exactly what this instrument produces when nothing changes.**
+
+⇒ **THE NOISE FLOOR IS ~1.8 fps, ~10% of an 18-20 fps baseline, for a single median-of-9 pair.**
+
+📌 **What this settles, and it is mostly reassurance:**
+
+* **The harness's overlap test is doing its job.** It returned `NOT ESTABLISHED` for R775r's +3.5%
+  median gap — correctly, because 3.5% is well inside 10%. The design was right even though nobody
+  knew the floor.
+* **R775r's unexplained gap is explained.** It needed no mechanism; it was noise, and the hunt for
+  code-layout effects (R775s) was chasing a real confound that happened not to be the cause here.
+  **R775s still stands on its own** — 2193 relocated symbols is a fact, and it would matter for an
+  effect large enough to resolve — but it is not what produced that 3.5%.
+* **Any claim below ~10% from one median-of-9 pair is unresolvable by this tool** — not refuted,
+  **below the floor**, which is a different status and should be recorded as such. Checked one by one
+  rather than waved at, because one of them is NOT below it:
+
+      BIGCORE      +6.3% idle      BELOW the floor  -> unresolvable at this n
+      AUDIOPRIO    "NEUTRAL"       BELOW            -> "no effect" means "none above ~10%"
+      FASTCLUSTER  "no effect"     BELOW            -> same
+      AUDIOCORE    +13.3%          ABOVE the floor  -> would have been resolvable; already struck
+                                                       for an unrelated reason (measured through the
+                                                       broken first-dispatch classifier, R691/R693)
+
+  **So the sweeping version of this claim would have been wrong.** The floor retires the small ones;
+  it has nothing to say about `AUDIOCORE`, which failed on provenance instead.
+
+🔧 **THE FIX IS ARITHMETIC, NOT CLEVERNESS.** Standard error falls as `1/√n`. To resolve a 3% effect
+(~0.55 fps) at one SE you need `n ≈ 9·(1.27/0.55)² ≈ 48` windows per arm — roughly **5x the current
+120 s**, about 10 minutes of gameplay per arm. **Quote no fps effect under ~10% from a 120 s run; if
+the effect matters, buy the windows.**
 
 ## 🧭 R775s — **A CONFOUND THIS REPO HAS NEVER ACCOUNTED FOR: adding or removing compiled code RELOCATES THE WHOLE BINARY, and alternation does not cancel that.**
 
@@ -6916,8 +7069,22 @@ tight, the instrument is sound and a real gap needs a real cause.
 **This repo demands a negative control of every `@stage1` suite** — `precommit.sh` refuses to run one
 that does not declare its known-bad input — **but its measurement harnesses were never held to the
 same standard.** The A-vs-A run costs one session of device time, needs no new code, and would
-retroactively calibrate every disjoint-ranges verdict on file. **Not run here** (the device is busy
-with the very A/B that raised the question), and named so it is not lost.
+retroactively calibrate every disjoint-ranges verdict on file.
+
+▶️ **RUNNING NOW, and the prediction is pre-registered here before any reading exists.** Both arms are
+`162486ee8cf656a6`; the harness accepted identical arms (it has no guard against them) and its log
+shows the same digest in both slots.
+
+**PREDICTION: ranges OVERLAP, median delta under ~1.5%, verdict `NOT ESTABLISHED`.** With
+byte-identical arms the A/B labels are arbitrary, so the between-arm spread should be no larger than
+the within-arm spread already on record — 0.67 fps (3.6%) for A and 0.31 (1.6%) for B in R775r.
+
+**The two informative failure modes, named now so neither can be rationalised afterwards:**
+
+* **A SYSTEMATIC BIAS** — the arm installed first reads lower every round. That would be a positional
+  artifact of the harness, and **every disjoint-ranges verdict on file inherits it.**
+* **A LARGE SPREAD (≥3%) between identical builds** — that sets the noise floor at 3%, which would
+  retire R775r's +3.5% median gap outright and several older percent-scale claims with it.
 
 📌 **The other mitigation, for whoever needs a small-effect answer:** make the arms the same SIZE —
 compile the feature in on both sides and disable it at runtime (a flag check), rather than
@@ -6941,7 +7108,10 @@ passes, precisely because it forces this kind of search.
 >     NOT ESTABLISHED — the ranges overlap. This repo quotes a speedup only when they are
 >     disjoint; R142's '+1.5% fps' came from overlapping ranges and meant nothing.
 >
-> **The prediction holds.** The +3.5% median gap is not a speedup: B's third round came in at 19.33,
+> **The prediction holds.** ⭐ **And R775u later put it in units:** this instrument carries ~1.79 fps
+> of difference when nothing changes, so R775r's **+0.66 fps median delta is 0.37 standard errors** —
+> the real comparison sat *further inside the noise* than the null control's own 2.17 fps did.
+> The +3.5% median gap is not a speedup: B's third round came in at 19.33,
 > below its own first two, and the ranges close. **Do not quote 3.5%, and do not describe the quiet
 > build as faster.**
 >

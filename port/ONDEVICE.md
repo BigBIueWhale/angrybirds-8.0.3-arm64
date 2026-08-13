@@ -1099,7 +1099,7 @@ itself is untouched in both.**
 The aspect fix was pulled because I blamed it for the owner's audio. That attribution is WITHDRAWN —
 R772e cleared it five independent ways and R772j found the real cause (a single `nativeUpdate`
 holding the BEL for 6015 ms, present in the CONTROL). **The aspect fix's only remaining measured
-cost is -3.8% frame rate** (R772d) plus the framing trade itself (sprites 38.5% smaller, which is
+cost is ~~-3.8% frame rate~~ **WITHDRAWN (R775v: R772d has no entry, and 3.8% is below the ~10% floor R775u measured) — the supported claim is R772e's pacing null over ~24.7k frames/arm** plus the framing trade itself (sprites 38.5% smaller, which is
 what restoring the authored view means). It was never an audio bug.
 
 ⚠️ **THIS BLOCK USED TO CONTRADICT ITSELF, AND IT WOULD HAVE COST THE WINDOW IT EXISTS TO PROTECT

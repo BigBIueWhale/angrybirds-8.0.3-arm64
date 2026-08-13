@@ -64,8 +64,27 @@ Treat this as a **sideload you should verify yourself**, not a store product: it
 Rovio's 8.0.3 *unmodified*, which deliberately includes the four defects reported from real play.
 The build to play adds the fixes.
 
-- ⭐ **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `a2225cbdadab641a` — **THE
-  BUILD TO PLAY**, and the one on the owner's phone. Same port, plus four device-verified fixes:
+- ⭐ **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`**
+  = `162486ee8cf656a6` — **THE BUILD TO PLAY**, and the one on the owner's phone. It is the four-fix
+  build below **plus the two defects reported after it**, with the instrumentation compiled out:
+  **authored camera framing** (`ABSHIM_ASPECTFIX`) — measured against Rovio's own 4:3 aspect on the
+  phone itself, the unfixed build renders **1.616x** the authored scale and this one **1.000x**,
+  verified on Poached Eggs 3-1, the level reported; and the **audio dropouts**
+  (`ABSHIM_BELYIELD`, 30 ms) — the unfixed build loses **~8.4 s of audio per playthrough** in 5
+  dropouts, this one records **zero** underrun growth from AudioFlinger's own counter across a
+  41-minute soak. Build and install it:
+  ```bash
+  docker run --rm --network none -v "$PWD":/work \
+    -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
+    -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 \
+    -e ABSHIM_ASPECTFIX=1 -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 \
+    ab-port bash /work/port/build_apk.sh
+  adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
+  ```
+
+- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `a2225cbdadab641a` —
+  superseded by the row above, kept because its four fixes are the foundation the other two build on.
+  Same port, plus four device-verified fixes:
   save/star protection (`ABSHIM_SAVGUARD`), the menu dead zone 1,890→137 ms (`ABSHIM_KEEPASSETS`),
   pinch-to-zoom re-enabled (`ABSHIM_ZOOMFIX`+`ABSHIM_PINCHZOOM` — 8.0.3 ships `multitouchZoom` built
   but gated behind a flag hardcoded `false`), and every episode unlocked (`ABSHIM_OPENLEVELS`+
