@@ -32,9 +32,15 @@ bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
 S=port/build_apk_x86_release.sh
 [ -f "$S" ] || { echo "  [FAIL] $S missing"; exit 1; }
 
+# BOTH build scripts carry the guard, and both are checked. build_apk.sh was the one WITHOUT it
+# for longer, and it is the one that builds the deliverable and the play build (R775ap).
 GUARD=$(awk '/# >>> X86 OVERWRITE GUARD BEGIN/{f=1;next} /# <<< X86 OVERWRITE GUARD END/{f=0} f' "$S")
-[ -n "$GUARD" ] && ok "the guard region was found and is evaluated from the REAL script" \
-                || { bad "guard markers missing — this test cannot evaluate the real code"; echo; echo "BUILDOVERWRITE FAILURES: $fails"; exit 1; }
+[ -n "$GUARD" ] && ok "x86 guard region found and evaluated from the REAL script" \
+                || { bad "x86 guard markers missing — this test cannot evaluate the real code"; echo; echo "BUILDOVERWRITE FAILURES: $fails"; exit 1; }
+A=port/build_apk.sh
+GUARD_A=$(awk '/# >>> ARM64 OVERWRITE GUARD BEGIN/{f=1;next} /# <<< ARM64 OVERWRITE GUARD END/{f=0} f' "$A")
+[ -n "$GUARD_A" ] && ok "arm64 guard region found (build_apk.sh builds the DELIVERABLE)" \
+                  || bad "build_apk.sh has NO overwrite guard — the deliverable is the least protected artifact"
 
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
@@ -69,6 +75,36 @@ if [ -n "$LG" ] && [ -n "$LS" ] && [ "$LG" -lt "$LS" ]; then
 else
     bad "the guard does not precede the signing step"
 fi
+
+# The arm64 guard, evaluated the same four ways. Its variable names differ (OUT_APK/AUDIO_FLAG),
+# so this is not a copy of the block above — it is the other real region.
+tryA() {
+    local out="$T/outa"; rm -rf "$out"; mkdir -p "$out/.buildflags"
+    if [ -n "$1" ]; then : > "$out/y.apk"; printf '%s' "$1" > "$out/.buildflags/y.apk.flags"; fi
+    OUTDIR="$out" OUT_APK=y.apk AUDIO_FLAG="$2" ABSHIM_OVERWRITE_DIFFERENT="${3:-0}" \
+        bash -c "$GUARD_A" >/dev/null 2>&1
+    echo $?
+}
+[ "$(tryA "" "-DA")"        = 0 ] && ok "arm64 no prior artifact: allowed"                    || bad "arm64 first build refused"
+[ "$(tryA "-DA" "-DA")"     = 0 ] && ok "arm64 SAME flags: allowed (rebuild_pinned needs this)" || bad "arm64 same-flags rebuild REFUSED — rebuild_pinned would break"
+[ "$(tryA "-DA" "-DA -DB")" = 1 ] && ok "arm64 DIFFERENT flags: REFUSED"                       || bad "arm64 allowed a differently-compiled overwrite — the deliverable is exposed"
+[ "$(tryA "-DA" "-DB" 1)"   = 0 ] && ok "arm64 explicit override: allowed"                     || bad "arm64 override does not work"
+
+# NAMING COLLISIONS in build_apk.sh must stay at zero. R775ap took it 34 -> 0 by converting ZFCAP
+# to append form and disambiguating ZPROF's `*zprof*` guard (which also matched `lzprof`). A cheap
+# sample rather than all 2,211 pairs: these are the two that were actually broken.
+n1=$(ABSHIM_GPROF=1 ABSHIM_ZFCAP=1 ABSHIM_PRINT_NAME=1 bash "$A" 2>/dev/null | tail -1 | cut -f1)
+n2=$(ABSHIM_ZFCAP=1 ABSHIM_PRINT_NAME=1 bash "$A" 2>/dev/null | tail -1 | cut -f1)
+[ -n "$n1" ] && [ "$n1" != "$n2" ] && ok "GPROF+ZFCAP no longer collapses onto ZFCAP's name ($n1)" \
+                                   || bad "ZFCAP is eating another flag's name again"
+n3=$(ABSHIM_LZPROF=1 ABSHIM_ZPROF=1 ABSHIM_PRINT_NAME=1 bash "$A" 2>/dev/null | tail -1 | cut -f1)
+n4=$(ABSHIM_LZPROF=1 ABSHIM_PRINT_NAME=1 bash "$A" 2>/dev/null | tail -1 | cut -f1)
+[ -n "$n3" ] && [ "$n3" != "$n4" ] && ok "LZPROF+ZPROF no longer collapses onto LZPROF's name ($n3)" \
+                                   || bad "the *zprof* substring guard is matching lzprof again"
+# ...and ZFCAP alone must keep the name it has always had, or artifacts get renamed.
+[ "$n2" = "angrybirds-8.0.3-arm64-zfast-cap1.apk" ] \
+  && ok "ZFCAP alone still resolves to its historical name (no artifact was renamed)" \
+  || bad "ZFCAP alone now resolves to '$n2' — the append conversion renamed an artifact"
 
 echo
 if [ "$fails" = 0 ]; then echo "ALL BUILDOVERWRITE CASES HOLD"; else echo "BUILDOVERWRITE FAILURES: $fails"; fi

@@ -120,7 +120,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > the remaining third of insert declines, is the obvious next build.** ⭐ **R775ao MEASURED the
 > naming defect at 1,925 of 4,950 flag pairs (38.9%) and fixed it AT THE WRITE — artifacts now carry
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
-> cites.** The
+> cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
+> guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > (R773p: `CALL`+`TFORLOOP`+`SETTABLE` = 75.7% of bails, mean run length
 > 6.92, 17.5% of runs retire nothing) and its lockstep verifier passes on the current shim
@@ -7575,9 +7577,48 @@ build and that the guard precedes signing (**refusing after the write would be t
 ⚠️ **WHAT IS STILL TRUE: 1,925 pairs still produce misleading NAMES.** The guard stops the damage,
 not the confusion — a build can still be called something that hides a flag, it just cannot
 overwrite a differently-built artifact of that name. Renaming remains available and is now a
-*documented* choice not to make, with the number attached. **The same guard is NOT yet on
-`build_apk.sh`**, which has fewer assignment rules but the same hazard; that is the honest next step
-and it is not being claimed as done.
+*documented* choice not to make, with the number attached. **R775ap does `build_apk.sh`.**
+
+## ⭐⭐⭐⭐ R775ap — **`build_apk.sh` had 34 collisions and NO guard — the file that builds the deliverable was the least protected. Now 0 collisions, guarded, and nothing was renamed.**
+
+R775ao closed with *"the same guard is NOT yet on `build_apk.sh`"*. Doing it produced a better
+outcome than the x86 file got, because measuring first showed a different shape of problem.
+
+📊 **THE SURFACE IS SMALL AND CONCENTRATED**, the opposite of the x86 script's. Swept with the
+script's own `ABSHIM_PRINT_NAME` — which emits `NAME<TAB>FLAGS`, so the predicate is the *correct*
+one this file has always argued for: **same filename but DIFFERENT compile flags**, not merely
+"different env":
+
+    67 flags, 2,211 pairs   ->   34 collisions   (x86: 100 flags, 4,950 pairs -> 1,925)
+
+**32 of the 34 were one flag.** `ABSHIM_ZFCAP` ASSIGNED `…-zfast-cap$N.apk`, discarding whatever any
+other flag had already put in `OUT_APK`. The 33rd and 34th were `LZPROF + ZPROF`, and that one is
+worth naming precisely: `ZPROF`'s idempotence guard is `*zprof*)`, **which also matches `lzprof`** —
+a substring test mistaking one flag's suffix for another's.
+
+✅ **SO HERE THE FIX *IS* THE RENAME — AND IT RENAMES NOTHING.** `ZFCAP`'s assignment was
+`angrybirds-8.0.3-arm64-zfast-cap$N.apk` and the base name is `angrybirds-8.0.3-arm64.apk`, so
+appending produces **the identical string** when `ZFCAP` is used alone. Behaviour changes only for
+combinations, which today produce a wrong name anyway. **Zero rename risk, verified**, and
+`test_buildoverwrite.sh` asserts `ZFCAP` alone still resolves to its historical name — because that
+is the assumption the whole argument rests on.
+
+    34 -> 0 collisions, and GPROF+ZFCAP now names both: angrybirds-8.0.3-arm64-gprof-zfast-cap1.apk
+
+🔒 **AND THE GUARD, WHICH MATTERS MOST HERE.** This file builds `1bf098f32f67d452` and
+`e7b2c21b2f18f166`. It records each artifact's `AUDIO_FLAG` in `out/.buildflags/` and refuses a
+build whose flags differ. **0 collisions today is not 0 after the next flag is added**, which is the
+argument for keeping both the fix and the guard rather than choosing one.
+
+✅ **`rebuild_pinned.sh` RUN TWICE, BACK TO BACK, WITH THE GUARD LIVE: 12/12 unchanged both times.**
+That is the load-bearing check and it is not a formality — a guard that refused same-flag rebuilds
+would have broken every reproducibility claim in the repo on the very next commit. Deliverable
+`1bf098f32f67d452`, play build `e7b2c21b2f18f166`, both intact.
+
+📌 **THE GENERAL POINT.** Two files, the same defect, and measuring first gave two *different* right
+answers: 1,925 collisions across 90 entangled rules ⇒ guard the write and leave the names alone;
+34 collisions concentrated in 2 rules that append cleanly ⇒ fix the names *and* guard. Picking
+either fix by principle would have been wrong in one of the two files.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 

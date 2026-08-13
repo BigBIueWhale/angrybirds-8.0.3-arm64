@@ -808,7 +808,12 @@ if [ "${ABSHIM_ZFAST:-1}" = 1 ]; then
     # produced four identically-named APKs before test_buildnames.sh refused them.
     if [ -n "${ABSHIM_ZFCAP:-}" ]; then
         AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFCAP=$ABSHIM_ZFCAP"
-        OUT_APK="angrybirds-8.0.3-arm64-zfast-cap$ABSHIM_ZFCAP.apk"
+        # R775ap: APPEND, not assign. As an assignment this rule ATE every other flag's name —
+        # 32 of the 34 same-name-different-binary pairs in this file were "X + ZFCAP", because it
+        # discarded whatever X had already put in OUT_APK. Appending is behaviour-IDENTICAL when
+        # ZFCAP is used alone (the base is `angrybirds-8.0.3-arm64.apk`, so base + suffix is the
+        # very string this used to assign) and correct when it is combined. Zero rename risk.
+        OUT_APK="${OUT_APK%.apk}-zfast-cap$ABSHIM_ZFCAP.apk"
     fi
 else
     OUT_APK="angrybirds-8.0.3-arm64-nozfast.apk"
@@ -856,7 +861,10 @@ fi
 if [ "${ABSHIM_ZPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZPROF"
     case "$OUT_APK" in
-        *zprof*) ;;
+        # R775ap: `*zprof*` also matches `lzprof`, so an LZPROF+ZPROF build silently kept only the
+        # lzprof name — a substring guard mistaking one flag for another. The leading dash makes it
+        # match this flag's own suffix and not the other's.
+        *-zprof*) ;;
         *) OUT_APK="${OUT_APK%.apk}-zprof.apk" ;;
     esac
 fi
@@ -1336,6 +1344,28 @@ echo "== 5/5 debug-sign (installable / 'unsigned'-equivalent) =="
 # lets a rebuilt APK update-install OVER a prior install (Android refuses to update across a
 # different signer; a random key per build would force uninstall + save-data loss). Standard
 # Android-style debug key (password 'android', CN=AngryBirdsShim); generated once, then committed.
+# >>> ARM64 OVERWRITE GUARD BEGIN (R775ap) — same guard as build_apk_x86_release.sh (R775ao).
+# This file builds the DELIVERABLE and the play build, so a silent overwrite here is worse than in
+# the x86 script, and it had no guard at all. Its collision surface was measured at 34 pairs (now 0,
+# see the ZFCAP/ZPROF fixes above) — but 0 today is not 0 after the next flag is added, and the
+# guard costs nothing. Flags are compared, not bytes: two builds of the same configuration SHOULD
+# overwrite freely, which is exactly what rebuild_pinned.sh does to all twelve artifacts every run.
+FLAGDIR="$OUTDIR/.buildflags"; mkdir -p "$FLAGDIR"
+FLAGF="$FLAGDIR/$OUT_APK.flags"
+if [ -f "$OUTDIR/$OUT_APK" ] && [ -f "$FLAGF" ]; then
+    PREV=$(cat "$FLAGF")
+    if [ "$PREV" != "$AUDIO_FLAG" ] && [ "${ABSHIM_OVERWRITE_DIFFERENT:-0}" != 1 ]; then
+        echo "  [FAIL] $OUT_APK already exists and was built from DIFFERENT flags." >&2
+        echo "         existing: $PREV" >&2
+        echo "         this run: $AUDIO_FLAG" >&2
+        echo "         Writing it would replace a differently-compiled binary under a name other" >&2
+        echo "         evidence may cite (R775am destroyed one exactly this way). Give this build" >&2
+        echo "         its own name, or set ABSHIM_OVERWRITE_DIFFERENT=1 if you mean it." >&2
+        exit 1
+    fi
+fi
+# <<< ARM64 OVERWRITE GUARD END (R775ap)
+
 KS=/work/port/debug.ks
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
   -alias d -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AngryBirdsShim" >/dev/null 2>&1
@@ -1353,6 +1383,7 @@ if [ -x /work/port/tools/build_inputs_hash.sh ] || [ -f /work/port/tools/build_i
         || rm -f "$OUTDIR/$OUT_APK.inputs.sha256"
 fi
 
+printf '%s' "$AUDIO_FLAG" > "$FLAGF"   # R775ap: recorded only after a successful write
 echo "DONE -> $OUTDIR/$OUT_APK"
 ls -la "$OUTDIR/$OUT_APK"
 echo "arm64 payload:"; unzip -l "$OUTDIR/$OUT_APK" | grep -E 'lib/arm64|classes.dex' | head
