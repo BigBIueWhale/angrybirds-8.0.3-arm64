@@ -68,7 +68,7 @@ and then measured:
   | `MightyLeagueLevels/Learning2` | 15.4–16.8 | 60–65 ms | **74.7 ms** (n=38, max 114.6) | **1.15–1.25** |
   | `1_PoachedEggs/Level1` | 25.6–28.4 | 35–39 ms | **43.3 ms** (n=128, excl. one 902 ms first touch) | **1.11–1.23** |
 
-  The third row was added 2026-08-07 on `1bf098f3` with `ABSHIM_INPUTLAT` rebuilt from current
+  The third row was added 2026-08-07 on `af05dc37` with `ABSHIM_INPUTLAT` rebuilt from current
   source, the scene verified in pixels, and it is the LIGHT end the table previously lacked:
   across 15–28 fps the answer stays ~1.0–1.25 frames.
 

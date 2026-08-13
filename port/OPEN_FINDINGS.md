@@ -6927,6 +6927,83 @@ confound does not touch it either.
 24.7k frames per arm, and any average-fps difference is below this harness's ~10% floor.* Corrected
 at all three sites.
 
+## 🧮 R775ac — **THE LUA WORK MUST NOT BE JUDGED BY THE FPS HARNESS. R775u's floor makes that instrument blind to it, and ten exact counters already exist.**
+
+The header calls the Lua interpreter *"the largest remaining performance item"* (44-46% of wall
+time), and the instinct on a performance task is to reach for `phone_nativemix_ab.sh`. **After R775u
+that instinct produces a guaranteed null result that means nothing.**
+
+📉 **THE ARITHMETIC.** The harness's floor is **~1.8 fps ≈ 10%** for a median-of-9 pair. At ~19 fps a
+10% effect is ~1.9 fps. R773p's work list is about **bail rate** — `CALL`+`TFORLOOP`+`SETTABLE` are
+75.7% of bails, mean native run length **6.92**, and 17.5% of runs retire nothing. Lifting mean run
+length from 6.92 to, say, 9 is a large win in interpreter terms and **would sit far below the floor**
+in frame rate. The A/B would return `NOT ESTABLISHED`, correctly, and tell you nothing about whether
+the change worked.
+
+✅ **AND THE RIGHT INSTRUMENTS ALREADY EXIST — ten of them, all exact rather than statistical:**
+
+    ABSHIM_LUAVM_RUNLEN   native run length distribution — the direct measure of a bail fix
+    ABSHIM_LUAOP          per-opcode counts
+    ABSHIM_LUAVM_VERIFY   lockstep vs the interpreter (R773r: 55,030,836 predictions, MISMATCH 0)
+    ABSHIM_LUATIME / LVMCOST / LUPROF / LUACALL / LUAWHO / LUALOG / LUAVM_FAST
+
+**A bail either happened or it did not.** These counters have no sampling error, no scene lottery, no
+thermal component and no 9-window median — the properties that give the fps harness its 10% floor.
+`LUAVM_VERIFY` additionally answers the question that actually matters for a VM change (*is it still
+correct?*), which no fps number can.
+
+🔒 **AND R542 MAKES THIS BINDING, NOT MERELY ADVISABLE.** The native-VM **hook path is 2.76% of wall
+time**, with zero-opcode entries worth at most 0.10% — a ceiling the DO-NOT list carries precisely
+because *"it binds every Lua-VM idea"* (checked by `test_donotclaims.sh`). **2.76% is roughly a
+quarter of this harness's ~10% floor.** So it is not that an fps A/B *might* miss a Lua VM win —
+**the entire achievable envelope of that work sits inside the noise, by a factor of 3.6.** An fps
+measurement of Lua VM work cannot succeed even in principle.
+
+⇒ **Measure Lua work in bails and run length; do NOT quote fps for it at all.** This is the practical payoff of R775u: not that the fps
+harness is bad, but that this repo already owns better instruments for its biggest remaining
+question, and would have reached for the worse one out of habit.
+
+## 🛑 R775ab — **`bump_deliverable_hash.sh` REATTRIBUTED A MONTH OF DATED MEASUREMENTS TO A BUILD THAT DID NOT EXIST YET. Its safety argument is scoped to FILES, and the hazard is per-LINE.**
+
+The tool's header makes a careful case for itself: *"only the four files that assert the CURRENT
+artifact are touched. OPEN_FINDINGS.md is left entirely alone … A blanket replace would silently
+rewrite that history into a lie."* **The reasoning is right and the scope is wrong.** Those four files
+are not purely current-state — they are full of dated claims — and a string replace cannot tell
+*"the deliverable is X"* from *"on 2026-08-05, X measured 26-28 fps."*
+
+**What it actually rewrote when `af05dc37 → 1bf098f3` ran:**
+
+    README.md:71     "The third row was added 2026-08-07 on `1bf098f3`"        <- measured on af05dc37
+    README.md:24     "Screenshots: reports/shots/PHONE_WIN_1bf098f3_*.png"     <- FILES DO NOT EXIST;
+                                                                                 the real ones are
+                                                                                 PHONE_WIN_af05dc37_*.png
+    ONDEVICE.md:105  "~30 s to a playable level on `1bf098f3…` (R557/R558, 2026-08-05)"
+    ONDEVICE.md:150  "26-28 fps with sound … (`1bf098f3`, 2026-08-04→05)"
+    ONDEVICE.md:166  "gameplay on `1bf098f3` measures 26.25-28.25 fps"
+    ONDEVICE.md:215  "`1bf098f3` reaches a playable level in ~30 s"
+    ONDEVICE.md:1608 "SUPERSEDED 2026-08-04→05: the current `1bf098f3…` HAS been verified"
+    ONDEVICE.md:1721 "`1bf098f3…` now HAS its own device rows (2026-08-04→05)"
+
+⇒ **Eight claims, every one dated days or weeks before `1bf098f3` was built.** The record would have
+asserted that this build was benchmarked on 2026-08-05 and photographed winning levels — with the
+screenshot paths pointing at files that do not exist. **That is precisely the "rewriting history into
+a lie" the tool exists to prevent, committed by the tool.**
+
+🔍 **CAUGHT BY `test_devclaim`, and only by accident of what it checks.** It noticed the README made a
+hardware claim about `1bf098f3` with no matching provenance row — which sent me to those lines. The
+seven *other* corruptions were found by grepping the bumped files for `1bf098f3` next to a pre-today
+date, **after** the first one proved the tool could do this. **Nothing in the repo checks for a hash
+sitting next to a date that precedes it.**
+
+🔧 **THE FIX, specified not built** (the full gate was mid-run and R775w is a fresh lesson about
+editing live things): `bump_deliverable_hash.sh` should **refuse any line containing a date or an
+`R<number>` citation** and print them for a human, rather than rewriting them. Current-state
+assertions do not carry dates; historical ones almost always do. A stricter version could require the
+line to also name `angrybirds-8.0.3-arm64.apk`.
+
+📌 All eight restored by hand. **If you bump the hash again, grep the four files for the NEW hash
+adjacent to any date and check each one** — the tool will have done this to you too.
+
 ## 🔩 R775z — **THE DESIGN FOR THE DEFAULT FLIP, worked out before touching it: `ABSHIM_BELYIELD=1` keeps its bytes, and the pure quiet artifact must be RETIRED, not kept.**
 
 R775x settled *whether*; R775y settled *how big*. The remaining unknown was what a default-on flag

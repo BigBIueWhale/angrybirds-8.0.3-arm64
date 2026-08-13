@@ -102,7 +102,7 @@ This is the honest state, not a target:
 |---|---|
 | frame rate in play | ✅ **SCENE-DEPENDENT, 30.7 → 15.4 (R670–R672, 2026-08-06, one session, every phase screenshot-verified): menu **30.66** · `0_Tutorial` **26.73** · `1_PoachedEggs/Level43` **21.87–23.03** (n=5) · `MightyLeagueLevels/Learning2` **15.36, 16.77** (~40-block fortress). Real play ≈ **15–27 fps**; the old headline was the TUTORIAL. ⚠️ An instruction card leaves the scene only partly simulating (same ML level: 18.3/19.1 with it up); a `levels/` marker proves a level LOADED, not that it is being PLAYED.** |
 | tap → visible response | ✅ **≈ ONE FRAME, SCENE-DEPENDENT (R667/R674, 2026-08-06, phase screenshot-verified): `1_PoachedEggs/Level43` **47.5 ms** (n=45, max 100.2) at 21.9–23.0 fps = **1.04–1.09 frames**; `MightyLeagueLevels/Learning2` **74.7 ms** (n=38, max 114.6) at 15.4–16.8 fps = **1.15–1.25 frames**. Latency is bounded by the frame rate — no separate lever. Earlier conversions used a frame time from a DIFFERENT scene than the latency; these are paired.** |
-| first launch (cold) | ✅ **~30 s to a playable level on `1bf098f3…` (R557/R558, 2026-08-05)**, timed in-log from the first `abshim` line to `frame[601]`; device healthy, not throttling. ⚠️ **The "23.3 s" once recorded is NOT COMPARABLE** — different harness AND endpoint, both since deleted; always state endpoint + harness with a load number. *Superseded detail follows:* **~28 s (2026-08-01)** — ⚠️ *not `22739610…`: the last artifact with a device row in `reports/shots/provenance.tsv` is `21a9f63b…`, so this timing belonged to an ancestor and was not re-measured on the build current THEN* — 3 launches on the A56 (**29.1, 28.4, 28.4 s**), force-stop + `logcat -c` between each, timed `frame[1]`→`frame[601]`, the same method as the figure it replaces. That is **~4× faster than the 114 s** this row used to claim, which was measured on build `b628d003` before the audio, PNG and host-memory work and had never been re-timed. ⚠️ *Caveat stated rather than buried: these three ran back-to-back, so the filesystem cache was warm — but so were launches 2 and 3 of the 113/114/116 s run, so the comparison is like-for-like. A first-ever launch after install may be slower.* The superseded detail follows: **~114 s** — 3 launches on the A56 (113, 114, 116 s), force-stop + log-clear between each, timed to `frame[601]`; down from 191 s before the audio and PNG-bridge work. *Was documented as "~10 minutes", stale by ~5x.* Measured on build `b628d003…`; the then-shipped `22739610…` was later and had NOT been re-timed on the device at that point. What is known: on the x86 proxy the shipped build loads in **19.1 s median** (17.9/18.1/19.1/19.1/19.9/20.6, SIX launches, 2026-08-01, R170's A/B) — *corroborating rather than replacing the earlier 18.7 s from three launches (18.1/18.7/19.1); the larger sample is quoted because it is the larger sample, and the two agree* against ~19.8 s for the builds of that era — so there is **no evidence of a load regression**, and some evidence of a small gain. That is NOT a device prediction: R107 is this project's own precedent for a proxy ratio failing to transfer. Treat 114 s as the figure to beat.* |
+| first launch (cold) | ✅ **~30 s to a playable level on `af05dc37…` (R557/R558, 2026-08-05)**, timed in-log from the first `abshim` line to `frame[601]`; device healthy, not throttling. ⚠️ **The "23.3 s" once recorded is NOT COMPARABLE** — different harness AND endpoint, both since deleted; always state endpoint + harness with a load number. *Superseded detail follows:* **~28 s (2026-08-01)** — ⚠️ *not `22739610…`: the last artifact with a device row in `reports/shots/provenance.tsv` is `21a9f63b…`, so this timing belonged to an ancestor and was not re-measured on the build current THEN* — 3 launches on the A56 (**29.1, 28.4, 28.4 s**), force-stop + `logcat -c` between each, timed `frame[1]`→`frame[601]`, the same method as the figure it replaces. That is **~4× faster than the 114 s** this row used to claim, which was measured on build `b628d003` before the audio, PNG and host-memory work and had never been re-timed. ⚠️ *Caveat stated rather than buried: these three ran back-to-back, so the filesystem cache was warm — but so were launches 2 and 3 of the 113/114/116 s run, so the comparison is like-for-like. A first-ever launch after install may be slower.* The superseded detail follows: **~114 s** — 3 launches on the A56 (113, 114, 116 s), force-stop + log-clear between each, timed to `frame[601]`; down from 191 s before the audio and PNG-bridge work. *Was documented as "~10 minutes", stale by ~5x.* Measured on build `b628d003…`; the then-shipped `22739610…` was later and had NOT been re-timed on the device at that point. What is known: on the x86 proxy the shipped build loads in **19.1 s median** (17.9/18.1/19.1/19.1/19.9/20.6, SIX launches, 2026-08-01, R170's A/B) — *corroborating rather than replacing the earlier 18.7 s from three launches (18.1/18.7/19.1); the larger sample is quoted because it is the larger sample, and the two agree* against ~19.8 s for the builds of that era — so there is **no evidence of a load regression**, and some evidence of a small gain. That is NOT a device prediction: R107 is this project's own precedent for a proxy ratio failing to transfer. Treat 114 s as the figure to beat.* |
 | audio | ✅ **ON, and verified correct on the A56 (2026-08-04→05)** — 9,820,090 floats of real gameplay output compared against the guest's own mixer, **0 differ**; AudioFlinger counted zero new underruns. *This row said "silent by design" until 2026-08-05; that was true of a long-superseded build and had become a flatly wrong statement about the product.* |
 
 **The frame rate is explained and is not a bug**: measured on the phone (R132, `ABSHIM_PERF=1`), the
@@ -147,7 +147,7 @@ below INVERTED when `ABSHIM_NATIVEFRAME` shipped. It read: at 17.5 fps (~57 ms/f
 UNDER one frame, and only at "the menu's ~27 fps" is it ~1.3. Gameplay now RUNS at 26–28 fps, so the
 ~1.3-frame case is the ordinary one and the sub-frame case no longer exists.** Either way it is not
 the multi-second lag this project once believed it had.
-**So: 26–28 fps with sound is the expected state today** (`1bf098f3`, 2026-08-04→05). *This line said
+**So: 26–28 fps with sound is the expected state today** (`af05dc37`, 2026-08-04→05). *This line said
 "~18 fps" until R658 — correct before `ABSHIM_NATIVEFRAME` shipped.* If you see markedly worse than that, or a
 freeze, that is a regression worth reporting — and `phone_verify_all.sh` will say whether the engine
 hit a fault while you were playing.
@@ -163,7 +163,7 @@ each round asserts a level was actually loaded before measuring, and a differenc
 when the sample ranges do not overlap. Earlier figures in this file's history did not do that, and
 several of them turned out to be measurements of the MAIN MENU, which this game renders at 25-28 fps
 while a level ran at 15-18 **on that pre-`NATIVEFRAME` build**. ⚠️ That relationship has since INVERTED:
-gameplay on `1bf098f3` measures 26.25–28.25 fps with sound, i.e. the level is no longer the slow case.
+gameplay on `af05dc37` measures 26.25–28.25 fps with sound, i.e. the level is no longer the slow case.
 
 | build | gameplay fps | what it tells you |
 |---|---|---|
@@ -212,7 +212,7 @@ on an apparently static splash screen. This is normal and it is not a hang. Meas
 > `.ogg` as a same-duration silent WAV instead of letting the engine decode audio it never plays, which
 > cut load **2.01×** on the x86 proxy (19.8 s vs 39.8 s, three launches per arm). Audio was measured at
 > 55.8% of the boot asset phase, so a large part of the wait below should be gone. ✅ **R660: a phone
-> number now DOES exist — `1bf098f3` reaches a playable level in ~30 s on the A56 (first `abshim` line
+> number now DOES exist — `af05dc37` reaches a playable level in ~30 s on the A56 (first `abshim` line
 > → `frame[601]`), against the 198 s asset phase this table describes.** *This read “no phone number
 > exists yet. Run `phone_load_ab.sh` to replace this table with a measurement rather than an
 > inference” — that instruction was carried out and the sentence was not updated.* The table below is
@@ -1056,6 +1056,11 @@ listing three — a count in a heading rots, so it no longer carries one.)
 (added 2026-08-11, R768–R769f)
 
 🔍 **EVERY PHONE-INSTALLABLE BUILD IS AUDITED FROM THE FILE (R772u, extended R773x, R775j).**
+⚰️ **`…-arm64-belyield30ms-quiet.apk` WAS a row here and is RETIRED (R775aa).** When BELYIELD became
+the default it became byte-identical to the deliverable — the same program under two pinned names,
+which is R336 in mirror image. It is gone from `rebuild_pinned.sh` too. Its hash, `1bf098f32f67d452`,
+is now simply the deliverable's.
+
 🔇 = instrumentation compiled OUT (`ABSHIM_BELYIELD_QUIET=1`): same fix, no periodic `[belyield]`/`[belfair]`
 logging. Verified on the A56 by AudioFlinger's own underrun counter rather than by the shim it no longer
 has — **0 new underruns over ~73 s of gameplay** (R775k). A count is deliberately not in this heading:
@@ -1073,7 +1078,6 @@ Closed 2026-08-12: every build any documented command can install has now been t
 | `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
 | `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
 | `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
-| `…-arm64-belyield30ms-quiet.apk` 🔇 | `1bf098f32f67d452` | **APK VERIFY OK** — zero asset changes. The DELIVERABLE plus the audio fix and nothing else (R775j); the fix is shim-only, which is why the asset count is 0 |
 | `…-aspectfix2340x1080-belyield30ms-quiet.apk` ⭐🔇 | `162486ee8cf656a6` | 1 = the same 1071 as its logging twin |
 
 ⭐ = what the current recommendation installs. The 30 ms audio build's five are
@@ -1605,7 +1609,7 @@ so neither of us has to judge by eye.
 > versus right … the scaling is perfect."*
 >
 > **Precisely what that does and does not cover.** Both were confirmed on `69cedda8…`, not on the
-> shipped build of that day. ✅ **SUPERSEDED 2026-08-04→05: the current `1bf098f3…` HAS been verified on
+> shipped build of that day. ✅ **SUPERSEDED 2026-08-04→05: the then-current `af05dc37…` HAS been verified on
 > hardware** (installed and hash-read-back off the phone, 18 levels, 143,401 frames, h_fatal=0), so this
 > is no longer an open re-confirmation. It is kept because it will apply again to the next rebuild that
 > changes the hash — the same distinction `RELEASE_NOTES.md` draws about the artifact as a whole. So re-running
@@ -1718,7 +1722,7 @@ would be worse than no rollback, since it would only be discovered at the moment
 46c607f5f9e41560b6a260d7153670e8cf42014f0eca1f5d4c813b90594b87aa  angrybirds-8.0.3-arm64-ROLLBACK-46c607f5.apk
 ```
 
-✅ **SUPERSEDED — `1bf098f3…` now HAS its own device rows (2026-08-04→05), so the gap this describes is CLOSED for the current artifact; it is kept because it reopens on any rebuild that changes the hash.** It existed because the then-shipped `22739610…` differed from the last artifact with a device row in
+✅ **SUPERSEDED — `af05dc37…` HAD its own device rows (2026-08-04→05), so the gap this describes is CLOSED for the current artifact; it is kept because it reopens on any rebuild that changes the hash.** It existed because the then-shipped `22739610…` differed from the last artifact with a device row in
 `reports/shots/provenance.tsv` — `21a9f63b…` — by MANY changes, all of which have only ever run on x86
 emulation. (This paragraph used to say "two changes (display-cutout fix, resolver fix)"; that was the
 delta of a long-superseded build and became wrong as the deliverable moved.) They pass every offline
