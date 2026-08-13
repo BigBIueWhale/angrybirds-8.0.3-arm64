@@ -142,7 +142,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
 > down to 3.5%. ⛔ **R775br: ALL FOUR Lua directions are now PRICED and closed — more opcodes (89%
 > blocked), fewer VM entries (106 ns each, 0.10% total, R542), cheaper crossings (no tax, R773n),
-> native allocator (the cost IS the UAF quarantine, R773o). Nothing here is worth another build.**
+> native allocator (the cost IS the UAF quarantine, R773o). Nothing here is worth another build.** ⚠️ **R775bs: the x86 emulator is 82-86% CPU-bound with the GL bridge at 0.5% — the SAME balance as the A56 (R132, 79-91% CPU), so the fps null is EXPECTED to transfer and a device difference would be the surprise, not the default. My 'very different balance' claim in R775bq/br is withdrawn.**
 > Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
 > expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
 > <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
