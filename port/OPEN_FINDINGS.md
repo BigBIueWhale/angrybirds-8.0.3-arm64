@@ -111,7 +111,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > the build to play is now `e7b2c21b2f18f166`; the deliverable is untouched at `1bf098f32f67d452`.**
 > 🔧 **R775al built a ~4x tighter fps instrument (`ABSHIM_FRAMEHIST`, ~30,000 frame intervals,
 > measured floor ~3% vs the old ~10%) and the fps A/B STILL OVERLAPS — no frame-rate difference
-> established for case B on x86, consistent with R64's ~89% of wall time in `eglSwapBuffers`. The
+> established for case B on x86, mechanism NOT established (R775bb withdrew the R64 explanation: R64 measured COLD FIRST LAUNCH). The
 > A56 fps number is still OPEN.** 🛑 **R775am: the assignment-form build name DESTROYED an evidence
 > artifact (7th instance) — `LUAINSB` now appends, but ~20 other flags still use the broken form and
 > converting them, with a `test_buildnames.sh` flag-PAIR case, is the strongest candidate for a
@@ -122,7 +122,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > their build flags and a differing rebuild REFUSES, rather than renaming 90 rules that evidence
 > cites.** ⭐ **R775ap then did `build_apk.sh` — the file that builds the DELIVERABLE and had NO
 > guard: 34 collisions (32 of them one flag, `ZFCAP`) taken to 0 with ZERO renames, plus the same
-> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, matching R64's ~89% in eglSwapBuffers. The A56 answer is still open.** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** ⭐ **R775at then found that the target has NO `sha256sum`, so every x86 run had been measuring an UNVERIFIED artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34. 🛑 R775au: that fact was ALREADY in `emu_origcompare.sh` — the THIRD time this session the repo already contained what I was building; framing corrected, and the other 5 emu scripts converted off raw `adb install`.** The
+> write guard; `rebuild_pinned` run twice back to back stays 12/12.** ⭐⭐ **R775aq BUILT AND VERIFIED CASE A too (`ABSHIM_LUAINSA`, mismatch 0, 0 unpredicted bytes over 4.4 M table diffs): together the two inserts take SETTABLE bails -76.1% and mean run length 5.67 -> 6.39 (+12.7%). NOT PROMOTED — that needs A56 evidence and the phone/SDK are gone.** 🔬 **R775ar: even that +12.7% moves x86 frame time by NOTHING measurable (ranges overlap) — so frame time here is insensitive to Lua-VM efficiency, mechanism unknown — R775bb withdrew the R64 citation. ⚠️ **AND R132 measured the A56 at 79-91% CPU-bound with eglSwapBuffers at 1-2%, so the x86 null gives NO reason to expect a null on the phone; if anything the opposite. The A56 fps measurement is the interesting one, not a formality.**** ⭐ **R775as SOLVED the install stall that cost 4 runs: it is the `adb install` STREAMING path (5 ok/4 stalled vs push+pm 9 ok/0), and the fix — `lib_install.sh::install_apk` — already existed and 6 sibling scripts already used it.** ⭐ **R775at then found that the target has NO `sha256sum`, so every x86 run had been measuring an UNVERIFIED artifact — closed via sha1. NB `x86shim_emu_test.sh` runs the `abtest` AVD = **API 25**, not 34. 🛑 R775au: that fact was ALREADY in `emu_origcompare.sh` — the THIRD time this session the repo already contained what I was building; framing corrected, and the other 5 emu scripts converted off raw `adb install`.** The
 > counts below are exact and were refreshed 08-12; what they are not is a reachability ranking.
 > ⛔ **R775av: THAT WORK LIST IS SPENT — re-measured after the inserts, 89.0% of bails are
 > structurally blocked (CALL 40.1 + TFORLOOP 35.3 + NEWTABLE 10.0 + TAILCALL 3.6) and SETTABLE is
@@ -7447,11 +7447,17 @@ disjoint ranges) that is the end of it. **"Not shown" is not "no effect"** — t
 runs differ by as much as the arms do, which is precisely what "the instrument cannot resolve this"
 looks like.
 
-🧠 **AND THAT IS CONSISTENT WITH WHAT THE RECORD ALREADY SAYS.** R64 measured **~89% of wall time
-blocked OUTSIDE the shim in `eglSwapBuffers`**, and R521's lesson is that removing emulated work does
-not automatically move frames. A change that makes the native Lua VM retire 8% more per entry is
-acting on a minority of a minority of frame time. The counters in R775ai/aj are not contradicted by
-this — they measure a different quantity, exactly as they said they did.
+🛑 **THE MECHANISM I GAVE HERE WAS WRONG — corrected in R775bb.** This paragraph originally said the
+null was *"consistent with R64's ~89% of wall time blocked outside the shim in `eglSwapBuffers`"*.
+**R64 measured the ~10-minute COLD FIRST LAUNCH** — `nativeUpdate` spacing 2.13 *seconds*, CPU 11.1%
+of one core, the shader-compilation phase — **not steady-state gameplay.** Applying it to gameplay
+frames was a misuse of a cold-boot number.
+
+✅ **The measured null stands; only the explanation was wrong.** R521's lesson — removing emulated
+work does not automatically move frames — still applies, and the counters in R775ai/aj measure a
+different quantity exactly as they said. What is NOT established is *why* x86 frame time is
+insensitive; a software rasteriser (SwiftShader) dominating frame time is a plausible cause and is
+**not measured here**, so it is offered as a hypothesis and nothing rests on it.
 
 ✅ **WHAT THIS BUYS ANYWAY.** The instrument is reusable and characterised, so the next performance
 change gets a **3%** yardstick instead of a 10% one, and "below the floor" is now a statement with a
@@ -8120,6 +8126,46 @@ random key would have forced uninstall-and-lose-everything on every update.
 📋 **So the play build has now been asked every question the deliverable is asked:** network strip
 (R775az), reproducibility from a bare clone (here), performance features present, 16 KB alignment,
 asset provenance, identity, and signature. **None outstanding.**
+
+## 🛑 R775bb — **I EXPLAINED THE x86 fps NULL WITH A COLD-BOOT MEASUREMENT. Withdrawn — and the correction REVERSES the expectation for the phone.**
+
+Going to look at the graphics side (the one part of the owner's performance ask untouched this
+session) turned up R775c, and reading it exposed a sixth misuse of the record — this one repeated in
+**two findings and the header**.
+
+🛑 **R775al and R775ar both explained the x86 frame-time null as *"consistent with R64's ~89% of wall
+time blocked outside the shim in `eglSwapBuffers`"`.* R64 is a COLD-FIRST-LAUNCH measurement.** Its
+own title says so, and its table is unmistakable: `nativeUpdate` spacing **2.13 seconds**, process CPU
+**11.1% of one core**, over a ~10-minute first launch dominated by **shader compilation**. Nothing
+about it describes a gameplay frame. Citing it for steady-state rendering was a category error.
+
+✅ **THE MEASURED NULL IS UNAFFECTED.** Two runs per arm, ~30,000 intervals each, ranges overlapping —
+that stands. **Only the explanation was wrong**, and it is now marked as unknown rather than replaced
+with another guess. (A software rasteriser dominating x86 frame time is plausible and unmeasured; it
+is offered as a hypothesis with nothing resting on it.)
+
+🔄 **AND THE CORRECTION FLIPS THE PREDICTION FOR THE A56.** R775c quotes **R132, measured on the
+phone through its own Mali/Xclipse GPU**:
+
+    eglSwapBuffers / vsync   1-2% of wall time
+    the emulator (i.e. CPU)  79-91% of wall time
+    GL draws 22 -> 51 between scenes at NO cost in fps — "the GPU idles waiting for the CPU"
+
+**The device is CPU-bound in gameplay, and the Lua inserts remove CPU work.** So the x86 null gives
+no reason to expect a null on the phone — **if anything it predicts the opposite.** A reader of
+R775ar alone would have drawn exactly the wrong conclusion, which is why the header now says so
+beside the null.
+
+⇒ **THE A56 fps MEASUREMENT IS NOW THE INTERESTING ONE, not a formality.** It has a positive prior
+from R132 and a measured +12.7% reduction in native-VM work behind it. **It still must be measured,
+not inferred** — R775c is itself careful that its draw-count numbers are x86 and its device numbers
+are R132's, and the two machines have disagreed before (R107, R132).
+
+📌 **Sixth instance, and the first found by looking somewhere else entirely.** The previous five came
+from grepping the subject at hand. This one surfaced because I went to check an *untouched* part of
+the request and read a finding I had no reason to expect was relevant. **Auditing what you have not
+looked at is a different search than checking what you are about to write** — and it is the one that
+found a wrong sentence sitting in the header.
 
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
