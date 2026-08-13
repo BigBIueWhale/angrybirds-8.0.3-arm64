@@ -8480,6 +8480,45 @@ the time and was fixed before commit. (The first version of *that* scan was itse
 returns `0` and exits non-zero, so `|| echo 0` printed two zeros and the arithmetic collapsed. Redone
 in Python. Auditing for vacuous checks with a vacuous check is at least on theme.)
 
+## ⭐⭐⭐⭐ R775bk — **THE GAME STILL PLAYS WITH BOTH LUA INSERTS. Verified the way this project requires: by looking at the picture.**
+
+Everything proving the inserts correct so far measured *writes* — 3 M lockstep predictions, 0
+unpredicted bytes, 0 UBSan traps. **None of it proves the game still plays.** `SETTABLE`'s insert
+path is the most safety-critical thing changed all session, and lockstep grades a model against an
+interpreter, not a player against a level.
+
+▶️ `emu_episode_win.sh` with `mirror-openlevels-luainsb-luainsa`, on real episode content rather
+than the tutorial (R647's whole point):
+
+    level:      data/levels/MightyLeagueLevels/Learning5.lua
+    h_fatal:    0   (5,659 shim log lines, so this was measured, not absent)
+    last frame: frame[12601]
+    [ OK ] a NON-TUTORIAL level was loaded and played
+
+🖼️ **AND THE SCREENSHOT WAS LOOKED AT, because the script says so itself: *"a HINT — the image is
+the authority"*.** `win_detect.py` scored NOT-A-WIN, which is correct and uninteresting. What the
+image actually shows is the thing worth knowing:
+
+* **`SCORE 25110`** — points accumulated, so **Lua scoring logic ran** through the modified insert path
+* the **full bird lineup** in the HUD with per-bird counts — Lua-driven UI, populated
+* terrain, structures, a **caged pig**, TNT crates, `SCORE TO BEAT 50000` — a Mighty League level
+  rendering correctly, mid-play
+
+**Not a win**, and the script is right that this is not a failure: the drag aim was tuned for the
+tutorial and this is a different level. **Winning was never the claim; "the game runs and plays
+correctly with both inserts" was, and the picture shows it.**
+
+📌 **Recorded in `visual_confirmations.tsv`** (24 rows now), which pins a description to the image's
+**bytes** — so this claim survives exactly as long as the image that backs it does, and no longer.
+That ledger exists because `validate_all` deliberately excludes the play/win tests: *"their
+screenshots must be looked at, not scored"*, after `win_detect.py` once scored `[ WIN ]` on an image
+that was not one.
+
+⚖️ **WHAT THIS IS AND IS NOT.** It is offline, x86, API 25, and it is **episode content playing
+without fault under both inserts** — the end-to-end complement to the write-level proofs. It is not
+a win, not the phone, and not a frame-rate measurement. The device evidence for case A is still the
+open item, and it is still one command away.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
