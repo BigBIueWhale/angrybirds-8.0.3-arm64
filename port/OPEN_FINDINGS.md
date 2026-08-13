@@ -7087,6 +7087,38 @@ contradicted by a later body entry**, which is precisely R491 vs R773p. Both tim
 was found by reading, not by a gate — and this one was pointing at the largest remaining performance
 item in the project.
 
+## ⭐⭐⭐⭐ R775ag — **MEASURED: THE TRACTABLE COLLISION CASE DOMINATES, 67.5% TO 32.5%. The Lua insert work is worth doing, and the chain-walk case is not the majority.**
+
+R775ae built the probe to answer whether the 83% of remaining insert declines are the tractable
+chain case (B) or the unbounded-walk relocate case (A). Run on the x86 mirror
+(`gprof-mirror-openlevels`, `ab-emu-34`, `/dev/kvm`), app live at `frame[13501]`:
+
+    [luavmst] SETTABLE declines: absent-key(insert)=6,268,931  nil-slot=67,068  GC-barrier=262  other=66,689
+    [luavmst] absent-key breakdown: free-node(cheap)=6,229,831  rehash(allocator)=39,100  unreadable=0
+    [luavmst] main position: FREE(no relink)=3,115,855  occupied(needs relink)=3,153,076
+    [luavmst] collision split: B(own main position, chain)=2,127,710  A(out of position, RELOCATE)=1,025,359  unclassifiable=7
+    [luavmst] native insert: committed=2,383,476  declined=3,885,455
+
+    B  2,127,710   67.5%   chain the new key at a free node — 3 pointer writes, NO chain walk
+    A  1,025,359   32.5%   relocate the colliding node — needs `while (gnext(othern) != mp)`
+    ?          7   0.000%  non-string keys, counted rather than guessed
+
+⇒ **B is 2.08x A. Build the chain-insert.** The unbounded read loop that made A unattractive is not
+on the majority path at all.
+
+✅ **THE ACCOUNTING CLOSES EXACTLY: `B + A + ? = 3,153,076` = `occupied(needs relink)`, to the unit.**
+That is the check worth doing on any new counter — a split that does not sum to its parent means the
+classifier is miscounting, and nothing else in the output would have shown it.
+
+📌 **The absolute counts are ~3x R773p's because this run played longer** (6.27 M absent-key inserts
+vs 2.23 M). **The RATIOS are what transfer**, and the parent structure reproduced itself: 98.4%
+absent-key, 99.4% free-node — the same shape R773p measured on a different run. That reproduction is
+what makes the new split credible rather than a single-run curiosity.
+
+⇒ **The work list is now: build the case-B chain insert with a dry-run mode (R775ad's constraint),
+verify it compute-discard-compare against the interpreter, and decline A.** Declining A is not a
+compromise — it is 32.5%, and the bounded path buys the other two thirds.
+
 ## 🛑 R775af — **`x86shim_emu_test.sh` MEASURED AN APP IT NEVER INSTALLED, AND EXITED 0.** The absent-symptom failure, in a new place.
 
 First attempt at R775ae's measurement. A 94 MB mirror build took **longer than the hardcoded
