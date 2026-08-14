@@ -9254,6 +9254,41 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐ R775ct — **THE LEVEL-SELECT SCREEN HITCHES ~0.8 TIMES A SECOND WITH NOBODY TOUCHING IT. Paging does not cause it; paging only lengthens the tail. This corrects R775cs.**
+
+R775cs measured four `nativeUpdate` slowcalls (130-267 ms) across six page turns and framed them as
+the cost of paging. **A larger capture says that framing was wrong.** Over ~100 s that included both
+idle and paging, the same build logged **91** events — far more than one per tap — so the attribution
+was tested directly:
+
+| condition (Poached Eggs grid, owner's 148/189 profile) | events | rate | median | max |
+|---|---|---|---|---|
+| **ZERO input, 60 s** | **46** | **0.77/s** | 124 ms | 149 ms |
+| tapping the page arrow, ~100 s | 91 | 0.91/s | 125 ms | **274 ms** |
+
+⇒ **The hitches are AMBIENT.** `nativeUpdate` exceeds 120 ms about **0.8 times per second on a screen
+nobody is touching**, at a median of ~124 ms — **roughly a 3-frame stall, once a second, forever.**
+Paging barely moves the rate (0.77 → 0.91/s); what it moves is the **maximum, 149 → 274 ms**. So a
+page turn adds one longer hitch on top of a screen that is already stuttering continuously.
+
+🎯 **THIS IS A BETTER MATCH FOR WHAT THE OWNER DESCRIBED THAN A SINGLE FREEZE.** The complaint was
+"4-5 s of unresponsiveness after ANY UI operation in the level selector". A menu delivering a 3-frame
+stall every second is not one long freeze, but it is a screen that feels broken to touch — and unlike
+a single stall it would persist for as long as you stay there. **Recorded as a hypothesis about the
+owner's experience, NOT as a demonstration of it**; nobody has yet reproduced the reported stall
+while instrumented.
+
+🔬 **WHAT IS RULED OUT ALREADY.** Not asset I/O — `[opener]` and `[fopen]` are **0** across six page
+turns on the real profile (R775cs). Not the BELYIELD lock family — **57 of the events have
+`belwait=0`**, and the ones that are non-zero are only 14-19 ms of a 120 ms+ call. **The time is
+inside `nativeUpdate`'s body**, and no instrument here splits it further.
+
+🐛 **AND THE METHOD ERROR IS THE REUSABLE PART: four samples taken WHILE tapping looked like they were
+caused by the tapping.** The control — *do nothing and count* — took sixty seconds and inverted the
+conclusion. **R775cs had no control arm.** This project's own rule, from `ab-comparison-is-not-
+correctness`: two builds differing shows difference, get a REFERENCE. The same applies to two
+*conditions*: an event observed during an action is not an event caused by it.
+
 ## ⭐⭐⭐ R775cs — **THE OWNER'S PAGE-ARROW DEAD ZONE, MEASURED AT LAST IN THE ONLY CONFIGURATION THAT COULD SHOW IT: zero asset opens, but 130-267 ms `nativeUpdate` hitches. It is NOT asset loading, and it is NOT a multi-second stall.**
 
 R704v measured the owner's LITERAL gesture on the emulator and found nothing — 26 opens / ~0.49 s over
@@ -9285,8 +9320,14 @@ contention (the R772j/BELYIELD family) and **not** asset I/O — it is **work in
 body**. At ~24 fps that is a **3-6 frame hitch per page turn**: visible, but nothing like the 4-5 s
 the owner described.
 
-⇒ **THE HONEST VERDICT.** On `13fb9bc1fe7d573e` with the owner's own save, paging is a sub-300 ms
-hitch. **Either the multi-second dead zone is gone, or the gesture that produces it is not this one.**
+⛔ **CORRECTED BY R775ct THE SAME NIGHT: THOSE HITCHES ARE NOT CAUSED BY PAGING.** Sitting on the same
+grid with **zero input for 60 s** produces **46 slowcalls, 0.77/s, median 124 ms** — the screen hitches
+constantly whether or not it is touched. Attributing the 130-267 ms to the page turn was reading a
+correlation off four samples taken while tapping. What paging actually adds is the TAIL, not the
+events. See R775ct.
+
+⇒ **THE HONEST VERDICT (as far as this entry goes).** On `13fb9bc1fe7d573e` with the owner's own save,
+paging is a sub-300 ms hitch. **Either the multi-second dead zone is gone, or the gesture that produces it is not this one.**
 This does NOT prove the owner's experience was mistaken — it proves *this* gesture, on *this* build,
 in *this* profile, costs 130-267 ms. R775cr independently found the menu transition responding within
 955 ms. Both point the same way, neither is the owner sitting with the phone.
