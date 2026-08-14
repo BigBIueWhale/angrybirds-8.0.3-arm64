@@ -9433,6 +9433,24 @@ those two readers. The stale justification is corrected at its source, because t
 made the defect survivable: **when a later change starts USING a value, the comment that licensed its
 weak ordering does not update itself.**
 
+🔎 **AND SWEPT THE WIDER CLASS — `volatile` used as if it were a synchronisation primitive.**
+Now that "x86 masks it, arm64 exposes it" is a proven live category here, every `volatile` global in
+the shim was classified (14 of them). `volatile` gives NO ordering on AArch64; it only stops the
+compiler caching a value within one thread.
+
+    g_slice_deadline_ns   dispatch.c   arms guest preemption — CONTROL FLOW, but its own comment says
+                                       "Same host thread that called uc_emu_start, so no cross-thread
+                                       race", and the volatile is correctly doing the within-thread job
+    g_op_seq/g_op_bridge/g_op_slot/g_cur_native   crash-report breadcrumbs — a stale read mis-labels a
+                                       diagnostic line, nothing more
+    g_tp_* , g_emu_ns/g_emu_calls      TPROF/EMUTIME only, which never ship
+    g_sched_tick, abshim_in_nonidem_cb same-thread bookkeeping
+    bf_waiting[]                       ← THE ONE genuine cross-thread control-flow case (this entry)
+
+⇒ **`bf_waiting[1]` was the only place in SHIPPED code where a cross-thread value steers control flow
+without ordering.** That is worth stating: it makes R775dy a specific defect rather than the first of
+an unknown number, and it means the flagged fix is complete rather than a sample.
+
 🔎 **SWEPT FOR MORE, and the class is closed:** exactly two relaxed loads remain inside conditions
 (`bf_acq_over_mix++`, `bf_acq_over_render++`) and both only bump a ratio counter — no behaviour
 depends on them, which is precisely what R772i's reasoning was written for. Those correctly stay
@@ -9669,6 +9687,43 @@ Three differences from the owner's case remain untested: **(a)** their build has
 Lua inserts, and **no x86 build carries both**; **(b)** they LOSE the level (all three birds fired,
 fail sequence, replay), where this harness restarts mid-level — a different teardown path; **(c)**
 arm64 thread timing is not x86's, and BELYIELD is a *timing* fix.
+
+🧊 **ALTERNATIVE TESTED AND RULED OUT: the aspect fix's 1067 patched levels.** Worth chasing
+because the timing fits better than it first appears — the owner's phone ran `a2225cbd` (**no** aspect
+fix) in the 08-10 snapshot and moved to aspect-fixed builds inside the 7-day window, so those rewritten
+level scripts were NEW TO THEM, and they execute exactly when a level initialises, i.e. as the bird
+loads into the slingshot. It does not survive inspection:
+
+  * the patch tooling itself has **not changed** in the window (only shim and bump/probe tooling did);
+  * the build reports **1067 corrected, 0 REFUSED** — and `patch_camera_aspect.py` REFUSES rather than
+    guessing on any bytecode shape it does not recognise, so nothing was patched speculatively;
+  * `2 PARTIAL` is benign and deliberate (R769): the gameplay camera is scaled while a shared RK-direct
+    group is not, recorded by name only so "which levels are not fully scaled" stays answerable;
+  * the patch rewrites **numeric constants** (`sx`/`sy`) in the constant table — it does not restructure
+    bytecode, so it cannot produce a malformed chunk the loader would choke on.
+
+⇒ **Not the cause.** Recorded so it is not re-chased: the fit was circumstantial (new-to-them, runs at
+level init) and the mechanism does not support it.
+
+🛑 **THE CONTROL THE BISECTION WAS MISSING — and the assumption it tests.** Every rung so far
+varies one of MY changes, which silently assumes the cause IS one of my changes. That only follows if
+the owner's environment held still. It may not have: the A56 runs Android 16 and could have taken a
+system update inside the same window, which would alter scheduling and reproduce nothing in my diff.
+
+**`a2225cbdadab641a` — rebuilt byte-identically today** (`ABSHIM_BELYIELD=0` + the four fixes; markers
+confirm `belyield 0`, `case-A 0`, `case-B 0`) — **is exactly what the owner ran BEFORE the crashes
+started.** It is the only build that tests the premise rather than a variable inside it:
+
+    crashes on a2225cbd   => the cause is NOT in the 7-day window at all, and every finding above
+                             about BELYIELD, the inserts and the aspect fix is aimed at the wrong
+                             thing. Look at the phone: OS update, storage state, thermal, an app.
+    clean on a2225cbd     => the cause IS in the window, and the ladder below localises it.
+
+⚠️ **THIS SHOULD HAVE BEEN THE FIRST RUNG, NOT THE FIFTH.** "New within ~7 days" was treated as
+evidence that one of my changes did it, and I built four candidate fixes before building the one
+artifact that checks whether the premise holds. **A bisection over your own changes cannot detect a
+cause outside them**, and nothing in the reasoning above would have revealed the omission — it is
+invisible from inside the hypothesis.
 
 🔧 **THE BISECTION IS ALREADY BUILT — three artifacts already in `out/` isolate it:**
 
