@@ -9451,6 +9451,26 @@ compiler caching a value within one thread.
 without ordering.** That is worth stating: it makes R775dy a specific defect rather than the first of
 an unknown number, and it means the flagged fix is complete rather than a sample.
 
+✅ **VERIFIED AT THE INSTRUCTION LEVEL ON THE TARGET ABI — the fix is not cosmetic.** Disassembling
+both arm64 builds with the NDK's `llvm-objdump` (268,815 instructions each):
+
+              ldar   ldaxr   stlr   stlxr
+    plain        1       8      4       8
+    belorder     3       8      4       9
+
+**`ldar` 1 -> 3** — the two control-flow reads now emit genuine **load-acquire**; **`stlxr` 8 -> 9** —
+the release-annotated RMW on the writer side. Four source changes, three new ordered instructions,
+the fourth folding into an existing exclusive pair. On AArch64 the shipped build really does read
+that flag with a plain load, and `ABSHIM_BELORDER` really does insert the barrier.
+
+🐛 **AND THE FIRST ATTEMPT AT THIS CHECK SAID THE OPPOSITE.** `ab-port`'s own `objdump` reported
+**0 acquire instructions in BOTH builds** — which reads as "the fix does nothing" and would have got a
+correct fix discarded. It had disassembled **0 instructions total**: that binutils cannot read AArch64
+at all. **A comparison between two zeroes from a tool that produced no output is indistinguishable
+from a real null**, which is tonight's recurring failure pointed the other way — not shipping a broken
+thing, but nearly throwing away a working one. The instrument was only caught by asking it how much it
+had disassembled.
+
 🔎 **SWEPT FOR MORE, and the class is closed:** exactly two relaxed loads remain inside conditions
 (`bf_acq_over_mix++`, `bf_acq_over_render++`) and both only bump a ratio counter — no behaviour
 depends on them, which is precisely what R772i's reasoning was written for. Those correctly stay
