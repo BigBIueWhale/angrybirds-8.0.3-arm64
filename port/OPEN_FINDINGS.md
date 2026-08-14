@@ -134,8 +134,10 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > **The guest profile there is DIFFUSE (top block 1.70%) but composed differently from gameplay** —
 > `luaS_newlstr` falls from #1/2.71% to #9/0.95%, and the leaders become engine C++: a saturating
 > float→int16 loop (2.76%) and a range-coder normalisation (2.97%) (R775cx). ⚠️ **Those two
-> attributions are INFERENCE from instruction patterns, not proven call sites** — the named test is a
-> SILENT build of the same config: if the float→int16 loop is the audio mixer it should vanish.
+> attributions were INFERENCE from instruction patterns — **and the control has since been run
+> (R775cy): with `ABSHIM_AUDIO=0` the float→int16 loop is ABSENT from the profile ENTIRELY, so it
+> IS the audio path (~2.76% of an idle menu frame); the range coder SURVIVES, so it is NOT audio
+> but asset decompression. One control, two attributions, opposite answers.**
 > ⛔ **Nothing here is proposed as work.** A hot block is not a lever, the profile is diffuse, and
 > R773f already refuted the LZMA direction.
 > 🐛 **Three of my own inferences were withdrawn during that chain** — R775cs's "paging causes the
