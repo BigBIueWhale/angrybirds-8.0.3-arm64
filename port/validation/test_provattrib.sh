@@ -30,6 +30,9 @@ cd "$(dirname "$0")/../.." || exit 1
 FAIL=0
 ok(){ echo "  [ OK ] $*"; }
 bad(){ echo "  [FAIL] $*"; FAIL=$((FAIL+1)); }
+skip(){ echo "  [SKIP] $*"; }
+# Quoted strings and comments removed, so prose about installing is not mistaken for installing.
+strip_code(){ sed 's/"[^"]*"//g; s/#.*$//' "$1"; }
 
 scan(){ grep -anE 'record_build[[:space:]]+"?out/[A-Za-z0-9._-]*\.apk' "$@" 2>/dev/null; }
 
@@ -45,11 +48,24 @@ fi
 echo
 echo "== 2. NEGATIVE CONTROL: the pre-fix shape IS caught =="
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-printf '%s\n' 'OUT=reports/shots record_build out/angrybirds-8.0.3-arm64.apk phone_net_audit' > "$T/phone_bad.sh"
-if [ -n "$(scan "$T/phone_bad.sh")" ]; then
-    ok "the reconstructed pre-fix call is flagged, so case 1 can actually fail"
+# CONTROL FROM HISTORY, not from my keyboard. `git show` the file as it stood before the fix; a
+# fixture I write can only prove my two regexes agree with each other (R775dp).
+if git show 9037d01:port/validation/phone_net_audit.sh > "$T/phone_bad.sh" 2>/dev/null; then
+    if [ -n "$(scan "$T/phone_bad.sh")" ]; then
+        ok "the REAL pre-fix phone_net_audit.sh is flagged, so case 1 can actually fail"
+    else
+        bad "the scanner misses the real pre-fix file — it guarantees nothing"
+    fi
+    # ...and the real pre-fix raw-install file must trip case 4's predicate too.
+    if git show 9037d01:port/validation/phone_luainsb_ab.sh > "$T/ab_bad.sh" 2>/dev/null; then
+        if [ -n "$(strip_code "$T/ab_bad.sh" | grep -anE '(^|[^[:alnum:]_])install -r')" ]; then
+            ok "the REAL pre-fix raw-install call is flagged by case 4's predicate"
+        else
+            bad "case 4's predicate misses the real pre-fix raw install — vacuous"
+        fi
+    fi
 else
-    bad "the scanner does NOT catch the exact line this test was written for — it guarantees nothing"
+    skip "git history for the pre-fix files is unavailable — controls could not be recovered"
 fi
 
 echo
@@ -65,15 +81,23 @@ echo '== 4. no device script uses raw adb install (R775as stall + unverified swa
 # push + pm install (9/9) AND verifies the digest landed. The verification is the important half
 # here: an A/B whose install silently no-ops measures the SAME build in both arms and reports "no
 # difference" — a false null indistinguishable from a real one.
-# Match CALLS, not prose. A line that PRINTS a hand-recipe ("Reinstall by hand: adb install -r …")
-# is documentation and must not be flagged, or the rule would force scripts to stop telling the
-# operator what to type. Comments likewise. Both were false positives on the first run of this case.
-# ⚠️ The first tightening of this pattern PASSED by missing a real call —
-# `O=$(adb install -r "$X" …)` in phone_load_ab.sh, because the pattern required line-start or a
-# ;&| before `adb`. Narrowing a predicate until the failures stop is how a guard goes vacuous, so
-# the shape is now "an adb install -r ANYWHERE on a line that is not a comment and not printed prose".
-RAW=$(grep -anE '(\$\{?ADB\}?"?|[^[:alnum:]_])adb install -r|"\$ADB" install -r' port/validation/phone_*.sh 2>/dev/null \
-      | grep -avE ':[[:space:]]*#' | grep -avE '(say|echo|printf)[[:space:]]+"')
+# Match CALLS, not prose — by STRIPPING QUOTED STRINGS AND COMMENTS FIRST, then looking for what is
+# left. A printed hand-recipe ("Reinstall by hand: adb install -r $SHIP") lives entirely inside quotes
+# and vanishes; a real call leaves `install -r` behind.
+#
+# ⚠️ The previous version excluded any line matching /(say|echo|printf) "/ and was VACUOUS: the real
+# pre-fix call in phone_luainsb_ab.sh is
+#     "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "     install FAILED" | tee -a "$LOG"; ... }
+# whose ERROR HANDLER contains `echo "`, so the whole line was dropped and the guard could not catch
+# the defect it was written for. It passed anyway, because its control was a line I composed to match
+# it (R775dp: a control you author to fit your check proves only that you can write two matching
+# regexes). Now verified against the actual pre-fix bytes, recovered with `git show`.
+RAW=""
+for f in port/validation/phone_*.sh; do
+    h=$(strip_code "$f" | grep -anE '(^|[^[:alnum:]_])install -r' | sed "s|^|$f:|")
+    [ -n "$h" ] && RAW="$RAW$h
+"
+done
 if [ -z "$RAW" ]; then
     ok "every device script installs through install_apk, which verifies the swap"
 else

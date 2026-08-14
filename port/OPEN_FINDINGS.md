@@ -9390,6 +9390,47 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775dq — **AUDITED TONIGHT'S OWN GUARDS AGAINST HISTORY. ONE OF FIVE WAS VACUOUS — the one whose control I had written myself.**
+
+R775dp's lesson was *"a control you author to fit your check proves only that you can write two
+matching regexes."* Rather than record that and move on, I applied it to the five guards added tonight
+by replaying each against **the real pre-fix bytes recovered with `git show`**, not against its own
+fixture:
+
+    R775dg  ledger points at a gitignored file        control: authored     — holds
+    R775dk  verifying a variant deletes a row         control: sed of the SHIPPED file — holds
+    R775dl  record_build with a literal APK path      REPLAYED vs 9037d01   — CATCHES ✅
+    R775dn  clean_clone_repro names the play build    REPLAYED vs 9e0c9ba   — CATCHES ✅
+    R775dm  raw `adb install` in a device script      REPLAYED vs 9037d01   — **CAUGHT NOTHING** ❌
+
+🐛 **`R775dm`'s guard could not catch the defect it was written for.** Its predicate excluded any
+line matching `/(say|echo|printf) "/`, to spare printed hand-recipes like *"Reinstall by hand: adb
+install -r $SHIP"*. But the real pre-fix call is
+
+    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "     install FAILED" | tee -a "$LOG"; ... }
+
+whose **error handler** contains `echo "`, so the entire line was discarded. The guard passed, its
+control passed, and it protected nothing — because the control was a one-line fixture I typed to match
+my own regex. **Exactly the failure R775dp had just named, sitting in a guard I had shipped ninety
+minutes earlier.**
+
+✅ **THE FIX IS A BETTER DISCRIMINATOR, not a longer exclusion list.** Strip **quoted strings and
+comments first**, then look at what remains: a printed recipe lives entirely inside quotes and
+vanishes; a real call leaves `install -r` behind. Verified three ways against real bytes — it catches
+both genuine pre-fix files (`phone_luainsb_ab.sh:141`, `phone_load_ab.sh:59`), ignores the prose
+recipe, and returns **0** across every current `phone_*.sh`.
+
+🧪 **AND THE NEW CONTROL IMMEDIATELY EARNED ITS KEEP by failing on my own test**: `strip_code` was
+defined inside case 4 while the control calling it ran in case 2, so it was undefined and the control
+reported "vacuous". A fixture would have passed. **The first thing a history-backed control caught was
+a defect in the test that contained it.**
+
+📌 **THE RULE, now applied rather than merely written down:** every guard should be replayed against
+the commit it was written for. `git show <pre-fix-commit>:<file>` is the whole technique, it costs one
+line, and it is the only input that is not a guess about what the bug looked like. Four of five guards
+survived that; the fifth would have failed silently for as long as anyone trusted it.
+
+
 ## 🛑🛑 R775dp — **THE HEADER IS A LIVE POINTER INSIDE A FILE THE STALENESS SWEEP EXCLUDES. Three stale claims had accumulated — and my first three attempts to guard it were each vacuous.**
 
 `test_readmehash.sh` already sweeps every tracked document for a superseded artifact named as current,
