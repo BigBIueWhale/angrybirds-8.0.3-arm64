@@ -188,8 +188,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > do, and which nobody did.
 >
 > ⭐ **THE BUILD ON THE PHONE IS
-> `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk`
-> = `162486ee8cf656a6`**
+> `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`
+> = `d136f3f762726232`** — promoted and installed 2026-08-14 (R775dj); it superseded
+> `162486ee8cf656a6`, which this line named until then
 > — both fixes with the instrumentation compiled out (R775j), audio confirmed by AudioFlinger's own
 > underrun counter rather than by the shim logging it no longer has (R775k: 13762 → 13762, growth 0).
 > **Its logging twin `26838af5328fc264` is NOT retired — it is the build to install when you want to
@@ -9388,6 +9389,45 @@ caught the stale candidate. **Trusting that exit code is the trap; the library a
 stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ *candidate being rebuilt
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
+
+
+## 🛑🛑 R775dr — **THE HEADER'S MOST PROMINENT CLAIM — "THE BUILD ON THE PHONE IS" — WAS FALSE, and yesterday's guard printed `[ OK ]` over it because the claim wraps across three lines.**
+
+R775dp added a guard so the header could not state a superseded build as current fact, and verified it
+by replaying the real pre-fix header (3 catches). It still missed this, sitting eleven lines away:
+
+    > ⭐ **THE BUILD ON THE PHONE IS
+    > `angrybirds-…-aspectfix2340x1080-belyield30ms-quiet.apk`
+    > = `162486ee8cf656a6`**
+
+The phone holds `d136f3f7…`. **The claim phrase and the hash never share a line**, and the predicate
+matched line by line — so the single most prominent device statement in the file was false, about the
+owner's own phone, and every gate was green. Corrected, and **cross-checked against the device rather
+than against the docs**: `adb shell sha256sum` on the installed APK returns `d136f3f762726232`.
+
+🐛 **THAT IS THE FOURTH DISTINCT WAY ONE GUARD WENT VACUOUS IN A NIGHT** — wrong alphabet ({16} vs
+abbreviated hashes), a control authored to fit the check, wrong region (8 lines instead of 436), and
+now wrong *granularity*. Each passed. Each printed `[ OK ]`.
+
+🛑 **AND THE FIRST FIX REINTRODUCED VACUITY AT A LARGER SCALE.** Joining blockquote paragraphs to
+handle wrapping produced blocks of up to **7,600 characters**, and the narration exemption then fired
+on any distant `said` — so the joined block containing the live false claim was exempted wholesale.
+Measured, not guessed: the claim phrase matched exactly 1 paragraph, and that paragraph was exempted.
+**A fix for one blind spot opened a bigger one, in the same direction: quieter.**
+
+✅ **Settled with a 3-LINE SLIDING WINDOW** — enough for a wrapped sentence, too small to swallow a
+paragraph, so the exemption stays local to the sentence it belongs to. Catches the wrapped claim,
+returns 0 on the corrected header.
+
+🧪 **Its control is the bytes, not a fixture:** the suite now runs the predicate over
+`git show HEAD:port/OPEN_FINDINGS.md` and REQUIRES ≥1 catch — the header as it stood while the old
+predicate said OK. If a future edit reverts to line-matching, that control fails.
+
+📌 **And a smaller lesson worth its line:** while installing that control my script printed
+*"history replay control added"* from an unconditional `print()` whose insertion branch had not run —
+the file was unchanged. **I asserted a success I had not checked, in the middle of an entry about
+asserting successes without checking.** The `grep -c` that followed is the whole remedy, and it costs
+one line.
 
 
 ## 🛑 R775dq — **AUDITED TONIGHT'S OWN GUARDS AGAINST HISTORY. ONE OF FIVE WAS VACUOUS — the one whose control I had written myself.**

@@ -31,6 +31,7 @@ set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 fails=0
 ok(){  printf '  [ OK ] %s\n' "$1"; }
+skip(){ echo "  [SKIP] $*"; }
 bad(){ printf '  [FAIL] %s\n' "$1"; fails=$((fails+1)); }
 
 # The checker as a function, so the controls exercise the SAME code as the real run.
@@ -284,6 +285,15 @@ fi
 #
 # Scope kept narrow on purpose: PRESENT-TENSE POSSESSION claims only, header only. A header sentence
 # may name any old hash it likes while discussing history.
+# R775dr: JOIN WRAPPED LINES FIRST. This scanned line by line, and the header's most prominent device
+# claim spans three: "THE BUILD ON THE PHONE IS" / the APK name / "= `162486ee8cf656a6`". The phrase and
+# the hash never shared a line, so the guard printed [ OK ] over a false claim about the owner's phone
+# — vacuous for the FOURTH distinct reason in one night, after wrong alphabet, self-authored control,
+# and wrong region. Blockquote markers are stripped and blank-line-separated paragraphs joined, so a
+# claim is tested as prose rather than as text lines. A 3-LINE SLIDING WINDOW, not whole paragraphs:
+# joining paragraphs produced blocks up to 7,600 characters, and one distant 'said' then exempted an
+# entire block containing a live false claim — the fix for wrapping quietly reintroduced vacuity at a
+# larger scale. The window keeps the exemption local to the sentence it belongs to.
 echo "== the record's HEADER does not state a superseded build as current fact =="
 REC=port/OPEN_FINDINGS.md
 if [ ! -f "$REC" ] || [ ! -f port/tools/rebuild_pinned.sh ]; then
@@ -313,7 +323,9 @@ else
             hbad=$((hbad+1))
         done
     done <<HDREOF
-$(awk '/^## /{ if (seen) exit } /^> /{ seen=1 } seen { print }' "$REC")
+$(awk '/^## /{ if (seen) exit } /^> /{ seen=1 } seen { print }' "$REC" \
+      | sed 's/^> \?//' \
+      | awk '{a[NR]=$0} END{for(i=1;i<=NR;i++) print a[i]" "a[i+1]" "a[i+2]}')
 HDREOF
     [ "$hbad" = 0 ] && ok "every present-tense build claim in the header names a current artifact"
 
@@ -334,6 +346,32 @@ HDREOF
     fi
     [ "$nc" = 1 ] && ok "negative control: the real 2026-08-14 stale sentence IS caught" \
                   || bad "the predicate misses the sentence it was written for — it guarantees nothing"
+
+    # SECOND CONTROL, REPLAYED FROM HISTORY. At HEAD the header still carried the WRAPPED claim
+    # ("THE BUILD ON THE PHONE IS" / apk name / "= `162486ee…`") spread over three lines, and the
+    # line-by-line predicate printed [ OK ] over it. Only replaying those bytes shows the sliding
+    # window actually fixed the blind spot, rather than that I can author a matching fixture.
+    if git show HEAD:port/OPEN_FINDINGS.md > "$T/hdr_prev.md" 2>/dev/null; then
+        wprev=0
+        while IFS= read -r w; do
+            printf '%s' "$w" | grep -qiE "$CLAIM" || continue
+            printf '%s' "$w" | grep -qiE 'said |used to |stopped being|then held|BECAME ' && continue
+            for h in $(printf '%s' "$w" | grep -oE '[0-9a-f]{8,16}'); do
+                hh=0
+                case "$CUR_PLAY"  in "$h"*) hh=1 ;; esac
+                case "$CUR_DELIV" in "$h"*) hh=1 ;; esac
+                if [ "$hh" = 0 ]; then wprev=$((wprev+1)); break; fi
+            done
+        done < <(awk '/^## /{ if (seen) exit } /^> /{ seen=1 } seen { print }' "$T/hdr_prev.md" \
+                 | sed 's/^> \?//' | awk '{a[NR]=$0} END{for(i=1;i<=NR;i++) print a[i]" "a[i+1]" "a[i+2]}')
+        if [ "$wprev" -ge 1 ]; then
+            ok "history replay: the wrapped claim the old predicate MISSED is now caught ($wprev)"
+        else
+            bad "history replay found nothing — the window did not fix the wrapping blind spot"
+        fi
+    else
+        echo "  [SKIP] git history unavailable — the wrapped-claim replay could not run"
+    fi
 fi
 
 echo
