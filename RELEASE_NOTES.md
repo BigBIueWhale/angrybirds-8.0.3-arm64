@@ -62,13 +62,26 @@ Treat this as a **sideload you should verify yourself**, not a store product: it
 
 🚨 **KNOWN OPEN DEFECT (2026-08-14): the game can CRASH at level entry.** Reported twice by the
 owner, NEW within ~7 days, and **nondeterministic** — once while pulling the first bird back on
-roughly the third attempt after losing, once while the bird was merely *loading* into the
-slingshot with no input at all. Not reproduced on the emulator yet. Leading suspect is
-`ABSHIM_BELYIELD` (the audio-dropout fix), which releases the engine lock mid-call and fires
-hardest during the loader's multi-second holds. **If it bites you, the build below WITHOUT the
-audio fix — `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk`
-= `d499ecf9ef4dda6a` — is the one to fall back to** (audio dropouts return; a crash is worse).
-Tracked as bug #5 in `port/OPEN_FINDINGS.md`.
+roughly the third attempt after losing, once while the bird was merely *loading* into the slingshot
+with no input at all. **Not reproduced** on the emulator despite 60 level entries, 6 sustained-drag
+rounds and a 30x amplification of the leading suspect. Tracked as **bug #5** in
+`port/OPEN_FINDINGS.md`.
+
+**If it bites you, install these IN THIS ORDER — the first one is not a fix, it is the question:**
+
+| # | build | sha256 (16) | what it tells you |
+|---|---|---|---|
+| 1 | `…-userfix-open-openepisodes-pinchzoom-nobelyield.apk` | `a2225cbdadab641a` | **THE CONTROL — byte-identical to what you ran BEFORE the crashes.** If this crashes too, the cause is NOT in the last 7 days of changes and every suspect below is the wrong tree. Start here. |
+| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `85447e3d48660393` | the **most likely fix** — corrects a real arm64-only defect (a relaxed atomic steering control flow in the lock handoff). Keeps audio, framing and everything else. |
+| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `21764a308b0418f8` | same build with lock handoffs capped ~200 → 3 per level load. Reduces exposure rather than fixing the defect. |
+| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `6a5c4d76eaf4e8f5` | removes the suspect entirely. **Audio dropouts return** — diagnostic, not a destination. |
+
+Every one keeps the four fixes, the camera framing, both Lua inserts and the network strip; they
+differ only in how the engine lock is handed to the audio mixer.
+
+⭐ **And on ANY crash, run `bash port/validation/phone_crashlog.sh`** — it captures the backtrace and
+tombstone in one command. A single crash log outweighs all of the reasoning above and would say
+directly whether the suspect is even involved.
 
 ⚠️ **THERE ARE TWO BUILDS AND THE FIRST ONE IS NOT THE ONE TO PLAY.** The deliverable reproduces
 Rovio's 8.0.3 *unmodified*, which deliberately includes the four defects reported from real play.
