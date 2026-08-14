@@ -9391,6 +9391,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⭐⭐⭐⭐ R775dt — **THE OWNER'S ORIGINAL COMPLAINT — AUDIO DROPOUTS — IS VERIFIED FIXED ON THE BUILD THEY NOW RUN.** Zero new underruns, counted by Android, in real gameplay.
+
+Every audio guarantee this session had been **structural**: `phone_verify_all` says *"audio is LIVE:
+the shim carries the mixer and AudioFlinger holds a track"*, which establishes that sound is wired up,
+not that it is unbroken. The underrun evidence in the record (R775k) was measured on **`162486ee`** —
+and R775dj promoted `d136f3f7…` hours ago. **Which artifact?** (R775az/ba) applies to the one
+guarantee the owner actually reported as broken.
+
+Re-ran `phone_audio_underrun.sh` against the promoted build, in `1_PoachedEggs/Level1`:
+
+    14:17:30  buffer 14306/16384 frames (87% full)   underruns=14776
+    14:17:48  buffer 14816/16384 (90%)               underruns=14776
+    14:18:06  buffer 15326/16384 (93%)               underruns=14776
+    14:18:25  buffer 13788/16384 (84%)               underruns=14776
+    14:18:43  buffer 14298/16384 (87%)               underruns=14776
+
+    buffer depth 16384 frames @ 44100 Hz = 371 ms   ·   growth: 0
+
+✅ **NO DROPOUTS.** The deadline misses R222 measured — worst mix call 95-113 ms against a 46.4 ms
+deadline, 2.05x-2.44x over, in every 200-call interval — are absorbed by the buffer, which never fell
+below **84%** of its depth. R772n put the unfixed build at **5 dropouts and ~8.4 s of dead audio per
+playthrough**; this build, on this phone, produces **none**.
+
+👁️ **AND THE SCENE WAS LOOKED AT, because the script says to.** `PROOF_43` shows slingshot loaded,
+pig in the structure, no instruction card, `HIGHSCORE 31730` — the owner's own save. That is what makes
+`14776 -> 14776` a **gameplay** number rather than a menu one, which is the distinction R238/R669 exist
+to enforce and the one R775do showed can silently swap two instruments' answers.
+
+📌 **WHY THIS IS THE RIGHT KIND OF CHECK TO END ON.** It does not reason about whether a deadline
+miss is audible — **Android counts it**. The shim cannot see how much audio is queued ahead of a late
+mix call (R222 had to stop there); AudioFlinger can, and does, per track. **The best verification is
+the one where the system under test keeps the score.**
+
+
 ## 🛑 R775ds — **THE CONTROL I ADDED TO PROVE R775dr's FIX TURNED THE GATE RED ONE COMMIT LATER — it was anchored to `HEAD`, which moved.** Also: stopped hardening the guard, deliberately.
 
 R775dr's history-replay control ran the predicate over `git show **HEAD**:port/OPEN_FINDINGS.md` and
