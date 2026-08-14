@@ -124,6 +124,24 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > records trying and reverting. ⛔ **The only device item left is R775h's teardown control**, which
 > needs a natural cached-process reclaim and cannot be forced.
 >
+> 🔎 **THE OWNER'S LEVEL-SELECTOR COMPLAINT WAS CHASED TO THE BOTTOM ON HARDWARE (R775cr→cx).** The
+> level grid runs at **12-14 fps against ~27 in gameplay** — the slowest screen in the game — and the
+> cause is measured, not guessed: **each grid frame costs 2.26x more EMULATOR time (86% of frame)**,
+> i.e. the game's own ARM32 code does ~2.2x the work per frame there (R775cw, `ABSHIM_PERF`).
+> **Excluded by measurement:** asset re-loading (`[opener]`/`[fopen]` = 0 over six page turns on the
+> owner's real 148/189 profile, R775cs), the BELYIELD lock (`belwait=0` in 57 of 91 slowcalls,
+> R775ct), GL draw volume (R132: 22→51 draws between scenes costs no fps on this phone).
+> **The guest profile there is DIFFUSE (top block 1.70%) but composed differently from gameplay** —
+> `luaS_newlstr` falls from #1/2.71% to #9/0.95%, and the leaders become engine C++: a saturating
+> float→int16 loop (2.76%) and a range-coder normalisation (2.97%) (R775cx). ⚠️ **Those two
+> attributions are INFERENCE from instruction patterns, not proven call sites** — the named test is a
+> SILENT build of the same config: if the float→int16 loop is the audio mixer it should vanish.
+> ⛔ **Nothing here is proposed as work.** A hot block is not a lever, the profile is diffuse, and
+> R773f already refuted the LZMA direction.
+> 🐛 **Three of my own inferences were withdrawn during that chain** — R775cs's "paging causes the
+> hitches" (they are ambient), R775cv's "not Lua" (invalid per-frame arithmetic), and R775cv's "count
+> GL draws next" (already excluded by R132). **Each was caught by a control, not by re-reading.**
+>
 > 🔴 **(historical) THIS HEADER CONTRADICTED ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVED IT
 > (R775ch): the line below is the OLDEST of the three — written 08-13 00:51 — and the best-supported
 > reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in.
