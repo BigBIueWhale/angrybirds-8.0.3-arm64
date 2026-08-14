@@ -101,8 +101,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > * **R775h's teardown control** — needs a natural cached-process reclaim to observe. **The ONLY
 >   device item still outstanding, and it cannot be forced.**
 > * ~~A long unattended soak on the A56~~ — **DONE 2026-08-14 (R775cn/co): 20 min idle-in-level
->   `-27%`, 10 min on the victory dialog `+10%` decelerating. No runaway. Note it soaked
->   `162486ee`, the build the owner RUNS, not `1bf098f3`.**
+>   `-27%`, 10 min on the victory dialog `+10%` decelerating. No runaway. Those soaked `162486ee`,
+>   which WAS the build the owner ran.** ✅ **AND RE-DONE ON THE PROMOTED BUILD THE SAME DAY
+>   (R775dj): 20 min on `d136f3f7…` — VmRSS `+8%` (698,092 -> 758,460 kB, max 774,124), per-minute
+>   rise decaying 17/12/13 -> 4/1/-0.4 and flat after; `h_fatal` 0, wild-access/uaf 0,
+>   logic/alloc/length 0, ANR/crash 0 across 2,067 shim lines, same pid throughout — and it WON a
+>   level unattended (`PROOF_42`). So the soak now covers what the owner actually runs.**
+>   ⚠️ The sentence this replaces said the soak covered "the build the owner RUNS" — true when
+>   written, false three hours later when R775dj promoted a new one. Same shape as R775dn: promoting
+>   moves what a statement is ABOUT, and prose does not follow.
 > * ~~`phone_luainsb_ab.sh`'s case-A arm~~ — **RAN 2026-08-14 and PROMOTED (R775di/dj).** ⚠️ **The
 >   "MOOT — do not spend a window on it" that stood here was WRONG, and wrong in a way worth keeping
 >   visible: it was true of FRAME TIME (R775cz: `-0.75 ms/frame`, below `framehist`'s ~3% floor) and
