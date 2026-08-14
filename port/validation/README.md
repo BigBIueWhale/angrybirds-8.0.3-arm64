@@ -815,6 +815,8 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_neutmeth.sh` | every de-phone-home row must be WIRED, and its static/instance flag must match. |
 | `port/validation/test_nouninstall.sh` | nothing that touches the USER'S PHONE may run `adb uninstall`. |
 | `port/validation/test_phoneprov.sh` | do the PHONE scripts actually put their attribution in the tracked ledger?. |
+| `port/validation/emu_dragcrash.sh` | reproduce bug #5: sustained slingshot drags / repeated level entry (R775dw). |
+| `port/validation/phone_crashlog.sh` | after a crash, capture logcat, backtraces and tombstones (R775dw). |
 | `port/validation/test_provattrib.sh` | no device script may attribute a measurement to a HARDCODED build (R775dl). |
 | `port/validation/test_playrec.sh` | the docs must not disagree about which build to PLAY — internal consistency is not agreement. @stage1. |
 | `port/validation/test_phonesession.sh` | phone_session.sh must run exactly what ONDEVICE.md documents, in that order. |

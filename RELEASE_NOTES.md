@@ -60,6 +60,16 @@ Treat this as a **sideload you should verify yourself**, not a store product: it
 
 ## Download & install
 
+🚨 **KNOWN OPEN DEFECT (2026-08-14): the game can CRASH at level entry.** Reported twice by the
+owner, NEW within ~7 days, and **nondeterministic** — once while pulling the first bird back on
+roughly the third attempt after losing, once while the bird was merely *loading* into the
+slingshot with no input at all. Not reproduced on the emulator yet. Leading suspect is
+`ABSHIM_BELYIELD` (the audio-dropout fix), which releases the engine lock mid-call and fires
+hardest during the loader's multi-second holds. **If it bites you, the build below WITHOUT the
+audio fix — `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080.apk`
+= `d499ecf9ef4dda6a` — is the one to fall back to** (audio dropouts return; a crash is worse).
+Tracked as bug #5 in `port/OPEN_FINDINGS.md`.
+
 ⚠️ **THERE ARE TWO BUILDS AND THE FIRST ONE IS NOT THE ONE TO PLAY.** The deliverable reproduces
 Rovio's 8.0.3 *unmodified*, which deliberately includes the four defects reported from real play.
 The build to play adds the fixes.

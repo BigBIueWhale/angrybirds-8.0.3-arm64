@@ -3274,10 +3274,42 @@ static unsigned long long bf_acq0[3], bf_over_mix0[3];    /* last dump, for per-
 extern int sched_yield(void);   /* declared, NOT #include <sched.h>: the shim has its own
                                  * sched.h and the include path makes that ambiguous. */
 static unsigned long long g_bely_n, g_bely_ns;            /* yields taken, ns spent parked */
+/* R775dx: BOUND THE NUMBER OF YIELDS WITHIN ONE BEL HOLD.
+ *
+ * abshim_bel_yield() restarts the hold clock on the way out, so a hold that stays long keeps
+ * re-qualifying every ABSHIM_BELYIELD_MS. Against R772j's measured 6015 ms nativeUpdate during a
+ * level load that is ~200 yields in ONE level entry, and every one of them drops the BEL *and* the
+ * GEL, letting the mixer execute GUEST code while the loader sits suspended mid-structure. Before
+ * BELYIELD existed the mixer simply waited, so this re-entrancy is NEW — and it is the leading
+ * explanation for the owner's nondeterministic crash at level entry (R775dw, bug #5).
+ *
+ * The relief is front-loaded: the FIRST yields are what stop the mixer starving. The 197th buys
+ * nothing the 3rd did not, and only adds another window. So cap the count per hold.
+ *
+ * ABSHIM_BELYIELD_MAX=0 (or undefined) keeps the PREVIOUS behaviour exactly — unbounded — and every
+ * line of it is behind #if, not behind a run-time test. The first version used
+ * `if (MAX > 0 && ...)` and left `g_bely_cap++` / `g_bely_cap = 0` compiled in unconditionally:
+ * the DELIVERABLE moved from 1bf098f32f67d452 to 3294fc9902e5c588. "Inert" is a claim about
+ * BYTES and has to be checked by rebuilding, not by reading the diff. g_bely_cap counts yields inside the CURRENT acquire and
+ * is reset where the hold begins, NOT in abshim_bel_yield(), which restarts the clock but continues
+ * the same acquisition. */
+#ifndef ABSHIM_BELYIELD_MAX
+#define ABSHIM_BELYIELD_MAX 0
+#endif
+#if ABSHIM_BELYIELD_MAX > 0
+static unsigned g_bely_cap;                               /* yields taken inside this acquire */
+static unsigned long long g_bely_capped;                  /* how often the cap actually bit */
+#endif
 int abshim_bel_should_yield(void){
     if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) <= 0) return 0;   /* mixer not blocked */
     unsigned long long since = g_bel_since_ns;
     if(!since) return 0;
+#if ABSHIM_BELYIELD_MAX > 0
+    if(g_bely_cap >= (unsigned)ABSHIM_BELYIELD_MAX){
+        g_bely_capped++;                                  /* would have yielded; refused */
+        return 0;
+    }
+#endif
     return (belyield_now_ns() - since) > (unsigned long long)ABSHIM_BELYIELD_MS * 1000000ull;
 }
 void abshim_bel_yield(void){
@@ -3302,6 +3334,9 @@ void abshim_bel_yield(void){
     G.jni.real_env = e;                     /* same restore as jni_entry.c:2640, same reason */
     g_bel_since_ns = belyield_now_ns();     /* the hold clock restarts: this is a NEW hold */
     g_bely_n++; g_bely_ns += g_bel_since_ns - t0;
+#if ABSHIM_BELYIELD_MAX > 0
+    g_bely_cap++;                           /* counts within THIS acquire; reset on acquire */
+#endif
 }
 #endif
 static unsigned long long sc_w[3], sc_b[3], sc_n[3];      /* belwait ns, body ns, calls */
@@ -6188,6 +6223,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
       if(__atomic_load_n(&bf_waiting[0], __ATOMIC_RELAXED) > 0) bf_acq_over_render[_bfb]++; }
 #ifdef ABSHIM_BELYIELD
     g_bel_since_ns = belyield_now_ns();     /* a fresh hold starts here */
+#if ABSHIM_BELYIELD_MAX > 0
+    g_bely_cap = 0;                         /* R775dx: new acquisition, new yield budget */
+#endif
 #endif
 #else
     pthread_mutex_lock(&G.bel);                                  /* the BEL: serialise Java entries */

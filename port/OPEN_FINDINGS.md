@@ -323,13 +323,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > — **re-confirmed by on-device `sha256sum` on 2026-08-10**, not inferred from the build log. Save
 > intact at 139/189 stars / score 3,184,130. **Never `adb uninstall`; always `install -r`.**
 >
-> ✅ **ALL FOUR OWNER-REPORTED BUGS ARE FIXED AND DEVICE-VERIFIED.**
+> ⚠️ **FOUR OWNER-REPORTED BUGS ARE FIXED AND DEVICE-VERIFIED — AND A FIFTH IS OPEN AND SEVERE.**
+> (This line read *"ALL FOUR … ARE FIXED"* until 2026-08-14, when the owner reported a crash. Left corrected rather than appended to, because "ALL" is the word a reader trusts.)
 >
 > | # | bug | disposition |
 > |---|---|---|
 > | 1 | selector dead zone | ✅ **FIXED** — 1,890 → 137 ms, measured on the A56 (`ABSHIM_KEEPASSETS`) |
 > | 2 | stars resetting | ✅ **NOT A DEFECT** — the save is safe; the header ⭐ is the `extrastars` CURRENCY, not the star total (R734e withdrew the "display defect" claim) |
 > | 3 | star-gated progression | ✅ **FIXED** — `ABSHIM_OPENEPISODES`, Rovio's own `settingsWrapper:unlockEpisode`. Built and device-verified (**R753n**): every episode opens, previously-locked Mighty Hoax plays, save survives |
+> | **5** | **CRASH — the game freezes and dies, NEW within ~7 days** | 🚨 **OPEN, NOT REPRODUCED, HIGHEST PRIORITY.** Two reports, both 2026-08-14. **(a)** *play a level, lose, replay — on ~the THIRD attempt, pulling the very first bird back freezes it and then it crashes; the bird is never released.* **(b)** *opened the game, went into a level, and it crashed while the bird was LOADING into the slingshot — before touching anything.* **It is NONDETERMINISTIC.** (b) refutes the drag hypothesis (a) suggested: the trigger is LEVEL ENTRY / BIRD SPAWN with no input. Leading suspect `ABSHIM_BELYIELD` — it releases the BEL mid-call, R772j measured a **6015 ms** hold during load, so the loader is where it fires hardest, and "nondeterministic" is a race signature. Second suspect the case-B Lua insert (same 7-day window). Both are EXONERATED INDIVIDUALLY on x86 under sustained drags (R775dw), and their interaction is refuted analytically (a `UC_HOOK_CODE` insert and a slice-boundary yield cannot overlap). **Next: the crash log — `bash port/validation/phone_crashlog.sh` right after a crash.** Bisection already built: `d499ecf9` (neither suspect) / `162486ee` (belyield only) / `d136f3f7` (current). |
 > | 4 | Poached Eggs 3-1 won't zoom out | ✅ **FIXED** — 8.0.3 ships `multitouchZoom` BUILT but gated behind `g_usingGestureControls`, hardcoded false (R753/R753c). Patched at the one call site; 3-1 zooms both directions on the A56, slingshot unaffected |
 >
 > ⛔ **Do not re-open #4 as "needs a human pinch."** That claim (R751/R752) was **withdrawn**: a real
@@ -9401,6 +9403,210 @@ caught the stale candidate. **Trusting that exit code is the trap; the library a
 stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ *candidate being rebuilt
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
+
+
+## 🔧 R775dx — **A CANDIDATE FIX FOR BUG #5, BUILT AND INERT-VERIFIED: bound the yields inside one BEL hold.** `21764a308b0418f8`. Untested on hardware — no phone.
+
+R775dw's mechanism says the exposure is the NUMBER of mid-call handoffs, not their existence: the
+hold clock restarts after each yield, so a 6015 ms loader hold re-qualifies every 30 ms — **~200
+windows per level entry**, each letting the mixer run guest code against a half-built level.
+
+**The relief BELYIELD provides is front-loaded** — the first yields are what stop the mixer starving;
+the 197th buys nothing the 3rd did not and only adds another window. So `ABSHIM_BELYIELD_MAX=N` caps
+yields **per acquisition** (reset where the hold begins, not in `abshim_bel_yield()`, which restarts
+the clock but continues the same acquisition). At 3, exposure drops **~98%** while the audio fix keeps
+its useful part.
+
+    out/…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk = 21764a308b0418f8
+
+Verified rather than assumed: it **differs** from the uncapped `d136f3f7…` (so the flag took), both
+inserts are still present (`case-A=1 case-B=1`), and the manifest still carries the mangled
+`XNTERNET`.
+
+🐛 **THE FIRST VERSION WAS NOT INERT AND MOVED THE DELIVERABLE.** I put the cap behind a RUN-TIME
+`if (ABSHIM_BELYIELD_MAX > 0 && …)` and left `g_bely_cap++` / `g_bely_cap = 0` compiling
+unconditionally — real instructions inside a block the deliverable already has. `angrybirds-8.0.3-arm64.apk`
+went **`1bf098f32f67d452` -> `3294fc9902e5c588`**. Everything is now behind `#if`, and the deliverable
+rebuilds to `1bf098f32f67d452` exactly. **"Inert" is a claim about BYTES; reading the diff is not
+checking it, and only the rebuild caught it.**
+
+⚠️ **AND ONE EDIT FAILED ITS ANCHOR WHILE THE BUILD LAUNCHED ANYWAY** — `bash -n` passed on the
+*unmodified* file and the `&&` chain proceeded, producing an **uncapped** build that would have been
+indistinguishable from the fix. Caught by the artifact name (`belycap3`) and the hash comparison
+against `d136f3f7`. **A build started by a chain whose earlier link failed is the quietest way to test
+the wrong program.**
+
+🛑 **NOT VALIDATED ON HARDWARE, and it cannot be here:** the capped build is arm64 and the emulator
+is x86, so nothing in this session can run it. What IS established: it is **strictly less yielding**
+than what the owner runs, so it cannot make the crash more likely; its audio behaviour under load is
+**unmeasured**. If it stops the crash, the mechanism is confirmed AND audio survives — which is why it
+is offered ahead of `d499ecf9` (no BELYIELD at all, dropouts return).
+
+
+## 🚨🚨 R775dw — **OWNER-REPORTED CRASH, NEW WITHIN ~7 DAYS: sustained slingshot tension freezes then kills the game on ~the third attempt.** Highest-priority open defect. Not yet reproduced.
+
+**The report, verbatim in substance:** play a level, lose, replay — on roughly the **third** attempt,
+**pulling the very first bird back on the slingshot** freezes the game and then crashes it. **The bird
+is never released.** New: *"definitely from the past 7 days or so."*
+
+🚨 **SECOND REPORT, AND IT REFUTES THE DRAG HYPOTHESIS THIS ENTRY WAS BUILT ON.** The owner:
+*"opened the game again, went into one of the levels, and it crashed when the bird was initially
+LOADING into the slingshot, before I even touched anything or played any game. **It's
+nondeterministic.**"*
+
+**So the trigger is not sustained tension — it is LEVEL ENTRY / BIRD SPAWN, with NO INPUT.** Four
+emulator runs chasing drags (two of them vacuous) were therefore testing the wrong window entirely,
+and their negatives say nothing about the real defect. **Recorded rather than quietly re-aimed,
+because the wrong hypothesis is what made those runs look informative.**
+
+⭐ **IT FITS THE PRIME SUSPECT BETTER, NOT WORSE.** R772j measured **one `nativeUpdate` holding the BEL
+for 6015 ms** during load — the load window is where holds are pathologically long, so it is where
+BELYIELD's mid-call handoff fires hardest. And **"nondeterministic" is the signature of a race**,
+which is what a lock handoff bug is. The drag was a plausible way to make holds long; the loader does
+it far more extremely, without the owner touching anything.
+
+🔬 **THE MECHANISM, STATED PRECISELY — BELYIELD INTRODUCED ENGINE RE-ENTRANCY THAT DID NOT EXIST
+BEFORE, AND CONCENTRATED IT IN THE LOADER.** From `abshim_bel_should_yield()`:
+
+    if (bf_waiting[1] <= 0) return 0;                      /* only when the mixer is blocked */
+    return (now - g_bel_since_ns) > ABSHIM_BELYIELD_MS;    /* and this hold is already long */
+
+and `abshim_bel_yield()` **restarts the hold clock** on the way out (*"this is a NEW hold"*). So a
+hold that stays long keeps re-qualifying every `BELYIELD_MS`. Against R772j's measured **6015 ms**
+`nativeUpdate` during load, at 30 ms that is **~200 yields in a single level entry** — and each one
+drops the BEL *and* the GEL (`sched.c` releases the GEL before calling it), so **the mixer can execute
+GUEST code while the loader sits suspended mid-structure**, its CPU context parked in `r->ctx`.
+
+**Before BELYIELD that number was ZERO** — the mixer simply waited for the whole hold. So this is not
+a pre-existing hazard made worse; it is a NEW class of interleaving, introduced 08-12/08-13, placed
+exactly where the engine is least likely to tolerate re-entry, and inherently nondeterministic
+because whether the mixer is blocked at any given slice boundary depends on scheduling. **That is the
+owner's report — new within ~7 days, at level entry, no input, nondeterministic — matched
+mechanically, not by resemblance.**
+
+🧪 **25 CONSECUTIVE LEVEL ENTRIES ON x86 SURVIVED** (`ABSHIM_ENTRY_LOOP=25`, belyield30ms, no input,
+frames advancing throughout). **This exonerates nothing**: a race whose window is one scheduling
+decision wide need not fire in 25 tries on a different CPU, a different scheduler and a
+SwiftShader-paced frame loop. Recorded as a bound on what the emulator can show, not as evidence for
+the defence.
+
+🔧 **FIX DIRECTIONS, ranked by risk — none built, because the crash log may name something else
+entirely.** (i) **Do not yield while the loader is running** — the audio it protects is a gameplay
+concern and the load window is nearly silent; needs a load-window flag the shim does not yet keep.
+(ii) **Cap yields per JNI call** — turn ~200 windows into 2, preserving the worst-case relief while
+cutting exposure ~100x. (iii) **Raise `BELYIELD_MS`** — `…-belyield100ms` already exists, so this is
+testable today with no build; it reduces frequency without changing the class.
+
+⇒ **WHAT WOULD SETTLE IT IMMEDIATELY: the crash log.** A fatal signal leaves a backtrace in
+`adb logcat` and a tombstone. That names the crashing thread and PC directly, instead of ranking
+hypotheses. **Ask for it the moment the phone is next connected — it is worth more than any number of
+emulator runs.**
+
+🔍 **WHY THIS IS ALMOST CERTAINLY A LOCK DEFECT, NOT LOGIC.** The drag never completes — input
+processing wedges mid-gesture. That is the signature of a thread stuck on a mutex, not of a bad
+computation. And the 7-day window contains exactly one change to locking: **`ABSHIM_BELYIELD`**
+(R772k, 08-12; made the DEFAULT by R775aa on 08-13, so it reached the owner's phone inside the
+window).
+
+`abshim_bel_yield()` **releases the BEL in the middle of a call**, waits up to 50 x 0.2 ms for the
+mixer to take it, then re-acquires — and `sched.c:443` invokes it **inside guest execution**, with
+`uc_context_save`/`uc_context_restore` around the window. **A sustained drag is the worst case for
+it**: trajectory prediction makes `nativeUpdate` holds long, so the >30 ms threshold trips repeatedly,
+and every trip is a window in which another thread can enter and mutate engine state the in-progress
+call assumes stable. The comment on the very first line — *"another thread will overwrite this while
+we are out"* — shows the hazard was known and handled for `real_env` only.
+
+🧪 **THE SECOND SUSPECT IS THE CASE-B LUA INSERT** (R775ah, 08-13, promoted the same day, so also
+inside the window). It writes into Lua table node arrays; a wrong write corrupts game state, and
+repeated level restarts churn exactly that state. R773p warned that a wrong opcode "corrupts game
+state and there is no differential for it".
+
+📌 **THE ~THIRD ATTEMPT IS THE MOST INFORMATIVE DETAIL AND MUST NOT BE DESIGNED AWAY.** Both
+suspects are *accumulating*: BELYIELD's exposure grows with the number of long holds, and the UAF
+quarantine plus Lua table churn grow with each level teardown/reload. **A defect that needs two
+losses first is a state-accumulation bug**, which is why a single fresh playthrough — the shape of
+every automated test in this repo, including tonight's — has never caught it. **The harnesses play
+once and win.**
+
+⚠️ **STATUS: NOT REPRODUCED. The phone was disconnected before this was reported**, so nothing below
+is measured yet. Recorded now, with the hypotheses ranked and falsifiable, so the next device window
+starts from a plan rather than from the report.
+
+🧪 **FIRST REPRO ATTEMPT: BUILT THE MISSING HARNESS, AND IT DOES NOT REPRODUCE ON x86 + BELYIELD.**
+`emu_dragcrash.sh` is the first test in this repo that drags the way a human does. Every existing
+harness swipes for **350 ms**; a slingshot pull holds tension for seconds, and that is precisely the
+condition BELYIELD keys on. Six rounds of **4 s** sustained drags with a level restart between each:
+frames advanced every round, `h_fatal` 0, ANR/crash 0, process alive. **FAIL=0 on
+`e40887030725` (belyield30ms, NO Lua inserts).**
+
+🛑 **BUT THE FIRST TWO RUNS OF IT WERE VACUOUS, AND ONLY THE SCREENSHOTS SAID SO.** Run 1 dragged
+`(300,300)->(240,330)` — **y=330 is off the bottom of a 320-pixel screen** — and `KEYCODE_BACK` opened
+the PAUSE MENU rather than restarting, so later rounds dragged on a paused game. Run 2 used
+`lib_camera`'s `(256,201)` basis, which assumes the camera was **panned to the slingshot first**;
+un-panned it lands on the ground beside the waiting birds. **Both reported FAIL=0 having never touched
+a bird.** Only the third — drag from `(185,133)`, read off the capture itself — produced
+`SCORE 1110`, a bird in flight and a visible trajectory. **A repro harness that cannot grab the
+slingshot does not exonerate the suspect; it exonerates nothing, while looking exactly like proof.**
+
+🧪 **SECOND ARM: THE LUA INSERTS ALONE DO NOT REPRODUCE EITHER.** Same harness, 6 rounds, against
+`526d438f` (mirror + **both** inserts, **no** belyield): frames advanced every round, `h_fatal` 0,
+ANR/crash 0, alive at the end. Non-vacuity confirmed from the capture — **SCORE 6470 with a 5000-point
+pig kill and the structure breaking**, so the drag fired a bird. Paired with the belyield arm
+(**SCORE 1110**, bird in flight), **both suspects are now individually exonerated on x86 under
+sustained drags with restarts.**
+
+🛑 **THE THIRD ARM COULD NOT BE BUILT, and the reason is worth recording rather than retrying blind.**
+`build_apk_x86.sh` honours only `ABSHIM_EXTRA_CFLAGS`, so features go in as `-D` defines — and the
+suspects' dependency chains bite in sequence: `-DABSHIM_NATIVEFRAME` fails to link
+(`abshim_mix_frames`), `-DABSHIM_BELYIELD` alone fails to link (`abshim_bel_yield` — the
+**SLOWCALL -> BELFAIR -> BELYIELD** chain the source documents), and `-DABSHIM_LUAVM_FAST` fails to
+COMPILE (`lvm_fast`, `lvmf_dump` undeclared) because **the x86 source list does not carry the native
+Lua VM at all**. Four build attempts, each caught by the linker or compiler rather than by producing a
+quiet lie — R121's link check earning its place. **A combined belyield+inserts x86 arm therefore needs
+`build_apk_x86.sh` extended, not another flag guess.**
+
+⚠️ **AND ONE NEAR-MISS WORTH THE LINE:** the first of those builds SUCCEEDED and produced
+`angrybirds-8.0.3-x86shim.apk` with **case-A=0, case-B=0, belyield=0** — every flag silently dropped,
+because the script ignores `ABSHIM_BELYIELD`-style env vars entirely. **Had I trusted the `DONE ->`
+line instead of grepping the `.so` for markers, I would have run the harness on a build containing
+NEITHER suspect and reported it as exoneration.** The output name is the base name with no suffix, so
+nothing in it would have hinted otherwise.
+
+📐 **AND THE INTERACTION HYPOTHESIS IS REFUTED ANALYTICALLY — no combined build needed.** The
+worry was that a BELYIELD handoff could fire *inside* a Lua insert, between the writes that make a
+table node consistent, letting another thread observe a torn table. It cannot:
+
+  * `lvm_fast` — which carries both inserts — is registered as a **`UC_HOOK_CODE`** callback
+    (`jni_entry.c:7540`, at the Lua dispatch head `RG_ENGINE+0x7d1680`). It executes **inside**
+    `uc_emu_start`, as a hook, with the guest mid-instruction.
+  * The BELYIELD check fires **at a slice boundary** (`sched.c`, R772k's own words: *"hand the BEL to
+    a starving mixer at a slice boundary"*) — in the run loop, **after** `uc_emu_start` has returned.
+
+**A hook and a slice boundary are mutually exclusive points in time**, so an insert is atomic with
+respect to the handoff. That is worth more than the x86 arm I could not build: it kills the mechanism
+rather than failing to observe it once.
+
+⇒ **THE SURVIVING HYPOTHESES ARE (2) arm64 THREAD TIMING — BELYIELD is a timing fix and the emulator's
+scheduling is not the A56's — and (3) THE LOSE PATH**, which no harness has ever walked: the owner
+fires all three birds, fails, and replays, where `emu_dragcrash.sh` restarts mid-level. Different
+teardown, different accumulation.
+
+⚠️ **SO THE NEGATIVE IS NARROW.** It rules out "BELYIELD alone, on x86, with restarts" — nothing more.
+Three differences from the owner's case remain untested: **(a)** their build has BELYIELD *and* both
+Lua inserts, and **no x86 build carries both**; **(b)** they LOSE the level (all three birds fired,
+fail sequence, replay), where this harness restarts mid-level — a different teardown path; **(c)**
+arm64 thread timing is not x86's, and BELYIELD is a *timing* fix.
+
+🔧 **THE BISECTION IS ALREADY BUILT — three artifacts already in `out/` isolate it:**
+
+    d499ecf9ef4dda6a   four fixes + aspect fix, NO belyield, NO inserts   <- neither suspect
+    162486ee8cf656a6   ... + belyield30ms                                  <- belyield ONLY
+    d136f3f762726232   ... + belyield30ms + BOTH Lua inserts               <- current play build
+
+Install `d499ecf9` and repeat the lose-lose-drag sequence. **Crash gone => a suspect is confirmed and
+`162486ee` separates which.** Crash remains => both are exonerated and the cause predates them.
+⚠️ `d499ecf9` has NO audio fix, so dropouts return — **a crash is worse than a dropout**, and this is a
+diagnostic step, not a recommendation to stay there.
 
 
 ## 🧊 R775du — **THE FOURTH PERFORMANCE ITEM, LATENCY, IS ALREADY BOUNDED ON THE PROMOTED BUILD — by the run that "SKIPPED" it.** No further device time needed, and the skip is the evidence.

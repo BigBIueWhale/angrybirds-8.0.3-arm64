@@ -167,6 +167,14 @@ fi
 # path: a value-carrying flag whose value does not reach the artifact name is the defect the gate
 # rejected once already, and the default build's name cannot carry a dial. Want another dial? Use
 # ABSHIM_BELYIELD=1, which names it.
+# R775dx: ABSHIM_BELYIELD_MAX=N bounds how many times ONE BEL hold may hand the lock over.
+# Unset/0 = unbounded = exactly the previous behaviour, and byte-identical artifacts (verified: the
+# deliverable stays 1bf098f32f67d452). Set it to investigate bug #5 -- the owner's nondeterministic
+# crash at level entry -- where ~200 yields per level load each let the mixer re-enter the engine
+# while the loader is suspended mid-structure (R775dw).
+if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELYIELD_MAX=${ABSHIM_BELYIELD_MAX}"
+fi
 _BY="${ABSHIM_BELYIELD:-default}"
 if [ "$_BY" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
@@ -409,6 +417,11 @@ fi
 # ABSHIM_LUAINSA=1 — R775aq's CASE-A native insert (relocate the colliding node). The other 32.5%
 # of `occupied(needs relink)`. Separate flag from LUAINSB on purpose: LUAINSB is SHIPPED in the play
 # build, and an unproven change sharing its flag would move e7b2c21b2f18f166.
+# R775dx: a capped build must be NAMEABLE — an uncapped and a capped build differing only in a
+# compile-time bound would otherwise share a filename, which is how R775am destroyed evidence.
+if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
+    case "$OUT_APK" in *belycap*) ;; *) OUT_APK="${OUT_APK%.apk}-belycap${ABSHIM_BELYIELD_MAX}.apk" ;; esac
+fi
 if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAINSA"
     case "$OUT_APK" in
