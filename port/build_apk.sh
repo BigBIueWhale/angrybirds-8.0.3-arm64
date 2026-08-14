@@ -175,6 +175,13 @@ fi
 if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELYIELD_MAX=${ABSHIM_BELYIELD_MAX}"
 fi
+# R775dy: ABSHIM_BELORDER=1 gives bf_waiting[1] a real RELEASE/ACQUIRE pairing for the two places
+# BELYIELD reads it as CONTROL FLOW. Off by default only because BELYIELD is default everywhere, so
+# making it unconditional moves every pinned artifact including the deliverable; promote it once
+# there is device evidence for bug #5.
+if [ "${ABSHIM_BELORDER:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELORDER"
+fi
 _BY="${ABSHIM_BELYIELD:-default}"
 if [ "$_BY" = 1 ] && [ "${ABSHIM_BELYIELD_QUIET:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=${ABSHIM_BELYIELD_MS:-100}"
@@ -419,6 +426,12 @@ fi
 # build, and an unproven change sharing its flag would move e7b2c21b2f18f166.
 # R775dx: a capped build must be NAMEABLE — an uncapped and a capped build differing only in a
 # compile-time bound would otherwise share a filename, which is how R775am destroyed evidence.
+# R775dy: named HERE, not where the flag is set — OUT_APK is not composed until this point, and
+# naming early produced a build that tried to overwrite the play build's own filename with different
+# flags. The overwrite guard refused it, which is precisely what R775am asked for.
+if [ "${ABSHIM_BELORDER:-0}" = 1 ]; then
+    case "$OUT_APK" in *belorder*) ;; *) OUT_APK="${OUT_APK%.apk}-belorder.apk" ;; esac
+fi
 if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
     case "$OUT_APK" in *belycap*) ;; *) OUT_APK="${OUT_APK%.apk}-belycap${ABSHIM_BELYIELD_MAX}.apk" ;; esac
 fi

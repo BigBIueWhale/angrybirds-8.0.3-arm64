@@ -9405,6 +9405,48 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🚨🚨 R775dy — **A RELAXED ATOMIC USED FOR CONTROL FLOW, IN CODE WHOSE OWN COMMENT SAYS IT NEVER IS.** arm64-only by construction, invisible to every x86 test — found because the amplification FAILED.
+
+Amplifying the suspect settled nothing and that is what produced the finding. An x86 shim built at
+`ABSHIM_BELYIELD_MS=1` — a **~30x** increase in handoff rate — survived **40 level entries** with
+`h_fatal` 0 and ANR/crash 0. Instead of filing that as exoneration, the question became *why can x86
+not see this*, and the shim answers it in its own words. R772i, justifying relaxed atomics on the
+`bf_waiting` counters:
+
+    "Relaxed atomics: these are counters read for a ratio, NEVER FOR CONTROL FLOW, so ordering
+     beyond atomicity buys nothing…"
+
+**R772k's BELYIELD then began reading `bf_waiting[1]` for control flow — twice:**
+
+    jni_entry.c:3304   if (relaxed_load(bf_waiting[1]) <= 0) return 0;      /* WHETHER to hand over */
+    jni_entry.c:3328   for (…; relaxed_load(bf_waiting[1]) > 0; …)          /* WHEN the handoff took */
+
+⭐ **AND THAT IS EXACTLY THE SHAPE OF A BUG THAT ONLY BITES arm64.** On x86-TSO a relaxed load is very
+nearly an acquire, so the defect is **masked** — which is why 30x amplification changed nothing and
+why no test this project can run would ever show it. On AArch64's weak model the load may be
+reordered or stale, so **the decision to release the BEL mid-call can be taken on a view of memory
+that is not current**. arm64-only, nondeterministic, introduced inside the owner's 7-day window: every
+attribute of bug #5.
+
+✅ **FIXED with a real pairing** — `RELEASE` on the writer (`bf_waiting[_bfb]` add/sub), `ACQUIRE` on
+those two readers. The stale justification is corrected at its source, because that comment is what
+made the defect survivable: **when a later change starts USING a value, the comment that licensed its
+weak ordering does not update itself.**
+
+🔎 **SWEPT FOR MORE, and the class is closed:** exactly two relaxed loads remain inside conditions
+(`bf_acq_over_mix++`, `bf_acq_over_render++`) and both only bump a ratio counter — no behaviour
+depends on them, which is precisely what R772i's reasoning was written for. Those correctly stay
+relaxed.
+
+⚠️ **HONEST CONFIDENCE.** This is a **defect regardless of bug #5** — a relaxed atomic steering control
+flow is wrong whether or not it crashes anything. It is NOT proven to be the cause: by construction it
+cannot be reproduced on x86, and the phone is disconnected. What can be said is that it is arm64-only,
+nondeterministic, in the right window, and in the exact code path the crash's timing implicates.
+
+    build with the fix: …-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet = 85447e3d48660393
+    (same recipe as d136f3f762726232, which it supersedes — the ONLY difference is memory ordering)
+
+
 ## 🔧 R775dx — **A CANDIDATE FIX FOR BUG #5, BUILT AND INERT-VERIFIED: bound the yields inside one BEL hold.** `21764a308b0418f8`. Untested on hardware — no phone.
 
 R775dw's mechanism says the exposure is the NUMBER of mid-call handoffs, not their existence: the

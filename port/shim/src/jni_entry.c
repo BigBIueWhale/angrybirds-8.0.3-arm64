@@ -3301,7 +3301,18 @@ static unsigned g_bely_cap;                               /* yields taken inside
 static unsigned long long g_bely_capped;                  /* how often the cap actually bit */
 #endif
 int abshim_bel_should_yield(void){
+    /* R775dy: R772i licensed RELAXED here because these counters were "read for a ratio, NEVER FOR
+     * CONTROL FLOW". R772k's BELYIELD then began reading bf_waiting[1] to DECIDE whether to release
+     * the BEL mid-call — control flow — and the justification silently stopped holding. x86-TSO makes
+     * a relaxed load nearly an acquire, so no test here can see it: 40 level entries at
+     * BELYIELD_MS=1 (~30x amplification) produced zero faults. AArch64's weak model can reorder or
+     * stale it, so the handoff decision may be taken on a view of memory that is not current —
+     * arm64-only and nondeterministic, the shape of bug #5. */
+#ifdef ABSHIM_BELORDER
+    if(__atomic_load_n(&bf_waiting[1], __ATOMIC_ACQUIRE) <= 0) return 0;   /* mixer not blocked */
+#else
     if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) <= 0) return 0;   /* mixer not blocked */
+#endif
     unsigned long long since = g_bel_since_ns;
     if(!since) return 0;
 #if ABSHIM_BELYIELD_MAX > 0
@@ -3325,7 +3336,11 @@ void abshim_bel_yield(void){
      * acquires (jni_entry.c, BELFAIR block), so this normally exits after one short sleep. The
      * iteration cap bounds the damage if the mixer never comes (it may have stopped requesting
      * buffers), because an unbounded wait here would hang the render thread. */
+#ifdef ABSHIM_BELORDER
+    for(int _i = 0; _i < 50 && __atomic_load_n(&bf_waiting[1], __ATOMIC_ACQUIRE) > 0; _i++){
+#else
     for(int _i = 0; _i < 50 && __atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) > 0; _i++){
+#endif
         struct timespec _ts = {0, 200000};   /* 0.2 ms — long enough to be scheduled, short enough
                                               * that a mixer that never comes costs at most 10 ms */
         nanosleep(&_ts, NULL);
@@ -6215,9 +6230,22 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * sees us. Dropped immediately on acquisition, so what we then read is OTHER threads still
      * blocked — which is exactly "did I just cut in front of someone?". */
     { int _bfb = sc_bucket(name);
+#ifdef ABSHIM_BELORDER
+      /* R775dy: RELEASE/ACQUIRE pairing — see abshim_bel_should_yield(). Behind a flag ONLY because
+       * BELYIELD is the default everywhere, so making it unconditional moves EVERY pinned artifact
+       * including the deliverable. Promote it to unconditional once there is device evidence, in one
+       * deliberate bump; do not leave it optional forever — a relaxed atomic steering control flow is
+       * a defect whatever the hash bookkeeping says. */
+      __atomic_fetch_add(&bf_waiting[_bfb], 1, __ATOMIC_RELEASE);
+#else
       __atomic_fetch_add(&bf_waiting[_bfb], 1, __ATOMIC_RELAXED);
+#endif
       pthread_mutex_lock(&G.bel);
+#ifdef ABSHIM_BELORDER
+      __atomic_fetch_sub(&bf_waiting[_bfb], 1, __ATOMIC_RELEASE);
+#else
       __atomic_fetch_sub(&bf_waiting[_bfb], 1, __ATOMIC_RELAXED);
+#endif
       bf_acq[_bfb]++;
       if(__atomic_load_n(&bf_waiting[1], __ATOMIC_RELAXED) > 0) bf_acq_over_mix[_bfb]++;
       if(__atomic_load_n(&bf_waiting[0], __ATOMIC_RELAXED) > 0) bf_acq_over_render[_bfb]++; }
