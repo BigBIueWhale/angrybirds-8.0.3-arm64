@@ -9382,6 +9382,48 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧊 R775do — **THE TWO FPS INSTRUMENTS DISAGREED BY 1.5x, AND THEY CANNOT.** They sample the same counter; the gap is scene, not instrument. Resolved by reading, no device time spent.
+
+Tonight's A/B reported `framehist` **p50 27.00-27.50 ms** (~36.7 Hz) while the standing device figure
+from R775cm is **fps ~23-25 median** (~41.7 ms). A 1.53x disagreement between two instruments
+measuring frame rate on the same phone is the kind of thing that quietly invalidates every claim
+resting on either — and my memory index tells future sessions *"USE `framehist` for any fps
+question"*, so if it were 1.5x optimistic that advice would be actively harmful.
+
+⛔ **The record does not address it** (`grep framehist … | grep -iE 'p50|disagree|vs'` → one unrelated
+hit), so it was genuinely open.
+
+✅ **SETTLED FROM THE SOURCE, in two greps.** Both instruments hang off the SAME event and the SAME
+counter in `jni_entry.c`:
+
+    isframe = (name ends with "nativeRender" || "nativeUpdate")     // the frame driver
+    if (isframe) {
+        fh_sample(clock_gettime(...));            // FRAMEHIST: every call        (~6270)
+        ...
+        if ((++rf % 300u) == 1u) LOG("frame[%u] ...", rf);   // the fps harness's marker  (6328)
+    }
+
+`phone_fps.sh` parses those `frame[N]` markers and divides 300 frames by the device-timestamp delta
+between consecutive ones. `framehist` timestamps **every** increment of the very same `rf`. **Two
+aggregations of one event stream cannot disagree about the rate within a run.** So the 1.53x is not
+an instrument fault: the two numbers come from DIFFERENT RUNS AND SCENES — R775cm's from its own
+capture, tonight's from 70 s inside `1_PoachedEggs/Level1` during the case-A A/B. R238/R669 already
+say a menu number and a gameplay number are not comparable; this is the same rule biting between two
+instruments instead of within one.
+
+📐 **AND IT EXPLAINS THE NOISE FLOORS RATHER THAN LEAVING THEM ASSERTED.** R775u measured the fps
+harness at ~10% and R775al measured `framehist` at ~3%, and the reason has been quoted as "a better
+instrument". It is not a better *measurement* — it is a finer *aggregation of the same data*: the
+harness gets one datum per 300 frames (~9 windows in a 120 s run, median of 9), while `framehist`
+gets ~30,000 intervals. Same events, ~3,000x the sample count, hence the tighter floor. That is a
+more honest description than "better", and it says exactly when the harness is still fine: when 300-
+frame granularity is enough.
+
+📌 **THE RULE THIS LEAVES:** `framehist` p50 and `phone_fps.sh` fps are comparable **only within a
+single run**. Quoting one against the other across runs compares scenes and calls it an instrument
+difference — which is how a 1.5x phantom appeared in the first place, in my own summary, tonight.
+
+
 ## 🛑 R775dn — **PROMOTING THE BUILD SILENTLY RETARGETED A GUARANTEE ONTO THE BUILD IT REPLACED.** The reproducibility check kept verifying the superseded artifact — and kept saying it had checked the one you play.
 
 R775ba added the second half of the reproduction guarantee: not just *"a bare clone reproduces the
