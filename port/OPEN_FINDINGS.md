@@ -9279,6 +9279,42 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐ R775dc — **RAN THE ONE CATEGORY `validate_all` EXCLUDES ABOUT ITSELF: the emulator play/win test. It passes, on the mirror build, verified by eye — LEVEL CLEARED, three stars, 43740.**
+
+`validate_all`'s own closing note names exactly one non-device gap: *"the emulator play/win tests
+(need /dev/kvm, and their screenshots must be looked at, not scored)"*, excluded because they *"take
+20-40 minutes each"*. **That is a time exclusion, not a capability one — and this box turns out to
+have everything needed:** `/dev/kvm` present, the user in the `kvm` group, `ab-emu-34` built. So it
+was run.
+
+    docker run --rm --network none --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" \
+      -v "$PWD":/work -e ABSHIM_APK=/work/out/angrybirds-8.0.3-x86shim-mirror.apk \
+      ab-emu-34 bash /work/port/validation/emu_playthrough_release.sh
+
+    boot ok -> install=ok -> card at ~20 s (frame[601]) -> 3 slingshot drags -> DONE (FAIL=0)
+
+🎯 **AND THE SCREENSHOT WAS LOOKED AT, which is the whole point of the exclusion.** `win_detect.py`
+scored `[ WIN ] gold=0.0572 dark=0.5247 lum=57.8`, and that scorer *has* returned WIN on an image that
+had not won (R645) — so the score is not the evidence. **The image shows `LEVEL CLEARED!`, THREE gold
+stars, and `43740`.** It is a real win. Pinned in `visual_confirmations.tsv`.
+
+📌 **THE TARGET WAS THE MIRROR, DELIBERATELY.** The script's default
+(`…-x86shim-release.apk`) does not exist here; `…-x86shim-mirror.apk` (`7c4678bcf6274eac`) does, and
+it is the better choice anyway — `test_mirrorparity.sh` guards the mirror to match the arm64 product,
+so it is the meaningful x86 proxy for what the owner runs. (R614 is why that guard exists: the mirror
+had once silently stopped mirroring.)
+
+🔍 **THE LEVEL NAME CAME FROM EVIDENCE, NOT PRECEDENT.** The visual ledger refused the entry — *"a WIN
+is claimed … without naming the level"* — and the obvious move was to copy `0_Tutorial/Tutorial_red_niko`
+from a neighbouring row. Instead the run's OWN capture was read: `playthroughR_abshim.txt` contains
+`levels/0_Tutorial/Tutorial_red_niko`. **Same string, but now it is this run's fact rather than an
+assumption inherited from another one.**
+
+⚠️ **`pgrep -f 'emu_playthrough_release'` REPORTED THE RUN STILL ALIVE AFTER IT HAD FINISHED** — it was
+matching this shell's own command line, which contains the pattern. Zero `ab-emu` containers and
+`DONE (FAIL=0)` in the log said otherwise. **A liveness check that matches itself always says "still
+running"**, and acting on it would have meant waiting forever to commit.
+
 ## ➖ R775db — **CONSIDERED AND DECLINED: suppressing the "DAILY CHALLENGE — THIS CHALLENGE HAS ENDED" panel. It is Rovio's behaviour, not a port artifact, and the line between those is the one rule that keeps the userfix set honest.**
 
 Seen on **every launch** during tonight's nine install cycles: a modal reading *"DAILY CHALLENGE —
