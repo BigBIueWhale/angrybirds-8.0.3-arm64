@@ -9279,6 +9279,33 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐ R775de — **THE CURRENT DELIVERABLE WINS ON THE A56. `LEVEL CLEARED!` 29240, one shot, zero faults — the README's headline claim now rests on the artifact it actually names.**
+
+R775dd showed `1bf098f32f67d452` PLAYS. It had never been shown to WIN. **`README.md:7` leads with
+*"The game plays and wins levels"*, and the phone-win evidence behind it
+(`PHONE_WIN_af05dc37_*.png`, three gold stars, 38,940) is for **`af05dc37`** — the PREDECESSOR
+deliverable.** The two differ by BELYIELD, so the win plausibly transfers; **"plausibly transfers" is
+what R775az/ba was written about.** Asked "which artifact?" and answered it.
+
+    hash read back off the device BEFORE playing (R536):  1bf098f32f67d452
+    Episodes -> Poached Eggs -> Level 1 -> pan -> one shot
+    SCORE 29240 (2 x +10000 unused-bird bonus)   LEVEL CLEARED!   1 star
+    fault lines during the win: 0        level: levels/1_PoachedEggs/Level1
+
+✅ **Pinned: `deliv_win.png`.** The README's claim now has hardware evidence for the current artifact.
+
+🎯 **AND IT DEMONSTRATES R775's SUBTLEST POINT, which had only ever been a sentence.** R775 recorded
+that the aspect defect is *the default SCALE, not reach* — panning does get you to the slingshot.
+`deliverable_level.png` shows the deliverable on entry with **the slingshot off the left edge**;
+`deliv_slingshot.png` shows the same build after `pan_to_slingshot`, **slingshot centred and
+playable**. **Both halves of that claim, on the reference build, in two images.** The game is
+playable as shipped; it is just framed wrong until you pan, which is exactly why the aspect fix is
+opt-in rather than a defect repair.
+
+📌 **The gap was found by asking what backs a claim rather than whether the claim is true.** "Plays
+and wins" was true — but the evidence under it named a build that has not been the deliverable since
+R775aa. **A claim can be correct and still be unsupported for the thing it is attached to.**
+
 ## ⭐⭐ R775dd — **THE DELIVERABLE ITSELF PLAYED ON THE A56 — a gap nobody had noticed, because every gameplay check tonight was on the OWNER'S build. And it renders the framing defect that justifies the userfix line.**
 
 Tonight verified `1bf098f32f67d452` on hardware to `PASS=8 FAIL=0` (R775cl) — **but never actually
