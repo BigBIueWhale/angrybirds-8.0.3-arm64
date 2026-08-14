@@ -9411,6 +9411,29 @@ cannot be derived and its reproduction cannot honestly be claimed.
 lives: `clean_clone_repro.sh` must contain **no literal play-build artifact name** and must read
 `OWN_WANT`, with a negative control feeding the predicate the exact pre-fix line.
 
+✅ **RAN IT, RATHER THAN LEAVING THE FIX AS A RESOLVED VARIABLE.** I had closed the previous entry
+saying the mechanism resolved correctly but the reproduction had not been re-run end to end — a
+caveat that would have aged into an assumption. Run: **both artifacts reproduce byte-identically from
+a bare clone, offline** — the deliverable `1bf098f3…` through the user-facing `port/reproduce.sh`, and
+the promoted play build `d136f3f7…` through the derivation this entry installed. The clone carried
+none of the source tree's **1,783** ignored paths, by construction.
+
+🔒 **STRONGER THAN INTENDED, and it took reading a changed field to notice.** The stamp's `image`
+differed between the two runs (`ca098cd0…` -> `89329edd…`). That is not drift: `--full` runs
+`port/reproduce.sh`, whose step 1 is `docker build`, so **each run rebuilds the toolchain image from
+committed content** and gets a fresh image ID. So the two runs did not share a cached image — and
+both produced **byte-identical** deliverable AND play build. The reproducibility therefore does not
+depend on a warm image on this box; it survives rebuilding the toolchain itself. Worth stating
+because "reproducible" usually means "same inputs, same machine, same image", and this is the
+stronger claim the user's requirement actually asks for.
+
+🐛 **AND THE STAMP HAD THE SAME ASYMMETRY THE CHECK JUST HAD.** `reports/shots/fullrepro.stamp` is
+the durable record of that run — commit, apk, entrypoint, image, toolchain versions — and it named
+**only the deliverable**. A reader finding a stamp at this commit would take "reproduction verified"
+to cover both, which is precisely the gap R775ba added the play-build check to close and this entry
+found had re-opened one level down. It now records `play_apk` and `play_name`, defaulting to
+`<not checked in this run>` rather than silence, because absent and assumed must not look alike.
+
 🔎 Swept the rest: `rebuild_pinned.sh` (the source of truth, must name artifacts),
 `phone_luainsb_ab.sh` and `test_playrec.sh` all reference `OWN_WANT` already. `clean_clone_repro.sh`
 was the only checker naming the play build without deriving it.

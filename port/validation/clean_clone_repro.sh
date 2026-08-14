@@ -171,6 +171,13 @@ if [ "$GOT" = "$EXPECT" ]; then
     # cheap half: it turns a mysterious hash change into an attributable one.
     { printf 'commit\t%s\n' "$(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
       printf 'apk\t%s\n' "$GOT"
+      # R775dn: NAME THE PLAY BUILD TOO. The stamp is this run's durable evidence, and it recorded
+      # only the deliverable — the exact asymmetry R775ba added the play-build check to remove and
+      # R775dn found had silently re-opened. A stamp that names one artifact is read as "reproduction
+      # verified" for both. Empty when the play build was not present or not checked, which is the
+      # honest value: absent, not assumed.
+      printf 'play_apk\t%s\n' "${PLAY_GOT:-<not checked in this run>}"
+      printf 'play_name\t%s\n' "${PLAY_NAME:-<none>}"
       printf 'entrypoint\tport/reproduce.sh\n'
       printf 'image\t%s\n' "$(docker image inspect ab-port --format '{{.Id}}' 2>/dev/null | cut -c1-19)"
       printf 'toolchain\t%s\n' "$(docker run --rm --network none ab-port bash -c \
