@@ -9223,6 +9223,150 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## ⭐⭐⭐⭐⭐ R775dj — **PROMOTED: the build to play is now `d136f3f762726232`** — the same build plus the case-A insert. All four legs of R775ak's bar were measured, not argued.
+
+The recommendation across `README.md`, `RELEASE_NOTES.md`, `port/ONDEVICE.md` and `port/REPRODUCE.md`
+moves from `0dea7b517e20b691` to
+`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`.
+`play_recommendation_check.sh` holds all four in agreement, and the phone was verified to be running
+the promoted hash by reading it back off the device (R536), not assumed.
+
+    correctness   x86 lockstep: mismatch 0, and 0 unpredicted bytes over 4.4 M whole-table diffs,
+                  write set disassembled out of the engine (R775aq); UBSan-clean over 196.7 M
+                  natively-retired opcodes (R775bf). On device: phone_verify_all PASS=8 FAIL=0 —
+                  constructors 125/125, cutout reclaimed, resolver loop gone, audio LIVE.
+    benefit       TWO machines, both disjoint: x86 6.13 -> 6.39 (+4.2%, R775aq); A56
+                  [7.62,7.62] vs [7.36,7.36] = 1.035x (R775di). SETTABLE's share of bails
+                  8.7% -> 5.8% on device.
+    stability     20-minute A56 soak on the promoted build: VmRSS 698,092 -> 758,460 kB
+                  (+8%, max 774,124), per-minute rise decaying 17/12/13 -> 4/1/-0.4 MB and
+                  oscillating flat thereafter. h_fatal 0, wild-access/uaf 0, logic/alloc/length 0,
+                  ANR/crash 0 across 2,067 abshim lines. Same pid (26630) start to finish.
+    inertness     built TWICE from a clean invocation -> byte-identical `d136f3f762726232`, and
+                  the variant is now the 15th row in rebuild_pinned.sh (it was in **none**).
+
+🛑 **THE CANDIDATE I WAS ABOUT TO PROMOTE WAS THE WRONG BINARY.** `a7d2be1403847a94` was sitting
+in `out/` with the right name and the right flags, built 08-13 14:06 — **before `c59409f` (R775be)
+removed an unbounded shift by a guest byte, i.e. undefined behaviour, from the case-B block at
+16:05**. Promoting it would have shipped UB this project had already fixed, justified by a
+measurement taken on a *different* binary. Rebuilding moved the hash `a7d2be14` -> `d136f3f7`, which
+is the proof the two really were different programs. **Every promotion must re-derive the artifact,
+not adopt the one already on disk** — R775az/ba's "which artifact?" in its most expensive form.
+
+👁️ **THE SOAK'S PREMISE CHECK FAILED, AND THE FAILURE IS CORRECT-BUT-UNINTERPRETABLE WITHOUT
+PIXELS.** It reported `distinct level files logged DURING the run: 0` -> *"this measured a MENU, not
+gameplay (R539)"*. Its own caveat says a run that stayed in ONE level and never reloaded reads
+identically. A screenshot settles it: **`LEVEL CLEARED!` 28170, best 31730**
+(`PROOF_42_PHONE_luainsa_soakwin.png`) — the soak PLAYED, WON, and then sat on the victory dialog it
+cannot dismiss (R775co). So the memory column is gameplay data, and the promoted build won a level
+unattended. **A check that cannot distinguish its pass case from its failure case is not wrong to
+fire — it is wrong to trust either way without looking.**
+
+⚠️ **STILL NOT AN FPS CLAIM, and this time there is device data saying so explicitly.** Frame p50
+across all four A/B arms spans **27.00-27.50 ms with the variant at both ends of that range**. R775bq
+already explained why a run-length gain cannot move frames (a zero-opcode VM entry costs 106 ns =
+0.10% of wall), and nothing here contradicts it. The promotion rests on exact counters — less work
+handed back to the emulator — not on frames.
+
+📌 **WHY A CHANGE NOBODY CAN SEE IS STILL WORTH PROMOTING**, restating R775ak's test because it is
+the part that generalises: the question is not "is it better" but **"would the owner be surprised"**.
+No pixel, sound, save, or control changes; the native Lua VM simply hands back less often. The aspect
+fix remains the counter-example — it alters what Rovio shipped, so it is offered, not slipped in.
+
+
+## ⭐⭐⭐⭐ R775di — **CASE A TRANSFERS TO THE A56 TOO: DISJOINT 1.035x, and both arms reproduced to the second decimal in both rounds.** The benefit leg of the promotion bar is now closed; two legs remain.
+
+R775aq built and verified the case-A insert on x86 and R775bc prepared the device window; it has been
+waiting for a phone ever since. Ran it tonight on the A56 (`R5GYC5E7KTJ`), 2 alternating rounds,
+70 s of asserted in-level play per arm, arms differing **only** by `ABSHIM_LUAINSA` (the harness
+checks that with a marker probe: **`VAR case-A=1 / CTL case-A=0`**, both `case-B=1`, so "no difference"
+and "the flag was never compiled in" cannot be confused — R775ah's own defect):
+
+    round 1   VARIANT  mean 7.62   SETTABLE 5.8%   case-B commits 841,704   frame p50 27.25 ms
+              CONTROL  mean 7.36   SETTABLE 8.7%   case-B commits 831,535   frame p50 27.00 ms
+    round 2   CONTROL  mean 7.36   SETTABLE 8.7%   case-B commits 829,534   frame p50 27.25 ms
+              VARIANT  mean 7.62   SETTABLE 5.8%   case-B commits 900,239   frame p50 27.50 ms
+
+    VARIANT [7.62, 7.62]   CONTROL [7.36, 7.36]   ->  DISJOINT, 1.035x
+
+📐 **THE COMPARISON THAT MATTERS IS THE MARGINAL ONE, and it is easy to quote the wrong number.**
+This is case A **on top of** case B, not "both inserts vs neither". The headline figure in my own
+memory index — *"+7.1% IN GAMEPLAY (7.56 -> 8.10)"* — is the COMBINED effect and would overstate
+tonight's result by 2x if pasted here. The like-for-like x86 figure is R775aq's marginal
+**6.13 -> 6.39 = +4.2%**; the device says **+3.5%**. So it transfers, **slightly attenuated** — the
+same shape as R775aj, where case B's x86 +8.1% landed at +7.8-8.3% on device. SETTABLE's share of
+bails falls **8.7% -> 5.8%** here against **6.9% -> 3.5%** on x86.
+
+🎯 **THE REPRODUCIBILITY IS THE QUIETLY REMARKABLE PART.** Each arm returned *the same number to
+two decimals in both rounds* — 7.62/7.62 and 7.36/7.36, SETTABLE 5.8/5.8 and 8.7/8.7 — on a
+thermally-unconstrained phone running a hand-driven game. That is what R775ac meant by measuring in
+counters instead of frames: **an exact counter has no noise floor**, so a 3.5% effect is resolvable
+where R775u's ~10% fps floor could never see it. Frame p50 across all four arms spans 27.00-27.50 ms
+with the variant on both ends of that range — **consistent with the settled fps null (R775bq), and
+deliberately NOT quoted as an fps result** in either direction.
+
+🛑 **A PROMOTION TRAP CAUGHT BEFORE IT SHIPPED, and it is the R775az/ba question again — WHICH
+ARTIFACT?** The obvious thing to promote is the already-built
+`…-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk` (`a7d2be1403847a94`). It is **STALE**:
+built 08-13 **14:06**, while `c59409f` — R775be's fix for **undefined behaviour**, an unbounded shift
+by a guest byte in the case-B block — landed at **16:05**. Promoting it would have shipped the UB
+this project had already removed, on the strength of a measurement taken on a *different, fresh*
+binary. The A/B arms themselves are fresh (15:58/15:59 predates the commit but not the edit), so the
+**measurement stands**; only the shipping candidate had to be rebuilt.
+
+⚠️ Noted in passing: `variant_freshness.sh` printed `[STALE]` and still ended `VARIANT FRESHNESS
+FAIL=0`, because the variant is outside its `PHONE_SET`. `lib_freshguard.sh` documents exactly this
+and parses the output rather than the exit code — which is why the A/B refused nothing and I still
+caught the stale candidate. **Trusting that exit code is the trap; the library already knows.**
+
+📋 **BAR STATUS (R775ak's four legs).** correctness ✅ (x86 mismatch 0, 0 unpredicted bytes over
+4.4 M table diffs, UBSan-clean per R775bf) · benefit ✅ **(this entry — two machines, disjoint)** ·
+stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ *candidate being rebuilt
+fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
+**Not promoted on a single green leg — R507 is in this file as the entry that did that.**
+
+
+## 🛑 R775dh — **THE "ONE SURVIVING PERF LEVER" IS PARTLY A CORRECTNESS FIX. Do not strip the galloc quarantine — it IS the UAF fix.** Read-only finding; nothing measured, nothing changed.
+
+R775av/aw leave exactly one performance lever standing and my own memory index repeats it: *"the WORK
+INSIDE the expensive bridges — `galloc.c` (shim code, ours, **no bit-exactness obligation**): `free`
+2.14 µs, `malloc` 1.26 µs, ~348 ms of a level load"*. Read cold, that is an invitation to go delete
+whatever makes `free` expensive. **`free` costing 68% more than `malloc` looks exactly like leftover
+debug instrumentation**, and `galloc_free_real()` really is O(1) — coalesce, relink, return.
+
+⛔ **IT IS NOT INSTRUMENTATION.** `galloc_free()` (galloc.c:423) is a **quarantine**, and its comment
+names it *"THE UAF FIX (cont.104)"*. The engine has a genuine use-after-free; the ring holds freed
+blocks CINUSE and unreusable for `qn` operations so the stale read lands on intact bytes, and a block
+whose canary changed while held is **deliberately leaked forever** rather than reclaimed, because
+reusing that address is what caused the level-end crash. Two nearby comments record the fix being
+narrowed and immediately breaking: a 512-byte skip threshold *"wrongly excluded long-string `_Rep`s
+and reintroduced the UAF (a stuck LDREX refcount fault)"*, and 65536 held blocks *"reached the main
+menu+level-load before a UAF fatal"*. **"No bit-exactness obligation" is true and irrelevant** — the
+obligation here is not bit-exactness, it is not crashing.
+
+🔍 **WHERE THE COST PLAUSIBLY IS, and it is not the quarantine's *existence*.** With
+`QUARANTINE_N` 131072 the ring runs **saturated** (R704c measured 131072/131072, 141 MB held), so the
+steady state is the eviction path, and every `free` then does ~3 open-addressed probes into
+`QHASH_SZ = 262144` — **a 1 MB `uint32` table** — plus two 4-word canaries read through `gm_rd32`.
+Random probes into 1 MB miss cache on a phone; that is a credible account of why `free` outruns
+`malloc`, and it is a *representation* cost, not a *semantic* one.
+
+💡 **A CANDIDATE THAT KEEPS THE FIX EXACTLY: put the "held" bit in the chunk header.**
+`qh_has(a,p)` exists only to answer "is this pointer currently quarantined". `ALIGN` is 16 and
+`req2size()` plus every split keep sizes a multiple of 16, so the low four header bits are always
+zero while `FLAGS` uses only `PINUSE|CINUSE` = bits 0-1 — **bit `0x4` is provably free**. A `QINUSE`
+flag would turn the lookup into a test of a header word `galloc_free()` has *already loaded* for its
+`CIN()` double-free guard, deleting the 1 MB table and its misses with **no change to which blocks
+are held, for how long, or which are leaked**.
+
+⚠️ **NOT PROPOSED AS DONE, AND DELIBERATELY NOT ATTEMPTED TONIGHT.** I have not measured the split of
+the 2.14 µs, so "the hash probes dominate" is a hypothesis with a mechanism, not a result — and this
+file's own rule (R507, and R775ac) is that a plausible mechanism is not a measurement. The order is:
+price `qh_has` / `gl_can` / `galloc_free_real` separately first, then optimise whichever is actually
+hot. Recorded now because the *negative* half — **do not strip the quarantine** — is worth more than
+the optimisation and costs nothing to write down.
+
+
 ## 🐛 R775df — **THE EVIDENCE FOR TONIGHT'S HEADLINE CLAIM WAS GITIGNORED.** The claim was true; its support was one clone away from vanishing.
 
 *(Recorded late. `51356e1` shipped this fix with the message "R775df: tonight's deliverable evidence

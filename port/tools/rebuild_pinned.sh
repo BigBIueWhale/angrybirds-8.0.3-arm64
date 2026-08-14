@@ -50,6 +50,7 @@ angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk|-e 
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=100 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1 -e ABSHIM_LUAINSA=1
 "
 
 # BEFORE, so a moved hash is reported against what was actually on disk rather than against a
@@ -99,8 +100,13 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # changed — same fixes, same dials — the native Lua VM simply gets 8% further per entry
 # (R775aj: disjoint 1.078x-1.083x on the A56, 20-min soak clean). The predecessor
 # 162486ee8cf656a6 is still built and still pinned one row above; it is superseded, not retired.
-OWN_WANT=0dea7b517e20b691
-OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
+# R775dj: and moved once more, to that build PLUS the case-A insert. Same reasoning as R775ak and
+# the same bar: nothing the player can see changed, the native Lua VM simply gets a further 3.5% per
+# entry (R775di: disjoint 1.035x on the A56, both arms reproducing to two decimals in both rounds;
+# SETTABLE's share of bails 8.7% -> 5.8%). Its predecessor 0dea7b517e20b691 is still built and still
+# pinned one row above — superseded, not retired. NOT an fps claim in either direction (R775bq).
+OWN_WANT=d136f3f762726232
+OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 
 echo

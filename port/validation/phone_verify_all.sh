@@ -96,9 +96,25 @@ if [ -n "$ISHA" ]; then
         MODEL=$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')
         SDK=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')
         source port/validation/lib_provenance.sh
+        # R775dk: THE LABEL MUST NAME THE BUILD, or verifying one build DELETES another's device
+        # evidence. record_build() is keyed by label and replaces in place (deliberately — see its
+        # header), and this call passed the constant "phone_verify" for every build. So tonight's
+        # runs on the case-A build overwrote the row that backed README's headline claim that the
+        # DELIVERABLE is device-verified, and test_devclaim.sh then failed with "asserts something
+        # about 1bf098f3… on hardware, but no provenance row names it". The claim was still true; a
+        # later, unrelated device run had destroyed its evidence.
+        #
+        # The deliverable keeps the BARE label, because test_devclaim.sh and test_phoneprov.sh both
+        # key on `phone_verify` and the deliverable is the artifact those claims are about. Variants
+        # get a suffix, which is the convention the ledger already contains (`phone_verify_userfix`).
+        PROVLABEL=phone_verify
+        case "$(basename "$BUILD")" in
+            angrybirds-8.0.3-arm64.apk) ;;
+            *) PROVLABEL="phone_verify_$(basename "$BUILD" .apk | sed 's/^angrybirds-8\.0\.3-arm64-//')" ;;
+        esac
         ( OUT=reports/shots
           ABSHIM_AVD="device:${MODEL:-unknown}/api${SDK:-?}"
-          record_build "$BUILD" "phone_verify" ) | tee -a "$LOG"
+          record_build "$BUILD" "$PROVLABEL" ) | tee -a "$LOG"
     else
         bad "installed digest ${ISHA%${ISHA#????????????}}… matches NO build in out/ — results would be unattributable"
         # R775cf: "matches NO build in out/" is the WORST case to be vague about, because the most
