@@ -9559,7 +9559,40 @@ correctly refused to write it over a differently-compiled artifact — the guard
 And this harness's arena parser looked for `WAF-leak=` where the format string says `WAF-leaked=`,
 which is why the leak column reads `-` above; the two columns the conclusion rests on were unaffected.
 
-## 🔮 R775ef — **ARM C PRE-REGISTERED: what an amplified-BELYIELD run must show to implicate it, written BEFORE the run.**
+## 🔮 R775ef — **ARM C PRE-REGISTERED, THEN RUN: amplifying BELYIELD 30x produced NO crash in 120 entries. Per the rule fixed in advance, that is NO EVIDENCE FOR — and explicitly NOT an exoneration.**
+
+### ✅ RESULT (run after the prediction below was written and committed)
+
+    entry   5/120 alive (frames  901)      <- slow first load; ~30x handoffs cost load time
+    entry  10/120 alive (frames 3001)      <- rate normalises to ~420 frames/entry, = baseline
+    entry  30/120 alive                    <- THE DECISIVE WINDOW CLOSED CLEAN
+    entry 120/120 alive (frames 45001)     survived 120 entries
+
+**Against the pre-registered rule, both halves apply:**
+
+    "IMPLICATES BELYIELD: a death within the first ~30 entries"   -> did NOT happen. No positive
+                                                                     evidence that handoff frequency
+                                                                     drives the crash.
+    "EXONERATES NOTHING: any clean result"                        -> this IS a clean result. At the
+                                                                     0.22% baseline, 120 clean entries
+                                                                     is a **77% outcome** even if the
+                                                                     hypothesis were true.
+
+⇒ **BELYIELD is neither implicated nor cleared by this run.** Writing that down in advance is the only
+reason it cannot now be reported as "amplified 30x, no crash, so it isn't BELYIELD" — which is exactly
+how R775dw's 40-entry run came to be read as an exoneration for weeks. The information content of a
+clean arm here was known to be near zero *before* the emulator was started; it was run anyway because
+it was cheap and could only have produced a POSITIVE worth having.
+
+📊 **ONE GENUINE SIDE-MEASUREMENT: 30x handoffs cost LOAD time, not FRAME RATE.** Frames at entry 5
+were 901 vs ~2101 in baseline runs — but by entry 10 the rate was back to ~420/entry, identical to
+baseline, and stayed there for 110 more entries. **I briefly read the entry-5 number as a sustained
+43% frame cost; it is the load phase only.** Corrected here before it could become a quotable claim
+about BELYIELD's cost.
+
+---
+
+### (the pre-registration, as written before the run)
 
 Built and verified, not yet run:
 
