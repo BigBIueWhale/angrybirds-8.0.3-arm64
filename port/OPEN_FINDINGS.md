@@ -9254,6 +9254,40 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⛔ R775cv — **THE LEVEL-SELECT SLOWNESS IS *NOT* LUA. Same opcode rate as gameplay, measured on the same build in one session — so the 1,082-scripts hypothesis is refuted.**
+
+R775cu left one question: **why** does the level grid run at ~14 fps when gameplay runs at ~23? Its
+named candidate was R775bn's observation that the level-select UI is driven by **1,082 level
+scripts** — a plausible Lua load. **Tested, on `db52cb55809529c7` (owner's build + framehist only),
+back-to-back in a single session, 75 s per scene:**
+
+    GRID   16,259,318 -> 44,046,728   = 27,787,410 opcodes / 75 s
+    LEVEL  47,130,273 -> 74,919,406   = 27,789,133 opcodes / 75 s
+
+⚠️ **THOSE ARE NOT EQUAL TO 0.006% — THAT WAS QUANTISATION, AND I CHECKED RATHER THAN BELIEVED IT.**
+The cumulative counter dumps **every ~3.08 M opcodes**, not on a timer; consecutive gaps measured
+`+3084564 +3086010 +3094056 +3078997 +3082965 +3091212`. Sampling "last dump before / last dump
+after" therefore quantises the delta to ±3.08 M — **±11%**. The two scenes agree *within the
+instrument's resolution*, which is the honest claim. **A result that looks impossibly exact is a
+reason to go and read the instrument.**
+
+🎯 **AND ±11% IS AMPLY ENOUGH TO DECIDE THIS.** For Lua to explain the grid's frame time, the grid
+would need to be doing far MORE Lua work per second — a 2x difference would be **55.6 M** against the
+27.8 M measured, nowhere near the error bar. **Lua consumes the same absolute time per second in both
+scenes.** Since the grid renders *fewer* frames in that same second, the extra per-frame cost on the
+grid must be **non-Lua work**. The 1,082-scripts hypothesis is **refuted, not merely unsupported**.
+
+⇒ **WHAT REMAINS.** The grid's extra cost is outside the Lua VM and outside asset I/O (`[opener]`,
+`[fopen]` = 0, R775cs) and outside the BELYIELD lock (`belwait=0` in 57 of 91 events, R775ct). By
+elimination it is engine C++ or rendering — **and rendering is where R775cu's own numbers point**:
+the grid draws ~40 level tiles with star overlays, a parallax background and animated birds, where a
+level draws terrain plus a handful of bodies. **Not asserted — the next instrument is a GL draw-call
+count per scene (R772b did this for the aspect fix), which nothing here measures.**
+
+📌 **This closes the "why" as far as tonight's instruments allow, by removing the leading candidate
+rather than by finding the cause.** That is a smaller result than an explanation and is labelled as
+one.
+
 ## ⭐⭐⭐⭐ R775cu — **THE LEVEL-SELECT SCREEN RUNS AT ~14 fps — ROUGHLY HALF THE FRAME RATE OF ACTUAL GAMEPLAY. Measured without the instrument that was under suspicion.**
 
 R775ct's hitch rate came from `-deadzone-diag`, which carries **both** `SLOWCALL` and `OPENER` — two
