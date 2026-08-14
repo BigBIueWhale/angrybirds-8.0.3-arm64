@@ -347,11 +347,15 @@ HDREOF
     [ "$nc" = 1 ] && ok "negative control: the real 2026-08-14 stale sentence IS caught" \
                   || bad "the predicate misses the sentence it was written for — it guarantees nothing"
 
-    # SECOND CONTROL, REPLAYED FROM HISTORY. At HEAD the header still carried the WRAPPED claim
+    # SECOND CONTROL, REPLAYED FROM HISTORY — PINNED TO A FIXED COMMIT, NOT HEAD.
+    # It first said `git show HEAD:`, which passed at commit time (the hook runs before the commit
+    # exists) and then FAILED for everyone afterwards, because HEAD had become the commit containing
+    # the fix and the replay found nothing. A control anchored to a moving reference validates itself
+    # out of existence the moment the fix lands. 43f4ac5 is the commit that still carries the WRAPPED claim
     # ("THE BUILD ON THE PHONE IS" / apk name / "= `162486ee…`") spread over three lines, and the
     # line-by-line predicate printed [ OK ] over it. Only replaying those bytes shows the sliding
     # window actually fixed the blind spot, rather than that I can author a matching fixture.
-    if git show HEAD:port/OPEN_FINDINGS.md > "$T/hdr_prev.md" 2>/dev/null; then
+    if git show 43f4ac5:port/OPEN_FINDINGS.md > "$T/hdr_prev.md" 2>/dev/null; then
         wprev=0
         while IFS= read -r w; do
             printf '%s' "$w" | grep -qiE "$CLAIM" || continue

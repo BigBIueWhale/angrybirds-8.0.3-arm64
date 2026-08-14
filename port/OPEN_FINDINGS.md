@@ -9391,6 +9391,41 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775ds — **THE CONTROL I ADDED TO PROVE R775dr's FIX TURNED THE GATE RED ONE COMMIT LATER — it was anchored to `HEAD`, which moved.** Also: stopped hardening the guard, deliberately.
+
+R775dr's history-replay control ran the predicate over `git show **HEAD**:port/OPEN_FINDINGS.md` and
+required ≥1 catch. It passed the pre-commit hook — **because the hook runs BEFORE the commit exists**,
+so `HEAD` was still the commit carrying the wrapped claim. The moment the fix landed, `HEAD` became
+the fixed file, the replay found nothing, and the suite failed for everyone:
+
+    [FAIL] history replay found nothing — the window did not fix the wrapping blind spot
+
+**A control anchored to a moving reference validates itself out of existence the instant the fix
+lands** — and it does so in the most confusing possible way, by passing exactly once, in the run that
+creates the problem. Pinned to the fixed commit `43f4ac5` (overridable via `ABSHIM_HDR_PREFIX`), which
+still carries the claim; verified green after the anchor change.
+
+⚠️ **Two smaller self-inflicted defects in the same repair**, both from an *unquoted* heredoc: backticks
+in a comment executed as command substitution (leaving the text `# It first said \,` and printing a
+stray `fatal: path '\' does not exist in 'HEAD'`), and a `SyntaxWarning` from an unescaped sequence.
+Repaired and re-checked by reading the line back, not by trusting the edit.
+
+🛑 **AND THE DECISION NOT TO GO FURTHER, which is the part worth keeping.** Sweeping the header's
+device claims against the phone turned up `"The owner's phone (SM-A566B) runs a2225cbdadab641a"` — the
+guard misses it because the pattern wants `phone (runs|holds)` adjacent and `(SM-A566B)` sits between.
+**It is NOT a defect**: it lives inside a block whose own heading says `⛔ SUPERSEDED`, and the sentence
+is dated *"re-confirmed by on-device sha256sum on 2026-08-10"*. Broadening the pattern to
+`phone[^.]{0,24}(runs|holds)` and skipping superseded blocks was built and measured: it catches the
+wrapped claim, **and produces 3 FALSE POSITIVES on the corrected header** — every one the record
+quoting its own past contradictions (*"The line below says…"*, *"THE PHONE STILL HOLDS…". They cannot
+both…*).
+
+**So it was not shipped.** Each exemption added to this guard tonight reopened vacuity at a larger
+scale (R775dr: paragraph-joining swallowed a 7,600-character block). A guard that cries wolf on
+correct text is not a stricter guard, it is an ignored one. **Knowing when to stop hardening is part
+of the discipline; the gap is recorded here instead, which costs nothing and misleads no one.**
+
+
 ## 🛑🛑 R775dr — **THE HEADER'S MOST PROMINENT CLAIM — "THE BUILD ON THE PHONE IS" — WAS FALSE, and yesterday's guard printed `[ OK ]` over it because the claim wraps across three lines.**
 
 R775dp added a guard so the header could not state a superseded build as current fact, and verified it
