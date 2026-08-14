@@ -278,8 +278,9 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > it has now been asked every question the deliverable is asked, with none outstanding.**
 > 🛑 **R775be found UNDEFINED BEHAVIOUR in the shipped case-B insert — `1u << blsz` with blsz a
 > guest byte, unbounded — unreachable via hg_str's guard but exactly the x86/arm64 divergence class.
-> Fixed; the play build is now `0dea7b517e20b691` and THE PHONE STILL HOLDS `e7b2c21b2f18f166`
-> until the next device session.** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
+> Fixed; the play build BECAME `0dea7b517e20b691` and the phone then held `e7b2c21b2f18f166`.
+> **(Both superseded on 2026-08-14 by R775dj: the play build is `d136f3f762726232` and the phone
+> holds it. Past-tensed rather than updated, because this sentence is about what R775be did.)** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
 > over 196,777,241 natively-retired opcodes — so of the two ways identical C can differ across
 > architectures, float is bit-identical (R136aa) and UB is measured absent.** ⭐ **R775bg: the full
 > offline gate is now GREEN WITH NO ANDROID SDK — two of the three "environment" failures were repo
@@ -9387,6 +9388,50 @@ caught the stale candidate. **Trusting that exit code is the trap; the library a
 stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ *candidate being rebuilt
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
+
+
+## 🛑🛑 R775dp — **THE HEADER IS A LIVE POINTER INSIDE A FILE THE STALENESS SWEEP EXCLUDES. Three stale claims had accumulated — and my first three attempts to guard it were each vacuous.**
+
+`test_readmehash.sh` already sweeps every tracked document for a superseded artifact named as current,
+and it deliberately **excludes `port/OPEN_FINDINGS.md`** — correctly, because an append-only entry
+saying *"the phone holds X"* records what was true when written. **That reasoning does not extend to
+the HEADER BLOCK.** The header is not history; it is the "what is current" pointer a fresh session
+reads first, and `validate_all` stage 5f checks only that it points at the newest ENTRY, never that
+its words are true. So the one region of this file that must stay current was the one region nothing
+checked.
+
+**Three stale present-tense claims had accumulated there**, all found by the new guard, none by any
+gate: *"Note it soaked `162486ee`, the build the owner RUNS"* (fixed hours earlier by hand), and
+*"the play build is now `0dea7b51` and THE PHONE STILL HOLDS `e7b2c21b`"* — both superseded by
+R775dj. Past-tensed rather than rewritten, because that sentence is about what R775be did.
+
+🐛 **AND THE GUARD SHIPPED VACUOUS THREE TIMES, FOR THREE DIFFERENT REASONS.** Worth all three,
+because each is a distinct way a green check can mean nothing:
+
+1. **Wrong alphabet.** The predicate matched `[0-9a-f]{16}`; the header writes **abbreviated** hashes
+   (`` `162486ee` ``). *This very file already had a control for abbreviated hashes* — "the real
+   README's shape" — and I did not apply it to my own addition.
+2. **A control authored to fit the check.** My negative control was a sentence I wrote, containing a
+   16-char hash, so it matched my predicate and reported OK — while the predicate scored **0 against
+   the actual header**. **A control you write to match your check proves only that you can write two
+   matching regexes.** The fix was to take the control verbatim out of `git show`.
+3. **Wrong region.** The extraction was `awk '/^## /{exit}'` — but `## Open` sits at line 9, above the
+   blockquote, so it scanned **8 lines instead of 436** and could never have seen anything.
+
+Each of the three passed. Two of them printed `[ OK ]`. The first *survived a run where I printed the
+number 0 and wrote "the guard would have caught the real defect" beside it* — a conclusion the data on
+the same line contradicted.
+
+✅ **HOW IT IS NOW ESTABLISHED, and this is the only part that generalises:** the shipped predicate is
+run against **the real pre-fix header recovered from git** and must catch **3**. Not a fixture, not a
+sentence I composed — the bytes that actually fooled every gate. A guard against staleness is worth
+exactly as much as its worst-case input, and the only honest source of that input is history.
+
+⚠️ **Narration exemption, deliberately narrow:** lines marking themselves as reporting speech or a past
+state (`said`, `used to`, `stopped being`, `then held`, `BECAME`) are skipped, so the header can keep
+quoting its own past mistakes — *"(This line said `26838af5` was 'what is on the phone' for about an
+hour after that stopped being true)"* is this file documenting its failure mode, not repeating it.
+Anything asserting plainly in the present tense is still caught.
 
 
 ## 🧊 R775do — **THE TWO FPS INSTRUMENTS DISAGREED BY 1.5x, AND THEY CANNOT.** They sample the same counter; the gap is scene, not instrument. Resolved by reading, no device time spent.

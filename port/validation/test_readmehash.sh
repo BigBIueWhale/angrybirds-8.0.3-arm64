@@ -269,6 +269,73 @@ else
     ok "sweep control: a document naming the current artifact is not flagged"
 fi
 
+# R775dp: THE RECORD'S HEADER IS A LIVE POINTER INSIDE AN EXCLUDED FILE.
+# The sweep above skips port/OPEN_FINDINGS.md wholesale because it is an append-only log whose
+# historical entries are CORRECT as written — an entry saying "the phone holds X" records what was
+# true when written. That reasoning does NOT extend to the HEADER BLOCK, which is not history: it is
+# the "what is current" pointer a fresh session reads first, and stage 5f checks only that it points
+# at the newest ENTRY, never that it is TRUE.
+#
+# Cost of the gap, measured: on 2026-08-14 the header said the 20-minute soak covered
+# "162486ee8cf656a6, the build the owner RUNS". True when written, false three hours later when the
+# play build was promoted to d136f3f7 — and every gate stayed green. Three defects that day had this
+# shape: a CHECK that kept verifying the superseded artifact, an evidence STAMP naming only one
+# artifact, and this. A check can be made to derive its target; prose cannot, so prose needs sweeping.
+#
+# Scope kept narrow on purpose: PRESENT-TENSE POSSESSION claims only, header only. A header sentence
+# may name any old hash it likes while discussing history.
+echo "== the record's HEADER does not state a superseded build as current fact =="
+REC=port/OPEN_FINDINGS.md
+if [ ! -f "$REC" ] || [ ! -f port/tools/rebuild_pinned.sh ]; then
+    echo "  [note] record or build recipe absent — header currency not checked"
+else
+    CUR_PLAY=$(grep -oE '^OWN_WANT=[0-9a-f]{16}' port/tools/rebuild_pinned.sh | head -1 | cut -d= -f2)
+    CUR_DELIV=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
+    CLAIM='the build the owner (runs|plays)|is on the phone|phone (now )?(runs|holds)|the play build is( now)?|the build on the phone is'
+    hbad=0
+    while IFS= read -r line; do
+        printf '%s' "$line" | grep -qiE "$CLAIM" || continue
+        # NARRATION EXEMPTION, deliberately narrow. The header legitimately QUOTES past mistakes —
+        # "(This line said `26838af5` was 'what is on the phone' for about an hour after that stopped
+        # being true)" is the file documenting its own failure mode, not repeating it. Exempt only
+        # lines that mark themselves as reporting speech or a past state; anything asserting plainly
+        # in the present tense is still caught.
+        printf '%s' "$line" | grep -qiE 'said |used to |stopped being|then held|BECAME ' && continue
+        # 8..16 hex, compared by PREFIX. The header writes ABBREVIATED hashes (`162486ee`), and a
+        # {16}-only predicate scored ZERO against the real 2026-08-14 header — it would have shipped
+        # green and caught nothing. This file already had a control for abbreviated hashes ("the real
+        # README's shape"); I simply did not apply it here.
+        for h in $(printf '%s' "$line" | grep -oE '[0-9a-f]{8,16}'); do
+            case "$CUR_PLAY" in "$h"*) continue ;; esac
+            case "$CUR_DELIV" in "$h"*) continue ;; esac
+            bad "header states a NON-CURRENT build as present fact: $h"
+            echo "         $(printf '%s' "$line" | cut -c1-108)"
+            hbad=$((hbad+1))
+        done
+    done <<HDREOF
+$(awk '/^## /{ if (seen) exit } /^> /{ seen=1 } seen { print }' "$REC")
+HDREOF
+    [ "$hbad" = 0 ] && ok "every present-tense build claim in the header names a current artifact"
+
+    # NEGATIVE CONTROL: the actual sentence that survived every gate on 2026-08-14.
+    # THE CONTROL IS THE REAL SENTENCE, taken verbatim from the header as it stood before the fix —
+    # NOT one written to fit the predicate. My first version of this control was hand-written with a
+    # 16-char hash, so it passed while the predicate scored 0 against the actual header. A control
+    # authored to match the check it is testing proves only that I can write two matching regexes.
+    NCL='>   `-27%`, 10 min on the victory dialog `+10%` decelerating. No runaway. Note it soaked `162486ee`, the build the owner RUNS, not `1bf098f3`.'
+    nc=0
+    if printf '%s' "$NCL" | grep -qiE "$CLAIM"; then
+        for h in $(printf '%s' "$NCL" | grep -oE '[0-9a-f]{8,16}'); do
+            hit=0
+            case "$CUR_PLAY" in "$h"*) hit=1 ;; esac
+            case "$CUR_DELIV" in "$h"*) hit=1 ;; esac
+            [ "$hit" = 0 ] && nc=1
+        done
+    fi
+    [ "$nc" = 1 ] && ok "negative control: the real 2026-08-14 stale sentence IS caught" \
+                  || bad "the predicate misses the sentence it was written for — it guarantees nothing"
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL READMEHASH CASES HOLD" || echo "READMEHASH FAILURES: $fails"
 exit "$fails"
