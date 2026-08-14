@@ -9279,6 +9279,37 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐ R775dd — **THE DELIVERABLE ITSELF PLAYED ON THE A56 — a gap nobody had noticed, because every gameplay check tonight was on the OWNER'S build. And it renders the framing defect that justifies the userfix line.**
+
+Tonight verified `1bf098f32f67d452` on hardware to `PASS=8 FAIL=0` (R775cl) — **but never actually
+played it.** Every win, every fps figure, every soak was `162486ee8cf656a6`. `1bf098f3` is the
+artifact `README.md` points at and `reproduce.sh` produces: **whatever someone builds from a clean
+clone is THAT build, and its playability on this phone rested on an earlier session's note.** Closed.
+
+    installed 1bf098f32f67d452 -> launch -> Episodes -> Poached Eggs -> Level 1
+    abshim log: levels/1_PoachedEggs/Level1        HUD live, HIGHSCORE 31730, SCORE 0
+
+✅ **It plays.** `deliverable_level.png`, pinned.
+
+🔒 **AND THE EPISODE GRID IS THE FAITHFUL/USERFIX DISTINCTION IN ONE PICTURE**
+(`deliverable_episodes.png`): **every episode PADLOCKED except Poached Eggs.** Rovio's authentic
+progression, untouched. The owner's build shows all nine open — that is `ABSHIM_OPENEPISODES`, a
+deliberate divergence. **The same save sits under both** (`Score 3387100`, `148/189`), which is why
+`install -r` between them is safe.
+
+🎯 **AND IT ACCIDENTALLY PRODUCED THE BEST EVIDENCE YET FOR THE ASPECT FIX.** In the deliverable's
+level view **the SLINGSHOT IS OFF THE LEFT EDGE** — two birds wait at the far left, the structure sits
+centre-right, and the launch point is simply not on screen. That is Rovio's iPad-authored camera
+scaled wrong for a 2340x1080 panel, the defect R775 measured as **1.616x** on the control against
+**1.000x** with the fix. **Previously that was a number and a corrected screenshot; this is the
+uncorrected one, on the reference build, with the slingshot missing.** It is also why the owner runs
+the userfix line and not the deliverable.
+
+📌 **The gap existed because "verified on hardware" and "played on hardware" are different claims and
+the first was standing in for the second.** `phone_verify_all` checks constructors, faults, audio and
+liveness — none of which is "a level loads and the HUD is live". **Eight PASSes are not a
+playthrough.**
+
 ## ⭐⭐ R775dc — **RAN THE ONE CATEGORY `validate_all` EXCLUDES ABOUT ITSELF: the emulator play/win test. It passes, on the mirror build, verified by eye — LEVEL CLEARED, three stars, 43740.**
 
 `validate_all`'s own closing note names exactly one non-device gap: *"the emulator play/win tests
