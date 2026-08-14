@@ -92,6 +92,7 @@ All of these run offline (`--network none`) against the emulator images built fr
 - `PROOF_32_PHONE_menu.png` — **ON THE PHONE — the port BOOTS on the A56 after the R775ci remediation.** Main menu at full 2340x1080 with Episodes / Events / Mighty League, no cutout band. The Daily Challenge modal reads `THIS CHALLENGE HAS ENDED` — the correct behaviour with every network permission mangled: it cannot fetch one.
 - `PROOF_33_PHONE_saves.png` — **ON THE PHONE — `install -r` PRESERVED THE OWNER'S SAVES.** Poached Eggs `Score 3387100`, `148/189` stars, Tutorial `28/45`, every episode unlocked, per-level stars intact — read after replacing `e7b2c21b` with `162486ee`. This is why the standing rule is never `adb uninstall`.
 - `PROOF_34_PHONE_level.png` — **ON THE PHONE — Poached Eggs 1-1 loaded and playable.** Slingshot armed, two birds in reserve, the WHOLE structure and pig inside the frame (the R775 aspect fix), `HIGHSCORE 31730` carried from the owner's save, `SCORE 0`.
+- `PROOF_36_PHONE_levelcleared.png` — **ON THE PHONE — THE PORT WINS, DRIVEN BY THE HARNESS ITSELF.** `LEVEL CLEARED!` on Poached Eggs 1-1 with `29810` against the owner's `31730` highscore, one star earned. Every shot came from `fling_from_slingshot()` (R775cn) during a memory soak — no human input. It also shows the limitation that fix exposed: the soak can win but cannot press the level-select / retry / next buttons, so it stalls here, which is why the R775cb premise check then FAILS correctly.
 - `PROOF_35_PHONE_played.png` — **ON THE PHONE — IT PLAYS: one shot, `SCORE 0 -> 8040`.** The pig is gone, the tower is collapsing, trajectory dots on screen. Captured at `frame[8701]` with ZERO fault lines (h_fatal / wild-access / logic-alloc-length all 0) through live gameplay.
 - `PROOF_31_PHONE_levelfailed.png` — **ON THE PHONE — the LOSS path, which is a different code path from the win.** `LEVEL FAILED!` after `Tutorial_blues_niko` was attempted and lost (the fixed drag vector cannot aim at arbitrary geometry). The fail screen renders correctly, the star counter correctly stays at **12**, and `h_fatal` is **0** — so both level-end transitions, win and loss, survive on real hardware. R55.
 - `PROOF_30_PHONE_bomb_explosion_21810.png` — **ON THE PHONE — physics, collision, destruction and scoring, mid-flight.** The first bomb detonating in `Tutorial_bomb_niko`: left tower reduced to rubble, the central A-frame collapsing with blocks still in mid-air, one pig visibly killed, **SCORE 21810** (from 0). This is the engine's rigid-body simulation running under the ARM32→ARM64 shim on real silicon. R55.
@@ -188,7 +189,7 @@ wrote.
 ART, or SwiftShader software rendering. They establish that the port is functionally correct — it
 boots, renders, plays, scores, wins, and progresses without crashing.
 
-The other **14 — `PROOF_22` through `PROOF_35` — are the physical Galaxy A56** (SM-A566B, Exynos
+The other **15 — `PROOF_22` through `PROOF_36` — are the physical Galaxy A56** (SM-A566B, Exynos
 1580, Android 16), on real AArch64 silicon with a real Mali/Xclipse GPU and real ART. They are
 listed above and each is marked **ON THE PHONE**.
 
@@ -258,6 +259,7 @@ c972ad19f80e618fb57b11675c298f90f8c36bfdb4c3dc8833fbb3fb308768ad  PROOF_31_PHONE
 1497e7e0ac2345bb425448d6fc653545cf4a3162eea76a122da7370f941f32b1  PROOF_33_PHONE_saves.png
 9e4c6ee8b06358a7c780c61df6f9f6537e4bef660acb3320adcc4ea857edd606  PROOF_34_PHONE_level.png
 cc3906a0bb3b706f64d7cc61ff4726bb52c8e342f80ef2ed613a218df0a2d25e  PROOF_35_PHONE_played.png
+0a36ad9c0ddde6c3ca7e4e7509b10e269ceadbfdbe77d12b9745aa25ae1d5f9a  PROOF_36_PHONE_levelcleared.png
 8c6fa1a3a5d224e5b8aac14ad5914ab2a485d1993248edd338dae43e3fb77f45  PROOF_3_bird_launched.png
 5866ac78789a99c7f0685c512f799d92fcbdb880d7a75ea98323db24b5364166  PROOF_4_debris_settle.png
 621adcd4c966c3f51f1cdc405a31d5d773cd242a7b45b7c43f7e6bd8b538b235  PROOF_5_destruction_score5820.png

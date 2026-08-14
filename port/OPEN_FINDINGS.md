@@ -9242,6 +9242,51 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐ R775co — **THE PORT WINS A LEVEL WITH NO HUMAN INPUT — and the win immediately exposed the next limitation. Also: the premise check's TRUE negative, beside yesterday's false one.**
+
+Second soak, same build (`162486ee8cf656a6`), 10 rounds, with R775cn's fixed gesture in place.
+
+🏆 **`LEVEL CLEARED!` — 29810 against the owner's 31730 highscore, one star, in
+`1_PoachedEggs/Level1`.** Every shot during the soak came from `fling_from_slingshot()`; the level
+was entered fresh by `phone_enter_level.sh` immediately beforehand, so the play is the harness's, not
+mine. Pinned as `PROOF_36_PHONE_levelcleared.png`. **The previous soak sat at `SCORE 0` for twenty
+minutes.** One coordinate fix is the whole difference between a harness that watches a static scene
+and one that beats the game.
+
+🐛 **AND WINNING IS WHERE IT STOPS.** The victory dialog's buttons (level-select / retry / next) are
+not reachable by a pan-and-fling, so the harness **stalls on the win screen** for the rest of the
+run. Found only because the fix worked — the limitation was invisible behind a gesture that never
+scored. **Recorded, not fixed:** blind-tapping where those buttons appear is exactly the move
+`lib_camera.sh` already documents trying and reverting ("*a long vertical drag does not pan this
+game's camera, it navigates out of the level… the harness spent the back half of that run in
+menus*").
+
+📉 **MEMORY, and it is SCENE-DEPENDENT — which is the point.**
+
+| soak | scene (verified by screenshot) | first → last | delta |
+|---|---|---|---|
+| 20 min (R775cn) | idle in-level | 636096 → 461744 kB | **-27%** (released 121 MB at minute 7) |
+| 10 min (this) | victory dialog, rendering | 705380 → 775768 kB | **+9%** |
+
+Per-round deltas here: `+20.7 +10.4 +5.9 +8.1 +9.6 +1.0 +4.3 +2.0 +8.3` MB. **First third averages
+11.3 MB/min, last third 3.9 MB/min — a ~3x deceleration, but NOT flat.** So: no runaway, and
+`did not run away` is what the script reports; but **10 minutes cannot separate "plateauing" from
+"climbing slowly"**, and the in-level run needed 6 minutes before its release fired. The app was
+rendering throughout (`frame[12901] → 13501`) with **zero fault lines**. Stated as an open shape
+rather than a verdict, because one window on a scene nothing has ever soaked is not a plateau claim.
+
+✅ **THE PREMISE CHECK FAILED AGAIN — AND THIS TIME IT IS A TRUE NEGATIVE.** Yesterday's 20-minute run
+reported *"no level loaded during the soak — this measured a MENU"* while a screenshot proved the
+game was in a level: a false negative, exactly as R775cb's caveat warned. This run reports the SAME
+sentence, and a screenshot proves it is right — the game is on a victory dialog.
+
+⚠️ **THE CHECK CANNOT TELL THOSE APART, AND THAT IS THE HONEST READING.** Both runs logged zero level
+files, because in neither did a level RELOAD. Its literal claim — "no level loaded during the run" —
+was true both times; only the gloss *"this measured a MENU"* was wrong once. **What distinguished
+them was looking at the screen, not the verdict.** That is precisely why R775cb wrote the ambiguity
+into the failure text rather than claiming a clean fix: the guard narrows what you must check by
+eye, it does not remove the need to check.
+
 ## ⭐⭐ R775cn — **THE 20-MINUTE SOAK: MEMORY FALLS 27%, NO LEAK. And it exposed that the soak's shots have been MISSING — it measured an idle scene while reporting a soak.**
 
 Ran on the owner's build (`162486ee8cf656a6`) with the phone attached, 20 rounds:
