@@ -9440,6 +9440,36 @@ target (open-addressed over 262144 slots, touched twice per free — insert and 
 random addresses, so it is a cache-miss generator). Nothing about UAF protection requires that
 structure specifically.
 
+🎯 **AND THE DESIGN IS CONCRETE — feasibility CHECKED, not assumed. Replace the 1 MB hash set with ONE
+BIT IN THE CHUNK HEADER.** The header is already in cache when the block is freed (the free path just
+read it), so membership becomes free instead of two random probes:
+
+    ALIGN = 16u   -> chunk sizes are multiples of 16, so head bits 0..3 are available for flags
+    FLAGS = 3u    -> only PINUSE(1) and CINUSE(2) are used today. **BIT 2 (4u) IS SPARE.**
+
+    #define QBIT  4u
+    #define FLAGS 7u                      /* so SZ() keeps masking the size correctly */
+    qh_has(a,p)   ->  (H(a,chunk) & QBIT)     O(1), no table, no cache miss
+    qh_add/qh_del ->  set / clear QBIT
+
+**Why this is a small change and not a rewrite — verified by reading, not hoped:**
+
+    `FLAGS` appears in **exactly ONE** place:  SZ(a,c){ return H(a,c) & ~FLAGS; }   (galloc.c:159)
+    literal low-bit masks (`& 3u`, `& 3`, `% 16u`) that would break on widening:  **NONE**
+    the 46 PINUSE/CINUSE sites compose flags SYMBOLICALLY, so widening does not touch them
+
+⚠️ **THE ONE REAL HAZARD, and it is where the review effort belongs: a head REWRITE that drops QBIT.**
+Any site doing `SET_HEAD(c, size|PINUSE|CINUSE)` clears the bit and would silently turn a quarantined
+block into a non-quarantined one — reopening the double-free window the quarantine exists to close.
+Quarantined blocks stay CINUSE and are neither split nor coalesced while held, so in principle their
+heads are not rewritten; **that must be verified across all 46 sites before this ships, not assumed.**
+
+⛔ **DELIBERATELY NOT IMPLEMENTED IN THE SESSION THAT FOUND IT.** This is the allocator that owns the
+game's entire guest heap; a dropped bit corrupts save state silently and the differential that would
+catch it does not exist. It deserves its own session with the 46-site audit, the allocator tests, and
+a full playthrough — not the tail end of a long night. **The analysis above is the expensive part and
+it is done; implementation is now a bounded task rather than an idea.**
+
 ⚠️ **NOT DONE NOW, ON PURPOSE.** Touching `port/shim/src/` re-stales all 17 pinned artifacts and costs
 an ~85-minute `rebuild_pinned.sh` to re-green the gate, which had just been greened. A performance
 change also deserves its own before/after with the harness idle, not one taken while a 300-entry crash
