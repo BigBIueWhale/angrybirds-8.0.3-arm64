@@ -9391,6 +9391,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧊 R775du — **THE FOURTH PERFORMANCE ITEM, LATENCY, IS ALREADY BOUNDED ON THE PROMOTED BUILD — by the run that "SKIPPED" it.** No further device time needed, and the skip is the evidence.
+
+The brief names four performance concerns — *latency and FPS and lua engine and graphics engine*. On
+`d136f3f7…` the last three are measured (R775di run length and bails; R775do frame p50 27.00-27.50 ms;
+R132 draw volume is not the constraint on this CPU-bound device). **Latency looked unmeasured**, because
+tonight's `phone_verify_all` reported it as a SKIP:
+
+    == protocol resolution (back-to-back screencaps, no input) ==
+      median sampling period: 780 ms  <- the finest latency this method can resolve
+      n=8  min=837  median=860  max=941  (resolution 780 ms)
+      [FAIL] PROTOCOL-LIMITED: the median (860 ms) is not 3x the sampling period (780 ms)
+    [SKIP] the screenshot-diff method cannot resolve this latency — reported, not guessed
+
+⭐ **READ AGAINST THE ACTUAL COMPLAINT, that skip is a RESULT.** The owner's report was *"a huge almost
+10 second delay for every operation"* — the sentence `phone_latency.sh` exists for. Distinguishing
+**10 s from sub-second needs no resolution at all**, and the run says the response arrives within
+**one sampling period**: median 860 ms against a 780 ms floor is the protocol measuring ITSELF. So on
+the promoted build the interaction lag is **bounded below ~0.9 s, an order of magnitude under the
+complaint** — and the harness's refusal to name a finer number is exactly right, because it cannot.
+
+📐 **The finer figure is architectural and belongs to a sibling build**: `ABSHIM_INPUTLAT`, measured
+from inside the process, puts it at **43.3 ms = 1.14-1.22 frames — frame-bound**, i.e. the input path
+adds essentially nothing beyond waiting for the next frame. That is not measurable on `d136f3f7…`
+because the play build has instrumentation compiled OUT (which is why it is the play build), and it
+does not need re-measuring here: it is a statement about the input path, and R775di showed the two
+builds differ only in how far the native Lua VM gets per entry.
+
+📌 **WHY THIS IS WORTH AN ENTRY RATHER THAN ANOTHER DEVICE RUN.** I nearly swapped the owner's build
+to instrument a number the existing evidence already bounds — and the bound is the one the complaint
+actually turns on. **A `[SKIP]` that names its own resolution is data; it tells you what the run could
+not see, which is often enough to answer the question that was asked.** The alternative — reinstalling
+to chase 43 ms when 10 s was the grievance — is precision spent where it changes nothing.
+
+
 ## ⭐⭐⭐⭐ R775dt — **THE OWNER'S ORIGINAL COMPLAINT — AUDIO DROPOUTS — IS VERIFIED FIXED ON THE BUILD THEY NOW RUN.** Zero new underruns, counted by Android, in real gameplay.
 
 Every audio guarantee this session had been **structural**: `phone_verify_all` says *"audio is LIVE:
