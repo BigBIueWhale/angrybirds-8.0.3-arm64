@@ -9578,6 +9578,18 @@ Identical to the reproducing build (`67469b196e316b33`) except the BEL hold-brea
                           baseline — silence here carries almost no information, which is exactly the
                           trap R775dw's "40 entries, clean" fell into.
 
+🔄 **BASELINE REVISED AFTER THIS WAS WRITTEN — the DECISION RULE is unchanged, only the arithmetic.**
+The 300-entry run (R775ee) took the measured baseline from 0.64% to **0.22%/entry**. Recorded openly
+because moving a pre-registered threshold after seeing data is exactly the abuse pre-registration
+exists to prevent — so note what did and did not change:
+
+    UNCHANGED (the rule):  "a death within the first ~30 entries implicates BELYIELD"
+    CHANGED (the maths):   P(death in 30 | baseline) falls 17.5% -> **6.4%**
+
+⇒ The test got **stronger**, not weaker: an early death is now ~15x more likely under the hypothesis
+than under chance, where it was ~5x. And the clean-run caveat gets worse, not better — at 0.22%, even
+**120 clean entries is a 77% outcome at baseline**, so a clean arm C says almost nothing at all.
+
 ⚠️ **WRITTEN DOWN FIRST ON PURPOSE.** This project's recurring failure is reading a null as a verdict
 after the fact (R775ed's 4 rounds; R775dw's 40 entries; R775dy's elimination argument). Fixing the
 decision rule *before* seeing the data is the cheapest available defence, and it costs one paragraph.
@@ -9690,8 +9702,20 @@ budget already at 43% after one level is not obviously safe, and nothing has mea
 accounting, not host RSS. `emu_entryleak.sh`'s RSS column stays (it correctly rules out a *host*-side
 leak) but the arena number is the one that matters.
 
-📉 **RATE REVISED DOWN AFTER A THIRD RUN — and the revision matters more than the number.** A 90-entry
-run also survived. Cumulative: **1 death in 157 entries ≈ 0.64%/entry** (runs: 22✝, 45✓, 90✓). The
+📉📉 **RATE REVISED DOWN TWICE. FINAL FIGURE: 1 death in 457 ENTRIES ≈ 0.22%/entry** (runs: 22✝, 45✓,
+90✓, **300✓**). A 300-entry hunt — sized for ~85% capture odds at the *then-current* estimate — ran
+clean end to end. **Both revisions came from the same error: estimating a rate from a single observed
+event and then sizing the next experiment with it.** 1.5% -> 0.64% -> 0.22%, each time downward,
+because n=1 has no lower bound worth trusting.
+
+🚫 **CONSEQUENCE: BRUTE-FORCE CAPTURE ON x86 IS NOT VIABLE.** At 0.22%/entry, 95% confidence of
+catching one crash needs **~1,360 entries ≈ 3.4 hours of emulator** per attempt, and each attempt
+yields at most one stack. **The owner's phone reproduces at roughly 1 in 3 — about 150x better per
+entry — so ONE crash captured there is worth more than a night of mirror time.** ONDEVICE.md now leads
+with "reproduce once, then run `phone_crashlog.sh`" ahead of the build ladder for exactly this reason.
+
+📉 ~~**RATE REVISED DOWN AFTER A THIRD RUN**~~ (superseded by the line above, kept for the reasoning). A 90-entry
+run also survived. Cumulative at that point: **1 death in 157 entries ≈ 0.64%/entry** (runs: 22✝, 45✓, 90✓). The
 "~1.5%" quoted below came from a single observed death and was, in hindsight, a rate estimated from
 n=1 — the same error class as reading a small clean run as absence, pointed the other way. Treat 0.64%
 as itself provisional: with one event the confidence interval is enormous (95% CI roughly 0.02%-3.5%).

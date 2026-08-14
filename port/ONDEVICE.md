@@ -356,7 +356,26 @@ is not the trigger — and why nothing here should be called "not reproducible" 
 beside it. **Measured rate after three runs (22✝, 45✓, 90✓): 1 death in 157 entries ≈ 0.64%/entry**,
 so a clean arm needs ~470 entries (~70 min) before silence means anything.)*
 
-### Run the CONTROL first. It tests the premise, and it is the cheapest thing here.
+### 🥇 DO THIS FIRST, BEFORE THE LADDER: reproduce ONCE and capture the log. The phone is ~150x better at this than the mirror.
+
+**The rate asymmetry is the whole argument.** On x86 the crash measures **1 death in 457 level
+entries (~0.22%/entry)** — 22✝, 45✓, 90✓, 300✓. The owner reports roughly **1 in 3**. That is a
+~150x difference per entry, so **one captured crash on the phone is worth hours of mirror time**, and
+a stack names the defect where survival counts never will.
+
+```bash
+# play normally: enter a level, let it crash the way it does. Then IMMEDIATELY:
+bash port/validation/phone_crashlog.sh
+```
+
+It reads only — installs nothing, changes no build, never uninstalls. It collects the crash buffer,
+native backtraces, tombstones **and `/data/anr/` traces**. That last one matters: the observed
+signature is *frame counter freezes, then the process dies*, which is a hang — and a hang leaves an
+ANR trace, not a tombstone. **`h_fatal 0` on every observed crash means the emulated engine never
+called `abort`/`exit` itself, so the fault is host-side** (shim / Unicorn / ART), which is exactly what
+those captures will localise.
+
+### Then the ladder. Run the CONTROL first — it tests the premise, and it is the cheapest thing here.
 
 **Filenames are given in full and were checked against `out/` on 2026-08-14 — every digest below
 resolves to a file that exists.** (An earlier draft of this very table mislabelled row 1; a mislabelled
