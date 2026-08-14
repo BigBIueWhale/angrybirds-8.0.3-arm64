@@ -9306,6 +9306,20 @@ skipped-update processing simply cannot appear here. **Reproducing R775h's full 
 `-deadzone-diag` or another `updpath` build; only the `h_fatal` half is observable on what the owner
 runs.**
 
+🔎 **AND THE CLASS WAS AUDITED RATHER THAN GENERALISED INTO A NEW GUARD — the answer is NO CHANGE.**
+Of the 15 `phone_*.sh` scripts that COUNT a marker (and so could report a vacuous zero), **4 already
+verify probe presence in the installed APK**: `phone_deadzone.sh` (which printed `opener=NO` and
+declared its own output inadmissible earlier tonight), `phone_verify_all.sh`, `phone_belshare_check.sh`,
+`phone_luainsb_ab.sh`. **The obvious candidate among the other 11 was `phone_belyield_test.sh`** —
+the record warns in prose that *"`phone_belyield_test.sh` reads `[belyield]` lines the quiet build
+does not emit"*, and the owner's build is a `-quiet` build with the marker confirmed **ABSENT** from
+its bytes. **But the script is safe by construction: it CHOOSES its own target
+(`…-belyield${MS}ms.apk`, the logging twin) rather than measuring whatever is installed**, so the
+mismatch cannot arise in normal use. The remaining 10 count Android-level things (ANRs, wakelocks)
+rather than shim probes. ⛔ **So no guard is added.** The pattern exists where it is needed, and
+adding it everywhere would be machinery against a hazard that four scripts already handle and the
+rest cannot hit. **Recorded so the audit is not repeated.**
+
 📌 **This is R775cu's lesson applied in time rather than after the fact.** There, "no shim_call
 exceeded 120 ms" was treated as reassurance when the probe was absent. Here the same two-line check
 (`h_fatal=Y`, `updpath=n`) was run BEFORE interpreting, and it split one capture into one real result
