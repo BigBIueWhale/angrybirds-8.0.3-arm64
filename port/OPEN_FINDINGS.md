@@ -9382,45 +9382,60 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
-## 🛑 R775dh — **THE "ONE SURVIVING PERF LEVER" IS PARTLY A CORRECTNESS FIX. Do not strip the galloc quarantine — it IS the UAF fix.** Read-only finding; nothing measured, nothing changed.
+## 🧊 R775dh — **I RE-DERIVED R773o BY READING `galloc.c` WITHOUT GREPPING FOR IT FIRST.** The one genuinely new idea in it turns out to be worth <0.3% of a load, so the lever stays closed.
 
-R775av/aw leave exactly one performance lever standing and my own memory index repeats it: *"the WORK
-INSIDE the expensive bridges — `galloc.c` (shim code, ours, **no bit-exactness obligation**): `free`
-2.14 µs, `malloc` 1.26 µs, ~348 ms of a level load"*. Read cold, that is an invitation to go delete
-whatever makes `free` expensive. **`free` costing 68% more than `malloc` looks exactly like leftover
-debug instrumentation**, and `galloc_free_real()` really is O(1) — coalesce, relink, return.
+**What this entry originally said is already in the record, better.** R773o read `galloc_free` line by
+line and reported the same structure I "found" — the quarantine front-end costing *~8 guest reads and
+2–3 hash probes per free*, deferring the coalescing, which is why `free` (2.14 µs) outruns `malloc`
+(1.26 µs) — and reached the same conclusion, in stronger words: **"the 348 ms the allocator costs in a
+load window is mostly the price of not crashing. It is not headroom."** It also lists the allocator as
+the fourth of four closed levers.
 
-⛔ **IT IS NOT INSTRUMENTATION.** `galloc_free()` (galloc.c:423) is a **quarantine**, and its comment
-names it *"THE UAF FIX (cont.104)"*. The engine has a genuine use-after-free; the ring holds freed
-blocks CINUSE and unreusable for `qn` operations so the stale read lands on intact bytes, and a block
-whose canary changed while held is **deliberately leaked forever** rather than reclaimed, because
-reusing that address is what caused the level-end crash. Two nearby comments record the fix being
-narrowed and immediately breaking: a 512-byte skip threshold *"wrongly excluded long-string `_Rep`s
-and reintroduced the UAF (a stuck LDREX refcount fault)"*, and 65536 held blocks *"reached the main
-menu+level-load before a UAF fatal"*. **"No bit-exactness obligation" is true and irrelevant** — the
-obligation here is not bit-exactness, it is not crashing.
+🐛 **HOW I GOT HERE IS THE POINT.** My memory index still called `galloc.c` *"the ONE surviving
+lever"* — a line written before R773o closed it. I opened `galloc.c`, reasoned carefully from the
+source, and wrote up a discovery. **What I did not do was grep the record for `galloc`**, which is the
+one rule I have written down for exactly this (`grep-record-before-building`, itself created after an
+evening of instruments was rebuilt). Reading source is not a substitute for reading the record: the
+source tells you what the code does, the record tells you what has already been concluded about it.
 
-🔍 **WHERE THE COST PLAUSIBLY IS, and it is not the quarantine's *existence*.** With
-`QUARANTINE_N` 131072 the ring runs **saturated** (R704c measured 131072/131072, 141 MB held), so the
-steady state is the eviction path, and every `free` then does ~3 open-addressed probes into
-`QHASH_SZ = 262144` — **a 1 MB `uint32` table** — plus two 4-word canaries read through `gm_rd32`.
-Random probes into 1 MB miss cache on a phone; that is a credible account of why `free` outruns
-`malloc`, and it is a *representation* cost, not a *semantic* one.
+✅ **THE ONE THING THAT WAS ACTUALLY NEW, and it lands in the gap R773o explicitly left open.** R773o
+closes with *"Not claimed: that no allocator improvement exists… a cheaper canary or a
+smaller-but-still-safe ring might exist"* — both of which change the SAFETY parameters, which is why it
+sets a high bar. The header-bit idea changes neither: `qh_has()` exists only to answer *"is this pointer
+quarantined"*, `ALIGN` is 16 and `req2size()` plus every split keep sizes a multiple of 16, so `FLAGS`
+(bits 0-1) leaves **bit `0x4` provably free**. A `QINUSE` flag makes the lookup a test of a header word
+`galloc_free()` has *already loaded* for its `CIN()` double-free guard — deleting the 262,144-slot,
+**1 MB** open-addressed table and its cache misses, with **identical** ring depth, canary, held set and
+leak behaviour. It is a representation change, not a safety change.
 
-💡 **A CANDIDATE THAT KEEPS THE FIX EXACTLY: put the "held" bit in the chunk header.**
-`qh_has(a,p)` exists only to answer "is this pointer currently quarantined". `ALIGN` is 16 and
-`req2size()` plus every split keep sizes a multiple of 16, so the low four header bits are always
-zero while `FLAGS` uses only `PINUSE|CINUSE` = bits 0-1 — **bit `0x4` is provably free**. A `QINUSE`
-flag would turn the lookup into a test of a header word `galloc_free()` has *already loaded* for its
-`CIN()` double-free guard, deleting the 1 MB table and its misses with **no change to which blocks
-are held, for how long, or which are leaked**.
+⛔ **AND IT IS STILL NOT WORTH DOING, which is the useful half.** Price it before proposing it, per
+R773o's own instruction. R773n measured `free` at **181 ms across 84,406 crossings** in a load window.
+The hash probes are one part of ~8 guest reads + 2-3 probes, so even generously they are well under
+half of that — call it <80 ms — against a level load of **~30 s**: **under 0.3%**. In gameplay it is
+smaller still, since R775bt puts *all* bridges at 10% of frame and the allocator is a fraction of that.
+**A correct, safe, elegant optimisation worth a quarter of a percent is not a lever; it is a
+distraction with a good story.** Recorded so the next person who notices the 1 MB table can stop here
+instead of building it.
 
-⚠️ **NOT PROPOSED AS DONE, AND DELIBERATELY NOT ATTEMPTED TONIGHT.** I have not measured the split of
-the 2.14 µs, so "the hash probes dominate" is a hypothesis with a mechanism, not a result — and this
-file's own rule (R507, and R775ac) is that a plausible mechanism is not a measurement. The order is:
-price `qh_has` / `gl_can` / `galloc_free_real` separately first, then optimise whichever is actually
-hot. Recorded now because the *negative* half — **do not strip the quarantine** — is worth more than
-the optimisation and costs nothing to write down.
+🚧 **AND THE GATE THAT EXISTS FOR THIS DID NOT FIRE — here is its exact boundary, measured.**
+`REFUTED_APPROACHES.tsv` already carries a `galloc-headroom` row, and `test_refuted_approaches.sh`
+should in principle have refused the commit. Fed the original entry verbatim (recovered from
+`git show 9037d01:port/OPEN_FINDINGS.md`), the scanner returns **0 hits**. The cause is not the
+forward-looking word list — widening it to catch *"a candidate that…"* / *"then optimise"* still
+returns 0. **It is that the topic pattern and the forward-looking phrase must match THE SAME LINE.**
+My heading named `galloc`; my proposal sentence was *"put the 'held' bit in the chunk header"*, which
+names neither `galloc` nor `allocator`. Subject in the heading, mechanism in the body, and the two
+never meet on one line. So the gate stops a proposal that names its subject *in the same breath* —
+R775av's did — and cannot stop one that spreads across a paragraph. That is a real limit, not a bug
+to patch blind: paragraph-scope matching would need validating against the whole corpus, and the
+scanner's refutation-detection is what keeps its false-positive rate usable. **Recorded rather than
+widened, because the honest reading is that this gate reduces the odds and the grep discipline is
+still what actually prevents it.**
+
+📌 **THE STANDING WARNING SURVIVES INTACT, and it is the only part to carry forward:** do not
+strip the quarantine to make `free` cheaper. It **is** the UAF fix (cont.104); R586 measured 256-512
+write-after-free events in 12 minutes of play, so it fires constantly, and narrowing it once already
+reintroduced the fault as a stuck LDREX refcount. See R773o.
 
 
 ## 🐛 R775df — **THE EVIDENCE FOR TONIGHT'S HEADLINE CLAIM WAS GITIGNORED.** The claim was true; its support was one clone away from vanishing.
