@@ -9254,6 +9254,41 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐⭐⭐ R775cw — **WHY THE LEVEL GRID IS HALF-SPEED, MEASURED: each grid frame costs 2.26x more EMULATOR time. The frame is 86% Unicorn running the game's own ARM32 code.**
+
+Built the instrument R775cv asked for — `39788ce9016fd942`, the owner's exact configuration **plus
+only `ABSHIM_PERF`** (verified from the bytes: `perf=Y framehist=n slowcall=n opener=n`), inside the
+container with `--network none`. Measured 300-frame windows, idle, in both scenes back to back:
+
+| scene | 300 frames in | ms/frame | fps | emulator | bridges | JNI | Java swap/vsync |
+|---|---|---|---|---|---|---|---|
+| **level grid** | 24117 ms | 80.4 | **12.4** | **20784 ms (86%)** | 1936 ms, 3.28 M calls | 775 ms | 613 ms |
+| **in a level** | 11138 ms | 37.1 | **26.9** | **9183 ms (82%)** | 1050 ms, 1.76 M calls | 690 ms | 219 ms |
+
+🎯 **EMULATOR TIME PER FRAME: 69.3 ms on the grid vs 30.6 ms in a level — 2.26x. Frame time itself is
+2.17x. The emulator accounts for essentially the whole difference.** Not GL (736 vs 311 ms, and 3% of
+frame), not JNI (2-6%), not swap/vsync (1-2%). **The grid is slow because the GAME'S OWN ARM32 CODE
+does ~2.2x more work to produce one frame of the level-select screen.**
+
+⛔ **AND THIS WITHDRAWS R775cv's "NOT LUA" — MY INFERENCE WAS INVALID.** R775cv measured equal Lua
+opcodes/second in both scenes and concluded the extra per-frame cost must be non-Lua. **Per-frame
+cost is time-per-second ÷ frames-per-second.** With opcodes/second equal and the frame rate halved,
+opcodes PER FRAME are **2.17x** higher on the grid — which matches the measured emulator/frame ratio
+of **2.26x** almost exactly. **Equal-per-second was never evidence against Lua; it is what you expect
+when a scene needs twice the guest work per frame.** The measurement was fine; the reasoning on top
+of it was not, and it survived a commit because "same number in both scenes" *sounds* like an
+exclusion.
+
+📌 **WHAT THIS DOES AND DOES NOT SAY.** It says the cost is inside emulated guest code, and that
+per-frame guest work scales with the slowdown. It does **not** apportion that guest code between the
+Lua VM and the engine's own C++ — `ABSHIM_GPROF` would (R775bz did it for gameplay), and it has never
+been run on the grid. **That is the next step, and unlike the last two named next steps it is not
+excluded by an existing measurement.**
+
+🔁 **THIS IS ALSO R775bt CONFIRMED ON HARDWARE.** x86 measured emulator 61% of frame; the A56 reads
+**82-86%**. R775bs predicted the device would behave the same way and it does, more so. **"The
+emulator is the frame" is now a device fact, not an x86 extrapolation.**
+
 ## ⛔ R775cv — **THE LEVEL-SELECT SLOWNESS IS *NOT* LUA. Same opcode rate as gameplay, measured on the same build in one session — so the 1,082-scripts hypothesis is refuted.**
 
 R775cu left one question: **why** does the level grid run at ~14 fps when gameplay runs at ~23? Its
@@ -9288,9 +9323,17 @@ wall"*. The grid plainly draws more than a level — ~40 tiles with star overlay
 background, animated birds — but on a device where doubling the draw count is free, that cannot be
 why it runs at 14 fps. **Checking the prior cost one grep and saved a build.**
 
-⇒ **SO THE ELIMINATION NOW READS: not Lua (this entry), not asset I/O (R775cs), not the BELYIELD lock
-(R775ct), not GL draw volume (R132). What is left is CPU-SIDE work — engine C++ or the emulator —
-specific to the grid scene.** R775bt's `ABSHIM_PERF` split (emulator 61% / JNI-ART 13% / bridges 10%
+⛔ **THE "NOT LUA" CONCLUSION OF THIS ENTRY IS WITHDRAWN — the inference was invalid. See R775cw.**
+It argued: *Lua consumes the same time per second in both scenes, the grid renders fewer frames in
+that second, therefore the extra per-frame cost is non-Lua.* **That does not follow.** Per-frame cost
+IS time-per-second divided by frames-per-second: if Lua's time per second is constant and the frame
+rate halves, Lua's cost PER FRAME doubles — from exactly the same work. Equal opcodes/second is
+precisely what you expect if the grid needs ~2x the guest work per frame. **R775cw measured it
+directly and the emulator is 86% of the grid frame.** The measurement in this entry stands; the
+conclusion drawn from it does not.
+
+⇒ **(superseded) the elimination as it read: not Lua, not asset I/O (R775cs), not the BELYIELD lock
+(R775ct), not GL draw volume (R132).** R775bt's `ABSHIM_PERF` split (emulator 61% / JNI-ART 13% / bridges 10%
 / swap 14% / rasteriser 0.4%) is the instrument that would apportion it, run once per scene. **That
 build does not exist for arm64 with the owner's config; it is the named next step and is deliberately
 not guessed at.**
