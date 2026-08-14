@@ -9254,6 +9254,46 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐⭐ R775cx — **PROFILED THE GUEST ON THE LEVEL GRID: diffuse again (top block 1.70%), but the HOT CODE IS DIFFERENT FROM GAMEPLAY — the Lua VM drops down the list and float→int16 conversion and a range decoder come to the top.**
+
+Built `1dbde143bb7ccf17` — the owner's exact configuration **plus only `ABSHIM_GPROF`**
+(`gprof=Y perf=n slowcall=n opener=n`, read from the bytes) — and profiled 90 s idle on the Poached
+Eggs grid. Capture: `reports/shots/R775cx_grid_guest_profile.txt`, 51,942 distinct blocks,
+**`lost=0 (0.000%)`**.
+
+    #01 engine+0x00646b74  1.70%  hits=10,256,201     #07 engine+0x007c84fc  0.99%
+    #02 engine+0x00769818  1.53%  hits= 2,380,924     #08 engine+0x007c8348  0.98%
+    #03 engine+0x00768f70  1.44%  hits= 2,889,593     #09 engine+0x007de8b4  0.95%
+    #04 engine+0x0089bef4  1.21%                      #10/#11 0x007c800c/38  0.87%
+    #05 engine+0x00646b60  1.06%  hits=10,256,384     #12 engine+0x007d1724  0.83%
+
+📊 **STILL DIFFUSE — MORE SO THAN GAMEPLAY.** Top block **1.70%** here against **2.71%** in R775bz's
+gameplay profile. **No concentrated target on this screen either.**
+
+🎯 **BUT THE COMPOSITION CHANGED, AND THAT IS THE RESULT.** In gameplay the top block was
+`0x7de8b4` = `luaS_newlstr` at 2.71%. **On the grid that same block is #09 at 0.95%**, and the Lua VM
+addresses (`0x7c8…`, `0x7d1724` = `luaV_execute`'s dispatch, `0x7de8b4`) sit at 0.83-0.99%. The new
+leaders are all **below the Lua region** — engine C++:
+
+* **`#01 0x646b74` + `#05 0x646b60` are ONE loop** — hit counts 10,256,201 and 10,256,384 differ by
+  0.002%, so they are the same iteration. Disassembled: `vldmia r3!,{s15}` / `vcmpe.f32` against two
+  bounds / `movwgt #0x7fff` / `movmi #0x8000` / `vmulpl.f32` scale. **A saturating float → signed
+  16-bit conversion, 2.76% combined.**
+* **`#02 0x769818` + `#03 0x768f70`** — `cmp r3, #0x1000000` with `lsllo r3, r3, #8`: the
+  normalisation step of a **range coder** (the LZMA family's inner loop). **2.97% combined.**
+* **`#06 0x6f51b8`** — `movw sb, #0x7f7f`, the word-at-a-time byte-scan constant.
+
+⚠️ **THE INSTRUCTION PATTERNS ARE SOLID; THE ATTRIBUTIONS ARE INFERENCE AND ARE LABELLED SO.**
+"float→S16 with 0x7fff/0x8000 clamping" is what an **audio mixer** does converting PCM, and the menu
+plays music continuously — but this profile cannot prove the caller. Likewise a range coder is
+LZMA-shaped, and **R773f already refuted writing a native LZMA decoder** (0.86% of a level entry,
+"overstated 24x"); at ~3% of an idle menu frame it is not obviously better. **Neither is proposed as
+work — a hot block is not a lever (R775bz), and both would need their call sites established first.**
+
+🔗 **CONSISTENT WITH R775cw.** The grid needs ~2.2x the guest work per frame, and this shows that work
+is a *different mixture*, not simply more Lua. It also explains why R775cv's opcodes/second came out
+equal: **Lua's absolute rate is unchanged between scenes; the grid adds non-Lua guest work on top.**
+
 ## ⭐⭐⭐⭐⭐ R775cw — **WHY THE LEVEL GRID IS HALF-SPEED, MEASURED: each grid frame costs 2.26x more EMULATOR time. The frame is 86% Unicorn running the game's own ARM32 code.**
 
 Built the instrument R775cv asked for — `39788ce9016fd942`, the owner's exact configuration **plus
