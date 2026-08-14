@@ -9254,6 +9254,43 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## 📊 R775cq — **COLD LAUNCH ON THE OWNER'S BUILD: ~6.9 s to first pixels, ~15.5 s to a usable menu. Three samples, <1% spread — and it is NOT the same quantity as the documented "~30 s".**
+
+What the owner actually experiences when they tap the icon, measured on `162486ee8cf656a6` from the
+launch intent, `force-stop` + `logcat -c` before each run:
+
+| run | first rendered frame | `main_menu` marker |
+|---|---|---|
+| 1 | 6990 ms | 15575 ms |
+| 2 | 6889 ms | 15489 ms |
+| 3 | 6840 ms | 15473 ms |
+
+(a fourth, earlier run gave 6362 ms to first frame.) **Spread is 2% on first-frame and 0.7% on the
+menu.**
+
+🎯 **WHY THIS IS PRECISE WHERE FPS IS NOT, which is the transferable part.** R775cm needed three
+attempts and two refusals from its own harness to earn "~23-25 fps, ranging 18-30". This needed three
+runs and agrees to within a hundred milliseconds. **The difference is not care — it is the kind of
+quantity.** An fps figure is a RATE, estimated from a median of noisy windows over a scene that
+genuinely fluctuates; a launch time is an EVENT, and the log marker either has appeared or has not.
+**Rates need windowing discipline and floors; events need a marker and a clock.** Reaching for the
+same rigour on both would have been wasted on one and insufficient on the other.
+
+⚠️ **THIS DOES NOT CONTRADICT `ONDEVICE.md`'s "~30 s", AND MUST NOT BE READ AS SUPERSEDING IT.** That
+figure (R557/R558) is **~30 s to a PLAYABLE LEVEL on `af05dc37`**, timed *in-log from the first
+`abshim` line to `frame[601]`*. Mine is **time to the MENU on `162486ee`**, timed from the launch
+intent. Different endpoint, different build, different clock origin. **Two numbers measuring
+different things is not a discrepancy** — the same trap R775cm fell into by comparing this build's
+fps against a figure belonging to `af05dc37`.
+
+🐛 **AND THE FIRST ATTEMPT AT THIS MEASURED NOTHING FOR 161 SECONDS.** I polled for "the menu is up"
+by watching the SCREENSHOT'S BYTE SIZE, expecting the menu to be smaller than the splash. It is not —
+both land near 1.5 MB — so the break condition never fired and the loop emitted 40 tidy rows of
+`t+Ns shot=…B frames=…` that discriminated nothing. **The menu had been up for most of it.** One
+`screencap` and a look settled in seconds what 161 seconds of plausible-looking numbers could not.
+**A proxy that has never been shown to separate the two states it claims to separate is not an
+instrument.**
+
 ## ⭐⭐ R775co — **THE PORT WINS A LEVEL WITH NO HUMAN INPUT — and the win immediately exposed the next limitation. Also: the premise check's TRUE negative, beside yesterday's false one.**
 
 Second soak, same build (`162486ee8cf656a6`), 10 rounds, with R775cn's fixed gesture in place.
