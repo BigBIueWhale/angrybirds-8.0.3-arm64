@@ -1008,6 +1008,31 @@ fi
 if [ "${ABSHIM_BELYIELD:-default}" = 0 ]; then
     case "$OUT_APK" in *nobelyield*) ;; *) OUT_APK="${OUT_APK%.apk}-nobelyield.apk";; esac
 fi
+# R775eb: ABSHIM_ASAN=1 — build the shim under AddressSanitizer AND ship the app so the platform will
+# actually start it that way. This exists for bug #5, the owner's nondeterministic freeze-then-crash at
+# level entry. Every account of that bug is currently inference: the x86 mirror cannot reproduce it
+# (R775dy's defect is invisible under TSO by construction) and a tombstone names a faulting PC but not
+# which allocation was overrun or when it was freed. ASan names exactly that.
+#
+# THREE THINGS MUST ALL BE TRUE or this silently runs as an ordinary build — see the packaging step,
+# which asserts each: the shim is instrumented, lib/arm64-v8a carries the runtime + wrap.sh, and the
+# manifest says debuggable. The platform only honours wrap.sh for a debuggable application, so the
+# first two without the third produce an APK that looks sanitized and is not.
+#
+# NOT A CANDIDATE DELIVERABLE and never on the promotion path: it is debuggable, ~3x the .so size, and
+# slower. It is an instrument to be installed, crashed once, and read.
+# -fsanitize-recover=address IS NOT OPTIONAL HERE, and R775ec is why. The first ASan build aborted
+# during startup, before the game existed, on a REAL report from inside Unicorn's ARM CPU
+# construction (define_one_arm_cp_reg_with_opaque -> cpu_arm_init -> uc_init_engine): a free() of a
+# pointer ASan's allocator never handed out. Unicorn is a prebuilt static archive we do not compile,
+# so the defect cannot be fixed here and it is hit on EVERY launch. Without recover mode the
+# instrument therefore never reaches a single frame of gameplay — the exact window bug #5 lives in.
+# Recover mode makes reports non-fatal so the run continues and later errors are still reported;
+# it requires BOTH this compile flag and halt_on_error=0 in ASAN_OPTIONS (set in our wrap.sh).
+if [ "${ABSHIM_ASAN:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -fsanitize=address -fsanitize-recover=address -fno-omit-frame-pointer -g"
+    case "$OUT_APK" in *asan*) ;; *) OUT_APK="${OUT_APK%.apk}-asan.apk";; esac
+fi
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, running NO build. The naming rules are
 # spread over a dozen variant blocks and were where a real collision hid (see the comment above), so
 # they need a test; and a test that re-implemented them would be testing its own copy, not this file.
@@ -1169,6 +1194,47 @@ cp /tmp/shim.so                       lib/arm64-v8a/libAngryBirdsClassic.so   # 
 cp "$ENGINE"                          lib/arm64-v8a/libengine32.so            # original 32-bit engine (data, emulated)
 mkdir -p /tmp/aux && (cd /tmp/aux && unzip -o -q "$IN" 'lib/armeabi-v7a/*.so' 2>/dev/null || true)
 for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp "$f" lib/arm64-v8a/lib${b}32.so; done
+
+# R775eb: the ASan payload. The shim already carries DT_NEEDED on the runtime (the link asserts it
+# below), but a DT_NEEDED nobody ships is a dlopen failure at launch, and a runtime that loads SECOND
+# is an ASan that refuses to start ("ASan runtime does not come first in initial library list"). Both
+# are solved by wrap.sh, which LD_PRELOADs it before the app's own libraries — and wrap.sh is honoured
+# only for a debuggable application, which is why the manifest flip is part of this same block rather
+# than somewhere it could be skipped independently.
+if [ "${ABSHIM_ASAN:-0}" = 1 ]; then
+    _RT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/17/lib/linux/libclang_rt.asan-aarch64-android.so"
+    [ -f "$_RT" ] || { echo "   [FAIL] ASan requested but the arm64 runtime is missing: $_RT"; exit 1; }
+    cp "$_RT" lib/arm64-v8a/
+    # the NDK's own wrap.sh, not a hand-written one: it also sets the JDWP options the platform
+    # expects for a debuggable process, and gets the LD_PRELOAD ordering right for 32-on-64 devices.
+    _WRAP="$NDK/wrap.sh/asan.sh"
+    [ -f "$_WRAP" ] || { echo "   [FAIL] ASan requested but $_WRAP is missing"; exit 1; }
+    cp "$_WRAP" lib/arm64-v8a/wrap.sh
+    # halt_on_error=0 pairs with -fsanitize-recover=address: report and CONTINUE. Without it the
+    # Unicorn init bad-free (R775ec) kills the process before gameplay. The sed is asserted rather
+    # than trusted — if a future NDK renames the variable this must fail loudly, not ship an
+    # instrument that dies at launch.
+    sed -i 's/^export ASAN_OPTIONS=\(.*\)$/export ASAN_OPTIONS=\1,halt_on_error=0,detect_leaks=0/' lib/arm64-v8a/wrap.sh
+    grep -q 'halt_on_error=0' lib/arm64-v8a/wrap.sh || { echo "   [FAIL] could not add halt_on_error to wrap.sh — the NDK's asan.sh changed shape"; exit 1; }
+    chmod 0755 lib/arm64-v8a/wrap.sh
+    # debuggable=true, or the platform ignores wrap.sh entirely and this whole build is an ordinary
+    # one wearing an -asan filename. The tool REFUSES if it is already true, so a rebuild cannot
+    # report success without doing the work.
+    python3 /work/port/axml_set_debuggable.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml.dbg" \
+        || { echo "   [FAIL] could not set android:debuggable"; exit 1; }
+    mv "$WORK/AndroidManifest.xml.dbg" "$WORK/AndroidManifest.xml"
+    # ASSERT THE SHIM IS REALLY INSTRUMENTED. -fsanitize=address silently does nothing if it lands in
+    # a variable the compile line does not use, which is the exact shape of this project's four
+    # phantom artifacts (R276/R285/R298/R733aa). An -asan build with zero __asan_ references would
+    # measure "no memory bug found" because it contains no sanitizer.
+    _NASAN=$(readelf --dyn-syms -W lib/arm64-v8a/libAngryBirdsClassic.so 2>/dev/null | grep -ac '__asan_')
+    if [ "${_NASAN:-0}" -lt 8 ]; then
+        echo "   [FAIL] ABSHIM_ASAN=1 but the shim references only ${_NASAN:-0} __asan_ symbols —"
+        echo "          it is NOT instrumented. Refusing to write an APK that would measure nothing."
+        exit 1
+    fi
+    echo "   ASan: runtime + wrap.sh staged, manifest debuggable, shim references $_NASAN __asan_ symbols"
+fi
 
 # Inject the level-script VFS manifest data/script_paths.json (NOT bundled in the APK; normally
 # runtime-staged). Without it the scene loader can't map scripts -> IOException/JSON errors -> the

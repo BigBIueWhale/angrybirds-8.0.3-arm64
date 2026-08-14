@@ -533,6 +533,20 @@ if [ "${ABSHIM_UBSAN:-0}" = 1 ]; then
   # paths a playthrough exercises?" A clean full run answers it; a SIGILL localises the first one.
   SANFLAG="-fsanitize=undefined -fsanitize-trap=all -fno-omit-frame-pointer"
 fi
+# R775eb: ABSHIM_ASAN=1 — AddressSanitizer, the mirror arm of the arm64 diagnostic build for bug #5.
+# UNLIKE the UBSan arm above, ASan CANNOT run in trap mode: the whole point is the report (which
+# allocation, allocated where, freed where), and that requires the runtime. So the DT_NEEDED warning
+# above applies in full and the answer is to actually ship the .so and LD_PRELOAD it via wrap.sh —
+# see the packaging block. Its purpose here is NOT to find bugs on x86; it is to prove the wrap.sh +
+# debuggable + preload MECHANISM engages on a real Android before the arm64 twin is handed to the
+# owner, because an instrument that silently does not start would burn a device session.
+if [ "${ABSHIM_ASAN:-0}" = 1 ]; then
+  [ "${ABSHIM_UBSAN:-0}" = 1 ] && { echo "  [FAIL] ABSHIM_ASAN and ABSHIM_UBSAN are mutually exclusive"; exit 1; }
+  # -fsanitize-recover=address: see the long note in build_apk.sh. Unicorn's ARM CPU init trips a
+  # real bad-free on every launch (R775ec) and Unicorn is a prebuilt archive we do not compile, so
+  # without recover mode the instrument aborts before reaching gameplay and can never see bug #5.
+  SANFLAG="-fsanitize=address -fsanitize-recover=address -fno-omit-frame-pointer -g"
+fi
 # LVM_MAXRUN=N — cap the native Lua VM's run length, so fps-vs-run-length can be swept with ONE
 # baseline. R136q called the VM structurally capped from bail CAUSES; this measures whether run
 # length still buys frame rate at all. Implies ABSHIM_LUAVM_FAST (nothing to cap otherwise).
@@ -1186,6 +1200,15 @@ if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsb.apk";
 if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luainsa.apk"; fi
 # Appended, per R775ao — an assignment here would eat whatever named the build.
 if [ "${ABSHIM_PERF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-perf.apk"; fi
+# R775eb: APPENDED, like the block above and for the same reason — the assignment-form names earlier
+# in this file overwrite one another, and 38.9% of flag PAIRS eat a name (R775am measured it).
+if [ "${ABSHIM_ASAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-asan.apk"; fi
+# R775eg: ABSHIM_HEAPHW is a BYTE-CHANGING flag that had no name of its own on this path — it was
+# only named in combination with ABSHIM_MIRROR (two special cases above). So `HEAPHW=1` with any
+# other flag set produced a filename already owned by a differently-compiled binary, and the R775am
+# overwrite guard (correctly) refused the build rather than destroy the earlier artifact. Appended,
+# not assigned, for the reason documented on the ASan line above.
+if [ "${ABSHIM_HEAPHW:-0}" = 1 ]; then case "$X86R_APK" in *heaphw*) ;; *) X86R_APK="${X86R_APK%.apk}-heaphw.apk";; esac; fi
 # <<< X86 NAMING BLOCK END (R775ao)
 
 # ABSHIM_PRINT_NAME=1 — resolve the output name and exit, building NOTHING. Modelled on the same
@@ -1208,6 +1231,32 @@ cp /tmp/shim_x86.so  lib/x86_64/libAngryBirdsClassic.so
 cp "$ENGINE"         lib/x86_64/libengine32.so
 mkdir -p /tmp/aux && (cd /tmp/aux && unzip -o -q "$IN" 'lib/armeabi-v7a/*.so' 2>/dev/null || true)
 for b in js adcolony; do f=/tmp/aux/lib/armeabi-v7a/lib$b.so; [ -f "$f" ] && cp "$f" lib/x86_64/lib${b}32.so; done
+
+# R775eb: ASan payload — the mirror of the arm64 block in build_apk.sh, deliberately kept structurally
+# identical so that validating the mechanism HERE is evidence about THERE. Any divergence between the
+# two blocks would make the x86 result stop transferring, which is the only reason this build exists.
+if [ "${ABSHIM_ASAN:-0}" = 1 ]; then
+    _RT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/17/lib/linux/libclang_rt.asan-x86_64-android.so"
+    [ -f "$_RT" ] || { echo "   [FAIL] ASan requested but the x86_64 runtime is missing: $_RT"; exit 1; }
+    cp "$_RT" lib/x86_64/
+    _WRAP="$NDK/wrap.sh/asan.sh"
+    [ -f "$_WRAP" ] || { echo "   [FAIL] ASan requested but $_WRAP is missing"; exit 1; }
+    cp "$_WRAP" lib/x86_64/wrap.sh
+    # see build_apk.sh — recover mode needs halt_on_error=0 or the Unicorn init bad-free (R775ec)
+    # aborts the process before a single frame renders.
+    sed -i 's/^export ASAN_OPTIONS=\(.*\)$/export ASAN_OPTIONS=\1,halt_on_error=0,detect_leaks=0/' lib/x86_64/wrap.sh
+    grep -q 'halt_on_error=0' lib/x86_64/wrap.sh || { echo "   [FAIL] could not add halt_on_error to wrap.sh — the NDK's asan.sh changed shape"; exit 1; }
+    chmod 0755 lib/x86_64/wrap.sh
+    python3 /work/port/axml_set_debuggable.py "$WORK/AndroidManifest.xml" "$WORK/AndroidManifest.xml.dbg" \
+        || { echo "   [FAIL] could not set android:debuggable"; exit 1; }
+    mv "$WORK/AndroidManifest.xml.dbg" "$WORK/AndroidManifest.xml"
+    _NASAN=$(readelf --dyn-syms -W lib/x86_64/libAngryBirdsClassic.so 2>/dev/null | grep -ac '__asan_')
+    if [ "${_NASAN:-0}" -lt 8 ]; then
+        echo "   [FAIL] ABSHIM_ASAN=1 but the shim references only ${_NASAN:-0} __asan_ symbols — not instrumented."
+        exit 1
+    fi
+    echo "   ASan: runtime + wrap.sh staged, manifest debuggable, shim references $_NASAN __asan_ symbols"
+fi
 
 # Inject the level-script VFS manifest `data/script_paths.json`. It is NOT bundled in the APK
 # (normally runtime-staged); without it AAssetManager_open('data/script_paths.json') fails ->

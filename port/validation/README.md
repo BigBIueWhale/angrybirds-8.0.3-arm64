@@ -820,6 +820,10 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/test_provattrib.sh` | no device script may attribute a measurement to a HARDCODED build (R775dl). |
 | `port/validation/test_playrec.sh` | the docs must not disagree about which build to PLAY — internal consistency is not agreement. @stage1. |
 | `port/validation/test_phonesession.sh` | phone_session.sh must run exactly what ONDEVICE.md documents, in that order. |
+| `port/validation/emu_entryleak.sh` | does repeated LEVEL ENTRY leak? samples VmRSS/VmSize per entry — killed the leak hypothesis for bug #5 (R775ee). |
+| `port/validation/emu_asan_probe.sh` | does the app-level ASan mechanism (wrap.sh + debuggable + preload) actually engage on a real Android? (R775eb). |
+| `port/validation/test_asanbuild.sh` | the ASan diagnostic build cannot silently decay into an ordinary one. @stage1. |
+| `port/axml_set_debuggable.py` | flip `android:debuggable` false→true in binary AXML, so the platform honours `wrap.sh` (R775eb). |
 | `port/validation/test_proxyflags.sh` | an ABSHIM_* switch the PRODUCT compiles must not be silently dropped by the PROXY. @stage1. |
 | `port/validation/test_recapture.sh` | prove log_recapture_audit.py detects appended `adb logcat` captures. |
 | `port/validation/test_trapexit.sh` | an INT/TERM handler must EXIT, not fall back into the run. @stage1. |

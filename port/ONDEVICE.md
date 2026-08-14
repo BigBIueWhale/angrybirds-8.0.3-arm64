@@ -308,6 +308,126 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
+## 🐛 BUG #5 — the owner's crash. THE HIGHEST-VALUE THING TO DO WITH A CONNECTED PHONE.
+
+Everything below is prepared, built and waiting. ⚠️ **The phrase that used to sit here — "none of it
+can be done without the device" — WAS TRUE WHEN WRITTEN AND IS NOW FALSE:** the crash reproduces on the
+x86 mirror (see the 🎯 block below). Corrected in place rather than left standing above its own
+refutation, which is this project's most common documentation defect. **It is
+also, deliberately, not a numbered step** — same reason as the section above: the orchestrator derives
+its plan from the fenced blocks under the *next* heading, so these must stay outside it.
+
+**What the owner reported, in their words:** losing a level and replaying, *"the third time the very
+first bird pulling the slingshot back causes the game to freeze then crash and the bird is never
+released"*; and separately, *"went into one of the levels, and it crashed when the bird was initially
+loading into the slingshot, before I even touched anything. It's nondeterministic."* New within the
+last ~7 days of 2026-08-13.
+
+**What is actually known.** One real arm64-only defect was found — `bf_waiting[1]`, a relaxed atomic
+steering control flow, invisible on x86 by construction (R775dy, corrected for completeness by
+R775ea) — and fixed behind `ABSHIM_BELORDER`, verified at the instruction level (`ldar` 1 → 3). It is
+**a defect regardless of bug #5 and is NOT proven to be its cause.** ~~The x86 mirror cannot reproduce
+the crash even with the handoff rate raised ~30x (40 level entries, clean).~~ ⚠️ **That amplification
+run is not the exoneration it reads as: the ~30x build carried NO Lua inserts**, and the crash has only
+ever been seen with inserts *and* BELYIELD together. It rules out "BELYIELD alone at 30x", not the
+combination — which is exactly what did reproduce.
+
+🎯 **BIGGEST CHANGE — READ THIS BEFORE PLANNING A DEVICE SESSION: THE CRASH NOW REPRODUCES OFF-DEVICE
+(R775ee, 2026-08-14).** On the x86 mirror, with a build carrying **both** Lua inserts *and* BELYIELD
+(`67469b196e316b33` — the owner's combination, which had never been built for x86 before), re-entering
+a level **25 times with no input**:
+
+    entry 22: PROCESS DIED during level entry (frames 7801 -> 7801)   "Angry Birds has stopped"
+    h_fatal 0 · ANR/crash 1                                            DRAGCRASH FAIL=1
+
+Frame counter frozen, then a hard crash — matching the owner's second report in every observable
+respect. **So bug #5 is NOT arm64-only**, and the phone is **no longer the bottleneck** for diagnosing
+it: it can be bisected on a mirror that rebuilds in minutes.
+
+⚠️ **CONSEQUENCE FOR THE LADDER BELOW.** `ABSHIM_BELORDER` fixes an arm64-only defect (a relaxed atomic
+invisible under x86-TSO). Since the crash occurs **on x86**, that defect is **not necessary** to
+produce it, so BELORDER is no longer the leading candidate — it is still a real bug worth fixing, but
+row 2 is no longer "the fix". **The ladder is still worth running** (it costs little and the arm64
+behaviour may differ), but the *cheaper and now more promising* path is off-device bisection.
+
+*(The earlier lose-path run — 2 losses + four 4000 ms drags — was clean, `FAIL=0`. That negative was
+real but tiny: 4 samples against what later measured as a **~1-in-157** event. It is why the drag path
+is not the trigger — and why nothing here should be called "not reproducible" without the entry count
+beside it. **Measured rate after three runs (22✝, 45✓, 90✓): 1 death in 157 entries ≈ 0.64%/entry**,
+so a clean arm needs ~470 entries (~70 min) before silence means anything.)*
+
+### Run the CONTROL first. It tests the premise, and it is the cheapest thing here.
+
+**Filenames are given in full and were checked against `out/` on 2026-08-14 — every digest below
+resolves to a file that exists.** (An earlier draft of this very table mislabelled row 1; a mislabelled
+install spends the window and produces an uninterpretable result.)
+
+| # | install (`out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-…`) | digest | what a crash here would mean |
+|---|---|---|---|
+| 1 | `…-nobelyield.apk` — **no aspect fix, no Lua inserts, no BELYIELD** | `a2225cbdadab641a` | **the coarse premise test.** The oldest arm here by far. If it *also* crashes, then "new in the last 7 days" is wrong, and BELYIELD — which this build does not contain — cannot be the cause. Cheapest possible refutation of the whole ladder, so it goes first. |
+| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `85447e3d48660393` | the candidate fix (R775dy). **No crash here + a crash on the owner's current build is the result that matters.** |
+| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `21764a308b0418f8` | bounds yields per BEL hold instead of ordering the flag — an independent mechanism, so it discriminates *which* property mattered |
+| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `6a5c4d76eaf4e8f5` | BELYIELD off entirely, everything else held at the play config — the blunt bisection arm, and the one that isolates BELYIELD from rows 1's other differences |
+
+Reproduce the way the owner does: **enter a level, lose, replay, lose, replay.** The report is
+specific that the third entry is when it bites, and that no input is needed.
+
+**After ANY crash, before doing anything else** — logcat is a ring buffer and the evidence scrolls out:
+
+```bash
+bash port/validation/phone_crashlog.sh
+```
+
+### ⛔ The ASan instrument — BUILT, MECHANISM PROVEN, BUT CURRENTLY BLOCKED. DO NOT TAKE IT TO THE PHONE YET.
+
+**Status as of 2026-08-14 (R775ec): it aborts during startup on EVERY build, before a single frame.**
+ASan reports a `bad-free` inside Unicorn's ARM CPU construction (`helper.c:7750`, reached from our
+`JNI_OnLoad` → `cpu_create`), and an allocator error cannot be survived — `-fsanitize-recover` does
+not cover it, and no `ASAN_OPTIONS` setting continues past one. The code at that line is **provably
+correct C** (the callee `g_strdup`s the name at `helper.c:7501`, so freeing the original is right), so
+this is an ASan interposition artifact, not a defect in the port or the game.
+
+**Unblocking it is one cheap experiment, not a rewrite** — see R775ec: a ~10-line `vasprintf`/`free`
+test under ASan in the emulator, and if confirmed, a one-line change to `g_strdup_vprintf` plus a
+Unicorn rebuild. **Until that is done, the ladder above is the device work; this section is not.**
+
+The rest of this section describes the instrument for when it IS unblocked:
+
+🛑 **DO NOT INSTALL `5317eedf81b1aea3` — IT ABORTS AT LAUNCH. It is superseded; the digest below is
+the one to use.** (R775ec: without `-fsanitize-recover=address` ASan kills the process on Unicorn's
+startup bad-free, before a single frame. Recorded rather than quietly deleted because a stale digest
+in a device doc is exactly how a window gets spent on a build that cannot run.)
+
+`angrybirds-8.0.3-arm64-…-luainsa-luainsb-belyield30ms-quiet-asan.apk` — built from the play build's
+exact config plus AddressSanitizer **in recover mode**. A tombstone names a faulting PC; ASan names
+*which allocation, allocated where, freed where*. Install it, reproduce the crash once, then run
+`phone_crashlog.sh` — its `AddressSanitizer` lines are the answer.
+
+⚠️ **Its digest is deliberately NOT quoted here yet**: the recover-mode arm64 rebuild had not been run
+and verified at the time this was written, and quoting a digest for an artifact nobody has checked is
+the defect above wearing a different hat. Resolve it at use time:
+`ls out/*asan*.apk` then `sha256sum` it, and confirm the shim carries the `_noabort` report variants
+(`readelf --dyn-syms -W … | grep -c __asan_` should be **50**, not 40 — 40 means the pre-recover build).
+
+* It is **debuggable, ~3x the .so size (9.9 MB vs ~3 MB, APK ~99 MB) and slower**. It is an
+  instrument, never a candidate build, and **must be replaced with a normal build afterwards** —
+  `install -r` the play build again; saves survive because the signer is the same.
+* **Expect it to be slower but playable.** Unicorn is a prebuilt archive compiled *without* the
+  sanitizer, and R775bt measured the emulator at 61% of frame time, so most of the hot path is
+  uninstrumented; the cost falls on the shim's own C plus ASan's allocator. Not measured on the A56 —
+  if it turns out too slow to reach the third level entry, say so rather than concluding "no crash".
+* ⚠️ **`android:debuggable="true"` is what makes wrap.sh run, and it also means anything with adb
+  access can attach to the process.** Acceptable for a USB-only debugging session on your own phone;
+  it is a further reason this build does not stay installed.
+* The wrap.sh + debuggable + preload mechanism is **verified on the x86 mirror**
+  (`emu_asan_probe.sh`), and verified the strongest way available: Android's own package manager
+  reports `DEBUGGABLE`, and on the first run **ASan loaded, interposed, and emitted a full
+  symbolicated report with stacks** (R775ec). A mechanism that produces a report is not in doubt.
+* ⚠️ **A CLEAN ASan RUN IS NOT "NO MEMORY BUG".** Nothing yet injects a fault, so there is no positive
+  control proving ASan *would* report one. If the phone run comes back clean, that control has to be
+  built before the clean result may be quoted. Absence of a report is not evidence of absence — this
+  file exists partly because that mistake keeps getting made here.
+
 ## When the phone is connected: the six things worth running, in order
 
 > **One command runs all six in this order:** `bash port/validation/phone_session.sh`

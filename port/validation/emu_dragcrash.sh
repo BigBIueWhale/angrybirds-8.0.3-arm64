@@ -134,6 +134,40 @@ if [ "${ABSHIM_ENTRY_LOOP:-0}" -gt 0 ] 2>/dev/null; then
         if [ -z "$p" ]; then
             say "  entry $e: PROCESS DIED during level entry (frames $f0 -> ${f1:-?})"
             adb exec-out screencap -p > "$OUT/emu_entry_died.png" 2>/dev/null
+            # R775ee: CAPTURE THE EVIDENCE, NOT JUST THE FACT. The first time this branch ever fired
+            # (entry 22/25, 2026-08-14 — the first off-device reproduction of bug #5) it saved a
+            # screenshot and nothing else, and the container is --rm, so the crash buffer, the native
+            # backtrace and any tombstone were destroyed seconds after the only event worth having.
+            # A harness that detects the rare thing and discards its cause wastes the reproduction.
+            {
+              echo "==== entry $e died; frames $f0 -> ${f1:-?} ===="
+              echo "---- crash buffer ----";      adb logcat -d -b crash 2>/dev/null | tail -200
+              echo "---- native/DEBUG lines ----"
+              adb logcat -d 2>/dev/null | grep -aE 'DEBUG|libc |Fatal signal|backtrace|#0[0-9]|SIGSEGV|SIGABRT|abort|tombstone|lowmemory|ActivityManager.*(die|kill|ANR)' | tail -200
+              echo "---- shim's last words ----"; adb logcat -d -s abshim 2>/dev/null | tail -200
+              echo "---- tombstones ----"
+              for t in $(adb shell "ls -t /data/tombstones/ 2>/dev/null | head -2" 2>/dev/null | tr -d '\r'); do
+                  echo "-- /data/tombstones/$t --"; adb shell "cat /data/tombstones/$t" 2>/dev/null | tr -d '\r' | head -250
+              done
+              # ANR TRACES. The observed signature is "frame counter FREEZES, then the process dies"
+              # — a hang before the death — and a hang leaves its evidence here, not in a tombstone.
+              # `phone_crashlog.sh` has collected these since it was written; this script did not, so
+              # the one death captured so far could have been an ANR-kill with its only record
+              # discarded. A capture that cannot distinguish "hung then killed" from "native fault"
+              # cannot answer the question it exists for.
+              echo "---- ANR traces ----"
+              for a in $(adb shell "ls -t /data/anr/ 2>/dev/null | head -2" 2>/dev/null | tr -d '\r'); do
+                  echo "-- /data/anr/$a --"; adb shell "cat /data/anr/$a" 2>/dev/null | tr -d '\r' | head -300
+              done
+              echo "---- ANR / kill verdicts from the framework ----"
+              adb logcat -d 2>/dev/null | grep -aE "ANR in|Reason:|am_anr|am_kill|am_proc_died|Force finishing" | tail -60
+              echo "---- full tail ----";         adb logcat -d 2>/dev/null | tail -400
+            } > "$OUT/emu_entry_died.txt" 2>&1
+            say "     evidence -> reports/shots/emu_entry_died.txt ($(wc -l < "$OUT/emu_entry_died.txt" 2>/dev/null) lines)"
+            # Report BOTH counts side by side: they discriminate the two failure modes, and a
+            # capture that only counted one would silently answer the wrong question.
+            say "     fatal-signal lines: $(grep -acE 'Fatal signal|SIGSEGV|SIGABRT' "$OUT/emu_entry_died.txt" 2>/dev/null)  (native fault)"
+            say "     ANR / kill lines:   $(grep -acE 'ANR in|am_anr|am_kill|am_proc_died' "$OUT/emu_entry_died.txt" 2>/dev/null)  (hung then killed)"
             died=1; FAIL=1; break
         fi
         [ $((e % 5)) = 0 ] && say "  entry $e/$ABSHIM_ENTRY_LOOP: alive (frames $f1)"

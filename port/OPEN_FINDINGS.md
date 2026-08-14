@@ -9405,6 +9405,476 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧯 R775eg — **THE GUEST ARENA WAS MEASURED PROPERLY AND IT IS FLAT — but the measurement found something else: THE UAF QUARANTINE IS 100% FULL FROM THE FIRST LEVEL ENTRY.**
+
+R775ee concluded "bug #5 is not memory exhaustion" from a flat `VmRSS`. **That did not follow**, and
+R775ee now says so: the engine heap is a **fixed pre-mapped 512 MB arena**, fully resident after the
+first level loads (the `+364 MB` at entry 1 *is* the arena), so blocks leaked inside it cannot move the
+process's resident set. `VmRSS` is structurally blind to the guest heap. `galloc.c:118` even documents
+a leak in that arena — *"the WAF path LEAKS blocks permanently (~1300/hour, R588) … the quarantine's
+budget and the leak's budget are the same budget"* — and `galloc.c:64` records a single tutorial win
+already peaking at **221 MB of 512 MB**.
+
+✅ **SO IT WAS MEASURED WITH THE RIGHT INSTRUMENT** (`ABSHIM_HEAPHW=1`, which makes galloc report the
+arena every 4096 alloc events via `__android_log_print`, so it lands in logcat with no stdio
+redirection). Same build config as the reproducing one, plus HEAPHW:
+
+    entry   VmRSS(MB)   arena_used(KB)   qcount
+      1        516         214643        131072/131072
+      2        529         214262        131072/131072
+      3        533         214262        131072/131072
+      5        538         214252        131072/131072
+      7        537         214250        131072/131072
+      9        539         214248        131072/131072
+
+    ...
+     45        539         214205        131072/131072      survived 45 entries
+
+⇒ **ARENA USE IS FLAT ACROSS ALL 45 ENTRIES — 214,643 KB -> 214,205 KB, i.e. slightly DOWN, holding at
+~41% of the 512 MB cap.** Repeated level entry does not grow the guest heap either. **Arena exhaustion
+is ruled out**, now on evidence that could actually have shown it — and with it the last form of the
+memory hypothesis. Host heap: flat (R775ee). Guest arena: flat (here). Neither is the mechanism.
+
+🎯 **BUT THE SAME TABLE SHOWS `qcount = 131072/131072` ON EVERY SINGLE ENTRY, INCLUDING THE FIRST.**
+The use-after-free quarantine is **saturated from the first level and never recovers**. That matters
+because of what the quarantine is *for*: `galloc.c:40` documents a real engine defect — *"a std::string
+COW `_Rep` that is freed one refcount too early (a premature free under the shim's timing) while the
+scene tree still references it"* — and `galloc.c:56` states the design tradeoff outright: **"Bigger =
+longer UAF protection (fewer nondeterministic [failures])"**. A full ring means every new free evicts
+an older held block, so the protection window is pinned at its floor for the entire session.
+
+🔗 **AND galloc DESCRIBES THIS EXACT FAILURE SIGNATURE.** `galloc.c:52` — a double-free that escapes
+the guard "really-frees an IN-USE block onto the free-list -> the new owner overwrites fd/bk -> a
+CYCLIC free-list -> **galloc_malloc's first-fit walk spins forever** (observed: PC stuck in RG_STUB
+malloc)". A spinning malloc is precisely the observed **"frame counter FREEZES (7801 -> 7801), then the
+process dies"**. Scene/registry build is level entry. The timing is what BELYIELD changes.
+
+⚠️ **STATED AS A HYPOTHESIS, NOT A CONCLUSION.** Nothing here shows a UAF or a cyclic free-list
+actually occurred during the crash — the quarantine being full is a *standing condition*, true on
+every run including the ~156 entries that did NOT crash, so it cannot by itself explain why entry 22
+died and entry 21 did not. It is a plausible mechanism with the right shape and the right location,
+which is more than any previous candidate had, and it is **directly testable**: `ABSHIM_WAFDATA=1`
+compiles in the write-after-free detector. If WAFs fire during repeated level entry, the mechanism is
+real; if none ever fire, this is a dead end and should be recorded as one.
+
+🐛 Two defects found on the way, both fixed: `ABSHIM_HEAPHW` was a **byte-changing x86 flag with no
+filename of its own** (named only in combination with `ABSHIM_MIRROR`), so the R775am overwrite guard
+correctly refused to write it over a differently-compiled artifact — the guard doing exactly its job.
+And this harness's arena parser looked for `WAF-leak=` where the format string says `WAF-leaked=`,
+which is why the leak column reads `-` above; the two columns the conclusion rests on were unaffected.
+
+## 🔮 R775ef — **ARM C PRE-REGISTERED: what an amplified-BELYIELD run must show to implicate it, written BEFORE the run.**
+
+Built and verified, not yet run:
+
+    angrybirds-8.0.3-x86shim-release-openlevels-belyield1ms-luainsb-luainsa.apk = fa54352e65c7658b
+    compile line: -DABSHIM_LUAINSB -DABSHIM_LUAINSA -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=1
+
+Identical to the reproducing build (`67469b196e316b33`) except the BEL hold-breaker threshold:
+**30 ms -> 1 ms, i.e. ~30x the handoff rate.** One variable.
+
+📌 **THE PREDICTION, FIXED IN ADVANCE.** Baseline is **1 death in 157 entries (0.64%/entry)**.
+
+    IMPLICATES BELYIELD:  a death within the first ~30 entries. At baseline that has probability
+                          1-(1-0.0064)^30 = 17.5%, so an early death is ~5x more likely under the
+                          hypothesis than under chance. Two early deaths in two runs would be decisive.
+    EXONERATES NOTHING:   any clean result. At 0.64%, even 90 clean entries is a 56% outcome at
+                          baseline — silence here carries almost no information, which is exactly the
+                          trap R775dw's "40 entries, clean" fell into.
+
+⚠️ **WRITTEN DOWN FIRST ON PURPOSE.** This project's recurring failure is reading a null as a verdict
+after the fact (R775ed's 4 rounds; R775dw's 40 entries; R775dy's elimination argument). Fixing the
+decision rule *before* seeing the data is the cheapest available defence, and it costs one paragraph.
+
+🧭 **IF ARM C IS CLEAN, DO NOT CONCLUDE "NOT BELYIELD".** The honest next step is the reverse arm —
+BELYIELD *without* the inserts — since the crash has only ever been seen with both, and no run has
+isolated which. And note the cheapest real discriminator may not be statistical at all: **capture one
+crash with the now-complete evidence branch** (ANR traces + tombstones + framework kill lines) and read
+what killed it. One captured stack beats any number of survival counts.
+
+## 🚨🎯 R775ee — **BUG #5 REPRODUCED OFF-DEVICE. It is NOT arm64-only, and that refutes a conclusion I reached one hour earlier in this same session.**
+
+`ABSHIM_ENTRY_LOOP=25` against the R775ed build — both Lua inserts *and* BELYIELD, the owner's actual
+combination — re-entering the level with **no input whatsoever**:
+
+    entry  5/25: alive (frames 1801)
+    entry 10/25: alive (frames 3901)
+    entry 15/25: alive (frames 5701)
+    entry 20/25: alive (frames 7501)
+    entry 22:    PROCESS DIED during level entry (frames 7801 -> 7801)
+    h_fatal 0 · ANR/crash 1 · alive at end: ''      DRAGCRASH FAIL=1
+
+**The frame counter froze — 7801 -> 7801, no advance — and then the process died.** The screenshot is
+Android's own dialog: **"Angry Birds has stopped"**. A hard crash, not an ANR, and `h_fatal 0` means
+the shim's own fault handler never fired.
+
+🔁 **THIS MATCHES THE OWNER'S SECOND REPORT IN EVERY OBSERVABLE RESPECT** — *"went into one of the
+levels, and it crashed when the bird was initially loading into the slingshot, before I even touched
+anything. It's nondeterministic."* Level entry; no input; freeze then crash; and it took **22 entries**
+to appear, which is exactly the "nondeterministic" they described. Not *proven* to be the same defect —
+one x86 crash is not identification — but every observable matches and nothing contradicts.
+
+🛑 **AND IT OVERTURNS WHAT I CONCLUDED EARLIER TODAY.** R775ed (written ~1 hour before this) closed
+with *"what survives is (c) arm64 thread timing"* and raised `ABSHIM_BELORDER` to leading candidate by
+exclusion. **That is now wrong on its central point:** the crash happens on **x86**, where R775dy's
+relaxed-atomic defect is invisible by construction. So:
+
+  * **A relaxed atomic on AArch64 is NOT NECESSARY to produce this crash.** `ABSHIM_BELORDER` is still
+    a real defect and still worth fixing — but the case for it being *the fix for bug #5* is
+    substantially weakened, and promoting it on the strength of R775ed's elimination would have been
+    promoting the wrong thing on an argument that had just been falsified.
+  * The device ladder in ONDEVICE.md leading with the CONTROL was the right call for the right reason.
+
+⚠️ **WHY R775ed's NEGATIVE WAS NOT WRONG, ONLY NARROW — the lesson worth keeping.** The lose-path run
+(2 losses + 4 drag rounds) was clean and I labelled it a *weak* negative at the time, explicitly
+because the sample was tiny against a bug the owner calls nondeterministic. That caveat is what saved
+it: the very next run, differing only in walking **25 entries instead of 4 rounds**, reproduced. **The
+drag path was never the trigger; entry count was.** A negative from a 4-sample run against a ~1-in-22
+event is not evidence of absence, and this is the cleanest demonstration of that in the whole file.
+
+🔬 **HARNESS DEFECT FOUND AT THE WORST POSSIBLE MOMENT, NOW FIXED.** The death branch saved a
+screenshot **and nothing else** — no crash buffer, no native backtrace, no tombstone — and the
+container is `--rm`, so the cause was destroyed seconds after the only event worth having. The first
+firing of a branch is where you learn what it forgot to collect. It now dumps the crash buffer, DEBUG/
+libc backtrace lines, the shim's own log and the two newest tombstones to
+`reports/shots/emu_entry_died.txt`.
+
+🔁 **AND THAT FIX WAS ITSELF INCOMPLETE — caught by re-reading the SIGNATURE, not the code.** The
+observed behaviour is *"the frame counter FREEZES (7801 -> 7801), then the process dies"*: **a hang
+before the death.** A hang that gets killed leaves an **ANR trace**, not a tombstone — and the first
+version of this fix collected tombstones and no ANR traces, so a capture of the most likely mode would
+have come back empty and read as "no evidence found". `phone_crashlog.sh` has collected `/data/anr/`
+since it was written; this script simply never did. It now collects `/data/anr/`, the framework's
+`ANR in|am_anr|am_kill|am_proc_died` lines, and **prints the two counts side by side** —
+`fatal-signal (native fault)` vs `ANR / kill (hung then killed)` — because a capture that counts only
+one of them silently answers a different question than the one asked.
+
+📊 **RUN 2 (45 entries, same APK, same mode) SURVIVED — and that is data, not a disappointment.**
+
+    entries  5→10  10→15  15→20  20→25  25→30  30→35  35→40  40→45
+    frames  +1800  +1800  +2100  +1800  +1800  +1800  +1800  +2100      survived 45 entries
+
+Two things follow, and both cut AGAINST the leak hypothesis I had just called leading:
+
+  * **Run 2 went FURTHER than run 1 without dying (45 vs 22).** Under monotonic growth, more entries
+    means more pressure and a *higher* chance of death. Surviving twice as many entries is the wrong
+    direction for a simple leak.
+  * **Frames per entry are FLAT** — ~360-420 across all 45, no drift. A process being squeezed toward
+    an OOM would normally show GC pressure as a slowdown first. Nothing.
+    ⚠️ I briefly read the post-loop `round 1: +300` as that slowdown; it is not comparable (run 1's
+    rounds followed lose-mode, a different game state) and `round 2` came back at **+600**, matching
+    run 1 exactly. Withdrawn before it reached a conclusion.
+
+🧊 **AND THE LEAK HYPOTHESIS IS DEAD — MEASURED, NOT ARGUED.** `emu_entryleak.sh` (new, this entry)
+samples `VmRSS`/`VmSize` from `/proc/<pid>/status` on every entry. 45 entries, same build:
+
+    entry    1: VmRSS 517 MB   d +364     <- the level loading, once
+    entry  2-5: 527/531/534/536  d +9/+4/+3/+1   <- settling
+    entry 6-45: 535-539 MB       **d = 0 on every single entry**, VmSize pinned at 3356 MB
+    survived 45 entries
+
+**RSS reaches steady state by entry ~5 and never moves again.** Forty consecutive entries at zero
+growth.
+
+🛑 **BUT THE CONCLUSION I DREW FROM THIS WAS WRONG, AND IT IS THE MOST IMPORTANT ERROR IN THIS ENTRY.**
+I wrote "so bug #5 is not memory exhaustion". **`VmRSS` cannot see the guest heap.** The engine's heap
+is a **fixed pre-mapped 512 MB arena**; the `+364 MB` at entry 1 IS that arena being touched, which is
+exactly why RSS goes flat afterwards. Blocks leaked *inside* the arena never change the process's
+resident set, so **a guest-heap leak is structurally invisible to this instrument.** I measured the
+host heap and drew a conclusion about the guest one.
+
+⚠️ **AND `galloc.c` DOCUMENTS A LEAK IN PRECISELY THAT ARENA:** *"the WAF path LEAKS blocks
+permanently (~1300/hour, R588), so consumption GROWS: the quarantine's budget and the leak's budget
+are the same budget"* (galloc.c:118). It also records that a single tutorial win peaks at
+**226,430 KB — 221 MB, 43% of the 512 MB arena** (galloc.c:64). Repeated level entry against a
+budget already at 43% after one level is not obviously safe, and nothing has measured it.
+
+⇒ **THE LEAK HYPOTHESIS IS NOT DEAD; IT WAS NEVER TESTED.** The right instrument already exists:
+`ABSHIM_HEAPHW=1` makes galloc report `[heaphw] used= peak= cap= | quarantine held= qcount=` — arena
+accounting, not host RSS. `emu_entryleak.sh`'s RSS column stays (it correctly rules out a *host*-side
+leak) but the arena number is the one that matters.
+
+📉 **RATE REVISED DOWN AFTER A THIRD RUN — and the revision matters more than the number.** A 90-entry
+run also survived. Cumulative: **1 death in 157 entries ≈ 0.64%/entry** (runs: 22✝, 45✓, 90✓). The
+"~1.5%" quoted below came from a single observed death and was, in hindsight, a rate estimated from
+n=1 — the same error class as reading a small clean run as absence, pointed the other way. Treat 0.64%
+as itself provisional: with one event the confidence interval is enormous (95% CI roughly 0.02%-3.5%).
+
+⚠️ **CONSEQUENCE FOR EVERY PLANNED ARM.** At 0.64%/entry a *clean* arm needs ~470 entries to reach 95%
+confidence, i.e. **~70 minutes per arm** — so the arm-B "inserts without BELYIELD" comparison is now
+expensive and weak. **Arm C (amplified `BELYIELD_MS=1`) is the only cheap decisive test left**, because
+it seeks a POSITIVE: if handoff frequency drives the crash, 30x should convert a 1-in-157 event into a
+frequent one, and a fast crash is conclusive where any amount of silence is not.
+
+⇒ ~~**RATE: 1 death in 67 entries (~1.5%/entry) on x86**~~, against the owner's roughly 1-in-3. That gap
+is itself a clue: same binary logic, wildly different rate, so something environmental (free memory,
+thread timing, core count) sets it. It also means **flag-bisection needs ~200 entries per arm** to have
+any power — which is why the next move is measuring the MECHANISM (`emu_entryleak.sh`, VmRSS per
+entry) rather than running arms until one happens to crash.
+
+🧭 **THE NEXT EXPERIMENT, AND WHY BELYIELD IS BACK ON THE TABLE.** R775dw's amplification run — BELYIELD
+at `MS=1`, ~30x the handoff rate, 40 level entries clean — has been read ever since as clearing
+BELYIELD. **It does not: that build carried NO Lua inserts**, and the crash has only ever been observed
+with inserts *and* BELYIELD together. It answers "does BELYIELD alone at 30x crash?", which was never
+the failing configuration. Three arms, two already built:
+
+    A  inserts + belyield30ms   67469b196e316b33  ~1.5%/entry  <- OBSERVED (1 death in 67 entries)
+    B  inserts, NO belyield     526d438f1aa39f39  expect ~0 if BELYIELD is the mechanism
+    C  inserts + belyield1ms    (to build)        expect MUCH higher — this is the sharp test
+
+**C is the decisive one.** At ~1.5%/entry, arm B needs ~200 entries to say anything (statistical), but
+if amplification turns a 1-in-67 event into a frequent one, that is a mechanism result in one run.
+⚠️ Note the asymmetry before running them: a clean arm B is **weak** evidence (it is the same tiny-N
+trap that made R775ed's lose-path negative look conclusive), whereas a crash-early arm C is **strong**.
+Prefer the arm that can produce a positive.
+
+📐 **AND DO THE POWER ARITHMETIC BEFORE QUOTING ANY CLEAN RUN — two results in this file were
+over-read for want of one line of it.** At the measured **1.5%/entry**:
+
+    entries   P(clean | BELYIELD alone causes it at 1.5%/entry)
+      4          94%     <- R775ed's lose-path rounds. Proves essentially nothing.
+     40          45%     <- R775dw's "~30x amplification, 40 entries, CLEAN".
+     90          25%
+    150          10%
+    200           5%     <- the point where a clean arm is worth something
+
+⇒ **R775dw's amplification run never had the power to exonerate BELYIELD**: a clean 40-entry result is
+what you would see **45% of the time** even if BELYIELD alone were the whole cause. Combined with the
+fact that it carried no Lua inserts, it answers neither question it has been cited for. Treat "clean"
+as a number of entries, never as a verdict — and size the arm before running it, not after.
+
+⏭️ **WHAT THIS UNLOCKS, and it is a lot.** Bug #5 is now reproducible **without the phone**, on a
+mirror that rebuilds in minutes. That converts it from a device-gated question into an ordinary
+bisection: entry-loop against builds with/without each insert and with/without BELYIELD isolates the
+contributor, and the captured stack names the site. **The device window is no longer the bottleneck.**
+
+
+## 🧪 R775ed — **THE LAST TWO OFF-DEVICE DIFFERENCES FROM THE OWNER'S CASE ARE NOW TESTED, AND NEITHER REPRODUCES.** Which leaves arm64 timing — the one that cannot be tested here.
+
+R775dw's negative was explicitly narrow: it ruled out *"BELYIELD alone, on x86, with restarts"* and
+listed three untested differences from the owner's setup. Two were closable off-device and had simply
+never been done. Both are now done.
+
+🔨 **(a) — THE BUILD THAT HAD NEVER EXISTED.** Of **120** x86 APKs in `out/`, none carried BELYIELD
+*and* both Lua inserts, which is exactly what the owner runs. It exists now:
+
+    angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-luainsb-luainsa.apk = 67469b196e316b33
+    compile line: -DABSHIM_LUAINSB -DABSHIM_LUAINSA -DABSHIM_BELFAIR -DABSHIM_BELYIELD
+                  -DABSHIM_BELYIELD_MS=30
+
+⚠️ **AND VERIFYING IT NEARLY WENT WRONG IN THIS FILE'S CLASSIC WAY.** Grepping the shipped `.so` for
+`luainsa`/`luainsb` returns **0**, which reads exactly like a phantom artifact (R276/R285/R298/R733aa,
+four of them). It is not: **the inserts emit no log string at all**, so there is nothing for a marker
+search to find. A marker grep is the WRONG instrument for a silent optimisation; the compile line and
+the build's own flag assertion are the right ones. Recorded because the next person will grep too.
+
+🎮 **(b) — THE LOSE PATH.** Also already half-built and not noticed: `emu_dragcrash.sh` has had
+`lose_once()` (one real sustained drag + two weak shots to exhaust the birds, then the replay control)
+behind `ABSHIM_DRAG_LOSE=1` since R775dw. What had never happened is running it against a build
+carrying (a). Result, walking the owner's sequence — enter, lose, replay, lose, replay, then sustained
+drags:
+
+    loss 1 done (frames 1201)      round 1: drag 4000 ms -> ok, frames +900 (2401 -> 3301)
+    loss 2 done (frames 2401)      round 2: drag 4000 ms -> ok, frames +600 (3601 -> 4201)
+                                   round 3: drag 4000 ms -> ok, frames +600 (4501 -> 5101)
+    h_fatal 0 · ANR/crash 0        round 4: drag 4000 ms -> ok, frames +600 (5401 -> 6001)
+    alive at end (pid 2641)        DRAGCRASH FAIL=0
+
+**No freeze, no crash, frames advancing across every drag** — including the 4000 ms sustained pull
+that this harness exists to apply, against the config the owner actually runs.
+
+⚠️ **THIS IS A WEAK NEGATIVE AND MUST NOT BE PROMOTED INTO "NOT REPRODUCIBLE".** The owner's own words
+are *"nondeterministic"* and *"the third time"*. This is **one run**: 2 losses and 4 drag rounds. A bug
+that needs a specific interleaving can easily survive that, and the sample is far too small to bound a
+rate. What it legitimately rules out is *"it happens on x86 every time you take the lose path with
+this build"* — nothing stronger.
+
+⛔ **THE CONCLUSION BELOW IS SUPERSEDED BY R775ee, WRITTEN ~1 HOUR LATER — READ THAT FIRST.** The very
+next run, differing only in walking **25 level entries instead of 4 drag rounds**, **REPRODUCED THE
+CRASH ON x86** (entry 22, no input, "Angry Birds has stopped"). So (c) did *not* survive as the sole
+remaining difference, and the elimination argument below must not be used to promote `ABSHIM_BELORDER`.
+The measurements in this entry stand; the inference from them does not. Kept in full because the
+*reason* it went wrong is the point: a clean 4-sample run against a ~1-in-22 event is not evidence of
+absence, which this entry itself said at the time and which the next run proved literally.
+
+~~⇒ **WHAT SURVIVES IS (c): arm64 THREAD TIMING**~~, which is not testable on this box (the arm64 emulator
+does not boot on an x86 host — structural, see the record's DO-NOT list). That is also the difference
+R775dy's defect lives in: a relaxed atomic steering control flow is **invisible under x86-TSO by
+construction**, so every x86 negative in this investigation — including this one — is *expected* to
+come back clean whether or not that defect is the cause. **The elimination therefore raises
+`ABSHIM_BELORDER` to the leading candidate by exclusion, and does NOT constitute evidence for it.**
+The distinction matters: the device ladder in ONDEVICE.md still leads with the CONTROL, because
+"everything else was eliminated" is how a wrong hypothesis gets promoted.
+
+
+## 🐛 R775ec — **THE VERY FIRST ASan RUN FOUND A REAL BAD-FREE — INSIDE UNICORN'S CPU CONSTRUCTION, ON THE STARTUP PATH, BEFORE THE GAME EXISTS.** It also proves the instrument works, and it forced a real change to it.
+
+The x86 mirror run of R775eb's build never reached gameplay. It did not fail to launch — **ASan killed
+it on purpose**, having loaded, interposed and reported:
+
+    ==2684==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed:
+                   0x774e5691db90 in thread T0
+    Address 0x774e5691db90 is a wild pointer inside of access range of size 0x000000000001.
+    SUMMARY: AddressSanitizer: bad-free
+    ==2684==ABORTING              -> Fatal signal 6 (SIGABRT)
+
+Symbolized against the shim it came from, the stack is **entirely Unicorn**, statically linked into
+`libAngryBirdsClassic.so` (which is why the frames name our `.so` at all):
+
+    #1 define_one_arm_cp_reg_with_opaque_arm      <- the free happens here
+    #2 define_arm_cp_regs_with_opaque_arm
+    #3 cpu_arm_init_arm
+    #4 arm_cpus_init
+    #5 uc_init_engine
+    #6 uc_mem_map
+    #9 /system/lib64/libart.so                    <- entered from JNI, i.e. our JNI_OnLoad path
+
+⚖️ **WHAT IS ESTABLISHED, AND WHAT IS NOT.** Established: ASan's allocator never returned that pointer,
+and the free is in Unicorn's ARM coprocessor-register setup, on the engine-construction path every
+launch takes. **NOT established: whether the ordinary allocator is also being handed an invalid
+pointer (a real latent defect) or whether this is an artifact of ASan interposing `malloc`/`free`
+across a statically-linked archive it did not compile.** The game plays normally without ASan, which
+is evidence for neither: a free of a non-heap pointer can be silently tolerated.
+
+✅ **RESOLVED TO AN EXACT LINE, AND THE CODE THERE IS CORRECT — so this is an ASan ARTIFACT, not a
+defect in the port or in Rovio's game.** The ASan variant was rebuilt with `-g` (the build does not
+strip the shim, so the debug info survives into the APK) and re-run. Full stack, exact:
+
+    #1 helper.c:7750:29     define_one_arm_cp_reg_with_opaque   <- the free
+    #2 helper.c:7775:9      define_arm_cp_regs_with_opaque
+    #3 cpu.c:2157:9         cpu_arm_init
+    #4 unicorn_arm.c:625:11 arm_cpus_init
+    #5 uc.c:284:9           uc_init_engine
+    #7 port/shim/src/cpu.c:356:5        cpu_create      <- OUR code enters here
+    #8 port/shim/src/jni_entry.c:7310:8 JNI_OnLoad
+
+And the site is **provably correct C**:
+
+    7746:  name = g_strdup_printf("%s_S", r->name);
+    7747:  add_cpreg_to_hashtable(cpu, r, opaque, state, ARM_CP_SECSTATE_S, crm, opc1, opc2, name);
+    7750:  g_free(name);
+    ---- and inside add_cpreg_to_hashtable:
+    7501:  r2->name = g_strdup(name);      <- the table takes its OWN COPY
+
+The callee copies the string, so freeing the original is right; there is no double free and no
+use-after-free. ⇒ **The allocation and the free are both legitimate, therefore ASan's allocator simply
+does not own that pointer** — an interposition artifact at the boundary of a statically-linked archive
+it did not compile.
+
+🎯 **THE ONE CHEAP TEST THAT WOULD CONFIRM IT, not yet run:** `name` comes from `g_strdup_printf` ->
+`g_strdup_vprintf` -> **`vasprintf`** (glib_compat.c:1282, non-MSVC branch). A ~10-line Android
+x86_64 program doing `vasprintf(&p,…); free(p);` under ASan in the emulator settles it in one run. If
+it reports `bad-free`, the fix is equally small: patch `g_strdup_vprintf` to the `malloc`+`vsnprintf`
+path the MSVC branch already uses, and rebuild Unicorn. **NOTE the earlier symbol-table check is NOT
+in conflict** — ASan does define `vasprintf`/`__interceptor_vasprintf`; what is untested is whether
+that interceptor is actually the one reached from inside a statically-linked archive on bionic.
+
+🔬 **ONE HYPOTHESIS TESTED AND REFUTED, so nobody re-runs it.** The candidate was
+`g_strdup_vprintf`, which on non-MSVC builds allocates via **`vasprintf`** and is then handed to
+`g_free`; if ASan did not intercept `vasprintf`, the pointer would come from bionic's allocator and
+its own `free` would call it foreign — which reproduces this symptom exactly on correct C. **Checked
+the runtime's symbol table: `vasprintf`, `asprintf`, `strdup`, `malloc`, `free` and `realloc` are ALL
+intercepted** (only `__strdup` is not). So that mechanism is ruled out. Also ruled out: an allocator
+mismatch inside Unicorn's bundled glib — `g_malloc`→`malloc` and `g_free`→`free`, both plain, and the
+`#if 0` copy at glib_compat.c:1218 is dead code, not the active one.
+
+**Settling the remaining question needs the same construction run under ASan with no shim** — blocked
+here only because both `/opt/unicorn`
+and `port/build/uni-x86` are *Android*-targeted archives, so a host binary will not link (measured:
+`libunicorn-common.a … is incompatible with elf64-x86-64`). Doable via the emulator; not yet done.
+**It is recorded as a QUESTION, not as a bug in Rovio's game or in the port's own logic.**
+
+🛑 **THE INSTRUMENT IS BLOCKED, AND MY FIRST FIX FOR IT WAS WRONG.** The report is on the startup path,
+so the ASan build **never reaches a single frame of gameplay** — the only place bug #5 lives. I added
+`-fsanitize-recover=address` + `halt_on_error=0` and **it did not work**: the second probe run aborted
+at exactly the same point. **Why: `-fsanitize-recover` only makes INSTRUMENTED ACCESS checks non-fatal
+(the `__asan_report_*_noabort` variants). `bad-free` is an ALLOCATOR error raised by the runtime's
+`free` interceptor, and no `ASAN_OPTIONS` setting lets a process continue past one.** The flags are
+kept (they are correct for the access-check errors this instrument is actually hunting, and the sed is
+asserted so a future NDK rename fails the build loudly) but they are **not** a fix for this. Confirmed compiled in by the
+count rising **40 -> 50 `__asan_` dynamic refs**: **12** `_noabort` report variants appear
+(`__asan_report_{load,store}{1,2,4,8,16,_n}_noabort`) while the aborting counterparts they replace
+drop out, hence +10 net. So recover mode is present **by measurement of the emitted symbols**, not by
+"the flag was passed" — the distinction that four phantom artifacts in this file were built on.
+
+🐛 **AND THE PROBE ITSELF WAS WRONG, IN THIS PROJECT'S SIGNATURE DIRECTION.** `emu_asan_probe.sh`
+concluded *"the app never started — mechanism broken"*. The mechanism was **perfect**; ASan aborts by
+design when it reports. "No pid" covers two opposite outcomes — runtime never loaded, or runtime
+loaded and worked — and the probe collapsed them into the pessimistic one. Reporting that would have
+discarded **a working instrument AND a real finding** in one line. It now checks the log for an ASan
+report before attributing anything, and says which of the two happened. A verifier that cannot tell
+success from failure is worse than no verifier: this one was written *in this same session*, with the
+vacuous-check lesson explicitly in mind, and still got it wrong.
+
+
+## 🔬 R775eb — **AN INSTRUMENT THAT CAN ANSWER BUG #5 INSTEAD OF RANKING GUESSES ABOUT IT: an arm64 ASan build, mechanism verified on the mirror.** `5317eedf81b1aea3`.
+
+Every account of bug #5 — the owner's nondeterministic freeze-then-crash at level entry — is currently
+**inference**. R775dy found a real arm64-only defect (a relaxed atomic steering control flow) and it is
+worth fixing on its own merits, but it is not proven to be the cause and by construction cannot be:
+x86-TSO hides it, and amplifying the handoff rate ~30x survived 40 level entries clean. A tombstone
+names a faulting PC. It does not name *which allocation was overrun, where it was allocated, or when
+it was freed*. **AddressSanitizer names exactly that**, and NDK r26d ships an aarch64-android runtime.
+
+🚫 **THE FIRST IDEA WAS WRONG AND WAS DROPPED BEFORE IT COST ANYTHING.** The obvious instrument for a
+suspected race is ThreadSanitizer, and the NDK ships that for arm64 too. But **TSan detects data
+races — conflicting NON-ATOMIC accesses — and `bf_waiting` is already `__atomic`, merely relaxed.**
+Relaxed atomics are well-defined; TSan would not have flagged R775dy's defect at all. Recorded because
+the reasoning is a trap worth not re-entering: "nondeterministic bug ⇒ ThreadSanitizer" is wrong here.
+
+✅ **WHAT WAS BUILT.** `ABSHIM_ASAN=1` in both `build_apk.sh` and `build_apk_x86_release.sh`, off by
+default, so every existing artifact is untouched. Four pieces must ALL land or the build silently
+becomes an ordinary one wearing an `-asan` filename:
+
+    1. -fsanitize=address on the compile line     the BUILD asserts it: >= 8 __asan_ dynamic refs
+                                                  (measured 40) or it refuses to write the APK
+    2. libclang_rt.asan-<abi>-android.so shipped  else DT_NEEDED is unsatisfiable -> the app dies at
+                                                  launch with UnsatisfiedLinkError
+    3. lib/<abi>/wrap.sh                          else the runtime loads SECOND and ASan refuses to
+                                                  start ("does not come first in initial library list")
+    4. android:debuggable="true"                  else the platform ignores wrap.sh entirely
+
+🔑 **(4) TURNED OUT TO BE A VALUE FLIP, NOT AN AXML INSERT.** Rovio's manifest already declares
+`android:debuggable="false"` on `<application>`. So none of the hard part — adding a string to a sealed
+pool and a matching resource-map entry, which `axml_add_exported.py` had to solve — applies. The new
+`axml_set_debuggable.py` copies the 12-byte rawValue+typedValue tail from a boolean in the SAME file
+that is already `true` (`hardwareAccelerated`), so the encoding matches aapt's convention for this file
+**by construction rather than by my belief about it**. Result: **4 bytes changed, file size unchanged.**
+It REFUSES if the value is already true, so a rebuild cannot report success for work it did not do.
+
+⭐ **THE MECHANISM IS VERIFIED ON A REAL ANDROID, NOT ASSUMED** (`emu_asan_probe.sh`, x86 mirror). This
+mattered more than it looks: every failure above produces an APK that installs, launches, plays and
+crashes exactly as before **while reporting nothing** — indistinguishable from "ASan found no memory
+error". That is the four-phantom-artifact shape (R276/R285/R298/R733aa), and here it would be paid for
+in a device session rather than a rerun. The probe asserts POSITIVE observations of each link:
+
+    platform package flags = [ DEBUGGABLE ... ]     Android's OWN package manager, via dumpsys —
+                                                    not my AXML parser re-reading its own bytes
+    ASan runtime mapped in the game's process       read from /proc/<pid>/maps
+    ASAN_OPTIONS present in its environment         read from /proc/<pid>/environ; nothing else in
+                                                    this app sets it, so wrap.sh demonstrably ran
+
+**And the first run proved it far more strongly than those three proxies could have** — see R775ec:
+ASan loaded, interposed, found something and aborted the process, printing a full report with stacks.
+A mechanism that produces a symbolicated report is not a mechanism in doubt.
+
+📦 **ARTIFACT** ⛔ **`5317eedf81b1aea3` IS SUPERSEDED — it predates R775ec's `-fsanitize-recover` and
+therefore ABORTS AT LAUNCH. Rebuild before use; the recover-mode shim carries 50 `__asan_` refs, not
+40, which is how to tell them apart.** The description below is otherwise accurate and is kept because
+the artifact's *construction* is what this entry documents.
+`…-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet-asan.apk` = `5317eedf81b1aea3`,
+built from the PLAY build's exact config (so it reproduces what the owner actually runs, not the
+deliverable), verified self-consistent: AArch64 shim, 40 `__asan_` dynamic refs, DT_NEEDED satisfied by
+the AArch64 runtime shipped beside it, wrap.sh present. Queued in ONDEVICE.md. `test_asanbuild.sh`
+(@stage1, 15 cases + negative control) guards all four pieces at source level so this cannot rot.
+
+⚠️ **AND THE LIMIT, STATED BEFORE ANYONE CAN QUOTE IT WRONG: a clean ASan run is NOT "no memory bug".**
+Nothing here injects a fault, so there is no positive control proving ASan *would* report one on this
+build. If the phone run comes back clean, that control must be built before the clean result means
+anything. This is the absence-of-evidence trap that this file documents a dozen times; it applies to
+my own new instrument exactly as much as to anyone else's.
+
+
 ## 🔁 R775ea — **R775dy's "the ONLY place" WAS REACHED BY A SWEEP THAT COULD NOT HAVE SEEN MOST OF THE CLASS.** Re-swept properly; the conclusion survives, the reasoning did not.
 
 R775dy closed with a load-bearing sentence: *"`bf_waiting[1]` was the only place in SHIPPED code where a
@@ -9779,9 +10249,20 @@ teardown, different accumulation.
 
 ⚠️ **SO THE NEGATIVE IS NARROW.** It rules out "BELYIELD alone, on x86, with restarts" — nothing more.
 Three differences from the owner's case remain untested: **(a)** their build has BELYIELD *and* both
-Lua inserts, and **no x86 build carries both**; **(b)** they LOSE the level (all three birds fired,
-fail sequence, replay), where this harness restarts mid-level — a different teardown path; **(c)**
-arm64 thread timing is not x86's, and BELYIELD is a *timing* fix.
+Lua inserts, and ~~**no x86 build carries both**~~ — ✅ **CLOSED 2026-08-14 (R775ed): that build now
+exists.** `angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-luainsb-luainsa.apk` =
+`67469b196e316b33`, verified from the compile line itself (`-DABSHIM_LUAINSB -DABSHIM_LUAINSA
+-DABSHIM_BELFAIR -DABSHIM_BELYIELD -DABSHIM_BELYIELD_MS=30`), which is the check that matters —
+grepping the `.so` for `luainsa`/`luainsb` returns **0** because the inserts emit no log string at
+all, so a marker search is the WRONG instrument here and would have read as a phantom artifact;
+**(b)** they LOSE the level (all three birds fired,
+fail sequence, replay), where this harness restarts mid-level — a different teardown path. ⚠️ **This
+one was ALSO already half-closed and the text above did not say so:** `emu_dragcrash.sh` has a
+`lose_once()` (one real drag + two weak shots to exhaust the birds, then the replay control) behind
+`ABSHIM_DRAG_LOSE=1`, and an `ABSHIM_ENTRY_LOOP=N` no-input mode for the second report. What had never
+been done is running EITHER against a build carrying (a). That run is what R775ed is;
+**(c)** arm64 thread timing is not x86's, and BELYIELD is a *timing* fix — **still open, and not
+closable off-device.**
 
 🧊 **ALTERNATIVE TESTED AND RULED OUT: the aspect fix's 1067 patched levels.** Worth chasing
 because the timing fits better than it first appears — the owner's phone ran `a2225cbd` (**no** aspect
