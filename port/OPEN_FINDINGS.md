@@ -9436,6 +9436,37 @@ indistinguishable from the fix. Caught by the artifact name (`belycap3`) and the
 against `d136f3f7`. **A build started by a chain whose earlier link failed is the quietest way to test
 the wrong program.**
 
+✅ **THE MECHANISM'S PREMISE IS VERIFIED, NOT ASSUMED: the mixer runs ENGINE code under the BEL.**
+The hypothesis needs the thread that takes the handed-over lock to touch the same state the loader is
+building. It does:
+
+  * `nativeMixData` is a **guest native** — it has thunk entries in `jni_thunks.gen.c`, i.e. it is
+    the engine's own function, not something the shim implements natively.
+  * The JNI entry path resolves **every** native uniformly (`gaddr = resolve_guest(name)`), with no
+    special case that would let the mixer skip guest dispatch.
+
+So a mid-load handoff does not merely let another thread *copy audio buffers* — it lets the engine's
+own mixer **execute inside the engine while the loader is suspended part-way through building the
+level**, with nothing serialising the two beyond the lock that was just given away. **That is the
+step the whole hypothesis rests on, and it is now checked rather than assumed.** It does not prove
+the crash — a concrete corrupted structure would — but it removes the cheapest way the hypothesis
+could have been wrong.
+
+📈 **AND A THIRD RUNG, SO THE LADDER VARIES EXACTLY ONE THING.** `d499ecf9` was the only
+belyield-free build available, but it predates BOTH Lua inserts — so testing it changes two variables
+at once and a negative would be unattributable. Built the missing rung:
+
+    d136f3f762726232   …-luainsa-luainsb-belyield30ms-quiet          ~200 yields/load   (current)
+    21764a308b0418f8   …-belycap3-luainsa-luainsb-belyield30ms-quiet    3 yields/load
+    6a5c4d76eaf4e8f5   …-luainsa-luainsb-nobelyield                     0 yields/load
+
+Identical otherwise — aspect fix, pinch-zoom, **both** inserts, network strip — verified per build by
+markers (`belyield` 0, `case-A insert` 1, `case-B insert` 1, `XNTERNET` 1) rather than by the
+filename, which is what R775dx's near-miss was about. **The only variable across the ladder is how
+many times one BEL hold may hand the lock over**, which is the quantity the mechanism blames. A
+monotone result (crashes stop as the count falls) confirms it; no change across all three refutes it
+and sends the search elsewhere in the 7-day window.
+
 🛑 **NOT VALIDATED ON HARDWARE, and it cannot be here:** the capped build is arm64 and the emulator
 is x86, so nothing in this session can run it. What IS established: it is **strictly less yielding**
 than what the owner runs, so it cannot make the crash more likely; its audio behaviour under load is
