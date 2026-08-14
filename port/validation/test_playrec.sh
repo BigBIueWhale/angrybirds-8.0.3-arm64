@@ -111,5 +111,44 @@ mkhdr "$T/hdrok" "the build to play is now" "0dea7b517e20b691"
                     || bad "the repo's documents disagree about which build to play"
 
 echo
+# R775dn: A GUARANTEE ABOUT "THE PLAY BUILD" MUST FOLLOW THE RECOMMENDATION, NOT A LITERAL.
+# clean_clone_repro.sh hardcoded the play build's APK name AND its docker flag list. R775dj promoted
+# a new play build, and that check went on reproducing the SUPERSEDED artifact while still printing
+# "a bare clone reproduces the build you actually play". Promoting moves what the guarantee is ABOUT;
+# a hardcoded target does not follow, and nothing said so. Both are now derived from OWN_WANT and the
+# PINNED table in rebuild_pinned.sh, which is what a promotion updates.
+#
+# rebuild_pinned.sh is exempt: its PINNED table is the source of truth and must name artifacts.
+echo "== clean_clone_repro.sh derives the play build instead of naming one =="
+CCR=port/validation/clean_clone_repro.sh
+if [ ! -f "$CCR" ]; then
+    echo "  [note] $CCR absent — not checked"
+else
+    LIT=$(grep -nE 'angrybirds-8\.0\.3-arm64-userfix[A-Za-z0-9.-]*\.apk' "$CCR" | grep -vE '^\s*[0-9]+:\s*#' | grep -vE ':\s*#')
+    if [ -n "$LIT" ]; then
+        echo "  [FAIL] it names a play-build artifact literally — it will verify the OLD build after the next promotion:"
+        printf '%s\n' "$LIT" | sed 's/^/         /'
+        fails=$((fails+1))
+    else
+        echo "  [ OK ] no literal play-build name — it follows whatever OWN_WANT points at"
+    fi
+    if grep -q 'OWN_WANT' "$CCR"; then
+        echo "  [ OK ] and it reads OWN_WANT, so a promotion retargets it automatically"
+    else
+        echo "  [FAIL] it does not read OWN_WANT — it cannot be following the recommendation"
+        fails=$((fails+1))
+    fi
+    # NEGATIVE CONTROL: the pre-fix line must be caught, or this case proves nothing.
+    NCT=$(mktemp); printf '%s\n' \
+      'PLAY_NAME=angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk' > "$NCT"
+    if grep -qE 'angrybirds-8\.0\.3-arm64-userfix[A-Za-z0-9.-]*\.apk' "$NCT"; then
+        echo "  [ OK ] negative control: the pre-fix hardcoded line IS caught"
+    else
+        echo "  [FAIL] the predicate does not catch the exact line it was written for"
+        fails=$((fails+1))
+    fi
+    rm -f "$NCT"
+fi
+
 if [ "$fails" = 0 ]; then echo "ALL PLAYREC CASES HOLD"; else echo "PLAYREC FAILURES: $fails"; fi
 exit "$fails"

@@ -99,16 +99,40 @@ if [ "$GOT" = "$EXPECT" ]; then
   # question is asked here too rather than assumed.
   #
   # Reuses the clone that is already built, so it costs one extra build_apk.sh, not a second clone.
-  PLAY_NAME=angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk
+  # R775dn: DERIVE THE PLAY BUILD FROM THE RECIPE, NEVER HARDCODE IT. Both the name here and the
+  # flag list below were literals for the then-current play build, so the moment R775dj promoted a
+  # new one this check went on verifying the SUPERSEDED artifact — silently, and while still printing
+  # "a bare clone reproduces the build you actually play". The promotion moved what the guarantee is
+  # ABOUT and left the guarantee pointing at the old target: R775az/ba's "which artifact?" defect,
+  # reintroduced by the very act of promoting.
+  #
+  # rebuild_pinned.sh is the single source of truth the promotion already updates — OWN_WANT names
+  # the hash, and the PINNED table carries that artifact's exact docker -e flags. Reading both from
+  # there makes this check follow the recommendation automatically.
+  PLAY_WANT="$(grep -oE '^OWN_WANT=[0-9a-f]{16}' port/tools/rebuild_pinned.sh 2>/dev/null | head -1 | cut -d= -f2)"
+  PLAY_NAME=""; PLAY_ENV=""
+  if [ -n "$PLAY_WANT" ]; then
+    for _c in out/angrybirds-8.0.3-arm64-*.apk; do
+      [ -f "$_c" ] || continue
+      [ "$(sha256sum "$_c" | cut -c1-16)" = "$PLAY_WANT" ] && { PLAY_NAME="$(basename "$_c")"; break; }
+    done
+  fi
+  [ -n "$PLAY_NAME" ] && PLAY_ENV="$(grep -F "$PLAY_NAME|" port/tools/rebuild_pinned.sh 2>/dev/null | head -1 | cut -d'|' -f2-)"
+  if [ -n "$PLAY_NAME" ] && [ -z "$PLAY_ENV" ]; then
+    echo "  [FAIL] $PLAY_NAME is the recommended play build but has NO row in rebuild_pinned.sh —"
+    echo "         its flags cannot be derived, so its reproduction cannot be checked."
+    FAIL=1; PLAY_NAME=""
+  fi
   PLAY_WANT="$(sha256sum "out/$PLAY_NAME" 2>/dev/null | cut -d' ' -f1)"
   if [ -z "$PLAY_WANT" ]; then
     echo "  [note] the play build is not present here, so its reproduction was NOT checked"
   else
     echo "== rebuilding the PLAY build in the same clone (the artifact the docs recommend) =="
+    # Flags come from the PINNED row for THIS artifact (see above) — unquoted on purpose, they are a
+    # `-e A=1 -e B=1` word list. A hardcoded list here silently built the wrong program the moment the
+    # recommendation moved, which is exactly how this check came to verify a superseded build.
     if ( cd "$WORK/repo" && docker run --rm --network none -v "$PWD":/work \
-           -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 \
-           -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 \
-           -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1 \
+           $PLAY_ENV \
            ab-port bash /work/port/build_apk.sh ) >"$WORK/play.log" 2>&1; then
       PLAY_GOT="$(sha256sum "$WORK/repo/out/$PLAY_NAME" 2>/dev/null | cut -d' ' -f1)"
       echo "   expected $PLAY_WANT"

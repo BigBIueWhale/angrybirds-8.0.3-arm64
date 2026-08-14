@@ -9382,6 +9382,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775dn — **PROMOTING THE BUILD SILENTLY RETARGETED A GUARANTEE ONTO THE BUILD IT REPLACED.** The reproducibility check kept verifying the superseded artifact — and kept saying it had checked the one you play.
+
+R775ba added the second half of the reproduction guarantee: not just *"a bare clone reproduces the
+DELIVERABLE"* but *"a bare clone reproduces THE BUILD THE OWNER ACTUALLY PLAYS"*, because R775az had
+just found the same gap in `verify_apk.sh`. It did that by hardcoding the play build's APK name and
+its twelve docker `-e` flags into `clean_clone_repro.sh`.
+
+**R775dj promoted a new play build a few hours ago. Those literals did not move.** So the check would
+have gone on rebuilding `…-luainsb-belyield30ms-quiet.apk` — the superseded artifact — comparing it
+against itself, passing, and printing that a clone reproduces the build the docs recommend. **The
+sentence stays true-looking while its subject changes underneath it**, and nothing in the promotion
+touched the file, so nothing flagged it.
+
+📌 **THE SHAPE IS NEW AND WORTH NAMING: the promotion did not break the check, it MOVED WHAT THE
+CHECK WAS ABOUT.** Every defect tonight so far was evidence going missing, deleted, or invented
+(R775df/dg/dk/dl). This one is subtler — the evidence is real, the check runs, the comparison is
+sound, and the *referent* silently became the wrong artifact. That is R775az/ba's "which artifact?"
+question **reintroduced by the very act of promoting**, which is the one moment nobody re-asks it.
+
+✅ **FIXED BY DERIVING, NOT UPDATING.** Bumping the literal would have worked until the next promotion.
+Both the name and the flag list now come from `rebuild_pinned.sh` — `OWN_WANT` gives the hash, the
+`PINNED` table gives that artifact's exact flags — which is the file a promotion already has to edit.
+It also now FAILS loudly if the recommended build has no `PINNED` row, since without one its flags
+cannot be derived and its reproduction cannot honestly be claimed.
+
+🧪 **Guarded in `test_playrec.sh`**, which is where the play recommendation's consistency already
+lives: `clean_clone_repro.sh` must contain **no literal play-build artifact name** and must read
+`OWN_WANT`, with a negative control feeding the predicate the exact pre-fix line.
+
+🔎 Swept the rest: `rebuild_pinned.sh` (the source of truth, must name artifacts),
+`phone_luainsb_ab.sh` and `test_playrec.sh` all reference `OWN_WANT` already. `clean_clone_repro.sh`
+was the only checker naming the play build without deriving it.
+
+
 ## 🐛 R775dm — **NINE DEVICE INSTALLS THAT COULD SILENTLY NOT HAPPEN — including the harness that produced tonight's promotion.** An A/B whose swap no-ops reports "no difference", which is a real result's exact twin.
 
 Sweeping outward from R775dl (*which scripts write an attribution they did not measure?*) turned up the
