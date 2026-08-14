@@ -9458,11 +9458,34 @@ read it), so membership becomes free instead of two random probes:
     literal low-bit masks (`& 3u`, `& 3`, `% 16u`) that would break on widening:  **NONE**
     the 46 PINUSE/CINUSE sites compose flags SYMBOLICALLY, so widening does not touch them
 
-⚠️ **THE ONE REAL HAZARD, and it is where the review effort belongs: a head REWRITE that drops QBIT.**
-Any site doing `SET_HEAD(c, size|PINUSE|CINUSE)` clears the bit and would silently turn a quarantined
-block into a non-quarantined one — reopening the double-free window the quarantine exists to close.
-Quarantined blocks stay CINUSE and are neither split nor coalesced while held, so in principle their
-heads are not rewritten; **that must be verified across all 46 sites before this ships, not assumed.**
+✅ **THE HAZARD AUDIT IS DONE, AND IT COMES BACK CLEAN.** The concern was a head REWRITE dropping QBIT,
+silently un-quarantining a block. **It is 12 sites, not 46** — 46 was flag *mentions* including reads;
+every head write goes through the single writer `SH()` (galloc.c:156). Classified:
+
+    PRESERVING (OR onto the existing head; QBIT survives)   273, 274, 581, 592, 597
+    REBUILDING (size | selected flags; QBIT would be lost)  282, 579, 591, 595, 605
+    NEW CHUNKS (a remainder being created; no QBIT to lose) 580, 596
+
+**And the five rebuilding sites cannot reach a quarantined block, by an invariant the code states
+outright:** a quarantined block stays **CINUSE** (galloc.c:45 — "keeps the freed block CINUSE with its
+ORIGINAL bytes intact"), and
+
+    galloc.c:242  fl_insert() only inserts `!CIN` chunks   -> invisible to malloc's first-fit walk
+    galloc.c:303  coalesce-with-previous requires `!PIN`   -> never merged from the left
+    galloc.c:316  coalesce-with-next requires `!CIN`       -> never merged from the right
+
+So line 282 splits a chunk taken from the free list (never quarantined), and 579/591/595/605 resize a
+**caller-owned** block — a quarantined block has no owner, having already been freed.
+
+⚠️ **ONE THEORETICAL EXCEPTION, and it is PRE-EXISTING rather than introduced:** `realloc()` on an
+already-freed pointer would pass the `!CIN` guard at galloc.c:426 (a quarantined block *is* CINUSE) and
+rebuild the head. That is a use-after-free by the engine, and it is **already broken today** — with the
+hash set the ring would keep a stale entry pointing at a resized block. QBIT changes the failure mode,
+not whether it fails. Not a blocker; worth a line in the implementing commit.
+
+⇒ **THE BLOCKER IS CLEARED. What remains is mechanical:** define QBIT/widen FLAGS, set-and-clear at the
+two quarantine sites, replace `qh_has()` with a bit test, delete `qhash`/`QHASH_SZ`, then validate with
+the allocator tests and a full playthrough before promoting.
 
 ⛔ **DELIBERATELY NOT IMPLEMENTED IN THE SESSION THAT FOUND IT.** This is the allocator that owns the
 game's entire guest heap; a dropped bit corrupts save state silently and the differential that would
