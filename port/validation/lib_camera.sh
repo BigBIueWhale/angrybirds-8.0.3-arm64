@@ -66,6 +66,37 @@ _cam_swipe_xy() {
     printf '%s %s %s %s' "$x1" "$y1" "$x2" "$y2"
 }
 
+# R775cn: FLING THE BIRD, on any panel — the shot gesture, scaled like the pan above.
+#
+# phone_mem_soak.sh hardcoded `input swipe 700 900 400 1000`. Those are neither the 640x320 emulator
+# basis this file scales from (700 and 900 are outside it) nor correct for a 2340x1080 A56, whose
+# slingshot sits at ~(936, 679). MEASURED CONSEQUENCE: a 20-minute soak on the phone ended with
+# SCORE 0 and the structure untouched — it soaked an IDLE in-level scene while reporting a soak.
+#
+# The basis coordinates are derived from the gesture that actually worked on the A56 by hand
+# (936,679 -> 820,760, which scored 8040): 936*640/2340 = 256, 679*320/1080 = 201, and the drag is
+# left-and-down, matching the "dy +32" note above.
+_cam_fling_xy() {
+    local x1=256 y1=201 x2=224 y2=225
+    if [ -z "$_cam_geom" ]; then
+        _cam_geom=$(adb shell wm size 2>/dev/null | grep -aoE '[0-9]+x[0-9]+' | tail -1)
+        [ -z "$_cam_geom" ] && _cam_geom=none
+    fi
+    case "$_cam_geom" in
+        none|640x320) ;;
+        *)  local w h t
+            w=${_cam_geom%x*}; h=${_cam_geom#*x}
+            if [ "${w:-0}" -lt "${h:-0}" ]; then t=$w; w=$h; h=$t; fi
+            x1=$(( 256 * w / 640 )); x2=$(( 224 * w / 640 ))
+            y1=$(( 201 * h / 320 )); y2=$(( 225 * h / 320 )) ;;
+    esac
+    printf '%s %s %s %s' "$x1" "$y1" "$x2" "$y2"
+}
+fling_from_slingshot() {
+    local XY; XY=$(_cam_fling_xy)
+    adb shell input swipe $XY 350 >/dev/null 2>&1
+}
+
 # Pan the view back to the level's left edge, where the slingshot is.
 #   $1 = sweeps (default 4)   $2 = settle seconds after the last sweep (default 3)
 pan_to_slingshot() {

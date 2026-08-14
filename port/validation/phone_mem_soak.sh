@@ -42,6 +42,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 . "$(cd "$(dirname "$0")" && pwd)/lib_adb.sh" 2>/dev/null
 command -v resolve_adb >/dev/null 2>&1 && ADB="$(resolve_adb)"
 ADB="${ADB:-${ABSHIM_ADB:-adb}}"
+# R775cn: lib_camera.sh calls bare `adb`, which resolves through PATH and so IGNORES the binary this
+# script just resolved. That was harmless while only pan_to_slingshot used it and adb happened to be
+# on PATH; it stops being harmless the moment a test drives this script with ABSHIM_ADB pointing at a
+# stub — lib_camera would reach past the stub and drive the REAL PHONE. Caught by test_memsoak.sh's
+# gameplay case, which stopped seeing the swipe. Delegating here fixes it for every lib_camera helper
+# at once, and costs nothing when $ADB is plain `adb`.
+adb(){ "$ADB" "$@"; }
 
 # R598b: FAIL FAST WITH NO DEVICE. There was no device check at all: with the phone unplugged this
 # script found no pid, tried to launch via monkey (silently failing), slept 45 s, found no pid again,
@@ -101,8 +108,19 @@ for m in $(seq 1 "$MINUTES"); do
   # and every later swipe lands on nothing — emu_soak.sh's header records exactly this, and
   # lib_camera.sh exists so there is ONE implementation rather than a copy per script. I wrote the
   # naive version first and the gate caught it.
-  pan_to_slingshot 3 1 >/dev/null 2>&1 || "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
-  "$ADB" shell input swipe 700 900 400 1000 140 >/dev/null 2>&1
+  # R775cn: THE SHOT GESTURE WAS HARDCODED AT 700,900 -> 400,1000 AND MISSED ON THIS PHONE.
+  # Measured: a 20-minute soak on the A56 ended with SCORE 0 and the structure untouched — it soaked
+  # an IDLE in-level scene while reporting a soak. Those literals are neither the 640x320 basis
+  # lib_camera.sh scales from (700 and 900 are outside it) nor right for a 2340x1080 panel, whose
+  # slingshot sits at ~(936, 679) once the view is reset.
+  #
+  # fling_from_slingshot() scales the gesture the same way pan_to_slingshot() scales its sweep. The
+  # pan MUST come first and is not optional: verified on hardware — fired without a pan while the
+  # camera was still zoomed out, it hit empty ground (SCORE stayed 0); fired straight after
+  # `pan_to_slingshot 4 3`, it scored 8010 and destroyed the pig.
+  pan_to_slingshot 3 1 >/dev/null 2>&1
+  fling_from_slingshot 2>/dev/null \
+      || "$ADB" shell input swipe 936 678 819 759 350 >/dev/null 2>&1
   # R775cb: the per-round wait is a variable ONLY so a simulated-device test can drive this script
   # end-to-end in seconds instead of minutes. The DEFAULT IS UNCHANGED at 50 s — nothing about a real
   # soak moves. A script that cannot be exercised is how the vacuous premise check survived this long.

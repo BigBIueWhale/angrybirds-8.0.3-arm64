@@ -9242,6 +9242,53 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐ R775cn — **THE 20-MINUTE SOAK: MEMORY FALLS 27%, NO LEAK. And it exposed that the soak's shots have been MISSING — it measured an idle scene while reporting a soak.**
+
+Ran on the owner's build (`162486ee8cf656a6`) with the phone attached, 20 rounds:
+
+    first=636096 kB   last=461744 kB   max=642604 kB   delta=-174352 kB (-27%)
+    636 637 637 639 641 642 | 521 481 482 485 481 466 451 … 460 458 460 461
+
+**Resident memory rose ~1.3 MB/min for six minutes, the engine then released 121 MB in one step, and
+it held flat for the remaining thirteen.** That is a plateau, not a climb — the distinction R549 built
+this script to make. **No unbounded growth on real arm64.**
+
+✅ **R775cb's HONEST CAVEAT FIRED, VERBATIM, ON HARDWARE — and it was right to.** The premise check
+reported `[FAIL] no level loaded during the soak`, and printed the caveat written that morning:
+*"a soak that stayed in ONE level and never reloaded it would also read 0 here… This verdict is
+about the PREMISE, not the memory."* **A screenshot taken at minute 11 proves the game WAS in the
+level.** So: the verdict is a false negative, the output says exactly how it can be false, and the
+VmRSS column is preserved above it. **That is the trade R775cb chose — a guaranteed vacuous PASS
+swapped for a possible FAIL that explains itself — and this is the trade paying out.**
+
+🐛 **THEN THE REAL DEFECT, which only looking found.** After twenty minutes: **`SCORE 0`, structure
+untouched.** The soak's shot was hardcoded `input swipe 700 900 400 1000`. Those are neither the
+`640x320` basis `lib_camera.sh` scales from (700 and 900 are outside it) nor right for a 2340x1080
+panel, whose slingshot sits at **~(936, 679)** once the view is reset. **The soak has been measuring
+an IDLE in-level scene while reporting a soak** — which qualifies the -27% above: it is evidence the
+engine does not leak while rendering and simulating, NOT evidence about a shooting session.
+
+✅ **FIXED AND VERIFIED ON THE DEVICE, both ways.** `fling_from_slingshot()` scales the gesture
+exactly as `pan_to_slingshot()` scales its sweep; the basis coordinates are derived from the gesture
+that worked by hand (`936,679 -> 820,760`, which scored 8040) and compute to `936 678 -> 819 759`
+here, within a pixel.
+
+* fired **without** a pan, camera still zoomed out from the soak → **missed, SCORE stayed 0**;
+* fired straight after `pan_to_slingshot 4 3` → **SCORE 8010, pig destroyed, tower collapsing**.
+
+**So the pan is not optional, and that is now stated in the code rather than assumed.** The first
+attempt at this fix looked correct and did nothing — the slingshot's screen position depends on
+CAMERA STATE, not just panel size, which is the whole reason `pan_to_slingshot` exists.
+
+🎯 **AND MY OWN TEST CAUGHT A DEFECT IN THE FIX — the best thing that happened here.**
+`test_memsoak.sh`'s gameplay case went red: `lib_camera.sh` calls **bare `adb`**, which resolves
+through `PATH` and therefore **ignores the `ABSHIM_ADB` the soak just resolved**. Harmless while only
+`pan_to_slingshot` used it and adb happened to be on PATH — **not harmless once a test drives this
+script with a stub, because lib_camera would reach past the stub and drive the REAL PHONE.** Fixed by
+delegating once (`adb(){ "$ADB" "$@"; }`), which repairs every lib_camera helper at once. The suite
+written this morning caught a hardware-touching bug in an evening change, which is precisely what it
+was for.
+
 ## 📊 R775cm — **THE OWNER'S BUILD, MEASURED ON THE A56: ~23-25 fps median in gameplay, genuinely fluctuating 18-30. The "trend" is not one — it reversed between runs, re-confirming R614.**
 
 First frame-rate measurement of the build the owner actually runs (`162486ee8cf656a6` — aspect fix +
@@ -9270,9 +9317,16 @@ on.** Following the protocol produced a better answer than either median would h
 ⇒ **WHAT IS QUOTABLE: ~23-25 fps median, with the instantaneous rate genuinely ranging 18-30 fps.**
 Not "24 fps" — the spread is real, it is the game, and a single median hides it.
 
-⚖️ **AND IT DOES NOT SHOW AN ASPECT-FIX COST.** The deliverable's recorded figure is 26-28 fps with
-sound; this build medians 23-25. **That gap is ~8%, under this harness's measured ~10% floor
-(R775u), so it is UNRESOLVED, not a cost.** Reading it as one would repeat exactly the error R775v
+⚖️ **AND IT DOES NOT SHOW AN ASPECT-FIX COST — but the reason stated here first was wrong, and the
+correction makes the point stronger.** This said *"the DELIVERABLE's recorded figure is 26-28 fps"*.
+The figure is real and sourced — `port/ONDEVICE.md:150`, *"26–28 fps with sound is the expected state
+today"* — but it is attributed there to **`af05dc37`**, the OLD pre-BELYIELD deliverable, measured
+**2026-08-04→05**, not to `1bf098f32f67d452`. (Two of the three literal "26-28 fps" strings in THIS
+file are neither: they are illustrative example sentences inside meta-discussions of
+string-replacement scope. Grepping a number is not sourcing it.) **So the comparison is
+cross-build, cross-date and cross-scene — the kind this project's own rule rejects outright: "a
+number from another machine is not a control."** It is not that the gap sits under the floor; it is
+that the two numbers were never comparable. Reading it as one would repeat exactly the error R775v
 withdrew — the phantom "-3.8% fps" that cited a finding with no entry. The supported statement about
 the aspect fix's cost remains R772e's pacing null over ~24.7k frames per arm.
 
