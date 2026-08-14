@@ -9274,6 +9274,38 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ➖ R775cz — **THE LUA INSERTS' A/B FINALLY RAN ON THE A56: −0.75 ms/frame (2.7%), which is BELOW the instrument's floor from one run per arm. R775ci's recommendation is unchanged.**
+
+The long-queued device A/B (ONDEVICE's prepared window, R775bc) ran at last, using `ABSHIM_FRAMEHIST`
+rather than the fps harness — **~3% floor instead of ~10%** (R775al). Arms proven distinct from the
+bytes first: `db52cb55809529c7` `insb=n` vs `753bc8470837c8c7` `insb=Y`, both `framehist=Y`, otherwise
+the owner's configuration. Identical navigation, fresh launch, ~100 s idle in `1_PoachedEggs/Level1`.
+
+| matched n | control p50 | +case-B p50 | Δ |
+|---|---|---|---|
+| 3900 | 27.25 ms | 26.50 ms | −0.75 |
+| 4200 | 27.50 ms | 26.75 ms | −0.75 |
+
+⇒ **−0.75 ms/frame = 2.7%, in the direction the inserts predict.** And **not resolvable**: the floor is
+~3%, and **those two rows are NOT independent** — a cumulative histogram sampled twice is one
+measurement, not two. **This is one run per arm.**
+
+⛔ **SO IT DOES NOT CHANGE R775ci.** That recommendation — ship `162486ee8cf656a6` without the inserts
+— rested on the inserts buying nothing measurable, and 2.7% below a 3% floor is still nothing
+measurable. **A number pointing the right way is not a result.** R775s's warning also stands and
+cannot be interleaved away: adding compiled code relocates the binary, and that layout difference is
+perfectly correlated with the arm label.
+
+📌 **What resolving it would take, stated so nobody re-runs this the same way:** several ALTERNATING
+pairs, not one run each, and even then the layout confound survives — so the honest ceiling on this
+experiment is "the inserts are worth somewhere between nothing and a few percent of frame time, on a
+screen already running at 27 ms/frame". **Against that, the case-B insert is the code R775be found
+UB in.** The trade has not improved.
+
+✅ **The queued device item from ONDEVICE.md is now CLOSED — not by a verdict, but by measuring it and
+finding the effect too small for the instrument.** That is a real outcome and better than leaving it
+listed as pending for another month.
+
 ## ⭐⭐⭐⭐ R775cy — **CONFIRMED BY A SILENT BUILD: the grid's hottest guest loop IS the audio path — 2.76% of an idle menu frame — and the range coder is NOT.**
 
 R775cx identified `0x646b74`/`0x646b60` as a saturating float→int16 conversion and *inferred* audio,
