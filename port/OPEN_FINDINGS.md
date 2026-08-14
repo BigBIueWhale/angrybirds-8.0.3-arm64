@@ -103,10 +103,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > * ~~A long unattended soak on the A56~~ — **DONE 2026-08-14 (R775cn/co): 20 min idle-in-level
 >   `-27%`, 10 min on the victory dialog `+10%` decelerating. No runaway. Note it soaked
 >   `162486ee`, the build the owner RUNS, not `1bf098f3`.**
-> * ~~`phone_luainsb_ab.sh`'s case-A arm~~ — **the case-B A/B RAN instead and settles the question
->   (R775cz): `-0.75 ms/frame = 2.7%`, BELOW `framehist`'s ~3% floor, from one run per arm. The
->   case-A arm is now MOOT — it is a smaller increment on top of an effect already too small to
->   resolve, and R775ci's recommendation is unchanged. Do not spend a window on it.**
+> * ~~`phone_luainsb_ab.sh`'s case-A arm~~ — **RAN 2026-08-14 and PROMOTED (R775di/dj).** ⚠️ **The
+>   "MOOT — do not spend a window on it" that stood here was WRONG, and wrong in a way worth keeping
+>   visible: it was true of FRAME TIME (R775cz: `-0.75 ms/frame`, below `framehist`'s ~3% floor) and
+>   was then applied to the whole question. The promotion bar's benefit leg is measured in EXACT
+>   COUNTERS, not frames (R775ac says so in as many words), and counters have no noise floor: the
+>   A56 returned **VARIANT [7.62, 7.62] vs CONTROL [7.36, 7.36] — disjoint 1.035x**, each arm
+>   repeating to two decimals in both rounds. Had this instruction been followed, the window would
+>   not have been spent and the build would not have been promoted. **A null on one instrument is
+>   not a null on the question.**
 >
 > 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
 > assumed.** Everything closed above was closed without it.
@@ -116,6 +121,17 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 148-189 stars). `phone_verify_all` PASS=8 FAIL=0, audio live, gameplay verified by eye. The
 > contradiction below is settled — the line naming `162486ee` is now TRUE because it was INSTALLED,
 > not because it was right.**
+>
+> ⭐ **DEVICE SESSION 2026-08-14, SECOND HALF (R775di/dj/dk) — THE BUILD TO PLAY IS NOW
+> `d136f3f762726232`** (was `0dea7b517e20b691`): the same build plus the case-A Lua insert. All four
+> legs of R775ak's bar were measured — benefit disjoint on two machines, 20-min soak `+8%` and
+> plateauing with every fault family at 0, `phone_verify_all` PASS=8 FAIL=0, and byte-identical on a
+> second build. **Not an fps claim** (frame p50 27.00-27.50 ms with the variant at both ends).
+> ⚠️ Two traps caught on the way: the obvious candidate `a7d2be14` was **STALE**, predating the fix
+> that removed undefined behaviour from the case-B block — promoting it would have shipped UB
+> justified by a measurement taken on a different binary; and verifying it **deleted the
+> deliverable's device-provenance row**, because `record_build()` is keyed by label and the label was
+> a constant (R775dk, now fixed and regression-tested).
 >
 > 📱 **AND THE REST OF THE DEVICE SESSION (R775cm/cn/co).** **It WINS**: `LEVEL CLEARED!` at 29810 in
 > `1_PoachedEggs/Level1`, every shot fired by the harness itself, no human input
