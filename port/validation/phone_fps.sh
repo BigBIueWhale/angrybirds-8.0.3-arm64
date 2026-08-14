@@ -197,9 +197,23 @@ RC=${PIPESTATUS[0]}
 rm -f "$FPSPY"
 [ "$RC" -eq 0 ] || FAIL=1
 
-if [ -f port/validation/lib_provenance.sh ]; then
+# R775dl: ATTRIBUTE TO THE BUILD THAT WAS MEASURED. This passed out/angrybirds-8.0.3-arm64.apk
+# unconditionally while $DEV — the digest actually read off the phone — was already sitting in a
+# variable 130 lines above. So an fps run recorded the DELIVERABLE's hash no matter what was
+# installed, and the rows labelled `phone_fps_ownerbuild*` say "owner build" in the label and name
+# the deliverable in the hash. Such a row cannot be right except by coincidence.
+if [ -f port/validation/lib_provenance.sh ] && [ -n "$DEV" ]; then
     . port/validation/lib_provenance.sh 2>/dev/null
-    type record_build >/dev/null 2>&1 && OUT=reports/shots record_build out/angrybirds-8.0.3-arm64.apk "phone_fps_${LABEL}" >/dev/null 2>&1
+    FPSBUILD=""
+    for _c in out/angrybirds-8.0.3-arm64*.apk; do
+        [ -f "$_c" ] || continue
+        [ "$(sha256sum "$_c" | cut -d' ' -f1)" = "$DEV" ] && { FPSBUILD="$_c"; break; }
+    done
+    if [ -z "$FPSBUILD" ]; then
+        say "  [provenance] installed digest ${DEV:0:16}… matches no build in out/ — recording NOTHING"
+    else
+        type record_build >/dev/null 2>&1 && OUT=reports/shots record_build "$FPSBUILD" "phone_fps_${LABEL}" >/dev/null
+    fi 2>&1
 fi
 say
 say "  captures kept: $BEFORE"

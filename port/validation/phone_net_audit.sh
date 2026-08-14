@@ -119,9 +119,39 @@ else
 fi
 rm -f "$TMP"
 
-if [ -f port/validation/lib_provenance.sh ]; then
+# R775dl: RECORD THE BUILD THAT WAS ACTUALLY MEASURED, NOT A HARDCODED ONE.
+# This line used to pass out/angrybirds-8.0.3-arm64.apk unconditionally, so a run against ANY other
+# build wrote a ledger row crediting the DELIVERABLE with the result. On 2026-08-14 it did exactly
+# that: the phone held d136f3f7 (the promoted play build), the script printed its own warning —
+# "the phone is NOT running the local deliverable — attribute nothing below to it" — and then
+# recorded `phone_net_audit <- angrybirds-8.0.3-arm64.apk 1bf098f3…` four lines later. The warning
+# and the row contradicted each other in a single run, and the row is what a clone reads.
+#
+# That is worse than losing evidence (R775dk): it MANUFACTURES it, and on the guarantee this project
+# is judged by — "no phone-homes of any type". A zero-bytes result credited to an artifact that was
+# not on the phone is exactly the claim nobody could catch later.
+#
+# So: resolve the ON-DEVICE digest to a local artifact and record THAT, or record NOTHING and say
+# so. Label follows the same rule as phone_verify_all.sh — the deliverable keeps the bare label,
+# variants are suffixed — so auditing one build can never delete another's row.
+if [ -f port/validation/lib_provenance.sh ] && [ -n "$DEV" ]; then
     . port/validation/lib_provenance.sh 2>/dev/null
-    type record_build >/dev/null 2>&1 && OUT=reports/shots record_build out/angrybirds-8.0.3-arm64.apk phone_net_audit
+    NETBUILD=""
+    for c in out/angrybirds-8.0.3-arm64*.apk; do
+        [ -f "$c" ] || continue
+        [ "$(sha256sum "$c" | cut -d' ' -f1)" = "$DEV" ] && { NETBUILD="$c"; break; }
+    done
+    if [ -z "$NETBUILD" ]; then
+        say "  [provenance] installed digest ${DEV:0:16}… matches NO build in out/ — recording NOTHING."
+        say "               A row here would attribute this result to an artifact nobody can identify."
+    elif type record_build >/dev/null 2>&1; then
+        NETLABEL=phone_net_audit
+        case "$(basename "$NETBUILD")" in
+            angrybirds-8.0.3-arm64.apk) ;;
+            *) NETLABEL="phone_net_audit_$(basename "$NETBUILD" .apk | sed 's/^angrybirds-8\.0\.3-arm64-//')" ;;
+        esac
+        OUT=reports/shots record_build "$NETBUILD" "$NETLABEL"
+    fi
 fi
 say
 say "DONE (FAIL=$FAIL)"

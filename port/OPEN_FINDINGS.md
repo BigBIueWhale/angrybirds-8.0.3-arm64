@@ -9382,6 +9382,59 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑🛑 R775dl — **A SCRIPT WARNED "ATTRIBUTE NOTHING BELOW TO IT" AND THEN WROTE A LEDGER ROW ATTRIBUTING IT.** Manufactured evidence, on the one guarantee the brief names. Two scripts, 29 rows.
+
+Ran `phone_net_audit.sh` against the newly promoted play build to check the no-network guarantee at
+RUNTIME on the artifact the owner actually runs (R775az/ba: ask every guarantee *which artifact?*).
+**The measurement is clean** — Android's own per-uid accounting recorded **0 traffic blocks**, on an
+online phone (control 1), with the ledger demonstrably recording **96 other uids** (control 2), and
+the query demonstrably able to report traffic when it exists (control 3). Repeated on the
+deliverable: also 0.
+
+🐛 **But the run contradicted itself in nine lines:**
+
+    ⚠️ the phone is NOT running the local deliverable — attribute nothing below to it
+    ...
+    [provenance] phone_net_audit <- angrybirds-8.0.3-arm64.apk 1bf098f32f67…
+
+The script computed the on-device digest, printed a correct warning about it, and then called
+`record_build` with a **literal** `out/angrybirds-8.0.3-arm64.apk`. So the ledger — the thing a clone
+reads, and the thing every downstream check reads — gained a row crediting **the deliverable** with a
+zero-bytes result measured on **a different build**.
+
+🛑 **THIS IS THE WORST OF TONIGHT'S THREE, AND THE DIFFERENCE IS THE POINT.** R775df/dg lost
+evidence; R775dk deleted it. **This one INVENTS it.** A missing row makes a claim unbacked and some
+check eventually notices. A well-formed row about the wrong artifact is indistinguishable from a
+well-formed row about the right one — there is no downstream check that can catch it, ever, and it
+sits under the sentence *"remove all phone-homes and annoying internet access of any type"*.
+
+🔎 **AND IT WAS A CLASS, NOT A BUG.** `phone_fps.sh` has the identical shape — and it had
+already resolved the device digest into `$DEV` **130 lines earlier** without using it. Every one of
+its **28 `phone_fps_*` rows therefore carries the deliverable's hash by CONSTRUCTION, not by
+measurement**, including three labelled `phone_fps_ownerbuild*`, which say "owner build" in the label
+and name the deliverable in the hash. ⚠️ **Those 28 rows are NOT deleted** — a run did happen on the
+device and the rest of each row is real — but **their build column is unverifiable and must not be
+cited**. Which build was installed at the time is not recoverable.
+
+✅ **FIXED IN BOTH, the same way `phone_verify_all.sh` already did it:** resolve the on-device digest
+against `out/`, record THAT, and if it matches nothing record **nothing** and say so — because a row
+naming an unidentifiable artifact is worse than no row. Labels follow R775dk's rule (deliverable
+bare, variants suffixed), so auditing one build cannot delete another's. Both now hold true rows:
+`phone_net_audit` → `1bf098f3…` measured while the deliverable was installed, and
+`phone_net_audit_userfix-…-quiet` → `d136f3f7…` measured while the play build was.
+
+🧪 **GUARDED BY SHAPE, not by review** — `test_provattrib.sh` (@stage1) fails when any
+`phone_*.sh` passes a literal `out/….apk` to `record_build`. Mechanical, no judgement, with a
+negative control reconstructing the pre-fix call so case 1 is provably able to fail, and a positive
+control so the rule cannot push scripts away from the correct shape.
+
+📌 **THE GENERALISATION, which is why this is worth the space:** a script that KNOWS the right
+answer can still write the wrong one down, because printing a warning and recording a row are
+different code paths and only one of them is durable. **Whenever a script prints "do not trust this",
+check what it WRITES.** Three of tonight's four findings are the same sentence at different volumes:
+evidence and claims have separate lifetimes, and only the claim is ever re-read.
+
+
 ## 🧊 R775dh — **I RE-DERIVED R773o BY READING `galloc.c` WITHOUT GREPPING FOR IT FIRST.** The one genuinely new idea in it turns out to be worth <0.3% of a load, so the lever stays closed.
 
 **What this entry originally said is already in the record, better.** R773o read `galloc_free` line by
