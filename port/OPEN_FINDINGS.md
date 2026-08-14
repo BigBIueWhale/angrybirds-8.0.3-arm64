@@ -134,6 +134,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > legs of R775ak's bar were measured — benefit disjoint on two machines, 20-min soak `+8%` and
 > plateauing with every fault family at 0, `phone_verify_all` PASS=8 FAIL=0, and byte-identical on a
 > second build. **Not an fps claim** (frame p50 27.00-27.50 ms with the variant at both ends).
+> ✅ **AND EVERY GUARANTEE WAS THEN RE-ASKED OF THE PROMOTED BUILD, not inherited from its
+> predecessor** — the R775az/ba question applied to the artifact the owner actually runs:
+> **audio** `14776 -> 14776` underruns, growth 0, buffer never below 84% of 371 ms, in gameplay
+> (R775dt — the owner's ORIGINAL complaint, counted by AudioFlinger rather than argued);
+> **network** zero traffic blocks with all three controls live, and the same 11 mangled permissions as
+> the deliverable (R775dl); **reproducibility** byte-identical from a bare clone, twice, across two
+> independently rebuilt toolchain images (R775dn); **latency** bounded below ~0.9 s against the
+> "almost 10 second" complaint — by the protocol-limited SKIP, which names its own resolution
+> (R775du). ⚠️ The verification LAYER is where tonight's defects were: **R775dl/dm/dn/dp/dq/dr/ds**,
+> six of them mine, including guards that shipped vacuous four different ways. Read those before
+> trusting any green check here.
+>
 > ⚠️ Two traps caught on the way: the obvious candidate `a7d2be14` was **STALE**, predating the fix
 > that removed undefined behaviour from the case-B block — promoting it would have shipped UB
 > justified by a measurement taken on a different binary; and verifying it **deleted the
