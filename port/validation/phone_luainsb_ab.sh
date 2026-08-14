@@ -111,6 +111,7 @@ fi
 # thing available, and exactly what R772w/R772x say to do (they found two window-costing defects
 # that reading never would). Everything above is now exercised by a no-device run.
 . "$HERE/lib_adb.sh" 2>/dev/null
+. "$HERE/lib_install.sh" 2>/dev/null   # install_apk: push+pm install, and it VERIFIES the digest (R775dm)
 ADB=""
 [ -n "$ABSHIM_ADB" ] && ADB="$ABSHIM_ADB"
 [ -z "$ADB" ] && ADB=$(resolve_adb 2>/dev/null)
@@ -138,7 +139,17 @@ echo "phone_luainsb_ab  device=$D rounds=$ROUNDS secs=$SECS" >>"$LOG"
 round() {
     local arm="$1" apk="$2" mean sb cb
     echo "  -- $arm: install -r $(basename "$apk")" | tee -a "$LOG"
-    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "     install FAILED" | tee -a "$LOG"; echo VOID; return; }
+    # R775dm: install via lib_install.sh, which VERIFIES the digest landed. This checked only
+    # `adb install`'s exit code, so an install that reported success without swapping would have left
+    # the PREVIOUS arm on the phone and this round would have measured it under the other arm's name —
+    # a FALSE NULL indistinguishable from a real one. (R775di's result is not at risk from that: VAR
+    # read 7.62 in both rounds and CTL 7.36 in both, with SETTABLE 5.8% vs 8.7% as a second
+    # discriminator, and a failed swap would have made an arm report its neighbour's number.)
+    # R775as also applies: raw `adb install` is the streaming path that stalls 4 times in 9.
+    if ! install_apk "$apk" >/dev/null 2>&1; then
+        echo "     install FAILED — arm VOIDED, not measured against whatever was already there" | tee -a "$LOG"
+        echo VOID; return
+    fi
     # enter_level force-stops and navigates; it REFUSES unless the shim log shows a level loaded.
     if ! bash port/validation/phone_enter_level.sh >"$TMPD/enter.log" 2>&1; then
         echo "     VOID: never reached a level — $(tail -1 "$TMPD/enter.log")" | tee -a "$LOG"

@@ -106,7 +106,7 @@ restore(){
     [ -f "$DELIV" ] || DELIV="$SHIP"
     say "== restoring the deliverable =="
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-    "$ADB" install -r "$DELIV" >/dev/null 2>&1
+    install_apk "$DELIV" >/dev/null 2>&1
     P=$("$ADB" shell pm path "$PKG" 2>/dev/null | tr -d '\r' | sed 's/package://')
     G=$("$ADB" shell sha256sum "$P" 2>/dev/null | awk '{print $1}')
     W=$(sha256sum "$DELIV" | cut -d' ' -f1)
@@ -140,7 +140,7 @@ round(){
     local apk="$1" label="$2" cap
     cap="$OUT/nmab_r${RND:-0}_${label}.txt"
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-    "$ADB" install -r "$apk" >/dev/null 2>&1
+    install_apk "$apk" >/dev/null 2>&1
     "$ADB" logcat -c >/dev/null 2>&1
     "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     # A round that never reaches a level is VOID. R221: measuring the menu is measuring nothing, and

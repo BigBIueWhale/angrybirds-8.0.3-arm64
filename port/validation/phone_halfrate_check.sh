@@ -53,6 +53,7 @@ done
 # which is the reassuring-null shape this project keeps having to un-learn — and printed at the end
 # only when the restore target and the arrival build actually differ.
 . port/validation/lib_ownerbuild.sh 2>/dev/null && capture_entry "$ADB"
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null   # install_apk (R775dm/R775as)
 export ABSHIM_ADB="$ADB"
 
 # NOTE FOR ANYONE INTERRUPTING A DEVICE RUN (R248, learned twice now). lib_runlock.sh holds the lock
@@ -112,7 +113,7 @@ say "== 2/3 did the mechanism actually take? (AudioFlinger's own view of the tra
 # Objective evidence, not an inference from "the flag was compiled in". The rate column is what the
 # audio HAL is really running, so a build whose override silently failed cannot look like a success.
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-"$ADB" install -r "$HALF" >/dev/null 2>&1
+install_apk "$HALF" >/dev/null 2>&1
 "$ADB" logcat -c >/dev/null 2>&1
 "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 if bash "$HERE/phone_enter_level.sh" --warm >>"$LOG" 2>&1; then
@@ -133,7 +134,7 @@ fi
 
 # Put the deliverable back before anyone walks away from this.
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-"$ADB" install -r "$SHIP" >/dev/null 2>&1
+install_apk "$SHIP" >/dev/null 2>&1
 P=$("$ADB" shell pm path "$PKG" 2>/dev/null | tr -d '\r' | sed 's/package://')
 G=$("$ADB" shell sha256sum "$P" 2>/dev/null | awk '{print $1}')
 W=$(sha256sum "$SHIP" | cut -d' ' -f1)

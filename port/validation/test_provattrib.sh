@@ -60,5 +60,55 @@ printf '%s\n' 'OUT=reports/shots record_build "$NETBUILD" "$NETLABEL"' > "$T/pho
   || bad "a correct call is flagged — the rule would force scripts away from the right shape"
 
 echo
+echo '== 4. no device script uses raw adb install (R775as stall + unverified swap) =='
+# R775as measured raw `adb install` stalling 4 times in 9; lib_install.sh::install_apk uses
+# push + pm install (9/9) AND verifies the digest landed. The verification is the important half
+# here: an A/B whose install silently no-ops measures the SAME build in both arms and reports "no
+# difference" — a false null indistinguishable from a real one.
+# Match CALLS, not prose. A line that PRINTS a hand-recipe ("Reinstall by hand: adb install -r …")
+# is documentation and must not be flagged, or the rule would force scripts to stop telling the
+# operator what to type. Comments likewise. Both were false positives on the first run of this case.
+# ⚠️ The first tightening of this pattern PASSED by missing a real call —
+# `O=$(adb install -r "$X" …)` in phone_load_ab.sh, because the pattern required line-start or a
+# ;&| before `adb`. Narrowing a predicate until the failures stop is how a guard goes vacuous, so
+# the shape is now "an adb install -r ANYWHERE on a line that is not a comment and not printed prose".
+RAW=$(grep -anE '(\$\{?ADB\}?"?|[^[:alnum:]_])adb install -r|"\$ADB" install -r' port/validation/phone_*.sh 2>/dev/null \
+      | grep -avE ':[[:space:]]*#' | grep -avE '(say|echo|printf)[[:space:]]+"')
+if [ -z "$RAW" ]; then
+    ok "every device script installs through install_apk, which verifies the swap"
+else
+    bad "a device script installs without verifying the swap took:"
+    printf '%s\n' "$RAW" | sed 's/^/         /'
+fi
+
+echo
+echo "== 5. every install_apk caller actually SOURCES lib_install.sh =="
+# I introduced this defect TWICE in one session while fixing case 4. The guard I used was
+# `if "lib_install.sh" not in text` — but the COMMENT I had just written above the call contains
+# that filename, so the check passed and the `. …/lib_install.sh` line was never added. The result
+# is an unbound command: every arm VOIDs, or a restore silently does nothing. A substring anywhere
+# in the file is NOT evidence that the library is sourced — only a real sourcing LINE is.
+MISS=""
+for f in port/validation/phone_*.sh; do
+    # Strip comments before deciding "does this file CALL install_apk". Two files mention it only in
+    # a header note; flagging those would have made this case cry wolf on its first run, which is how
+    # a guard gets ignored.
+    sed 's/[[:space:]]*#.*$//' "$f" | grep -qE '(^|[^_[:alnum:]])install_apk[[:space:]]' 2>/dev/null || continue
+    grep -qE '^[[:space:]]*(\.|source)[[:space:]].*lib_install\.sh' "$f" 2>/dev/null || MISS="$MISS $(basename "$f")"
+done
+[ -z "$MISS" ] && ok "every script calling install_apk sources lib_install.sh on a real line" \
+               || bad "calls install_apk but never sources it (unbound at runtime):$MISS"
+
+echo
+echo "== 6. NEGATIVE CONTROL for case 5: a comment-only mention is NOT accepted =="
+printf '%s\n' '# uses install -r via lib_install.sh, see the note' 'install_apk "$X"' > "$T/phone_commentonly.sh"
+if grep -qE '(^|[^_[:alnum:]])install_apk[[:space:]]' "$T/phone_commentonly.sh" \
+   && ! grep -qE '^[[:space:]]*(\.|source)[[:space:]].*lib_install\.sh' "$T/phone_commentonly.sh"; then
+    ok "a file mentioning lib_install.sh only in a comment is still reported as unsourced"
+else
+    bad "the case-5 predicate accepts a comment-only mention — it would have missed the real bug"
+fi
+
+echo
 echo "PROVATTRIB FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

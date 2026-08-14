@@ -42,13 +42,31 @@ cd "$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 # the freshness gate exist in the first place.
 SHIP=out/angrybirds-8.0.3-arm64.apk
 NOVM=out/angrybirds-8.0.3-arm64-noluavm.apk
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null
 . "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
 freshguard "$SHIP" "$NOVM" || exit 1
 
 round(){ # $1 = apk, $2 = label, $3 = round number
     local apk="$1" label="$2" n="$3"
     "$ADB" shell am force-stop com.rovio.angrybirds >/dev/null 2>&1
-    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo "  install FAILED $label"; return 1; }
+    # R775dm: install VIA lib_install.sh, and VERIFY THE SWAP TOOK. Two reasons, both measured:
+    #   * R775as: raw `adb install` is the STREAMING path and stalls (5 ok / 4 stalled); push+pm
+    #     install is 9/9. Six sibling scripts already use install_apk; this one did not.
+    #   * An A/B whose install silently no-ops measures THE SAME BUILD IN BOTH ARMS and reports
+    #     "no difference" — a FALSE NULL that is indistinguishable from a real one. This harness
+    #     never read the on-device digest, so nothing could have told the two apart.
+    # (The 1.40-1.45x disjoint result already in this header is NOT at risk from that failure mode:
+    #  you cannot get a disjoint 1.4x gap by measuring one build twice. The exposure is future runs.)
+    if ! install_apk "$apk" >/dev/null 2>&1; then
+        echo "  install FAILED $label — arm VOIDED rather than measured against the wrong build"; return 1
+    fi
+    local _want _got
+    _want=$(sha256sum "$apk" | cut -d' ' -f1)
+    _got=$("$ADB" shell sha256sum "$("$ADB" shell pm path com.rovio.angrybirds 2>/dev/null | sed 's/package://' | tr -d '\r' | head -1)" 2>/dev/null | awk '{print $1}' | tr -d '\r')
+    if [ -n "$_got" ] && [ "$_want" != "$_got" ]; then
+        echo "  [VOID] $label: device runs ${_got:0:16}…, this arm is ${_want:0:16}… — the swap did not take"
+        return 1
+    fi
     "$ADB" logcat -c >/dev/null 2>&1
     "$ADB" shell monkey -p com.rovio.angrybirds -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     sleep 42                                    # load

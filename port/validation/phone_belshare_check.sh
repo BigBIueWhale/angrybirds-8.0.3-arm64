@@ -72,6 +72,7 @@
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 . "$HERE/lib_runlock.sh" 2>/dev/null && runlock_acquire "belshare" 2>/dev/null
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null   # install_apk (R775dm/R775as)
 
 SECS="${1:-90}"
 PKG=com.rovio.angrybirds
@@ -163,7 +164,7 @@ export ABSHIM_FRESH_CHECKED=1
 arm(){
     local apk="$1" tag="$2"
     "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-    "$ADB" install -r "$apk" >/dev/null 2>&1 || { echo VOID; return; }
+    install_apk "$apk" >/dev/null 2>&1 || { echo VOID; return; }
     "$ADB" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
     if ! bash "$HERE/phone_enter_level.sh" --warm >&2; then
         echo "[$tag] never reached a level — VOID" >&2; echo VOID; return
@@ -239,7 +240,7 @@ esac
 
 # Put the deliverable back before anyone walks away from this.
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1
-"$ADB" install -r "$SHIP" >/dev/null 2>&1
+install_apk "$SHIP" >/dev/null 2>&1
 P=$("$ADB" shell pm path "$PKG" 2>/dev/null | tr -d '\r' | sed 's/package://')
 G=$("$ADB" shell sha256sum "$P" 2>/dev/null | awk '{print $1}')
 W=$(sha256sum "$SHIP" | cut -d' ' -f1)

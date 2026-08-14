@@ -52,13 +52,20 @@ if [ -n "${ABSHIM_APK:-}" ]; then
   [ -f "$ABSHIM_APK" ] || { say "FATAL: ABSHIM_APK=$ABSHIM_APK does not exist"; exit 1; }
   # R286: it exists is not the same as it matches the source. Refuse a stale variant before
   # spending device time; the deliverable itself is skipped, being covered by the claim gate.
+  . "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null   # install_apk (R775dm)
   . "$(cd "$(dirname "$0")" && pwd)/lib_freshguard.sh"
   freshguard "$ABSHIM_APK" || exit 1
   say "== install -r $(basename "$ABSHIM_APK") ($(sha256sum "$ABSHIM_APK" | cut -c1-16)…)"
   # -r, NEVER uninstall: same signer keeps the user's saves and stars. This is a standing rule.
-  O=$(adb install -r "$ABSHIM_APK" 2>&1 | tr -d '\r' | tail -2)
+  # R775dm: install_apk, not raw `adb install`. Two reasons, both already measured elsewhere in this
+  # repo: raw install is the streaming path that stalls 4 times in 9 (R775as), and install_apk reads
+  # the digest back off the phone, so "Success" cannot mean a swap that did not happen. Grepping
+  # Success only proved adb was happy — this script's own next line says it refuses to measure "a
+  # build that is not there", which is exactly the thing the old check could not establish.
+  O=$(install_apk "$ABSHIM_APK" 2>&1 | tr -d '\r' | tail -2)
   say "   $O"
-  printf '%s' "$O" | grep -q Success || { say "FATAL: install failed — not measuring a build that is not there"; exit 1; }
+  printf '%s' "$O" | grep -qE 'device verified running|Success' \
+      || { say "FATAL: install failed or the digest did not land — not measuring a build that is not there"; exit 1; }
 fi
 
 say "== $N launches, force-stop + logcat -c between each, timed frame[1] -> frame[601] =="

@@ -19,6 +19,7 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 . port/validation/lib_adb.sh 2>/dev/null || { echo "  [FAIL] lib_adb.sh missing"; exit 1; }
+. "$(cd "$(dirname "$0")" && pwd)/lib_install.sh" 2>/dev/null   # install_apk (R775dm/R775as)
 # R775bg: RESOLVED BUT NOT REQUIRED YET. This used to `exit 1` here when adb was absent, which
 # silently broke this script's OWN documented contract 57 lines below — "ABSHIM_PRINT_APK=1 — print
 # the chosen target and stop, BEFORE adb". It did not stop before adb; adb stopped it first.
@@ -132,7 +133,7 @@ else
     echo "    mode 'audio': framing is UNCHANGED from your current build. For the zoom fix too, pass"
     echo "    'both' as the second argument."
 fi
-"$ADB" install -r "$APK" 2>&1 | tail -1 | sed 's/^/    /'
+install_apk "$APK" 2>&1 | tail -1 | sed 's/^/    /'
 
 "$ADB" logcat -c >/dev/null 2>&1
 OUT=reports/shots; mkdir -p "$OUT"

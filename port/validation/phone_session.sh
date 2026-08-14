@@ -132,6 +132,7 @@ fi
 # success. Nothing is lost (`install -r`, one signing identity, saves survive), but their game quietly
 # becomes a different game and the log says that is right.
 . port/validation/lib_ownerbuild.sh 2>/dev/null || { say "  [STOP] lib_ownerbuild.sh missing"; exit 1; }
+. port/validation/lib_install.sh 2>/dev/null || { say "  [STOP] lib_install.sh missing"; exit 1; }   # install_apk (R775dm)
 ENTRY_HASH=""; ENTRY=""
 if [ "$DRY" -eq 0 ]; then
     ENTRY_HASH=$(installed_digest "$ADB")
@@ -163,7 +164,7 @@ restore_entry(){
     [ "$now" = "$ENTRY_HASH" ] && { say "  the phone is on the build it started on ($(basename "$ENTRY"))"; return 0; }
     say ""
     say "== putting your build back: $(basename "$ENTRY") =="
-    "$ADB" install -r "$ENTRY" >/dev/null 2>&1
+    install_apk "$ENTRY" >/dev/null 2>&1
     now=$(installed_digest "$ADB")
     if [ "$now" = "$ENTRY_HASH" ]; then
         say "  [ OK ] restored and verified on-device by sha256 (${ENTRY_HASH:0:16}…)"

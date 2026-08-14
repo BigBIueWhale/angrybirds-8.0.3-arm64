@@ -9382,6 +9382,54 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛 R775dm — **NINE DEVICE INSTALLS THAT COULD SILENTLY NOT HAPPEN — including the harness that produced tonight's promotion.** An A/B whose swap no-ops reports "no difference", which is a real result's exact twin.
+
+Sweeping outward from R775dl (*which scripts write an attribution they did not measure?*) turned up the
+adjacent question: **which scripts MEASURE a build they did not confirm was installed?** Nine call
+sites across seven `phone_*` scripts used raw `adb install -r` and checked, at most, its exit code.
+
+Two independent hazards, both already measured in this repo and both ignored by those call sites:
+
+* **R775as**: raw `adb install` is the STREAMING path and **stalls 4 times in 9**; `push` + `pm install`
+  is 9/9. `lib_install.sh::install_apk` has existed since R508 and six sibling scripts already used it.
+* **The swap is never verified.** `install_apk` reads the digest back off the phone; `adb install`
+  reporting `Success` does not establish that the bytes on the device changed. **In an A/B this is the
+  dangerous one**: if an arm's install no-ops, that round measures *the previous arm* under this arm's
+  name, and the harness reports **no difference** — which is indistinguishable from a genuine null.
+
+⚠️ **TONIGHT'S PROMOTION HARNESS (`phone_luainsb_ab.sh`) WAS ONE OF THE NINE.** So R775di's evidence had
+to be re-examined rather than assumed. **It holds, and the data proves it rather than the process:** a
+failed swap makes an arm report its neighbour's number, yet VARIANT read **7.62 in both rounds** and
+CONTROL **7.36 in both**, with SETTABLE (5.8% vs 8.7%) and case-B commit counts as two further
+independent discriminators. Four arms, four self-consistent readings, two clean separations. The
+promotion stands; what was missing was the guarantee, not the result.
+
+✅ All nine converted to `install_apk`. `phone_luavm_level_ab.sh` additionally VOIDs a round whose
+on-device digest does not match the arm, because it never read the digest at all.
+
+🐛 **I INTRODUCED A NEW DEFECT WHILE FIXING THIS — TWICE — AND THE GUARD I USED IS WHY.** To decide
+whether to add the `. …/lib_install.sh` line I tested `if "lib_install.sh" not in file_text`. But the
+**comment I had just written above the call contains that filename**, so the test passed and the
+sourcing line was never added, leaving `install_apk` unbound: every arm would VOID. It happened in
+`phone_luainsb_ab.sh` and again in `phone_session.sh`, whose header had mentioned `lib_install.sh` in
+prose for months. **A substring anywhere in a file is not evidence that a library is sourced.** Now
+checked by shape — a real `^\s*(\.|source)\s+…lib_install\.sh` line — with a negative control feeding
+the predicate a comment-only mention.
+
+🛑 **AND THE GUARD ITSELF WENT VACUOUS IN THE MOST ORDINARY WAY POSSIBLE: I NARROWED IT UNTIL THE
+FAILURES STOPPED.** Case 4's first run reported three hits — two were printed hand-recipes
+(*"Reinstall by hand: adb install -r …"*), correctly not defects. Tightening the pattern to exclude
+prose also excluded `O=$(adb install -r "$X" …)` in `phone_load_ab.sh`, because the new pattern
+required line-start or a `;&|` before `adb`. **The suite went green while the real defect sat
+untouched**, and green is exactly what I was steering toward. Caught only because I asked what had
+happened to the one genuine hit instead of accepting the pass. The pattern is now "anywhere on a line
+that is neither comment nor printed prose", re-verified against a command-substitution call.
+
+📌 **THE RULE, and it is the same one three findings running:** when a fix makes a check go green,
+establish that it went green *because the defect is gone*. A predicate edited while looking at its own
+failures will converge on silence — that is not a risk of the method, it is the method's default.
+
+
 ## 🛑🛑 R775dl — **A SCRIPT WARNED "ATTRIBUTE NOTHING BELOW TO IT" AND THEN WROTE A LEDGER ROW ATTRIBUTING IT.** Manufactured evidence, on the one guarantee the brief names. Two scripts, 29 rows.
 
 Ran `phone_net_audit.sh` against the newly promoted play build to check the no-network guarantee at
