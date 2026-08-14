@@ -9272,6 +9272,41 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐⭐ R775cy — **CONFIRMED BY A SILENT BUILD: the grid's hottest guest loop IS the audio path — 2.76% of an idle menu frame — and the range coder is NOT.**
+
+R775cx identified `0x646b74`/`0x646b60` as a saturating float→int16 conversion and *inferred* audio,
+explicitly naming the test: build the same config with audio compiled out and see whether it
+survives. **Built and run.**
+
+**Arms proven distinct from the bytes first (R775bd's rule):** `807161044805acb9`
+(`…-gprof-silent.apk`) reads `realaudio=n` where the sounded profile build reads `realaudio=Y`;
+`gprof=Y` in both. Same 90 s, same Poached Eggs grid, same navigation.
+
+    SOUNDED (1dbde143)          SILENT (80716104)
+    #01 0x646b74  1.70%   -->   ABSENT from the profile entirely
+    #05 0x646b60  1.06%   -->   ABSENT from the profile entirely
+    #02 0x769818  1.53%   -->   #01 0x769818  1.41%     (range coder: SURVIVES)
+    #03 0x768f70  1.44%   -->   #02 0x768f70  1.32%     (range coder: SURVIVES)
+    #09 0x7de8b4  0.95%   -->   #04 0x7de8b4  1.15%     (luaS_newlstr: survives, rises in share)
+
+🎯 **Not reduced — GONE.** The inference is converted to a measurement: **the game's own ARM32 code
+spends ~2.76% of every idle menu frame converting float PCM to signed 16-bit**, and that is audio.
+
+🔍 **AND THE SECOND ATTRIBUTION IS REFUTED IN THE USEFUL DIRECTION.** The range coder was the other
+candidate for "audio-related" (ogg decode). **It survives audio removal**, so it is not the sound
+path — it is asset decompression, consistent with the LZMA family R773f examined. **One control
+answered both questions, and gave opposite answers.**
+
+⛔ **STILL NOT PROPOSED AS WORK, and the number is why.** 2.76% of a frame on the slowest screen in
+the game. R773f already refuted the LZMA direction on much larger numbers; R775bz's rule — *a hot
+block is not a lever* — applies here with more force, not less. **What this buys is that the menu's
+cost is now itemised rather than mysterious**, and the itemisation cost two builds and no guesses.
+
+📌 **The method is the part worth reusing: an attribution from an instruction pattern is a HYPOTHESIS,
+and a build flag that removes the suspected subsystem is the control that settles it.** Reading the
+disassembly harder would not have distinguished "this looks like audio conversion" from "this is
+audio conversion".
+
 ## ⭐⭐⭐⭐ R775cx — **PROFILED THE GUEST ON THE LEVEL GRID: diffuse again (top block 1.70%), but the HOT CODE IS DIFFERENT FROM GAMEPLAY — the Lua VM drops down the list and float→int16 conversion and a range decoder come to the top.**
 
 Built `1dbde143bb7ccf17` — the owner's exact configuration **plus only `ABSHIM_GPROF`**
@@ -9300,6 +9335,11 @@ leaders are all **below the Lua region** — engine C++:
 * **`#02 0x769818` + `#03 0x768f70`** — `cmp r3, #0x1000000` with `lsllo r3, r3, #8`: the
   normalisation step of a **range coder** (the LZMA family's inner loop). **2.97% combined.**
 * **`#06 0x6f51b8`** — `movw sb, #0x7f7f`, the word-at-a-time byte-scan constant.
+
+✅ **THE AUDIO ATTRIBUTION IS NOW CONFIRMED BY CONTROL — see R775cy: with `ABSHIM_AUDIO=0` the
+float→int16 loop is ABSENT from the profile entirely, while the range coder survives.** The paragraph
+below is kept as written, because the hedge was correct at the time and the control is what removed
+it.
 
 ⚠️ **THE INSTRUCTION PATTERNS ARE SOLID; THE ATTRIBUTIONS ARE INFERENCE AND ARE LABELLED SO.**
 "float→S16 with 0x7fff/0x8000 clamping" is what an **audio mixer** does converting PCM, and the menu
