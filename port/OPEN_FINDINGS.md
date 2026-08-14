@@ -98,10 +98,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >
 > 🎯 **WHAT IS GENUINELY OPEN** — small, and none of it is performance:
 >
-> * **R775h's teardown control** — needs a natural cached-process reclaim to observe.
-> * **A long unattended soak of `1bf098f32f67d452` on the A56.** R775e soaked the *variant* for 41
->   min; the shipped default has not had that specific run. Phone-gated.
-> * **`phone_luainsb_ab.sh`'s case-A arm** — prepared, dry-run clean (R775bd/bc). Phone-gated.
+> * **R775h's teardown control** — needs a natural cached-process reclaim to observe. **The ONLY
+>   device item still outstanding, and it cannot be forced.**
+> * ~~A long unattended soak on the A56~~ — **DONE 2026-08-14 (R775cn/co): 20 min idle-in-level
+>   `-27%`, 10 min on the victory dialog `+10%` decelerating. No runaway. Note it soaked
+>   `162486ee`, the build the owner RUNS, not `1bf098f3`.**
+> * ~~`phone_luainsb_ab.sh`'s case-A arm~~ — **the case-B A/B RAN instead and settles the question
+>   (R775cz): `-0.75 ms/frame = 2.7%`, BELOW `framehist`'s ~3% floor, from one run per arm. The
+>   case-A arm is now MOOT — it is a smaller increment on top of an effect already too small to
+>   resolve, and R775ci's recommendation is unchanged. Do not spend a window on it.**
 >
 > 📱 **On 08-13 the phone is DISCONNECTED — `adb devices` returned an empty list, checked rather than
 > assumed.** Everything closed above was closed without it.
