@@ -9254,6 +9254,48 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐ R775cs — **THE OWNER'S PAGE-ARROW DEAD ZONE, MEASURED AT LAST IN THE ONLY CONFIGURATION THAT COULD SHOW IT: zero asset opens, but 130-267 ms `nativeUpdate` hitches. It is NOT asset loading, and it is NOT a multi-second stall.**
+
+R704v measured the owner's LITERAL gesture on the emulator and found nothing — 26 opens / ~0.49 s over
+five page turns. `phone_deadzone.sh`'s own header names the untested explanation:
+*"PROFILE. The emulator grid reads 0/189 with every tile padlocked; the owner's has real progress."*
+**Tonight the A56 was attached WITH that profile (148/189), so the experiment finally ran.**
+
+**Method.** Installed the diagnostic build `13fb9bc1fe7d573e` (`-deadzone-diag`: SAVGUARD + KEEPASSETS
++ OPENER + SLOWCALL — the probes are a BUILD FLAG, which is exactly why R775cr could not read them off
+the shipped build), navigated to the Poached Eggs grid, cleared logcat, then six page-arrow taps with
+4 s between each. Restored `162486ee8cf656a6` afterwards and read the digest back.
+
+    page 1..6   4169-4198 ms apart      [opener] lines: 0      [fopen] lines: 0
+
+🎯 **ZERO ASSET OPENS ACROSS SIX PAGE TURNS, ON THE REAL PROFILE.** The profile hypothesis is
+**refuted**: R704v's emulator result transfers to real hardware with real progress. **The owner's
+page-arrow gesture does not re-load assets.** So R704i/R704u's re-load phenomenon — 142 opens, the
+thing `KEEPASSETS` fixes — is genuinely a DIFFERENT event from what the owner reported.
+
+📊 **BUT IT IS NOT FREE, AND THE INSTRUMENT NAMES THE COST PRECISELY:**
+
+    [slowcall] nativeUpdate  total=267ms  belwait=0ms  body=267ms
+    [slowcall] nativeUpdate  total=136ms  belwait=0ms  body=136ms
+    [slowcall] nativeUpdate  total=134ms  belwait=0ms  body=134ms
+    [slowcall] nativeUpdate  total=130ms  belwait=0ms  body=130ms
+
+**Four events for six taps, 130-267 ms each, `belwait=0` in every one.** So the cost is **not** lock
+contention (the R772j/BELYIELD family) and **not** asset I/O — it is **work inside `nativeUpdate`'s
+body**. At ~24 fps that is a **3-6 frame hitch per page turn**: visible, but nothing like the 4-5 s
+the owner described.
+
+⇒ **THE HONEST VERDICT.** On `13fb9bc1fe7d573e` with the owner's own save, paging is a sub-300 ms
+hitch. **Either the multi-second dead zone is gone, or the gesture that produces it is not this one.**
+This does NOT prove the owner's experience was mistaken — it proves *this* gesture, on *this* build,
+in *this* profile, costs 130-267 ms. R775cr independently found the menu transition responding within
+955 ms. Both point the same way, neither is the owner sitting with the phone.
+
+📌 **What would settle it: the owner reproducing the stall while `-deadzone-diag` is installed.**
+`phone_deadzone.sh` is built for exactly that — it prints *"Tap the page arrow, WAIT for it to
+respond, tap again. The waiting is the measurement"* and refuses to be read as evidence on a
+non-diagnostic build (it detected `opener=NO` and said so, unprompted, earlier tonight).
+
 ## ➖ R775cr — **THE DEAD ZONE: no multi-second stall on the owner's build, but the R704u METRIC CANNOT BE READ FROM IT — the counter is a diagnostic-only flag.**
 
 Went to verify, on hardware, the fix made for the owner's own complaint: 4-5 s of unresponsiveness
