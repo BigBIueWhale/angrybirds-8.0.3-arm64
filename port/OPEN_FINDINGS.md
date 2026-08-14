@@ -9279,6 +9279,32 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ➖ R775db — **CONSIDERED AND DECLINED: suppressing the "DAILY CHALLENGE — THIS CHALLENGE HAS ENDED" panel. It is Rovio's behaviour, not a port artifact, and the line between those is the one rule that keeps the userfix set honest.**
+
+Seen on **every launch** during tonight's nine install cycles: a modal reading *"DAILY CHALLENGE —
+THIS CHALLENGE HAS ENDED / CHECK BACK LATER FOR A NEW ONE"*, which must be tapped away before the
+menu is usable. The record already knew this panel — but only as a HARNESS obstacle (R442's sibling:
+*"Both swallow taps aimed at the menu beneath… twice that an automated navigation attempt has been
+defeated by a dialog nobody predicted"*). **It had never been considered as a thing the OWNER sees
+every time they open the game.** It is one tap per launch, caused by our own network strip.
+
+⛔ **DECLINED, and the reason is a rule rather than a preference.** The panel is **not a phone-home**.
+It is Rovio's own code correctly reporting that no challenge data is available — precisely what
+should happen with every network permission mangled. Suppressing it would change what the GAME DOES.
+
+📐 **THE LINE, from R775x, which decided BELYIELD belonged in the deliverable:** fix artifacts **the
+port introduced**; do not fix **Rovio's own behaviour**. Every entry in the `userfix` set is on the
+first side of that line — stars silently lost (R703), the 4-5 s dead zone (R704u), a level that could
+not be completed (R705), framing cut off (R775). **This would be the first item on the second side:
+editing away a truthful message because it is mildly inconvenient.** Once that is allowed, "faithful
+port" stops meaning anything and the set has no principle left to bound it.
+
+📌 **RECORDED RATHER THAN SILENTLY NOT-DONE, because the next session will see this dialog on its
+first launch and reach for exactly this idea.** The owner has not asked for it. If they do, it is a
+small change to the `userfix` line — **but it is their call, not an inferred requirement.** "Remove
+all phone-homes" was satisfied by removing the network; the dialog is the game telling the truth
+about that.
+
 ## ➖ R775da — **ONE ATTEMPT AT R775h's SCENARIO ON THE OWNER'S BUILD: no `h_fatal` across 10 min backgrounded + resume — and that negative is REAL, because `h_fatal` is in the build. The reclaim itself never happened.**
 
 R775h saw one `h_fatal` on the shutdown path after ~7.7 minutes backgrounded; R775o found both ways of
