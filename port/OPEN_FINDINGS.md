@@ -9279,10 +9279,21 @@ grid must be **non-Lua work**. The 1,082-scripts hypothesis is **refuted, not me
 
 ⇒ **WHAT REMAINS.** The grid's extra cost is outside the Lua VM and outside asset I/O (`[opener]`,
 `[fopen]` = 0, R775cs) and outside the BELYIELD lock (`belwait=0` in 57 of 91 events, R775ct). By
-elimination it is engine C++ or rendering — **and rendering is where R775cu's own numbers point**:
-the grid draws ~40 level tiles with star overlays, a parallax background and animated birds, where a
-level draws terrain plus a handful of bodies. **Not asserted — the next instrument is a GL draw-call
-count per scene (R772b did this for the aspect fix), which nothing here measures.**
+elimination it is engine C++ or rendering.
+
+⛔ **AND "RENDERING" IS EXCLUDED TOO — by R132, on this exact phone. THE GL DRAW-CALL COUNT I WAS
+ABOUT TO REACH FOR IS THE WRONG INSTRUMENT.** R132 measured **draws/frame rising 22 → 51 BETWEEN
+SCENES at no cost in fps at all**, because *"the GPU idles waiting for a CPU that is 79-91% of
+wall"*. The grid plainly draws more than a level — ~40 tiles with star overlays, a parallax
+background, animated birds — but on a device where doubling the draw count is free, that cannot be
+why it runs at 14 fps. **Checking the prior cost one grep and saved a build.**
+
+⇒ **SO THE ELIMINATION NOW READS: not Lua (this entry), not asset I/O (R775cs), not the BELYIELD lock
+(R775ct), not GL draw volume (R132). What is left is CPU-SIDE work — engine C++ or the emulator —
+specific to the grid scene.** R775bt's `ABSHIM_PERF` split (emulator 61% / JNI-ART 13% / bridges 10%
+/ swap 14% / rasteriser 0.4%) is the instrument that would apportion it, run once per scene. **That
+build does not exist for arm64 with the owner's config; it is the named next step and is deliberately
+not guessed at.**
 
 📌 **This closes the "why" as far as tonight's instruments allow, by removing the leading candidate
 rather than by finding the cause.** That is a smaller result than an explanation and is labelled as
