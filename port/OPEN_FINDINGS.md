@@ -9410,6 +9410,25 @@ in a comment executed as command substitution (leaving the text `# It first said
 stray `fatal: path '\' does not exist in 'HEAD'`), and a `SyntaxWarning` from an unescaped sequence.
 Repaired and re-checked by reading the line back, not by trusting the edit.
 
+🔎 **SWEPT FOR OTHER INSTANCES — there are none, and R156 already said so.** Every `HEAD` reference
+in `port/**.sh` was classified, because the failure is specific: *recording* HEAD as a label is fine,
+*comparing* HEAD across time is fine, only **expecting HEAD to contain particular historical content**
+is broken.
+
+    clean_clone_repro.sh:172   rev-parse HEAD -> the stamp's `commit` field        label      safe
+                               (invoked by validate_all ×3, by precommit ×0, so it never
+                                runs inside the hook where HEAD is off by one)
+    validate_all.sh:354        rev-list --count FRC..HEAD                          distance   safe
+    mutation_test.sh:52,853    BASE_HEAD vs NOW_HEAD                               same-run   safe
+    test_readmehash.sh         git show HEAD:… expecting the wrapped claim          CONTENT   ← the bug
+
+⛔ **AND `mutation_test.sh` IS THE MATURE VERSION OF THE DISCIPLINE I BROKE.** It captures HEAD at the
+start, re-reads it at the end, and refuses to stamp if it moved: *"the tree CHANGED during this run —
+NOT stamping. The results above describe a moving target and cannot be attributed to any one commit
+(**R156**)."* The principle was established, in this repo, in a file the gate runs every time.
+**R775ds was not a new hazard; it was me not applying an old one** — the same shape as R775dh
+re-deriving R773o earlier the same night. The record answers more questions than I ask it.
+
 🛑 **AND THE DECISION NOT TO GO FURTHER, which is the part worth keeping.** Sweeping the header's
 device claims against the phone turned up `"The owner's phone (SM-A566B) runs a2225cbdadab641a"` — the
 guard misses it because the pattern wants `phone (runs|holds)` adjacent and `(SM-A566B)` sits between.
