@@ -25,6 +25,7 @@
 #
 # @stage1
 # @negcontrol: an UNMATCHED installed digest must record no provenance row
+# @negcontrol: with the pre-fix CONSTANT label, verifying a variant destroys the deliverable's row
 #
 #   bash port/validation/test_phoneprov.sh
 set +e
@@ -112,7 +113,7 @@ STRAY="$VOUT/provenance.tsv"
 # a mutation run wrote one, it survived, and the next run of the CORRECT code still reported the
 # failure — a test that stays red after the bug is gone teaches people to ignore it.
 run_verify(){ rm -f "$STRAY"; PATH="$TMP:$PATH" ABSHIM_VERIFY_OUT="$VOUT" \
-              timeout 300 bash port/validation/phone_verify_all.sh 2>&1; }
+              timeout 300 bash "${VERIFY_SH:-port/validation/phone_verify_all.sh}" 2>&1; }
 
 # R775ck: see test_phoneverify.sh. A held run lock makes phone_verify_all.sh exit before the block
 # under test, and this suite then reports "the run never reached the build-resolution block" and
@@ -195,6 +196,65 @@ if [ -s "$EMUCALL" ]; then
     sed 's/^/      /' "$EMUCALL"
 else
     ok "no 'adb emu' call — ABSHIM_AVD was supplied, so record_build never fell through to it"
+fi
+
+echo
+echo "== 5. verifying a VARIANT must not delete the DELIVERABLE's device row (R775dk) =="
+# record_build() is keyed by label and REPLACES in place, and phone_verify_all.sh used to pass the
+# constant "phone_verify" for every build. So a device run on ANY build silently deleted the row
+# backing README's headline claim that the DELIVERABLE is device-verified. It was caught by
+# test_devclaim.sh a commit later ("asserts something about 1bf098f3... on hardware, but no
+# provenance row names it") — not here, even though this is the provenance suite. That gap is the
+# reason for this case.
+VARAPK=""
+for c in out/angrybirds-8.0.3-arm64-*.apk; do [ -f "$c" ] && { VARAPK="$c"; break; }; done
+if [ -z "$VARAPK" ]; then
+    skip "no variant APK in out/ — cannot exercise the two-build case"
+else
+    VSHA=$(sha256sum "$VARAPK" | cut -d' ' -f1)
+    restore
+    mkstub "$SHA"; run_verify >/dev/null 2>&1          # deliverable first
+    DELROW_BEFORE=$(grep -a '^phone_verify	' "$TSV" 2>/dev/null)
+    mkstub "$VSHA"; OUT5=$(run_verify)                  # then a variant
+    runlock_bail "$OUT5"
+    DELROW_AFTER=$(grep -a '^phone_verify	' "$TSV" 2>/dev/null)
+
+    if [ -n "$DELROW_BEFORE" ] && [ "$DELROW_BEFORE" = "$DELROW_AFTER" ]; then
+        ok "the deliverable's row survived a variant being verified"
+    else
+        bad "verifying a variant DESTROYED the deliverable's device row — R775dk has regressed"
+    fi
+    # ...and the variant must have recorded its own, under a DIFFERENT label.
+    if grep -aE '^phone_verify_[^	]*	'"$VSHA"'	' "$TSV" >/dev/null 2>&1; then
+        ok "the variant recorded its own suffixed row"
+    else
+        bad "the variant recorded no row of its own — its device evidence is unattributable"
+    fi
+
+    # NEGATIVE CONTROL. Reconstruct the pre-fix behaviour FROM THE SHIPPED FILE, so this cannot pass
+    # against the bug. A test green on both the old and new code is not testing the fix.
+    # The mutant MUST live in port/validation/: phone_verify_all.sh derives the repo root from its
+    # own location (`cd "$HERE/../.."`), so a copy under $TMP cd's outside the repo and silently does
+    # nothing — which reads as "the bug did not reproduce" and would have made this control vacuous
+    # in the reassuring direction. Found by the control failing on its first run.
+    NCSH="port/validation/.negcontrol_verify_$$.sh"
+    sed 's/record_build "$BUILD" "$PROVLABEL"/record_build "$BUILD" "phone_verify"/' \
+        port/validation/phone_verify_all.sh > "$NCSH"
+    trap 'rm -f "$NCSH"; restore; rm -rf "$TMP"' EXIT
+    if ! grep -q 'record_build "$BUILD" "phone_verify"' "$NCSH"; then
+        bad "could not reconstruct the pre-fix behaviour — the negative control is vacuous"
+    else
+        restore
+        mkstub "$SHA";  VERIFY_SH="$NCSH" run_verify >/dev/null 2>&1
+        NC_BEFORE=$(grep -a '^phone_verify	' "$TSV" 2>/dev/null)
+        mkstub "$VSHA"; VERIFY_SH="$NCSH" run_verify >/dev/null 2>&1
+        NC_AFTER=$(grep -a '^phone_verify	' "$TSV" 2>/dev/null)
+        if [ -n "$NC_BEFORE" ] && [ "$NC_BEFORE" = "$NC_AFTER" ]; then
+            bad "NEGATIVE CONTROL DID NOT REPRODUCE THE BUG — this case proves nothing"
+        else
+            ok "negative control: the constant label DOES destroy the deliverable's row"
+        fi
+    fi
 fi
 
 echo

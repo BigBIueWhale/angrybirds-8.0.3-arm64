@@ -9223,6 +9223,46 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🐛 R775dk — **VERIFYING ONE BUILD DELETED ANOTHER'S DEVICE EVIDENCE.** A defect this session caused, the gate caught, and the provenance suite did not.
+
+`record_build()` is keyed by label and **replaces in place** — deliberately, so the ledger answers
+"is this proof current" rather than growing a history. `phone_verify_all.sh` passed the **constant**
+`"phone_verify"` for every build. Those two facts together mean *a device run on any build silently
+deletes the device row of whatever was verified before it*.
+
+Tonight's runs on the case-A build therefore destroyed the row backing `README.md`'s headline claim
+that **the DELIVERABLE** is device-verified. The commit was refused by:
+
+    [FAIL] README.md asserts something about 1bf098f3… on hardware, but no provenance row names it
+
+**The claim was still true** — the deliverable had been verified on this phone, repeatedly. What
+vanished was its evidence, deleted by a later run about something else entirely. That is the third
+instance tonight of the same shape (R775df: the images were ignored; R775dg: 13 ledger entries
+pointed at ignored files; this: a row overwritten by a sibling), and the only one where **I caused
+the regression while fixing the class**.
+
+✅ **FIX: the label names the build.** The deliverable keeps the bare `phone_verify` — `test_devclaim`
+and `test_phoneprov` both key on it and it is the artifact those claims are about — and variants get
+a suffix. That convention was *already in the ledger* as `phone_verify_userfix`; the script simply
+never produced it. Both rows now coexist: `phone_verify` → `1bf098f3…`, and
+`phone_verify_userfix-open-…-quiet` → `d136f3f7…`.
+
+🧪 **AND A REGRESSION TEST, because the fix shipped without one and the wrong suite caught the
+bug.** `test_phoneprov.sh` is the provenance suite; it drives the real script against a stub adb and
+already snapshots the ledger — and it was **silent**, because every case verified exactly one build.
+New case 5 verifies the deliverable, then a variant, and asserts the deliverable's row is
+byte-identical afterwards and the variant recorded its own.
+
+🛑 **THE NEGATIVE CONTROL FAILED ON ITS FIRST RUN, IN THE REASSURING DIRECTION.** It reconstructs
+the pre-fix behaviour by `sed`-ing the shipped file, and I wrote the mutant to `$TMP`.
+`phone_verify_all.sh` derives the repo root from its own location (`cd "$HERE/../.."`), so from
+`$TMP` it cd'd outside the repo and did nothing at all — no rows written, no row destroyed, which
+the control read as **"the bug did not reproduce"**. A control that cannot fail is worth exactly as
+much as a check that cannot fail (R775cb/cc/cd, and R775dg's own vacuous guard). Fixed by placing
+the mutant inside `port/validation/`; it now reproduces the destruction, and the shipped code
+survives it.
+
+
 ## ⭐⭐⭐⭐⭐ R775dj — **PROMOTED: the build to play is now `d136f3f762726232`** — the same build plus the case-A insert. All four legs of R775ak's bar were measured, not argued.
 
 The recommendation across `README.md`, `RELEASE_NOTES.md`, `port/ONDEVICE.md` and `port/REPRODUCE.md`
