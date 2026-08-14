@@ -106,5 +106,21 @@ else
 fi
 
 echo
+
+# R775dg: AN ENTRY POINTING AT A GITIGNORED FILE IS A DESCRIPTION OF SOMETHING A CLONE CANNOT SEE.
+# This ledger's whole premise is that a description survives only while its image does; 13 of 36
+# entries pointed at ignored files, including the R775 aspect-fix reference/control/fixed triplet.
+# Mechanical, no judgement: if git ignores the path, the pin is hollow.
+_ign=0
+while IFS=$'\t' read -r _h _p _rest; do
+    case "$_p" in reports/shots/*) ;; *) continue;; esac
+    [ -n "$_h" ] || continue
+    if git check-ignore -q "$_p" 2>/dev/null; then
+        bad "ledger entry points at a GITIGNORED file, so a clone cannot verify it: $_p"
+        _ign=$((_ign+1))
+    fi
+done < <(grep -avE "^#" "$LED" 2>/dev/null)
+[ "$_ign" = 0 ] && ok "every ledger entry points at a file a clone will actually have"
+
 [ "$fails" -eq 0 ] && echo "  VISUAL LEDGER FAIL=0" || echo "  VISUAL LEDGER FAIL=$fails"
 exit "$fails"

@@ -9223,6 +9223,69 @@ automation of this check must read strikethrough as "resolved", or it will punis
 following its own rule.
 
 
+## 🐛 R775df — **THE EVIDENCE FOR TONIGHT'S HEADLINE CLAIM WAS GITIGNORED.** The claim was true; its support was one clone away from vanishing.
+
+*(Recorded late. `51356e1` shipped this fix with the message "R775df: tonight's deliverable evidence
+was gitignored" and never wrote the entry — so for one commit the record contained no R775df and the
+citation dangled. Caught by R775dg's sweep. A commit message is not the record.)*
+
+R775dd and R775de proved the DELIVERABLE `1bf098f32f67d452` plays and wins on the A56, and
+`README.md:7` leads with exactly that. The four screenshots behind it were written to
+`reports/shots/` as `deliverable_*.png` — and `.gitignore` drops `/reports/shots/*` except a short
+allow-list. **All four were ignored.** A fresh clone would have had the sentence and none of the
+pixels.
+
+✅ Fixed by RENAMING into the exempt namespace — `PROOF_37_PHONE_deliverable_padlocks.png`,
+`PROOF_38_..._framing.png`, `PROOF_39_..._panned.png`, `PROOF_40_..._win.png` — plus rows in
+`proof_provenance.tsv`, `visual_confirmations.tsv` and `README.md`. Renaming was safe **here** because
+these images were hours old and cited by nothing yet; contrast R775dg, where it would not have been.
+
+📌 **The question that found it was not "is the claim true?" but "would the evidence for it
+survive?"** Those have different answers, and only the first one gets asked by habit.
+
+
+## 🛑 R775dg — **AND IT WAS SYSTEMIC: 13 OF 36 LEDGER ENTRIES POINTED AT FILES A CLONE WOULD NOT HAVE.** Including the entire aspect-fix reference/control/fixed triplet.
+
+R775df looked like my own carelessness with four new files. Generalising it — sweeping every
+`reports/shots` path in `visual_confirmations.tsv` through `git check-ignore` — says otherwise:
+
+    ledger entries pointing at reports/shots: 36
+    of those, gitignored (would vanish in a clone): 13   (36%)
+
+**`visual_confirmations.tsv` exists to pin "what an agent actually looked at" to the bytes it looked
+at**, and its own header says a description there *survives only while its image does*. For 13 rows
+that had already stopped being true. The casualties are not incidental:
+
+* `PHONE_3-1_Level43_REFERENCE_4x3_authored.png` — **the reference** obtained by forcing the panel to
+  Rovio's authored 4:3 with `wm size 1440x1080`. This is the image that makes R775 a comparison
+  against ground truth instead of an A/B between two of my own builds, which is the distinction the
+  owner corrected me on and which `ab-comparison-is-not-correctness` exists to record.
+* `PHONE_aspectfix_3-1_Level43_CONTROL.png` / `..._FIXED.png` — the before/after pair behind
+  "1.616x authored scale → 1.000x".
+* `PHONE_3-1_Level43_CONTROL_panned_right.png` — the capture that WITHDREW "the zoom limit is wrong"
+  by showing panning does reach the target.
+* plus `playthroughR_end.png`, the R775bk/bm/bo x86 scene captures, `ingame_*`, `post_session_*`.
+
+✅ **FIXED BY EXEMPTION, NOT RENAME.** R775df's remedy is wrong at this age: these names are cited in
+committed findings, so renaming would break the citations to fix the files — trading one dangling
+reference for another. 13 explicit `!/reports/shots/<name>` negations instead. **7 MB**, against 43
+PROOF images already tracked.
+
+✅ **AND GUARDED, so it cannot recur:** `visual_ledger_check.sh` now fails when a ledger entry points
+at a path `git check-ignore` claims. Mechanical, no judgement.
+
+🐛 **THE GUARD SHIPPED VACUOUS ON ITS FIRST WRITE, AND THE GREEN IS WHAT ALMOST HID IT.** I wrote it
+reading `$LEDGER`; the script's variable is `$LED`. Unset → the loop consumed nothing → `_ign=0` →
+`[ OK ] every ledger entry points at a file a clone will actually have`. **It would have printed that
+identically with all 13 still ignored** — a guard against absence-of-evidence that was itself
+absence-of-evidence, on the same night R775cb/cc/cd/cu were about that exact class. Caught only
+because the `grep -n 'LEDGER='` I ran to document the change returned nothing. Now proven by negative
+control: a temp ledger citing an ignored path → `[FAIL]`; the real ledger → `[ OK ]`.
+
+📌 **THE RULE THIS LEAVES:** a repository's claims and a repository's *evidence* have separate
+survival conditions, and the gate only ever checked the first. 36% of the visual record was one
+`git clone` from being unfalsifiable prose.
+
 ## 🛑 R775ck — **THE RUN LOCK WORKS; THE SELF-TESTS MISREPORTED IT AS TWELVE DEFECTS.** A refused lock must read as "nothing was measured", not as "the code is broken".
 
 Ran `validate_all.sh` in the background and then made a commit. The commit's `precommit.sh` runs the

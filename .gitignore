@@ -46,6 +46,27 @@
 !/reports/profiles/
 !/reports/shots/armdiff/*
 
+# R775dg: THE VISUAL LEDGER POINTED AT FILES A CLONE WOULD NOT HAVE — 13 of its 36 entries.
+# `visual_confirmations.tsv` exists to pin "what an agent actually looked at" to the bytes it looked
+# at, and its own note says "a description there survives only while its image does". These were
+# ignored, so in a fresh clone those 13 descriptions asserted things about images that were not
+# there — the exact hollowness the comment at the top of this block warns about. They are NOT renamed
+# into PROOF_*, because findings cite them by these names and renaming would break the citations.
+# 7 MB total. `visual_ledger_check.sh` now FAILS if a ledger entry is ignored, so this cannot recur.
+!/reports/shots/PHONE_3-1_Level43_CONTROL_panned_right.png
+!/reports/shots/PHONE_3-1_Level43_REFERENCE_4x3_authored.png
+!/reports/shots/PHONE_aspectfix_3-1_Level43_CONTROL.png
+!/reports/shots/PHONE_aspectfix_3-1_Level43_FIXED.png
+!/reports/shots/R775bk_luainsab_episode_play.png
+!/reports/shots/R775bm_x86_tutorial_card.png
+!/reports/shots/R775bo_x86_free_play.png
+!/reports/shots/ingame_ctrl2_level.png
+!/reports/shots/ingame_dial1404_level.png
+!/reports/shots/ingame_fix2_level.png
+!/reports/shots/playthroughR_end.png
+!/reports/shots/post_session_episodes.png
+!/reports/shots/post_session_save_check.png
+
 # --- local scratch / downloaded tools / venv / crash dumps ---
 /venv/
 /bin/
