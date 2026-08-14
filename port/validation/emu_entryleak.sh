@@ -131,5 +131,24 @@ if [ "$died" = 0 ]; then
 fi
 say "   VERDICT: read the d(MB) column. Monotonic growth ending in death = leak."
 say "            Flat RSS with a sudden death = not memory; use the captured stack."
+# R775eg/eh: WRITE-AFTER-FREE DETECTIONS. Only meaningful when the build carries ABSHIM_WAFDATA;
+# reported as "(build lacks ABSHIM_WAFDATA)" otherwise, because a zero from a build with no detector
+# in it is the absence-of-evidence result this project keeps mistaking for evidence of absence.
+say ""
+say "== write-after-free detector =="
+WAFN=$(adb logcat -d -s abshim 2>/dev/null | grep -acE '\[WAF\]|write-after-free|waf_log')
+# R775eh: THE "IS THE DETECTOR PRESENT?" TEST IS THE BINARY, NOT THE LOG. The first version of this
+# guard grepped logcat for `WAF-leaked=` — which `galloc_hw_report` prints under ABSHIM_HEAPHW
+# **whether or not** the detector is compiled in. So it would have certified "the detector RAN and saw
+# nothing" for a build containing no detector: a vacuous check, written in the same session that spent
+# hours finding vacuous checks. The honest test is whether the shipped .so carries the detector's own
+# message string, which only exists when ABSHIM_WAFDATA/WAFLOG compiled the log path in.
+if unzip -p "$APK" lib/x86_64/libAngryBirdsClassic.so 2>/dev/null | grep -aq 'WRITTEN while quarantined'; then
+    say "   detections: $WAFN"
+    adb logcat -d -s abshim 2>/dev/null | grep -aE '\[WAF\]|write-after-free' | tail -12 | sed 's/^/     /' | tee -a "$LOG"
+    [ "${WAFN:-0}" -eq 0 ] && say "   none fired — the detector RAN and saw nothing (this is a real negative)"
+else
+    say "   (build lacks ABSHIM_WAFDATA — this line is NOT a negative result)"
+fi
 adb emu kill >/dev/null 2>&1
 say "ENTRYLEAK DONE (died=$died)"

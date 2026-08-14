@@ -9405,6 +9405,89 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⚡ R775ei — **A PERFORMANCE LEAD FOUND WHILE CHASING BUG #5: `free()` costs 2.14 µs and the UAF quarantine is the obvious suspect. Recorded with the experiment, NOT acted on.**
+
+R773n/R773o measured the shim's own allocator as the one surviving performance lever: **`free` 2.14 µs,
+`malloc` 1.26 µs, ~348 ms of a level load**. A `free` costing *more* than a `malloc`, and both being
+20-40x a normal allocator, is unusual — and R775eg/eh explain why. Every `galloc_free` does:
+
+    push the ptr onto a 131072-entry quarantine ring   (QUARANTINE_N, set at cpu.c:404)
+    insert into a 262144-entry open-addressed hash set (QHASH_SZ = 1 MB of table -> cache misses)
+    compute a 16-byte canary of the block               (WAF detector's evidence)
+    evict the oldest held block: hash remove + canary compare + the REAL free
+
+So the quarantine is plausibly most of the 2.14 µs, on every free, forever — and R775eg measured it
+**saturated (131072/131072) from the first level entry**, so the eviction path runs on every single
+free from then on.
+
+🧪 **THE EXPERIMENT, sized and ready, deliberately not run here.** `qn == 0` already disables the
+quarantine (`galloc.c:428` — immediate free), and `galloc_set_quarantine()` already exists; only the
+call site is a hardcoded constant. A `#ifdef`-gated flag defaulting to today's 131072 would let one
+A/B answer it: **level-load time with quarantine on vs off**. If the quarantine is most of the cost,
+that is ~170 ms off every level load.
+
+⛔ **AND IT IS NOT A FREE WIN — the tradeoff is already documented and must not be re-litigated by
+whoever runs it.** The quarantine exists because the engine has a real premature-free defect
+(`galloc.c:40`: a `std::string` COW `_Rep` freed one refcount too early), and R702 traced the owner's
+**lost stars** to exactly that stale read. **Shrinking it trades the owner's save data against
+milliseconds.** R775eh's zero WAF detections over 45 level entries is NOT permission to shrink it: it
+shows no UAF fired *on the level-entry path in that window*, not that the defect is gone — the star
+loss was a different scenario entirely.
+
+✅ **THE SAFE VERSION OF THIS WIN, if someone wants it: make the quarantine CHEAPER, not SHALLOWER.**
+The depth is the correctness property; the per-free constant is not. The 1 MB `qhash` is the obvious
+target (open-addressed over 262144 slots, touched twice per free — insert and evict — at essentially
+random addresses, so it is a cache-miss generator). Nothing about UAF protection requires that
+structure specifically.
+
+⚠️ **NOT DONE NOW, ON PURPOSE.** Touching `port/shim/src/` re-stales all 17 pinned artifacts and costs
+an ~85-minute `rebuild_pinned.sh` to re-green the gate, which had just been greened. A performance
+change also deserves its own before/after with the harness idle, not one taken while a 300-entry crash
+hunt is running on the same box. **Recorded so it is a queued experiment rather than a lost
+observation.**
+
+## 🧊 R775eh — **THE WRITE-AFTER-FREE DETECTOR RAN FOR 45 LEVEL ENTRIES AND FIRED ZERO TIMES. The UAF lead is dead, and the guard that "proved" it was vacuous until it was replaced.**
+
+R775eg found the UAF quarantine **saturated (131072/131072) from the first level entry** and noted that
+`galloc.c` documents both a real premature-free defect and a failure mode — cyclic free-list, malloc
+spinning forever — matching bug #5's frozen-frame-counter signature exactly. It was recorded as a
+hypothesis with a named test. The test has now been run.
+
+    build: …-openlevels-belyield30ms-wafdata-luainsb-luainsa-heaphw.apk  (3a864d285ad30ef9)
+    45 level entries, no input
+    == write-after-free detector ==   detections: 0
+
+⇒ **No write-after-free was detected during repeated level entry.** Combined with R775eg (arena flat)
+and R775ee (host RSS flat), the entire memory-corruption-by-accumulation family is now closed:
+nothing leaks, nothing exhausts, and nothing writes to quarantined memory.
+
+🐛 **AND THE VERDICT LINE WAS VACUOUS WHEN FIRST WRITTEN — caught before it was quoted.** The harness
+decided "the detector RAN" by grepping logcat for `WAF-leaked=`. That string is printed by
+`galloc_hw_report` under **`ABSHIM_HEAPHW`**, *independently of whether the detector exists*. A build
+with HEAPHW and no WAFDATA would therefore have been certified as "the detector RAN and saw nothing" —
+a zero from an instrument that was not there. **This is the exact defect class this session spent hours
+finding elsewhere, reproduced in a guard I wrote an hour earlier.** It is why the check is now the
+BINARY, not the log: the shipped `.so` must contain the detector's own message string
+`"WRITTEN while quarantined"`, which only exists when the log path was compiled in.
+
+✅ **THE NEGATIVE SURVIVES THAT CORRECTION, on independent evidence gathered afterwards:**
+
+    build CUTFLAG contains        -DABSHIM_WAFDATA -DABSHIM_WAFLOG
+    shipped .so contains          "WRITTEN while quarantined"      (the detector's own string)
+    behavioural confirmation      arena grew 213 MB -> 220 MB in THIS build and was FLAT in the
+                                  non-WAFDATA build — exactly the documented "WAF path LEAKS blocks
+                                  permanently" (galloc.c:118), i.e. the path was demonstrably active
+
+So the detector was present, was running, and saw nothing.
+
+📉 **WHAT THIS LEAVES.** Every accumulation mechanism is eliminated. The crash is a **discrete,
+rare (~0.64%/entry), nondeterministic event at level entry** with no memory growth, no corruption
+detected, no degradation, and no dependence on arm64. The remaining candidates are a race in the
+shim's own threading (BELYIELD's handoff is still untested *as a positive*, see R775ef's arm C) or a
+fault in code the detectors do not cover. **The single most valuable artifact is still one captured
+crash stack** — a 300-entry hunt (~85% odds at the measured rate) is queued with the now-complete
+evidence branch (ANR traces + tombstones + framework kill lines).
+
 ## 🧯 R775eg — **THE GUEST ARENA WAS MEASURED PROPERLY AND IT IS FLAT — but the measurement found something else: THE UAF QUARANTINE IS 100% FULL FROM THE FIRST LEVEL ENTRY.**
 
 R775ee concluded "bug #5 is not memory exhaustion" from a flat `VmRSS`. **That did not follow**, and
@@ -9443,11 +9526,24 @@ scene tree still references it"* — and `galloc.c:56` states the design tradeof
 longer UAF protection (fewer nondeterministic [failures])"**. A full ring means every new free evicts
 an older held block, so the protection window is pinned at its floor for the entire session.
 
-🔗 **AND galloc DESCRIBES THIS EXACT FAILURE SIGNATURE.** `galloc.c:52` — a double-free that escapes
-the guard "really-frees an IN-USE block onto the free-list -> the new owner overwrites fd/bk -> a
-CYCLIC free-list -> **galloc_malloc's first-fit walk spins forever** (observed: PC stuck in RG_STUB
-malloc)". A spinning malloc is precisely the observed **"frame counter FREEZES (7801 -> 7801), then the
-process dies"**. Scene/registry build is level entry. The timing is what BELYIELD changes.
+🔗 ~~**AND galloc DESCRIBES THIS EXACT FAILURE SIGNATURE.**~~ ⛔ **WITHDRAWN — I MISREAD A COMMENT ABOUT
+A FIXED BUG AS A LIVE MECHANISM.** `galloc.c:52` does describe a double-free escaping the guard ->
+"the new owner overwrites fd/bk -> a CYCLIC free-list -> **galloc_malloc's first-fit walk spins
+forever**", and a spinning malloc would match the observed *"frame counter FREEZES (7801 -> 7801),
+then the process dies"* beautifully. **But the same file says that is guarded, and the guard is
+real:** `galloc.c:253` — *"first-fit over the free list — cycle-safe: bound the walk; on a cyclic/
+corrupt list rebuild it once from the heap chunk-chain and retry, so a residual UAF-induced free-list
+cycle **can never freeze malloc**"* — implemented at `galloc.c:257` as
+`if (++guard > GALLOC_WALK_BOUND){ if (rebuilt) break; galloc_rebuild_freelist(a); … }`. **A bounded
+walk that rebuilds and then falls back to `top` cannot hang.** The quoted sentence is the *history* of
+a defect this allocator already fixed, and I cited it as the present tense because it fit the symptom.
+
+⚠️ **The narrower point that survives:** scene/registry build IS level entry, and the timing IS what
+BELYIELD changes — so the *location* remains right even though the *mechanism* was wrong.
+📌 One real gap noticed while checking: **the cycle guard is silent.** If it ever fires, it repairs the
+list and continues with no log line, so a corruption event that this code handled would leave no trace
+in any capture. Adding one `rl()` there would make a currently-invisible event visible; not done here
+because touching `port/shim/src/` re-stales all 17 pinned artifacts (see R775ei).
 
 ⚠️ **STATED AS A HYPOTHESIS, NOT A CONCLUSION.** Nothing here shows a UAF or a cyclic free-list
 actually occurred during the crash — the quarantine being full is a *standing condition*, true on
