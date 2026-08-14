@@ -9405,6 +9405,52 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧪❌ R775ej — **THE ALLOCATOR OPTIMISATION WAS BUILT, MEASURED, AND IS 16% SLOWER. Reverted — and the measurement kills R775ei's premise, which is worth more than the optimisation would have been.**
+
+R775ei argued `free()`'s 2.14 µs was dominated by the quarantine's 1 MB open-addressed `qhash`
+(two random probes per free, ring saturated from the first level entry) and designed a replacement:
+membership as a spare **head bit** (`QBIT`), since chunk sizes are 16-aligned and bit 2 is free.
+R775ei even audited the hazard and cleared it. **It was implemented exactly as designed, and it is
+slower.**
+
+    baseline (qhash)   61.8  61.3  64.2 ns   per malloc+free pair, ring saturated
+    QBIT (head bit)    71.9  71.9  73.3 ns   ⇒ **+16%**, three repeats, ranges DISJOINT
+
+🧠 **WHY — and it is obvious in hindsight, which is the point of measuring.** `qhash` lives in **HOST**
+memory: a direct array index. The chunk header lives in **GUEST** memory, reachable only through the
+mem-ops interface (`gm_rd32`/`gm_wr32`). **The "optimisation" moved a cheap host probe into a more
+expensive guest access.** The design reasoned about cache-line economics and never asked which side of
+the guest boundary each structure was on.
+
+✅ **The implementation was otherwise sound, which is why the negative is trustworthy rather than a
+bug report on myself:** `test_galloc` and `test_galloc_quarantine` both **ALL PASS** under `-DABSHIM_QBIT`
+(identical `bad=0 /195` across every shape, including the huge/ring-bypass path), the full module suite
+passed, and the default build was provably untouched — `.text` sha `b7ffbd69200f766e` identical to HEAD,
+the only `.o` difference being the embedded source filename. So the slowdown is the design, not a defect
+in the coding of it.
+
+🎯 **THE FINDING THAT ACTUALLY MATTERS, and it redirects the whole performance lever.** This benchmark
+puts a **malloc+free PAIR at ~62 ns**. R773n measured **`free()` ALONE at 2.14 µs** on the shim. That is a
+**~30-60x gap**, and it means:
+
+⇒ **THE 2.14 µs IS NOT galloc's ALGORITHM.** Its logic — first-fit walk, coalescing, quarantine ring,
+hash probes and all — costs tens of nanoseconds. The device cost must be almost entirely in **how galloc
+reaches guest memory** (every header read/write crosses the mem-ops interface), not in what it computes.
+**So tuning galloc's data structures is the wrong lever**, and R775ei's "one surviving performance lever"
+framing is withdrawn: shaving hash probes cannot recover microseconds that the probes never cost.
+
+⚠️ **HONEST LIMIT ON THIS NUMBER.** The host harness's `guest_mem` is a memcpy-over-a-host-buffer reached
+through a function-pointer vtable. The real shim's mem-ops may be cheaper (R131/R129: `uc_mem_map_ptr`
+host-backing took a read from 11.7 ns to 0.9 ns) or dearer. **So the ABSOLUTE 62 ns does not transfer to
+the device**; what transfers is the *relative* result (guest access > host array, in both settings) and
+the *order-of-magnitude* argument that 2.14 µs cannot be hash probes. Measuring the real per-access cost
+on the mirror is the next step for anyone picking this up — **not** another data-structure rewrite.
+
+🗑️ **REVERTED.** `galloc.c` is byte-identical to HEAD again. Keeping a slower path behind a flag is dead
+weight, and the flag would have been a standing invitation to promote it on the strength of R775ei's
+argument rather than this measurement. The benchmark itself is kept in the session scratch and is ~50
+lines; anyone re-testing should re-derive it against the real mem-ops rather than trust the host harness.
+
 ## ⚡ R775ei — **A PERFORMANCE LEAD FOUND WHILE CHASING BUG #5: `free()` costs 2.14 µs and the UAF quarantine is the obvious suspect. Recorded with the experiment, NOT acted on.**
 
 R773n/R773o measured the shim's own allocator as the one surviving performance lever: **`free` 2.14 µs,
@@ -9433,6 +9479,13 @@ whoever runs it.** The quarantine exists because the engine has a real premature
 milliseconds.** R775eh's zero WAF detections over 45 level entries is NOT permission to shrink it: it
 shows no UAF fired *on the level-entry path in that window*, not that the defect is gone — the star
 loss was a different scenario entirely.
+
+⛔ **THIS ENTRY'S PREMISE WAS REFUTED BY MEASUREMENT — READ R775ej FIRST.** The design below was built
+exactly as specified and is **16% SLOWER** (62.4 -> 72.4 ns/pair, three repeats, disjoint), because
+`qhash` is HOST memory and the chunk header is GUEST memory behind the mem-ops interface. Worse for
+this entry's thesis: a malloc+free PAIR costs ~62 ns, against the 2.14 us this entry attributes to
+`free()` — a 30-60x gap proving the device cost is **not galloc's algorithm at all**. The reasoning
+below is kept because the audit within it is correct and reusable; its CONCLUSION is not.
 
 ✅ **THE SAFE VERSION OF THIS WIN, if someone wants it: make the quarantine CHEAPER, not SHALLOWER.**
 The depth is the correctness property; the per-free constant is not. The 1 MB `qhash` is the obvious
