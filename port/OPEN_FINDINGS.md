@@ -9279,6 +9279,39 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ➖ R775da — **ONE ATTEMPT AT R775h's SCENARIO ON THE OWNER'S BUILD: no `h_fatal` across 10 min backgrounded + resume — and that negative is REAL, because `h_fatal` is in the build. The reclaim itself never happened.**
+
+R775h saw one `h_fatal` on the shutdown path after ~7.7 minutes backgrounded; R775o found both ways of
+FORCING a teardown are void on the A56, leaving "a natural cached-process reclaim" as the precondition.
+Attempted it: launched `162486ee8cf656a6`, pressed HOME, waited, resumed.
+
+    t+0    backgrounded, pid 19387
+    t+4m   pid 19387 — still cached
+    t+9m   pid 19387 — still cached, NOT reclaimed
+    resume after ~10 min:  pid 19387 unchanged, h_fatal 0, updpath 0
+
+⇒ **THE PROCESS WAS NEVER RECLAIMED.** Ten minutes backgrounded on an otherwise-idle phone is not
+enough; Android kept it cached the whole time. **So the teardown path never ran and R775h's control
+is still open** — but the conditions are now bounded: *time alone does not do it*, it needs memory
+pressure from elsewhere. **That is worth knowing before someone else spends a window waiting.**
+
+✅ **THE `h_fatal 0` IS A REAL NEGATIVE, AND I CHECKED BEFORE SAYING SO.** Read from the bytes, the
+owner's build has **`h_fatal=Y`**. So across 10 minutes backgrounded and a resume, no caught fatal
+occurred, and that is evidence.
+
+⛔ **THE `updpath 0` IS VACUOUS AND IS NOT EVIDENCE.** Same read: `updpath=n` — the probe is a
+diagnostic flag and is **not compiled into the owner's build**. R775h's trace quotes
+`[updpath] FRAME after 462638 ms of skipped updates`, so the marker that would show the
+skipped-update processing simply cannot appear here. **Reproducing R775h's full signature requires
+`-deadzone-diag` or another `updpath` build; only the `h_fatal` half is observable on what the owner
+runs.**
+
+📌 **This is R775cu's lesson applied in time rather than after the fact.** There, "no shim_call
+exceeded 120 ms" was treated as reassurance when the probe was absent. Here the same two-line check
+(`h_fatal=Y`, `updpath=n`) was run BEFORE interpreting, and it split one capture into one real result
+and one non-result. **The check costs a `grep` over the APK and it is now the first thing to do with
+any absence.**
+
 ## ➖ R775cz — **THE LUA INSERTS' A/B FINALLY RAN ON THE A56: −0.75 ms/frame (2.7%), which is BELOW the instrument's floor from one run per arm. R775ci's recommendation is unchanged.**
 
 The long-queued device A/B (ONDEVICE's prepared window, R775bc) ran at last, using `ABSHIM_FRAMEHIST`
