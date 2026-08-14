@@ -9405,6 +9405,75 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔁 R775ea — **R775dy's "the ONLY place" WAS REACHED BY A SWEEP THAT COULD NOT HAVE SEEN MOST OF THE CLASS.** Re-swept properly; the conclusion survives, the reasoning did not.
+
+R775dy closed with a load-bearing sentence: *"`bf_waiting[1]` was the only place in SHIPPED code where a
+cross-thread value steers control flow without ordering … it means the flagged fix is complete rather
+than a sample."* That is what justifies treating `ABSHIM_BELORDER` as **the** fix for bug #5 instead of
+one of several. It deserved a real check, because the sweep behind it enumerated **`volatile`**
+globals — and a plain `static int` shared across threads is exactly as racy while matching none of
+those greps.
+
+    plain file-scope/function-scope static scalars in jni_entry.c   106
+      ...declared volatile (i.e. reachable by R775dy's sweep)         4
+      ...read inside an if/while/for/switch condition                89
+      ...AND written from more than one function                     30
+
+⇒ **R775dy examined 4 of 106 and concluded about all of them.** Same shape as the header guard that
+scanned 8 lines of a 436-line header, and as every other vacuous check in this file: the *conclusion*
+was plausible, the *instrument* could not have refuted it.
+
+🔎 **SO IT WAS RE-SWEPT.** Of the 30, every re-entrancy guard (`adl_active`, `gtv_active`, `hgv_active`,
+`zt_in`) is behind a verification flag and does not ship; `g_prof_bytes` is GPROF, `fp_prev_ns` is
+FRAMEPACE, `hg_main_*` is HGETVERIFY. **Two ship unguarded**, both inside `abshim_cutout_fix()`, and
+that function is called from `shim_call()` — the universal JNI bridge entry, i.e. **every export, on
+every thread**. It contains no mutex and no atomic anywhere in its body:
+
+    static int done = 0, tries = 0;      → line 281  `if(done) return;`            control flow
+    static unsigned said = 0;            → line 280  `if(!(said&(1u<<bit)))`        control flow
+    static const char *seen[12];         → line 308  `for(i=0;i<nseen;i++)`         control flow
+    static int nseen = 0;                → line 309  `if(nseen<12){seen[nseen++]=…}`
+
+It is not a theoretical exposure: the function's own comment quotes a **device-observed** line,
+`[cutout] bail: nativeResume is NOT on the UI thread`, and the `seen[]` census exists *specifically*
+to record exports arriving off the UI thread. The code knows it is multi-threaded.
+
+🐛 **ONE OF THEM IS A GENUINE OUT-OF-BOUNDS READ.** Lines 308–309 are check-then-act on an
+unsynchronised counter. Two threads both read `nseen == 11`, both pass `nseen < 12`, both store, and
+the second `nseen++` reads the first's 12 and writes **13**. The loop on the next call then evaluates
+`seen[12]` — one past the end of a 12-element array. Undefined behaviour, reachable, in shipped code.
+
+⚠️ **AND IT IS *NOT* A BUG #5 CANDIDATE — saying otherwise would be the inflation this file exists to
+prevent.** Two independent reasons: (1) the OOB value is only ever **pointer-compared** (`seen[i]==from`),
+never dereferenced, so it cannot fault; (2) by level entry the function is already inert — either
+`done` is set, or `tries` has passed `CUT_MAX_TRIES`, and line 281/292 returns before reaching any of
+this. The crash the owner reports happens long after this code stops running. It is a real defect
+found while checking something else, which is the only honest way to describe it.
+
+✅ **WHAT THIS DOES TO R775dy.** Its sentence is **false as written** and is withdrawn. The narrower
+statement that survives — and now on a sweep that could actually have refuted it — is:
+
+> `bf_waiting[1]` is the only unsynchronised cross-thread value in shipped code whose race has a
+> **behavioural consequence for the game**. The others are a bounded log census and its counters.
+
+That is weaker than "the only place" but it is *earned*, and it still supports the thing that mattered:
+`ABSHIM_BELORDER` is not a sample of an unknown population.
+
+🔍 **THE NEIGHBOURING VARIABLE WAS CHECKED TOO, and it is correct.** `g_bel_since_ns` — the hold clock
+whose comparison decides every yield — is a plain `static unsigned long long`, so it is in exactly the
+category R775dy's sweep would have missed. It is nonetheless **fine**: every write (`3350`, `6253`)
+sits immediately after `pthread_mutex_lock(&G.bel)` and the read (`3316`) is by the holder, so the BEL
+serialises all of it. Plain is the *right* declaration there. `bf_waiting` differs precisely because
+waiters touch it **without** holding the lock — which is why it needed atomics and the clock does not.
+
+🔧 **DELIBERATELY NOT FIXED IN THIS SESSION.** The one-line repair is to clamp the read
+(`for(i=0;i<nseen&&i<12;i++)`), but any edit to `jni_entry.c` moves the deliverable, the play build and
+all **17** pinned artifacts. Benign, non-faulting UB in a startup-only census does not justify an
+undeliberate hash bump while the phone is disconnected and bug #5 is unresolved — the same discipline
+that kept `ABSHIM_BELORDER` behind a flag. **Apply it at the next deliberate bump**, alongside
+BELORDER's promotion, so one bump carries both.
+
+
 ## 🚨🚨 R775dy — **A RELAXED ATOMIC USED FOR CONTROL FLOW, IN CODE WHOSE OWN COMMENT SAYS IT NEVER IS.** arm64-only by construction, invisible to every x86 test — found because the amplification FAILED.
 
 Amplifying the suspect settled nothing and that is what produced the finding. An x86 shim built at
@@ -9447,9 +9516,15 @@ compiler caching a value within one thread.
     g_sched_tick, abshim_in_nonidem_cb same-thread bookkeeping
     bf_waiting[]                       ← THE ONE genuine cross-thread control-flow case (this entry)
 
-⇒ **`bf_waiting[1]` was the only place in SHIPPED code where a cross-thread value steers control flow
-without ordering.** That is worth stating: it makes R775dy a specific defect rather than the first of
-an unknown number, and it means the flagged fix is complete rather than a sample.
+⇒ ~~**`bf_waiting[1]` was the only place in SHIPPED code where a cross-thread value steers control flow
+without ordering.**~~ **WITHDRAWN — SEE R775ea.** The sweep above enumerated `volatile` globals: 4 of
+the 106 plain static scalars in this file. A plain `static int` shared across threads is just as racy
+and matches none of those greps, so this instrument could not have refuted the claim it was cited for.
+R775ea re-swept all 106 and found four more (in `abshim_cutout_fix`, called from `shim_call` on every
+thread), one of them a genuine out-of-bounds read. **The narrower claim survives and is now earned:**
+`bf_waiting[1]` is the only such value whose race has a *behavioural consequence for the game* — the
+others are a bounded log census. So the flagged fix is still not "a sample of an unknown population",
+but that is a conclusion R775ea established, not one this entry was entitled to.
 
 ✅ **VERIFIED AT THE INSTRUCTION LEVEL ON THE TARGET ABI — the fix is not cosmetic.** Disassembling
 both arm64 builds with the NDK's `llvm-objdump` (268,815 instructions each):
