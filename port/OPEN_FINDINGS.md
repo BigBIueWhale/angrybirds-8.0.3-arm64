@@ -9254,6 +9254,40 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ➖ R775cr — **THE DEAD ZONE: no multi-second stall on the owner's build, but the R704u METRIC CANNOT BE READ FROM IT — the counter is a diagnostic-only flag.**
+
+Went to verify, on hardware, the fix made for the owner's own complaint: 4-5 s of unresponsiveness
+after any UI operation in the level selector. R704u took asset re-opens **142 → 94** and transitions
+**1.8-2.1 s → sub-1.1 s** — but on an older build.
+
+⛔ **THAT METRIC IS NOT AVAILABLE IN THE SHIPPED BUILD, which is the first real finding here.** The
+`[opener]` asset-attribution counter is `ABSHIM_OPENER`, a **diagnostic build flag**. The tags the
+owner's build actually emits are `[sched-sample] [luavmbail] [hot-stub] [luavmst] [nativeframe]
+[zfast] [pngverify]` — no asset instrument among them. **A first pass counted 40 lines matching
+`AAsset|open` and it would have been easy to set that beside R704u's "94". It is not the same
+instrument and the comparison would have been meaningless.** Reading R704u's number off this build
+requires installing `-deadzone-diag`; it cannot be inferred.
+
+✅ **WHAT IS SUPPORTED: the screen responds within 955 ms.** Tapping EPISODES from the main menu, the
+FIRST screenshot sample — at t+955 ms — already differs from the pre-tap frame, and the transition
+completes to a fully rendered episode selector (scores and stars intact,
+`reports/shots/deadzone_final.png`). **So there is no multi-second dead zone at the start of the
+transition on `162486ee8cf656a6`.** That is weaker than "sub-1.1 s to settled" and is deliberately
+not stated as that.
+
+🐛 **AND THE SECOND UNSATISFIABLE DISCRIMINATOR OF THE NIGHT.** To find "settled", I polled for two
+IDENTICAL consecutive screenshots. **The episode selector animates continuously** — birds fly, cards
+drift — so no two frames are ever identical and the criterion can never be met. Fourteen samples over
+10.1 s, every hash distinct, `settled: not within window`. Same shape as R775cq's byte-size proxy
+90 minutes earlier: **a criterion that cannot be satisfied by the state it is looking for produces a
+tidy stream of numbers and detects nothing.**
+
+📌 **AND THE RECORD ALREADY SAID SO.** `phone_verify_all` reports this exact method as
+`PROTOCOL-LIMITED` (median 712 ms against a 780 ms sampling floor) and names the answer:
+`ABSHIM_INPUTLAT`, in-process, **43.3 ms = 1.14-1.22 frames, frame-bound**. I re-derived the
+limitation by walking into it. **Reading the harness's own skip message would have been faster than
+measuring.**
+
 ## 📊 R775cq — **COLD LAUNCH ON THE OWNER'S BUILD: ~6.9 s to first pixels, ~15.5 s to a usable menu. Three samples, <1% spread — and it is NOT the same quantity as the documented "~30 s".**
 
 What the owner actually experiences when they tap the icon, measured on `162486ee8cf656a6` from the
