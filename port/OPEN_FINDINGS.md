@@ -9254,6 +9254,48 @@ they execute the same suites and share `reports/shots` plus one lock. ⚠️ Rel
 fixed: **`phone_mem_soak.sh` acquires no run lock at all** (`grep -c runlock` = 0), so a 20-minute
 evidence-producing device run is unprotected against exactly the collision this entry describes.
 
+## ⭐⭐⭐⭐ R775cu — **THE LEVEL-SELECT SCREEN RUNS AT ~14 fps — ROUGHLY HALF THE FRAME RATE OF ACTUAL GAMEPLAY. Measured without the instrument that was under suspicion.**
+
+R775ct's hitch rate came from `-deadzone-diag`, which carries **both** `SLOWCALL` and `OPENER` — two
+per-call instruments. **A hitch rate measured by the thing that might be causing it is not evidence.**
+And the control I had been leaning on was worse than useless:
+
+⛔ **"No shim_call exceeded 120 ms" ON THE OWNER'S BUILD WAS A VACUOUS NEGATIVE — MINE.** Read from
+the bytes: the owner's `162486ee8cf656a6` has **`slowcall=n`**. The probe is not in it. So that line
+meant *no instrument*, not *no hitches*, and I had quietly treated it as reassurance. **The exact
+defect class this session spent the day removing, committed in my own reasoning about it.**
+
+✅ **THE RIGHT CONTROL EXISTS ALREADY:** `db52cb55809529c7` —
+`…-aspectfix2340x1080-framehist-belyield30ms-quiet.apk` — is the owner's build **plus only
+`ABSHIM_FRAMEHIST`** (verified from the bytes: `slowcall=False opener=False`). It measures the
+SYMPTOM, frame intervals, not the suspect's own accounting.
+
+    LEVEL GRID, 90 s idle, zero input   n=1500  p50=72.25ms  p90=102.75  p99=127.25  overflow(>128)=15
+                                                => p50 is 13.84 fps
+
+🎯 **~14 fps on a static menu, against ~23-25 fps measured in gameplay (R775cm).** One frame in ten
+takes over 100 ms. **The menu is about half the speed of the game.** The hitching R775ct found is
+real and is not an artifact of the diagnostic build.
+
+📉 **AND THE SCENE COMPARISON, with its limitation stated.** Entering a level and idling 90 s more
+took the CUMULATIVE median from **72.25 ms (n=1500) down to 47.25 ms (n=4500)**. The histogram is
+cumulative — it cannot be reset per scene — so these are not clean per-scene medians. But **a running
+median can only FALL if the arriving samples are faster**, so level frames are materially quicker
+than grid frames, and the endpoint (~47 ms → 21 fps) agrees with R775cm's independent 23-25 fps
+gameplay figure. **Two instruments, two methods, same answer for gameplay — and the grid is the
+outlier.**
+
+🎯 **THIS IS THE BEST CANDIDATE YET FOR WHAT THE OWNER ACTUALLY FEELS.** Their complaint was the
+LEVEL SELECTOR specifically, and the level selector is the slowest screen in the game: 72 ms per
+frame at rest, 103 ms at p90. Not a discrete 4-5 s freeze — a menu that is permanently sluggish and
+whose worst frames are a tenth of a second apart. **Still a hypothesis about their experience, not a
+reproduction of it.**
+
+⏭️ **WHAT IS NOT KNOWN: why.** No instrument here splits `nativeUpdate`'s body on the grid. R775bn
+noted the level-select UI is driven by **1,082 level scripts**, which is a plausible Lua load and is
+testable with `ABSHIM_PERF` or the Lua counters on a grid-vs-level comparison — deliberately NOT
+guessed at here.
+
 ## ⭐⭐⭐ R775ct — **THE LEVEL-SELECT SCREEN HITCHES ~0.8 TIMES A SECOND WITH NOBODY TOUCHING IT. Paging does not cause it; paging only lengthens the tail. This corrects R775cs.**
 
 R775cs measured four `nativeUpdate` slowcalls (130-267 ms) across six page turns and framed them as
