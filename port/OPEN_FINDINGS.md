@@ -9578,17 +9578,71 @@ which is why the leak column reads `-` above; the two columns the conclusion res
                                                                      is a **77% outcome** even if the
                                                                      hypothesis were true.
 
-⇒ **BELYIELD is neither implicated nor cleared by this run.** Writing that down in advance is the only
+⛔ **THE "ANR/crash: 3" SIGNAL DID NOT REPLICATE, AND ITS CAUSE IS KNOWN. WITHDRAWN.** A second arm-C
+run — same APK, same 120 entries, the only difference being that the harness **detected gameplay
+before starting** — reported **`ANR/crash: 0`**:
+
+    arm C run 1   `level marker seen: 0`   harness began pressing BACK/tap DURING LOAD   ANR/crash: 3
+    arm C run 2   `level marker seen: 1`   proper start                                  ANR/crash: 0
+
+**One anomaly explains both oddities of run 1**: its low early frame counts *and* its three fault
+lines. Driving BACK/tap into a still-loading app is a good way to produce ANRs that have nothing to do
+with BELYIELD. **So arm C is a genuine null, and the "first positive signal of the night" is
+withdrawn** — it was harness noise from an invalid start, and the field that said the start was
+invalid (`level marker seen:`) was printed in the log both times.
+
+✅ **THE HARNESS FIX IT PROMPTED IS KEPT AND IS STILL RIGHT**: `emu_dragcrash.sh` now saves full
+evidence whenever the fault counter is non-zero, not only when the process dies. Had it existed for
+run 1, the three lines would have been read immediately and this correction would have taken minutes
+instead of a re-run. *A counter without a capture turns a positive into a number* — the lesson stands
+even though this particular positive evaporated.
+
+📌 **AND THE PROCEDURAL LESSON: a run whose harness reports an invalid start is not evidence, in
+EITHER direction.** I read run 1's numbers three times — as a 43% frame cost, then as a load-time
+cost, then as a fault signal — before checking the one field that invalidated all three.
+
+~~🚨 **BUT THE RUN WAS NOT A NULL, AND I SCORED IT AS ONE. Its fault counter reported `ANR/crash: 3`
+WHILE THE PROCESS SURVIVED — and every baseline run reports 0.**~~ (superseded, kept for the reasoning)
+
+    run                         entries   ANR/crash   process
+    baseline (67469b19)              45       0        survived
+    baseline                         90       0        survived
+    baseline                        300       0        survived
+    ARM C, BELYIELD_MS=1 (30x)      120     **3**      survived
+
+The harness scored `DRAGCRASH FAIL=0` because its failure condition is *the process died*, and it did
+not. **So a 3-vs-0 difference — the most interesting thing this run produced — was reported as a
+number in a summary line and then destroyed**, because the fault counter greps logcat but only the
+DEATH branch saves it, and the container is `--rm`. I had already noticed that gap earlier in the
+session and did not close it; it cost the evidence for the one positive signal of the night.
+
+⇒ **This is weak positive evidence that amplifying BELYIELD produces HANGS (not deaths)** — which fits
+the reported signature (*frames freeze, then die*) better than anything else so far: the hang is the
+part BELYIELD would cause, and the death may need something further. **Not a conclusion**: 3 lines
+matching `ANR in|FATAL EXCEPTION|tombstone` could include an unrelated `tombstone` mention, and n=1
+run per arm. `emu_dragcrash.sh` now saves the full evidence whenever the counter is non-zero, not only
+on death (`reports/shots/emu_faults_survived.txt`), and arm C is being re-run to identify the lines.
+
+⇒ **BELYIELD is neither implicated nor cleared by the DEATH criterion of this run.** Writing that down in advance is the only
 reason it cannot now be reported as "amplified 30x, no crash, so it isn't BELYIELD" — which is exactly
 how R775dw's 40-entry run came to be read as an exoneration for weeks. The information content of a
 clean arm here was known to be near zero *before* the emulator was started; it was run anyway because
 it was cheap and could only have produced a POSITIVE worth having.
 
-📊 **ONE GENUINE SIDE-MEASUREMENT: 30x handoffs cost LOAD time, not FRAME RATE.** Frames at entry 5
-were 901 vs ~2101 in baseline runs — but by entry 10 the rate was back to ~420/entry, identical to
-baseline, and stayed there for 110 more entries. **I briefly read the entry-5 number as a sustained
-43% frame cost; it is the load phase only.** Corrected here before it could become a quotable claim
-about BELYIELD's cost.
+📊 ~~**ONE GENUINE SIDE-MEASUREMENT: 30x handoffs cost LOAD time, not FRAME RATE.**~~ ⛔ **WITHDRAWN
+TWICE, AND THE SECOND WITHDRAWAL IS THE RIGHT ONE: 30x handoffs cost NOTHING MEASURABLE AT ALL.**
+
+    read #1 (wrong): entry 5 showed 901 frames vs ~2101 baseline -> "a sustained 43% frame cost"
+    read #2 (wrong): by entry 10 the rate was back to ~420/entry -> "costs LOAD time, not frame rate"
+    read #3 (right): the RE-RUN showed entry 5 at **2101 frames — identical to baseline**
+
+The difference was never BELYIELD. **Run 1 logged `level marker seen: 0`** — the harness gave up
+waiting for gameplay and began its loop while the game was still loading, so its early frame counts
+were measured from an earlier starting point. The re-run logged `level marker seen: 1` and matched
+baseline immediately. ⇒ **`ABSHIM_BELYIELD_MS=1` has no measurable load or frame-rate cost**, and the
+lesson is the one this file keeps paying for: a difference between two runs is only evidence when the
+runs started from the same state, and the harness printed the very field (`level marker seen:`) that
+said they had not.
 
 ---
 

@@ -236,7 +236,30 @@ done
 say
 say "== faults =="
 say "  h_fatal:  $(adb logcat -d -s abshim 2>/dev/null | grep -ac h_fatal)"
-say "  ANR/crash:$(adb logcat -d 2>/dev/null | grep -acE "ANR in $PKG|FATAL EXCEPTION|tombstone")"
+NFAULT=$(adb logcat -d 2>/dev/null | grep -acE "ANR in $PKG|FATAL EXCEPTION|tombstone")
+say "  ANR/crash:$NFAULT"
+# R775ej: SAVE THE EVIDENCE WHENEVER THE COUNTER IS NON-ZERO, not only when the process DIES.
+# Arm C (R775ef) reported ANR/crash:3 while surviving, so the death branch never fired and the run
+# was scored FAIL=0 — and the three matching lines were destroyed with the --rm container. Baseline
+# runs of 45/90/300 entries all report 0, so a non-zero count here is a REAL difference and was the
+# most interesting thing the run produced. A counter without a capture turns a positive into a number.
+if [ "${NFAULT:-0}" -gt 0 ]; then
+    {
+      echo "==== ANR/crash counter fired ($NFAULT) while the process SURVIVED ===="
+      echo "---- the matching lines ----"
+      adb logcat -d 2>/dev/null | grep -aE "ANR in $PKG|FATAL EXCEPTION|tombstone" | tail -40
+      echo "---- ANR traces ----"
+      for a in $(adb shell "ls -t /data/anr/ 2>/dev/null | head -2" 2>/dev/null | tr -d '\r'); do
+          echo "-- /data/anr/$a --"; adb shell "cat /data/anr/$a" 2>/dev/null | tr -d '\r' | head -300
+      done
+      echo "---- framework verdicts ----"
+      adb logcat -d 2>/dev/null | grep -aE 'ANR in|Reason:|am_anr|am_kill|am_proc_died|Blocked|Slow operation' | tail -80
+      echo "---- crash buffer ----"; adb logcat -d -b crash 2>/dev/null | tail -120
+      echo "---- shim ----";        adb logcat -d -s abshim 2>/dev/null | tail -120
+    } > "$OUT/emu_faults_survived.txt" 2>&1
+    say "  evidence -> reports/shots/emu_faults_survived.txt ($(wc -l < "$OUT/emu_faults_survived.txt") lines)"
+    say "  ANR lines: $(grep -acE 'ANR in' "$OUT/emu_faults_survived.txt")  tombstones: $(grep -acE 'tombstone' "$OUT/emu_faults_survived.txt")  java-fatal: $(grep -acE 'FATAL EXCEPTION' "$OUT/emu_faults_survived.txt")"
+fi
 say "  alive at end: '$(alive)'"
 adb exec-out screencap -p > "$OUT/emu_dragcrash_end.png" 2>/dev/null
 
