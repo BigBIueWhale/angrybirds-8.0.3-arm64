@@ -9425,6 +9425,22 @@ defined inside case 4 while the control calling it ran in case 2, so it was unde
 reported "vacuous". A fixture would have passed. **The first thing a history-backed control caught was
 a defect in the test that contained it.**
 
+🛑 **AND THE OBVIOUS GENERALISATION DOES NOT HOLD — I tried it and the measurement was an artifact
+of my own regex.** The tempting next step is "audit all 88 `@stage1` suites for history-backed
+controls". Classifying them by grepping for `git show` versus `printf`-fixtures put **76 of 88 in
+"neither pattern"**, which says nothing about the suites and everything about the classifier. Reading
+three of the 76 shows they all build controls (8, 6 and 11 lines of construction each) in idioms the
+grep did not know.
+
+**The real limit is that the technique is not universal.** `git show <pre-fix>:<file>` is the right
+control only for a guard written to catch **a specific past defect** — there the bytes that fooled
+everyone exist and nothing else is a substitute. For a guard testing general behaviour there is no
+historical input and an authored fixture is CORRECT: `test_evidence`'s control truncates a file to
+prove the check notices, and `test_luavmbails` builds three fixtures where a naive reader gets a wrong
+answer. Neither has a "pre-fix commit" to replay. **So the rule is scoped: replay defect-specific
+guards against their own commit; do not mistake that for a repo-wide standard, and do not run the
+audit I just abandoned.**
+
 📌 **THE RULE, now applied rather than merely written down:** every guard should be replayed against
 the commit it was written for. `git show <pre-fix-commit>:<file>` is the whole technique, it costs one
 line, and it is the only input that is not a guess about what the bug looked like. Four of five guards
