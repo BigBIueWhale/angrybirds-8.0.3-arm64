@@ -112,6 +112,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > contradiction below is settled — the line naming `162486ee` is now TRUE because it was INSTALLED,
 > not because it was right.**
 >
+> 📱 **AND THE REST OF THE DEVICE SESSION (R775cm/cn/co).** **It WINS**: `LEVEL CLEARED!` at 29810 in
+> `1_PoachedEggs/Level1`, every shot fired by the harness itself, no human input
+> (`PROOF_36_PHONE_levelcleared.png`). **fps ~23-25 median, instantaneous rate 18-30** — and the
+> harness REFUSED two earlier numbers first, once for n=10 and once for a trend that then reversed.
+> **Memory does not run away, and is SCENE-DEPENDENT**: idle-in-level **-27%** over 20 min (the engine
+> released 118 MB at minute 7); victory-dialog **+10%** over 10 min, decelerating 12.07 → 4.73 MB/min
+> but NOT flat — a 10-minute window cannot separate "plateauing" from "climbing slowly", so that one
+> is an open shape, not a verdict. ⚠️ The soak harness now wins and then **STALLS on the victory
+> dialog** it cannot dismiss; deliberately not "fixed" by blind-tapping, which `lib_camera.sh`
+> records trying and reverting. ⛔ **The only device item left is R775h's teardown control**, which
+> needs a natural cached-process reclaim and cannot be forced.
+>
 > 🔴 **(historical) THIS HEADER CONTRADICTED ITSELF ABOUT THE PHONE (R775cf). DATING THE CLAIMS RESOLVED IT
 > (R775ch): the line below is the OLDEST of the three — written 08-13 00:51 — and the best-supported
 > reading is that the A56 holds `e7b2c21b2f18f166`, the build R775be found latent UB in.
@@ -9265,11 +9277,11 @@ menus*").
 
 | soak | scene (verified by screenshot) | first → last | delta |
 |---|---|---|---|
-| 20 min (R775cn) | idle in-level | 636096 → 461744 kB | **-27%** (released 121 MB at minute 7) |
-| 10 min (this) | victory dialog, rendering | 705380 → 775768 kB | **+9%** |
+| 20 min (R775cn) | idle in-level | 636096 → 461744 kB | **-27%** (released 118 MB at minute 7) |
+| 10 min (this) | victory dialog, rendering | 705380 → 775768 kB | **+10%** |
 
-Per-round deltas here: `+20.7 +10.4 +5.9 +8.1 +9.6 +1.0 +4.3 +2.0 +8.3` MB. **First third averages
-11.3 MB/min, last third 3.9 MB/min — a ~3x deceleration, but NOT flat.** So: no runaway, and
+Per-round deltas here: `+20.2 +10.2 +5.8 +8.0 +9.4 +1.0 +4.2 +2.0 +8.1` MB. **First third (3 of 9)
+averages 12.07 MB/min, last third 4.73 — a 2.55x deceleration, but NOT flat.** So: no runaway, and
 `did not run away` is what the script reports; but **10 minutes cannot separate "plateauing" from
 "climbing slowly"**, and the in-level run needed 6 minutes before its release fired. The app was
 rendering throughout (`frame[12901] → 13501`) with **zero fault lines**. Stated as an open shape
@@ -9287,6 +9299,17 @@ them was looking at the screen, not the verdict.** That is precisely why R775cb 
 into the failure text rather than claiming a clean fix: the guard narrows what you must check by
 eye, it does not remove the need to check.
 
+🔢 **ARITHMETIC CORRECTED (same night, self-audited by recomputing from the logs).** Three figures in
+this entry and R775cn were wrong in the same way: **every kB→MB conversion used /1000**, where
+`VmRSS` from `/proc/<pid>/status` is binary kB and needs /1024. So `121 MB released` was **118**, and
+the per-round deltas shift by ~2%. Separately, *"first third / last third"* described **4 of 9**
+deltas, not thirds — true thirds are **12.07 → 4.73 MB/min (2.55x)**, not 11.3 → 3.9 (2.90x). And the
+soak script prints `+9%` where `70388/705380 = 10.0%`: **its own percentage is integer-truncated**,
+so the two disagree by rounding, not by error.
+**None of it changes a conclusion — which is exactly the reasoning R775v had to be withdrawn for, so
+it is fixed anyway.** All three were found by RECOMPUTING from the log; re-reading the prose had
+confirmed them three times.
+
 ## ⭐⭐ R775cn — **THE 20-MINUTE SOAK: MEMORY FALLS 27%, NO LEAK. And it exposed that the soak's shots have been MISSING — it measured an idle scene while reporting a soak.**
 
 Ran on the owner's build (`162486ee8cf656a6`) with the phone attached, 20 rounds:
@@ -9294,7 +9317,7 @@ Ran on the owner's build (`162486ee8cf656a6`) with the phone attached, 20 rounds
     first=636096 kB   last=461744 kB   max=642604 kB   delta=-174352 kB (-27%)
     636 637 637 639 641 642 | 521 481 482 485 481 466 451 … 460 458 460 461
 
-**Resident memory rose ~1.3 MB/min for six minutes, the engine then released 121 MB in one step, and
+**Resident memory rose ~1.3 MB/min for six minutes, the engine then released 118 MB in one step, and
 it held flat for the remaining thirteen.** That is a plateau, not a climb — the distinction R549 built
 this script to make. **No unbounded growth on real arm64.**
 
