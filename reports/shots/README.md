@@ -92,6 +92,10 @@ All of these run offline (`--network none`) against the emulator images built fr
 - `PROOF_32_PHONE_menu.png` — **ON THE PHONE — the port BOOTS on the A56 after the R775ci remediation.** Main menu at full 2340x1080 with Episodes / Events / Mighty League, no cutout band. The Daily Challenge modal reads `THIS CHALLENGE HAS ENDED` — the correct behaviour with every network permission mangled: it cannot fetch one.
 - `PROOF_33_PHONE_saves.png` — **ON THE PHONE — `install -r` PRESERVED THE OWNER'S SAVES.** Poached Eggs `Score 3387100`, `148/189` stars, Tutorial `28/45`, every episode unlocked, per-level stars intact — read after replacing `e7b2c21b` with `162486ee`. This is why the standing rule is never `adb uninstall`.
 - `PROOF_34_PHONE_level.png` — **ON THE PHONE — Poached Eggs 1-1 loaded and playable.** Slingshot armed, two birds in reserve, the WHOLE structure and pig inside the frame (the R775 aspect fix), `HIGHSCORE 31730` carried from the owner's save, `SCORE 0`.
+- `PROOF_37_PHONE_deliverable_padlocks.png` — **ON THE PHONE — the DELIVERABLE's episode grid, every episode PADLOCKED except Poached Eggs.** Rovio's authentic progression, untouched, on `1bf098f32f67d452`. The owner's build shows all nine open (`ABSHIM_OPENEPISODES`). Same save underneath (`3387100`, `148/189`) — the faithful/userfix line in one image.
+- `PROOF_38_PHONE_deliverable_framing.png` — **ON THE PHONE — the DELIVERABLE in `1_PoachedEggs/Level1` ON ENTRY: the SLINGSHOT IS OFF THE LEFT EDGE.** Rovio's iPad-authored camera scaled wrong for 2340x1080 — the defect R775 measured at 1.616x. This is the UNCORRECTED framing on the reference build; pair with PROOF_39.
+- `PROOF_39_PHONE_deliverable_panned.png` — **ON THE PHONE — the same DELIVERABLE level AFTER panning: slingshot centred and playable.** Proves R775's subtler claim that the aspect defect is the default SCALE, not reach. With PROOF_38 it is why the aspect fix is opt-in rather than a defect repair.
+- `PROOF_40_PHONE_deliverable_win.png` — **ON THE PHONE — THE CURRENT DELIVERABLE WINS.** `LEVEL CLEARED!` in `0_Tutorial`-adjacent content, namely `1_PoachedEggs/Level1`, score `29240` against the owner's `31730`, one star, ONE shot, ZERO fault lines, on `1bf098f32f67d452` with the hash read back off the device BEFORE playing (R536). Supersedes relying on `PHONE_WIN_af05dc37_*.png`, which is the PREDECESSOR deliverable.
 - `PROOF_36_PHONE_levelcleared.png` — **ON THE PHONE — THE PORT WINS, DRIVEN BY THE HARNESS ITSELF.** `LEVEL CLEARED!` on Poached Eggs 1-1 with `29810` against the owner's `31730` highscore, one star earned. Every shot came from `fling_from_slingshot()` (R775cn) during a memory soak — no human input. It also shows the limitation that fix exposed: the soak can win but cannot press the level-select / retry / next buttons, so it stalls here, which is why the R775cb premise check then FAILS correctly.
 - `PROOF_35_PHONE_played.png` — **ON THE PHONE — IT PLAYS: one shot, `SCORE 0 -> 8040`.** The pig is gone, the tower is collapsing, trajectory dots on screen. Captured at `frame[8701]` with ZERO fault lines (h_fatal / wild-access / logic-alloc-length all 0) through live gameplay.
 - `PROOF_31_PHONE_levelfailed.png` — **ON THE PHONE — the LOSS path, which is a different code path from the win.** `LEVEL FAILED!` after `Tutorial_blues_niko` was attempted and lost (the fixed drag vector cannot aim at arbitrary geometry). The fail screen renders correctly, the star counter correctly stays at **12**, and `h_fatal` is **0** — so both level-end transitions, win and loss, survive on real hardware. R55.
@@ -189,7 +193,7 @@ wrote.
 ART, or SwiftShader software rendering. They establish that the port is functionally correct — it
 boots, renders, plays, scores, wins, and progresses without crashing.
 
-The other **15 — `PROOF_22` through `PROOF_36` — are the physical Galaxy A56** (SM-A566B, Exynos
+The other **19 — `PROOF_22` through `PROOF_40` — are the physical Galaxy A56** (SM-A566B, Exynos
 1580, Android 16), on real AArch64 silicon with a real Mali/Xclipse GPU and real ART. They are
 listed above and each is marked **ON THE PHONE**.
 
@@ -260,6 +264,10 @@ c972ad19f80e618fb57b11675c298f90f8c36bfdb4c3dc8833fbb3fb308768ad  PROOF_31_PHONE
 9e4c6ee8b06358a7c780c61df6f9f6537e4bef660acb3320adcc4ea857edd606  PROOF_34_PHONE_level.png
 cc3906a0bb3b706f64d7cc61ff4726bb52c8e342f80ef2ed613a218df0a2d25e  PROOF_35_PHONE_played.png
 0a36ad9c0ddde6c3ca7e4e7509b10e269ceadbfdbe77d12b9745aa25ae1d5f9a  PROOF_36_PHONE_levelcleared.png
+87963de02ffd1c90262287d9fd14d82c9bd181581a0c88621d4cdb1dddaa724e  PROOF_37_PHONE_deliverable_padlocks.png
+1972cf7f7fc0719eadb2a57ca2e7f576782daaf689949f536239da01a48ea10e  PROOF_38_PHONE_deliverable_framing.png
+7311dedf5c9213121362bd1738c40dfb5d157d4071d938a2e424dd705e3619a0  PROOF_39_PHONE_deliverable_panned.png
+99da569abf4a59fbb4c212fe6cbeb1701afa05a511e9b0925e6ca219b69e37e2  PROOF_40_PHONE_deliverable_win.png
 8c6fa1a3a5d224e5b8aac14ad5914ab2a485d1993248edd338dae43e3fb77f45  PROOF_3_bird_launched.png
 5866ac78789a99c7f0685c512f799d92fcbdb880d7a75ea98323db24b5364166  PROOF_4_debris_settle.png
 621adcd4c966c3f51f1cdc405a31d5d773cd242a7b45b7c43f7e6bd8b538b235  PROOF_5_destruction_score5820.png
