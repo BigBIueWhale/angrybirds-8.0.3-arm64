@@ -9449,10 +9449,22 @@ Even a *perfect* allocator — free() reduced to zero — buys under 1%. R773o's
 is allocator time" may well be right in absolute terms; it was simply never a large share.
 
 🎯 **WHAT IS STILL INTERESTING IN THIS DATA, for whoever picks up performance next:**
-* **max = 331 µs.** Some individual frees are 2,000x the mean — almost certainly the quarantine
-  eviction path doing a real free plus coalescing, or a page fault. A 331 µs stall inside a frame is a
-  visible hitch even if the mean is irrelevant. **Tail latency, not throughput, is where the allocator
-  could still matter** — and the owner's complaints have always been about hitches and stalls.
+* ~~**max = 331 µs … tail latency is where the allocator could still matter.**~~ ⛔ **CHECKED AND
+  WITHDRAWN WITHIN MINUTES OF WRITING IT.** I attributed the outlier to "the quarantine eviction doing
+  a real free plus coalescing". **Every step of the free path is O(1)**, so it cannot be:
+
+      quarantine push / evict   O(1) ring + hash
+      coalesce prev / next      ONE merge each way (galloc.c:303, :316)
+      fl_insert                 HEAD insertion, no walk (galloc.c:204-208)
+      canary                    16 bytes
+      galloc_rebuild_freelist   O(heap) — but reached only from MALLOC's walk (galloc.c:259), never free
+
+  ⇒ **331 µs is not allocator work.** The instrument brackets wall-clock around `galloc_free()`, so it
+  captures any **thread preemption or page fault** that lands inside — and on a loaded emulator a
+  300 µs preemption is unremarkable. **The tail is most likely a measurement artifact, and "tail
+  latency is the lever" is withdrawn.** Distinguishing them needs a fault/preemption-aware probe
+  (e.g. `getrusage` deltas around the call), not more allocator work. **Do not chase this tail on the
+  strength of the max alone.**
 * **The mean CLIMBS 114 -> 163 ns as the heap grows**, consistent with first-fit walking longer lists.
   Real, but ~50 ns on a 0.76% share.
 
