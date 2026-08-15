@@ -88,10 +88,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > * **Which guest code is actually hot** — **diffuse: hottest block 2.71%, and it is `luaV_execute`'s
 >   own opcode dispatch** (R775bz).
 >
-> The last one is what closes it. The emulator's 61% of frame time (R775bt) is spent emulating the
+> The last one is what closes it. The emulator's share of frame time is spent emulating the
 > **Lua interpreter itself** — the exact code the native VM already replaces as far as it
 > structurally can. **The profile and the bail analysis agree from opposite directions**, which is
 > why this reads as a closure rather than a pause.
+>
+> ⚠️ **"61%" IS THE x86 NUMBER AND THIS SENTENCE USED TO QUOTE IT AS THOUGH IT WERE THE ONLY ONE.**
+> There are four `[perf-split]` captures, and the emulator's share is scene- and machine-dependent:
+>
+> | machine | when | emulator | bridges | JNI | swap/vsync |
+> |---|---|---|---|---|---|
+> | x86 mirror | 2026-07-31 (`[pngfast]` build), 11 windows | 52-73%, **mean 61.6** | 13-36% | 0-1% | 6-19% |
+> | x86 mirror | R775bt | **61%** | 10% | 13% | 14% |
+> | x86 mirror | **R775eo re-run, 8 windows** | **58-67%, mean 62.9** | 8-11% | 4-18% | 14-20% |
+> | **arm64 / A56** | R775cw | **82%** in a level, **86%** on the grid | 8-9% | 3-6% | 2-3% |
+>
+> **On the phone the owner actually uses it is 82%, not 61%** — so quoting 61% *understates* how
+> completely the emulator is the frame. The ranking never changes: emulator ≫ everything else, on
+> both architectures, in every scene measured. ✅ **AND THE CLOSURE IS INSENSITIVE TO WHICH SHARE YOU
+> USE:** R775bz's hottest guest block is 2.71% of emulator time ⇒ **1.65%** of frame at 61%, **2.22%**
+> at 82%. Both sit under the phone harness's ~10% floor (R775u), so "no lever there" holds either way.
 >
 > 📏 **The floors bind all of the above: ~10% on the phone harness (R775u), and the x86 mirror is
 > 82-86% CPU-bound (R775bs).** A percent-scale claim under those floors is *unresolved*, not true.
@@ -9412,7 +9428,73 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
-## 🔬 R775en — **THE `free` BRIDGE WAS FINALLY TIMED IN THE PROGRAM THE OWNER RUNS.**
+## ✅ R775eo — **THE 61% REPRODUCES (58-67%, mean 62.9 over 8 windows) — but it is the x86 number, the DEVICE reads 82%, and my first run's log was missing the lines it existed to collect.**
+
+R775bt's split is the number every performance conclusion is measured against, and after R775en found
+R773n's figure **13x wrong**, the dominant number deserved the same scrutiny. Three results, in
+descending order of how much they matter.
+
+**1. IT REPRODUCES.** Same `-perf` build, x86 mirror, `--network none`, 6-minute run, 8 windows of
+300 frames:
+
+    emulator  64 61 58 67 64 66 61 62  %  -> range 58-67, mean 62.9   (R775bt: 61)
+    bridges    9 11  8  8 11  8  8 10  %  -> 8-11                     (R775bt: 10)
+    JNI        5 10 18  4  4  7 15 10  %  -> 4-18, the noisy one      (R775bt: 13)
+    swap      20 15 14 19 18 17 15 16  %  -> 14-20                    (R775bt: 14)
+
+**Pre-registered before looking** (`scratchpad/prereg_perf.md`): 55-75% = reproduces, <45% or >90% =
+withdraw. 62.9% is squarely inside. ✅ **R775bt stands.** The JNI leg is the only wobbly one (4-18%),
+and it is all `ART-blocking` — a blocking call into the JVM, so it varies with what ART is doing.
+
+**2. ⚠️ BUT "61%" IS AN x86 NUMBER AND THE HEADER QUOTED IT AS THOUGH IT WERE THE ONLY ONE.** The
+record holds **four** `[perf-split]` captures spanning 61-86%. R775cw measured the **A56 at 82% in a
+level and 86% on the grid** — so on the phone the owner actually uses, quoting 61% *understates* how
+completely the emulator is the frame. Header fixed at source with the full table. ✅ **And the closure
+is insensitive to which share you use:** R775bz's hottest guest block is 2.71% of emulator time ⇒
+1.65% of frame at 61%, **2.22% at 82%** — both under the ~10% phone floor (R775u). *Checking a number
+four ways and finding the conclusion unchanged is the outcome that should raise confidence.*
+
+🔍 **R775cw's provenance line says "inside the container", which reads as x86.** It is a **device**
+measurement: the artifact it names (`39788ce9016fd942`) is an **arm64** APK, and its frame rates
+(12.4 grid / 26.9 level) match the A56's independently measured 13.84 / 23-25, not the x86 mirror's
+~55 fps. Settled by the artifact's ABI, not by the prose. **The prose describes where the BUILD ran.**
+
+**3. 🐛 MY FIRST RUN'S LOG WAS MISSING HALF ITS OUTPUT, AND THE LOG LOOKED FINE.** It captured with
+`grep -aiE '\[perf\]|IN |OUT '`. That matches the literal tag `[perf]` — but **not `[perf-split]`**,
+and `IN ` does not match `IN-shim=`. So it kept 4 summary lines and dropped every split line. I nearly
+concluded the build "does not emit the split".
+
+⛔ **THE PROOF IT WAS A CAPTURE DEFECT, NOT A SILENT PROGRAM:** `jni_entry.c:6373` and `:6379` are two
+`LOG(...)` calls **in the same `else if` branch, back to back, with no conditional between them**. If
+`[perf]` printed, `[perf-split]` printed. The corrected run confirms it by count: **`perf=66
+perf-split=66`** — exactly 1:1.
+
+**This is the third instance of this exact defect in this file, and R775bz recorded the first two.**
+All three: a filter written against one tag in a family, silently discarding siblings, producing a log
+that looks complete because *something* matched. **Anchor on the tag PREFIX (`grep -aE '\[perf'`), and
+assert the pairing** — a count of 66 vs 66 is a one-line check that would have caught it immediately.
+
+**4. 🐛 AND I COMMITTED R775bz'S OTHER DEFECT — READING A CAPTURE FROM ITS TAIL — WHILE WRITING THIS
+ENTRY.** The 2026-07-31 row first said "emulator 69-70%, bridges 17-21%". That came from `tail -6`,
+i.e. the **last three windows of eleven**. Read whole, the capture says **52-73%, mean 61.6%** and
+bridges **13-36%**. The row was not merely imprecise, it was a different distribution.
+
+✅ **AND FIXING IT STRENGTHENED THE RESULT RATHER THAN WEAKENING IT.** The three x86 captures now read
+**61.6% (n=11, Jul 31) / 61% (R775bt) / 62.9% (n=8, today)** — agreement to about a point across two
+weeks and three build configurations, which the truncated view had hidden behind a spurious "69-70".
+**The tail was not a summary of the capture; it was a sample of its end.** Both distilled captures are
+now force-added under `reports/shots/` (`/reports/shots/*` is gitignored, so cited text evidence has
+generally NOT been tracked — R775bz's own cited profile still is not, and neither was the 694 KB log
+this row rests on).
+
+📌 **AND THE PREMISE OF THE WHOLE EXERCISE WAS WRONG, WHICH IS THE MORE USEFUL LESSON.** I set out to
+verify "the dominant number, still unverified". It was **already confirmed on hardware** — R775cw, a
+day earlier, at a *higher* share than the x86 figure. **`grep -n 'R775bt' OPEN_FINDINGS.md` returned
+that in one command, and I ran a 6-minute emulator job first.** Precisely what
+[[grep-record-before-building]] exists to prevent. The re-run was still worth having — it is now an
+independent 4th capture and it caught the filter bug — but it was worth *less* than I priced it.
+
+
 
 Five candidates for R773n's 2.14 µs were eliminated by measurement (R775ej/ek/el/em) and none accounted
 for it, so the number itself became the thing under test. `ABSHIM_FREETIME` times `galloc_free()` inside

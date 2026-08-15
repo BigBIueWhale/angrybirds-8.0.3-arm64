@@ -1,0 +1,25 @@
+# Distilled from reports/shots/perfsplit_abshim.txt (694 KB, untracked, mtime 2026-07-31).
+# x86_64 mirror capture with [pngfast] armed — the OLDEST of the four [perf-split] captures.
+# Kept because R775eo's header table cites this row and the full log is not in the repo.
+  [perf] frames=300 wall=14810ms | IN-shim=11906ms (80%) of which GLbridge=121ms | OUT-shim(Java swap/vsync)=2903ms (19%) | entries=300
+  [perf-split] IN-shim=11906ms = emulator=9813ms (66% of frame) + bridges=1983ms (13%, 5360895 calls, GL 121ms) + JNI=109ms (0%: dispatch 1ms + ART-blocking 107ms)
+  [perf] frames=600 wall=6472ms | IN-shim=5836ms (90%) of which GLbridge=88ms | OUT-shim(Java swap/vsync)=638ms (9%) | entries=300
+  [perf-split] IN-shim=5836ms = emulator=3783ms (58% of frame) + bridges=1969ms (30%, 2629105 calls, GL 88ms) + JNI=83ms (1%: dispatch 1ms + ART-blocking 82ms)
+  [perf] frames=900 wall=7096ms | IN-shim=6440ms (90%) of which GLbridge=90ms | OUT-shim(Java swap/vsync)=648ms (9%) | entries=300
+  [perf-split] IN-shim=6440ms = emulator=3804ms (53% of frame) + bridges=2554ms (36%, 2596361 calls, GL 90ms) + JNI=81ms (1%: dispatch 1ms + ART-blocking 80ms)
+  [perf] frames=1200 wall=7167ms | IN-shim=6501ms (90%) of which GLbridge=89ms | OUT-shim(Java swap/vsync)=674ms (9%) | entries=306
+  [perf-split] IN-shim=6501ms = emulator=3788ms (52% of frame) + bridges=2624ms (36%, 2593752 calls, GL 89ms) + JNI=88ms (1%: dispatch 1ms + ART-blocking 87ms)
+  [perf] frames=1500 wall=7024ms | IN-shim=6260ms (89%) of which GLbridge=85ms | OUT-shim(Java swap/vsync)=758ms (10%) | entries=310
+  [perf-split] IN-shim=6260ms = emulator=3835ms (54% of frame) + bridges=2339ms (33%, 2846736 calls, GL 85ms) + JNI=85ms (1%: dispatch 1ms + ART-blocking 84ms)
+  [perf] frames=1800 wall=5968ms | IN-shim=5470ms (91%) of which GLbridge=53ms | OUT-shim(Java swap/vsync)=500ms (8%) | entries=304
+  [perf-split] IN-shim=5470ms = emulator=4385ms (73% of frame) + bridges=1002ms (16%, 2138379 calls, GL 53ms) + JNI=82ms (1%: dispatch 0ms + ART-blocking 81ms)
+  [perf] frames=2100 wall=7507ms | IN-shim=6936ms (92%) of which GLbridge=57ms | OUT-shim(Java swap/vsync)=541ms (7%) | entries=300
+  [perf-split] IN-shim=6936ms = emulator=4228ms (56% of frame) + bridges=2610ms (34%, 1783674 calls, GL 57ms) + JNI=97ms (1%: dispatch 1ms + ART-blocking 96ms)
+  [perf] frames=2400 wall=8537ms | IN-shim=8032ms (94%) of which GLbridge=60ms | OUT-shim(Java swap/vsync)=535ms (6%) | entries=344
+  [perf-split] IN-shim=8032ms = emulator=4979ms (58% of frame) + bridges=2952ms (34%, 1965016 calls, GL 60ms) + JNI=100ms (1%: dispatch 1ms + ART-blocking 99ms)
+  [perf] frames=2700 wall=8850ms | IN-shim=8214ms (92%) of which GLbridge=80ms | OUT-shim(Java swap/vsync)=631ms (7%) | entries=345
+  [perf-split] IN-shim=8214ms = emulator=6178ms (69% of frame) + bridges=1943ms (21%, 2368079 calls, GL 80ms) + JNI=92ms (1%: dispatch 1ms + ART-blocking 90ms)
+  [perf] frames=3000 wall=8832ms | IN-shim=7903ms (89%) of which GLbridge=150ms | OUT-shim(Java swap/vsync)=925ms (10%) | entries=344
+  [perf-split] IN-shim=7903ms = emulator=6230ms (70% of frame) + bridges=1581ms (17%, 4831305 calls, GL 150ms) + JNI=91ms (1%: dispatch 1ms + ART-blocking 90ms)
+  [perf] frames=3300 wall=8224ms | IN-shim=7306ms (88%) of which GLbridge=145ms | OUT-shim(Java swap/vsync)=916ms (11%) | entries=300
+  [perf-split] IN-shim=7306ms = emulator=5677ms (69% of frame) + bridges=1537ms (18%, 4036163 calls, GL 145ms) + JNI=91ms (1%: dispatch 1ms + ART-blocking 90ms)

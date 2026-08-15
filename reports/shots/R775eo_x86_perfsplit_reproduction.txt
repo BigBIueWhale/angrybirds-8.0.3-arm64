@@ -1,0 +1,25 @@
+# R775eo — x86 mirror reproduction of R775bt's [perf-split], 2026-08-15
+# build: out/angrybirds-8.0.3-x86shim-mirror-openlevels-luainsb-luainsa-perf.apk
+# container: ab-emu-34, --network none, airplane_mode_on=1, 6 min, 300-frame windows
+# capture filter anchored on the tag PREFIX so [perf] and [perf-split] both survive
+== perf lines (both tags) ==
+08-15 02:22:58.383  2723  2764 I abshim  : [perf] frames=17700 wall=5055ms | IN-shim=4021ms (79%) of which GLbridge=35ms | OUT-shim(Java swap/vsync)=1041ms (20%) | entries=300
+08-15 02:22:58.383  2723  2764 I abshim  : [perf-split] IN-shim=4021ms = emulator=3281ms (64% of frame) + bridges=483ms (9%, 1186768 calls, GL 35ms) + JNI=256ms (5%: dispatch 1ms + ART-blocking 255ms)
+08-15 02:23:03.544  2723  2764 I abshim  : [perf] frames=18000 wall=5160ms | IN-shim=4322ms (83%) of which GLbridge=36ms | OUT-shim(Java swap/vsync)=823ms (15%) | entries=300
+08-15 02:23:03.544  2723  2764 I abshim  : [perf-split] IN-shim=4322ms = emulator=3178ms (61% of frame) + bridges=602ms (11%, 1189178 calls, GL 36ms) + JNI=541ms (10%: dispatch 1ms + ART-blocking 540ms)
+08-15 02:23:09.510  2723  2764 I abshim  : [perf] frames=18300 wall=5966ms | IN-shim=5118ms (85%) of which GLbridge=38ms | OUT-shim(Java swap/vsync)=857ms (14%) | entries=300
+08-15 02:23:09.510  2723  2764 I abshim  : [perf-split] IN-shim=5118ms = emulator=3501ms (58% of frame) + bridges=535ms (8%, 1190442 calls, GL 38ms) + JNI=1081ms (18%: dispatch 1ms + ART-blocking 1079ms)
+08-15 02:23:14.693  2723  2764 I abshim  : [perf] frames=18600 wall=5182ms | IN-shim=4194ms (80%) of which GLbridge=36ms | OUT-shim(Java swap/vsync)=991ms (19%) | entries=300
+08-15 02:23:14.693  2723  2764 I abshim  : [perf-split] IN-shim=4194ms = emulator=3521ms (67% of frame) + bridges=445ms (8%, 1766710 calls, GL 36ms) + JNI=228ms (4%: dispatch 1ms + ART-blocking 226ms)
+08-15 02:23:19.753  2723  2764 I abshim  : [perf] frames=18900 wall=5060ms | IN-shim=4106ms (81%) of which GLbridge=35ms | OUT-shim(Java swap/vsync)=955ms (18%) | entries=300
+08-15 02:23:19.753  2723  2764 I abshim  : [perf-split] IN-shim=4106ms = emulator=3259ms (64% of frame) + bridges=594ms (11%, 1187495 calls, GL 35ms) + JNI=251ms (4%: dispatch 1ms + ART-blocking 250ms)
+08-15 02:23:24.830  2723  2764 I abshim  : [perf] frames=19200 wall=5076ms | IN-shim=4172ms (82%) of which GLbridge=36ms | OUT-shim(Java swap/vsync)=899ms (17%) | entries=300
+08-15 02:23:24.830  2723  2764 I abshim  : [perf-split] IN-shim=4172ms = emulator=3362ms (66% of frame) + bridges=413ms (8%, 1186837 calls, GL 36ms) + JNI=396ms (7%: dispatch 1ms + ART-blocking 395ms)
+08-15 02:23:30.551  2723  2764 I abshim  : [perf] frames=19500 wall=5721ms | IN-shim=4856ms (84%) of which GLbridge=36ms | OUT-shim(Java swap/vsync)=863ms (15%) | entries=300
+08-15 02:23:30.551  2723  2764 I abshim  : [perf-split] IN-shim=4856ms = emulator=3492ms (61% of frame) + bridges=494ms (8%, 1188143 calls, GL 36ms) + JNI=869ms (15%: dispatch 1ms + ART-blocking 867ms)
+08-15 02:23:35.838  2723  2764 I abshim  : [perf] frames=19800 wall=5286ms | IN-shim=4393ms (83%) of which GLbridge=34ms | OUT-shim(Java swap/vsync)=894ms (16%) | entries=300
+08-15 02:23:35.838  2723  2764 I abshim  : [perf-split] IN-shim=4393ms = emulator=3323ms (62% of frame) + bridges=536ms (10%, 1766686 calls, GL 34ms) + JNI=533ms (10%: dispatch 1ms + ART-blocking 531ms)
+== counts ==
+  perf=66  perf-split=66
+== frames ==
+frame[19801]
