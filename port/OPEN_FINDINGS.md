@@ -9452,10 +9452,19 @@ allocator costs ~100 ns per pair against the 2140 ns attributed to `free` alone.
 pressure of the quarantine does not explain the figure either** — it is the third candidate eliminated
 by measurement, after the algorithm and the guest-access path.
 
-⚠️ Caveat on this one: the benchmark allocates and frees in a tight loop, so the block is cache-hot and
-reused; the engine scatters allocations across a 512 MB arena. A faithful reproduction would allocate
-many blocks and free them in a different order. **That is the version to run before calling the
-footprint hypothesis dead** — this run bounds it, it does not bury it.
+✅ **AND THE CAVEAT ON IT WAS THEN TESTED RATHER THAN LEFT STANDING.** The tight loop reuses one
+cache-hot block; the engine scatters. So: build a live set of **200,000 blocks** across a 768 MB arena,
+**shuffle** so the free order is uncorrelated with address order, then time the frees — every one
+touching a cold header, with the ring saturated so each also evicts a colder one:
+
+    tight loop, production ring     ~50 ns per free   (103.6 ns per malloc+free pair)
+    SCATTERED, 200k live blocks    123.4  126.0 ns per free
+
+⇒ **Scattering costs ~2.5x, and the total is still ~124 ns against 2140.** The footprint hypothesis is
+now *bounded and buried*: at production ring depth, with a 200,000-block scattered working set and cold
+headers throughout, a `free` costs **17x less** than the figure attributed to it. **Nothing about
+galloc — algorithm, guest access, quarantine depth, or working-set scatter — reaches 2.14 µs on any
+configuration reproducible here.**
 
 🎯 **WHAT REMAINS, STATED AS THE OPEN QUESTION IT IS.** Something costs ~2 µs per guest `free` that is
 neither the allocator's logic, nor its memory accesses, nor the transition. Candidates, none tested:
