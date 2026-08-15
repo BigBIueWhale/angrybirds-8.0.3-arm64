@@ -9442,6 +9442,61 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯🎯🎯🎯🎯🎯 R775gf — **"THE LEVEL SELECTOR IS EXTREMELY SLOW" IS 2.0 SECONDS, EVERY TIME, AND IT IS 48 SPRITE-SHEET JSON FILES AT ~42 ms EACH. Measured on the owner's phone, attributed to the gesture.**
+
+Every performance measurement in this file so far has been LEVEL ENTRY, because that is what a headless
+harness can drive. The owner's actual words were *"the level selector is still extremely slow"* and
+*"lack of responsiveness after a menu operation"*. With the phone attached, that gesture was finally
+measured directly — each stall tagged with the transition that caused it:
+
+    transition            n   median      max   bridges%   REST%
+    BACK-to-pause         0        —                              <- instant
+    OPEN-LEVELSELECTOR    6   2014ms   2050ms         6%     94%
+    TAP-LEVEL             6   3876ms   3986ms         8%     92%
+
+**Opening the level selector costs 2.0 SECONDS and it is not variance: 2050 / 2005 / 2012 / 2017 /
+2022 ms, a spread of ±1%.** That is a fixed unit of repeated work, and the work is named:
+
+    per OPEN-LEVELSELECTOR :  69 AAsset opens, 48 of them *.sheet.json   <- identical every round
+    per TAP-LEVEL          : 159 AAsset opens, 128 of them *.sheet.json  <- identical every round
+
+    data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json    len=240
+    data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json len=240
+    data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json   len=240   ... 48 of these, all ~240 bytes
+
+**2014 ms / 48 files = ~42 ms of emulated guest work per 240-BYTE JSON FILE.** The game re-opens and
+re-processes the sprite-sheet descriptor for *every ground theme it ships* — Moon Fest, Movie Theme,
+Dino, Farm, School, THEME_16 through 21 — every single time the selector is opened, and again (128 of
+them) on every level tap.
+
+🧭 **WHY THIS MATTERS MORE THAN ANYTHING ELSE FOUND THIS SESSION.**
+* It is **the owner's literal complaint**, measured on the owner's device, attributed to the owner's
+  gesture — not a proxy, not a level-entry stand-in.
+* It is **94% REST**, i.e. emulated guest CPU, so it is not I/O and the bridge is not the cost. The
+  `AAsset` bridge calls are 6%.
+* It is **perfectly deterministic and repeated**. Work that is byte-identical on every occurrence is
+  the one shape that can be *avoided* rather than merely made faster.
+
+⏭️ **NEXT, and it is a well-posed question for once:** what does the guest spend 42 ms on per 240-byte
+file? Candidates in order of prior: the JSON parse itself; sprite-descriptor construction (string
+hashing + one allocation per frame entry); or a texture-atlas bind triggered per sheet. **Do not guess
+— `ABSHIM_SLOWPROF` now has 100% coverage and can profile exactly one of these calls**, and its output
+carries its own warning that byte-share is not time (R773f), so the candidate it names still needs a
+wall-clock check before anyone writes a native substitution.
+
+⚠️ **AND NOTE WHAT THIS IS NOT.** It is not the allocator: this run already has `ABSHIM_GBINS`
+installed, so 2.0 s is the POST-FIX cost. R775gd's finding stands — the allocator fix removed the
+small hitches and left the multi-second ones, and this is one of the multi-second ones.
+
+🐛 **HARNESS NOTE — two invalid walks preceded this one, both caught by their own premise checks.**
+(1) A walk using three BACKs left the app entirely (the third BACK from the main menu hands focus to
+the launcher, exactly as `phone_enter_level.sh`'s header warns) — 25 stalls all timestamped BEFORE the
+first mark, and the PID changed twice. (2) A focus-checked rewrite still navigated nowhere, because
+**BACK inside a level opens a PAUSE OVERLAY, not the selector** — `levels/` loads were **0**, which is
+what exposed it. The route is: BACK → pause → the list icon at **(234, 477)** → selector. Screenshot
+evidence is what settled it. *"0 stalls"* from a walk that never walked is the vacuous result this
+project keeps almost publishing.
+
 ## 📱📱 R775gd/ge — **ON THE A56 AT LAST. `ABSHIM_GBINS` WORKS AND HALVES THE STALL COUNT — but the mirror's 1.47x did NOT transfer. And `ABSHIM_JNITLS` (bug #5's "fix") CRASHES THE PHONE ON STARTUP.**
 
 The owner attached the phone. Both pending questions got hardware answers, and one of them is bad.

@@ -137,6 +137,19 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_SLOWSPLIT=1 — R775ft, on arm64. Partitions a slow call: body = bridges + JNI + REST, measured
+# per stall from the counters that already back [perf-split]. This is what answers "what IS the
+# multi-second freeze made of" ON THE PHONE, where the emulator share is 82-86% rather than the
+# mirror's 61% and the answer therefore need not match R775fx's ~90%-REST finding. Implies
+# ABSHIM_SLOWCALL (it subtracts across that call's window) and ABSHIM_PERF (it reads those counters);
+# without either it would compile to a partition of nothing.
+if [ "${ABSHIM_SLOWSPLIT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWSPLIT -DABSHIM_SLOWCALL -DABSHIM_PERF"
+    case "$OUT_APK" in
+        *slowsplit*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-slowsplit.apk" ;;
+    esac
+fi
 # ABSHIM_BELYIELD=1 — R772k's CANDIDATE FIX for the owner's audio dropouts, on arm64. Hands the BEL
 # to a blocked mixer at a slice boundary, but ONLY once the current call has held it past
 # ABSHIM_BELYIELD_MS (default 100). R772j measured the cause: one nativeUpdate held the lock 6015 ms
