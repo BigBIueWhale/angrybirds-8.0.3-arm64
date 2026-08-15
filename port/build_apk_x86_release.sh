@@ -488,6 +488,9 @@ if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_BRTIME -DABSHI
 if [ "${ABSHIM_GWALK:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GWALK"; fi
 # ABSHIM_GBINS=1 — R775fw. Segregated free lists: the FIX for the quadratic first-fit walk.
 if [ "${ABSHIM_GBINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GBINS"; fi
+# ABSHIM_SLOWPROF=1 — R775fy. Guest profile scoped to ONE slow call. Needs the gprof table and the
+# slowcall timing, so it implies both; without them it would rank an empty table.
+if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWPROF -DABSHIM_GPROF -DABSHIM_SLOWCALL"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1236,6 +1239,7 @@ if [ "${ABSHIM_SLOWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowsplit.a
 if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brtime.apk"; fi
 if [ "${ABSHIM_GWALK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gwalk.apk"; fi
 if [ "${ABSHIM_GBINS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbins.apk"; fi
+if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so
 # SLOWCALL+GPROF produced the SLOWCALL-only name and the overwrite guard (rightly) refused the build.
 # Append it here when the name does not already say gprof, which is the form R775am prescribes.

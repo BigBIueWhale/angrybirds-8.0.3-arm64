@@ -593,8 +593,21 @@ static void abshim_cutout_fix(JNIEnv *env, const char *from){
  * the thing the frame rate is about — is a minority of the total and is invisible underneath it.
  * Differencing two printed top-20 lists does not recover it either, because a block can enter or
  * leave the top 20 between dumps. Keeping the previous value per slot is 8 MB and exact. */
-static struct { uint32_t addr; uint64_t bytes; uint64_t hits; uint64_t prev; } g_prof[GPROF_SLOTS];
+static struct { uint32_t addr; uint64_t bytes; uint64_t hits; uint64_t prev;
+#ifdef ABSHIM_SLOWPROF
+    /* R775fy: the profile scoped to ONE slow call. `prev` gives "since the last dump", which spans the
+     * normal frames between stalls -- the same scoping error R775fn already fixed for the byte TOTAL
+     * and which is still unfixed for the DISTRIBUTION. A per-slot generation makes it exact at O(1)
+     * per call; the alternative, snapshotting the table at every nativeUpdate, is an 8 MB pass 60
+     * times a second and would distort the very thing it measures. */
+    uint32_t gen; uint64_t gen_bytes;
+#endif
+} g_prof[GPROF_SLOTS];
 static uint64_t g_prof_bytes = 0, g_prof_lost = 0, g_prof_blocks = 0, g_prof_prev_total = 0;
+#ifdef ABSHIM_SLOWPROF
+static uint32_t g_prof_gen = 1;          /* bumped at each nativeUpdate entry; 0 = "never seen" */
+static uint64_t g_prof_gen_bytes = 0;    /* emulated bytes in the current generation */
+#endif
 
 static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     (void)uc; (void)user;
@@ -605,11 +618,60 @@ static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user)
         if(g_prof[s].addr == a || g_prof[s].addr == 0u){
             g_prof[s].addr = a; g_prof[s].bytes += size; g_prof[s].hits++;
             g_prof_bytes += size; g_prof_blocks++;
+#ifdef ABSHIM_SLOWPROF
+            /* Lazy reset: a slot whose generation is stale contributed nothing to THIS call. */
+            if(g_prof[s].gen != g_prof_gen){ g_prof[s].gen = g_prof_gen; g_prof[s].gen_bytes = 0; }
+            g_prof[s].gen_bytes += size; g_prof_gen_bytes += size;
+#endif
             return;
         }
     }
     g_prof_lost += size; g_prof_bytes += size; g_prof_blocks++;
 }
+
+#ifdef ABSHIM_SLOWPROF
+/* Rank the guest blocks that ran during the CURRENT generation only, i.e. inside one slow call.
+ * R775fx left exactly this question open: after the allocator fix ~90% of a stall is neither bridges
+ * nor JNI, and "the hot guest code is diffuse" was concluded from a CUMULATIVE profile -- which, as
+ * the comment on `prev` above says, is a profile of LOADING rather than of the stall. */
+static void gprof_dump_call(unsigned topn, double body_ms){
+    /* ONE pass over the whole table, keeping a top-N by insertion. The first version of this built an
+     * index array capped at 4096 entries and ranked THAT -- i.e. it ranked whichever blocks happened
+     * to sit in the first 4096 matching slots, and reported the result as a ranking. That is the same
+     * defect as reading a ranked profile from `tail`, which this repo has now hit five times, and it
+     * would have understated concentration by construction. No cap here, and the denominator is
+     * accumulated in the SAME pass so it cannot disagree with the numerators (g_prof_gen_bytes is a
+     * global that another thread's nativeUpdate can zero mid-dump -- that race printed "inf%"). */
+    enum { TOPMAX = 32u };
+    if (topn > TOPMAX) topn = TOPMAX;
+    uint32_t ta[TOPMAX]; uint64_t tb[TOPMAX];
+    unsigned tn = 0;
+    uint64_t total = 0; unsigned nblocks = 0;
+    for (unsigned i = 0; i < GPROF_SLOTS; i++){
+        if (!g_prof[i].addr || g_prof[i].gen != g_prof_gen || !g_prof[i].gen_bytes) continue;
+        uint64_t b = g_prof[i].gen_bytes;
+        total += b; nblocks++;
+        if (tn < topn){                                  /* fill, then keep sorted descending */
+            unsigned k = tn++;
+            while (k && tb[k-1] < b){ tb[k]=tb[k-1]; ta[k]=ta[k-1]; k--; }
+            tb[k]=b; ta[k]=g_prof[i].addr;
+        } else if (b > tb[topn-1]){
+            unsigned k = topn-1;
+            while (k && tb[k-1] < b){ tb[k]=tb[k-1]; ta[k]=ta[k-1]; k--; }
+            tb[k]=b; ta[k]=g_prof[i].addr;
+        }
+    }
+    if (!total){ LOG("[slowprof] call ran ZERO emulated bytes (hook never fired this call)"); return; }
+    LOG("[slowprof] body=%.0fms  %llu emulated bytes across %u blocks (top %u of ALL, no cap)",
+        body_ms, (unsigned long long)total, nblocks, tn);
+    for (unsigned k = 0; k < tn; k++)
+        LOG("[slowprof] #%02u guest 0x%08x  %10llu bytes  %5.2f%%",
+            k+1, ta[k], (unsigned long long)tb[k], 100.0*(double)tb[k]/(double)total);
+    { uint64_t top = 0; for (unsigned k = 0; k < tn; k++) top += tb[k];
+      LOG("[slowprof] top-%u concentration: %.1f%% of this call's emulated bytes over %u blocks",
+          tn, 100.0*(double)top/(double)total, nblocks); }
+}
+#endif
 
 /* Dump the top blocks by share of emulated bytes. Called from the frame heartbeat, so it runs on the
  * render thread under the BEL — no locking needed, and no other thread is inside the CPU. */
@@ -6421,6 +6483,11 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * costs a single load. */
     uint64_t _sc_b0 = g_prof_bytes;
 #endif
+#ifdef ABSHIM_SLOWPROF
+    /* O(1): stale slots reset lazily on their next hit, so no table pass happens here. */
+    g_prof_gen++; g_prof_gen_bytes = 0;
+    if(!g_prof_gen) g_prof_gen = 1;                 /* 0 is the "never seen" sentinel */
+#endif
     uint64_t _sc_want = slowcall_now_ns();
     /* JAVA-SIDE GAP. R70 established the Java half uses RENDERMODE_CONTINUOUSLY (it never calls
      * setRenderMode), so GLSurfaceView's GLThread loops calling onDrawFrame -> nativeUpdate as fast as
@@ -6722,6 +6789,9 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
               LOG("[slowsplit] %s body=%.0fms = bridges %.0fms (%llu calls) + JNI %.0fms (pass %.0f + ART-block %.0f) + REST %.0fms",
                   name, body_ms, br_ms, bc, jp_ms+jb_ms, jp_ms, jb_ms,
                   body_ms - br_ms - jp_ms - jb_ms); }
+#endif
+#ifdef ABSHIM_SLOWPROF
+            gprof_dump_call(16u, body_ms);
 #endif
 #ifdef ABSHIM_GPROF
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms emubytes=%llu  (%s)",

@@ -323,7 +323,7 @@ say ""
 # how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
 # not a harness.
 { echo "== instrument lines (last of each) =="
-  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk; do
+  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk slowprof; do
       # gprof prints a RANKED table, so its tail is the COLDEST rows — reading it from the end is a
       # defect this repo has now hit four times (R775bz twice, R775eo, and again here). Take enough
       # lines to hold a whole table for ranked tags; the last dump's head is then the top of it.
@@ -333,7 +333,7 @@ say ""
       # slowcall is the instrument for BUG #6 (owner-visible stalls) and there is one line per stall,
       # so a cap of 25 silently truncated the run to its LAST 25 stalls -- durations stayed comparable
       # but the COUNT did not, and "how many stalls" is half the question. 400 covers a long run.
-      case "$tag" in gprof|perf|brtime) LN=260 ;; slowcall|slowsplit) LN=400 ;; *) LN=25 ;; esac
+      case "$tag" in gprof|perf|brtime|slowprof) LN=260 ;; slowcall|slowsplit) LN=400 ;; *) LN=25 ;; esac
       L=$(adb logcat -d -s abshim 2>/dev/null | grep -a "\[$tag" | tail -$LN)
       [ -n "$L" ] && { echo "-- $tag --"; printf '%s\n' "$L"; }
   done

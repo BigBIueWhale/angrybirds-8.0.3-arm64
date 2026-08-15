@@ -9442,6 +9442,47 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧊🧊 R775fy — **THE REMAINING 90% IS GENUINELY DIFFUSE: no guest block exceeds 2.31% of a stall, and it takes 3,000-8,000 blocks to make one. There is no zfast-shaped fix left here.**
+
+R775fx said the residue is emulation but rested on a profile that was **cumulative**, and this file's own
+`gprof` comment says why that is not good enough: *"a cumulative profile of this game is a profile of
+its LOADING — 40 of one run's 70 GB of emulated bytes land before frame[301]."* The "hot guest code is
+diffuse" verdict had never been checked **scoped to a stall**. `ABSHIM_SLOWPROF` does that: a per-slot
+generation bumped at each `nativeUpdate` entry, so the ranking covers exactly one call, at O(1) per
+call rather than an 8 MB table snapshot 60 times a second.
+
+    body=940ms   7,081,904 emulated bytes across 5,113 blocks
+      #01 guest 0x4089bef4  2.31%     #05 guest 0x4011c8e0  1.60%
+      #02 guest 0x407de8b4  1.89%     #06 guest 0x407c84fc  1.55%
+      #03 guest 0x40646b74  1.85%     #07 guest 0x40036e58  1.44%
+      #04 guest 0x407c8348  1.68%     ...
+      top-16 concentration: 23.2%
+
+    across 15 profiled stalls: top-16 = 19.0 - 31.1% over 3,167 - 7,780 blocks
+    (the two outliers, 93.4% over 709 blocks and 100% over 86, are short calls, not stalls)
+
+**⛔ THIS CLOSES THE NATIVE-SUBSTITUTION LEAD, and it closes it with a measurement.** `zfast` worked
+(load 29.9 → 23.4 s) because zlib's `inflate_fast` was ONE identifiable hot routine. Nothing here is
+shaped like that: the largest single block is **2.31%**, so substituting it perfectly buys ~2% of the
+emulated portion of a stall. The recurring addresses are already-known territory — `0x407de8b4` is the
+`luaS_newlstr` hash loop (R775bz) and `0x4011c8e0` is one of the memcmp callers R775fj named — and each
+is worth ~1.5%. **Do not start a native-substitution project on any of them.**
+
+🔬 **I CAUGHT MY OWN INSTRUMENT LYING FIRST, WHICH IS WHY THE ABOVE IS TRUSTWORTHY.** The first version
+built an index array capped at `idx[4096]` and ranked *that* — i.e. it ranked whichever blocks happened
+to occupy the first 4,096 matching slots and printed the result as a ranking, under a comment claiming
+it was printed "so the answer cannot be eyeballed wrongly from a truncated list". It also read
+`g_prof_gen_bytes`, a global another thread's `nativeUpdate` can zero mid-dump, which printed one
+`inf%`. Both are fixed: one uncapped pass keeps a top-N by insertion and accumulates the denominator
+in the SAME pass. **The cap was not harmless — it UNDERSTATED concentration** (16.8% → 23.2% on
+comparable calls), so the conclusion survived only because it was re-measured, not because it was safe.
+
+🧭 **WHERE THIS LEAVES BUG #6.** The allocator was the one large, fixable slice and it is fixed
+(R775fw: median stall 1253 → 853 ms, replicated). What remains is ~90% diffuse emulated guest code —
+the wall the memory index already names as *"the emulator is the frame"*. **The honest position is that
+no further large software lever has been found on the x86 mirror, and the next real number has to come
+from the A56**, where the emulator share is 82-86% rather than 61% and where the fix has never run.
+
 ## 🧊 R775fx — **AFTER THE ALLOCATOR FIX THE STALL IS 90% EMULATION. And shader compilation is REFUTED as the big stall's cause: 27 ms in the whole run.**
 
 Two questions were left open by R775fw: what the surviving ~4.6 s stall is, and what a *typical* stall
