@@ -702,6 +702,7 @@ for the check than a heading quietly fixed.
 | `port/validation/test_donotclaims.sh` | can the DO-NOT claims check actually catch a decayed verdict? @stage1. |
 | `port/validation/test_evidence.sh` | a second run must not be able to destroy the first run's evidence. @stage1. |
 | `port/validation/test_freshguard.sh` | the device-time freshness guard must refuse a stale build. @stage1. |
+| `port/validation/test_gecframe.sh` | the JNI local-ref frame must be PER GUEST EXECUTION CONTEXT, asserted BOTH ways: the un-flagged build pins the shared-stack defects (one context's pop frees another's live local — bug #5's premature free — and an interleaved pop matches nothing, leaking), the `ABSHIM_GECFRAME` build asserts neither happens. Builds `port/validation/test_gecframe.c` twice. @stage1. |
 | `port/validation/test_glcallsites.sh` | the graphics locator must refuse when its address arithmetic cannot hold. @stage1. |
 | `port/validation/test_gprofanalyze.sh` | the profile reader must not let a share escape without its denominator. @stage1. |
 | `port/validation/test_htgen.sh` | the JNI handle table's stale-token behaviour, asserted BOTH ways: the un-flagged build asserts the defect (a recycled slot returns a bit-identical token that aliases the new object — the mechanism behind bug #5), the `ABSHIM_HTGEN` build asserts the fix. Builds `port/validation/test_htgen.c` twice; a silent change to the table turns the baseline red. @stage1. |

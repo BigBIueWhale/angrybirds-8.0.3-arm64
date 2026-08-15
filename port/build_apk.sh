@@ -467,6 +467,16 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-htgen.apk" ;;
     esac
 fi
+# ABSHIM_GECFRAME=1 — R775ey, on arm64. One JNI local-ref frame stack per guest execution context:
+# the arrangement handle_table.h specifies. Fixes both of bug #5's failure modes at the source —
+# the premature free that ART reports as "use of invalid jobject", and the interleave leak.
+if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GECFRAME"
+    case "$OUT_APK" in
+        *gecframe*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gecframe.apk" ;;
+    esac
+fi
 # ABSHIM_JNITLS=1 — R775eu, on arm64. Per-thread JNIEnv from the JavaVM + guest-visible locals
 # backed by GLOBAL refs, so a reference minted while running as one host thread still decodes when
 # the green scheduler resumes the guest on another. That cross-thread decode is what ART rejects as

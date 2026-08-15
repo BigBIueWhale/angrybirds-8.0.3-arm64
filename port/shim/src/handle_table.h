@@ -72,6 +72,27 @@ const void  *ht_id_desc  (handle_table *t, uint32_t tok);   /* NULL if not an id
 uint32_t ht_frame_mark(handle_table *t);                    /* current local depth */
 void     ht_frame_pop (handle_table *t, uint32_t mark);     /* free locals created since mark */
 
+#ifdef ABSHIM_GECFRAME
+/* ---- R775ey: ONE FRAME STACK PER GUEST EXECUTION CONTEXT ---------------------------------------
+ * This header has always specified "locals are activation-scoped via a PER-GEC frame stack" (see the
+ * file comment above). The implementation had exactly one, shared by every green thread, which
+ * R775ex identified as the root cause of bug #5: shim_call pops back to ITS mark and takes with it
+ * locals minted in that window by OTHER contexts that are still running (premature free -> ART's
+ * "use of invalid jobject"), while interleaved activations leave ranges no pop ever reaches (leak ->
+ * R775ew's global-ref overflow).
+ *
+ * The table must not learn about the scheduler, so the owner installs a getter and the table asks
+ * "which context is running?" at each mint/mark/pop. Unset => context 0 => byte-for-byte the old
+ * single-stack behaviour, which is what keeps this inert when the flag is off.
+ *
+ * The MARK carries its context (ctx<<24 | depth) so a pop can never be applied to a different
+ * context's stack — the failure that a bare depth silently permits. */
+#define HT_CTX_MAX 64u
+void     ht_set_ctx_fn(handle_table *t, uint32_t (*fn)(void));
+uint32_t ht_ctx_overflows(handle_table *t);   /* contexts seen beyond HT_CTX_MAX; must stay 0 */
+uint32_t ht_frame_depth_ctx(handle_table *t, uint32_t ctx);
+#endif
+
 /* Test introspection: number of live slots of a kind. */
 uint32_t ht_live(handle_table *t, int kind);
 /* Depth of the local-ref frame stack. R775ex: if locals are leaking, this says whether they are

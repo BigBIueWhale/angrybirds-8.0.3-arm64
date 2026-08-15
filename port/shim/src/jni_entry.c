@@ -220,7 +220,28 @@ static void jnitls_arm(void){
     LOG("[jnitls] armed: guest-visible locals are GLOBAL refs, released on slot free");
 }
 #endif
+#ifdef ABSHIM_GECFRAME
+/* R775ey: tell the handle table which guest execution context is running, so each gets its own
+ * local-ref frame stack — the arrangement handle_table.h has always specified and the code never
+ * had. Installed lazily on first use because the table is created by jni_passthrough's init, which
+ * runs before anything here. id 0 (no scheduler / not in guest code) keeps the legacy single stack,
+ * which is the correct home for locals minted outside any green thread. */
+static uint32_t gec_ctx(void){
+    gthread *gt = g_sched ? sched_current(g_sched) : (gthread*)0;
+    return gt ? gt->id : 0u;
+}
+static int g_gec_armed;
+static void gec_arm(void){
+    if (g_gec_armed || !HT()) return;
+    g_gec_armed = 1;
+    ht_set_ctx_fn(HT(), gec_ctx);
+    LOG("[gecframe] armed: one JNI local-ref frame stack per guest execution context");
+}
+#endif
 static uint32_t tok(jobject o, int kind){
+#ifdef ABSHIM_GECFRAME
+    gec_arm();
+#endif
 #ifdef ABSHIM_JNITLS
     jnitls_arm();
     jobject keep = o;

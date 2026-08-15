@@ -461,6 +461,11 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HTGEN"; fi
 # whichever host thread the green scheduler resumes on. Released at the same slot-free points as
 # before, so lifetime and leak behaviour are unchanged.
 if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNITLS"; fi
+# ABSHIM_GECFRAME=1 — R775ey. One JNI local-ref frame stack PER GUEST EXECUTION CONTEXT, which is
+# what handle_table.h has always specified and the code never had. R775ex traced bug #5 to the
+# single shared stack: one context's pop frees another's live locals (the crash) and interleaved
+# activations leave ranges no pop reaches (the leak). Both reproduced and fixed in test_gecframe.c.
+if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GECFRAME"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1202,6 +1207,7 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.a
 if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.apk"; fi
 if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
 if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
+if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote

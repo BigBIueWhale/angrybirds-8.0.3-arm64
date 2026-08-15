@@ -18,7 +18,12 @@ typedef struct { void *key; uint32_t tok; } hent;
 
 struct handle_table {
     pool      p[5];                    /* indexed by kind; 1..4 used */
-    uint32_t *frame; uint32_t frame_len, frame_cap;   /* local-ref frame stack */
+    uint32_t *frame; uint32_t frame_len, frame_cap;   /* local-ref frame stack (ctx 0 / legacy) */
+#ifdef ABSHIM_GECFRAME
+    struct { uint32_t *v, len, cap; } fr[HT_CTX_MAX];   /* one per guest execution context */
+    uint32_t (*ctx_fn)(void);
+    uint32_t ctx_ovf;
+#endif
     hent     *idmap; uint32_t idmap_cap, idmap_len;   /* real_id -> id token */
 #ifdef ABSHIM_JNITLS
     void    (*local_release)(void *real);   /* hands a freed HK_LOCAL's real ref back to ART */
@@ -112,10 +117,31 @@ static void idmap_grow(handle_table *t){
     free(old);
 }
 
+#ifdef ABSHIM_GECFRAME
+void ht_set_ctx_fn(handle_table *t, uint32_t (*fn)(void)){ if (t) t->ctx_fn = fn; }
+uint32_t ht_ctx_overflows(handle_table *t){ return t ? t->ctx_ovf : 0u; }
+/* Contexts beyond HT_CTX_MAX fold onto 0 rather than being dropped: a folded context behaves like the
+ * old shared stack (correctness no worse than before) and the counter makes it visible instead of
+ * silent. The scheduler has been observed at 17 threads, so 64 is headroom, not a guess. */
+static uint32_t ht_ctx(handle_table *t){
+    if (!t->ctx_fn) return 0u;
+    uint32_t c = t->ctx_fn();
+    if (c >= HT_CTX_MAX){ t->ctx_ovf++; return 0u; }
+    return c;
+}
+uint32_t ht_frame_depth_ctx(handle_table *t, uint32_t ctx){
+    if (!t || ctx >= HT_CTX_MAX) return 0u;
+    return t->fr[ctx].len;
+}
+#endif
+
 handle_table *ht_create(void){ return (handle_table*)calloc(1, sizeof(handle_table)); }
 void ht_destroy(handle_table *t){
     if (!t) return;
     for (int k = 1; k <= 4; k++){ free(t->p[k].v); free(t->p[k].fl); }
+#ifdef ABSHIM_GECFRAME
+    for (uint32_t i = 0; i < HT_CTX_MAX; i++) free(t->fr[i].v);
+#endif
     free(t->frame); free(t->idmap); free(t);
 }
 
@@ -136,6 +162,16 @@ uint32_t ht_new_ref(handle_table *t, int kind, void *real){
     uint32_t tok = ((uint32_t)kind << 28) | idx;
 #endif
     if (kind == HK_LOCAL){
+#ifdef ABSHIM_GECFRAME
+        uint32_t cx = ht_ctx(t);
+        if (t->fr[cx].len >= t->fr[cx].cap){
+            uint32_t nc = t->fr[cx].cap ? t->fr[cx].cap*2 : 32;
+            uint32_t *nf = (uint32_t*)realloc(t->fr[cx].v, (size_t)nc*sizeof(uint32_t));
+            if (nf){ t->fr[cx].v = nf; t->fr[cx].cap = nc; }
+        }
+        if (t->fr[cx].len < t->fr[cx].cap) t->fr[cx].v[t->fr[cx].len++] = tok;
+        return tok;
+#endif
         /* The local-ref frame records tokens so they can be released together. If it cannot grow,
          * the ref stays valid but will not be auto-released on frame pop - a bounded leak, chosen
          * over dereferencing a NULL frame array. */
@@ -209,8 +245,36 @@ const void *ht_id_desc(handle_table *t, uint32_t tok){
     return p->v[idx].desc;
 }
 
+#ifdef ABSHIM_GECFRAME
+/* mark = ctx<<24 | depth. Encoding the context is the point: a bare depth can be handed to a pop
+ * running under a DIFFERENT context, which is precisely how the single stack freed other contexts'
+ * locals. With the context in the mark that mistake is not expressible. */
+uint32_t ht_frame_mark(handle_table *t){
+    uint32_t cx = ht_ctx(t);
+    return (cx << 24) | (t->fr[cx].len & 0x00FFFFFFu);
+}
+#else
 uint32_t ht_frame_mark(handle_table *t){ return t->frame_len; }
+#endif
 void ht_frame_pop(handle_table *t, uint32_t mark){
+#ifdef ABSHIM_GECFRAME
+    uint32_t cx = (mark >> 24) & (HT_CTX_MAX - 1u), lim = mark & 0x00FFFFFFu;
+    while (t->fr[cx].len > lim){
+        uint32_t tok = t->fr[cx].v[--t->fr[cx].len];
+        uint32_t idx = ht_index(tok); pool *p = &t->p[HK_LOCAL];
+        int match = (idx < p->n && p->v[idx].used);
+#ifdef ABSHIM_HTGEN
+        if (match) match = ((uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) == ht_gen(tok));
+#endif
+        if (match){
+#ifdef ABSHIM_JNITLS
+            if (t->local_release && p->v[idx].real) t->local_release(p->v[idx].real);
+#endif
+            pool_free(p, idx);
+        }
+    }
+    return;
+#endif
     while (t->frame_len > mark){
         uint32_t tok = t->frame[--t->frame_len];
         uint32_t idx = ht_index(tok); pool *p = &t->p[HK_LOCAL];

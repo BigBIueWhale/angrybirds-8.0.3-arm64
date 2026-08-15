@@ -9428,6 +9428,78 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛠️🛠️🛠️ R775ey — **`ABSHIM_GECFRAME`: the fix the header always prescribed. BOTH of bug #5's failure modes now reproduce in a unit test and are fixed by it — on the host, no emulator.**
+
+R775ex read the design gap out of `handle_table.h`; this makes it executable. `test_gecframe.c`, built
+**without** the flag, has these as **passing** assertions:
+
+    [ ok ] baseline: A's pop FREED B's live local (the premature free behind bug #5)
+    [ ok ] baseline: B's pop matched nothing and B's local LEAKED (the global-ref overflow)
+
+The scenario is the real one — activations that **interleave without nesting**: A marks, A mints,
+B marks, B mints, **A pops first**. One shared stack rewinds past B's entry, so A's pop frees a local
+B is still using (→ ART's `use of invalid jobject`, seen three times), and B's later pop to *its* mark
+matches nothing, so that local is never released by anyone (→ R775ew's overflow). **Two failures that
+looked unrelated for days are one arithmetic mistake on one shared depth counter**, and both fall out
+of a 40-line test.
+
+✅ **WITH THE FLAG, 13/13:** *"B's local SURVIVES A's pop — the crash is impossible"* and *"B's pop
+releases B's local — nothing leaks"*, plus the ordinary nested case unchanged in both builds (the
+nesting case is where a single stack happens to be correct, which is exactly why this went unnoticed).
+
+**Design:** one frame stack per context, and **the mark carries its context** (`ctx<<24 | depth`).
+That last part matters — a bare depth can be handed to a pop running under a *different* context,
+which is the mistake the shared stack made structurally; with the context in the mark it is not
+expressible. The table stays dependency-free: the owner installs a getter (`ht_set_ctx_fn`) and the
+table asks *which context is running* at each mint/mark/pop; unset ⇒ context 0 ⇒ the old behaviour
+byte-for-byte. In the shim the getter is `sched_current(g_sched)->id`. Contexts past `HT_CTX_MAX`
+(64; the scheduler has been seen at 17) **fold onto 0 and are COUNTED** (`ht_ctx_overflows`) rather
+than dropped — a folded context is no worse than the old shared stack, and the counter makes it
+visible instead of silent.
+
+🧪 `test_gecframe.sh` (@stage1) builds both ways, requires both to pass, requires `-Wall` clean, and
+compares assertion counts so an inert flag cannot slip through. ✅ **Inert when off, proven at the
+object level:** `handle_table.c` at `-O2` with no flags is byte-identical to the pre-change baseline.
+
+⛔ **AND THE EMULATOR REFUTED THIS IMPLEMENTATION — IT IS WORSE THAN THE CONTROL. Third candidate,
+third refusal by its own validation run.**
+
+    CONTROL           671 entries  5 deaths            1 per 134
+    ABSHIM_GECFRAME   ~135 entries 3 deaths (entries 4, 39, 41)   ~1 per 45
+
+Same abort (`use of invalid jobject`, `GetArrayLength`) at a **different shim offset** (`+0xe770`, vs
+`+0xe394`/`+0xeb63` before). A death at **entry 4** is not the old rare race; it is a new path.
+
+🔍 **CAUSE, AND IT IS A SEQUENCING ERROR IN MY WIRING, NOT IN THE PER-GEC IDEA.** `shim_call` takes its
+mark at **:6466, BEFORE `sched_enter`** — so `sched_current(g_sched)` is *not yet* the gthread the
+activation will run as. The mark therefore encodes context 0 while the activation's locals are minted
+into context N, and the pop at :6623 rewinds a stack that has nothing in it. **The locals are never
+released by anyone, so they sit in our table marked live long after ART has discarded the underlying
+references — which is precisely the stale-ref condition, now manufactured on every call.** The test
+could not catch it: it drives the context itself, so it models the intent, not the wiring.
+
+🐛 **AND IT EXPOSED A PRE-EXISTING LEAK, VISIBLE ONE LINE ABOVE THE MARK.**
+
+    jni_entry.c:6465   uint32_t thiz_tok = tok(thiz, HK_LOCAL);   <- minted FIRST
+    jni_entry.c:6466   uint32_t frame    = ht_frame_mark(HT());   <- mark taken AFTER
+
+**`thiz` is minted before the mark, so no pop ever covers it — one leaked local per native call, in
+the shipped code, independent of any flag.** That is a plausible share of R775ew's `> 51200` live
+locals, and it is exactly the class the single shared stack made invisible.
+
+⏭️ **THE CORRECTED DESIGN, specified and deliberately NOT rushed** (three candidates have now died at
+this stage, and shipping a fourth on the same day I refuted the third is how that pattern continues):
+mark and pop must be keyed to **the activation's own gthread — `gt->id`, which is already in scope at
+:6472** — and the mark must be taken **before** `thiz` is minted. Mints during guest execution
+correctly belong to whichever gthread the scheduler is running, so `ctx_fn` stays right for those;
+only the pre-entry mints (thiz, object arguments) need the explicit activation context. **The open
+question that needs an answer before writing it: a gthread that never has its own `shim_call`
+activation never gets a pop, so its stack needs an owner — probably release at gthread exit.**
+
+✅ **WHAT SURVIVES:** `test_gecframe.c`'s two baseline assertions still pin the shared-stack defects,
+and they remain the clearest statement of the mechanism this project has. The flag stays OFF and the
+deliverable is untouched (`rebuild_pinned` 17/17 unchanged).
+
 ## 🏛️ R775ex — **THE ROOT CAUSE IS ARCHITECTURAL, AND THE REPO ALREADY DOCUMENTS THE DESIGN IT DEPARTED FROM: the JNI local-ref frame is supposed to be PER-GEC, and there is exactly ONE.**
 
 `handle_table.h`'s own header comment, written when the table was designed:
