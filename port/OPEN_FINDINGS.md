@@ -9428,6 +9428,29 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 📉 R775fc — **THE LEAK IS BOUNDED, NOT MERELY BELOW THE CEILING: 60,000 references minted, 58 live. Measured directly instead of inferred from "no overflow".**
+
+R775fa showed six arms of 150 entries with no global-ref overflow. That proves it stays under 51200
+*for 150 entries* — it does not prove the count is **bounded**, and the owner plays for hours. Measured
+directly with `ABSHIM_JNIREFLOG` on top of the fix:
+
+    mints=2       live_local=2  live_global=0   frame_depth=0
+    mints=60000   live_local=3  live_global=58  frame_depth=0
+                  dispatch_tids=3 [2738,2766,2777]   cross_thread=0 over 15,933 resolves
+
+**60,000 references created and 58 alive.** Flat, at a small constant — the release path is reaching
+essentially everything. Against `ABSHIM_JNITLS` alone, which had accumulated **>51200 by entry 129**,
+that is the difference between a fix and a postponement. `frame_depth=0` between activations says the
+frames are being popped rather than quietly growing.
+
+🔬 **AND TWO INDEPENDENT CONFIRMATIONS FALL OUT OF THE SAME LINE:**
+* **`dispatch_tids=3`** — three distinct HOST threads dispatch JNI in this workload. That is the
+  premise the whole diagnosis rests on, and it is now a counter rather than an inference from tids
+  seen in crash dumps.
+* **`cross_thread=0` over 15,933 resolves** — the condition the probe was built to catch (R775er),
+  which fired in every unfixed run, does not occur once. **The fix is observed removing the
+  precondition, not just the crash.**
+
 ## 🧭 R775fb — **HALF THE FIX NOW HAS ARM64 EVIDENCE WITHOUT THE PHONE: both handle-table suites cross-compiled for AArch64 and run under qemu-user, identical results, and they are now IN the cross suite.**
 
 R775fa's numbers are all x86, and "the mechanism is architecture-neutral" was an argument. For the
