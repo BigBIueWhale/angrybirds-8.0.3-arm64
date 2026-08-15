@@ -9428,6 +9428,37 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ✅ R775fd — **THE CANDIDATE THE OWNER WOULD INSTALL IS VERIFIED AS AN ARTIFACT, not just as a fix. And arm64 execution here is confirmed still closed, so the phone really is the only remaining path.**
+
+Everything R775fa-fc measured is about *behaviour*. This is the other question — **is the thing I am
+asking them to install actually sound?** — asked of `d81f9f5744f53119` specifically, because
+R775az/ba's standing lesson is that guarantees get checked on the *deliverable* while the owner runs
+something else.
+
+    DETERMINISTIC   rebuilt from scratch -> d81f9f5744f53119, byte-identical
+    NETWORK         live INTERNET: 0 · no unmangled network permission of any kind
+                    shim imports ZERO libc network symbols · SDK opt-out flags present
+    ALIGNMENT       libAngryBirdsClassic.so AArch64 LOAD align 0x4000 (3 emulated payloads exempt)
+    PERFORMANCE     all 7 documented features present in the shipped binary
+    VERDICT         APK VERIFY OK (reads the file itself, trusts nothing in the repo)
+
+**So the two new flags cost none of the port's existing guarantees** — which is not automatic: they
+touch the JNI bridge, and a change there could plausibly have disturbed the network-symbol audit or
+the feature set.
+
+🔒 **AND THE "arm64 EXECUTION IS CLOSED" CLAIM WAS RE-READ RATHER THAN INHERITED.** It is real and
+was re-tested at **R714**: `qemu-system-aarch64` with the patched emulator ran **100 minutes of TCG**
+and never reached `boot_completed` — three times the init-line count of a successful boot, userspace
+looping. **`ABSHIM_JNITLS` needs a real ART, and there is no arm64 ART on this box.** That is not a
+gap I can close by trying harder; it is the reason the device session exists.
+
+📌 **WHAT IS NOW TRUE WITHOUT THE PHONE, and what is not:**
+* ✅ crash removed (x86, 900 entries, p=0.0012) · ✅ no fps cost (x86, bracketed) · ✅ refs constant at
+  58 over 180k mints · ✅ handle-table logic identical on AArch64 · ✅ artifact deterministic and
+  guarantee-clean.
+* ❌ **the fix has never executed under ART on arm64.** One device session settles it, and at ~1 crash
+  in 3 entries on the A56 it settles it in minutes.
+
 ## 📉 R775fc — **THE LEAK IS BOUNDED, NOT MERELY BELOW THE CEILING: 60,000 references minted, 58 live. Measured directly instead of inferred from "no overflow".**
 
 R775fa showed six arms of 150 entries with no global-ref overflow. That proves it stays under 51200
