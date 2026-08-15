@@ -1,0 +1,9 @@
+# R775fa — fps A/B for ABSHIM_JNITLS+ABSHIM_GECFRAME. Counterbalanced, 40 entries per arm.
+# ctl = …-framehist-luainsb-luainsa.apk   var = …-framehist-jnitls-gecframe-luainsb-luainsa.apk
+# Distilled: the raw run logs append logcat lines whose timestamps predate the progress lines,
+# so whole-file counts taken from them are meaningless and the gate correctly refuses them.
+
+qctl1   frame[15001]: n=15000 intervals | frame ms p50=20.25 p90=28.25 p99=39.25 mean=25.33 | overflow(>128ms)=41 | p50 => 49.38 fps
+qctl2   frame[15001]: n=15000 intervals | frame ms p50=20.25 p90=27.50 p99=36.50 mean=25.34 | overflow(>128ms)=41 | p50 => 49.38 fps
+qvar1   frame[14701]: n=14700 intervals | frame ms p50=20.75 p90=29.50 p99=38.50 mean=25.75 | overflow(>128ms)=41 | p50 => 48.19 fps
+qvar2   frame[15001]: n=15000 intervals | frame ms p50=20.00 p90=27.50 p99=37.25 mean=25.05 | overflow(>128ms)=40 | p50 => 50.00 fps

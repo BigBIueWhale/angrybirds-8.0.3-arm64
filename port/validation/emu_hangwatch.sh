@@ -318,6 +318,16 @@ for e in $(seq 1 "$ENTRIES"); do
 done
 
 say ""
+# Collect the periodic instrument lines BEFORE the emulator is killed. Without this the run emits
+# them (fh_dump fires every 300 frames) and the container takes them to the grave — which is exactly
+# how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
+# not a harness.
+{ echo "== instrument lines (last of each) =="
+  for tag in framehist jnireflog gecframe jnitls perf; do
+      L=$(adb logcat -d -s abshim 2>/dev/null | grep -a "\[$tag" | tail -3)
+      [ -n "$L" ] && { echo "-- $tag --"; printf '%s\n' "$L"; }
+  done
+} >> "$LOG" 2>&1
 say "== result =="
 TRACE=$(adb shell "cat /data/local/tmp/hangwatch.hunt.trace" 2>/dev/null | tr -d '\r')
 # The watchdog's own longest observed flat run. This is the CALIBRATION number: it says how close

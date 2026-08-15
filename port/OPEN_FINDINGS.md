@@ -9450,13 +9450,27 @@ stall.** The crash that has defined this project's open work since 2026-08-13 do
 * Alone, each fails in the other's way. **The measurement that identified the axis was in the first
   cross-thread report** (`minted_by_tid` / `used_by_tid` are HOST tids) — three rounds before I used it.
 
+✅ **AND IT COSTS NOTHING MEASURABLE — the fps A/B is a clean null.** Counterbalanced arms,
+`ABSHIM_FRAMEHIST`, 40 entries each, ~15,000 frame intervals per arm:
+
+    CONTROL  p50 20.25 ms  mean 25.33  p99 39.25  overflow(>128ms) 41
+    CONTROL  p50 20.25 ms  mean 25.34  p99 36.50  overflow          41
+    VARIANT  p50 20.75 ms  mean 25.75  p99 38.50  overflow          41
+    VARIANT  p50 20.00 ms  mean 25.05  p99 37.25  overflow          40
+
+**The variant's two arms BRACKET the control** (20.00 and 20.75 straddle 20.25). Difference of means
+is **0.125 ms = 0.6%**, smaller than the variant's own run-to-run spread (0.75 ms) and far below the
+instrument's ~3% floor. The tail agrees: p99 and the >128 ms overflow count are indistinguishable.
+*The control arms repeated to the hundredth of a millisecond (20.25/20.25, mean 25.33/25.34), so the
+instrument was tight here and the null is a real null rather than a noisy one.*
+
 ⚠️ **WHAT THIS IS NOT, stated plainly because the temptation to round it up is real:**
 1. **x86 MIRROR ONLY.** Not run on arm64, not run on the A56. The mechanism is architecture-neutral
    (ART's reference tables behave the same), but that is an argument, and this project has a rule
    about arguments. **The phone is the outstanding evidence.**
-2. **NO PERFORMANCE NUMBER.** The fix adds a `NewGlobalRef`/`DeleteGlobalRef` pair per JNI local. The
-   owner cares about fps. **`ABSHIM_FRAMEHIST` is the instrument** (~3% floor) and the A/B has not
-   been run. **Do not promote on correctness alone.**
+2. **The fps null is x86 too.** The A56 is CPU-bound where the mirror is not (R132), so the cost of a
+   `NewGlobalRef`/`DeleteGlobalRef` pair per JNI local **could** land differently there. It is a
+   strong prior, not a device result.
 3. **NOT PROMOTED, deliverable UNCHANGED** at `1bf098f32f67d452`. Both flags default OFF.
 4. `[gecframe] armed` still says "per guest execution context"; the axis is the **host thread**. Fix
    the wording at the next rebuild — the artifacts measured here were built before it.
