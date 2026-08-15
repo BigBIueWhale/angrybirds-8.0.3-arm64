@@ -9428,6 +9428,58 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔧 R775ep — **BUILT `emu_hangwatch.sh`: catch bug #5 WHILE IT IS HUNG instead of autopsying it. Its own selftest caught that my first detector did not work — and that the control which "passed" was vacuous.**
+
+Every bug #5 capture so far fires on `[ -z "$(pidof)" ]` — **only once the process is already gone.**
+The signature is *frames freeze, THEN death*, so the state worth having (which thread is parked, on
+what, holding what) exists during the freeze and is gone by the time that branch runs. A tombstone is
+what Android chose to keep; it is not what I would choose.
+
+⛔ **AND THE OBVIOUS DETECTOR CANNOT WORK.** `emu_dragcrash.sh` watches `frame[N]` from logcat, but
+`jni_entry.c` emits that line only when `(++rf % 300u)==1u` — **one line per 300 frames**, which at
+the mirror's 20-55 fps is a **6-15 SECOND** sampling period. "The frame counter did not move" is
+therefore indistinguishable from "it was not due to move yet". **A detector coarser than the event
+cannot time the event.**
+
+✅ **THE RIGHT SIGNAL WAS ALREADY IN THE RECORD.** R570's DropBox entry, from the owner's own phone:
+`CPU: 1.4% (1.3% user + 0% kernel)` — **blocked, not spinning.** And a normal level load is the
+opposite: the emulator is 61-86% of frame (R775bt/R775cw), so loading *pegs* a core. So:
+
+    normal load stall  ->  frames flat, CPU CLIMBING   (R772j: one nativeUpdate held the lock 6015 ms)
+    bug #5 hang        ->  frames flat, CPU FLAT       (parked on a futex/syscall)
+
+`utime+stime` from `/proc/<pid>/stat`, sampled every 500 ms, separates them at **10 ms granularity**
+instead of 6-15 s. The watchdog runs **on-device** (an `adb shell` round trip is 50-100 ms and the
+process may be seconds from an ANR kill) and dumps per-thread `syscall` **with its six arguments** —
+the read that named `f_write` on fd 107 in R324 — plus `wchan`, the fd table, and `/proc/pid/status`.
+
+🐛 **THE SELFTEST IMMEDIATELY FAILED, AND IT WAS RIGHT TO.** Run 1: *"did NOT fire on a SIGSTOPped
+process — the detector does not work"*. The detector was fine. **`adb shell` runs as `shell`, which
+cannot signal an app uid at all**, so `kill -STOP` was a silent no-op and the app never stopped. The
+same missing privilege would have hollowed out the payload: `task/*/syscall` and `wchan` are
+ptrace-class reads that return zeros, and `debuggerd -b` refuses outright ("root is required", as
+R322 also found). These images are userdebug, so `adb root` fixes all three at once.
+
+⛔ **AND THE CONTROL THAT "PASSED" WAS VACUOUS — THE MORE IMPORTANT CATCH.** Run 1's NEGATIVE control
+reported `[ OK ] silent while the app burned 1072 jiffies`. **But a watchdog that never started is
+also silent.** Nothing in that leg distinguished *quiet* from *absent*, which is this session's
+recurring defect wearing yet another hat. Fixed with a **heartbeat file**: the control now asserts
+`samples>=8` BEFORE crediting the silence, and the positive control asserts the app really reached
+`State: T (stopped)` before it is allowed to blame the detector.
+
+✅ **BOTH CONTROLS NOW PASS, NON-VACUOUSLY** (`67469b196e316b33`, the exact build that first
+reproduced bug #5):
+
+    NEGATIVE  sampled 24x in 12 s = 500 ms cadence exactly; silent; app burned 1069 jiffies
+    POSITIVE  State: T (stopped) confirmed -> FIRED at flat=13; dump names 36 threads with
+              syscall nr + 6 args + sp + pc
+
+📏 **CALIBRATION, and it is a large margin: `maxflat=0` across 12 s of REAL GAMEPLAY.** The CPU
+counter never went flat for even ONE 500 ms sample while the game ran normally, against a threshold of
+six. So the 3 s trigger is not a compromise between false positives and sensitivity — normal play is
+nowhere near it. *This is the number a future run should tighten from, and it is only knowable from a
+clean run, which is why the script reports it even when it catches nothing.*
+
 ## ✅ R775eo — **THE 61% REPRODUCES (58-67%, mean 62.9 over 8 windows) — but it is the x86 number, the DEVICE reads 82%, and my first run's log was missing the lines it existed to collect.**
 
 R775bt's split is the number every performance conclusion is measured against, and after R775en found

@@ -350,6 +350,28 @@ produce it, so BELORDER is no longer the leading candidate — it is still a rea
 row 2 is no longer "the fix". **The ladder is still worth running** (it costs little and the arm64
 behaviour may differ), but the *cheaper and now more promising* path is off-device bisection.
 
+🔬 **AND THERE IS NOW AN INSTRUMENT THAT CATCHES IT ALIVE, NOT DEAD (R775ep).** Everything above
+captures a **post-mortem** — the branch fires on `[ -z "$(pidof)" ]`, so the thread that was actually
+stuck is already gone. `emu_hangwatch.sh` watches **CPU jiffies** (`utime+stime`, every 500 ms,
+on-device) instead of the frame counter, because a normal load stall CLIMBS the CPU counter while this
+hang goes FLAT (R570 measured the real thing at 1.4% CPU — *blocked, not spinning*), and because
+`frame[N]` is logged only once per 300 frames = a 6-15 s resolution that cannot see a 3 s freeze. On
+fire it dumps every thread's `syscall` **with its six arguments**, `wchan`, and the fd table — the
+exact read that identified `f_write` on fd 107 in R324. Run it off-device:
+
+```bash
+docker run --rm --network none --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" \
+  -v "$PWD":/work -e ABSHIM_HANGWATCH_TAG=a \
+  -e ABSHIM_APK=/work/out/angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-luainsb-luainsa.apk \
+  ab-emu-34 bash /work/port/validation/emu_hangwatch.sh 200
+```
+
+Several can run in parallel (distinct `ABSHIM_HANGWATCH_TAG`, or they overwrite each other's
+evidence). `ABSHIM_HANGWATCH_SELFTEST=1` runs its controls — **it SIGSTOPs the app and requires the
+watchdog to fire, and requires it to stay silent on a healthy one.** Both legs verify their own
+premises, because the first version's negative control passed while the watchdog was not running at
+all.
+
 *(The earlier lose-path run — 2 losses + four 4000 ms drags — was clean, `FAIL=0`. That negative was
 real but tiny: 4 samples against what later measured as a **~1-in-157** event. It is why the drag path
 is not the trigger — and why nothing here should be called "not reproducible" without the entry count

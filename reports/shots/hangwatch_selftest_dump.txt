@@ -1,0 +1,225 @@
+=== CPU STALL: 6 samples flat (~3s), cpu_jiffies=2570, pid=2721 ===
+--- per-thread: tid comm state syscall(nr arg0..arg5 sp pc) ---
+2721 [ovio.angrybirds] State:	T (stopped) syscall=281 0x1e 0x7fff4654fa00 0x10 0x46db8 0x0 0x8 0x7fff4654f988 0x78b69179e6ea
+2726 [Jit thread pool] State:	T (stopped) syscall=202 0x78b6879781e8 0x0 0xa 0x0 0x0 0xf2ecbea800000000 0x78b69030e2a8 0x78b69172ecc8
+2727 [Signal Catcher] State:	T (stopped) syscall=128 0x78b69020d260 0x0 0x0 0x8 0x0 0x78b600000000 0x78b69020d258 0x78b69179e96a
+2728 [JDWP] State:	T (stopped) syscall=47 0x1b 0x78b69010e0f8 0x0 0x0 0x0 0x0 0x78b69010e0e8 0x78b69179f647
+2729 [ReferenceQueueD] State:	T (stopped) syscall=202 0x78b687998450 0x0 0x0 0x0 0x0 0x0 0x78b69000ecd8 0x78b69172ecc8
+2730 [FinalizerDaemon] State:	T (stopped) syscall=202 0x78b687998630 0x0 0x0 0x0 0x0 0x0 0x78b68ff09b88 0x78b69172ecc8
+2731 [FinalizerWatchd] State:	T (stopped) syscall=202 0x78b6879988d0 0x0 0x0 0x0 0x0 0x0 0x78b68a8a1ca8 0x78b69172ecc8
+2732 [HeapTaskDaemon] State:	T (stopped) syscall=202 0x78b690cf6030 0x0 0x1f 0x0 0x0 0x0 0x78b68a3fecf8 0x78b69172ecc8
+2733 [Binder:2721_1] State:	T (stopped) syscall=16 0x8 0xc0306201 0x78b67ae34250 0x78b69179fda7 0x0 0x0 0x78b67ae341d8 0x78b69179e827
+2734 [Binder:2721_2] State:	T (stopped) syscall=16 0x8 0xc0306201 0x78b67ad35250 0x78b69179fda7 0x0 0x0 0x78b67ad351d8 0x78b69179e827
+2738 [Profile Saver] State:	T (stopped) syscall=202 0x78b690ceb310 0x0 0x0 0x0 0x0 0x78b500000000 0x78b67a1302a8 0x78b69172ecc8
+2739 [AsyncTask #1] State:	T (stopped) syscall=202 0x78b6879c7810 0x0 0x2 0x78b679dfe920 0x0 0x0 0x78b679dfe8c8 0x78b69172ecc8
+2741 [AsyncTask #2] State:	T (stopped) syscall=202 0x78b6879c7850 0x0 0x2 0x78b679bf4920 0x0 0x78b600000000 0x78b679bf48c8 0x78b69172ecc8
+2742 [AsyncTask #3] State:	T (stopped) syscall=202 0x78b6879c7890 0x0 0x2 0x78b679cf9920 0x0 0x78b600000000 0x78b679cf98c8 0x78b69172ecc8
+2744 [pool-1-thread-1] State:	T (stopped) syscall=202 0x78b6879c7930 0x0 0x1 0x78b679aef910 0x0 0x0 0x78b679aef8b8 0x78b69172ecc8
+2745 [pool-2-thread-1] State:	T (stopped) syscall=202 0x78b6879c7a10 0x0 0x2 0x0 0x0 0x78b600000000 0x78b6799ea8f8 0x78b69172ecc8
+2747 [ovio.angrybirds] State:	T (stopped) syscall=0 0x21 0x78b6796961b0 0x200 0x8 0x0 0x78b6955f4090 0x78b679695f28 0x78b69179f587
+2748 [ovio.angrybirds] State:	T (stopped) syscall=35 0x78b6795973a0 0x0 0x78b68fd09000 0x1000 0x78b6917dc7c8 0x0 0x78b679597388 0x78b69179f427
+2749 [pool-4-thread-1] State:	T (stopped) syscall=202 0x78b68a40c5f0 0x0 0x4 0x0 0x0 0x78b600000000 0x78b6789dc938 0x78b69172ecc8
+2751 [HockeyApp User ] State:	T (stopped) syscall=202 0x78b690cf6c30 0x0 0x1 0x0 0x0 0x0 0x78b6385fec28 0x78b69172ecc8
+2752 [GraphicsThread] State:	T (stopped) syscall=-1 0x78b6383fda18 0x78b679771d70
+2753 [RenderThread] State:	T (stopped) syscall=281 0x27 0x78b5f71ff180 0x10 0xffffffff 0x0 0x8 0x78b5f71ff108 0x78b69179e6ea
+2755 [FlurryAgent] State:	T (stopped) syscall=281 0x41 0x78b5f6ffeb00 0x10 0xffffffff 0x0 0x8 0x78b5f6ffea88 0x78b69179e6ea
+2762 [AudioTrack] State:	T (stopped) syscall=202 0x78b5f56fe1f8 0x189 0x4 0x78b5f71002e0 0x0 0xffffffffffffffff 0x78b5f7100278 0x78b69172ecc8
+2763 [AudioThread] State:	T (stopped) syscall=281 0x45 0x78b5f59feb00 0x10 0xffffffff 0x0 0x8 0x78b5f59fea88 0x78b69179e6ea
+2764 [hwuiTask1] State:	T (stopped) syscall=202 0x78b68a4633b8 0x89 0x8 0x0 0x0 0xffffffffffffffff 0x78b5f3bff298 0x78b69172ecc8
+2825 [Chrome_DBThread] State:	T (stopped) syscall=202 0x78b5f31261e0 0x89 0x2 0x78b5f3126140 0x0 0xffffffffffffffff 0x78b5f31260d8 0x78b69172ecc8
+2826 [Chrome_FileThre] State:	T (stopped) syscall=281 0x5a 0x78b690d3af00 0x20 0xffffffff 0x0 0x8 0x78b5f3027158 0x78b69179e6ea
+2827 [Chrome_FileUser] State:	T (stopped) syscall=202 0x78b5f2f281c0 0x89 0x2 0x0 0x0 0xffffffffffffffff 0x78b5f2f28108 0x78b69172ecc8
+2828 [Chrome_ProcessL] State:	T (stopped) syscall=202 0x78b5f2e291c0 0x89 0x2 0x0 0x0 0xffffffffffffffff 0x78b5f2e29108 0x78b69172ecc8
+2829 [Chrome_CacheThr] State:	T (stopped) syscall=202 0x78b5f2d2a1c0 0x89 0x2 0x0 0x0 0xffffffffffffffff 0x78b5f2d2a108 0x78b69172ecc8
+2830 [Chrome_IOThread] State:	T (stopped) syscall=281 0x54 0x78b690d3a900 0x20 0xea25 0x0 0x8 0x78b5f2c2b158 0x78b69179e6ea
+2840 [IndexedDB] State:	T (stopped) syscall=202 0x78b5f2b2c210 0x89 0x2 0x0 0x0 0xffffffffffffffff 0x78b5f2b2c158 0x78b69172ecc8
+2841 [Thread-5] State:	T (stopped) syscall=202 0x78b5f2a2d230 0x89 0x2 0x78b5f2a2d190 0x0 0xffffffffffffffff 0x78b5f2a2d128 0x78b69172ecc8
+2843 [Thread-6] State:	T (stopped) syscall=202 0x78b6879b6fb0 0x89 0x16 0x0 0x0 0xffffffffffffffff 0x78b5f292e148 0x78b69172ecc8
+2844 [Thread-7] State:	T (stopped) syscall=281 0x5e 0x78b690d3cd00 0x20 0xffffffff 0x0 0x8 0x78b5f282f1a8 0x78b69179e6ea
+--- per-thread wchan ---
+2721 do_signal_stop
+2726 do_signal_stop
+2727 do_signal_stop
+2728 do_signal_stop
+2729 do_signal_stop
+2730 do_signal_stop
+2731 do_signal_stop
+2732 do_signal_stop
+2733 do_signal_stop
+2734 do_signal_stop
+2738 do_signal_stop
+2739 do_signal_stop
+2741 do_signal_stop
+2742 do_signal_stop
+2744 do_signal_stop
+2745 do_signal_stop
+2747 do_signal_stop
+2748 do_signal_stop
+2749 do_signal_stop
+2751 do_signal_stop
+2752 do_signal_stop
+2753 do_signal_stop
+2755 do_signal_stop
+2762 do_signal_stop
+2763 do_signal_stop
+2764 do_signal_stop
+2825 do_signal_stop
+2826 do_signal_stop
+2827 do_signal_stop
+2828 do_signal_stop
+2829 do_signal_stop
+2830 do_signal_stop
+2840 do_signal_stop
+2841 do_signal_stop
+2843 do_signal_stop
+2844 do_signal_stop
+--- open fds ---
+total 0
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 0 -> /dev/null
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 1 -> /dev/null
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 10 -> /system/framework/core-libart.jar
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 100 -> pipe:[14909]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 101 -> /data/data/com.rovio.angrybirds/app_webview/Web Data
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 102 -> /data/data/com.rovio.angrybirds/app_webview/Web Data-journal
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 103 -> socket:[15866]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 104 -> pipe:[14910]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 105 -> pipe:[14910]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 106 -> pipe:[16435]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 107 -> pipe:[16435]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 11 -> /system/framework/conscrypt.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 12 -> /system/framework/okhttp.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 13 -> /system/framework/core-junit.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 14 -> /system/framework/bouncycastle.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 15 -> /system/framework/ext.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 16 -> /system/framework/framework.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 17 -> /system/framework/telephony-common.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 18 -> /system/framework/voip-common.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 19 -> /system/framework/ims-common.jar
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 2 -> pipe:[14782]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 20 -> /system/framework/apache-xml.jar
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 21 -> /system/framework/org.apache.http.legacy.boot.jar
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 22 -> anon_inode:[eventfd]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 23 -> /system/framework/framework-res.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 24 -> /dev/urandom
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 25 -> /dev/cpuctl/bg_non_interactive/tasks
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 26 -> socket:[12968]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 27 -> socket:[15746]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 28 -> pipe:[15747]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 29 -> pipe:[15747]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 3 -> /dev/cpuctl/tasks
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 30 -> anon_inode:[eventpoll]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 31 -> /data/app/com.rovio.angrybirds-1/base.apk
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 32 -> /dev/ashmem
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 33 -> pipe:[14782]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 34 -> /dev/ashmem
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 35 -> /data/data/com.rovio.angrybirds/files/hockeyapp_errors_ULjEB1 (deleted)
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 36 -> anon_inode:[eventfd]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 37 -> socket:[15762]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 38 -> socket:[15764]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 39 -> anon_inode:[eventpoll]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 4 -> /sys/kernel/debug/tracing/trace_marker
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 40 -> /dev/goldfish_pipe
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 41 -> socket:[15766]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 42 -> /dev/goldfish_pipe
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 43 -> /dev/goldfish_pipe
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 44 -> socket:[13017]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 45 -> /dev/goldfish_pipe
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 46 -> pipe:[14130]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 47 -> pipe:[14130]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 48 -> pipe:[14131]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 49 -> pipe:[14131]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 5 -> /dev/null
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 50 -> pipe:[14132]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 51 -> pipe:[14132]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 52 -> pipe:[14133]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 53 -> pipe:[14133]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 54 -> pipe:[14134]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 55 -> pipe:[14134]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 56 -> pipe:[14136]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 57 -> pipe:[14136]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 58 -> pipe:[14137]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 59 -> pipe:[14137]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 6 -> /dev/null
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 60 -> pipe:[14138]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 61 -> pipe:[14138]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 62 -> pipe:[14139]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 63 -> pipe:[14139]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 64 -> anon_inode:[eventfd]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 65 -> anon_inode:[eventpoll]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 66 -> /dev/ashmem
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 67 -> /dev/ashmem
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 68 -> anon_inode:[eventfd]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 69 -> anon_inode:[eventpoll]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 7 -> /dev/null
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 70 -> /dev/goldfish_sync
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 71 -> /dev/goldfish_sync
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 72 -> /system/app/webview/webview.apk
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 73 -> socket:[14153]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 74 -> /system/app/webview/webview.apk
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:52 75 -> /data/data/com.rovio.angrybirds/app_webview/webview_data.lock
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 76 -> /system/app/webview/webview.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 77 -> /system/app/webview/webview.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 78 -> /system/app/webview/webview.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 79 -> /system/app/webview/webview.apk
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 8 -> /dev/binder
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 80 -> /dev/urandom
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 81 -> /system/app/webview/webview.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 82 -> /system/app/webview/webview.apk
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 83 -> /system/app/webview/webview.apk
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 84 -> anon_inode:[eventpoll]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 85 -> socket:[16387]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 86 -> socket:[16388]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 87 -> pipe:[16389]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 88 -> pipe:[16389]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 89 -> socket:[14859]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 9 -> /system/framework/core-oj.jar
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 90 -> anon_inode:[eventpoll]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 91 -> socket:[14860]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 92 -> pipe:[14861]
+l-wx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 93 -> pipe:[14861]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 94 -> anon_inode:[eventpoll]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 95 -> socket:[14907]
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 96 -> /dev/ashmem
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 97 -> /dev/ashmem
+lrwx------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 98 -> socket:[14908]
+lr-x------ 1 u0_a63 u0_a63 64 2026-08-15 02:53 99 -> pipe:[14909]
+--- process status ---
+Name:	ovio.angrybirds
+State:	T (stopped)
+Tgid:	2721
+Pid:	2721
+PPid:	1343
+TracerPid:	0
+Uid:	10063	10063	10063	10063
+Gid:	10063	10063	10063	10063
+FDSize:	128
+Groups:	9997 50063 
+VmPeak:	 3475464 kB
+VmSize:	 3471020 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	  564944 kB
+VmRSS:	  543608 kB
+VmData:	 2364060 kB
+VmStk:	    8192 kB
+VmExe:	      16 kB
+VmLib:	  194656 kB
+VmPTE:	    1880 kB
+VmSwap:	       0 kB
+Threads:	36
+SigQ:	0/5832
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000001204
+SigIgn:	0000000000000000
+SigCgt:	20000002000084f8
+CapInh:	0000000000000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+CapAmb:	0000000000000000
+Seccomp:	0
+Cpus_allowed:	f
+Cpus_allowed_list:	0-3
+voluntary_ctxt_switches:	520
+nonvoluntary_ctxt_switches:	77
