@@ -9428,6 +9428,31 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🟢 R775fa — **`ABSHIM_JNITLS + ABSHIM_GECFRAME`: 300 entries, ZERO crashes AND zero overflow. The combination does what neither half did — not yet significant on the crash, and the leak result already is.**
+
+The prediction from R775ez, tested:
+
+    CONTROL                    671 entries   5 deaths   ALL 'use of invalid jobject'
+    JNITLS alone               558 entries   2 deaths   both 'global-ref overflow' (crash GONE, leaked)
+    GECFRAME alone             409 entries   2 deaths   both 'use of invalid jobject' (no effect)
+    JNITLS + GECFRAME (b0942d2b) 300 entries 0 deaths   neither failure
+
+✅ **THE LEAK RESULT IS ALREADY CONVINCING, and it is qualitative rather than statistical.** JNITLS
+alone hit ART's 51200-entry global-ref ceiling at **entry 129, in two independent arms**. Here two
+arms ran **150 entries each, past that point, with no overflow at all.** The promotion is now released
+at correct per-host-thread frame boundaries, so it no longer accumulates — **exactly the mechanism
+GECFRAME was supposed to supply, confirmed by the failure it removed rather than by argument.**
+
+⚠️ **THE CRASH RESULT IS NOT YET SIGNIFICANT AND MUST NOT BE QUOTED AS A FIX.** 300 entries expect
+**2.24** deaths at the control rate; observing 0 is **p ≈ 0.11**. That is encouraging and it is not
+proof. **600 more entries are running** — at 900 total the expectation is 6.7 and a clean sweep would
+be p ≈ 0.001.
+
+📐 **WHY THE COMBINATION IS THE RIGHT SHAPE, in one line each:** global refs are decodable from **any**
+thread, which removes the validity fault that no lifetime bookkeeping could touch (R775ez); per-host-
+thread frames release them at the moment the activation that created them ends, which removes the
+unbounded growth that made global refs unaffordable (R775ew). **Neither flag is the fix; the pair is.**
+
 ## 🎯 R775ez — **THE PARTITION IS THE HOST THREAD, NOT THE GREEN THREAD. R775ey keyed on the wrong axis, and the probe had already said so.**
 
 R775ey left one open question — *"a gthread that never has its own `shim_call` activation never gets a
