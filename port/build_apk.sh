@@ -137,6 +137,20 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_SLOWPROF=1 — R775fy/ga, on arm64. Ranks the GUEST BLOCKS executed inside ONE slow call, by
+# snapshot/diff of the gprof table at that call's entry and exit. This is what names the code behind
+# R775gf's 2.0-second level-selector stall (94% REST, i.e. guest CPU, ~42 ms per 240-byte sheet.json).
+# Implies GPROF (it diffs that table) and SLOWCALL (it fires at that call's exit).
+# ⚠️ GPROF installs a per-block hook that defeats Unicorn's block chaining, so ABSOLUTE times under
+# this build are NOT the shipping times. The DISTRIBUTION is what transfers. And per R773f the ranking
+# is EMULATED BYTES — a work profile, not a time profile; the dump says so itself on every line.
+if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SLOWPROF -DABSHIM_GPROF -DABSHIM_SLOWCALL"
+    case "$OUT_APK" in
+        *slowprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-slowprof.apk" ;;
+    esac
+fi
 # ABSHIM_SLOWSPLIT=1 — R775ft, on arm64. Partitions a slow call: body = bridges + JNI + REST, measured
 # per stall from the counters that already back [perf-split]. This is what answers "what IS the
 # multi-second freeze made of" ON THE PHONE, where the emulator share is 82-86% rather than the

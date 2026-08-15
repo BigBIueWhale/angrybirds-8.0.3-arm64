@@ -42,8 +42,14 @@ D() { docker run --rm --network none -v "$PWD":/work "$@" ab-port bash /work/por
 # reason the shipped pair is: each was verified byte-identical on a second build, and without a
 # pin nothing would reveal that a later shim edit had stopped one reproducing. An unreproducible
 # candidate is worthless — you could not promote whichever one turns out to fix the crash.
+# R775gh: the GBINS build is pinned because it is INSTALLED ON THE OWNER'S PHONE (R775gd) and its hash
+# is quoted in ONDEVICE.md and OPEN_FINDINGS. It went stale three times in one session — every edit to
+# build_apk.sh invalidated it while this list rebuilt everything except it, so `test_artifactfresh`
+# failed and the fix was a manual rebuild each time. A doc-pinned artifact that is not in this list is
+# a pin nothing maintains.
 PINNED="
 angrybirds-8.0.3-arm64.apk|
+angrybirds-8.0.3-arm64-gbins.apk|-e ABSHIM_GBINS=1
 angrybirds-8.0.3-arm64-savguard.apk|-e ABSHIM_SAVGUARD=1
 angrybirds-8.0.3-arm64-userfix.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1
 angrybirds-8.0.3-arm64-userfix-open.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1

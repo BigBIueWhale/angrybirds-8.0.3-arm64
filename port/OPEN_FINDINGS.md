@@ -9442,6 +9442,38 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775gg — **`ABSHIM_SLOWPROF` CANNOT ANSWER R775gf ON THE PHONE, for two independent reasons, and the profile it produced would have been wrong twice over.**
+
+R775gf named the cost (48 `*.sheet.json` at ~42 ms each) but not the guest code. `ABSHIM_SLOWPROF` was
+wired into the arm64 build and run against one selector-open on the A56. It does not work here:
+
+**1. THE PREMISE FAILED — the selector never opened.** `ABSHIM_GPROF` installs a per-block hook that
+defeats Unicorn's block chaining, and on the phone that is enough to stop a 2.0 s transition completing
+inside a 90 s window: **`menus/` and `levels/` markers in the capture = 0**. The eleven calls it did
+profile are some other work. A profile of the wrong window is not a weaker answer, it is a different
+question, and the only reason this was not published is that the marker count was checked.
+
+**2. AND ITS ANSWER WOULD STILL HAVE BEEN A WORK PROFILE.** The top blocks it returned were
+`0x4076a950` (9.44%) and `0x40768f70` (7.21%) — **inside `engine+0x768e00..0x76d100`, the LZMA range
+coder that R773f already measured at 0.86% of WALL time against ~20% of emulated bytes.** So even with
+a valid window, the ranking would have pointed at the same 24x overstatement the instrument prints a
+warning about on every dump.
+
+⏭️ **WHAT WOULD ACTUALLY ANSWER IT.** Not a byte profiler. Either
+* an `ABSHIM_LZMATIME`-style **wall-clock hook** on a *specific* candidate — entry and every exit,
+  depth-counted — which requires naming the candidate first (the sheet-json parse entry point, found by
+  decompiling the `AAsset_getBuffer` caller for a `.sheet.json`); or
+* a **sampling profiler** (periodic PC read from a second thread), which this project does not have and
+  which would be the general fix for a recurring blind spot: *every* guest-side profiler here ranks
+  emulated bytes, and bytes have now misled twice.
+
+**R775gf's measurement stands on its own** — it is wall-clock, attributed to the gesture, and does not
+depend on this: opening the selector is 2.0 s, 94% guest CPU, 48 sheet files, ±1% every time. Only the
+*which function* question is still open.
+
+🐛 **The phone was returned to the clean build** `6a8ee34306be86c5` after this run; a GPROF build
+is drastically slower than shipping and must never be left installed.
+
 ## 🎯🎯🎯🎯🎯🎯 R775gf — **"THE LEVEL SELECTOR IS EXTREMELY SLOW" IS 2.0 SECONDS, EVERY TIME, AND IT IS 48 SPRITE-SHEET JSON FILES AT ~42 ms EACH. Measured on the owner's phone, attributed to the gesture.**
 
 Every performance measurement in this file so far has been LEVEL ENTRY, because that is what a headless
