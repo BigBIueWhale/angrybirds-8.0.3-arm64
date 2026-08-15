@@ -9428,6 +9428,74 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯 R775ez — **THE PARTITION IS THE HOST THREAD, NOT THE GREEN THREAD. R775ey keyed on the wrong axis, and the probe had already said so.**
+
+R775ey left one open question — *"a gthread that never has its own `shim_call` activation never gets a
+pop, so its stack needs an owner"*. Answering it from JNI's actual semantics dissolves the question and
+corrects the design:
+
+**JNI local references live per (THREAD, native frame).** `shim_call` is a native method invocation on
+a **Java thread**, so every local minted during it belongs to **that host thread's** indirect-reference
+table — no matter which green threads the scheduler runs inside that activation. Green threads are
+multiplexed onto host threads, so **`gthread->id` does not name the partition ART uses.** A green
+thread does not own a reference table; the host thread it happens to be running on does.
+
+🔍 **AND THE MEASUREMENT SAID THIS BEFORE I DID.** R775er's probe reported
+`minted_by_tid=2766  used_by_tid=2755` — **host tids**, from `syscall(__NR_gettid)`. I read that as
+evidence of "cross-thread use" (true) and then built the fix on the green-thread axis anyway (not what
+the evidence names). The number that identified the axis was in the first cross-thread report, three
+rounds ago.
+
+✅ **AND IT DISSOLVES R775ey's SEQUENCING BUG FOR FREE.** `shim_call` marks and pops on the SAME host
+thread, so the mark's context is correct **by construction** — it no longer depends on whether the
+scheduler has been entered yet, which is exactly what made the green-thread keying report context 0 at
+mark time and context N at mint time. **The corrected getter has no ordering hazard to get wrong.**
+
+**Also fixed in the same build:** the mark is now taken **before** `thiz` is minted (flag-gated), so
+the pop covers it — R775ey found `thiz` minted one line above the mark in shipped code, leaking one
+JNI local per native call.
+
+🐛 **THREE BUILD FAILURES ON THE WAY, ALL ONE MISTAKE.** `__NR_gettid` needs `<sys/syscall.h>`, and the
+copy already in `jni_entry.c` sits inside the **`ABSHIM_JNIREFLOG`** `#ifdef` — so a GECFRAME-only
+build does not get it. My first two patch attempts "added" the include with an anchor that never
+matched, and the build kept failing identically. **The second attempt also printed a digest for the
+STALE artifact**, the exact trap R775ey documented; the third moved it aside first and the failure
+became unmissable. *Documenting a trap does not stop you walking into it; moving the artifact does.*
+
+⛔ **AND THE HOST-THREAD AXIS DOES NOT FIX THE CRASH EITHER — measured, and the reason is worth more
+than the result.**
+
+    ABSHIM_GECFRAME (host-thread)  409 entries  2 deaths  1 per 204   (control: 1 per 134)
+    same abort, same call site: 'use of invalid jobject', GetArrayLength, +0xe7b0
+
+**Not significantly different from control in EITHER direction** — 409 entries expect ~3.0 deaths at
+the control rate and 2 were seen. ⚠️ *I quoted `~1 per 120` from a mid-run reading here, for the second
+time in this session; the completed figure is 1 per 204. **An interim rate is not a rate** — the arms
+that die do so early and the ones that survive only finish at the end, so any partial tally is biased
+toward the deaths.* The verdict is unchanged: **no effect on the crash.**
+
+**A frame stack controls WHEN we free a reference. It does not control WHO CAN DECODE IT.** Even with
+locals perfectly scoped and released per host thread, a local minted during thread X's activation and
+resolved while the guest runs under thread Y is still decoded against **Y's** reference table and
+still fails. **No amount of lifetime bookkeeping can fix a validity question** — which, stated that
+way, is obvious in hindsight and was not obvious across two implementations.
+
+✅ **SO THE THREE RESULTS NOW FORM A CLEAN ARGUMENT, and they point at one combination:**
+
+    JNITLS  (global refs)   crash GONE (0 in 558, p≈0.016)   but LEAKS  -> global-ref overflow
+    GECFRAME(frame scoping) crash UNCHANGED                  but is exactly the missing release
+    => JNITLS + GECFRAME    thread-independent refs, released at correct per-thread frame boundaries
+
+Global refs are decodable from **any** thread, which is what removes the fault; per-host-thread frames
+are what release them at the right moment, which is what JNITLS lacked (its release points missed
+almost every local, hence `>51200` live). **Each flag supplies exactly what the other is missing, and
+that is a prediction from two measurements rather than a hope.** Built as
+`b0942d2b1f72c01f` and under test.
+
+⚠️ **Its `[gecframe] armed` string still says "per guest execution context"; the axis is the host
+thread. Wording deliberately NOT changed yet, so the committed source still reproduces the artifacts
+being measured** — fix at the next rebuild.
+
 ## 🛠️🛠️🛠️ R775ey — **`ABSHIM_GECFRAME`: the fix the header always prescribed. BOTH of bug #5's failure modes now reproduce in a unit test and are fixed by it — on the host, no emulator.**
 
 R775ex read the design gap out of `handle_table.h`; this makes it executable. `test_gecframe.c`, built
@@ -9464,8 +9532,12 @@ object level:** `handle_table.c` at `-O2` with no flags is byte-identical to the
 ⛔ **AND THE EMULATOR REFUTED THIS IMPLEMENTATION — IT IS WORSE THAN THE CONTROL. Third candidate,
 third refusal by its own validation run.**
 
-    CONTROL           671 entries  5 deaths            1 per 134
-    ABSHIM_GECFRAME   ~135 entries 3 deaths (entries 4, 39, 41)   ~1 per 45
+    CONTROL                        671 entries  5 deaths                      1 per 134
+    ABSHIM_GECFRAME (green-thread) 234 entries  3 deaths (entries 4, 39, 41)   1 per 78
+
+*(Figure corrected once the arms finished: the interim reading was `~135 entries / ~1 per 45`, taken
+while one arm was still running. The final rate is 1 per 78 — still worse than control, so the verdict
+is unchanged, but the number quoted is the completed one.)*
 
 Same abort (`use of invalid jobject`, `GetArrayLength`) at a **different shim offset** (`+0xe770`, vs
 `+0xe394`/`+0xeb63` before). A death at **entry 4** is not the old rare race; it is a new path.

@@ -226,9 +226,30 @@ static void jnitls_arm(void){
  * had. Installed lazily on first use because the table is created by jni_passthrough's init, which
  * runs before anything here. id 0 (no scheduler / not in guest code) keeps the legacy single stack,
  * which is the correct home for locals minted outside any green thread. */
+/* ⚠️ THE AXIS IS THE HOST THREAD, NOT THE GREEN THREAD — R775ez corrects R775ey.
+ * Keying on `sched_current()->id` was wrong twice over. JNI local references live per
+ * (THREAD, native frame): `shim_call` is a native method invocation on a JAVA thread, so every local
+ * minted during it belongs to THAT HOST THREAD's indirect-reference table, whichever green threads
+ * the scheduler happens to run inside it. Green threads are multiplexed onto host threads, so the
+ * gthread id does not name the partition ART actually uses — and the probe said so in as many words:
+ * `minted_by_tid=2766 used_by_tid=2755` are HOST tids.
+ *
+ * It also removes R775ey's sequencing bug for free: `shim_call` marks and pops on the SAME host
+ * thread, so the mark's context is correct by construction and does not depend on the scheduler
+ * having been entered yet. */
+#include <sys/syscall.h>   /* __NR_gettid. The JNIREFLOG copy of this include lives inside ITS OWN
+                            * #ifdef, so a GECFRAME-only build does not get it. */
+static uint32_t g_tidslot[HT_CTX_MAX]; static unsigned g_ntidslot;
+static pthread_mutex_t g_tidslot_mx = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t gec_ctx(void){
-    gthread *gt = g_sched ? sched_current(g_sched) : (gthread*)0;
-    return gt ? gt->id : 0u;
+    uint32_t tid = (uint32_t)syscall(__NR_gettid);
+    for (unsigned i = 0; i < g_ntidslot; i++) if (g_tidslot[i] == tid) return i;
+    pthread_mutex_lock(&g_tidslot_mx);
+    for (unsigned i = 0; i < g_ntidslot; i++) if (g_tidslot[i] == tid){ pthread_mutex_unlock(&g_tidslot_mx); return i; }
+    uint32_t slot = 0;
+    if (g_ntidslot < HT_CTX_MAX){ slot = g_ntidslot; g_tidslot[g_ntidslot++] = tid; }
+    pthread_mutex_unlock(&g_tidslot_mx);
+    return slot;   /* table full -> fold onto 0, counted by ht_ctx_overflows via HT_CTX_MAX guard */
 }
 static int g_gec_armed;
 static void gec_arm(void){
@@ -6462,8 +6483,17 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
       if(!sv){ if(nseen<128){ strncpy(seen[nseen],name,95); seen[nseen][95]=0; nseen++;
                  LOG("call[%d] %s (%s) @0x%x", nseen, name, shorty, gaddr); }   /* log ONLY on store */
                else if(!capped){ capped=1; LOG("call-log: >128 distinct natives; further first-call logs suppressed"); } } }  /* INFO, not LOGE: this is a diagnostic notice, and ONDEVICE.md tells people to triage by looking for errors */
+#ifdef ABSHIM_GECFRAME
+    /* MARK FIRST. In the shipped order `thiz` is minted BEFORE the mark, so no pop ever covers it —
+     * one leaked JNI local per native call, present in the shipped code and independent of any flag
+     * (R775ey found it while investigating the >51200 live locals of R775ew). Taking the mark first
+     * puts thiz inside the activation it belongs to. */
+    uint32_t frame = ht_frame_mark(HT());
+    uint32_t thiz_tok = tok(thiz, HK_LOCAL);
+#else
     uint32_t thiz_tok = tok(thiz, HK_LOCAL);
     uint32_t frame = ht_frame_mark(HT());
+#endif
     /* pass 1: stack bytes for spilled args (env=r0, thiz=r1 already) */
     int ncrn=2; uint32_t sbytes=0; const char*sp=shorty+1;
     for(int i=0;i<nargs;i++){ char t=sp[i]; int is64=(t=='J'||t=='D');
