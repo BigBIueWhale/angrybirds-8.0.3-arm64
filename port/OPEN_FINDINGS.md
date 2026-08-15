@@ -9442,6 +9442,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧊 R775fx — **AFTER THE ALLOCATOR FIX THE STALL IS 90% EMULATION. And shader compilation is REFUTED as the big stall's cause: 27 ms in the whole run.**
+
+Two questions were left open by R775fw: what the surviving ~4.6 s stall is, and what a *typical* stall
+is made of now that the allocator no longer dominates. One build with `ABSHIM_GBINS` +
+`ABSHIM_SHADERPROF` + `ABSHIM_SLOWSPLIT` answers both.
+
+**1. NOT SHADERS.** R723 attributed the ~4.9 s stall to shader compilation on the software rasteriser.
+Measured directly: **22 shaders compiled, 11 programs linked, 22 ms of compiling and 5 ms of linking
+for the ENTIRE 25-entry run — largest single operation 1 ms.** That is 27 ms against a 4,611 ms stall.
+R723's hypothesis is refuted for this configuration; do not restart it. (R723 also suspected it was an
+emulator artefact, so this closes it from the other side too.)
+
+**2. THE PARTITION HAS FLIPPED, which is what the fix was supposed to do:**
+
+    body  4611 ms   bridges 1319 ms (28.6%)   JNI 104 ms   REST 3188 ms (69.1%)   2,201,679 bridge calls
+    body  1631 ms   bridges  192 ms (11.8%)   JNI   2 ms   REST 1436 ms (88.0%)     569,453
+    body   898 ms   bridges   90 ms (10.0%)   JNI   2 ms   REST  806 ms (89.8%)     589,067
+    body   890 ms   bridges   93 ms (10.4%)   JNI   1 ms   REST  797 ms (89.6%)     587,338
+
+R775ft measured bridges at **30-39%** of every stall. With segregated bins they are **~10%** of a
+typical stall — independent confirmation of the 0.739 → 0.255 µs/call bridge figure, arrived at from
+the other end. **What is left is REST: emulated guest execution.**
+
+🧭 **SO THE REMAINING STALL IS THE EMULATOR, WHICH IS THE KNOWN HARD CATEGORY.** The memory index
+already says it: *"The emulator is the frame"* — 82% in a level and 86% on the grid on the A56. That
+is not a new lead, it is the wall this project already knows about, and "make the emulator faster" is
+a category rather than a proposal. **The honest summary is that the allocator was a large, real,
+fixable slice (1.47x on the median stall, replicated) and the residue is emulation throughput.**
+
+📌 **The 4,611 ms outlier is not a pathology — it is more work.** 2.2 M bridge calls in that single
+`nativeUpdate` against ~587 k in a typical one: 3.7x the volume, and its bridge share (28.6%) is
+higher than a typical stall's precisely because it allocates more. Nothing here suggests a distinct
+defect; it looks like a bigger load unit.
+
 ## 🎯🎯🎯🎯🎯 R775fv/fw — **THE MECHANISM IS A FREE LIST THAT GROWS WITHOUT BOUND: 1.06 BILLION free-list hops in a 25-entry run, worst single `malloc` 87,945 hops. Segregated bins take the test scenario from 4,001 hops to 0.**
 
 R775fu named `malloc` as 53% of bridge time but not *why*. "~20 hops from the timing" would have been
