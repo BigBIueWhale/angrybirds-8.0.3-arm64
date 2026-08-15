@@ -9428,7 +9428,92 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
-## 🛠️🛠️ R775es — **THE MECHANISM IS NOW REPRODUCED ON THE HOST IN 60 LINES OF C, AND FIXED BEHIND `ABSHIM_HTGEN`. The handle table finally has a test — its first.**
+## 🛠️ R775eu — **`ABSHIM_JNITLS`: the fix R775et's refutation points at — per-thread `JNIEnv` from the JavaVM, and guest-visible locals backed by GLOBAL refs. BUILT, NOT YET VALIDATED.**
+
+R775et established what the fault is not, and by elimination what it is: a **live, correctly-generationed
+JNI local reference being decoded from the wrong host thread.** Nothing in the handle table can help,
+because nothing in the handle table is wrong. Two things are, and this flag fixes both:
+
+**1. The env is a per-thread value kept in a global.** `renv()` returns `G.jni.real_env`
+(jni_entry.c:96) — with two sites whose entire job is to put it back after another thread overwrote
+it (:3349, :3526). `renv_tls()` asks the **JavaVM** instead (`G.jni.real_vm`, stored at :8021), which
+is thread-independent by definition; `GetEnv` answers for the *caller*, with `AttachCurrentThread` as
+the fallback for a thread ART has never seen.
+
+**2. The refs handed to the guest are LOCAL.** A local ref is decodable only by the thread whose IRT
+holds it, and the green scheduler resumes guest code on whichever host thread entered it. So
+`tok(o, HK_LOCAL)` now stores a **`NewGlobalRef`** — thread-independent by definition — while keeping
+the token's kind, and therefore its lifetime, exactly as before.
+
+✅ **THE LEAK OBJECTION THAT KILLED THIS AS "OPTION 2" IS ANSWERED BY WHERE THE RELEASE HAPPENS.** A
+new `ht_set_local_release()` callback fires at **every** point an `HK_LOCAL` slot dies — `ht_delete_ref`
+*and* `ht_frame_pop`. The second is the load-bearing one: `shim_call` pops the whole activation's frame
+at :6569, so a promoted ref lives exactly as long as the local it replaced. **Bounded per activation,
+not per session** — which is what made option 2 look unaffordable when the release point was unclear.
+
+🔒 **Compile-checked in all four combinations** (neither flag, `HTGEN`, `JNITLS`, both), and the built
+`.so` carries the `[jnitls] armed` marker — which doubles as the run's non-vacuity check: **if that
+line is absent from a validation run, the fix was not active and the run says nothing.**
+
+⚠️ **NOT VALIDATED. This is a compiled hypothesis, and the last compiled hypothesis was refuted by its
+own validation run.** It needs the same ≥500-entry `emu_hangwatch.sh` treatment, and the honest prior
+is that R775et cost one full round exactly here. Also unmeasured: `AttachCurrentThread` on a thread ART
+has not seen creates a Java-visible thread that is never detached — harmless for the emulator run,
+**but a real question before this goes anywhere near the deliverable.**
+
+## ⛔ R775et — **`ABSHIM_HTGEN` DOES NOT FIX BUG #5, AND THE WAY IT FAILS REFUTES R775es's MECHANISM. Recycling is NOT what makes the token stale.**
+
+The validation run had a pre-registered three-way decision rule (R775es). It landed on outcome 3, the
+one I had not expected:
+
+    HTGEN arm r, entry 62:
+      Abort message: '… JNI DETECTED ERROR IN APPLICATION: use of invalid jobject 0x7f82a03fec78'
+      #09 art::JNI::GetArrayLength   #10 libAngryBirdsClassic.so +0xe394   GraphicsThread
+
+⛔ **THE MESSAGE IS THE MEASUREMENT.** `use of invalid jobject` means `real_of` returned a **non-NULL**
+pointer — so the slot was **live**, `used==1`, **and the generation matched**. Had the token been
+stale-by-recycling, `ht_resolve` would now return NULL and the abort would have read `jarray == null`
+instead. **It does not. Therefore recycling is not the mechanism**, and R775es's central refinement —
+that "cross-thread" and "silent ABA" are the same defect — **is WITHDRAWN.**
+
+📉 **AND THE FULL RATE CONFIRMS IT — the flag does nothing to the crash, it is not merely "one unlucky
+death".**
+
+    CONTROL (no flag)   671 entries, 5 deaths   = 1 per 134
+    ABSHIM_HTGEN        493 entries, 3 deaths   = 1 per 164   (expected ~3.7 at the control rate)
+
+Three observed against 3.7 expected is squarely inside Poisson noise; there is no effect to detect.
+**Reported as the whole run rather than as the first death**, because a single early death could have
+been dismissed as bad luck and the rate cannot be.
+
+📌 **WHAT SURVIVES, AND WHAT DOES NOT.**
+* ❌ **Withdrawn:** *"the guest holds a token past its activation, the index gets re-minted, the old
+  token silently re-points"*. Testable, tested, false. I reached it by reading `pool_alloc` and
+  finding a real hazard there, then assumed the hazard I had found was the hazard I was chasing.
+* ✅ **Stands:** R775eq/R775er's original reading — **a JNI local reference minted while running as
+  one host thread is resolved while running as another**, with the slot perfectly valid in our table
+  the whole time. ART decodes a local ref against **the current thread's** indirect-reference table,
+  so a live, correct, un-recycled reference is simply *not decodable* from the wrong thread. Nothing
+  in the handle table can detect that, because nothing is wrong with the handle table.
+* ✅ **Also stands, on its own merits:** the recycling hazard is real and `test_htgen.c` demonstrates
+  it executing. It is just a *different* bug — and the quiet one, since a same-thread reused slot
+  resolves to a valid wrong object that nothing reports. **Keep `ABSHIM_HTGEN`; stop calling it the
+  bug #5 fix.**
+
+🎯 **SO THE FIX HAS TO BE THREAD IDENTITY, not table hygiene.** The shim keeps a per-thread `JNIEnv*`
+in one global (`jni_entry.c:96`, with :3349/:3526 existing only to put it back after another thread
+clobbers it) and mints local tokens from one global table. **The only correct repairs are the ones
+that stop collapsing per-thread runtime state into globals:** a real per-thread `JNIEnv` via
+`AttachCurrentThread`/`GetEnv` with a per-thread local table (R775eq option 1), or backing
+guest-visible refs with **global** refs, which are thread-independent by definition (option 2, whose
+leak objection still needs measuring).
+
+⚖️ **COST OF THIS ROUND, STATED PLAINLY:** a fix built, tested both ways, shipped behind a flag, and
+then shown by its own validation run not to address the bug it was built for. **The pre-registration
+is what made that visible in one run instead of becoming a claimed fix** — outcome 3 was written down
+before the data arrived, so there was no room to read the crash as "some other problem".
+
+## 🛠️🛠️ R775es — ~~**THE MECHANISM IS NOW REPRODUCED ON THE HOST**~~ — **the RECYCLING mechanism is real and reproduced, but it is NOT bug #5's (see R775et). Kept for the test and the flag, which stand.**
 
 R775er left the fix as three options and a bit-split that needed measuring. Writing the test first
 settled it, because **the defect reproduces with no emulator, no APK and no phone at all:**
@@ -9475,6 +9560,28 @@ packaging could mask a difference.
 after **256 recycles of the same index**, so this shrinks the aliasing window ~256x. It is a
 probability argument. That, plus the absence of any hardware evidence yet, is why `ABSHIM_HTGEN` is a
 **flag and not the default**, and why the deliverable is unchanged.
+
+🔮 **PREDICTION REGISTERED BEFORE THE VALIDATION RUN REPORTS — I expect the generation check ALONE
+to be INSUFFICIENT, and here is why, written down while the arms are still running.** A stale token
+now resolves to **NULL**, and the call sites do not check for it:
+
+    jni_entry.c:3813   jarray ja=(jarray)real_of(ar); jsize len=(*e)->GetArrayLength(e,ja);
+    grep for a null guard on a resolved object in jni_entry.c: 0 hits
+
+Under CheckJNI a **null** `jarray` is also a fatal error. So the most likely outcome is the same crash
+rate with a different abort message (`jarray == null` instead of `use of invalid jobject`) — the fault
+relocated, not removed. **Three outcomes and what each would mean:**
+* **0 deaths in ~600 entries** → the fix works, and my reasoning here is wrong in the good direction
+  (p≈0.007 under the measured rate, so this would be real).
+* **deaths citing a NULL/`jarray == null` abort** → prediction confirmed: the generation check is
+  necessary but not sufficient, and the call sites need graceful handling of a stale resolve.
+* **deaths still citing `use of invalid jobject`** → the generation check is not even catching the
+  stale token, and the mechanism is not what R775es concluded.
+
+✅ **WHAT THE GENERATION CHECK IS WORTH EVEN IN CASE 2, and it is not nothing:** it converts the
+**silent** failure — a stale token resolving to a different but valid same-thread object, which
+nothing detects and which corrupts state quietly — into a loud, localised one. That case was never
+going to announce itself.
 
 ⏭️ **THE NEXT STEP IS THE ONE THAT MATTERS AND IT IS NOT DONE:** build the x86 mirror with
 `ABSHIM_HTGEN` and run `emu_hangwatch.sh` for **≥500 entries**. At the measured **1 death per 122

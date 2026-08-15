@@ -177,8 +177,58 @@ static void jrl_use(uint32_t t, void *r){
     }
 }
 #endif
+#ifdef ABSHIM_JNITLS
+/* ---- R775eu: THREAD IDENTITY, which is what bug #5 actually needs -------------------------------
+ * R775et killed the tidy explanations. The abort survives with `use of invalid jobject`, meaning
+ * `real_of` returned a LIVE, correctly-generationed pointer that ART still refused — because a JNI
+ * LOCAL reference is decodable only by the thread whose indirect-reference table holds it, and this
+ * shim runs guest code as green threads on whichever host thread entered the scheduler.
+ *
+ * Two things are wrong and both are fixed here:
+ *   1. `renv()` returns G.jni.real_env — ONE global holding a PER-THREAD value, with two sites whose
+ *      only job is to put it back after another thread clobbered it (:3349/:3526). Ask the JavaVM
+ *      instead: it is thread-independent by definition and GetEnv answers for the CALLER.
+ *   2. Tokens handed to the guest name LOCAL refs. Back them with GLOBAL refs, which every thread can
+ *      decode. Lifetime is unchanged — the slot still dies exactly where it died before (explicit
+ *      DeleteLocalRef, or shim_call's end-of-activation frame pop) — the release callback just hands
+ *      the ref back to ART at that same moment, so this is bounded per activation and does NOT
+ *      become the unbounded global-ref leak that R775eq listed as option 2's objection.
+ *
+ * ⚠️ UNVALIDATED ON THE EMULATOR AT THE TIME OF WRITING. Compiles, and the reasoning is above; that
+ * is not evidence. It needs the same >=500-entry run that refuted the last candidate. */
+static JNIEnv *renv_tls(void){
+    JavaVM *vm = (JavaVM*)G.jni.real_vm;
+    JNIEnv *e = NULL;
+    if (vm && (*vm)->GetEnv(vm,(void**)&e,JNI_VERSION_1_6)==JNI_OK && e) return e;
+    if (vm && (*vm)->AttachCurrentThread(vm,&e,NULL)==JNI_OK && e) return e;
+    return (JNIEnv*)G.jni.real_env;      /* last resort: the old behaviour, not an improvement */
+}
+static void jnitls_release(void *real){
+    JNIEnv *e = renv_tls();
+    if (e && real) (*e)->DeleteGlobalRef(e,(jobject)real);
+}
+static int g_jnitls_armed;
+static void jnitls_arm(void){
+    if (g_jnitls_armed || !HT()) return;
+    g_jnitls_armed = 1;
+    ht_set_local_release(HT(), jnitls_release);
+    LOG("[jnitls] armed: guest-visible locals are GLOBAL refs, released on slot free");
+}
+#endif
 static uint32_t tok(jobject o, int kind){
+#ifdef ABSHIM_JNITLS
+    jnitls_arm();
+    jobject keep = o;
+    if (o && kind == HK_LOCAL){
+        JNIEnv *e = renv_tls();
+        if (e){ jobject gl = (*e)->NewGlobalRef(e,o); if (gl) keep = gl; }
+    }
+    uint32_t t = keep? ht_new_ref(HT(),kind,(void*)keep) : HT_NULL;
+    /* If the table refused the slot we would otherwise leak the global we just made. */
+    if (t == HT_NULL && keep && keep != o){ JNIEnv *e2 = renv_tls(); if (e2) (*e2)->DeleteGlobalRef(e2,keep); }
+#else
     uint32_t t = o? ht_new_ref(HT(),kind,(void*)o) : HT_NULL;
+#endif
 #ifdef ABSHIM_JNIREFLOG
     if (t!=HT_NULL) jrl_mint(t);
 #endif

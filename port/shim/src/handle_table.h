@@ -75,4 +75,14 @@ void     ht_frame_pop (handle_table *t, uint32_t mark);     /* free locals creat
 /* Test introspection: number of live slots of a kind. */
 uint32_t ht_live(handle_table *t, int kind);
 
+#ifdef ABSHIM_JNITLS
+/* R775eu. When guest-visible refs are backed by real GLOBAL refs (so they survive being resolved from
+ * whichever host thread the green scheduler happens to be running on), something has to hand them
+ * back to ART when the slot is freed. handle_table.c has no JNIEnv and must not grow one, so the
+ * owner installs a release callback instead; it is invoked with the stored pointer at EVERY point an
+ * HK_LOCAL slot dies — ht_delete_ref and ht_frame_pop alike. Without it, promoting locals to globals
+ * would leak one ART global ref per JNI object the guest ever sees. */
+void ht_set_local_release(handle_table *t, void (*fn)(void *real));
+#endif
+
 #endif /* ABSHIM_HANDLE_TABLE_H */

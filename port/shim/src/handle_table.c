@@ -20,6 +20,9 @@ struct handle_table {
     pool      p[5];                    /* indexed by kind; 1..4 used */
     uint32_t *frame; uint32_t frame_len, frame_cap;   /* local-ref frame stack */
     hent     *idmap; uint32_t idmap_cap, idmap_len;   /* real_id -> id token */
+#ifdef ABSHIM_JNITLS
+    void    (*local_release)(void *real);   /* hands a freed HK_LOCAL's real ref back to ART */
+#endif
 };
 
 /* POOL_FULL: no slot could be allocated. Callers map it to HT_NULL, which every consumer of this
@@ -173,6 +176,10 @@ int ht_delete_ref(handle_table *t, uint32_t tok){
      * other way. */
     if ((uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) != ht_gen(tok)) return 0;
 #endif
+#ifdef ABSHIM_JNITLS
+    /* BEFORE pool_free, which clears .real. */
+    if (k == HK_LOCAL && t->local_release && p->v[idx].real) t->local_release(p->v[idx].real);
+#endif
     pool_free(p, idx);
     return 1;
 }
@@ -212,12 +219,29 @@ void ht_frame_pop(handle_table *t, uint32_t mark){
          * during the activation, the frame still holds the old token — popping it blind would free
          * the new occupant, killing a live reference. Skip when the generation no longer matches. */
         if (idx < p->n && p->v[idx].used
-            && (uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) == ht_gen(tok)) pool_free(p, idx);
+            && (uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) == ht_gen(tok)){
+#ifdef ABSHIM_JNITLS
+            if (t->local_release && p->v[idx].real) t->local_release(p->v[idx].real);
+#endif
+            pool_free(p, idx);
+        }
 #else
-        if (idx < p->n && p->v[idx].used) pool_free(p, idx);
+        if (idx < p->n && p->v[idx].used){
+#ifdef ABSHIM_JNITLS
+            /* Most locals die HERE, not in ht_delete_ref: shim_call pops the whole activation's
+             * frame at jni_entry.c:6569. Miss this call site and the promotion leaks almost every
+             * ref it ever creates. */
+            if (t->local_release && p->v[idx].real) t->local_release(p->v[idx].real);
+#endif
+            pool_free(p, idx);
+        }
 #endif
     }
 }
+
+#ifdef ABSHIM_JNITLS
+void ht_set_local_release(handle_table *t, void (*fn)(void *real)){ if (t) t->local_release = fn; }
+#endif
 
 uint32_t ht_live(handle_table *t, int kind){
     if (kind < 1 || kind > 4) return 0;

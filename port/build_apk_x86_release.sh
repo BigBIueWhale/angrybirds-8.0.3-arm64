@@ -455,6 +455,12 @@ if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNIREFLOG";
 # token closed (NULL) instead of silently aliasing whatever now occupies it. That aliasing is the
 # mechanism behind bug #5 (R775eq/R775er). Covered both ways by test_htgen.sh.
 if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HTGEN"; fi
+# ABSHIM_JNITLS=1 — R775eu. The candidate fix for bug #5 AFTER R775et refuted the recycling theory:
+# take the JNIEnv from the JavaVM (per-thread, correct for the caller) instead of one global that
+# other threads overwrite, and back guest-visible LOCAL tokens with GLOBAL refs so they decode on
+# whichever host thread the green scheduler resumes on. Released at the same slot-free points as
+# before, so lifetime and leak behaviour are unchanged.
+if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNITLS"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1195,6 +1201,7 @@ if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmver
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
 if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.apk"; fi
 if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
+if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote

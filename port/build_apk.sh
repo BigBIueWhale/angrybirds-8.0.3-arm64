@@ -467,6 +467,17 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-htgen.apk" ;;
     esac
 fi
+# ABSHIM_JNITLS=1 — R775eu, on arm64. Per-thread JNIEnv from the JavaVM + guest-visible locals
+# backed by GLOBAL refs, so a reference minted while running as one host thread still decodes when
+# the green scheduler resumes the guest on another. That cross-thread decode is what ART rejects as
+# "use of invalid jobject" (bug #5). NOT the default and NOT yet validated on hardware.
+if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_JNITLS"
+    case "$OUT_APK" in
+        *jnitls*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-jnitls.apk" ;;
+    esac
+fi
 # ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert, on arm64. Chains the new key at a free node when
 # the colliding node is already in its own main position; declines case A (the relocate, which needs
 # `while (gnext(othern) != mp)`) and everything unclassifiable. R775ag measured B at 67% of the
