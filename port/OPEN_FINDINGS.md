@@ -276,8 +276,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > down to 3.5%. ⛔ **R775br: ALL FOUR Lua directions are now PRICED and closed — more opcodes (89%
 > blocked), fewer VM entries (106 ns each, 0.10% total, R542), cheaper crossings (no tax, R773n),
 > native allocator (the cost IS the UAF quarantine, R773o). Nothing here is worth another build.** ⚠️ **R775bs: the x86 emulator is 82-86% CPU-bound with the GL bridge at 0.5% — the SAME balance as the A56 (R132, 79-91% CPU), so the fps null is EXPECTED to transfer and a device difference would be the surprise, not the default. My 'very different balance' claim in R775bq/br is withdrawn.**
-> Do NOT target another opcode. ⚠️ **The one surviving direction is the WORK inside the
-> expensive bridges — `galloc.c` (R773n) — NOT "fewer/cheaper crossings", which R773n measured at
+> Do NOT target another opcode. ⛔ **AND THE LAST SURVIVING DIRECTION IS NOW DEAD TOO: R775en MEASURED
+> `free()` AT 163 ns — 13x below R773n's 2.14 µs — AND THE ALLOCATOR AT 0.76% OF WALL TIME** (2.75 s of
+> a ~360 s run over 16,777,216 calls, product configuration, timed inside the shipped `h_free`). A
+> *perfect* allocator buys under 1%. R773n's figure was never a per-call duration: its crossing count is
+> also ~200x off, so numerator and denominator came from different windows. Four attempts died against
+> it (QBIT 16% SLOWER, FLATMEM ~0.8 ns/access, footprint 1.65-2.5x, `heap_pin` doesn't ship), and tail
+> latency is not a fallback — every step of `free` is O(1). Registered as `galloc-throughput` in
+> `REFUTED_APPROACHES.tsv`. ~~The one surviving direction is the WORK inside the
+> expensive bridges — `galloc.c` (R773n)~~ — NOT "fewer/cheaper crossings", which R773n measured at
 > <0.025 µs and explicitly called a weak lever (R775aw withdrew that recommendation).** The stale
 > ✅ **R775ax: refuted DIRECTIONS are now gated like refuted flags — `port/REFUTED_APPROACHES.tsv` +
 > `test_refuted_approaches.sh`, negative-controlled with the actual sentence that fooled me.
