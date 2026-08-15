@@ -350,6 +350,38 @@ produce it, so BELORDER is no longer the leading candidate — it is still a rea
 row 2 is no longer "the fix". **The ladder is still worth running** (it costs little and the arm64
 behaviour may differ), but the *cheaper and now more promising* path is off-device bisection.
 
+🏆 **THE FIX IS BUILT AND WAITING FOR THE PHONE — `d81f9f5744f53119` (R775fa).** On the x86 mirror it
+takes bug #5 from **1 crash per 134 level entries to ZERO in 900 entries** (p = 0.0012, six clean arms
+of 150), with **no measurable fps cost** (counterbalanced `FRAMEHIST` A/B: variant arms *bracket* the
+control, 0.6% apart against a ~3% floor). It is the owner's exact play configuration plus two flags,
+`ABSHIM_JNITLS` + `ABSHIM_GECFRAME`; the network strip is intact (`XNTERNET` marker present) and both
+flags are verified present in the **arm64** `.so`, not merely in the filename.
+
+    out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-\
+        luainsa-gecframe-jnitls-luainsb-belyield30ms-quiet.apk   = d81f9f5744f53119
+    (the play build it is based on, for reference)               = d136f3f762726232
+
+**WHAT TO DO WHEN THE PHONE IS BACK, in order:**
+
+```bash
+"$ADB" devices                                    # check, never assume
+bash port/validation/phone_verify_all.sh          # baseline the phone as it stands
+```
+Then install the candidate — **`install -r`, never `uninstall`**, so saves and stars survive:
+```bash
+"$ADB" install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-gecframe-jnitls-luainsb-belyield30ms-quiet.apk
+```
+**Then play it the way the owner does: enter levels repeatedly.** The bug is a level-entry crash at
+roughly **1 in 3 entries on the A56** (vs 1 in 134 on the mirror), so ~20 entries without a crash is
+already strong on hardware — far cheaper to falsify there than here. If it does crash, run
+`bash port/validation/phone_crashlog.sh` immediately and read the **abort message**: `use of invalid
+jobject` means the fix did not transfer, `global reference table overflow` means the release path
+behaves differently on the device.
+
+⚠️ **DO NOT PROMOTE IT TO THE DELIVERABLE ON THE MIRROR RESULT ALONE.** Every number above is x86.
+The mechanism is architecture-neutral and the A56 is CPU-bound where the mirror is not (R132), so
+both the crash result and the fps null need one device session before a hash bump.
+
 🔬 **AND THERE IS NOW AN INSTRUMENT THAT CATCHES IT ALIVE, NOT DEAD (R775ep).** Everything above
 captures a **post-mortem** — the branch fires on `[ -z "$(pidof)" ]`, so the thread that was actually
 stuck is already gone. `emu_hangwatch.sh` watches **CPU jiffies** (`utime+stime`, every 500 ms,
