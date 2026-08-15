@@ -243,6 +243,13 @@ void ht_frame_pop(handle_table *t, uint32_t mark){
 void ht_set_local_release(handle_table *t, void (*fn)(void *real)){ if (t) t->local_release = fn; }
 #endif
 
+#ifdef ABSHIM_JNIREFLOG
+/* Diagnostic accessor ONLY. It was added unguarded and moved all 17 pinned artifacts including the
+ * deliverable (rebuild_pinned caught it) — an inspection helper must never change the shipped
+ * program. */
+uint32_t ht_frame_depth(handle_table *t){ return t ? t->frame_len : 0u; }
+#endif
+
 uint32_t ht_live(handle_table *t, int kind){
     if (kind < 1 || kind > 4) return 0;
     pool *p = &t->p[kind]; uint32_t c = 0;

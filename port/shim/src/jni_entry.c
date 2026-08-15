@@ -131,11 +131,16 @@ static void jrl_note_tid(uint32_t tid){
     if (g_jrl_nseen<JRL_TIDS) g_jrl_seen[g_jrl_nseen++]=tid;
 }
 static unsigned long g_jrl_mints_fwd;   /* fwd-declared use in jrl_mint; real counter below */
+static void jrl_summary(void);          /* defined below; jrl_mint fires it on the mint cadence */
 static void jrl_mint(uint32_t t){
     if (ht_kind(t)!=HK_LOCAL) return;
     uint32_t i=ht_index(t); if (i>=JRL_N) return;
     uint32_t tid=jrl_tid(); jrl_note_tid(tid);
     g_jrl_mints_fwd++;
+    /* Fire on MINTS too. The leak is driven by minting (every shim_call mints thiz + each object
+     * argument) while RESOLVES are comparatively rare, so a use-triggered summary never samples the
+     * quantity that actually overflows. */
+    if ((g_jrl_mints_fwd % 20000UL)==0UL) jrl_summary();
     g_jrl_tid[i]=tid; g_jrl_slot[i]=(uint32_t)(g_jrl_cur_slot<0?0:g_jrl_cur_slot);
 }
 /* COUNTERS EXIST SO THAT "no cross-thread use" IS A RESULT RATHER THAN A SILENCE.
@@ -153,9 +158,9 @@ static void jrl_summary(void){
      * abort), this is exactly how many ART global refs would be held at once, against ART's ~51200
      * global-ref ceiling. Measuring it costs one walk of a pool and settles the question before any
      * fix is written — the alternative being to build it and discover the ceiling on the phone. */
-    LOG("[jnireflog] SUMMARY mints=%lu uses=%lu cross_thread=%lu untracked_use=%lu dispatch_tids=%u [%s] live_local=%u live_global=%u",
+    LOG("[jnireflog] SUMMARY mints=%lu uses=%lu cross_thread=%lu untracked_use=%lu dispatch_tids=%u [%s] live_local=%u live_global=%u frame_depth=%u",
         g_jrl_mints_fwd, g_jrl_uses, g_jrl_cross, g_jrl_untracked, g_jrl_nseen, tids,
-        ht_live(HT(),HK_LOCAL), ht_live(HT(),HK_GLOBAL));
+        ht_live(HT(),HK_LOCAL), ht_live(HT(),HK_GLOBAL), ht_frame_depth(HT()));
 }
 static void jrl_use(uint32_t t, void *r){
     if (ht_kind(t)!=HK_LOCAL) return;

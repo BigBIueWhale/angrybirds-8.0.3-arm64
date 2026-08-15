@@ -74,6 +74,13 @@ void     ht_frame_pop (handle_table *t, uint32_t mark);     /* free locals creat
 
 /* Test introspection: number of live slots of a kind. */
 uint32_t ht_live(handle_table *t, int kind);
+/* Depth of the local-ref frame stack. R775ex: if locals are leaking, this says whether they are
+ * leaking WITH their frame entry (depth grows in step with live locals => the pop is never reached)
+ * or WITHOUT one (depth flat while live grows => they were never recorded for release at all).
+ * Those two have completely different fixes, and no other counter separates them. */
+#ifdef ABSHIM_JNIREFLOG
+uint32_t ht_frame_depth(handle_table *t);
+#endif
 
 #ifdef ABSHIM_JNITLS
 /* R775eu. When guest-visible refs are backed by real GLOBAL refs (so they survive being resolved from

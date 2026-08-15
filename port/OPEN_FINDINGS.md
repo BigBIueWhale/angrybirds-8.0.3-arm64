@@ -9428,6 +9428,63 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🏛️ R775ex — **THE ROOT CAUSE IS ARCHITECTURAL, AND THE REPO ALREADY DOCUMENTS THE DESIGN IT DEPARTED FROM: the JNI local-ref frame is supposed to be PER-GEC, and there is exactly ONE.**
+
+`handle_table.h`'s own header comment, written when the table was designed:
+
+    * Lifetime is kept in lockstep with the real ref by the JNI bridge (Phase D):
+    * locals are activation-scoped via a PER-GEC frame stack (freed at thunk return
+    * + on explicit DeleteLocalRef); globals persist until DeleteGlobalRef.
+
+**There is no per-GEC frame anywhere in the shim.** `grep` finds one stack — `t->frame` — marked and
+popped from exactly two places, both global: `shim_call` (jni_entry.c:6444/:6623) and
+`Push/PopLocalFrame` via a global `lframe[64]` (:3966/:3967). And `dispatch.h:29` states the
+assumption in as many words: `tls_store[256]; /* key -> value (single-GEC host; per-GEC on device) */`.
+
+🎯 **ONE STACK + MANY GREEN THREADS EXPLAINS BOTH FAILURES AT ONCE, which no previous single
+explanation did:**
+* **Premature free →** the observed crash. `shim_call` pops back to *its* mark, taking with it every
+  local minted in that window **by other GECs that are still alive**. Their tokens then name a
+  reference that has been released, or a slot another thread has since refilled — and ART rejects it
+  as `use of invalid jobject`, from the wrong thread, exactly as measured.
+* **Leak →** R775ew's global-ref overflow. When activations interleave, ranges that a pop skipped
+  over are never popped by anyone, so those tokens live until the process dies. Invisible while a
+  token was a table slot; fatal once each pins an ART global ref.
+
+📌 **SO THE FIX IS THE ONE THE HEADER ALREADY PRESCRIBES — a frame stack per GEC** — not more
+bookkeeping bolted onto the single one. That also subsumes `ABSHIM_JNITLS`: with correct per-GEC
+lifetime, a local is released while its own context is still current, and the cross-thread resolve
+that ART rejects stops arising. **`ABSHIM_JNITLS` should be treated as the experiment that PROVED the
+mechanism (R775ew), not as the shape of the repair.**
+
+⚠️ **STATED AS A CODE-READING RESULT.** The single-stack fact and the header's contradiction are
+verified by grep; that this interleaving is what produces the two observed failures is a mechanism
+argument consistent with every measurement so far, **not yet a measurement of its own.**
+`ABSHIM_JNIREFLOG` now reports `frame_depth` beside `live_local`, and summaries fire on MINTS as well
+as resolves — because resolves are rare and the leak is driven by minting, so the old cadence could
+never sample the quantity that overflows.
+
+🔁 **AND THE CROSS-THREAD SIGNATURE REPRODUCED A THIRD TIME on that fresh build (`b77bed740bb5bcd0`),
+which is what the run did establish:**
+
+    [jnireflog] CROSS-THREAD local ref: obj=0x7f8dddffec78 minted_by_tid=2819 used_by_tid=2808 slot=192
+    Abort message: '… use of invalid jobject 0x7f8dddffec78'
+
+Same object, same **slot 192** (`ReleaseByteArrayElements`), two different threads, low bits `ec78`
+again — now seen across three independent builds and address spaces.
+
+🐛 **TWO HARNESS DEFECTS OF MY OWN, BOTH CAUGHT HERE, BOTH THE SAME SHAPE AS EVERYTHING ELSE THIS
+SESSION.**
+1. **A FAILED BUILD LEFT THE PREVIOUS ARTIFACT IN PLACE AND THE RUN USED IT.** `jrl_mint` called
+   `jrl_summary` before its definition — two hard compile errors — but `out/…-jnireflog-….apk` still
+   held the *earlier* binary under the same name, so the run "succeeded" and reported the old
+   probe's fields. The tell was a missing `frame_depth=` column, not any error I had noticed.
+   **Distinctly-named flags (`-htgen`, `-jnitls`) fail loudly by leaving no file; a flag that reuses
+   its name fails silently.** Now: move the artifact aside before rebuilding, and check the digest
+   moved.
+2. **The first `frame_depth` reading came from the WRONG CONTAINER** — `docker ps -q | head -1` while
+   two probe containers were up. Select by `ABSHIM_HANGWATCH_TAG`, never by position.
+
 ## ✅⚠️ R775ew — **THE DIAGNOSIS IS CONFIRMED BY INTERVENTION: `ABSHIM_JNITLS` ELIMINATES THE "invalid jobject" CRASH (0 in 558 entries, expected 4.2). It also leaks global refs and dies of that instead — so the mechanism is proven and the implementation is not shippable.**
 
     CONTROL         671 entries   5 deaths   ALL 'use of invalid jobject'      1 per 134
