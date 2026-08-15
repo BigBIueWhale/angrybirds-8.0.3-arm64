@@ -308,6 +308,40 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
+## 🔴 BUG #6 — **THE APP IS UNACCEPTABLY SLOW, AND IT IS *NOT* FRAME RATE (owner report, 2026-08-15)**
+
+**In the owner's own words:**
+
+> *"it's laughable how bad the performance of the app has been."*
+>
+> *"the level selector is still extremely slow. Embarrasing. **And it's not a matter of FPS either.**
+> You know better than anyone that there's **lack of responsiveness after a menu operation, sometimes
+> for full seconds**. There's often **latency** too."*
+>
+> *"And there are **many** operations too, **throughout the app**."*
+
+**So the symptom is INPUT→RESPONSE LATENCY, not frame rate**, it affects **many operations across the
+whole app** (not only the level selector), and the stalls run to **whole seconds**.
+
+⛔ **DO NOT ANSWER THIS WITH fps NUMBERS.** Every performance figure this project has produced measures
+**frame intervals**, and `ABSHIM_FRAMEHIST` buckets everything ≥128 ms together — a 129 ms hitch and a
+3-second freeze are indistinguishable in it. Reporting p50/p90/p99 at this bug is answering a question
+the owner did not ask. See R775fg.
+
+🎯 **THE INSTRUMENT TO USE INSTEAD:** `ABSHIM_SLOWCALL` — logs any native call over 120 ms **split into
+BEL-wait vs body**, which separates *"another call held the lock"* from *"this call was slow"*.
+⚠️ **It is NOT in the owner's build** (`slowcall=n`), so any past "no long calls" reading from their
+artifact meant *no instrument*, not *no stalls*.
+
+📌 **THE MECHANISM IS ALREADY ON RECORD:** R772j measured **one `nativeUpdate` holding the coarse BEL
+for 6015 ms**, and input takes that same lock (`MyInputHandler_nativeInput` → `shim_call`) — so a touch
+arriving during such a hold **must** queue behind it. Android's own DropBox recorded
+`Input dispatching timed out … Waited 10000ms` with CPU at 1.4% (R570) — blocked, not spinning.
+
+**WHEN THE PHONE IS BACK, for this bug:** install a `SLOWCALL` build, then *use the menus normally* —
+level selector, episode select, shop, settings — and collect `[slowcall]` lines. The question is
+**which calls exceed 120 ms, how long the worst ones are, and whether the time is BEL-wait or body.**
+
 ## 🐛 BUG #5 — the owner's crash. THE HIGHEST-VALUE THING TO DO WITH A CONNECTED PHONE.
 
 Everything below is prepared, built and waiting. ⚠️ **The phrase that used to sit here — "none of it

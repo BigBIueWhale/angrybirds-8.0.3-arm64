@@ -112,7 +112,18 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 📏 **The floors bind all of the above: ~10% on the phone harness (R775u), and the x86 mirror is
 > 82-86% CPU-bound (R775bs).** A percent-scale claim under those floors is *unresolved*, not true.
 >
-> 🎯 **WHAT IS GENUINELY OPEN** — small, and none of it is performance:
+> 🔴 **PERFORMANCE IS OPEN AGAIN, AND IT IS THE OWNER'S LOUDEST COMPLAINT (R775fg, 2026-08-15).**
+> They report the app as *"laughable"*, the level selector as *"extremely slow. Embarrasing"*, and —
+> the part that matters most — ***"it's not a matter of FPS either… lack of responsiveness after a
+> menu operation, sometimes for full seconds"***, across ***"many operations, throughout the app"***.
+> **Every performance number in this file measures FRAME INTERVALS, which cannot express that.**
+> `ABSHIM_FRAMEHIST`'s top bucket is `>128 ms`, so a 129 ms hitch and a 3-second freeze are the same
+> datum; R775fa's "clean null" fps A/B compared `overflow=41` vs `41` and is **void for this
+> question**. The instrument that fits — `ABSHIM_SLOWCALL`, which splits a >120 ms call into
+> BEL-wait vs body — is **not in the owner's build** (`slowcall=n`, R775cu). **Target the longest BEL
+> hold on the INPUT path, not fps.**
+>
+> 🎯 **THE REST OF WHAT IS OPEN** — small:
 >
 > * **R775h's teardown control** — needs a natural cached-process reclaim to observe. **The ONLY
 >   device item still outstanding, and it cannot be forced.**
@@ -9427,6 +9438,59 @@ stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ 
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
+
+## 🔴🔴🔴 R775fg — **OWNER REPORT, 2026-08-15: THE APP IS UNACCEPTABLY SLOW AND IT IS *NOT* FRAME RATE. Multi-second unresponsiveness after menu operations, throughout the app. My instrument was structurally incapable of seeing it.**
+
+**In the owner's own words, recorded verbatim because paraphrasing them is how this got missed:**
+
+> *"whatever performance profiler you're using is not doing a very good job because it's laughable how
+> bad the performance of the app has been."*
+>
+> *"the level selector is still extremely slow. Embarrasing. **And it's not a matter of FPS either.**
+> You know better than anyone that there's **lack of responsiveness after a menu operation, sometimes
+> for full seconds**. There's often **latency** too."*
+>
+> *"And there are **many** operations too, **throughout the app**."*
+
+⛔ **THIS FALSIFIES THE HEADER'S "none of it is performance", AND IT FALSIFIES THE WAY I CLOSED THE
+PERFORMANCE THREAD.** Not the measurements — the **quantity measured**. Every performance conclusion
+in this file since R775al is about **frame intervals**: p50/p90/p99 throughput on a screen that is
+already running. **The owner is not complaining about throughput. They are complaining about
+INPUT→RESPONSE LATENCY**, which no percentile of a frame-interval histogram can express.
+
+🐛 **AND THE INSTRUMENT IS BLIND BY CONSTRUCTION — this is the defect, stated exactly:**
+
+    jni_entry.c   #define FH_BUCKETS 513u   /* 0.25 ms each: 0..128 ms, index 512 = overflow */
+                  fh_bucket[i > 512ull ? 512u : (unsigned)i]++;
+
+**Everything ≥128 ms lands in ONE bucket.** A 129 ms hitch and a **three-second freeze are the same
+number**. So:
+* `p50/p90/p99` cannot see a multi-second stall at all — 15,000 intervals with three 3-second freezes
+  still reports `p99 ≈ 38 ms`.
+* R775fa's fps A/B — which I reported as a **clean null** — compared `overflow(>128ms)=41` against
+  `41`. **Those two arms could differ by 41×200 ms versus 41×3 s and the comparison would look
+  identical.** That null is void for the question the owner is asking. It remains valid only for
+  steady-state frame time, which is not what anyone is complaining about.
+
+🎯 **THE RIGHT INSTRUMENT ALREADY EXISTS AND IS NOT IN THEIR BUILD.** `ABSHIM_SLOWCALL` logs every
+native call whose total exceeds 120 ms, **split into BEL-wait versus body** — i.e. it distinguishes
+*"another call held the lock"* from *"this call was itself slow"*, which is exactly the fork this
+question needs. R775cu already found the owner's build reads **`slowcall=n`**: the probe is absent, so
+every "no long calls seen" reading from their artifact meant **no instrument**, not no stalls.
+
+📌 **AND THE MECHANISM IS ALREADY ON RECORD, UNPURSUED FOR THE LATENCY QUESTION:**
+* **R772j: ONE `nativeUpdate` held the coarse BEL for 6015 ms.** Input takes that same lock
+  (`jni_thunks.gen.c`, `MyInputHandler_nativeInput` → `shim_call`), so **a touch arriving inside that
+  window must queue behind it** — a multi-second unresponsive period, by construction.
+* **R570: Android's own DropBox recorded `Input dispatching timed out … Waited 10000ms`, CPU 1.4%** —
+  blocked, not spinning. That is the operating system independently observing the owner's complaint.
+* **R775ct: the level-select screen hitches ~0.8 times a second with nobody touching it.**
+
+⏭️ **WHAT THIS CHANGES, and it is not a small correction:** the performance thread is **REOPENED**, on
+a different axis. The target is **not fps** and not the emulator's 82-86% share; it is **the length of
+the longest BEL hold on the input path, and how often the input path waits behind one**. Those are
+different quantities with different fixes, and the second has never been measured on the owner's
+build. **Anything that reports only frame percentiles is answering a question nobody asked.**
 
 ## 🐛 R775ff — **DRY-RUNNING THE DEVICE PROCEDURE FOUND TWO DEFECTS IN IT, BOTH MINE, BOTH WOULD HAVE LANDED IN THE WINDOW WITH THE PHONE IN HAND.**
 
