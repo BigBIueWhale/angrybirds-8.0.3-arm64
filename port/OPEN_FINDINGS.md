@@ -9428,6 +9428,48 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛 R775ff — **DRY-RUNNING THE DEVICE PROCEDURE FOUND TWO DEFECTS IN IT, BOTH MINE, BOTH WOULD HAVE LANDED IN THE WINDOW WITH THE PHONE IN HAND.**
+
+The standing rule is: when the phone is away, **dry-run the device procedure** — R772w/R772x found two
+window-costing defects that way that reading never would. I wrote a new procedure into ONDEVICE.md
+this session (install the fix, play, capture) and had not run any of it.
+
+**1. I told the owner to use the install path the project already abandoned.** The block said
+`"$ADB" install -r …`. But R775as measured the **streaming** `adb install` path stalling **4 times in
+9**, and `push` + `pm install` — what `install_apk` does — at **9/9**; six phone scripts already use
+`install_apk`, and the one that did not was fixed for exactly this reason. It also **verifies the
+installed artifact on the device by hash** (R73), which answers "is the phone actually running
+`d81f9f5744f53119`?" — the single question this session got wrong in half a dozen other forms.
+Corrected to `install_apk`, with the reasoning written beside it.
+
+**2. `install_apk` with no device SITS SILENT FOR 120 SECONDS.** Dry-run, timed:
+
+    before:  wall 120s, output: (nothing at all), then failure
+    after:   wall   0s, "install: no device is attached (adb devices lists none) — nothing to install.
+                         Check the cable, the authorisation prompt on the phone, and `adb devices`."
+
+`wait_for_pm`'s cap is 120 with a `sleep 1` per iteration, against an `adb shell` that fails
+instantly — so a missing device produces two minutes of silence. **A person watching that cannot tell
+"installing a 98 MB APK" from "wedged"**, and the procedure now points them straight at this command.
+Fixed with a two-second device check at the top.
+
+✅ **POSITIVE CONTROL, because a bail that fires when it should not would break every emulator script
+that installs:** a real run with a live device still reports `install=ok`, reaches gameplay
+(`level marker seen: 1`) and survives its entries. **No device ⇒ instant clear failure; device ⇒
+unchanged.**
+
+🐛 **AND THE FIRST VERSION OF THE FIX BROKE 13 TEST CASES — the gate caught it immediately.**
+`lib_install_test.sh` drives a **stubbed** adb which does not implement `devices` and returns empty;
+my check read that as "no device" and bailed, failing 13 of its 40 cases. **Empty output was
+"unknown", not "none"** — the same absence-of-evidence error as everything else this session, now in a
+guard written *to prevent* a silent failure. Narrowed to fire only when adb genuinely answered (the
+`List of devices attached` header present) and listed nothing; absent the header it falls through and
+proves nothing. Both directions verified: **ALL 40 INSTALL CASES PASSED** on the stub, 0 s clear bail
+against real adb.
+
+📌 **NEITHER WAS FINDABLE BY READING** — the first needed the record's install history, the second
+needed a stopwatch. That is the whole argument for dry-running a procedure you cannot yet execute.
+
 ## 🐛 R775fe — **MY MEMORY-INDEX CLEANUP SILENTLY DISABLED A REPO GATE. `precommit` stayed green for ~40 commits; `validate_all` caught it.**
 
 Earlier this session the memory index was over its read limit (26.4 KB against ~24.4 KB), so entries

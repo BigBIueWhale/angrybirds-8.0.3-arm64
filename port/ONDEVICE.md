@@ -367,10 +367,19 @@ flags are verified present in the **arm64** `.so`, not merely in the filename.
 "$ADB" devices                                    # check, never assume
 bash port/validation/phone_verify_all.sh          # baseline the phone as it stands
 ```
-Then install the candidate — **`install -r`, never `uninstall`**, so saves and stars survive:
+Then install the candidate — **never `uninstall`**, so saves and stars survive. **Use `install_apk`,
+not a bare `adb install -r`:**
 ```bash
-"$ADB" install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-gecframe-jnitls-luainsb-belyield30ms-quiet.apk
+. port/validation/lib_install.sh
+install_apk out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-gecframe-jnitls-luainsb-belyield30ms-quiet.apk
 ```
+⚠️ **This block first said `"$ADB" install -r …`, which is wrong twice over and would have been found
+the expensive way.** (a) That is the **streaming** path R775as measured stalling **4 times in 9**;
+`push` + `pm install`, which is what `install_apk` does, was 9/9. (b) `install_apk` **verifies the
+installed artifact on the device by hash** (R73) — so you learn immediately that the phone is running
+`d81f9f5744f53119` and not something older, which is the single question this whole session kept
+getting wrong in other forms. Six phone scripts already use it; the one that did not was fixed for
+exactly this reason. `install_apk` still uses `-r` underneath, so saves survive either way.
 **Then play it the way the owner does: enter levels repeatedly.** The bug is a level-entry crash at
 roughly **1 in 3 entries on the A56** (vs 1 in 134 on the mirror), so ~20 entries without a crash is
 already strong on hardware — far cheaper to falsify there than here. If it does crash, run

@@ -227,6 +227,25 @@ assert_device_running() {
 install_apk() {                       # $1 = host path to apk   $2 = tries (default 3)
     local apk="$1" tries="${2:-3}" t out want got path
     [ -f "$apk" ] || { echo "  install: $apk does not exist — nothing to install"; return 1; }
+    # R775ff: say something IMMEDIATELY when there is no device. Dry-running the owner-facing
+    # procedure with the phone absent, this function sat SILENT for 120 s (wait_for_pm's cap, one
+    # `sleep 1` per iteration against an `adb shell` that fails instantly) and printed nothing at all
+    # before failing. A person watching that has no way to tell "installing" from "wedged", and the
+    # ONDEVICE procedure now tells them to run exactly this command — so the silence would land on
+    # them, in the window, with the phone in hand. Two seconds of checking removes it.
+    # Fire ONLY when adb genuinely answered and listed nothing. A stub adb (lib_install_test.sh drives
+    # one) does not implement `devices` and returns empty — which is "unknown", not "no device", and
+    # bailing on it broke 13 of that suite's cases. Require the real header before drawing a
+    # conclusion; absent it, fall through to the old behaviour and prove nothing here.
+    local _dv; _dv="$(adb devices 2>/dev/null)"
+    case "$_dv" in
+        *"List of devices attached"*)
+            if [ "$(printf '%s\n' "$_dv" | sed -n '2,$p' | grep -c 'device$')" = 0 ]; then
+                echo "  install: no device is attached (adb devices lists none) — nothing to install."
+                echo "           Check the cable, the authorisation prompt on the phone, and \`adb devices\`."
+                return 1
+            fi ;;
+    esac
     want=$(sha256sum "$apk" | cut -d' ' -f1)
     if ! wait_for_pm 120; then
         echo "  install: the package service never became available — the device is not ready,"
