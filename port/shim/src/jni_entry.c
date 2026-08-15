@@ -6402,6 +6402,14 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * ZERO lines for exactly that reason - the boot call was still running. It is the right shape for
      * catching input spikes (those end) and the wrong shape for diagnosing a hang; a hang needs
      * entry-side logging plus a watchdog, which the sched-dump already provides. */
+#ifdef ABSHIM_GPROF
+    /* R775fn: EXACT emulated bytes for THIS call. gprof_dump's delta is "since the last dump",
+     * which spans the normal frames BETWEEN slow calls -- so R775fm's per-stall byte figures
+     * were never scoped to the stall, and the data said so: a 131 ms call reported MORE bytes
+     * than a 1214 ms one. g_prof_bytes is one counter, so entry/exit subtraction is exact and
+     * costs a single load. */
+    uint64_t _sc_b0 = g_prof_bytes;
+#endif
     uint64_t _sc_want = slowcall_now_ns();
     /* JAVA-SIDE GAP. R70 established the Java half uses RENDERMODE_CONTINUOUSLY (it never calls
      * setRenderMode), so GLSurfaceView's GLThread loops calling onDrawFrame -> nativeUpdate as fast as
@@ -6689,10 +6697,22 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
           sc_w[_b] += (_sc_got - _sc_want); sc_b[_b] += (_sc_end - _sc_got); sc_n[_b]++; }
         /* 120 ms: well above a healthy frame at the measured ~20 fps, well below the spikes. */
         if (bel_ms + body_ms > 120.0) {
+            /* R775fn: the emubytes field exists ONLY in a GPROF build. Adding it unconditionally
+             * changed the format string in every SLOWCALL build -- and BELYIELD->BELFAIR->SLOWCALL is
+             * an #ifdef CHAIN, so that moved FIVE documented artifacts off their hashes (caught by
+             * rebuild_pinned). A diagnostic must not alter a build that does not ask for it. */
+#ifdef ABSHIM_GPROF
+            LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms emubytes=%llu  (%s)",
+                name, bel_ms + body_ms, bel_ms, body_ms,
+                (unsigned long long)(g_prof_bytes - _sc_b0),
+                bel_ms > body_ms ? "WAITED for the BEL - another call held it"
+                                 : "THIS call was slow - not lock contention");
+#else
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms  (%s)",
                 name, bel_ms + body_ms, bel_ms, body_ms,
                 bel_ms > body_ms ? "WAITED for the BEL - another call held it"
                                  : "THIS call was slow - not lock contention");
+#endif
 #ifdef ABSHIM_GPROF
             /* R775fm: PROFILE THE STALL, NOT THE RUN. gprof_dump reports bytes-since-last-dump and is
              * normally called from the 300-frame heartbeat — so its delta spans ~6 s and a 1.1 s stall

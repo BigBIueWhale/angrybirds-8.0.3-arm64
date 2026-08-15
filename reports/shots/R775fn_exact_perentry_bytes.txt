@@ -1,0 +1,30 @@
+# R775fn — EXACT emulated bytes per level entry, via entry/exit subtraction of g_prof_bytes.
+# ~1.28e9 bytes per entry, spread 1.1%. Corrects R775fm's 5.34e9 (which spanned inter-stall frames).
+
+== hangwatch: angrybirds-8.0.3-x86shim-slowcall-openlevels-belyield30ms-gprof-luainsb-luainsa.apk af8a1415924d5dcd… ==
+-- slowcall --
+[slowcall] Java_com_rovio_fusion_AudioOutput_nativeMixData total=138ms belwait=138ms body=1ms emubytes=309513952  (WAITED for the BEL - another call held it)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=6842ms belwait=0ms body=6842ms emubytes=6591446082  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=2920ms belwait=0ms body=2920ms emubytes=3905045236  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1397ms belwait=0ms body=1397ms emubytes=1309886270  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1150ms belwait=0ms body=1150ms emubytes=1275613832  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1154ms belwait=0ms body=1154ms emubytes=1267171998  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1269ms belwait=0ms body=1269ms emubytes=1279516760  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1219ms belwait=0ms body=1219ms emubytes=1272668352  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1206ms belwait=0ms body=1206ms emubytes=1269639980  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1242ms belwait=0ms body=1242ms emubytes=1273810952  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1184ms belwait=4ms body=1180ms emubytes=1277007228  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1229ms belwait=0ms body=1229ms emubytes=1282786790  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1210ms belwait=0ms body=1210ms emubytes=1278235902  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1201ms belwait=0ms body=1201ms emubytes=1282204872  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1184ms belwait=0ms body=1184ms emubytes=1273630604  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1194ms belwait=0ms body=1194ms emubytes=1277898634  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1234ms belwait=0ms body=1234ms emubytes=1284216072  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1250ms belwait=0ms body=1250ms emubytes=1283920152  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1229ms belwait=6ms body=1222ms emubytes=1280197822  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1255ms belwait=0ms body=1255ms emubytes=1283524096  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1176ms belwait=0ms body=1176ms emubytes=1275487420  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1262ms belwait=0ms body=1262ms emubytes=1280103272  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1211ms belwait=0ms body=1211ms emubytes=1274924996  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1247ms belwait=0ms body=1247ms emubytes=1270181814  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1133ms belwait=0ms body=1133ms emubytes=1270285794  (THIS call was slow - not lock contention)

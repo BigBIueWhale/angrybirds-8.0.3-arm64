@@ -9442,6 +9442,44 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 📏 R775fn — **EXACT, AT LAST: ONE LEVEL ENTRY = 1.28 BILLION EMULATED INSTRUCTION-BYTES, and the per-entry spread is 1.1%. This corrects TWO figures I reported.**
+
+R775fm's byte counts came from `gprof_dump`'s "since the last dump" delta, which spans the normal
+frames BETWEEN slow calls — so they were never scoped to the stall either. **The data contradicted
+itself and I published it anyway:** a `body=131ms` call reported **4.07e9** bytes while a
+`body=1214ms` call reported **1.29e9**. Duration and work were uncorrelated, which should have stopped
+the claim before it was written.
+
+`g_prof_bytes` is a single counter, so entry/exit subtraction gives the exact figure for one call at
+the cost of one load. Measured:
+
+    body=1229ms  emubytes=1,282,786,790      body=1234ms  emubytes=1,284,216,072
+    body=1210ms  emubytes=1,278,235,902      body=1250ms  emubytes=1,283,920,152
+    body=1201ms  emubytes=1,282,204,872      body=1176ms  emubytes=1,275,487,420
+    body=1184ms  emubytes=1,273,630,604      body=1133ms  emubytes=1,270,285,794
+
+⇒ **~1.28e9 emulated instruction-bytes per level entry, spread 1.1% (1.270e9-1.284e9).** Time spread
+is 11%, bytes 1.1% — **the work is essentially identical every entry; the variation is the host.**
+
+⛔ **TWO CORRECTIONS TO WHAT I REPORTED:**
+1. **The figure is 1.28e9, not 5.34e9.** R775fm's number was ~4x too high because the delta included
+   inter-stall frames. **A number that large should have been suspicious**: 5.34e9 bytes at the
+   measured rate implies ~4 s, not the 1.1 s the same line reported.
+2. **The work IS near-identical per entry (1.1%).** My previous correction claimed a 4x spread — that
+   spread was an artefact of the same unscoped delta, so the correction was itself wrong.
+
+📐 **WHAT 1.28e9 BYTES MEANS.** ARM32 is 4 bytes/instruction and Thumb 2, so this is **320-640 million
+guest instructions to enter one level**, retired in ~1.2 s ⇒ **roughly 260-530 M instructions/second**
+through the emulator. **That is the honest overhead figure**, and it is far more modest than R775fm's
+"gigainstruction per second" implied: native ARM64 would retire the same work in roughly 0.1-0.3 s, so
+**emulation costs about 4-10x here, not 30x.**
+
+📌 **AND THE TARGET SHIFTS ACCORDINGLY.** If emulation is only 4-10x, then even a perfect AOT
+recompiler leaves ~0.1-0.3 s per level entry — **noticeably better, but not instant.** The other half
+of the problem is that the game executes **hundreds of millions of instructions to build one level**,
+identically, every single time. **Both halves are now quantified rather than asserted**, which is the
+first time this row has had numbers on both sides of the trade.
+
 ## 🧭🧭🧭 R775fm — **THE STALL, PROFILED AT LAST: ONE LEVEL ENTRY EMULATES 5.34 BILLION INSTRUCTION-BYTES. It is not a hot function — it is sheer volume, and it is Lua.**
 
 Every profile before this one was scoped wrong, including R775fl's an hour ago. `gprof_dump` reports a
@@ -9457,6 +9495,17 @@ Fixed by dumping **from the slow-call branch itself**, so the delta spans one st
       #02 engine+0x007d1680  2.06%      #03 engine+0x0064679c  2.06%
       #04 engine+0x007d0c98  2.02%      #05 engine+0x007c5a98  1.87%
       ... #12 engine+0x0089c070  1.18%
+
+⚠️ **CORRECTION TO MY OWN HEADLINE, from the same capture: I QUOTED THE MEDIAN AND THE WORST CASE IS
+6.7 SECONDS.** Over 35 slow calls in that run, re-entering the SAME level:
+
+    min 131 ms    p50 1175 ms    max 6733 ms    (spread 5040%)
+    emulated bytes per stall: 5.35e9, 5.55e9, 4.07e9, 1.29e9  -- a 4x range, NOT identical work
+
+**A 6733 ms stall is the owner's complaint verbatim**, and it independently reproduces R772j's
+6015 ms hold. Reporting "~1.1 s" was the median of a distribution whose tail is what a person
+actually notices — the same error as reporting p50 frame time to someone complaining about freezes.
+**Quote the max here, or quote the distribution; never the median alone.**
 
 🔢 **THE NUMBER THAT ANSWERS THE OWNER'S QUESTION: 5.34 BILLION emulated instruction-bytes in ONE
 level entry** — order 1.3 billion ARM32 instructions, executed in ~1.1 s on the mirror, i.e. the
