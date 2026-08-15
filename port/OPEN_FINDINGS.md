@@ -9428,6 +9428,71 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯🎯🎯🎯🎯 R775eq — **BUG #5 IS DIAGNOSED. It is NOT a hang: it is `SIGABRT` from ART's CheckJNI — `use of invalid jobject` — raised on `GraphicsThread` from OUR OWN JNI bridge. Caught twice, identical signature.**
+
+Two independent containers, same build (`67469b196e316b33`), deaths at entry 43 and entry 59:
+
+    Abort message: 'art/runtime/java_vm_ext.cc:470] JNI DETECTED ERROR IN APPLICATION:
+                    use of invalid jobject 0x734598ff4c78'      (container a)
+                    use of invalid jobject 0x7715059fec78       (container b)
+    signal 6 (SIGABRT), code -6 (SI_TKILL)
+    pid 2722 tid 2752, name: GraphicsThread  >>> com.rovio.angrybirds <<<   (both)
+
+    #10  libAngryBirdsClassic.so (offset 0x90000) + 0xe394   <- env_dispatch_real, jni_entry.c
+    #09  art::JNI::GetArrayLength(JNIEnv*, jarray)           <- handed an invalid jarray
+    #08  art::Thread::DecodeJObject   #07 JniAbortF   #04 art::Runtime::Abort   #03 abort
+
+⛔ **FIRST, THIS KILLS THE "HANG" MODEL THAT SHAPED EVERY PRIOR ATTEMPT.** `emu_hangwatch`'s watchdog
+reported **`maxflat=0` in BOTH runs** — over 782 and 1075 samples, the process's CPU counter never went
+flat for even ONE 500 ms tick, right up to the instant it died. **It was executing at full rate and
+then aborted.** The "frames freeze, then it dies" signature that has been quoted since R775dw is an
+artefact of the frame counter: `jni_entry.c` logs `frame[N]` once per **300 frames**, so "frozen"
+only ever meant "fewer than 300 frames since the last line". *The instrument built to catch the hang
+proved there was no hang — a negative result from the thing's own detector, which is worth more than
+the positive it was built for.*
+
+🔍 **AND IT EXPLAINS EVERY EARLIER NULL AT ONCE.** `h_fatal 0` because the abort is **ART's**, not our
+fatal path. No ANR and no `am_kill` because nothing hung. The memory/corruption family (host RSS,
+guest arena, write-after-free — all closed in R775ee/ef) was innocent because this is not corruption.
+And the reason no previous capture ever showed the message: **Rovio's `google-breakpad` is compiled
+into the game and dumps a MICRODUMP to logcat first** — thousands of lines of hex `S`/`M` records —
+which is exactly the kind of flood a `tail -200` of the crash buffer drowns in. This is the first
+death captured since that collection was fixed.
+
+📐 **THE REGISTERS AGREE WITH THE STACK, INDEPENDENTLY.** Decoding Breakpad's `C` (CPU context) line
+by hand — `context_flags = 0x0010000b` confirms the AMD64 layout — gives `rdi=0xaa2 (2722)`,
+`rsi=0xac0 (2752)`, `rdx=6`, with `rcx=-1`/`r11=0x202` (the x86_64 syscall convention). That is
+`tgkill(tgid=2722, tid=2752, SIGABRT)` — pid and tid matching the tombstone exactly, and `RIP` landing
+in `libc.so+0x8dbe7` = `tgkill+7`. **Two independent decodings of the same event agree**, which is why
+this is recorded as a measurement and not a reading.
+
+🎯 **THE MECHANISM, and the part that is OURS.** `real_of(t)` is `ht_resolve(HT(), t)`, and
+`HT()` returns **`G.jni.ht` — ONE process-global handle table** (jni_entry.c:97,104). `ht_resolve`
+returns the stored pointer whenever its slot is marked `used` (handle_table.c:119-126) — **it has no
+way to know ART has already invalidated the underlying reference.** But JNI **local** references are
+per-thread AND per-frame: ART frees them when a native call returns to Java, and they are never valid
+on another thread. The shim mints `HK_LOCAL` tokens freely — `FindClass` (case 6),
+`GetObjectClass` (31), `ExceptionOccurred` (15), `NewLocalRef` (25) — and the local-frame stack is
+itself global, its own comment conceding *"single guest, under BEL"* (jni_entry.c:3611). **So a token
+can outlive the reference it names, and resolving it hands ART a dangling jobject.** The crash is on
+`GraphicsThread` both times, which is exactly where a cross-thread local ref would surface.
+
+📌 **PROVEN vs HYPOTHESISED — stated separately, because the difference decides what to build next.**
+* **PROVEN:** the abort, its message, the thread, the stack through our `env_dispatch_real`, the
+  absence of any CPU stall, and that `ht_resolve` cannot detect an invalidated reference.
+* **HYPOTHESISED:** *which* token goes stale, and by which of the two routes (frame-pop vs
+  cross-thread). Both are consistent with the evidence; neither is yet demonstrated.
+* 🔎 **One clue worth keeping: the two invalid jobjects are `…98ff4c78` and `…059fec78` — DIFFERENT
+  bases, IDENTICAL low bits `c78`.** A recurring slot, not random corruption. That is a testable
+  handle: log the token→jobject pair at mint and at resolve, and the stale one should be identifiable
+  by construction rather than by guesswork.
+
+⚠️ **DO NOT "FIX" THIS BY PROMOTING EVERY LOCAL TO A GLOBAL REF.** That leaks — global refs are never
+collected — and this engine mints them per frame. The fix has to preserve JNI's actual lifetime rules,
+not evade them. **And note CheckJNI is what turned a silent error into a clean abort here; the owner's
+phone may run with it OFF, where the same dangling reference is simply DEREFERENCED. That is the more
+dangerous case and it is consistent with the owner's ~1-in-3 rate against the mirror's ~1-in-450.**
+
 ## 🔧 R775ep — **BUILT `emu_hangwatch.sh`: catch bug #5 WHILE IT IS HUNG instead of autopsying it. Its own selftest caught that my first detector did not work — and that the control which "passed" was vacuous.**
 
 Every bug #5 capture so far fires on `[ -z "$(pidof)" ]` — **only once the process is already gone.**
