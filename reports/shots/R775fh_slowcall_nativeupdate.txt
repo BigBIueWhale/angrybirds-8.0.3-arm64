@@ -1,0 +1,33 @@
+# R775fh — the owner's multi-second stall, measured. ABSHIM_SLOWCALL, x86 mirror, 30 level entries.
+# build: angrybirds-8.0.3-x86shim-slowcall-openlevels-belyield30ms-luainsb-luainsa.apk
+# 25 calls over 120 ms, ALL nativeUpdate. body p50 1125 ms, max 1294 ms. belwait 0-5 ms.
+# => NOT lock contention. The frame call's own body takes over a second.
+# Distilled: the raw run log appends logcat whose timestamps predate its progress lines.
+
+== hangwatch: angrybirds-8.0.3-x86shim-slowcall-openlevels-belyield30ms-luainsb-luainsa.apk 67469b196e316b33… ==
+-- slowcall --
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1049ms belwait=0ms body=1049ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1112ms belwait=0ms body=1112ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1049ms belwait=0ms body=1049ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1024ms belwait=0ms body=1024ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1065ms belwait=0ms body=1065ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1055ms belwait=0ms body=1055ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=987ms belwait=0ms body=987ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1041ms belwait=0ms body=1041ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1125ms belwait=0ms body=1125ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1135ms belwait=2ms body=1133ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1145ms belwait=0ms body=1145ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1121ms belwait=0ms body=1121ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1177ms belwait=0ms body=1177ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1167ms belwait=0ms body=1167ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1178ms belwait=0ms body=1178ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1118ms belwait=0ms body=1118ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1196ms belwait=0ms body=1196ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1142ms belwait=5ms body=1137ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1109ms belwait=0ms body=1109ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1123ms belwait=0ms body=1123ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1138ms belwait=0ms body=1138ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1294ms belwait=0ms body=1294ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1235ms belwait=0ms body=1235ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1146ms belwait=0ms body=1146ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1292ms belwait=0ms body=1292ms  (THIS call was slow - not lock contention)

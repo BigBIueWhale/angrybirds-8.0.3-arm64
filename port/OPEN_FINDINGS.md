@@ -120,8 +120,11 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > `ABSHIM_FRAMEHIST`'s top bucket is `>128 ms`, so a 129 ms hitch and a 3-second freeze are the same
 > datum; R775fa's "clean null" fps A/B compared `overflow=41` vs `41` and is **void for this
 > question**. The instrument that fits — `ABSHIM_SLOWCALL`, which splits a >120 ms call into
-> BEL-wait vs body — is **not in the owner's build** (`slowcall=n`, R775cu). **Target the longest BEL
-> hold on the INPUT path, not fps.**
+> BEL-wait vs body — is **not in the owner's build** (`slowcall=n`, R775cu).
+> ✅ **NOW MEASURED (R775fh): 25 calls over 120 ms, ALL `nativeUpdate`, body p50 1125 ms / max 1294 ms,
+> `belwait` 0-5 ms. NOT lock contention — the frame call itself takes over a second.** ⛔ This
+> **refutes** the "longest BEL hold on the input path" target that stood here for one hour. **Target
+> what is INSIDE `nativeUpdate`'s body — not the lock, not fps.**
 >
 > 🎯 **THE REST OF WHAT IS OPEN** — small:
 >
@@ -9438,6 +9441,37 @@ stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ 
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
+
+## 🎯🎯🎯 R775fh — **THE OWNER'S STALL IS MEASURED: `nativeUpdate` BODIES OF ~1.1 SECONDS, AND IT IS *NOT* LOCK CONTENTION. This refutes R775fg's own stated target within the hour.**
+
+First run with the instrument that fits the complaint (`ABSHIM_SLOWCALL`, x86 mirror, 30 level
+entries — i.e. menu operations, which is what the owner says is slow):
+
+    25 calls over 120 ms — ALL of them Java_..._NativeApplication_nativeUpdate
+    body:    min 987 ms   p50 1125 ms   p90 1235 ms   max 1294 ms
+    belwait: worst observed 5 ms   (0 ms on almost every line)
+
+    [slowcall] nativeUpdate total=1294ms belwait=0ms body=1294ms  (THIS call was slow - not lock contention)
+
+⛔ **THE LOCK IS NOT THE PROBLEM, AND I HAD JUST WRITTEN THAT IT WAS.** R775fg — filed an hour before
+this — named the target as *"the longest BEL hold on the INPUT path, and how often the input path
+waits behind one"*, reasoning from R772j's 6015 ms hold and R570's ANR. **Measured: `belwait` is 0-5 ms.
+Nothing is queuing behind anything.** The frame call itself takes over a second, and during it the app
+renders nothing and accepts no input — which is the owner's symptom exactly, reached by a completely
+different route than the one I predicted. *The mechanism was plausible, on record, and wrong; one run
+of the right instrument settled it.*
+
+📉 **AND IT SHOWS PRECISELY WHY THE fps WORK COULD NEVER HAVE FOUND THIS.** A 1294 ms frame is one
+`overflow(>128ms)` tick in `ABSHIM_FRAMEHIST` — indistinguishable from a 129 ms hitch. **Twenty-five
+stalls averaging 1.1 s are, to every percentile this project has published, twenty-five identical
+tally marks.** p50 stays at 20 ms because the other 15,000 frames are fine.
+
+⏭️ **THE QUESTION IS NOW WELL-POSED FOR THE FIRST TIME: what is inside `nativeUpdate`'s body for 1.1
+seconds?** It is the frame driver, so in single-thread mode it does update *and* render, and these
+samples are taken across level entry — asset load and scene construction are the obvious suspects, and
+R773f's LZMA family and R775cy's surviving range coder are already-measured candidates for where that
+time goes. **Not yet measured, and deliberately not guessed at here.** ⚠️ **And this is the x86 mirror:
+the A56 is slower per guest instruction, so the device figure is likely WORSE, not better.**
 
 ## 🔴🔴🔴 R775fg — **OWNER REPORT, 2026-08-15: THE APP IS UNACCEPTABLY SLOW AND IT IS *NOT* FRAME RATE. Multi-second unresponsiveness after menu operations, throughout the app. My instrument was structurally incapable of seeing it.**
 
