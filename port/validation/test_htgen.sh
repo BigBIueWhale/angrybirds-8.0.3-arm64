@@ -46,7 +46,7 @@ for mode in baseline htgen; do
     n_ok=$(grep -c '\[ ok \]' "$OUT" 2>/dev/null)
     n_bad=$(grep -c '\[FAIL\]' "$OUT" 2>/dev/null)
     if [ "$rc" = 0 ] && [ "${n_bad:-0}" = 0 ]; then
-        say "  [ ok ] $mode: ${n_ok} assertions"
+        say "  [ OK ] $mode: ${n_ok} assertions"
     else
         say "  [FAIL] $mode: ${n_bad} failing assertion(s)"
         grep '\[FAIL\]' "$OUT" | head -6 | sed 's/^/         /'
@@ -62,7 +62,7 @@ if [ -f "$TMP/baseline.out" ] && [ -f "$TMP/htgen.out" ]; then
         say "  [FAIL] both builds ran the same number of assertions ($b) — ABSHIM_HTGEN may be inert"
         FAIL=1
     else
-        say "  [ ok ] the flag changes the program (baseline $b vs htgen $g assertions)"
+        say "  [ OK ] the flag changes the program (baseline $b vs htgen $g assertions)"
     fi
 fi
 
