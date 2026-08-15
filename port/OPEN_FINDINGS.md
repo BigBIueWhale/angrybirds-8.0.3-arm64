@@ -9442,6 +9442,44 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔⛔ R775fo — **EVERY PERFORMANCE MEASUREMENT I TOOK TODAY WAS ON THE WRONG PROGRAM — the x86 script defaults the native Lua VM OFF, and its own comment says R300 lost a measurement to exactly that. Re-measured on the product configuration.**
+
+`build_apk_x86_release.sh:40-44`, which I did not read before using it:
+
+    # R301: SAY SO WHEN THIS PROXY DOES NOT MIRROR THE PRODUCT. build_apk.sh ships the native Lua VM
+    # (ABSHIM_LUAVM_FAST) ON; this script defaults it OFF. R300 lost a measurement to exactly that
+
+**Every build behind R775fh-R775fn — the slowcall times, the memcmp counts, the caller attribution,
+the gprof tables, the exact byte counts — was compiled WITHOUT the native Lua VM.** The deliverable
+ships it (`verify_apk`: `[ OK ] native Lua VM`). `ABSHIM_MIRROR=1` exists precisely to prevent this and
+says so: *"remembering four flags is how the next measurement gets taken on the wrong program."*
+
+**Re-measured with `ABSHIM_MIRROR=1`:**
+
+    PRODUCT config     body 1087-1460 ms   emubytes 1.199e9-1.205e9   (spread 0.5%)
+    what I measured    body 1133-1262 ms   emubytes 1.270e9-1.284e9   (spread 1.1%)
+
+⇒ **~1.20e9 emulated instruction-bytes per level entry, not 1.28e9 — my figure was ~6% high.**
+✅ **The qualitative findings survive** (not lock contention; work near-identical per entry; diffuse),
+but the magnitude was quoted from a different program, which is exactly the defect R300/R301 exist to
+stop. **The proxy is only a proxy when you say `ABSHIM_MIRROR=1`.**
+
+📉 **AND A REAL RESULT FALLS OUT: THE NATIVE LUA VM SAVES ONLY ~6% OF LEVEL-ENTRY EMULATION**
+(1.28e9 → 1.20e9). It was built for, and measured on, *gameplay* opcode throughput. **Level loading is
+not where it helps** — which is worth knowing before anyone proposes extending it to fix load latency.
+
+⛔ **AND THE HEADLINE FINDING WAS ALREADY IN THE RECORD, WITH WORSE NUMBERS, ON THE PHONE.** The same
+file's `ABSHIM_SLOWCALL` comment:
+
+    # The user's complaint is "10 seconds to respond to a click", and the spikes behind it
+    # (nativeUpdate bodies of 3.7 s / 6.5 s / 80 s, all with belwait=0, so guest work rather than
+    # lock contention) have only ever been sampled on the phone.
+
+**`belwait=0`, guest work not lock contention — already established, on the A56, with bodies up to
+80 SECONDS.** R775fh reported that as a discovery. It was a *reproduction on the mirror* of a known
+device fact, and the device numbers are **an order of magnitude worse** than the 1.1-1.5 s I have been
+quoting. [[grep-record-before-building]] exists for this and I did not apply it.
+
 ## 📏 R775fn — **EXACT, AT LAST: ONE LEVEL ENTRY = 1.28 BILLION EMULATED INSTRUCTION-BYTES, and the per-entry spread is 1.1%. This corrects TWO figures I reported.**
 
 R775fm's byte counts came from `gprof_dump`'s "since the last dump" delta, which spans the normal
