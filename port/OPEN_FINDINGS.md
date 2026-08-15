@@ -9405,6 +9405,58 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 💥 R775em — **THE 2.14 µs IS NOT THE ALLOCATOR AT ALL: it is `heap_pin`, a DEBUG PROBE THAT SHIPS, doing TWO FULL HEAP WALKS PER `free`. And the walk costs 6-1738 µs.**
+
+Four candidates for `free`'s 2.14 µs were eliminated by measurement (R775ej/ek/el: algorithm ~30-50 ns,
+guest access already fast-pathed by HOSTMEM, quarantine depth 1.65x, scattered working set 2.5x — all
+17-40x short). The fifth candidate was found by reading the bridge instead of the allocator.
+
+    dispatch.c:511  (the #else branch — i.e. THE SHIPPED PATH, WAFCHURN is diagnostic)
+      heap_pin(d,"before","free"); galloc_free(d->cpu->heap,W(d,c)); heap_pin(d,"after","free");
+
+**`heap_pin` calls `galloc_check_where()` — a FULL HEAP VALIDATION WALK — and `free` calls it TWICE.**
+Its own comment (dispatch.c:222-226) says so: *"this kept running two full heap walks per bridge call
+for the entire session — the run never got past boot"*, which is why a budget was added. **The budget
+is 200,000 calls (dispatch.c:229). It is not an `#ifdef`; there is no `HEAPPIN` build flag anywhere.**
+
+📈 **THE WALK IS O(live blocks), MEASURED:**
+
+    live blocks    galloc_check()      x2 = per-free cost
+          1,000          6.02 µs             12.04 µs
+         10,000         61.88 µs            123.76 µs
+         50,000        343.70 µs            687.40 µs
+        100,000        678.78 µs           1357.56 µs
+        200,000       1738.07 µs           3476.15 µs
+
+⇒ **A single `free` inside the budget costs 12 µs at a nearly-empty heap and 3.5 MILLISECONDS at
+200k live blocks** — against the ~50-124 ns the allocator itself needs. This is 2-4 orders of magnitude
+above everything R775ej/ek/el measured, which is exactly why none of them could find the missing time.
+
+🧾 **AND IT EXPLAINS R773n's WHOLE TABLE, including the ordering nobody questioned:**
+
+    strlen   < 0.025 µs   does NOT call heap_pin
+    memcpy     0.28 µs    calls it (dispatch.c:513) but has 395,508 crossings — the SHARED 200,000
+                          budget is exhausted early, so most of its calls return immediately
+    malloc     1.26 µs    calls it
+    free       2.14 µs    calls it TWICE  ⇒ ~1.7x malloc, which is what the table shows
+
+The averages are small only because the budget retires: a minority of crossings pay a huge cost and the
+rest pay none. **A per-crossing MEAN over a bimodal distribution is not a per-crossing price** — and
+every "the allocator is the lever" conclusion since R773n rests on reading it as one.
+
+⚠️ **WHAT THIS IS AND IS NOT.** It is **measured** that the walk is O(n) and costs what the table above
+says, and **read from the source** that the shipped `free` path calls it twice with a 200,000 budget and
+no compile-time guard. It is **inferred**, not yet measured, that this accounts for R773n's figures —
+confirming that needs the probe disabled and the crossings re-timed, which is the experiment R775el
+called for and is now worth running for a different reason than it was proposed.
+
+🎯 **AND IT IS A LOAD-TIME OPPORTUNITY, WHICH IS WHAT THE OWNER ACTUALLY FEELS.** 200,000 budgeted calls
+at even 6-60 µs each is **1.2 to 12 SECONDS**, against a load the owner experiences as ~30 s. The probe
+exists to catch a corruption that was fixed (dispatch.c:222: *"Once the corruption was actually fixed
+there was no failure"*). **Gating it behind a diagnostic flag is the obvious change** — but it moves the
+deliverable and must be measured, not assumed: see the note at dispatch.c:503-507, where a previous
+restructuring around this exact code changed codegen with the flag OFF.
+
 ## 🔎 R775el — **THE 2.14 µs WAS TRACED BACK TO ITS SOURCE TABLE, AND THE GAP GETS WORSE, NOT BETTER: ~2000 ns PER `free` IS UNACCOUNTED FOR, AND HOSTMEM ALREADY DOES WHAT R775ek PROPOSED.**
 
 R775ek recommended re-deriving R773n's figure before optimising anything. Done, as far as the record
