@@ -9439,6 +9439,24 @@ is the residual **function-pointer call** — which is exactly the ~0.8 ns R775e
 why its per-access ratio (1.2-1.6x) was so much smaller than its per-workload one (3.1x). Consistent,
 and consistently small.
 
+🧪 **ONE MORE CANDIDATE TESTED AND ELIMINATED: the quarantine's MEMORY FOOTPRINT.** R773n's own
+conclusion is that the allocator's 348 ms "is mostly the price of not crashing" — the UAF quarantine —
+and R704c measured it holding **141 MB** with the ring saturated. My first benchmark held ~1 MB at
+depth 16384, which is cache-friendly and could not reproduce that. Re-run at production depth:
+
+    ring 16384,  48 B blocks (~1 MB held),  64 MB arena     62.6 ns per malloc+free pair
+    ring 131072, 512 B blocks (~67 MB held), 768 MB arena  103.6 ns per malloc+free pair
+
+⇒ **The footprint effect is REAL but small: 1.65x, not 20x.** Even at production ring depth the
+allocator costs ~100 ns per pair against the 2140 ns attributed to `free` alone. **So the memory
+pressure of the quarantine does not explain the figure either** — it is the third candidate eliminated
+by measurement, after the algorithm and the guest-access path.
+
+⚠️ Caveat on this one: the benchmark allocates and frees in a tight loop, so the block is cache-hot and
+reused; the engine scatters allocations across a 512 MB arena. A faithful reproduction would allocate
+many blocks and free them in a different order. **That is the version to run before calling the
+footprint hypothesis dead** — this run bounds it, it does not bury it.
+
 🎯 **WHAT REMAINS, STATED AS THE OPEN QUESTION IT IS.** Something costs ~2 µs per guest `free` that is
 neither the allocator's logic, nor its memory accesses, nor the transition. Candidates, none tested:
 **(a)** the profiler attributed callee time to `free` (R773n's table is per-symbol totals — if the
