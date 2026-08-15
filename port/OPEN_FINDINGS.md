@@ -9428,6 +9428,73 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ✅⚠️ R775ew — **THE DIAGNOSIS IS CONFIRMED BY INTERVENTION: `ABSHIM_JNITLS` ELIMINATES THE "invalid jobject" CRASH (0 in 558 entries, expected 4.2). It also leaks global refs and dies of that instead — so the mechanism is proven and the implementation is not shippable.**
+
+    CONTROL         671 entries   5 deaths   ALL 'use of invalid jobject'      1 per 134
+    ABSHIM_HTGEN    493 entries   3 deaths   ALL 'use of invalid jobject'      1 per 164  (no effect)
+    ABSHIM_JNITLS   558 entries   2 deaths   ZERO 'use of invalid jobject'
+                                             both: 'global reference table overflow (max=51200)'
+
+✅ **THE CRASH THIS PROJECT HAS BEEN CHASING DID NOT OCCUR ONCE.** At the control rate, 558 entries
+expect **4.2** of them; observing **0** is p ≈ 0.016. Two arms ran the full 150 entries clean. **Making
+the guest's references thread-independent removes the fault** — which is the first *causal* evidence
+for R775eq/R775er's mechanism, as opposed to the observational evidence that a tombstone and a probe
+gave. The fix was verified ARMED in the same build by the 60 s startup read (R775ev), so this is not a
+silent no-op passing as a null.
+
+⛔ **AND IT SUBSTITUTES A DIFFERENT FAILURE, WHICH IS MY OWN OBJECTION COMING TRUE.** R775eq listed the
+leak as option 2's objection; R775eu then waved it away *by argument* — *"bounded per activation, not
+per session"* — and shipped that sentence without a number beside it. **Measurement disagrees:** the
+promotion exhausts ART's **51200** global-ref table at around entry 129, twice, reproducibly.
+
+🔢 **AND THAT IS THE `live_local` NUMBER I COULD NOT GET — obtained the expensive way.** R775es wanted
+it to size a bit-field and never measured it. It is **> 51200 live local tokens**, so:
+
+⛔ **THERE IS A SECOND, PRE-EXISTING DEFECT HERE AND IT IS NOT CAUSED BY THIS FLAG: THE SHIM LEAKS JNI
+LOCAL TOKENS.** `shim_call` pops its activation's frame (:6569), yet tens of thousands of `HK_LOCAL`
+slots are live at once — so most locals are **never** reaching that pop. While a token was just a
+table slot this was invisible bookkeeping; the moment each one pins an ART global ref it becomes
+fatal. **The leak was always there. `ABSHIM_JNITLS` only made it audible.**
+
+⏭️ **WHAT THIS MAKES THE NEXT STEP.** Not "tune the promotion" — **find why local tokens are not being
+released**, because that is a real defect on its own and it also gates any thread-independent-ref fix.
+The instrument for it already exists and is now known to work: `ht_live(HT(), HK_LOCAL)` reported by
+`ABSHIM_JNIREFLOG`, read **within the startup window** or with `-G 16M` so it is not evicted (R775ev).
+**Do not promote `ABSHIM_JNITLS` in its current form**; it trades a 1-in-134 crash for a 1-in-279 one.
+
+## 🐛 R775ev — **`adb logcat -G 64M` IS SILENTLY REFUSED ON THIS IMAGE. Every "the marker never printed" reading I took from a long run was measuring the ring buffer, not the program.**
+
+Two probes in a row went silent and I recorded the second as unexplained. It was one cause, and it was
+mine. Measured directly by asking the device after each attempt:
+
+    (default)   main: ring buffer is 256Kb
+    -G 64M  ->  main: ring buffer is 256Kb     <- REFUSED, and logcat exits 0 saying nothing
+    -G 16M  ->  main: ring buffer is 16Mb      <- accepted
+    -G 8M / 4M / 2M / 1M -> all accepted
+
+`emu_hangwatch.sh` asks for **64M**, so it has been running at the **256 Kb default** — about eleven
+minutes of this shim's output, and the shim logs every asset open. **`[jnitls] armed`, the
+`[jnireflog]` summary and `[FindClass]` are all STARTUP lines, so by the time any long run was read
+they had been evicted.** Read inside a 60 s window instead, they are all there:
+
+    [jnitls] armed: guest-visible locals are GLOBAL refs, released on slot free
+    FindClass lines: 55        <- the startup control, present exactly as in the older captures
+
+⛔ **THIS RETRACTS A CONCLUSION.** R775es recorded *"`jrl_use` is not executing in that build and I do
+not know why"*. It was executing. **An absent log line was read as an absent code path** — the same
+absence-of-evidence error this session has now made in three different costumes (the vacuous negative
+control, the filter that dropped `[perf-split]`, and this). The distinguishing question is always the
+same and I did not ask it for two rounds: *could this line have been recorded and then lost?*
+
+✅ **WHAT IT DOES NOT INVALIDATE:** the deaths. Those are read from `logcat -b crash` and the DEBUG
+tombstone at the moment of death, not from a startup line, and R775et's refutation rests on the abort
+MESSAGE in that capture. **The JNITLS validation run in flight is also unaffected** — its fix is
+confirmed armed by the 60 s check above, so a null from it will be a real null.
+
+🔧 **FIX:** `-G 16M`, and **assert the resize with `logcat -g` instead of assuming it** — a silent
+refusal is exactly what made this invisible. Not applied while four containers were mid-run against
+the same file.
+
 ## 🛠️ R775eu — **`ABSHIM_JNITLS`: the fix R775et's refutation points at — per-thread `JNIEnv` from the JavaVM, and guest-visible locals backed by GLOBAL refs. BUILT, NOT YET VALIDATED.**
 
 R775et established what the fault is not, and by elimination what it is: a **live, correctly-generationed
@@ -9590,13 +9657,15 @@ the first real evidence; fewer than ~370 proves nothing at 95%. **A clean 40-ent
 evidence** — the run that finished today survived 40 and that is exactly what a 28%-likely null looks
 like.
 
-🐛 **AN UNEXPLAINED SILENCE, RECORDED RATHER THAN BURIED.** The `ABSHIM_JNIREFLOG` build that adds
-`live_local` reporting emits **no `[jnireflog]` lines at all** — not even the summary that fires on the
-*first* local resolve — although the marker string is present in the *installed* library and the
-previous build of the same probe produced its `CROSS-THREAD` line. So `jrl_use` is not executing in
-that build and I do not know why; the earlier evidence stands on the build that did fire.
-**Not chased further because the fix does not depend on it**, but it means `live_local` is still
-unmeasured and the bit-split above rests on failing closed, not on data.
+🐛 ~~**AN UNEXPLAINED SILENCE**~~ — **EXPLAINED, AND IT WAS THE HARNESS, NOT THE CODE (see R775ev).**
+This entry originally recorded that the `live_local` build "emits no `[jnireflog]` lines at all… so
+`jrl_use` is not executing in that build and I do not know why". **That inference was wrong.** The
+lines print at STARTUP and the log had already wrapped: `emu_hangwatch.sh` asks for
+`adb logcat -G 64M`, **the Android 7.1 emulator image silently refuses it and leaves the main ring at
+256 Kb** — about eleven minutes of this shim's output. Every "marker absent" reading taken from a long
+run was measuring buffer capacity, not program behaviour. **A probe I built specifically so that
+silence would be interpretable was then read through an instrument that turns any startup line into
+silence.**
 
 ## 🎯🎯🎯🎯🎯 R775eq — **BUG #5 IS DIAGNOSED. It is NOT a hang: it is `SIGABRT` from ART's CheckJNI — `use of invalid jobject` — raised on `GraphicsThread` from OUR OWN JNI bridge. Caught twice, identical signature.**
 

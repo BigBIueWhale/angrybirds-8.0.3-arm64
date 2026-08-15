@@ -167,7 +167,17 @@ adb push /tmp/hangwatch_dev.sh /data/local/tmp/hangwatch_dev.sh >/dev/null 2>&1
 adb shell chmod 0755 /data/local/tmp/hangwatch_dev.sh >/dev/null 2>&1
 say "   install=ok"
 
-adb logcat -c >/dev/null 2>&1; adb logcat -G 64M >/dev/null 2>&1
+# R775ev: `-G 64M` is SILENTLY REFUSED on this image (ring stays at the 256Kb default, logcat exits
+# 0). That default holds ~11 minutes of this shim's output, so every startup marker — including this
+# script's own arming lines — was being evicted before any long run was read, and two probes were
+# wrongly recorded as "never executed". 16M is accepted here; assert it rather than assume it.
+adb logcat -c >/dev/null 2>&1
+adb logcat -G 16M >/dev/null 2>&1
+LGSZ=$(adb logcat -g 2>/dev/null | head -1)
+case "$LGSZ" in
+  *[0-9]Mb*) say "   logcat ring: $LGSZ" ;;
+  *) say "   [WARN] logcat ring did NOT grow ($LGSZ) — startup markers may be evicted before they are read" ;;
+esac
 adb shell am start -n "$PKG/com.rovio.fusion.App" >/dev/null 2>&1
 
 say "== waiting for gameplay =="

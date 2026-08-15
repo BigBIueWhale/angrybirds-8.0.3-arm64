@@ -1,0 +1,19 @@
+# R775ew — ABSHIM_JNITLS arm u, death at entry 129: GLOBAL REF TABLE OVERFLOW.
+# Distilled from the multi-view capture (whose sections restart the logcat timeline, so
+# whole-file counts are meaningless — the gate is right to refuse the raw form).
+# build: angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-jnitls-luainsb-luainsa.apk
+
+Abort message: 'art/runtime/indirect_reference_table.cc:132] JNI ERROR (app bug): global reference table overflow (max=51200)'
+pid: 2726, tid: 2755, name: GraphicsThread  >>> com.rovio.angrybirds <<<
+08-15 05:49:19.250  2726  2755 F libc    : Fatal signal 6 (SIGABRT), code -6 in tid 2755 (GraphicsThread)
+-- backtrace --
+#00 pc 000000000008dbe7  /system/lib64/libc.so (tgkill+7)
+#01 pc 000000000008a681  /system/lib64/libc.so (pthread_kill+65)
+#02 pc 00000000000302c1  /system/lib64/libc.so (raise+17)
+#03 pc 00000000000287fd  /system/lib64/libc.so (abort+77)
+#04 pc 00000000004e215a  /system/lib64/libart.so (_ZN3art7Runtime5AbortEPKc+474)
+#05 pc 000000000014ceae  /system/lib64/libart.so (_ZN3art10LogMessageD1Ev+1630)
+#06 pc 00000000002cd310  /system/lib64/libart.so (_ZN3art22IndirectReferenceTable3AddEjPNS_6mirror6ObjectE+304)
+#07 pc 00000000003833b9  /system/lib64/libart.so (_ZN3art9JavaVMExt12AddGlobalRefEPNS_6ThreadEPNS_6mirror6ObjectE+57)
+#08 pc 00000000003c086b  /system/lib64/libart.so (_ZN3art3JNI12NewGlobalRefEP7_JNIEnvP8_jobject+795)
+#09 pc 000000000000a00b  /data/app/com.rovio.angrybirds-1/lib/x86_64/libAngryBirdsClassic.so (offset 0x90000)
