@@ -323,7 +323,7 @@ say ""
 # how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
 # not a harness.
 { echo "== instrument lines (last of each) =="
-  for tag in slowcall hot-stub framehist jnireflog gecframe jnitls perf; do
+  for tag in callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf; do
       L=$(adb logcat -d -s abshim 2>/dev/null | grep -a "\[$tag" | tail -25)
       [ -n "$L" ] && { echo "-- $tag --"; printf '%s\n' "$L"; }
   done

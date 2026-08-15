@@ -1,0 +1,31 @@
+# R775fj — WHO calls memcmp. ABSHIM_CALLERPROF records LR at bridge entry for the target slot.
+# RG_ENGINE = 0x40000000, so caller 0x40XXXXXX is engine+0xXXXXXX.
+# luaS_newlstr's hash loop is engine+0x7de8b4 (R775bz) => #5 is interning, and it is only 6%.
+
+== hangwatch: angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-callerprof-luainsb-luainsa.apk f96224c528f5c419… ==
+-- callerprof --
+[callerprof]   #2 caller=0x4011ed10 calls=5736649 (19%)
+[callerprof]   #3 caller=0x4011c8e0 calls=4277991 (14%)
+[callerprof]   #4 caller=0x405d6ed0 calls=3042987 (10%)
+[callerprof]   #5 caller=0x407de924 calls=1902277 (6%)
+[callerprof]   #6 caller=0x406a8e64 calls=1121694 (3%)
+[callerprof]   #7 caller=0x401209b0 calls=580114 (1%)
+[callerprof]   #8 caller=0x4011ed54 calls=445573 (1%)
+[callerprof] memcmp: 33554432 calls from 409 distinct callers
+[callerprof]   #1 caller=0x4088cbbf calls=8357036 (24%)
+[callerprof]   #2 caller=0x4011ed10 calls=6622693 (19%)
+[callerprof]   #3 caller=0x4011c8e0 calls=4868708 (14%)
+[callerprof]   #4 caller=0x405d6ed0 calls=3483086 (10%)
+[callerprof]   #5 caller=0x407de924 calls=2169217 (6%)
+[callerprof]   #6 caller=0x406a8e64 calls=1233874 (3%)
+[callerprof]   #7 caller=0x401209b0 calls=663046 (1%)
+[callerprof]   #8 caller=0x4011ed54 calls=514370 (1%)
+[callerprof] memcmp: 37748736 calls from 409 distinct callers
+[callerprof]   #1 caller=0x4088cbbf calls=9420690 (24%)
+[callerprof]   #2 caller=0x4011ed10 calls=7457722 (19%)
+[callerprof]   #3 caller=0x4011c8e0 calls=5448801 (14%)
+[callerprof]   #4 caller=0x405d6ed0 calls=3910124 (10%)
+[callerprof]   #5 caller=0x407de924 calls=2440841 (6%)
+[callerprof]   #6 caller=0x406a8e64 calls=1402144 (3%)
+[callerprof]   #7 caller=0x401209b0 calls=743542 (1%)
+[callerprof]   #8 caller=0x4011ed54 calls=579222 (1%)

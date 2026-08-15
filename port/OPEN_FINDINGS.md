@@ -9442,6 +9442,43 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔🔬 R775fj — **CALLER ATTRIBUTION REFUTES MY OWN HYPOTHESIS: Lua string interning is only 6% of the `memcmp` volume. The top callers are C++ code, and the probe cost one build instead of one implementation.**
+
+R775fi hypothesised that the 37.7 M `memcmp` calls came from `luaS_newlstr` (string interning), because
+the guest profiler puts that block at the top, and said explicitly that **caller attribution was
+required before building anything.** Built the attribution (`ABSHIM_CALLERPROF` — LR at bridge entry,
+recorded only for the target slot) and ran it:
+
+    memcmp: 37,748,736 calls from 409 DISTINCT CALLERS
+      #1 caller=0x4088cbbf   9,420,690  (24%)      engine+0x88cbbe (Thumb)
+      #2 caller=0x4011ed10   7,457,722  (19%)      engine+0x11ed10
+      #3 caller=0x4011c8e0   5,448,801  (14%)      engine+0x11c8e0
+      #4 caller=0x405d6ed0   3,910,124  (10%)      engine+0x5d6ed0
+      #5 caller=0x407de924   2,440,841  ( 6%)      engine+0x7de924   <-- the interning one
+                                                    (RG_ENGINE = 0x40000000, regions.h:21)
+
+✅ **The interning link is REAL — `luaS_newlstr`'s hash loop is `engine+0x7de8b4` (R775bz) and #5 is
+112 bytes past it** — but it is **6%, not the dominant source.** ⛔ **Had I built the native intern
+path on R775fi's reasoning, I would have captured 6% of one bridge symbol and called it the fix.**
+This is the fifth load-window lever this project has aimed at, and the first to be re-aimed *before*
+the implementation rather than after: R773f's byte profile overstated its target **24x** and was found
+out only by building. **One probe, one run.**
+
+📌 **WHERE THE VOLUME ACTUALLY IS — clustering is solid, naming is NOT.** #2 and #3 sit 0x2430 apart
+in the **same** region (`0x11xxxx`), and #1 and #4 are elsewhere in the C++ body; only #5 is in the Lua
+range (`0x7dxxxx`). **So the `memcmp` volume is dominated by the engine's C++ code, not by Lua.**
+⚠️ **Nearest-exported-symbol naming is NOT trustworthy at these offsets** (+0x31e81, +0x9208, +0x6dd8,
++0x6b18 from the preceding symbol — the engine has only 749 usable FUNC symbols across 11 MB). The
+names it returns — `_Rb_tree<std::string,…>::_M_erase`, `__vmi_class_type_info::__do_upcast` — are
+**suggestive of string-keyed `std::map` and RTTI respectively, and are explicitly NOT claimed as
+identifications.** This project has been burned by exactly that shortcut before.
+
+⏭️ **NEXT, and it is now narrow:** disassemble `engine+0x88cbbe`, `+0x11ed10`, `+0x11c8e0`,
+`+0x5d6ed0` properly (Ghidra is available as `ab-ghidra`; these are Thumb/ARM bodies inside an 11 MB
+stripped `.so`) and name the four functions responsible for **67%** of the hottest bridge in the game.
+**409 distinct callers means no single fix takes it all** — but 67% in four sites is a far better
+target than "the cost is diffuse", which is where this row has sat since R773k.
+
 ## 🔬 R775fi — **THE BRIDGE VOLUME HAS ONE DOMINANT SOURCE: `memcmp`, 37.7 MILLION CALLS in 25 level entries — ~1.5 M per entry, 3x the next symbol. And it lands on the same place the guest profiler already pointed.**
 
 R775fh found the stall windows doing **2.9 M bridge calls** per window against gameplay's ~1.19 M and

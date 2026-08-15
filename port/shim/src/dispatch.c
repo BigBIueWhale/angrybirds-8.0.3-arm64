@@ -1296,6 +1296,59 @@ static void stub_cb_body(uc_engine *uc, uint64_t address, uint32_t size, void *u
      * would profile the profiler). Names are resolved once, at dump time. */
     if (slot < LOADER_MAX_STUBS) g_stub_hits[slot]++;
 #endif
+#ifdef ABSHIM_CALLERPROF
+    /* R775fj: WHICH GUEST CODE calls the hot bridge? R775fi measured memcmp at 37.7 M calls (~1.5 M
+     * per level entry, 3x the next symbol) and hypothesised Lua string interning, because R775bz's
+     * guest profile puts luaS_newlstr at the top. The hot-stub counter names the SYMBOL, not the
+     * CALLER, so that link was unproven — and this load window has already refuted four levers that
+     * looked at least as plausible, one of them a byte profile overstating its target 24x.
+     *
+     * The caller is simply LR at bridge entry. Recorded ONLY for the target slot (resolved once by
+     * name), into a tiny open-addressed table, so the cost falls on the profiled symbol alone.
+     * Reported as guest addresses, which map directly onto the engine offsets the disassembly work
+     * already uses (luaS_newlstr = engine+0x7de8b4). */
+    { static int cp_slot = -2; static unsigned long cp_n;
+      static struct { uint32_t lr; unsigned long n; } cp[512]; static unsigned cp_used;
+      if (cp_slot == -2) {
+          const char *want = getenv("ABSHIM_CALLERPROF_SYM"); if (!want || !*want) want = "memcmp";
+          cp_slot = -1;
+          for (uint32_t sl = 0; sl < LOADER_MAX_STUBS; sl++) {
+              const char *n = loader_stub_name(d->ld, RG_STUB + (sl << 2));
+              if (n && !strcmp(n, want)) { cp_slot = (int)sl; break; }
+          }
+          dbg_log("[callerprof] target '%s' -> slot %d", want, cp_slot);
+      }
+      if ((int)slot == cp_slot) {
+          uint32_t lr = 0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+          unsigned h = (unsigned)((lr * 2654435761u) >> 23) & 511u, i;
+          for (i = 0; i < 512u; i++) {
+              unsigned k = (h + i) & 511u;
+              if (cp[k].n && cp[k].lr != lr) continue;
+              if (!cp[k].n) { if (cp_used >= 480u) break; cp[k].lr = lr; cp_used++; }
+              cp[k].n++; break;
+          }
+          if ((++cp_n & 0x3fffffUL) == 0UL) {          /* every ~4.2 M calls */
+              /* selection sort of the top 8 — 512 entries, done once per 4.2 M calls */
+              unsigned best[8]; unsigned nb = 0;
+              for (unsigned r = 0; r < 8u; r++) {
+                  unsigned bi = 512u; unsigned long bv = 0;
+                  for (unsigned k = 0; k < 512u; k++) {
+                      unsigned seen = 0; for (unsigned q = 0; q < nb; q++) if (best[q] == k) seen = 1;
+                      if (seen || !cp[k].n) continue;
+                      if (cp[k].n > bv) { bv = cp[k].n; bi = k; }
+                  }
+                  if (bi == 512u) break; best[nb++] = bi;
+              }
+              dbg_log("[callerprof] %s: %lu calls from %u distinct callers", 
+                      getenv("ABSHIM_CALLERPROF_SYM") ? getenv("ABSHIM_CALLERPROF_SYM") : "memcmp",
+                      cp_n, cp_used);
+              for (unsigned r = 0; r < nb; r++)
+                  dbg_log("[callerprof]   #%u caller=0x%08x calls=%lu (%lu%%)",
+                          r + 1, cp[best[r]].lr, cp[best[r]].n, (cp[best[r]].n * 100UL) / cp_n);
+          }
+      }
+    }
+#endif
     /* watchdog op-marker: mark bridge calls CHEAPLY (no per-call loader_stub_name lookup — that
      * linear scan over 344 stubs, run on every memcpy/str/fopen bridge, slowed the grind ~15x). The
      * JNI mark in env_dispatch_real is what pins the deadlocks; here just bump the progress seq. */

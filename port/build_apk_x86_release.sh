@@ -466,6 +466,11 @@ if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNITLS"; fi
 # single shared stack: one context's pop frees another's live locals (the crash) and interleaved
 # activations leave ranges no pop reaches (the leak). Both reproduced and fixed in test_gecframe.c.
 if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GECFRAME"; fi
+# ABSHIM_CALLERPROF=1 — R775fj. Attributes the hottest bridge symbol to its GUEST CALLER (LR at
+# bridge entry). R775fi measured memcmp at 37.7 M calls and hypothesised Lua string interning; the
+# hot-stub counter names the symbol, not the caller, so this settles it before anything is built.
+# ABSHIM_CALLERPROF_SYM picks the symbol at runtime (default memcmp).
+if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_CALLERPROF"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1208,6 +1213,7 @@ if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.a
 if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
 if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
 if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
+if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callerprof.apk"; fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote
