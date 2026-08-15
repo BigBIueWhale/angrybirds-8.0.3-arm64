@@ -594,19 +594,29 @@ static void abshim_cutout_fix(JNIEnv *env, const char *from){
  * Differencing two printed top-20 lists does not recover it either, because a block can enter or
  * leave the top 20 between dumps. Keeping the previous value per slot is 8 MB and exact. */
 static struct { uint32_t addr; uint64_t bytes; uint64_t hits; uint64_t prev;
-#ifdef ABSHIM_SLOWPROF
-    /* R775fy: the profile scoped to ONE slow call. `prev` gives "since the last dump", which spans the
-     * normal frames between stalls -- the same scoping error R775fn already fixed for the byte TOTAL
-     * and which is still unfixed for the DISTRIBUTION. A per-slot generation makes it exact at O(1)
-     * per call; the alternative, snapshotting the table at every nativeUpdate, is an 8 MB pass 60
-     * times a second and would distort the very thing it measures. */
-    uint32_t gen; uint64_t gen_bytes;
-#endif
 } g_prof[GPROF_SLOTS];
 static uint64_t g_prof_bytes = 0, g_prof_lost = 0, g_prof_blocks = 0, g_prof_prev_total = 0;
 #ifdef ABSHIM_SLOWPROF
-static uint32_t g_prof_gen = 1;          /* bumped at each nativeUpdate entry; 0 = "never seen" */
-static uint64_t g_prof_gen_bytes = 0;    /* emulated bytes in the current generation */
+/* R775ga: SNAPSHOT/DIFF, not generations. Two revisions of the generation scheme were both wrong and
+ * both wrong SILENTLY: v1 bumped at every shim_call (nested JNI calls reset the outer call's
+ * accounting -> 1.06% coverage), v2 bumped only at per-thread depth 0 -- but the generation is GLOBAL
+ * and the depth is __thread, so every other thread's JNI call still reset it (~0.7% coverage). The
+ * fix is to stop being clever: copy the per-slot byte counters at entry and subtract at exit. That is
+ * immune to nesting, to threading, and to how often anything is called.
+ *
+ * AND IT REPORTS ITS OWN COVERAGE. The dump prints the scan total beside `g_prof_bytes - entry`, the
+ * monotonic counter that was always right, plus their ratio. An instrument that cannot be checked
+ * against an existing one is how the last two conclusions got published wrong. */
+static uint64_t g_prof_snap[GPROF_SLOTS];
+static uint64_t g_prof_snap_base = 0;    /* g_prof_bytes at the snapshot, for the coverage check */
+static int      g_prof_snap_live = 0;
+/* R775fz: NESTING. The first version bumped the generation at EVERY shim_call, and the engine makes
+ * many JNI calls while loading a level -- so each nested call reset the outer call's accounting and
+ * the "per-call" profile covered only the fragment since the last nested call. It was wrong by 94x:
+ * for one body=949ms call the monotonic emubytes counter read 1,201,080,126 while the generation scan
+ * reported 12,825,134. Bump only on the 0->1 transition, so nested work is attributed to the call
+ * that contains it. Same idiom as lzt_depth above ("the count only closes at depth 0"). */
+static __thread int g_sp_depth = 0;
 #endif
 
 static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
@@ -618,11 +628,6 @@ static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user)
         if(g_prof[s].addr == a || g_prof[s].addr == 0u){
             g_prof[s].addr = a; g_prof[s].bytes += size; g_prof[s].hits++;
             g_prof_bytes += size; g_prof_blocks++;
-#ifdef ABSHIM_SLOWPROF
-            /* Lazy reset: a slot whose generation is stale contributed nothing to THIS call. */
-            if(g_prof[s].gen != g_prof_gen){ g_prof[s].gen = g_prof_gen; g_prof[s].gen_bytes = 0; }
-            g_prof[s].gen_bytes += size; g_prof_gen_bytes += size;
-#endif
             return;
         }
     }
@@ -634,24 +639,23 @@ static void gprof_block(uc_engine *uc, uint64_t addr, uint32_t size, void *user)
  * R775fx left exactly this question open: after the allocator fix ~90% of a stall is neither bridges
  * nor JNI, and "the hot guest code is diffuse" was concluded from a CUMULATIVE profile -- which, as
  * the comment on `prev` above says, is a profile of LOADING rather than of the stall. */
+static void gprof_snap_take(void){
+    for (unsigned i = 0; i < GPROF_SLOTS; i++) g_prof_snap[i] = g_prof[i].bytes;
+    g_prof_snap_base = g_prof_bytes; g_prof_snap_live = 1;
+}
 static void gprof_dump_call(unsigned topn, double body_ms){
-    /* ONE pass over the whole table, keeping a top-N by insertion. The first version of this built an
-     * index array capped at 4096 entries and ranked THAT -- i.e. it ranked whichever blocks happened
-     * to sit in the first 4096 matching slots, and reported the result as a ranking. That is the same
-     * defect as reading a ranked profile from `tail`, which this repo has now hit five times, and it
-     * would have understated concentration by construction. No cap here, and the denominator is
-     * accumulated in the SAME pass so it cannot disagree with the numerators (g_prof_gen_bytes is a
-     * global that another thread's nativeUpdate can zero mid-dump -- that race printed "inf%"). */
+    if (!g_prof_snap_live){ LOG("[slowprof] no snapshot for this call (not the outermost nativeUpdate)"); return; }
     enum { TOPMAX = 32u };
     if (topn > TOPMAX) topn = TOPMAX;
     uint32_t ta[TOPMAX]; uint64_t tb[TOPMAX];
-    unsigned tn = 0;
-    uint64_t total = 0; unsigned nblocks = 0;
+    unsigned tn = 0, nblocks = 0;
+    uint64_t total = 0;
     for (unsigned i = 0; i < GPROF_SLOTS; i++){
-        if (!g_prof[i].addr || g_prof[i].gen != g_prof_gen || !g_prof[i].gen_bytes) continue;
-        uint64_t b = g_prof[i].gen_bytes;
+        if (!g_prof[i].addr) continue;
+        uint64_t b = g_prof[i].bytes - g_prof_snap[i];      /* both monotonic; delta cannot underflow */
+        if (!b) continue;
         total += b; nblocks++;
-        if (tn < topn){                                  /* fill, then keep sorted descending */
+        if (tn < topn){
             unsigned k = tn++;
             while (k && tb[k-1] < b){ tb[k]=tb[k-1]; ta[k]=ta[k-1]; k--; }
             tb[k]=b; ta[k]=g_prof[i].addr;
@@ -661,15 +665,30 @@ static void gprof_dump_call(unsigned topn, double body_ms){
             tb[k]=b; ta[k]=g_prof[i].addr;
         }
     }
-    if (!total){ LOG("[slowprof] call ran ZERO emulated bytes (hook never fired this call)"); return; }
-    LOG("[slowprof] body=%.0fms  %llu emulated bytes across %u blocks (top %u of ALL, no cap)",
-        body_ms, (unsigned long long)total, nblocks, tn);
+    uint64_t truth = g_prof_bytes - g_prof_snap_base;       /* the counter that was always right */
+    if (!total || !truth){ LOG("[slowprof] call ran ZERO emulated bytes"); return; }
+    /* COVERAGE FIRST, on its own line, so a broken scope is impossible to overlook. Anything below
+     * ~99% means the table is dropping samples (check gprof_lost) and the ranking is a sample. */
+    LOG("[slowprof] body=%.0fms  scan=%llu bytes  truth=%llu bytes  COVERAGE=%.2f%%  blocks=%u",
+        body_ms, (unsigned long long)total, (unsigned long long)truth,
+        100.0*(double)total/(double)truth, nblocks);
+    /* R775gb: SAY WHAT THIS IS, IN THE OUTPUT, EVERY TIME. This ranks EMULATED BYTES, so it is a WORK
+     * profile and NOT a time profile -- it inherits ABSHIM_GPROF's defect exactly. R773f measured the
+     * consequence: LZMA is ~20% of emulated bytes and 0.86% of WALL TIME, a 24x overstatement, because
+     * the range coder is the best case for a translating emulator (a few tiny blocks, translated once,
+     * re-executed billions of times at ~5.4 GB/s against a ~0.55 GB/s run average). A hot tight loop
+     * dominates a byte histogram while costing almost nothing. The top region of this very profile
+     * (engine+0x768e00..0x76d100) IS that LZMA decoder. Anyone reading a big percentage here must get a
+     * WALL-CLOCK number before acting -- ABSHIM_LZMATIME is the worked example of how. */
+    LOG("[slowprof] ^ WORK profile (emulated bytes), NOT time. See R773f: LZMA is 20%% of bytes and"
+        " 0.86%% of wall. Do NOT treat a share here as a time lever without a wall-clock check.");
     for (unsigned k = 0; k < tn; k++)
-        LOG("[slowprof] #%02u guest 0x%08x  %10llu bytes  %5.2f%%",
+        LOG("[slowprof] #%02u guest 0x%08x  %12llu bytes  %5.2f%%",
             k+1, ta[k], (unsigned long long)tb[k], 100.0*(double)tb[k]/(double)total);
     { uint64_t top = 0; for (unsigned k = 0; k < tn; k++) top += tb[k];
       LOG("[slowprof] top-%u concentration: %.1f%% of this call's emulated bytes over %u blocks",
           tn, 100.0*(double)top/(double)total, nblocks); }
+    g_prof_snap_live = 0;
 }
 #endif
 
@@ -6484,9 +6503,12 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
     uint64_t _sc_b0 = g_prof_bytes;
 #endif
 #ifdef ABSHIM_SLOWPROF
-    /* O(1): stale slots reset lazily on their next hit, so no table pass happens here. */
-    g_prof_gen++; g_prof_gen_bytes = 0;
-    if(!g_prof_gen) g_prof_gen = 1;                 /* 0 is the "never seen" sentinel */
+    /* O(1): stale slots reset lazily on their next hit, so no table pass happens here.
+     * ONLY at depth 0 -- see the note on g_sp_depth. There are no early returns between here and the
+     * matching decrement below (checked), so the counter cannot leak. */
+    /* Only the outermost nativeUpdate: the snapshot is an 8 MB pass, affordable once per frame in a
+     * GPROF build (frames are ~900 ms there) and not on every JNI call from every thread. */
+    if (g_sp_depth++ == 0 && name && strstr(name,"nativeUpdate")) gprof_snap_take();
 #endif
     uint64_t _sc_want = slowcall_now_ns();
     /* JAVA-SIDE GAP. R70 established the Java half uses RENDERMODE_CONTINUOUSLY (it never calls
@@ -6773,6 +6795,11 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
         double body_ms = (double)(_sc_end  - _sc_got ) / 1e6;
         { int _b = sc_bucket(name);                    /* R272: the steady state, not just the spikes */
           sc_w[_b] += (_sc_got - _sc_want); sc_b[_b] += (_sc_end - _sc_got); sc_n[_b]++; }
+#ifdef ABSHIM_SLOWPROF
+        /* Unconditional: the depth must close whether or not this call was slow. Placed before the
+         * threshold test, so the test below reads `== 0` for the outermost call. */
+        if (g_sp_depth > 0) g_sp_depth--;
+#endif
         /* 120 ms: well above a healthy frame at the measured ~20 fps, well below the spikes. */
         if (bel_ms + body_ms > 120.0) {
             /* R775fn: the emubytes field exists ONLY in a GPROF build. Adding it unconditionally
@@ -6791,7 +6818,12 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
                   body_ms - br_ms - jp_ms - jb_ms); }
 #endif
 #ifdef ABSHIM_SLOWPROF
-            gprof_dump_call(16u, body_ms);
+            /* Only the outermost call owns the generation; a nested one would print the enclosing
+             * call's partial accumulation under its own body time, which is exactly the confusion
+             * this fix removes. NOTE the test is `== 0`, not `== 1`: the decrement above runs BEFORE
+             * this point, so the outermost call reads 0 here. (It was `== 1` for one revision, which
+             * would have silently reported nothing at all -- a null that looks like "no stalls".) */
+            if (g_sp_depth == 0) gprof_dump_call(16u, body_ms);
 #endif
 #ifdef ABSHIM_GPROF
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms emubytes=%llu  (%s)",

@@ -9442,7 +9442,73 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
-## 🧊🧊 R775fy — **THE REMAINING 90% IS GENUINELY DIFFUSE: no guest block exceeds 2.31% of a stall, and it takes 3,000-8,000 blocks to make one. There is no zfast-shaped fix left here.**
+## 🛑🛑 R775ga/gb — **THE PER-STALL PROFILE NOW WORKS (100.00% coverage) AND ITS ANSWER IS A TRAP THE RECORD ALREADY DISARMED. The 44% region is LZMA, refuted by R773f at 0.86% of wall time.**
+
+Two things happened here and both matter.
+
+**1. THE INSTRUMENT IS FIXED, AND IT NOW PROVES ITSELF.** Generations were the wrong mechanism twice —
+v1 bumped at every `shim_call` (nested JNI calls reset it: **1.06% coverage**), v2 only at per-thread
+depth 0, but the generation is **global** while the depth is `__thread`, so any other thread's JNI call
+still reset it (**~0.7% coverage**). Replaced with a snapshot/diff of the per-slot counters, which is
+immune to nesting and threading, and the dump now prints its own coverage against `g_prof_bytes`, the
+monotonic counter that was always right:
+
+    [slowprof] body=916ms  scan=1196375588  truth=1196375588  COVERAGE=100.00%  blocks=16703
+
+**The reconciliation was available in the same log for both broken versions and I did not look.** The
+rule this earns: *a new instrument must be reconciled against an existing one measuring the same
+quantity before its result is used.* Not "add a check" — reconcile, against something already trusted.
+
+**2. AND THEN THE ANSWER WAS ALREADY REFUTED, IN THIS FILE, BY R773f.** With real coverage the profile
+is much more concentrated than the broken version suggested — top block **7.90%**, top-16 **46.3%**,
+stable to ±0.1% across eight stalls — and the top blocks cluster in ~16 KB of engine
+(`0x768e00..0x76d100`), **~44% of a stall's emulated bytes in one region**. That looks exactly like the
+`zfast`-shaped lever I had just declared absent.
+
+It is **LZMA**. The disassembly settles it without Ghidra: `sub r2, r2, r2, lsr #5` storing a
+**halfword** is the LZMA range-coder probability update (`ttt - (ttt >> kNumMoveBits)`, kNumMoveBits=5,
+`CProb` is `UInt16`), and R773e had already located `LzmaDec_DecodeToBuf` at **engine+0x76a2f8**, inside
+this range.
+
+    R773f, already in this file:
+      LZMA = 20.56% of emulated BYTES in a level entry  ->  65.9 ms of 7670 ms  =  0.86% of WALL TIME
+      the range coder runs at ~5.4 GB/s emulated vs a ~0.55 GB/s run average — 10x faster per byte
+
+⛔ **SO `ABSHIM_SLOWPROF` IS A WORK PROFILE, NOT A TIME PROFILE — it inherits `ABSHIM_GPROF`'s defect
+in full.** A tight loop of small blocks dominates a byte histogram precisely *because* it is cheap to
+emulate. **I did not publish a native-LzmaDec proposal only because the record was grepped first**;
+that is several hundred lines of exacting code to buy 0.86%.
+
+🛠️ **The instrument now says so ITSELF, on every dump**, naming R773f and the 24x overstatement, so the
+next reader (including me) cannot take a share here for a time lever. A warning in a finding is read
+once; a warning in the output is read every time.
+
+🧭 **NET POSITION ON BUG #6, HONESTLY STATED.** The allocator was a real time lever and is fixed
+(R775fw, median stall 1253 → 853 ms, replicated). **No second lever has been demonstrated in TIME.**
+The per-stall work profile is now trustworthy but cannot rank by time, and the one region it highlights
+is already known to be cheap. Converting it to a time ranking needs either `LZMATIME`-style entry/exit
+hooks per candidate region or a sampling profiler — neither built. **Do not treat the 46.3% top-16
+figure as a to-do list.**
+
+## ⛔⛔ R775fy — **RETRACTED THE SAME DAY IT WAS WRITTEN. The per-call profile below covered ~1% of the call it claimed to profile.** See the retraction note at the top of the entry.
+
+> ⛔ **RETRACTION (R775fz).** The conclusion "no guest block exceeds 2.31% of a stall" is **NOT
+> SUPPORTED BY THIS DATA** and must not be cited. `ABSHIM_SLOWPROF` bumped its generation at EVERY
+> `shim_call`, and the engine makes many nested JNI calls while loading a level — so each nested call
+> reset the outer call's accounting and the "per-call" profile covered only the fragment since the
+> last nested call. The size of the error was available in the same log and I did not check it before
+> concluding: for one `body=949ms` call the **monotonic** `emubytes` counter reads **1,201,080,126**
+> while the generation scan reported **12,825,134** — the profile saw **1.06% of the call**.
+>
+> The two numbers sit on adjacent lines of the same output. The lesson is not "add another check", it
+> is that **a new instrument must be reconciled against an existing one before its result is used** —
+> `emubytes` was already there, already trusted, and already measuring the same quantity.
+>
+> Fixed by bumping the generation only on the 0→1 depth transition so nested work is attributed to the
+> call containing it; re-measured below. What survives unchanged is the *method* (a stall-scoped
+> profile is the right instrument) and the instrument-truncation fix, not the conclusion.
+
+## 🧊🧊 R775fy (SUPERSEDED) — the diffuseness claim, from a profile that covered 1% of the call
 
 R775fx said the residue is emulation but rested on a profile that was **cumulative**, and this file's own
 `gprof` comment says why that is not good enough: *"a cumulative profile of this game is a profile of
