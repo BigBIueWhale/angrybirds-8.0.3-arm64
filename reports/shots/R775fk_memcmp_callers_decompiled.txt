@@ -1,0 +1,259 @@
+# R775fk — the four sites holding 67% of the memcmp bridge, DECOMPILED (Ghidra, full pass).
+# target: work803/libv7/libAngryBirdsClassic.so = 049fc3739ff9075b, byte-identical to the
+# shipped lib/arm64-v8a/libengine32.so — so this names the code that actually runs.
+
+=== memcmp callers: naming the four sites that hold 67% (image base 0x10000) ===
+
+---- engine+0x88cbbe  (24%)  top caller ----
+  function : FUN_0089cb9c
+  entry    : engine+0x88cb9c   (call site is +0x22 into it)
+  size     : 40 bytes
+  callers  : 154 distinct (first 6 shown)
+      engine+0x80c28    FUN_00090c28
+      engine+0x8566c    FUN_0009566c
+      engine+0x932c0    FUN_000a32c0
+      engine+0x9f5cc    FUN_000af5cc
+      engine+0x9f61c    FUN_000af61c
+      engine+0x9fb5c    FUN_000afb5c
+  ---- decompiled (first 40 lines) ----
+    
+    int FUN_0089cb9c(void **param_1,char *param_2)
+    
+    {
+      size_t sVar1;
+      int iVar2;
+      size_t __n;
+      void *__s1;
+      uint uVar3;
+      
+      __s1 = *param_1;
+      sVar1 = strlen(param_2);
+      uVar3 = *(uint *)((int)__s1 + -0xc);
+      __n = sVar1;
+      if (uVar3 <= sVar1) {
+        __n = uVar3;
+      }
+      iVar2 = memcmp(__s1,param_2,__n);
+      if (iVar2 == 0) {
+        iVar2 = uVar3 - sVar1;
+      }
+      return iVar2;
+    }
+    
+    
+
+---- engine+0x11ed10  (19%)  same region as #3 ----
+  function : FUN_0012eccc
+  entry    : engine+0x11eccc   (call site is +0x44 into it)
+  size     : 212 bytes
+  callers  : 4 distinct (first 4 shown)
+      engine+0x11eda0   FUN_0012eda0
+      engine+0x11edbc   FUN_0012edbc
+      engine+0x120394   FUN_00130394
+      engine+0x1204e0   FUN_001304e0
+  ---- decompiled (first 40 lines) ----
+    
+    int FUN_0012eccc(int param_1,void **param_2,int param_3)
+    
+    {
+      int iVar1;
+      uint uVar2;
+      int iVar3;
+      uint uVar4;
+      uint uVar5;
+      void *__s2;
+      int iVar6;
+      
+      iVar3 = *(int *)(param_1 + 0x4d8);
+      if (iVar3 != 0) {
+        __s2 = *param_2;
+        uVar5 = *(uint *)((int)__s2 + -0xc);
+        iVar6 = param_1 + 0x4d4;
+        do {
+          uVar4 = *(uint *)((int)*(void **)(iVar3 + 0x10) + -0xc);
+          uVar2 = uVar4;
+          if (uVar5 <= uVar4) {
+            uVar2 = uVar5;
+          }
+          iVar1 = memcmp(*(void **)(iVar3 + 0x10),__s2,uVar2);
+          if (iVar1 == 0) {
+            iVar1 = uVar4 - uVar5;
+          }
+          if (iVar1 < 0) {
+            iVar1 = *(int *)(iVar3 + 0xc);
+          }
+          else {
+            iVar1 = *(int *)(iVar3 + 8);
+            iVar6 = iVar3;
+          }
+          iVar3 = iVar1;
+        } while (iVar1 != 0);
+        iVar3 = 0;
+        if (param_1 + 0x4d4 != iVar6) {
+          uVar4 = *(uint *)((int)*(void **)(iVar6 + 0x10) + -0xc);
+          uVar2 = uVar4;
+
+---- engine+0x11c8e0  (14%)  same region as #2 ----
+  function : FUN_0012c8a0
+  entry    : engine+0x11c8a0   (call site is +0x40 into it)
+  size     : 180 bytes
+  callers  : 8 distinct (first 6 shown)
+      engine+0x11d814   FUN_0012d814
+      engine+0x11d8ac   FUN_0012d8ac
+      engine+0x11e0c8   FUN_0012e0c8
+      engine+0x11e10c   FUN_0012e10c
+      engine+0x11e150   FUN_0012e150
+      engine+0x11e194   FUN_0012e194
+  ---- decompiled (first 40 lines) ----
+    
+    int FUN_0012c8a0(int param_1,void **param_2)
+    
+    {
+      int iVar1;
+      int iVar2;
+      uint uVar3;
+      uint uVar4;
+      uint uVar5;
+      void *__s2;
+      int iVar6;
+      
+      if (*(int *)(param_1 + 0x4d8) != 0) {
+        __s2 = *param_2;
+        uVar5 = *(uint *)((int)__s2 + -0xc);
+        iVar2 = *(int *)(param_1 + 0x4d8);
+        iVar6 = param_1 + 0x4d4;
+        do {
+          uVar4 = *(uint *)((int)*(void **)(iVar2 + 0x10) + -0xc);
+          uVar3 = uVar4;
+          if (uVar5 <= uVar4) {
+            uVar3 = uVar5;
+          }
+          iVar1 = memcmp(*(void **)(iVar2 + 0x10),__s2,uVar3);
+          if (iVar1 == 0) {
+            iVar1 = uVar4 - uVar5;
+          }
+          if (iVar1 < 0) {
+            iVar1 = *(int *)(iVar2 + 0xc);
+          }
+          else {
+            iVar1 = *(int *)(iVar2 + 8);
+            iVar6 = iVar2;
+          }
+          iVar2 = iVar1;
+        } while (iVar1 != 0);
+        if (param_1 + 0x4d4 != iVar6) {
+          uVar4 = *(uint *)((int)*(void **)(iVar6 + 0x10) + -0xc);
+          uVar3 = uVar4;
+          if (uVar5 <= uVar4) {
+
+---- engine+0x5d6ed0  (10%)   ----
+  function : FUN_005e6e74
+  entry    : engine+0x5d6e74   (call site is +0x5c into it)
+  size     : 1116 bytes
+  callers  : 6 distinct (first 6 shown)
+      engine+0x120a60   FUN_00130a60
+      engine+0x120e44   FUN_00130e44
+      engine+0x121000   FUN_00131000
+      engine+0x1211cc   FUN_001311cc
+      engine+0x5d72f4   FUN_005e72f4
+      engine+0x5e9b00   FUN_005f9b00
+  ---- decompiled (first 40 lines) ----
+    
+    void FUN_005e6e74(int param_1,void **param_2)
+    
+    {
+      bool bVar1;
+      int iVar2;
+      uint uVar3;
+      void *pvVar4;
+      uint uVar5;
+      int *piVar6;
+      void *pvVar7;
+      int *piVar8;
+      void *pvVar9;
+      uint uVar10;
+      uint uVar11;
+      void *pvVar12;
+      void *pvVar13;
+      void *pvVar14;
+      void *pvVar15;
+      uint uVar16;
+      void *local_34;
+      void *local_30;
+      int local_2c;
+      
+      pvVar9 = (void *)(param_1 + 0xc);
+      pvVar14 = *(void **)(param_1 + 0x10);
+      piVar8 = *(int **)(DAT_005e72e8 + 0x5e6e94);
+      local_2c = *piVar8;
+      pvVar4 = pvVar9;
+      if (pvVar14 == (void *)0x0) {
+    LAB_005e6fd8:
+        pvVar14 = operator_new(0x18);
+        FUN_0089d924((int)pvVar14 + 0x10,param_2);
+        pvVar15 = *(void **)(DAT_005e72ec + 0x5e7014);
+        *(int *)((int)pvVar14 + 0x14) = (int)pvVar15 + 0xc;
+        if (pvVar9 == pvVar4) {
+          if (*(int *)(param_1 + 0x1c) == 0) {
+    LAB_005e70e8:
+            std::
+            _Rb_tree<std::basic_string<char,std::char_traits<char>,std::allocator<char>>,std::pair<std::basic_string<char,std::char_traits<char>,std::allocator<char>>const,std::basic_string<char,std::char_traits<char>,std::allocator<char>>>,std::_Select1st<std::pair<std::basic_string<char,std::char_traits<char>,std::allocator<char>>const,std::basic_string<char,std::char_traits<char>,std::allocator<char>>>>,std::less<std::basic_string<char,std::char_traits<char>,std::allocator<char>>>,std::allocator<std::pair<std::basic_string<char,std::char_traits<char>,std::allocator<char>>const,std::basic_string<char,std::char_traits<char>,std::allocator<char>>>>>
+
+---- engine+0x7de924  (6%)  expected: luaS_newlstr (hash loop at 0x7de8b4, R775bz) ----
+  function : FUN_007ee880
+  entry    : engine+0x7de880   (call site is +0xa4 into it)
+  size     : 424 bytes
+  callers  : 21 distinct (first 6 shown)
+      engine+0x7c7a60   FUN_007d7a60
+      engine+0x7c8348   FUN_007d8348
+      engine+0x7c8bec   FUN_007d8bec
+      engine+0x7c8ed0   FUN_007d8ed0
+      engine+0x7c90ec   FUN_007d90ec
+      engine+0x7cb1d8   FUN_007db1d8
+  ---- decompiled (first 40 lines) ----
+    
+    undefined4 * FUN_007ee880(int param_1,void *param_2,uint param_3,undefined4 param_4)
+    
+    {
+      byte *pbVar1;
+      byte bVar2;
+      undefined4 *puVar3;
+      uint uVar4;
+      int iVar5;
+      int *piVar6;
+      uint uVar7;
+      int *piVar8;
+      
+      uVar4 = (param_3 >> 5) + 1;
+      uVar7 = param_3;
+      if (uVar4 <= param_3) {
+        iVar5 = (int)param_2 + param_3;
+        do {
+          pbVar1 = (byte *)(iVar5 + -1);
+          iVar5 = iVar5 - uVar4;
+          uVar7 = uVar7 ^ uVar7 * 0x20 + (uVar7 >> 2) + (uint)*pbVar1;
+        } while (uVar4 <= ((~(uint)param_2 + uVar4) - (param_3 >> 5)) + iVar5);
+      }
+      piVar8 = *(int **)(param_1 + 0x10);
+      for (piVar6 = *(int **)(*piVar8 + (piVar8[2] - 1U & uVar7) * 4); piVar6 != (int *)0x0;
+          piVar6 = (int *)*piVar6) {
+        if ((piVar6[3] == param_3) && (iVar5 = memcmp(param_2,piVar6 + 4,param_3), iVar5 == 0)) {
+          if ((*(byte *)((int)piVar6 + 5) & ~*(byte *)(piVar8 + 5) & 3) == 0) {
+            return piVar6;
+          }
+          *(byte *)((int)piVar6 + 5) = *(byte *)((int)piVar6 + 5) ^ 3;
+          return piVar6;
+        }
+      }
+      if (0xffffffec < param_3 + 1 && param_3 != 0xffffffec) {
+        FUN_007e2aac(param_1);
+      }
+      puVar3 = (undefined4 *)FUN_007e2ac8(param_1,0,0,param_3 + 0x11,param_4);
+      puVar3[3] = param_3;
+      puVar3[2] = uVar7;
+
+=== done ===
+INFO  ANALYZING changes made by post scripts: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  REPORT: Post-analysis succeeded for file: file:///work/work803/libv7/libAngryBirdsClassic.so (HeadlessAnalyzer)  
+INFO  REPORT: Save succeeded for: /libAngryBirdsClassic.so (abproj:/libAngryBirdsClassic.so) (HeadlessAnalyzer)  
+INFO  REPORT: Import succeeded (HeadlessAnalyzer)  

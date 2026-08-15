@@ -9442,6 +9442,51 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯🎯🎯🎯 R775fk — **NAMED BY DECOMPILATION: the hottest bridge in the game is `std::string` comparison. 24% is `std::string::compare(const char*)` — a 40-byte function with 154 callers that crosses the bridge TWICE per call.**
+
+R775fj located four addresses holding 67% of the `memcmp` volume and refused to name them from nearest
+symbols. Decompiled instead (`port/tools/ghidra_memcmp_callers.py`, full Ghidra pass on
+`work803/libv7/libAngryBirdsClassic.so` — **verified byte-identical to the shipped `libengine32.so`**,
+`049fc3739ff9075b`, so this names the code that actually runs):
+
+**#1 — `engine+0x88cb9c`, 24%, 40 bytes, 154 distinct callers.** This is `std::string::compare(const char*)`:
+
+    int FUN_0089cb9c(void **param_1, char *param_2) {
+        __s1  = *param_1;
+        sVar1 = strlen(param_2);                      // <-- BRIDGE CROSSING #1
+        uVar3 = *(uint *)((int)__s1 + -0xc);          // libstdc++ _Rep header: length at -12
+        __n   = (uVar3 <= sVar1) ? uVar3 : sVar1;
+        iVar2 = memcmp(__s1, param_2, __n);           // <-- BRIDGE CROSSING #2
+        if (iVar2 == 0) iVar2 = uVar3 - sVar1;
+        return iVar2; }
+
+**It crosses the guest/host bridge TWICE per invocation**, and it explains the *other* hot symbol for
+free: `strlen` was #3 in the hot-stub table at 12.0 M calls (R775fi) with no explanation — **this is
+where they come from.** The `-0xc` offset is the GCC libstdc++ `_Rep` header, which is what identifies
+the function rather than any symbol.
+
+**#2 — `engine+0x11eccc`, 19%** and **#3 — `engine+0x11c8a0`, 14%**: red-black **tree lookups keyed by
+`std::string`**. The decompilation shows the walk explicitly — compare the node's string
+(`*(void**)(node+0x10)`) against the key, branch to `node+0xc` or `node+0x8`, repeat — i.e.
+`std::map<std::string,…>::find`. The compare is INLINED here, so these do not go through #1.
+
+⇒ **~67% of the hottest bridge in the game is `std::string` comparison**: 24% comparing against C
+string literals, 33% walking string-keyed maps, 6% Lua interning. **The engine looks things up by
+string, constantly, during level load** — ~1.5 M `memcmp` per entry (R775fi).
+
+🎯 **AND #1 IS THE SHAPE THIS PROJECT ALREADY KNOWS HOW TO FIX.** It is a **pure function** — reads two
+strings, returns an int, no side effects — which is exactly the `PNGFAST` treatment already shipping
+(`[pngfast] armed on png_read_filter_row_paeth_multibyte_pixel — the emulated body is SKIPPED and
+computed natively`). A native `std::string::compare` at `engine+0x88cb9c` would remove, per call:
+the emulated 40-byte body, **one `strlen` crossing and one `memcmp` crossing** — about **9.4 M + 9.4 M
+crossings** across 25 entries.
+
+⚠️ **NOT YET A PROPOSAL WITH A PRICE, and this row has killed five levers for exactly that reason.**
+What is measured is the call COUNT, not the time. R773n priced a bridge transition at **<0.025 µs**, so
+18.8 M crossings is only ~0.5 s across 25 entries — real, but it must be measured against the ~1.1 s
+*per entry* the owner feels, not assumed to dominate it. **The next step is to price #1 before building
+it**, exactly as R731g and R773f demanded and R775fj just demonstrated the value of.
+
 ## ⛔🔬 R775fj — **CALLER ATTRIBUTION REFUTES MY OWN HYPOTHESIS: Lua string interning is only 6% of the `memcmp` volume. The top callers are C++ code, and the probe cost one build instead of one implementation.**
 
 R775fi hypothesised that the 37.7 M `memcmp` calls came from `luaS_newlstr` (string interning), because

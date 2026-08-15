@@ -702,6 +702,7 @@ for the check than a heading quietly fixed.
 | `port/validation/test_donotclaims.sh` | can the DO-NOT claims check actually catch a decayed verdict? @stage1. |
 | `port/validation/test_evidence.sh` | a second run must not be able to destroy the first run's evidence. @stage1. |
 | `port/validation/test_freshguard.sh` | the device-time freshness guard must refuse a stale build. @stage1. |
+| `port/tools/ghidra_memcmp_callers.py` | name the four guest functions holding 67% of the `memcmp` bridge (37.7 M calls, ~1.5 M per level entry — R775fi/fj). Decompiles each site instead of trusting nearest-symbol naming, which is useless in an 11 MB binary with 749 FUNC symbols. |
 | `port/validation/test_gecframe.sh` | the JNI local-ref frame must be PER GUEST EXECUTION CONTEXT, asserted BOTH ways: the un-flagged build pins the shared-stack defects (one context's pop frees another's live local — bug #5's premature free — and an interleaved pop matches nothing, leaking), the `ABSHIM_GECFRAME` build asserts neither happens. Builds `port/validation/test_gecframe.c` twice. @stage1. |
 | `port/validation/test_glcallsites.sh` | the graphics locator must refuse when its address arithmetic cannot hold. @stage1. |
 | `port/validation/test_gprofanalyze.sh` | the profile reader must not let a share escape without its denominator. @stage1. |
