@@ -9405,6 +9405,70 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔬 R775en — **THE `free` BRIDGE WAS FINALLY TIMED IN THE PROGRAM THE OWNER RUNS.**
+
+Five candidates for R773n's 2.14 µs were eliminated by measurement (R775ej/ek/el/em) and none accounted
+for it, so the number itself became the thing under test. `ABSHIM_FREETIME` times `galloc_free()` inside
+the shipped `h_free` and reports mean/max/total on a power-of-two cadence.
+
+**Built to survive `-DABSHIM_RELEASE`, deliberately.** dispatch.c:492-496 records that every build
+compiles it and that a non-release capture is *"a DIFFERENT PROGRAM"* — the exact trap R775em fell into
+an hour earlier. The `#else` line carrying the shipped path was left byte-for-byte untouched and the
+instrument added as a separate `#elif` branch, per the warning at dispatch.c:505-507 that restructuring
+around this code has already moved the deliverable once.
+
+    default (flag off)   .text byte-identical to HEAD      -> the deliverable is unaffected
+    with ABSHIM_FREETIME object differs; APK hash differs   -> the instrument is real, not a phantom
+
+### ✅ RESULT — `free` COSTS 163 ns, NOT 2.14 µs. THE FIGURE IS REFUTED BY DIRECT MEASUREMENT.
+
+x86 emulator, product configuration (`-DABSHIM_RELEASE`), boot + load + gameplay to frame[17701]:
+
+    n =    262,144   mean 114 ns   max 137,100 ns   total     29 ms
+    n =    524,288   mean 116 ns   max 137,100 ns   total     61 ms
+    n =  1,048,576   mean 128 ns   max 137,100 ns   total    134 ms
+    n =  2,097,152   mean 149 ns   max 172,508 ns   total    313 ms
+    n =  4,194,304   mean 157 ns   max 281,107 ns   total    661 ms
+    n =  8,388,608   mean 160 ns   max 281,107 ns   total  1,348 ms
+    n = 16,777,216   mean 163 ns   max 331,042 ns   total  2,747 ms
+
+⇒ **163 ns per `free`, converged — 13x BELOW R773n's 2.14 µs.** And it corroborates every host
+measurement this investigation made (62 ns/pair tight, ~124 ns/free scattered, R775ej/el): the emulated
+environment adds modest overhead, not an order of magnitude. **The four host-side eliminations were
+right; the target number was wrong.**
+
+🔢 **AND THE CROSSING COUNT IS OFF BY ~200x, WHICH IS PROBABLY THE ERROR'S SOURCE.** R773n reports
+**84,406** `free` crossings; this run measured **16,777,216**. A per-crossing figure is a ratio, and if
+its numerator (ms) and denominator (crossings) come from different windows — a full session's time over
+a sampled or early-window count — the quotient inflates exactly this way. **2.14 µs was never a
+measured per-call duration; 163 ns is.**
+
+📉 **SO THE "ALLOCATOR IS THE LEVER" THESIS IS DEAD, and by the only argument that settles it — the
+absolute share.** All 16.8 M frees together cost **2.75 s across a ~360 s run = 0.76% of wall time.**
+Even a *perfect* allocator — free() reduced to zero — buys under 1%. R773o's "~348 ms of a level load
+is allocator time" may well be right in absolute terms; it was simply never a large share.
+
+🎯 **WHAT IS STILL INTERESTING IN THIS DATA, for whoever picks up performance next:**
+* **max = 331 µs.** Some individual frees are 2,000x the mean — almost certainly the quarantine
+  eviction path doing a real free plus coalescing, or a page fault. A 331 µs stall inside a frame is a
+  visible hitch even if the mean is irrelevant. **Tail latency, not throughput, is where the allocator
+  could still matter** — and the owner's complaints have always been about hitches and stalls.
+* **The mean CLIMBS 114 -> 163 ns as the heap grows**, consistent with first-fit walking longer lists.
+  Real, but ~50 ns on a 0.76% share.
+
+🗑️ **THE INSTRUMENT WAS REVERTED AFTER THE MEASUREMENT.** `ABSHIM_FREETIME` and its build wiring are
+removed; `dispatch.c` and `build_apk_x86_release.sh` are byte-identical to HEAD. It was ~25 lines
+(a `clock_gettime` pair, three counters, and a power-of-two `__android_log_print` cadence, added as an
+`#elif` branch so the shipped `#else` line stayed untouched) and is fully described above, so it costs
+minutes to recreate — which is cheaper than the ~85-minute pinned-rebuild cycle that keeping a
+shim-source change in the tree requires. **Recreate it if you chase the 331 µs tail.**
+
+⚠️ **LIMITS.** One run, on the x86 mirror, not the A56; it times `galloc_free()` inside `h_free`, so it
+excludes the Unicorn stub-dispatch that reaches the bridge (R773n bounds that at <0.025 µs, which this
+does not re-verify). The claim supported is narrow and sufficient: **the allocator's own work is ~163 ns
+per free and under 1% of wall time — it is not the performance lever this file has treated it as since
+R773n.**
+
 ## ⛔💥 R775em — ~~**THE 2.14 µs IS `heap_pin`, A DEBUG PROBE THAT SHIPS**~~ — **WRONG, AND WITHDRAWN WITHIN THE HOUR. `heap_pin` IS COMPILED OUT OF EVERY SHIPPED BUILD.**
 
 🛑 **THE CENTRAL CLAIM OF THIS ENTRY IS FALSE.** `heap_pin` is defined at dispatch.c:220, which sits
