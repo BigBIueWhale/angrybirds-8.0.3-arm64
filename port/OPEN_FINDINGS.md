@@ -9467,8 +9467,20 @@ guard written *to prevent* a silent failure. Narrowed to fire only when adb genu
 proves nothing. Both directions verified: **ALL 40 INSTALL CASES PASSED** on the stub, 0 s clear bail
 against real adb.
 
-📌 **NEITHER WAS FINDABLE BY READING** — the first needed the record's install history, the second
-needed a stopwatch. That is the whole argument for dry-running a procedure you cannot yet execute.
+✅ **THE REST OF THE PROCEDURE WAS DRY-RUN TOO, and it is clean** — stated so "dry-run" means the
+whole thing rather than the step that happened to be broken:
+
+    phone_verify_all.sh   no device -> 0s, "[FAIL] expected exactly 1 device, found 0", exit 1
+    phone_crashlog.sh     no device -> 0s, "no device (found 0). Plug the phone in, allow USB
+                                            debugging, and re-run.", exit 1
+
+Both fail **fast and legibly**, which matters most for `phone_crashlog.sh`: it is the command the
+owner is told to run *immediately after a crash*, when a silent hang would cost the evidence the
+whole session exists to collect.
+
+📌 **NEITHER DEFECT WAS FINDABLE BY READING** — the first needed the record's install history, the
+second needed a stopwatch. That is the whole argument for dry-running a procedure you cannot yet
+execute.
 
 ## 🐛 R775fe — **MY MEMORY-INDEX CLEANUP SILENTLY DISABLED A REPO GATE. `precommit` stayed green for ~40 commits; `validate_all` caught it.**
 
