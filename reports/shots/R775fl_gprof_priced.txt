@@ -1,0 +1,26 @@
+# R775fl — pricing the memcmp lead. ABSHIM_GPROF, 25 level entries, x86 mirror.
+# std::string::compare (engine+0x88cb9c/+0x88cba8) is ~0.22% of guest time — 24% of CALLS,
+# 0.2% of TIME. The map-lookup sites are another ~0.22%. Lead refuted BEFORE implementation.
+
+== top of the table (read from the HEAD; the tail is the coldest rows) ==
+#01 engine+0x007d1724    3.56%  bytes=134604936
+#02 engine+0x007d1680    2.65%  bytes=100087200
+#03 engine+0x007d0c98    2.59%  bytes=97829200
+#04 engine+0x0064679c    2.59%  bytes=97788600
+#05 engine+0x007c5a98    2.40%  bytes=90507996
+#06 engine+0x007d2084    2.31%  bytes=87272276
+#07 engine+0x007c5a14    1.81%  bytes=68407440
+#08 engine+0x00646a78    1.55%  bytes=58687488
+#09 engine+0x0089bf8c    1.38%  bytes=52168960
+#10 engine+0x0089c070    1.38%  bytes=52166656
+#11 engine+0x007d0cfc    1.19%  bytes=45134992
+#12 engine+0x007d0d0c    1.19%  bytes=45134992
+
+== the sites that were the lead ==
+[gprof] #165 engine+0x0088cba8    0.12%  bytes=85052638 hits=3866029
+[gprof] #175 engine+0x0011ecf4    0.11%  bytes=79377452 hits=2834909
+[gprof] #177 engine+0x0011c8e0    0.11%  bytes=78912384 hits=2466012
+[gprofd] #104 engine+0x0088cba8    0.18%  bytes=6861492
+[gprofd] #116 engine+0x0011ecf4    0.17%  bytes=6344660
+[gprofd] #135 engine+0x0011c8e0    0.13%  bytes=4987392
+[gprofd] #172 engine+0x0088cb9c    0.10%  bytes=3742632

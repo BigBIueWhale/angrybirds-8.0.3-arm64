@@ -323,8 +323,12 @@ say ""
 # how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
 # not a harness.
 { echo "== instrument lines (last of each) =="
-  for tag in callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf; do
-      L=$(adb logcat -d -s abshim 2>/dev/null | grep -a "\[$tag" | tail -25)
+  for tag in gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf; do
+      # gprof prints a RANKED table, so its tail is the COLDEST rows — reading it from the end is a
+      # defect this repo has now hit four times (R775bz twice, R775eo, and again here). Take enough
+      # lines to hold a whole table for ranked tags; the last dump's head is then the top of it.
+      case "$tag" in gprof|perf) LN=260 ;; *) LN=25 ;; esac
+      L=$(adb logcat -d -s abshim 2>/dev/null | grep -a "\[$tag" | tail -$LN)
       [ -n "$L" ] && { echo "-- $tag --"; printf '%s\n' "$L"; }
   done
 } >> "$LOG" 2>&1

@@ -9442,6 +9442,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔ R775fl — **PRICED, AND THE `memcmp` LEAD IS DEAD: `std::string::compare` is 0.22% of guest time. 24% of CALLS, 0.2% of TIME. The pricing step cost one run and saved an implementation.**
+
+R775fk named the target and refused to propose it without a price. Priced with `ABSHIM_GPROF` over 25
+level entries:
+
+    TOP of guest execution          |  the string-comparison sites
+    #01 engine+0x7d1724   3.56%     |  engine+0x88cba8   0.12%   (rank #165)  std::string::compare
+    #02 engine+0x7d1680   2.65%     |  engine+0x88cb9c   0.10%   (rank #172)  (same function)
+    #03 engine+0x7d0c98   2.59%     |  engine+0x11ecf4   0.11%   (rank #175)  map lookup
+    #04 engine+0x64679c   2.59%     |  engine+0x11c8e0   0.11%   (rank #177)  map lookup
+
+**`std::string::compare` ≈ 0.22% of guest execution; the map walks another ≈0.22%.** Making all four
+**free** buys under 1% of the emulator's share — **under 0.7% of a frame**, far below every instrument
+floor this project has. ⛔ **Do not build the native `std::string::compare`.**
+
+📌 **THE LESSON IS R773f's, REPEATED EXACTLY, AND THIS TIME CAUGHT BEFORE THE BUILD.** A *count* said
+24%; *time* says 0.2% — a ~100x disagreement, because 37.7 M calls of a **cheap** operation is still
+cheap. R773f's byte profile overstated its target 24x and was only found out **by building it**. This
+one was found out by pricing it. **Six levers have now been aimed at this load window; this is the
+second killed before implementation** (R775fj's interning hypothesis was the first, hours earlier).
+
+🐛 **AND I READ THE PROFILE FROM THE WRONG END FIRST — the same defect, a fifth time.** The harness
+captured `tail -25` of a **ranked** table, so I received ranks #176-200 (the coldest rows), searched
+them, found no `0x88cb9c`, and wrote *"absent from the top-200"*. **It was absent from the BOTTOM 25.**
+Read from the head it sits at #165/#172, which is the finding. Harness fixed: ranked tags
+(`gprof`, `perf`) now capture 260 lines so a whole table survives. *R775bz recorded this defect twice,
+R775eo once, and it still recurred — the fix has to be in the harness, not in intending to be careful.*
+
+✅ **WHAT THE PRICED PROFILE DOES SAY, and it is the same answer as R773k reached by another route:**
+the top of the guest profile is `engine+0x7d1724` at **3.56%** — `luaV_execute`'s opcode dispatch
+(identified in R775bz) — with #02-#08 also in the Lua and audio ranges at 1.5-2.7%. **The load window
+is diffuse emulated Lua, not one hot bridge.** Nothing in the top 10 exceeds 3.6%, so no single native
+replacement changes the owner's experience.
+
 ## 🎯🎯🎯🎯 R775fk — **NAMED BY DECOMPILATION: the hottest bridge in the game is `std::string` comparison. 24% is `std::string::compare(const char*)` — a 40-byte function with 154 callers that crosses the bridge TWICE per call.**
 
 R775fj located four addresses holding 67% of the `memcmp` volume and refused to name them from nearest
