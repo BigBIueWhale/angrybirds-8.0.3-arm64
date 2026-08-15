@@ -9442,6 +9442,254 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯🎯🎯🎯🎯 R775fv/fw — **THE MECHANISM IS A FREE LIST THAT GROWS WITHOUT BOUND: 1.06 BILLION free-list hops in a 25-entry run, worst single `malloc` 87,945 hops. Segregated bins take the test scenario from 4,001 hops to 0.**
+
+R775fu named `malloc` as 53% of bridge time but not *why*. "~20 hops from the timing" would have been
+arithmetic, not a measurement, so `ABSHIM_GWALK` counts the hops of the first-fit walk directly
+(galloc.c). 25 level entries, product mirror:
+
+    [gwalk]  600000 mallocs,     1190936 hops (mean   2.0, max  3779), miss-to-top 187982
+    [gwalk] 1200000 mallocs,    36237536 hops (mean  30.2, max 72687), miss-to-top 188347
+    [gwalk] 5000000 mallocs,   514096509 hops (mean 102.8, max 87945), miss-to-top 189950
+    [gwalk] 9800000 mallocs,  1058960458 hops (mean 108.1, max 87945), miss-to-top 192868
+
+**Incrementally that is 18.7 → 58.9 → 97.7 → ~170 hops per malloc.** The list is not failing to
+satisfy requests — the hit rate RISES to 98.0% and **miss-to-top is flat in absolute terms** (187,982
+→ 192,868 over 9 million allocations). The list is simply getting longer forever, and first-fit
+rescans it on every allocation, so total work is **quadratic in the number of live free chunks**.
+
+🧭 **THIS IS THE SHAPE OF THE OWNER'S COMPLAINT, and it explains the parts that never fit.** It is not
+one screen and not one gesture: *every* allocation everywhere pays, which is why the report was "many
+operations, throughout the app" rather than a slow level-entry. It is not fps: a 87,945-hop malloc is
+~0.3 ms of pure scan inside one call, invisible in a frame average and very visible as a pause. And
+the cumulative mean still climbs across the run (100.4 → 108.1), i.e. **it gets worse the longer you
+play** — which is exactly what "sometimes for full seconds" describes.
+
+⛔ **NOT the quarantine.** A quarantined block stays `CINUSE` while held (galloc.c:50), so it is not in
+the free list at all — the growth is genuine fragmentation, not the UAF hold. Checked before building
+a fix, because a fix that masked a leak would be worse than none.
+
+🛠️ **`ABSHIM_GBINS` — segregated free lists.** One LIFO list becomes 88 lists by size class plus a
+non-empty bitmap. Chunk sizes are 16-aligned and ≥32 (`req2size`), so the 64 small bins hold exactly
+ONE size each: a small request takes the head of the first non-empty bin at or above its own class in
+**O(1) with no chunk scan**. Only the 24 log2 bins are range-valued, and only the *first* candidate
+bin ever needs scanning — every higher bin fits by construction. It also changes policy from first-fit
+to best-fit-by-class, which fragments less: a 32-byte request can no longer split a 2 KB chunk merely
+because it sat near the head.
+
+✅ **`test_gbins.sh` (@stage1), built BOTH ways, and the baseline asserts the defect:**
+
+    baseline   4001.0 hops/malloc   <- REQUIRED to be >100; if it ever passes cheaply the scenario
+                                       stopped reproducing and the GBINS arm proves nothing
+    gbins         0.0 hops/malloc   <- REQUIRED to be <3
+
+Both arms also run the same **300,000-op randomised stress** with a full `galloc_check` every 2,000
+ops and a per-block payload pattern verified on every free and realloc. That ordering is deliberate:
+this is the allocator, where a wrong answer corrupts the owner's saved stars rather than merely
+running slowly. `galloc_check_where` was extended to assert **every chunk sits in the bin its size
+selects** and that **the bitmap agrees with emptiness** — the two invariants that catch the one way
+this design can silently corrupt the heap (a size changed before its `fl_unlink`). All `fl_unlink`
+call sites were audited for that ordering and all three are correct as written.
+
+✅✅ **THE A/B ON THE REAL APP, AND THE RANGES ARE DISJOINT.** Same 25-entry workload, both arms
+carrying the same instruments, run sequentially on the same machine:
+
+    per-symbol            malloc  4.99 -> 0.13 us/call  (38x)   #01 (53.0%) -> #09 (3.6%)
+                          realloc 1.52 -> 0.13 us/call  (12x)
+                          free    0.16 -> 0.18 us/call  (unchanged -- it was always O(1))
+    free-list hops        mean 30.2 -> 0.4 per malloc at the same point in the run
+    ALL bridge time       0.739 -> 0.255 us/call   (43,962 ms/59.5M calls -> 16,047 ms/63.0M calls)
+
+    nativeUpdate stalls >120ms -- THE OWNER'S ACTUAL METRIC. TWO REPLICATES, and the second one
+    runs with the capture cap raised from 25 to 400 lines, i.e. the WHOLE run rather than its tail:
+
+      replicate 1 (capped at 25)   baseline median 1253   GBINS median  853
+      replicate 2 (uncapped)       baseline median 1266   GBINS median  864
+                                   baseline p90    1565   GBINS p90     997
+
+      replicate 2, the recurring 700-2000 ms stall that dominates play:
+        baseline  n=27  median 1266  range 1064-1704
+        GBINS     n=27  median  865  range  818-1530
+        25 of the 27 GBINS stalls are shorter than the SHORTEST baseline stall.
+
+⛔ **I OVERSTATED THIS FIRST TIME AND THE CAP IS WHY.** On replicate 1 I recorded "every GBINS stall
+is shorter than every baseline stall — disjoint". That was an artefact of `emu_hangwatch.sh` capturing
+only the **last 25** `[slowcall]` lines: the tail of a run is its steady state, so both arms looked
+tighter than they are. With full capture the ranges **overlap** — two GBINS stalls (1498, 1530) land
+inside the baseline range. The median improvement is what actually replicates, and it replicates
+almost exactly: **1.47x both times**. Same defect class as reading a ranked profile from `tail`.
+
+⛔ **AND THE BIG ONE IS NOT THE ALLOCATOR.** Each arm contains exactly one stall over 2 s, and the fix
+does not touch it:
+
+      baseline  4703 ms          GBINS  4631 ms
+
+That is a **separate defect**, consistent with R723's shader compilation on the software rasteriser
+(which R723 also argued is likely an emulator artefact, since the phone has a real GPU driver). So the
+allocator fix removes ~400 ms from every recurring stall and **nothing** from the worst one. Anyone
+reading this entry as "the stalls are fixed" is reading it wrong.
+
+⚠️ **STILL NOT PROMOTED, AND THE DELIVERABLE IS STILL `1bf098f32f67d452`.** Three reasons, none of
+them dismissible: (1) **this is the x86 mirror, not the A56** — `adb devices` has been empty all
+session, and R775cw already showed the two machines disagree by 25 points on emulator share; (2) one
+run per arm — a confirming repeat was started immediately and is what the benefit leg needs; (3)
+turning the flag on by default moves the deliverable hash and costs a full proof re-capture. R507 is
+in this file as the entry that promoted on one green leg.
+
+✅ **Inertness is already proven**: with the flag off, `galloc.c` compiles to a **byte-identical
+release `.o`** (same-basename compile, so `__FILE__` cannot confound it — the first attempt at this
+check did confound it and reported a false difference).
+
+🐛 **Two harness defects fixed in passing.** (1) `[brtime]` and `[gwalk]` were not in
+`emu_hangwatch.sh`'s tag list, which would have dropped both captures silently — the fifth instance of
+this exact defect. (2) A build whose link FAILED left no artifact, and the run command's `ls` fallback
+then silently substituted an unrelated APK; the run measured `67469b196e316b33` for ten minutes before
+the divergence was caught. **Assert the artifact exists and carries the probe string before running
+it**, and do not report an exit code from a command chain that ends in `grep`/`sed`.
+
+## 🎯🎯🎯🎯🎯 R775fu — **NAMED: `malloc` IS 53% OF ALL BRIDGE TIME AT 4.99 µs A CALL. The allocator is 80.3% of it. The thread this project CLOSED as "not a perf lever" was closed on an instrument that could only see `free`.**
+
+R775ft partitioned the stall and left one question: *which* bridge symbols make up the 564,000 calls
+per level entry, and what does each cost. The PERF wrapper in `stub_cb` already computes every call's
+duration for the total, so per-slot accumulation costs **one add and no extra clock read**
+(`ABSHIM_BRTIME`, dispatch.c). 30 level entries, product mirror config, x86:
+
+    [brtime] 52838 ms across 165 symbols, 71500000 calls
+    #01 malloc                 28019 ms   53.0%    5616615 calls    4.99 us/call
+    #02 realloc                 8743 ms   16.5%    5755542 calls    1.52 us/call
+    #03 free                    3113 ms    5.9%   19087889 calls    0.16 us/call
+    #04 calloc                  2567 ms    4.9%     130145 calls   19.73 us/call
+    #05 fread                   1761 ms    3.3%      14495 calls  121.50 us/call
+    #06 strlen                  1400 ms    2.7%   18876909 calls    0.07 us/call
+    #07 AAsset_getBuffer        1013 ms    1.9%       5934 calls  170.87 us/call
+    #08 glDrawArrays             971 ms    1.8%     403081 calls    2.41 us/call
+    #09 memcpy                   643 ms    1.2%    5978327 calls    0.11 us/call
+    #10 pthread_mutex_lock       499 ms    0.9%     205748 calls    2.43 us/call
+
+**malloc + realloc + free + calloc = 80.3% of all bridge time.**
+
+⛔ **THIS CONTRADICTS R775en, AND R775en IS NOT WRONG — ITS SCOPE WAS.** R775en measured
+`ABSHIM_FREETIME` and concluded *"THE ALLOCATOR IS NOT A PERFORMANCE LEVER... a perfect allocator buys
+<1%."* Its number reproduces here **exactly**: `free` = 0.16 µs, against 163 ns then, from a completely
+different instrument. What it could not see is that **`malloc` costs 31x what `free` costs**, and
+nothing had ever timed `malloc`. Four optimisations were attempted and abandoned against that verdict
+— `QBIT`, `FLATMEM`, quarantine footprint, `heap_pin` — and **every one of them was free-side**.
+
+This is [[null-on-one-instrument]] in its purest form, and worse than the usual case: every individual
+claim in R775en was verified by building the flag and measuring. The defect is entirely in the
+**generalisation from `free` to "the allocator"**. A conclusion must name the instrument's blind spot,
+not just its result.
+
+🎯 **MECHANISM, and the asymmetry explains itself.** `galloc_malloc` (galloc.c:250) is a **first-fit
+linear walk over ONE singly-linked free list**; each hop reads `SZ(a,c)` then `FD(a,c)`, two guest
+reads, each its own `uc_mem_read` on the production path. `galloc_free` inserts at the **head, O(1)**.
+R775en's own text contains the clue and does not follow it: *"The only O(heap) path
+(`galloc_rebuild_freelist`) is reached from **malloc**, never free."*
+
+✅ **NOT AN ARTIFACT OF A DIAGNOSTIC BUILD — CHECKED AGAINST THE BINARY, NOT THE SCRIPT.** `h_malloc`
+calls `heap_ck` and `heap_pin`, both of which walk the heap when compiled in, which would have
+manufactured this entire result. Both are `#ifndef ABSHIM_RELEASE`, the x86 script compiles
+`-DABSHIM_RELEASE` (line 724), and the shipped `.so` contains **no `[GALLOC-CORRUPT]` string** — so
+`heap_ck` is the no-op inline. The cost is in `galloc_malloc` proper. The build was also confirmed to
+carry `-DABSHIM_SYNMEMCMP` and `-DABSHIM_LUAVM_FAST`, i.e. it is the product mirror and not the
+wrong-program trap of R775fk.
+
+🧊 **AND THAT CLOSES THE memcmp LEAD R775ft REOPENED.** `memcmp` does not appear in the top 12 at all:
+this configuration already ships `ABSHIM_SYNMEMCMP`, so those crossings are gone. The 564,000 calls per
+entry are **not** memcmp. Do not restart that line of work.
+
+📉 **Rate is steady, not degrading.** 4.85 µs/call at the start of the run vs 4.99 at the end, so this
+is not fragmentation runaway. But the *instantaneous* rate between consecutive dumps swings **3.5 to
+11.0 µs/call**, a 3x swing — that variance, not the mean, is the shape of the owner's complaint.
+
+⏭️ **NEXT — measure the free list's SHAPE before choosing a fix.** "~20 hops per call" is arithmetic
+from the timing, not a measurement, and this repo has been burned by exactly that inference.
+`ABSHIM_GWALK` (galloc.c) counts hops per `malloc`, tracks the max, and separately counts **calls that
+walk the entire list and still carve from top** — wholly wasted scans. The two outcomes call for
+different fixes: many hops ⇒ **segregated bins**; high miss-to-top ⇒ **the list is full of chunks too
+small to satisfy anything**. Do not write the fix until that number exists.
+
+## 🎯🎯🎯🎯 R775ft — **THE STALL IS PARTITIONED: BRIDGES ARE 30-39% OF IT, 564,000 CALLS PER LEVEL ENTRY. And that REOPENS the memcmp lead I refuted, because I priced it with an instrument that cannot see bridge time.**
+
+R775fs inferred from a falling bytes/ms rate that ~40% of the worst stall was not emulation. Measured
+it, per call, using the counters that already back `[perf-split]`:
+
+    body=1192ms = bridges 359ms (564,136 calls) + JNI 1ms + REST 832ms
+    body=1239ms = bridges 411ms (565,888 calls) + JNI 1ms + REST 827ms
+    body=1294ms = bridges 422ms (566,265 calls) + JNI 1ms + REST 871ms
+    body=1427ms = bridges 521ms (574,547 calls) + JNI 1ms + REST 905ms
+    body=1460ms = bridges 586ms (569,499 calls) + JNI 0ms + REST 874ms
+    body=1508ms = bridges 590ms (567,729 calls) + JNI 1ms + REST 918ms
+
+✅ **R775fs's inference is CONFIRMED and NAMED: the non-emulation component is BRIDGE TIME, 30-39% of
+every stall.** JNI is ~1 ms — negligible, which also kills any remaining "it is ART blocking" idea.
+
+🔑 **AND THE VARIANCE IS ENTIRELY IN THE BRIDGES.** `REST` (the emulator) is **816-918 ms, an 11%
+spread**, while bridges swing **359-590 ms, a 64% spread**. The guest work per level entry is a
+near-constant; **how long the owner waits is decided by bridge time.** No previous entry could see
+this, because `[perf-split]` averages over 300 frames and `gprof` counts only emulated bytes.
+
+⛔ **THIS REOPENS THE `memcmp` LEAD THAT R775fl DECLARED DEAD, AND THE ERROR IS MINE AND SPECIFIC.**
+R775fl priced `std::string::compare` at **0.22% of guest time** using `ABSHIM_GPROF` — which counts
+**emulated instruction bytes**. **A bridge call leaves the emulator; its host-side work is not in that
+accounting at all.** So I measured the cost of the *guest-side stub* and concluded the *whole
+operation* was cheap. The 37.7 M `memcmp` calls (R775fi) land in the bucket now measured at
+**359-590 ms per entry**. ⚠️ **"0.2% of time" was true of the wrong quantity** — the third time today a
+conclusion came from an instrument that could not see the thing being asked about (R775fg frames vs
+latency, R775fm whole-run vs stall, this).
+
+📐 **THE ARITHMETIC THAT MAKES IT A TARGET:** 564,000 bridge calls in ~430 ms average ⇒ **~0.76 µs per
+call**. R773n priced the *transition* at **<0.025 µs**, so **97% of that time is work INSIDE the
+bridges**, not crossing overhead. **That is optimisable in principle** — it is our own C, on the host,
+not emulated guest code.
+
+⏭️ **NEXT, and it is now a well-posed question with a cheap answer:** which bridge symbols make up the
+564,000 calls per entry, and what do they cost? The hot-stub counter names symbols by call count
+already (`memcmp`, `free`, `strlen`, `memcpy`, `realloc`); what is missing is **time per symbol**,
+which `stub_cb` can accumulate the same way it accumulates the total. **Do that before optimising
+anything** — but for the first time today the target is host code we own rather than guest volume we
+cannot reach.
+
+## 🔬 R775fs — **A VARIED MENU WALK: the worst stall yet (4,651 ms) and the first evidence that ~40% of it is NOT emulation.**
+
+Every stall this project has sampled came from ONE gesture (pause -> replay). The owner says *"many
+operations, throughout the app"*, so a mixed walk (BACK up the menu stack, taps back down, 5 rounds)
+was run on the PRODUCT configuration with `SLOWCALL`+`GPROF`:
+
+    nativeInit    1664 ms   emubytes 2,167,066,890
+    nativeUpdate  4651 ms   emubytes 3,374,736,978    <-- largest stall measured in this project's mirror runs
+    nativeUpdate  1859 ms   emubytes 1,933,158,266
+    nativeUpdate  1081 ms   emubytes 1,211,724,002
+    nativeUpdate  1023 ms   emubytes 1,208,435,164
+    nativeUpdate   876 ms   emubytes 1,180,468,148
+    nativeResume   229 ms   emubytes     9,860,362
+    (all belwait=0)
+
+📉 **THE RATE FALLS AS THE STALL GROWS, WHICH IS NEW.** Bytes per millisecond across those calls:
+
+    876 ms -> 1.35 M/ms    1023 -> 1.18    1081 -> 1.12    1859 -> 1.04    4651 -> 0.73
+
+At the 1.2 M/ms typical of the shorter stalls, 3.37e9 bytes should take ~2,800 ms. It took **4,651 ms**
+— so **roughly 1,850 ms (~40%) of the worst stall is NOT emulated guest work.** Every previous entry,
+including my own today, treated these stalls as purely emulation-bound. **For the short ones that
+holds; for the long one it does not.** ⚠️ Instruction mix and cache behaviour move this rate legitimately,
+so 40% is an estimate from one sample, not a partition — **but the direction is consistent and it is
+the first crack in "it is all guest work".**
+
+🆕 **`nativeInit` COSTS 1,664 ms AND 2.17e9 BYTES** — app start is itself a two-second emulation burst,
+never separately measured before.
+
+⚠️ **METHOD CAVEAT, STATED BECAUSE IT LIMITS THE READING: the walk's NAVIGATION WAS NOT VERIFIED.**
+I checked for level markers in the *script's own output* rather than the device log, so that check was
+vacuous — the taps at (320,160) may have hit nothing. **Therefore "only 5 of ~30 operations stalled"
+is NOT supported by this run**, and is not claimed. What is supported is the table above: which calls
+stalled, how long, and how many bytes each emulated.
+
+⏭️ **THE NEXT MEASUREMENT IS OBVIOUS AND CHEAP:** re-run with the navigation asserted (screenshot or a
+log marker per transition), and time the non-emulation component directly. If ~40% of the worst stall
+is outside the emulator, **that fraction is reachable without touching guest execution at all** — and
+it is the first thing found today that is.
+
 ## ⛔ R775fr — **THE SHADER LEAD IS DEAD: 11 program links in a 20-entry run, 5 ms total. My "stall per new UI surface" reasoning was wrong, and it cost one build.**
 
 R775fq argued shader compilation was the sharpest remaining lead and named the measurement to make

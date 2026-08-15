@@ -1222,6 +1222,35 @@ void brprof_dump(struct dispatch *d, unsigned topn){
  * one. Attribution stays correct under green threads: bridge time accrues to the host thread whose
  * shim_call is currently driving the scheduler, which is exactly the call being measured. */
 static __thread uint64_t g_stub_ns = 0, g_stub_n = 0;
+#ifdef ABSHIM_BRTIME
+static __thread uint64_t g_stub_ns_slot[LOADER_MAX_STUBS];
+static __thread uint64_t g_stub_n_slot[LOADER_MAX_STUBS];
+/* Top-N bridge symbols by TIME, not call count. The two orders differ whenever a symbol is cheap and
+ * frequent (memcmp) or dear and rare -- which is exactly the distinction R775fl got wrong by pricing
+ * a bridge with an instrument that only sees emulated bytes. */
+static void brtime_dump(struct dispatch *d, unsigned topn){
+    static __thread uint32_t idx[LOADER_MAX_STUBS];
+    unsigned n=0; uint64_t tot=0;
+    for(unsigned i=0;i<LOADER_MAX_STUBS;i++) if(g_stub_n_slot[i]){ idx[n++]=i; tot+=g_stub_ns_slot[i]; }
+    if(!tot) return;
+    for(unsigned k=0;k<topn && k<n;k++){
+        unsigned best=k;
+        for(unsigned i=k+1;i<n;i++) if(g_stub_ns_slot[idx[i]]>g_stub_ns_slot[idx[best]]) best=i;
+        uint32_t t=idx[k]; idx[k]=idx[best]; idx[best]=t;
+    }
+    dbg_log("[brtime] %llu ms across %u symbols, %llu calls",
+            (unsigned long long)(tot/1000000ull), n, (unsigned long long)g_stub_n);
+    for(unsigned k=0;k<topn && k<n;k++){
+        const char *nm = loader_stub_name(d->ld, RG_STUB + (idx[k]<<2));
+        dbg_log("[brtime] #%02u %-26s %6llu ms  %5.1f%%  %10llu calls  %6.2f us/call",
+                k+1, nm?nm:"<unnamed>",
+                (unsigned long long)(g_stub_ns_slot[idx[k]]/1000000ull),
+                100.0*(double)g_stub_ns_slot[idx[k]]/(double)tot,
+                (unsigned long long)g_stub_n_slot[idx[k]],
+                (double)g_stub_ns_slot[idx[k]]/1000.0/(double)g_stub_n_slot[idx[k]]);
+    }
+}
+#endif
 static __thread int g_stub_depth = 0;
 uint64_t stub_bridge_ns(void){ return g_stub_ns; }
 uint64_t stub_bridge_calls(void){ return g_stub_n; }
@@ -1241,7 +1270,22 @@ static void stub_cb(uc_engine *uc, uint64_t address, uint32_t size, void *user){
     abshim_in_nonidem_cb++;
     stub_cb_inner(uc,address,size,user);
     abshim_in_nonidem_cb--;
-    g_stub_ns += stub_now_ns() - _s0; g_stub_n++; g_stub_depth--;
+    { uint64_t _d = stub_now_ns() - _s0;
+      g_stub_ns += _d; g_stub_n++;
+#ifdef ABSHIM_BRTIME
+      /* R775fu: TIME PER BRIDGE SYMBOL. R775ft measured bridges at 30-39% of every level-entry stall
+       * (564,000 calls, ~0.76 us each) and showed the WHOLE variance of the owner's wait lives there,
+       * but named no symbol. BRPROF counts calls per slot; nothing timed them. The duration is
+       * already computed on this line for the total, so per-slot costs one add and no extra clock
+       * read -- the objection that killed a per-call name lookup (a 344-entry scan) does not apply.
+       *
+       * Dumped every 500,000 bridge calls, which is ~one level entry at the measured 564k/entry. */
+      { uint32_t _sl = ((uint32_t)address - RG_STUB) >> 2;
+        if (_sl < LOADER_MAX_STUBS) { g_stub_ns_slot[_sl] += _d; g_stub_n_slot[_sl]++; }
+        if ((g_stub_n % 500000ull) == 0ull) brtime_dump((struct dispatch*)user, 12u); }
+#endif
+    }
+    g_stub_depth--;
 }
 static void stub_cb_inner(uc_engine *uc, uint64_t address, uint32_t size, void *user){
 #else

@@ -1,0 +1,30 @@
+# R775ft — per-stall partition: body = bridges + JNI + REST(emulator). PRODUCT config (MIRROR).
+# Bridges are 30-39% of every stall, ~564,000 calls per level entry, ~0.76 us each.
+# REST (emulator) is near-constant 816-918 ms; the VARIANCE is all bridge time.
+
+== hangwatch: angrybirds-8.0.3-x86shim-gprof-mirror-openlevels-belyield30ms-slowsplit-luainsb-luainsa.apk edb9787b59dd46bf… ==
+-- slowsplit --
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeInit body=1632ms = bridges 165ms (691325 calls) + JNI 24ms (pass 7 + ART-block 17) + REST 1444ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeResume body=202ms = bridges 7ms (18837 calls) + JNI 175ms (pass 0 + ART-block 175) + REST 20ms
+[slowsplit] Java_com_rovio_fusion_AudioOutput_nativeMixData body=1ms = bridges 0ms (2 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 1ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=4877ms = bridges 1358ms (2201645 calls) + JNI 116ms (pass 1 + ART-block 115) + REST 3402ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1882ms = bridges 331ms (569457 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 1550ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1404ms = bridges 488ms (733683 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 914ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1145ms = bridges 325ms (557088 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 819ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1105ms = bridges 276ms (570330 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 828ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1208ms = bridges 369ms (567714 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 838ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1331ms = bridges 501ms (568909 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 829ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1143ms = bridges 328ms (562531 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 815ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1236ms = bridges 404ms (564167 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 832ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1205ms = bridges 372ms (565126 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 832ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1221ms = bridges 393ms (568154 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 827ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1192ms = bridges 359ms (564136 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 832ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1239ms = bridges 411ms (565888 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 827ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1427ms = bridges 521ms (574547 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 905ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1294ms = bridges 422ms (566265 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 871ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1366ms = bridges 479ms (566357 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 886ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1508ms = bridges 590ms (567729 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 918ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1232ms = bridges 416ms (562306 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 816ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1460ms = bridges 586ms (569499 calls) + JNI 0ms (pass 0 + ART-block 0) + REST 874ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1254ms = bridges 423ms (564176 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 830ms
+[slowsplit] Java_com_rovio_fusion_NativeApplication_nativeUpdate body=1417ms = bridges 548ms (569135 calls) + JNI 1ms (pass 0 + ART-block 1) + REST 869ms

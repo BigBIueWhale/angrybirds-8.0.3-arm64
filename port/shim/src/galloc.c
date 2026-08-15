@@ -86,6 +86,11 @@ struct galloc {
     uint32_t top;            /* wilderness chunk */
     uint32_t topsize;
     uint32_t freelist;       /* head of the free list (0 = empty) */
+#ifdef ABSHIM_GBINS
+    /* Sized by the macros above; declared here so galloc_create's calloc zeroes them. */
+    uint32_t bins[64u + 24u];   /* GB_NBINS — literal because the macros are defined further down */
+    uint64_t binmap[2];         /* bit i set <=> bins[i] != 0 */
+#endif
     uint32_t qr[QUARANTINE_N];/* ring of deferred-free user ptrs (blocks stay CINUSE while held) */
     uint32_t qhash[QHASH_SZ];/* open-addressed set of held ptrs (0=empty; keys are 16-aligned >=RG_HEAP) -> O(1) double-free detection */
     uint32_t qr_can[QUARANTINE_N];/* WAF-DETECTOR: canary of each held block's first 16 bytes at free time */
@@ -200,16 +205,76 @@ static uint32_t req2size(uint32_t n){
     return s;
 }
 
+/* ================= R775fw: SEGREGATED FREE LISTS (ABSHIM_GBINS) =================
+ * WHY. R775fu timed every bridge symbol: malloc is 53.0% of ALL bridge time at 4.99 us/call while
+ * free is 0.16 us. R775fv then measured the mechanism instead of inferring it -- `ABSHIM_GWALK`
+ * counted the hops of the first-fit walk in galloc_malloc:
+ *
+ *      600k mallocs   mean  2.0 hops   max  3,779
+ *      800k mallocs   mean  6.2 hops   max 19,099
+ *     1000k mallocs   mean 16.7 hops   max 64,303
+ *     1200k mallocs   mean 30.2 hops   max 72,687
+ *
+ * Incrementally that is 18.7 -> 58.9 -> 97.7 hops per malloc: the free list GROWS WITHOUT BOUND and
+ * every allocation walks all of it. Total work is quadratic in the number of live free chunks, which
+ * is why the owner reports the app getting unresponsive for whole seconds across MANY operations
+ * rather than in one place. miss-to-top stayed flat in absolute terms (187,982 -> 188,347), so the
+ * list is not failing to satisfy requests -- it is just long, and first-fit rescans it every time.
+ *
+ * WHAT. One LIFO list becomes GB_NBINS lists segregated by chunk size, plus a bitmap of non-empty
+ * bins. Chunk sizes are always 16-aligned and >= 32 (req2size), so bins below GB_NSMALL hold exactly
+ * ONE size each: for a small request the first non-empty bin at or above its own index is an exact
+ * fit and is taken in O(1) with no chunk scan at all. Only the log2-spaced large bins need a scan,
+ * and only within the FIRST candidate bin -- every higher bin fits by construction.
+ *
+ * This changes policy from first-fit to best-fit-by-class, which also fragments less: a 32-byte
+ * request can no longer split a large chunk merely because it was near the head of the list.
+ *
+ * SAFETY. The bin index is derived from the chunk's own size, so every fl_unlink must run BEFORE its
+ * caller changes that size. Audited: galloc_free_real unlinks both neighbours before folding their
+ * sizes in, galloc_malloc unlinks before splitting, and both re-insert after the header is final.
+ * galloc_check_where additionally asserts every chunk sits in the bin its size selects and that the
+ * bitmap agrees with emptiness, so a future edit that breaks the ordering is caught by the checker
+ * rather than by heap corruption. */
+#ifdef ABSHIM_GBINS
+#define GB_NSMALL  64u                        /* exact classes: index = size>>4, covers 32..1008 */
+#define GB_NLARGE  24u                        /* log2 classes for 1024 and above */
+#define GB_NBINS   (GB_NSMALL + GB_NLARGE)
+static unsigned gb_index(uint32_t size){
+    if (size < (GB_NSMALL << 4)) return (unsigned)(size >> 4);      /* exact class */
+    unsigned k = 31u - (unsigned)__builtin_clz(size);               /* floor(log2), >= 10 here */
+    unsigned i = GB_NSMALL + (k - 10u);
+    return i < GB_NBINS ? i : (unsigned)(GB_NBINS - 1u);
+}
+#endif
+
 /* ---- free list (LIFO doubly-linked) ---- */
 static void fl_insert(galloc*a,uint32_t c){
+#ifdef ABSHIM_GBINS
+    unsigned i = gb_index(SZ(a,c));
+    SFD(a,c,a->bins[i]); SBK(a,c,0);
+    if (a->bins[i]) SBK(a,a->bins[i],c);
+    a->bins[i]=c;
+    a->binmap[i>>6] |= 1ull << (i & 63u);
+#else
     SFD(a,c,a->freelist); SBK(a,c,0);
     if (a->freelist) SBK(a,a->freelist,c);
     a->freelist=c;
+#endif
 }
 static void fl_unlink(galloc*a,uint32_t c){
+#ifdef ABSHIM_GBINS
+    /* SZ(a,c) must still be the size this chunk was INSERTED with — see the SAFETY note above. */
+    unsigned i = gb_index(SZ(a,c));
+    uint32_t f=FD(a,c), b=BK(a,c);
+    if (b) SFD(a,b,f); else a->bins[i]=f;
+    if (f) SBK(a,f,b);
+    if (!a->bins[i]) a->binmap[i>>6] &= ~(1ull << (i & 63u));
+#else
     uint32_t f=FD(a,c), b=BK(a,c);
     if (b) SFD(a,b,f); else a->freelist=f;
     if (f) SBK(a,f,b);
+#endif
 }
 
 galloc *galloc_create(guest_mem *m, uint32_t base, uint32_t size){
@@ -235,6 +300,10 @@ void galloc_destroy(galloc *a){ free(a); }
  * only invoked when galloc_malloc detects a cyclic free list, so the allocator never infinite-loops. */
 static void galloc_rebuild_freelist(galloc*a){
     a->freelist = 0;
+#ifdef ABSHIM_GBINS
+    for (unsigned i=0;i<GB_NBINS;i++) a->bins[i]=0;
+    a->binmap[0]=a->binmap[1]=0;
+#endif
     uint32_t c = a->c0;
     while (c < a->rf){
         uint32_t sz = SZ(a,c);
@@ -247,13 +316,102 @@ static void galloc_rebuild_freelist(galloc*a){
  * ceiling, but a real boot free list is orders of magnitude smaller — 1M is safely above yet cheap to hit). */
 #define GALLOC_WALK_BOUND 1048576u
 
+#ifdef ABSHIM_GWALK
+/* R775fv: MEASURE THE FREE-LIST WALK, do not infer it.
+ *
+ * R775fu timed every bridge symbol and found malloc is 49.1% of ALL bridge time at 4.51 us/call,
+ * while free -- which this project measured at 163 ns and used to CLOSE the allocator as "not a perf
+ * lever" -- is 0.16 us. The asymmetry is structural and visible right below: free() inserts at the
+ * head in O(1); malloc() FIRST-FITS along a singly-linked list, and every hop costs two guest reads
+ * (SZ then FD), each of which is its own uc_mem_read on the production path.
+ *
+ * "~20 nodes per call" is arithmetic from the timing, not a measurement, and this repo has been
+ * burned by exactly that kind of inference. So: count the hops. `miss` counts calls that walked the
+ * WHOLE list and still had to carve from top -- the pathological case, where the entire scan is
+ * wasted work -- because a high miss rate and a high hop count call for different fixes (bigger top
+ * vs. segregated bins). */
+unsigned long g_gw_calls, g_gw_steps, g_gw_max, g_gw_miss, g_gw_hit;
+/* NOT dbg_log: that is `static` to dispatch.c (dispatch.c:23), so an `extern` declaration here names
+ * a symbol that does not exist and the LINK fails -- which is exactly what happened on the first
+ * attempt. galloc.c is also built by host-side tests with no Android headers, hence the fallback. */
+#ifdef __ANDROID__
+#include <android/log.h>
+#define GW_LOG(...) __android_log_print(4,"abshim",__VA_ARGS__)
+#else
+#include <stdio.h>
+#define GW_LOG(...) do{ fprintf(stderr,__VA_ARGS__); fputc('\n',stderr); }while(0)
+#endif
+static void gw_dump(void){
+    if(!g_gw_calls) return;
+    GW_LOG("[gwalk] %lu mallocs, %lu hops (mean %.1f, max %lu), hit %lu (%.1f%%), miss-to-top %lu (%.1f%%)",
+            g_gw_calls, g_gw_steps, (double)g_gw_steps/(double)g_gw_calls, g_gw_max,
+            g_gw_hit,  100.0*(double)g_gw_hit /(double)g_gw_calls,
+            g_gw_miss, 100.0*(double)g_gw_miss/(double)g_gw_calls);
+}
+#endif
+
 uint32_t galloc_malloc(galloc*a, uint32_t n){
     uint32_t size = req2size(n);
     if (!size) return 0;
     /* first-fit over the free list — cycle-safe: bound the walk; on a cyclic/corrupt list rebuild it once from
      * the heap chunk-chain and retry, so a residual UAF-induced free-list cycle can never freeze malloc. */
+#ifdef ABSHIM_GBINS
+    /* Bin search: first non-empty bin at or above the request's own class. Bins below GB_NSMALL hold
+     * a single exact size, so no chunk scan is needed there; a large bin is range-valued, so only the
+     * FIRST candidate bin is scanned -- everything in a higher bin fits by construction. */
+    {
+        unsigned i0 = gb_index(size);
+        for (unsigned bi = i0; bi < GB_NBINS; bi++){
+            if (!((a->binmap[bi>>6] >> (bi & 63u)) & 1ull)) continue;
+            uint32_t c = a->bins[bi];
+            if (bi == i0 && i0 >= GB_NSMALL){
+                /* Only a log2 bin is range-valued, so only this one can need a scan. Counted under
+                 * GWALK like any other hop -- an instrument that skipped it would report 0 hops for a
+                 * search that really walked, which is the failure mode this repo keeps hitting. */
+                unsigned g2 = 0;
+                while (c && SZ(a,c) < size){
+#ifdef ABSHIM_GWALK
+                    g_gw_steps++;
+                    if ((unsigned long)g2 + 1ul > g_gw_max) g_gw_max = (unsigned long)g2 + 1ul;
+#endif
+                    c = FD(a,c); if (++g2 > GALLOC_WALK_BOUND) { c = 0; break; } }
+                if (!c) continue;                    /* nothing in this range bin is big enough */
+            }
+#ifdef ABSHIM_GWALK
+            g_gw_calls++; g_gw_hit++;
+            if((g_gw_calls % 200000ul)==0ul) gw_dump();
+#endif
+            uint32_t cs = SZ(a,c);
+            fl_unlink(a,c);
+            if (cs - size >= MIN_CHUNK){             /* split off remainder (identical to first-fit) */
+                uint32_t r = c + size, rem = cs - size;
+                SH (a,c, size | PINUSE);
+                SH (a,r, rem  | PINUSE);
+                SPF(a, r+rem, rem);
+                SH (a, r+rem, H(a,r+rem) & ~PINUSE);
+                fl_insert(a,r);
+                cs = size;
+            }
+            SH(a,c, H(a,c) | CINUSE);
+            SH(a, c+cs, H(a,c+cs) | PINUSE);
+            return MEM(c);
+        }
+    }
+#ifdef ABSHIM_GWALK
+    g_gw_calls++;
+    if((g_gw_calls % 200000ul)==0ul) gw_dump();
+#endif
+    { uint32_t c = 0, guard = 0; int rebuilt = 0; (void)c; (void)guard; (void)rebuilt; }
+#else
     uint32_t c = a->freelist, guard = 0; int rebuilt = 0;
+#ifdef ABSHIM_GWALK
+    g_gw_calls++;
+    if((g_gw_calls % 200000ul)==0ul) gw_dump();
+#endif
     while (c){
+#ifdef ABSHIM_GWALK
+        g_gw_steps++; if((unsigned long)guard+1ul > g_gw_max) g_gw_max = (unsigned long)guard+1ul;
+#endif
         if (++guard > GALLOC_WALK_BOUND){
             if (rebuilt) break;                      /* already rebuilt once and still huge -> give up, use top */
             galloc_rebuild_freelist(a); rebuilt = 1; c = a->freelist; guard = 0; continue;
@@ -272,12 +430,19 @@ uint32_t galloc_malloc(galloc*a, uint32_t n){
             }
             SH(a,c, H(a,c) | CINUSE);                /* mark c in use */
             SH(a, c+cs, H(a,c+cs) | PINUSE);
+#ifdef ABSHIM_GWALK
+            g_gw_hit++;
+#endif
             return MEM(c);
         }
         c = FD(a,c);
     }
+#endif  /* ABSHIM_GBINS */
     /* carve from top (always leave a valid >= MIN_CHUNK top) */
     if (a->topsize >= size + MIN_CHUNK){
+#ifdef ABSHIM_GWALK
+        g_gw_miss++;
+#endif
         uint32_t c = a->top;
         SH(a,c, size | (H(a,c)&PINUSE) | CINUSE);
         a->top = c + size; a->topsize -= size;
@@ -685,6 +850,30 @@ int galloc_check_where(galloc*a, uint32_t *bad){
     }
     if (c != a->rf) { BAD(c); return -10; }             /* must land on fencepost */
     /* free-list validity + count */
+#ifdef ABSHIM_GBINS
+    /* Same invariants as the single list, PLUS: every chunk sits in the bin its size selects, and the
+     * bitmap agrees with emptiness. Those two catch a stale bin index from a future edit that changes
+     * a chunk's size before unlinking it — the one way this design can silently corrupt the heap. */
+    { uint32_t fl=0, guard=0;
+      for (unsigned bi=0; bi<GB_NBINS; bi++){
+        uint32_t x = a->bins[bi];
+        if (x && BK(a,x) != 0) { BAD(x); return -11; }
+        if (!!x != (int)((a->binmap[bi>>6] >> (bi & 63u)) & 1ull)) { BAD(x); return -19; }
+        while (x){
+            if (x < a->c0 || x >= a->rf) { BAD(x); return -12; }
+            if (CIN(a,x)) { BAD(x); return -13; }
+            if (x == a->top) { BAD(x); return -14; }
+            if (gb_index(SZ(a,x)) != bi) { BAD(x); return -18; }
+            uint32_t f = FD(a,x);
+            if (f && BK(a,f) != x) { BAD(x); return -15; }
+            fl++; x=f;
+            if (++guard > 10000000u) { BAD(x); return -16; }
+        }
+      }
+      if (fl != walkfree) return -17;
+      return 0;
+    }
+#else
     if (a->freelist && BK(a,a->freelist) != 0) { BAD(a->freelist); return -11; }
     uint32_t fl=0, x=a->freelist, guard=0;
     while (x){
@@ -698,6 +887,7 @@ int galloc_check_where(galloc*a, uint32_t *bad){
     }
     if (fl != walkfree) return -17;
     return 0;
+#endif  /* ABSHIM_GBINS */
 #undef BAD
 }
 

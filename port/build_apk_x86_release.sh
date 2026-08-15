@@ -474,6 +474,20 @@ if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_CALLERPROF
 # ABSHIM_SHADERPROF=1 — R775fq. Counts and times glCompileShader/glLinkProgram. Decides whether the
 # owner's per-menu-operation stalls are lazy first-use shader compilation before any cache is written.
 if [ "${ABSHIM_SHADERPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHADERPROF"; fi
+# ABSHIM_SLOWSPLIT=1 — R775ft. Partitions ONE slow call into emulator/bridges/JNI, turning R775fs's
+# rate inference ("~40% of the worst stall is not emulation") into a measured split.
+# SLOWSPLIT needs the bridge/JNI timers, which live inside
+#   #if !defined(ABSHIM_RELEASE) || defined(ABSHIM_PERF)   (dispatch.c:1200)
+# so it IMPLIES ABSHIM_PERF. Without this the build fails at link with "undefined symbol:
+# stub_bridge_calls" — a real error, but one the next person should not have to rediscover.
+if [ "${ABSHIM_SLOWSPLIT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SLOWSPLIT -DABSHIM_PERF"; fi
+# ABSHIM_BRTIME=1 — R775fu. Time per BRIDGE SYMBOL, reusing the duration the PERF wrapper already
+# computes. Needs that wrapper, so it implies ABSHIM_PERF for the same reason SLOWSPLIT does.
+if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_BRTIME -DABSHIM_PERF"; fi
+# ABSHIM_GWALK=1 — R775fv. Counts free-list hops per malloc. Needs no timer, so no PERF implied.
+if [ "${ABSHIM_GWALK:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GWALK"; fi
+# ABSHIM_GBINS=1 — R775fw. Segregated free lists: the FIX for the quadratic first-fit walk.
+if [ "${ABSHIM_GBINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GBINS"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1218,6 +1232,10 @@ if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; f
 if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
 if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callerprof.apk"; fi
 if [ "${ABSHIM_SHADERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-shaderprof.apk"; fi
+if [ "${ABSHIM_SLOWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowsplit.apk"; fi
+if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brtime.apk"; fi
+if [ "${ABSHIM_GWALK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gwalk.apk"; fi
+if [ "${ABSHIM_GBINS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbins.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so
 # SLOWCALL+GPROF produced the SLOWCALL-only name and the overwrite guard (rightly) refused the build.
 # Append it here when the name does not already say gprof, which is the form R775am prescribes.

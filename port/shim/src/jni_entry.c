@@ -6402,6 +6402,17 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
      * ZERO lines for exactly that reason - the boot call was still running. It is the right shape for
      * catching input spikes (those end) and the wrong shape for diagnosing a hang; a hang needs
      * entry-side logging plus a watchdog, which the sched-dump already provides. */
+#ifdef ABSHIM_SLOWSPLIT
+    /* R775ft: PARTITION the stall. R775fs found the emulated-bytes-per-millisecond RATE falls as a
+     * stall grows (1.35 M/ms at 876 ms down to 0.73 M/ms at 4651 ms), implying ~40% of the worst
+     * stall is NOT emulated guest work — the first crack in "it is all guest work". These counters
+     * already exist for the 300-frame [perf-split]; subtracting them across ONE call turns that
+     * inference into a partition: body = emulator + bridges + JNI, measured, per stall. */
+    uint64_t _sc_br0 = ({ extern uint64_t stub_bridge_ns(void); stub_bridge_ns(); });
+    uint64_t _sc_jp0 = ({ extern uint64_t jni_pass_ns(void); jni_pass_ns(); });
+    uint64_t _sc_jb0 = ({ extern uint64_t jni_block_ns(void); jni_block_ns(); });
+    uint64_t _sc_bc0 = ({ extern uint64_t stub_bridge_calls(void); stub_bridge_calls(); });
+#endif
 #ifdef ABSHIM_GPROF
     /* R775fn: EXACT emulated bytes for THIS call. gprof_dump's delta is "since the last dump",
      * which spans the normal frames BETWEEN slow calls -- so R775fm's per-stall byte figures
@@ -6701,6 +6712,17 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * changed the format string in every SLOWCALL build -- and BELYIELD->BELFAIR->SLOWCALL is
              * an #ifdef CHAIN, so that moved FIVE documented artifacts off their hashes (caught by
              * rebuild_pinned). A diagnostic must not alter a build that does not ask for it. */
+#ifdef ABSHIM_SLOWSPLIT
+            { extern uint64_t stub_bridge_ns(void); extern uint64_t jni_pass_ns(void);
+              extern uint64_t jni_block_ns(void); extern uint64_t stub_bridge_calls(void);
+              double br_ms = (double)(stub_bridge_ns()-_sc_br0)/1e6;
+              double jp_ms = (double)(jni_pass_ns()-_sc_jp0)/1e6;
+              double jb_ms = (double)(jni_block_ns()-_sc_jb0)/1e6;
+              unsigned long long bc = stub_bridge_calls()-_sc_bc0;
+              LOG("[slowsplit] %s body=%.0fms = bridges %.0fms (%llu calls) + JNI %.0fms (pass %.0f + ART-block %.0f) + REST %.0fms",
+                  name, body_ms, br_ms, bc, jp_ms+jb_ms, jp_ms, jb_ms,
+                  body_ms - br_ms - jp_ms - jb_ms); }
+#endif
 #ifdef ABSHIM_GPROF
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms emubytes=%llu  (%s)",
                 name, bel_ms + body_ms, bel_ms, body_ms,

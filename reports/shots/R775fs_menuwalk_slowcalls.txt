@@ -1,0 +1,17 @@
+# R775fs — varied menu walk on the PRODUCT configuration (MIRROR), SLOWCALL+GPROF.
+# Largest stall measured here: 4,651 ms / 3.37e9 emulated bytes.
+# Rate falls with stall length (1.35 -> 0.73 M bytes/ms), so ~40% of the worst stall is NOT emulation.
+# CAVEAT: the walk's navigation was NOT verified — no claim is made about how many operations stalled.
+
+== ALL slowcall lines, with the walk markers above for context ==
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeInit total=1664ms belwait=0ms body=1664ms emubytes=2167066890  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeResume total=229ms belwait=0ms body=229ms emubytes=9860362  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=4651ms belwait=0ms body=4651ms emubytes=3374736978  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1859ms belwait=0ms body=1859ms emubytes=1933158266  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=876ms belwait=0ms body=876ms emubytes=1180468148  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1023ms belwait=0ms body=1023ms emubytes=1208435164  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1081ms belwait=0ms body=1081ms emubytes=1211724002  (THIS call was slow - not lock contention)
+== distinct native calls that exceeded 120 ms ==
+      5 Java_com_rovio_fusion_NativeApplication_nativeUpdate
+      1 Java_com_rovio_fusion_NativeApplication_nativeResume
+      1 Java_com_rovio_fusion_NativeApplication_nativeInit

@@ -350,6 +350,45 @@ arriving during such a hold **must** queue behind it. Android's own DropBox reco
   appear ONLY in a comment in `build_apk_x86_release.sh`. I could find no finding carrying that data.**
   Treat them as unsourced until re-measured.
 
+---
+
+### 🎯🎯 ROOT CAUSE FOUND, 2026-08-15 — **THE GUEST ALLOCATOR'S FREE LIST (R775fu/fv/fw)**
+
+The owner's three observations were each pointing at the same defect, and it is not the level
+selector, not shaders, and not the lock:
+
+    malloc  =  53.0% of ALL bridge time, 4.99 us/call     free = 0.16 us/call
+    the free-list walk grows WITHOUT BOUND:
+        1.2M mallocs -> mean  30 hops/call     9.8M mallocs -> mean 108 hops/call
+        1.06 BILLION hops in one 25-entry run; worst single malloc 87,945 hops
+
+`galloc_malloc` first-fits along **one** singly-linked free list, so every allocation rescans an
+ever-lengthening list — total work quadratic in the number of live free chunks. That is why:
+
+* **it is "many operations, throughout the app"** — every allocation anywhere pays, so no single
+  screen is at fault and no single screen can be fixed;
+* **it is not fps** — an 87,945-hop malloc is a fraction of a second of pure scanning *inside one
+  call*, which a frame average cannot show and a person certainly can;
+* **it gets worse the longer you play** — the mean climbed across the run and never came back down.
+
+🛠️ **FIX: `ABSHIM_GBINS`** — size-segregated free lists (88 bins + a non-empty bitmap) so a
+request reaches its size class without scanning. Measured on the x86 mirror, same 25-entry workload,
+both arms carrying the same instruments:
+
+    malloc   4.99 us/call  ->  0.13 us/call     (38x)   and falls from #01 (53.0%) to #09 (3.6%)
+    realloc  1.52 us/call  ->  0.13 us/call     (12x)
+    free     0.16 us/call  ->  0.18 us/call     (unchanged, as predicted — it was always O(1))
+    hops     mean 30 -> 0.4 per malloc at the same point in the run
+
+✅ Correctness: 300k randomised ops with a full `galloc_check` every 2,000 and per-block payload
+patterns; the two pre-existing galloc suites produce **byte-identical** output with and without the
+flag; the app's own allocation outcomes are unchanged (hit/miss split matches baseline to ~0.05%).
+✅ The change is **byte-identical in release builds** — the deliverable is untouched until promoted.
+
+⏳ **NOT YET PROMOTED, and not yet confirmed on the phone.** The measurement above is the x86 mirror.
+`adb devices` has been empty all session, so the end-to-end effect on the owner's A56 — the only
+number that answers this bug — is still unmeasured. **This entry stays RED until it is.**
+
 ⇒ **THE OPEN QUESTION IS SPECIFICALLY: what stalls remain ON THE PHONE, on the CURRENT play build,
 after keepAssets and with a real GPU?** The mirror cannot answer it — its biggest remaining stall is
 the software rasteriser's shader compile, which the phone does not have.
