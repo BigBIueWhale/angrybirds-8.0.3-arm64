@@ -9405,6 +9405,42 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔💥 R775em — ~~**THE 2.14 µs IS `heap_pin`, A DEBUG PROBE THAT SHIPS**~~ — **WRONG, AND WITHDRAWN WITHIN THE HOUR. `heap_pin` IS COMPILED OUT OF EVERY SHIPPED BUILD.**
+
+🛑 **THE CENTRAL CLAIM OF THIS ENTRY IS FALSE.** `heap_pin` is defined at dispatch.c:220, which sits
+**inside a `#ifndef ABSHIM_RELEASE` block spanning lines 193-305** — and dispatch.c:505-506 states
+outright: *"EVERY build this project makes compiles `-DABSHIM_RELEASE`"*. So the probe exists in **no**
+shipped artifact, costs the owner **nothing**, and explains **none** of R773n's figures (R773n's build
+was also a product configuration).
+
+    NDK, -DABSHIM_RELEASE, with and without -DABSHIM_NO_HEAPPIN:  52528 vs 52528 bytes — IDENTICAL
+
+**How the error happened, because it is the reusable part:** I grepped for a compile guard in a ~16-line
+window around the function, found none, and concluded it was unconditional. **The guard was 27 lines
+above the window.** I then read a call site (`heap_pin(d,"before","free"); …`) as the shipped path
+without checking whether the enclosing block survives `ABSHIM_RELEASE`. Two separate reads, both local,
+neither checking the enclosing context — after a whole session of catching exactly that class in other
+people's code and my own.
+
+**How it was caught:** by building the flag and measuring rather than shipping the conclusion. The two
+arms came out byte-identical, the harness I had written for the experiment **refused to run on
+identical arms**, and chasing that refusal — through a genuine second bug I had introduced (the flag
+assignment placed in the NAMING section, which runs *after* the compile) — ended at the release guard.
+**The guard I wrote against phantom artifacts caught my own.**
+
+⚠️ **THE MEASUREMENTS BELOW ARE STILL VALID; ONLY THE CONCLUSION IS VOID.** `galloc_check()` really is
+O(live blocks) and really does cost 6.02 µs at 1,000 blocks rising to 1738 µs at 200,000 — that is
+worth knowing for **diagnostic** builds, where `heap_pin` is real and its 200,000-call budget can cost
+seconds. It is simply not a shipped cost, so **`free`'s 2.14 µs remains unexplained** and R775el's list
+of eliminated candidates stands at four, not five.
+
+⇒ **Reverted:** `ABSHIM_NO_HEAPPIN` and its build wiring are removed; `dispatch.c` and
+`build_apk_x86_release.sh` are byte-identical to HEAD. Nothing shipped on this premise.
+
+---
+
+### (the original entry, kept for its measurements and as the record of the error)
+
 ## 💥 R775em — **THE 2.14 µs IS NOT THE ALLOCATOR AT ALL: it is `heap_pin`, a DEBUG PROBE THAT SHIPS, doing TWO FULL HEAP WALKS PER `free`. And the walk costs 6-1738 µs.**
 
 Four candidates for `free`'s 2.14 µs were eliminated by measurement (R775ej/ek/el: algorithm ~30-50 ns,
