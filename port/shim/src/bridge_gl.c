@@ -151,8 +151,36 @@ DEF(h_glBlendEquation){ REAL(void,(uint32_t),"glBlendEquation"); f(W); return 0;
 DEF(h_glUseProgram){ REAL(void,(uint32_t),"glUseProgram"); g_gl_useprog++; f(W); return 0; }
 DEF(h_glEnableVAA){ REAL(void,(uint32_t),"glEnableVertexAttribArray"); uint32_t i=W; if(i<GL_MAX_VA)g_va[i].en=1; f(i); return 0; }
 DEF(h_glDisableVAA){ REAL(void,(uint32_t),"glDisableVertexAttribArray"); uint32_t i=W; if(i<GL_MAX_VA)g_va[i].en=0; f(i); return 0; }
+#ifdef ABSHIM_SHADERPROF
+/* R775fq: COUNT AND TIME the shader work, before anyone writes a program-binary cache.
+ * R723 identified the ~4.9 s stall that survived keepAssetsInMemory as shader compilation, and R51
+ * attributed the cold-launch cost to "the GPU driver compiling this engine's shaders LAZILY on first
+ * use" — outside the shim, so no guest-side optimisation reaches it. That makes a per-new-UI-surface
+ * stall the natural reading of the owner's "unresponsiveness after a menu operation, many operations
+ * throughout the app" (R775fg). This probe decides it: how MANY programs, WHEN, and how long each.
+ *
+ * The structural answer (count and timing spread) transfers to the phone; the absolute milliseconds
+ * do NOT — the mirror compiles with SwiftShader in software and will overstate badly. Say so rather
+ * than quote mirror milliseconds at a device question. */
+static unsigned long g_sh_comp, g_sh_link;
+static uint64_t g_sh_comp_ns, g_sh_link_ns;
+static uint64_t shp_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+                               return (uint64_t)t.tv_sec*1000000000ull + (uint64_t)t.tv_nsec; }
+DEF(h_glCompileShader){ REAL(void,(uint32_t),"glCompileShader"); uint32_t sh=W;
+    uint64_t t0=shp_now(); f(sh); uint64_t d=shp_now()-t0; g_sh_comp++; g_sh_comp_ns+=d;
+    __android_log_print(4,"abshim","[shaderprof] compile #%lu took %llu ms (cumulative %llu ms)",
+         g_sh_comp,(unsigned long long)(d/1000000ull),(unsigned long long)(g_sh_comp_ns/1000000ull));
+    return 0; }
+DEF(h_glLinkProgram){ REAL(void,(uint32_t),"glLinkProgram"); uint32_t pr=W;
+    uint64_t t0=shp_now(); f(pr); uint64_t d=shp_now()-t0; g_sh_link++; g_sh_link_ns+=d;
+    __android_log_print(4,"abshim","[shaderprof] LINK #%lu took %llu ms (cumulative link %llu ms, compiles %lu/%llu ms)",
+         g_sh_link,(unsigned long long)(d/1000000ull),(unsigned long long)(g_sh_link_ns/1000000ull),
+         g_sh_comp,(unsigned long long)(g_sh_comp_ns/1000000ull));
+    return 0; }
+#else
 DEF(h_glCompileShader){ REAL(void,(uint32_t),"glCompileShader"); f(W); return 0; }
 DEF(h_glLinkProgram){ REAL(void,(uint32_t),"glLinkProgram"); f(W); return 0; }
+#endif
 DEF(h_glDeleteShader){ REAL(void,(uint32_t),"glDeleteShader"); f(W); return 0; }
 DEF(h_glDeleteProgram){ REAL(void,(uint32_t),"glDeleteProgram"); f(W); return 0; }
 DEF(h_glGenerateMipmap){ REAL(void,(uint32_t),"glGenerateMipmap"); f(W); return 0; }

@@ -9442,6 +9442,69 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔ R775fr — **THE SHADER LEAD IS DEAD: 11 program links in a 20-entry run, 5 ms total. My "stall per new UI surface" reasoning was wrong, and it cost one build.**
+
+R775fq argued shader compilation was the sharpest remaining lead and named the measurement to make
+first. Made it (`ABSHIM_SHADERPROF`, counts and times `glCompileShader`/`glLinkProgram`):
+
+    [shaderprof] LINK #11 took 0 ms (cumulative link 5 ms, compiles 22/0 ms)
+
+**11 program links across 20 level entries, 22 shader compiles, ~5 ms cumulative — and they happen
+EARLY, not per menu operation.**
+
+⛔ **THE STRUCTURAL CLAIM IS WHAT DIES, AND IT IS THE PART THAT TRANSFERS.** R775fq's reasoning was
+*"a driver compiles each program the first time it is used, so every screen or effect that appears
+for the first time pays its own compile"* — a stall per new UI surface. **There are only ~11 programs
+in the whole game and they are linked once, early.** Even at a pessimistic 200 ms each on a real
+Adreno/Mali driver that is ~2 s **once**, not a stall per menu operation. The owner reports stalls
+*throughout* the app; 11 one-time links cannot produce that.
+
+⚠️ **THE MILLISECONDS DO NOT TRANSFER AND ARE NOT CLAIMED TO** — SwiftShader JITs shaders quickly and a
+real GPU driver is slower. **The count does**, and the count is what refutes the hypothesis.
+
+📌 **SO R723's "likely an emulator artifact" READING SURVIVES MY CHALLENGE.** I argued it was too
+generous; the measurement says it was right. ✅ **And this is the third lead killed by measurement
+before implementation today** (interning, `memcmp`, shaders) — against six historically killed *after*
+building. **That ratio is the only thing about today's performance work that improved.**
+
+## 🎯 R775fq — **THE SHARPEST UNREFUTED LEAD FOR THE OWNER'S STALLS IS SHADER COMPILATION, AND THE RECORD ALREADY NAMED THE FIX. It is device-side, it is LAZY PER SHADER, and nothing has tried it.**
+
+Assembling what is already measured, rather than measuring anything new:
+
+* **R723**: the ~4.9 s `nativeUpdate` that survived `keepAssetsInMemory` is **shader compilation** —
+  identified from the `[AAsset_open] 'data/shaders/gles2/…'` burst immediately preceding it.
+* **R51 / cont.~30933**: the cold-launch cost is *"the GPU driver compiling this engine's shaders
+  lazily on first use"*, it is **outside the shim** (the render thread blocks in `eglSwapBuffers`, not
+  in emulation), and **"no scheduler change will fix it… Plausible avenues are pre-warming or caching
+  shader binaries, not faster guest execution."**
+
+🔑 **THE WORD THAT MATTERS IS *LAZILY*.** A driver compiles each program the first time it is used, so
+**every screen or effect that appears for the first time in a session pays its own compile.** That is
+not a one-off boot cost — it is a stall *per new UI surface*, which is exactly the owner's report:
+*"lack of responsiveness after a menu operation… many operations, throughout the app."* ⚠️ R723's
+"likely an emulator artifact" reading is **too generous**: the software rasteriser makes it worse, but
+a real Adreno/Mali driver compiles shaders too, and first-use shader stutter is a well-known Android
+problem with a standard remedy.
+
+🛠️ **THE FIX IS STANDARD AND WE OWN THE LAYER IT LIVES IN.** `bridge_gl.c` already intercepts
+`glCompileShader` and `glLinkProgram` (:154-155). The remedy is program-binary caching:
+`glGetProgramBinary` after a successful link, keyed by a hash of the shader sources, persisted to the
+app's private storage; on a later run `glProgramBinary` restores it and **the compile never happens.**
+GLES2 lacks this in core, but `GL_OES_get_program_binary` is near-universal on Android and the A56's
+context is GLES3-capable regardless.
+
+📌 **WHY THIS IS WORTH MORE THAN EVERYTHING I CHASED TODAY.** It is (a) **device-side**, so the mirror's
+software rasteriser is not the subject and the phone is the right instrument; (b) **not in the refuted
+list** — KEEPINGAME, the asset cache, native LZMA and the allocator were all about *guest* work, and
+this is *driver* work outside the shim entirely; (c) aimed at the symptom the owner actually reports,
+rather than at frame rate.
+
+⏭️ **FIRST MEASUREMENT, and it is cheap: COUNT THE LINKS AND TIME THEM.** Add counters to
+`h_glCompileShader`/`h_glLinkProgram` and log each link's wall time. If the game links a few dozen
+programs and each costs hundreds of ms on first use, the case is made; if it links five at boot and
+never again, this lead dies as cheaply as the `memcmp` one did. **Do that before writing any cache** —
+six levers have died in this project for skipping that step, two of them today.
+
 ## ⛔⛔ R775fo — **EVERY PERFORMANCE MEASUREMENT I TOOK TODAY WAS ON THE WRONG PROGRAM — the x86 script defaults the native Lua VM OFF, and its own comment says R300 lost a measurement to exactly that. Re-measured on the product configuration.**
 
 `build_apk_x86_release.sh:40-44`, which I did not read before using it:

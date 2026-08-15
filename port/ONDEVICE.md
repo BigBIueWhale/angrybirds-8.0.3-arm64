@@ -338,6 +338,22 @@ for 6015 ms**, and input takes that same lock (`MyInputHandler_nativeInput` → 
 arriving during such a hold **must** queue behind it. Android's own DropBox recorded
 `Input dispatching timed out … Waited 10000ms` with CPU at 1.4% (R570) — blocked, not spinning.
 
+🧭 **WHAT IS ALREADY KNOWN, so nobody re-derives it (I did, for a whole session — R775fo):**
+* **R722 diagnosed this exact symptom**: one `nativeUpdate` runs long in BODY time (4,896 ms measured),
+  and because there is one guest CPU behind one lock, **input and audio queue behind it** — audio was
+  seen waiting 2,501 ms. That is the unresponsiveness, mechanism and all.
+* **R722 also found a fix and it IS in the owner's build**: `keepAssetsInMemory` (`ABSHIM_KEEPASSETS`)
+  roughly **halved the recurring stalls** (2nd-worst 2,349 → 1,215 ms; stalls over 2 s from 4 to 1).
+* **R723 identified the ~4.9 s stall that survived it as SHADER COMPILATION on the software
+  rasteriser** — *likely an emulator artifact*, since the phone has a real GPU driver.
+* ⚠️ **The phone figures quoted around this repo — "nativeUpdate bodies of 3.7 s / 6.5 s / 80 s" —
+  appear ONLY in a comment in `build_apk_x86_release.sh`. I could find no finding carrying that data.**
+  Treat them as unsourced until re-measured.
+
+⇒ **THE OPEN QUESTION IS SPECIFICALLY: what stalls remain ON THE PHONE, on the CURRENT play build,
+after keepAssets and with a real GPU?** The mirror cannot answer it — its biggest remaining stall is
+the software rasteriser's shader compile, which the phone does not have.
+
 **WHEN THE PHONE IS BACK, for this bug:** install a `SLOWCALL` build, then *use the menus normally* —
 level selector, episode select, shop, settings — and collect `[slowcall]` lines. The question is
 **which calls exceed 120 ms, how long the worst ones are, and whether the time is BEL-wait or body.**

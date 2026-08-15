@@ -471,6 +471,9 @@ if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GECFRAME"; f
 # hot-stub counter names the symbol, not the caller, so this settles it before anything is built.
 # ABSHIM_CALLERPROF_SYM picks the symbol at runtime (default memcmp).
 if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_CALLERPROF"; fi
+# ABSHIM_SHADERPROF=1 — R775fq. Counts and times glCompileShader/glLinkProgram. Decides whether the
+# owner's per-menu-operation stalls are lazy first-use shader compilation before any cache is written.
+if [ "${ABSHIM_SHADERPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHADERPROF"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1214,6 +1217,7 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
 if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
 if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
 if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callerprof.apk"; fi
+if [ "${ABSHIM_SHADERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-shaderprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so
 # SLOWCALL+GPROF produced the SLOWCALL-only name and the overwrite guard (rightly) refused the build.
 # Append it here when the name does not already say gprof, which is the form R775am prescribes.

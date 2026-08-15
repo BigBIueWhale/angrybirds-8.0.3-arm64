@@ -1,0 +1,31 @@
+# R775fr — shader compile/link counts and timings, x86 mirror (SwiftShader), 20 level entries.
+# 11 links, 22 compiles, ~5 ms cumulative, all early. Refutes R775fq's per-UI-surface claim.
+# The COUNT transfers to the phone; the milliseconds do not (SwiftShader JITs shaders fast).
+
+== hangwatch: angrybirds-8.0.3-x86shim-mirror-openlevels-belyield30ms-shaderprof-luainsb-luainsa.apk 2d1f809d16021d7d… ==
+-- shaderprof --
+[shaderprof] LINK #3 took 0 ms (cumulative link 1 ms, compiles 6/0 ms)
+[shaderprof] compile #7 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #8 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #4 took 0 ms (cumulative link 2 ms, compiles 8/0 ms)
+[shaderprof] compile #9 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #10 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #5 took 0 ms (cumulative link 2 ms, compiles 10/0 ms)
+[shaderprof] compile #11 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #12 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #6 took 0 ms (cumulative link 3 ms, compiles 12/0 ms)
+[shaderprof] compile #13 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #14 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #7 took 0 ms (cumulative link 3 ms, compiles 14/0 ms)
+[shaderprof] compile #15 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #16 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #8 took 0 ms (cumulative link 3 ms, compiles 16/0 ms)
+[shaderprof] compile #17 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #18 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #9 took 0 ms (cumulative link 4 ms, compiles 18/0 ms)
+[shaderprof] compile #19 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #20 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #10 took 0 ms (cumulative link 4 ms, compiles 20/0 ms)
+[shaderprof] compile #21 took 0 ms (cumulative 0 ms)
+[shaderprof] compile #22 took 0 ms (cumulative 0 ms)
+[shaderprof] LINK #11 took 0 ms (cumulative link 5 ms, compiles 22/0 ms)
