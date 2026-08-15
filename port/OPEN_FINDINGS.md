@@ -9442,6 +9442,62 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 📱📱 R775gd/ge — **ON THE A56 AT LAST. `ABSHIM_GBINS` WORKS AND HALVES THE STALL COUNT — but the mirror's 1.47x did NOT transfer. And `ABSHIM_JNITLS` (bug #5's "fix") CRASHES THE PHONE ON STARTUP.**
+
+The owner attached the phone. Both pending questions got hardware answers, and one of them is bad.
+
+### R775gd — GBINS on hardware: mechanically confirmed, materially smaller than promised
+
+The mechanism reproduces on ARM, worse than on the mirror:
+
+    baseline   8,600,000 mallocs   663,568,251 hops   mean 77.2   max 110,038
+    GBINS     10,600,000 mallocs    10,195,297 hops   mean  1.0   max  2,815
+
+**So the defect and the fix both exist on the A56.** The time payoff does not follow the mirror:
+
+    34 re-entry cycles per arm, nativeUpdate body-dominated stalls   BASELINE   GBINS
+      stalls >120ms (count)                                            28        14
+        of which SMALL (120-500ms)                                     16         2
+        of which LARGE (>=500ms)                                       12        12
+      LARGE median (ms)                                              3058      2622
+      total stalled time (ms)                                       56330     50185
+      max (ms)                                                      14313     14311
+
+⛔ **DO NOT QUOTE A MEDIAN HERE.** The arms have different stall COUNTS, and `slowcall` truncates at
+120 ms, so the medians compare different populations — the naive read is `median 124 -> 2259 ms`, i.e.
+"18x WORSE", which is an artifact of GBINS *removing* the small stalls that were holding the baseline's
+median down. Count and total are the honest numbers.
+
+**What GBINS buys on the phone: the small 120-500 ms hitches essentially vanish (16 -> 2) and the stall
+count halves. What it does not buy: the multi-second freezes the owner actually complained about.**
+Those are 12 in both arms, median 2.6 s, max 14.3 s, unchanged. Consistent with R775fx and with the
+A56's emulator share being 82-86% against the mirror's 61%: the allocator was always a smaller slice
+here, and the big stalls are emulation.
+
+📉 **The mirror over-promised: 1.47x median there, 1.12x total stalled time here.** Recorded as the
+cost of proxy measurement, not as a failure of the proxy — the mirror correctly identified the defect,
+the mechanism, and the fix; it got the SIZE of the prize wrong, which is R773f's lesson wearing new
+clothes.
+
+### R775ge — ⛔⛔ `ABSHIM_JNITLS` IS NOT SHIPPABLE. IT ABORTS ON THE A56 BEFORE THE MENU.
+
+    Abort message: 'Attempt to delete global reference reference as local JNI reference'
+    signal 6 (SIGABRT), pid == tid == main thread, never reached menus/main_menu.lua in 300 s
+
+`out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk` (`ca5f802f51557b84`) does not boot. JNITLS
+promotes guest locals to JNI **global** refs; something then releases one through the **local** path,
+and ART aborts. **This is the pair R775fa recorded as bug #5's fix on the strength of 900 emulator
+entries with 0 deaths and p=0.0012.** It fails on the first launch on real hardware.
+
+⚠️ **So bug #5 has NO validated fix again.** The off-device evidence was real but the configuration is
+not shippable, and no amount of further emulator soaking would have found this — the emulator image
+never exercised the path that aborts. Update the memory record accordingly; do not let
+[[angrybirds-open-crash-bug5]] keep saying the fix is in hand.
+
+✅ **The phone was left on a WORKING build, not the broken one and not the old one:**
+`out/angrybirds-8.0.3-arm64-gbins.apk` = `6a8ee34306be86c5` — release configuration, no diagnostics,
+GBINS verified on this device, confirmed to reach `1_PoachedEggs/Level43` with the process alive.
+
 ## ✅✅ R775gc — **THE STABILITY LEG FOR `ABSHIM_GBINS`, CLOSED OFFLINE: 60 entries, 23.6 M mallocs, 69.9 MILLION chunk inspections, ZERO bin-invariant violations — and the checker is proven able to fail.**
 
 `test_gbins.c`'s 300k-op stress is written by the same hand as the change it tests. What it cannot

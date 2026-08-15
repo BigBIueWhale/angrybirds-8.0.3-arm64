@@ -467,6 +467,17 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-htgen.apk" ;;
     esac
 fi
+# ABSHIM_GWALK=1 — R775fv, on arm64. Counts free-list hops per malloc. Needed to confirm on HARDWARE
+# that ABSHIM_GBINS is actually doing its job: two binaries differing is not the same as the bins
+# working, and the A56 A/B (R775gd) showed no median win, so "is the fix even active here" has to be
+# answered with a number rather than a filename.
+if [ "${ABSHIM_GWALK:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GWALK"
+    case "$OUT_APK" in
+        *gwalk*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gwalk.apk" ;;
+    esac
+fi
 # ABSHIM_GBINS=1 — R775fw, on arm64. Segregated free lists in galloc. `galloc_malloc` first-fits ONE
 # singly-linked free list, and R775fv counted what that costs: the walk averages ~170 hops per call in
 # steady state, 1.06 BILLION hops in a 25-entry run, worst single call 87,945 hops, growing without
