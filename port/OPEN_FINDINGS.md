@@ -9442,6 +9442,46 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔬 R775fi — **THE BRIDGE VOLUME HAS ONE DOMINANT SOURCE: `memcmp`, 37.7 MILLION CALLS in 25 level entries — ~1.5 M per entry, 3x the next symbol. And it lands on the same place the guest profiler already pointed.**
+
+R775fh found the stall windows doing **2.9 M bridge calls** per window against gameplay's ~1.19 M and
+left "which family?" open. The shim's own unconditional hot-stub counter answers it — no new build,
+the counters ship in release:
+
+    memcmp     37,748,736      <-- dominant, 3x the next
+    free       13,107,200
+    strlen     12,058,624
+    memcpy      4,194,304
+    realloc     3,670,016
+    sinf/cosf   1,572,864 each
+    glVertexAttribPointer / glDisableVertexAttribArray   524,288 each
+
+**~1.5 million `memcmp` per level entry is the signature of a linear scan**, not of ordinary string
+work.
+
+🔗 **AND IT MEETS THE GUEST PROFILER AT THE SAME POINT — two instruments, two methods, one target.**
+R775bz profiled the guest and found the **hottest single block in the game is `luaS_newlstr`**
+(`engine+0x007de8b4`, 2.71%), identified by disassembly against Lua 5.1's hash line — **string
+interning**. Interning walks the string table's hash chain and compares each candidate; in Lua 5.1
+that comparison is `memcmp`. **The hottest guest block and the hottest bridge symbol are the same
+operation seen from two sides.**
+
+📌 **STATED AS MEASUREMENT vs HYPOTHESIS, because they are not the same strength here:**
+* **MEASURED:** the call counts above; `luaS_newlstr` as the hottest guest block; the stall windows'
+  2.4x bridge rate; `memcmp` already carries this project's "synthesised" fast path (`verify_apk`
+  lists it among the 7 shipped performance features), so this volume is *already* the accelerated one.
+* **HYPOTHESIS, NOT YET SHOWN:** that the 37.7 M calls *come from* `luaS_newlstr`. The counter names
+  the symbol, not the caller. **A caller attribution is required before anyone builds anything** —
+  this project has refuted four load-window levers that looked at least this plausible (R729c, R731g,
+  R773f, R773o), and R773f in particular was a byte profile overstating a target **24x**.
+
+⏭️ **THE NEXT MEASUREMENT IS SPECIFIC:** attribute `memcmp` calls to their guest caller (the dispatch
+path already has the return address; `loader_stub_name` already resolves symbols). If it is string
+interning, the fix has an existing shape — the LUAINSA/LUAINSB native-insert framework already
+replaces Lua internals natively, and a native intern path would remove **both** the emulated
+`luaS_newlstr` loop **and** ~1.5 M bridge crossings per level entry. ⚠️ **If it is not, this lead dies
+here and that is a cheap outcome.**
+
 ## 🎯🎯🎯 R775fh — **THE OWNER'S STALL IS MEASURED: `nativeUpdate` BODIES OF ~1.1 SECONDS, AND IT IS *NOT* LOCK CONTENTION. This refutes R775fg's own stated target within the hour.**
 
 First run with the instrument that fits the complaint (`ABSHIM_SLOWCALL`, x86 mirror, 30 level

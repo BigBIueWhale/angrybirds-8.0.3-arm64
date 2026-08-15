@@ -1,0 +1,30 @@
+# R775fi — bridged-symbol call volume during 25 level entries (x86 mirror).
+# The hot-stub counter is UNCONDITIONAL in release, so these are the shipped program's numbers.
+# memcmp dominates at 37.7 M calls, ~1.5 M per level entry, 3x the next symbol.
+
+-- hot-stub --
+[hot-stub] slot=24 name=memcmp calls=33030144
+[hot-stub] slot=9 name=malloc calls=3670016
+[hot-stub] slot=7 name=free calls=11534336
+[hot-stub] slot=24 name=memcmp calls=33554432
+[hot-stub] slot=137 name=glEnableVertexAttribArray calls=524288
+[hot-stub] slot=138 name=glVertexAttribPointer calls=524288
+[hot-stub] slot=140 name=glDisableVertexAttribArray calls=524288
+[hot-stub] slot=29 name=strlen calls=11010048
+[hot-stub] slot=24 name=memcmp calls=34078720
+[hot-stub] slot=7 name=free calls=12058624
+[hot-stub] slot=24 name=memcmp calls=34603008
+[hot-stub] slot=25 name=memcpy calls=4194304
+[hot-stub] slot=24 name=memcmp calls=35127296
+[hot-stub] slot=29 name=strlen calls=11534336
+[hot-stub] slot=14 name=realloc calls=3670016
+[hot-stub] slot=24 name=memcmp calls=35651584
+[hot-stub] slot=7 name=free calls=12582912
+[hot-stub] slot=24 name=memcmp calls=36175872
+[hot-stub] slot=24 name=memcmp calls=36700160
+[hot-stub] slot=28 name=sinf calls=1572864
+[hot-stub] slot=27 name=cosf calls=1572864
+[hot-stub] slot=29 name=strlen calls=12058624
+[hot-stub] slot=24 name=memcmp calls=37224448
+[hot-stub] slot=24 name=memcmp calls=37748736
+[hot-stub] slot=7 name=free calls=13107200
