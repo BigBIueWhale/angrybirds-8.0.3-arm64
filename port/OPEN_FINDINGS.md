@@ -9442,6 +9442,54 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ✅✅ R775gc — **THE STABILITY LEG FOR `ABSHIM_GBINS`, CLOSED OFFLINE: 60 entries, 23.6 M mallocs, 69.9 MILLION chunk inspections, ZERO bin-invariant violations — and the checker is proven able to fail.**
+
+`test_gbins.c`'s 300k-op stress is written by the same hand as the change it tests. What it cannot
+exercise is the real engine's allocation stream. `ABSHIM_GBINSCK` arms a bins-only invariant sweep
+**inside a release build** and runs it every 8,192 mallocs through a 60-entry soak:
+
+    [gbinsck] sweeps=2880  chunks=69913918  wrong-bin=0  bitmap=0  not-free=0  link=0
+    [gwalk]   23,600,000 mallocs, mean 1.4 hops, max 1515, hit 99.2%, miss-to-top 0.8%
+    stalls    n=64  min 201  median 877  p90 913  max 4735 ms
+
+**IT CHECKS ONLY THE BIN INVARIANTS, AND THAT IS DELIBERATE.** cpu.c:23 records that the live shim
+reports `galloc_check == -5` **permanently** — an in-use chunk whose next chunk has PINUSE cleared,
+caused by a GUEST write external to galloc and already isolated. Watching for "any failure" would have
+buried the one question this had to answer under a known pre-existing fault. The four invariants swept
+can only be broken by the bin logic: wrong bin for a chunk's size, bitmap disagreeing with emptiness,
+a non-free or out-of-arena chunk in a bin, and inconsistent fd/bk.
+
+✅ **AND THE SWEEP IS PROVEN ABLE TO REPORT.** `test_gbins.c` test D (@stage1) corrupts a live heap two
+ways through a flag-gated hook and requires the checker to catch both:
+
+    ok: bitmap corruption detected          (a non-empty bin's bitmap bit cleared)
+    ok: wrong-bin corruption detected       (a chunk relinked into a bin its size cannot select)
+
+Without this, "0 violations over 69.9 M inspections" would be indistinguishable from a sweep that
+inspects nothing — the same ambiguity that made `emu_hangwatch`'s negative control worthless until it
+grew a heartbeat. The sweep also reports its **chunk count**, so an inert sweep is visible directly.
+
+📈 **THE DEFINING SYMPTOM IS GONE, MEASURED OVER 2.4x MORE ALLOCATIONS THAN THE BASELINE RUN.** The
+baseline's signature was *unbounded growth* — mean hops 30 → 108 → ~170 and still climbing at 9.8 M
+mallocs. Under bins the mean is **1.4 at 23.6 M mallocs**, flat. Median stall held at **877 ms** across
+60 entries, consistent with the 853 / 864 ms of the two shorter replicates, i.e. no drift over a long
+session either.
+
+⚠️ **NOT perfectly O(1), and the number says so: max 1515 hops.** That is the log2-bin scan, the one
+range-valued case by construction. It is rare enough not to move the mean off 1.4, but it is not zero
+and should not be described as constant-time.
+
+📋 **BAR STATUS (R775ak's four legs), all now green ON THE MIRROR:** correctness ✅ (300k-op stress,
+byte-identical pre-existing quarantine suite, app-level hit/miss split unchanged) · benefit ✅ (median
+stall 1.47x, replicated) · stability ✅ **(this entry)** · inertness ✅ (byte-identical release `.o`
+with the flag off; `rebuild_pinned` 17/17 unchanged).
+
+⛔ **THE REMAINING GAP IS NOT A LEG, IT IS THE MACHINE.** Every figure above is the x86 mirror. `adb
+devices` has been empty for this entire session, so the A56 — where the emulator's share is 82-86%
+rather than 61%, and where the owner actually plays — has never run this. **The deliverable stays
+`1bf098f32f67d452`.** The candidate is built and waiting as `angrybirds-8.0.3-arm64-gbins.apk`
+(`6a8ee34306be86c5`).
+
 ## 🛑🛑 R775ga/gb — **THE PER-STALL PROFILE NOW WORKS (100.00% coverage) AND ITS ANSWER IS A TRAP THE RECORD ALREADY DISARMED. The 44% region is LZMA, refuted by R773f at 0.86% of wall time.**
 
 Two things happened here and both matter.

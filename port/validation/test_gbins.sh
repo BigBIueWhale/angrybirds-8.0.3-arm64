@@ -43,7 +43,9 @@ trap 'rm -rf "$TMP"' EXIT
 # ABSHIM_GWALK is defined in BOTH arms: it is the instrument (the hop counters), not the fix, and the
 # two arms must be measured with the same instrument or the comparison is not one.
 for mode in baseline gbins; do
-    if [ "$mode" = gbins ]; then DEF="-DABSHIM_GBINS"; else DEF=""; fi
+    # The GBINS arm also carries ABSHIM_GBINSCK so test D can prove the soak's bin checker is able to
+    # FAIL. A checker that only ever prints zero is not evidence.
+    if [ "$mode" = gbins ]; then DEF="-DABSHIM_GBINS -DABSHIM_GBINSCK"; else DEF=""; fi
     if ! "$CC" -O1 -Wall -DABSHIM_GWALK -I port/shim/src $DEF \
               -o "$TMP/$mode" "$SRC" "$GAL" 2>"$TMP/$mode.cc"; then
         say "  [FAIL] $mode build did not compile"; sed 's/^/         /' "$TMP/$mode.cc" | head -10; FAIL=1; continue

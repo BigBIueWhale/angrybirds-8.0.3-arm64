@@ -22,6 +22,19 @@
 #include "galloc.h"
 #include <stdlib.h>
 #include <string.h>
+/* Logging shim for the diagnostic probes below (GWALK, GBINSCK). Defined HERE, above every user:
+ * it previously sat inside the GWALK block further down, so ABSHIM_GBINSCK -- which appears earlier in
+ * the file -- got an implicit declaration and would have failed the link under -Wl,--no-undefined.
+ * galloc.c is also built by host tests with no Android headers, hence the fallback. */
+#if defined(ABSHIM_GWALK) || defined(ABSHIM_GBINSCK)
+#ifdef __ANDROID__
+#include <android/log.h>
+#define GW_LOG(...) __android_log_print(4,"abshim",__VA_ARGS__)
+#else
+#include <stdio.h>
+#define GW_LOG(...) do{ fprintf(stderr,__VA_ARGS__); fputc('\n',stderr); }while(0)
+#endif
+#endif
 
 #define ALIGN      16u
 #define CHUNK_OVH  8u        /* prev_foot + head */
@@ -248,6 +261,78 @@ static unsigned gb_index(uint32_t size){
 }
 #endif
 
+#if defined(ABSHIM_GBINS) && defined(ABSHIM_GBINSCK)
+/* R775gc: THE STABILITY LEG FOR ABSHIM_GBINS, armed inside a RELEASE build.
+ *
+ * The synthetic 300k-op stress in test_gbins.c is written by the same hand as the change it tests.
+ * What it cannot do is exercise the REAL game's allocation stream -- 9.8 million mallocs across a
+ * level-entry soak, with the engine's own size mix, fragmentation and quarantine churn.
+ *
+ * IT CHECKS ONLY THE BIN INVARIANTS, DELIBERATELY. A full `galloc_check` is useless as a signal here:
+ * cpu.c:23 records that the live shim reports `galloc_check == -5` PERMANENTLY -- an in-use chunk
+ * whose next chunk has PINUSE cleared, caused by a GUEST write external to galloc and already
+ * isolated. Watching for "any failure" would drown the one question this must answer under a
+ * pre-existing fault. These four invariants can only be broken by the bin logic itself:
+ *
+ *   1. every chunk in bins[i] is in the bin its SIZE selects   (a stale index from a size changed
+ *                                                               before its fl_unlink -- the one way
+ *                                                               this design can corrupt the heap)
+ *   2. the bitmap bit is set iff the bin is non-empty          (a missed clear strands a whole bin)
+ *   3. every chunk in a bin is free and inside the arena
+ *   4. fd/bk are mutually consistent
+ *
+ * Counts are reported, not just a flag, and the sweep count is reported too -- so "0 violations" can
+ * be distinguished from "the check never ran", which is the failure mode that makes a clean result
+ * meaningless. */
+unsigned long g_gbck_sweeps, g_gbck_v1, g_gbck_v2, g_gbck_v3, g_gbck_v4, g_gbck_chunks;
+static void gb_selfcheck(galloc*a){
+    g_gbck_sweeps++;
+    for(unsigned bi=0; bi<GB_NBINS; bi++){
+        uint32_t x = a->bins[bi];
+        int nonempty = (x != 0);
+        int bit = (int)((a->binmap[bi>>6] >> (bi & 63u)) & 1ull);
+        if(nonempty != bit) g_gbck_v2++;
+        uint32_t guard = 0, prev = 0;
+        while(x){
+            if(++guard > 4000000u) break;                  /* cycle guard; never hang the game */
+            g_gbck_chunks++;
+            if(gb_index(SZ(a,x)) != bi) g_gbck_v1++;
+            if(CIN(a,x) || x < a->c0 || x >= a->rf) g_gbck_v3++;
+            if(BK(a,x) != prev) g_gbck_v4++;
+            prev = x; x = FD(a,x);
+        }
+    }
+}
+/* POSITIVE CONTROL HOOK. A sweep that reports "0 violations" is indistinguishable from a sweep that
+ * cannot report anything, and this repo has shipped that mistake more than once -- so the checker must
+ * be PROVEN able to fail. The galloc struct is opaque outside this file, so the corruption has to be
+ * applied here. Flag-gated with the checker itself, therefore absent from every shipped build, and it
+ * only ever damages a heap the caller created for the purpose. `which`: 1 = clear the bitmap bit of a
+ * non-empty bin (invariant 2), 2 = relink a chunk into a bin its size does not select (invariant 1). */
+void gb_test_corrupt(galloc*a, int which){
+    for(unsigned bi=0; bi<GB_NBINS; bi++){
+        if(!a->bins[bi]) continue;
+        if(which == 1){ a->binmap[bi>>6] &= ~(1ull << (bi & 63u)); return; }
+        if(which == 2){
+            unsigned other = (bi + 5u) % GB_NBINS;      /* a bin this chunk's size cannot select */
+            uint32_t c = a->bins[bi];
+            a->bins[bi] = FD(a,c);
+            if(a->bins[bi]) SBK(a,a->bins[bi],0); else a->binmap[bi>>6] &= ~(1ull << (bi & 63u));
+            SFD(a,c,a->bins[other]); SBK(a,c,0);
+            if(a->bins[other]) SBK(a,a->bins[other],c);
+            a->bins[other]=c; a->binmap[other>>6] |= 1ull << (other & 63u);
+            return;
+        }
+    }
+}
+void gb_selfcheck_pub(galloc*a);
+void gb_selfcheck_pub(galloc*a){ gb_selfcheck(a); }
+static void gb_selfcheck_report(void){
+    GW_LOG("[gbinsck] sweeps=%lu chunks=%lu  wrong-bin=%lu  bitmap=%lu  not-free=%lu  link=%lu",
+           g_gbck_sweeps, g_gbck_chunks, g_gbck_v1, g_gbck_v2, g_gbck_v3, g_gbck_v4);
+}
+#endif
+
 /* ---- free list (LIFO doubly-linked) ---- */
 static void fl_insert(galloc*a,uint32_t c){
 #ifdef ABSHIM_GBINS
@@ -334,13 +419,6 @@ unsigned long g_gw_calls, g_gw_steps, g_gw_max, g_gw_miss, g_gw_hit;
 /* NOT dbg_log: that is `static` to dispatch.c (dispatch.c:23), so an `extern` declaration here names
  * a symbol that does not exist and the LINK fails -- which is exactly what happened on the first
  * attempt. galloc.c is also built by host-side tests with no Android headers, hence the fallback. */
-#ifdef __ANDROID__
-#include <android/log.h>
-#define GW_LOG(...) __android_log_print(4,"abshim",__VA_ARGS__)
-#else
-#include <stdio.h>
-#define GW_LOG(...) do{ fprintf(stderr,__VA_ARGS__); fputc('\n',stderr); }while(0)
-#endif
 static void gw_dump(void){
     if(!g_gw_calls) return;
     GW_LOG("[gwalk] %lu mallocs, %lu hops (mean %.1f, max %lu), hit %lu (%.1f%%), miss-to-top %lu (%.1f%%)",
@@ -355,6 +433,10 @@ uint32_t galloc_malloc(galloc*a, uint32_t n){
     if (!size) return 0;
     /* first-fit over the free list — cycle-safe: bound the walk; on a cyclic/corrupt list rebuild it once from
      * the heap chunk-chain and retry, so a residual UAF-induced free-list cycle can never freeze malloc. */
+#if defined(ABSHIM_GBINS) && defined(ABSHIM_GBINSCK)
+    { static unsigned long ck_ops;
+      if((++ck_ops % 8192ul) == 0ul){ gb_selfcheck(a); if((ck_ops % 262144ul) == 0ul) gb_selfcheck_report(); } }
+#endif
 #ifdef ABSHIM_GBINS
     /* Bin search: first non-empty bin at or above the request's own class. Bins below GB_NSMALL hold
      * a single exact size, so no chunk scan is needed there; a large bin is range-valued, so only the

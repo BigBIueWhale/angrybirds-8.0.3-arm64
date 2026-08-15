@@ -166,6 +166,45 @@ static void test_walk(void){
 #endif
 }
 
+#if defined(ABSHIM_GBINS) && defined(ABSHIM_GBINSCK)
+extern unsigned long g_gbck_sweeps, g_gbck_v1, g_gbck_v2, g_gbck_v3, g_gbck_v4, g_gbck_chunks;
+extern void gb_test_corrupt(galloc*a, int which);
+extern void gb_selfcheck_pub(galloc*a);
+
+/* ---- D: THE CHECKER MUST BE ABLE TO FAIL. Without this, the 60-entry soak's "0 violations" is
+ * indistinguishable from a sweep that never inspected anything -- the exact ambiguity that made an
+ * earlier emu_hangwatch negative control worthless until it grew a heartbeat. ---- */
+static void test_checker_can_fail(void){
+    printf("D: positive control — the bin checker must REPORT a deliberate corruption\n");
+    hostmem hm; guest_mem *m = make_mem(&hm, BASE, ARENA);
+    galloc *a = galloc_create(m, BASE, ARENA);
+    if(!a){ CK(0,"create"); return; }
+    static uint32_t p[400];
+    for(unsigned i=0;i<400;i++) p[i]=galloc_malloc(a, 32u + (i%12u)*48u);
+    for(unsigned i=0;i<400;i+=2) if(p[i]) galloc_free(a,p[i]);   /* populate several bins */
+
+    unsigned long s0=g_gbck_sweeps, c0=g_gbck_chunks;
+    gb_selfcheck_pub(a);
+    CK(g_gbck_sweeps==s0+1, "the sweep did not run");
+    CK(g_gbck_chunks>c0,    "the sweep inspected ZERO chunks — it cannot detect anything");
+    unsigned long v1=g_gbck_v1, v2=g_gbck_v2, v3=g_gbck_v3, v4=g_gbck_v4;
+    CK(v1==0&&v2==0&&v3==0&&v4==0, "clean heap already reports violations (%lu/%lu/%lu/%lu)",v1,v2,v3,v4);
+
+    gb_test_corrupt(a,1); gb_selfcheck_pub(a);
+    CK(g_gbck_v2>v2, "clearing a non-empty bin's bitmap bit was NOT reported");
+    if(g_gbck_v2>v2) printf("  ok: bitmap corruption detected\n");
+
+    hostmem hm2; guest_mem *m2 = make_mem(&hm2, BASE, ARENA);
+    galloc *b = galloc_create(m2, BASE, ARENA);
+    for(unsigned i=0;i<400;i++) p[i]=galloc_malloc(b, 32u + (i%12u)*48u);
+    for(unsigned i=0;i<400;i+=2) if(p[i]) galloc_free(b,p[i]);
+    unsigned long w1=g_gbck_v1;
+    gb_test_corrupt(b,2); gb_selfcheck_pub(b);
+    CK(g_gbck_v1>w1, "a chunk moved into the wrong bin was NOT reported");
+    if(g_gbck_v1>w1) printf("  ok: wrong-bin corruption detected\n");
+}
+#endif
+
 int main(void){
 #ifdef ABSHIM_GBINS
     printf("== test_gbins: ABSHIM_GBINS build (segregated free lists) ==\n");
@@ -175,6 +214,9 @@ int main(void){
     test_stress();
     test_sizes();
     test_walk();
+#if defined(ABSHIM_GBINS) && defined(ABSHIM_GBINSCK)
+    test_checker_can_fail();
+#endif
     printf(fails? "RESULT: %d FAILURE(S)\n" : "RESULT: all passed (%d failures)\n", fails);
     return fails?1:0;
 }

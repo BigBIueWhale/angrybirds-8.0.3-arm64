@@ -409,7 +409,17 @@ by roughly a third.
 
 ⚠️ **The remaining ~90% of a stall is emulation, not the allocator (R775fx)** — so do not expect this
 to make the game feel fast, only measurably less bad. Shader compilation is refuted as a cause
-(27 ms across a whole run).
+(27 ms across a whole run), and so is a native LZMA decoder (R773f: 0.86% of wall time).
+
+✅ **ALL FOUR PROMOTION LEGS ARE GREEN ON THE MIRROR (R775gc).** correctness · benefit · stability ·
+inertness. The stability leg is a 60-entry soak: **23.6 M mallocs, 69.9 M chunk inspections, ZERO
+bin-invariant violations**, with the checker proven able to fail by a positive control. Mean free-list
+hops stayed **flat at 1.4** where the baseline grew 30 → 108 → ~170 and was still climbing.
+
+**So the only thing standing between the owner and this fix is a phone that has not been attached.**
+When it is: install the candidate, play or run the entry loop, and compare `[slowcall] body=` medians
+against the deliverable. If they separate the way the mirror says, promote it; if they do not, this
+entry gets the negative result written into it and the flag stays off.
 
 ⇒ **THE OPEN QUESTION IS SPECIFICALLY: what stalls remain ON THE PHONE, on the CURRENT play build,
 after keepAssets and with a real GPU?** The mirror cannot answer it — its biggest remaining stall is
