@@ -1214,6 +1214,12 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
 if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
 if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
 if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callerprof.apk"; fi
+# R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so
+# SLOWCALL+GPROF produced the SLOWCALL-only name and the overwrite guard (rightly) refused the build.
+# Append it here when the name does not already say gprof, which is the form R775am prescribes.
+if [ "${ABSHIM_GPROF:-0}" = 1 ]; then
+    case "$X86R_APK" in *gprof*) ;; *) X86R_APK="${X86R_APK%.apk}-gprof.apk" ;; esac
+fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote

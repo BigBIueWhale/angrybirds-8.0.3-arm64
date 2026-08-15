@@ -9442,6 +9442,40 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧭🧭🧭 R775fm — **THE STALL, PROFILED AT LAST: ONE LEVEL ENTRY EMULATES 5.34 BILLION INSTRUCTION-BYTES. It is not a hot function — it is sheer volume, and it is Lua.**
+
+Every profile before this one was scoped wrong, including R775fl's an hour ago. `gprof_dump` reports a
+delta since the last dump and was called from the **300-frame heartbeat**, so its window is ~6 s of
+mostly-ordinary frames and a 1.1 s stall is diluted ~5:1. **I drew "the load window is diffuse Lua"
+from a table that was mostly gameplay** — the same category error as answering a latency complaint with
+frame percentiles (R775fg), committed one turn after recording that lesson.
+
+Fixed by dumping **from the slow-call branch itself**, so the delta spans one stall:
+
+    [gprofd] STALL body=1100ms: interval = 5,343,013,416 emulated bytes since the last dump
+      #01 engine+0x007d1724  2.77%   <- luaV_execute opcode dispatch (R775bz)
+      #02 engine+0x007d1680  2.06%      #03 engine+0x0064679c  2.06%
+      #04 engine+0x007d0c98  2.02%      #05 engine+0x007c5a98  1.87%
+      ... #12 engine+0x0089c070  1.18%
+
+🔢 **THE NUMBER THAT ANSWERS THE OWNER'S QUESTION: 5.34 BILLION emulated instruction-bytes in ONE
+level entry** — order 1.3 billion ARM32 instructions, executed in ~1.1 s on the mirror, i.e. the
+emulator is sustaining roughly a gigainstruction per second. **The emulator is not slow. The workload
+is enormous.**
+
+⛔ **AND IT IS DIFFUSE *WITHIN* THE STALL, which is the part that kills the remaining micro-levers.**
+Top block **2.77%**, still 1.18% by #12. Even a perfect native replacement of the hottest block saves
+~2.8% of 1.1 s = **31 ms**. The top entries are `luaV_execute`'s dispatch and its neighbours: **the
+level's setup scripts, interpreted.**
+
+📌 **SO THE HONEST CONCLUSION, and it is not the one I wanted:** the owner's multi-second stalls are
+**~1.3 billion guest instructions per level entry**, and no function-level optimisation reaches them.
+Only two things can: **execute guest code faster** (ahead-of-time ARM32→ARM64 recompilation instead of
+dynamic translation — the one lever with real headroom, and a large project), or **make the game do
+less work per entry** (which R729c showed cannot be done by skipping the release, and R731g showed
+cannot be done by caching bytes). ⚠️ **On the A56 this is ~3.2 s, not 1.1 s** (R729), because the
+phone retires guest instructions more slowly than the mirror.
+
 ## ⛔ R775fl — **PRICED, AND THE `memcmp` LEAD IS DEAD: `std::string::compare` is 0.22% of guest time. 24% of CALLS, 0.2% of TIME. The pricing step cost one run and saved an implementation.**
 
 R775fk named the target and refused to propose it without a price. Priced with `ABSHIM_GPROF` over 25

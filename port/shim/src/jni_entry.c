@@ -6603,6 +6603,13 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
              * run a profile belongs to — boot, asset load and gameplay have no reason to share a
              * distribution, and a single run-total would average them into something describing
              * nothing. CUMULATIVE, not per-interval: the interesting comparison is between dumps. */
+            #ifdef ABSHIM_SLOWCALL
+            /* R775fm: with SLOWCALL also on, the STALL-scoped dumps are the point and the
+             * 300-frame dump only floods the log (200+ lines each) — it drowned them on the
+             * first attempt. Suppress the periodic one so every [gprof] table in the log is a
+             * profile of ONE slow call. */
+            if (0)
+#endif
             { char w[32]; snprintf(w,sizeof w,"frame[%u]",rf); gprof_dump(w, 200u);   /* 200, not 20: the top-20 covered only 44% of the load interval, and the audio that R114 removed was in the TAIL of frame[2401] — a subsystem spread over many small blocks is invisible to a top-N */ }
 #endif
 #ifdef ABSHIM_LZMATIME
@@ -6681,11 +6688,24 @@ jvalue shim_call(JNIEnv *env, jobject thiz, const char *name, const char *shorty
         { int _b = sc_bucket(name);                    /* R272: the steady state, not just the spikes */
           sc_w[_b] += (_sc_got - _sc_want); sc_b[_b] += (_sc_end - _sc_got); sc_n[_b]++; }
         /* 120 ms: well above a healthy frame at the measured ~20 fps, well below the spikes. */
-        if (bel_ms + body_ms > 120.0)
+        if (bel_ms + body_ms > 120.0) {
             LOG("[slowcall] %s total=%.0fms belwait=%.0fms body=%.0fms  (%s)",
                 name, bel_ms + body_ms, bel_ms, body_ms,
                 bel_ms > body_ms ? "WAITED for the BEL - another call held it"
                                  : "THIS call was slow - not lock contention");
+#ifdef ABSHIM_GPROF
+            /* R775fm: PROFILE THE STALL, NOT THE RUN. gprof_dump reports bytes-since-last-dump and is
+             * normally called from the 300-frame heartbeat — so its delta spans ~6 s and a 1.1 s stall
+             * is diluted about 5:1. Every conclusion I drew about "the load window" from that table was
+             * really a conclusion about ordinary gameplay, which is the same category error as
+             * answering a LATENCY complaint with frame percentiles (R775fg).
+             *
+             * Dumping HERE makes the delta span one slow call plus the short gap since the previous
+             * one. During a load these arrive consecutively, so each delta is essentially one stall.
+             * Costs a 1M-slot scan, but only on calls already over 120 ms — never on a normal frame. */
+            { char w[64]; snprintf(w, sizeof w, "STALL body=%.0fms", body_ms); gprof_dump(w, 24u); }
+#endif
+        }
     }
 #endif
 #ifdef ABSHIM_AUDIOTIME

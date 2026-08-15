@@ -1,0 +1,34 @@
+# R775fm — a guest profile scoped to ONE 1.1 s stall, not to the run.
+# gprof_dump is called from the slow-call branch, so the delta spans that call.
+# 5.34 BILLION emulated instruction-bytes in one level entry; top block 2.77%.
+
+[gprofd] #15 engine+0x007d0d0c    0.98%  bytes=53707488
+[gprofd] #16 engine+0x007d0cfc    0.98%  bytes=53707488
+[gprofd] #17 engine+0x007c5ac8    0.92%  bytes=50033952
+[gprofd] #18 engine+0x007c5ad4    0.86%  bytes=46864404
+[gprofd] #19 engine+0x007c8348    0.77%  bytes=41809536
+[gprofd] #20 engine+0x00646750    0.76%  bytes=41320448
+[gprofd] #21 engine+0x00768f70    0.74%  bytes=40454400
+[gprofd] #22 engine+0x007de8b4    0.73%  bytes=39909096
+[gprofd] #23 engine+0x007692a4    0.71%  bytes=38987832
+[gprofd] #24 engine+0x00646a4c    0.70%  bytes=38141952
+[gprof] STALL body=1220ms: 5706433718 blocks executed, 120750674080 emulated bytes over 54539 distinct blocks, lost=0 (0.000%)
+[gprofd] STALL body=1220ms: interval = 5350871928 emulated bytes since the last dump
+[gprofd] #01 engine+0x007d1724    2.89%  bytes=154536768
+[gprofd] #02 engine+0x007d1680    2.15%  bytes=115152260
+[gprofd] #03 engine+0x007d0c98    2.10%  bytes=112612800
+[gprofd] #04 engine+0x007c5a98    1.94%  bytes=104064300
+[gprofd] #05 engine+0x007d2084    1.89%  bytes=100951760
+[gprofd] #06 engine+0x0064679c    1.77%  bytes=94840200
+[gprofd] #07 engine+0x00769c44    1.77%  bytes=94567416
+[gprofd] #08 engine+0x0076d0b0    1.60%  bytes=85752700
+[gprofd] #09 engine+0x007c5a14    1.47%  bytes=78572568
+[gprofd] #10 engine+0x00769818    1.16%  bytes=62230392
+[gprofd] #11 engine+0x00646a78    1.06%  bytes=56918016
+[gprofd] #12 engine+0x00769228    1.06%  bytes=56634432
+[gprofd] #13 engine+0x0089bf8c    1.02%  bytes=54712480
+[gprofd] #14 engine+0x0089c070    1.02%  bytes=54693440
+[gprofd] #15 engine+0x007d0cfc    0.97%  bytes=51851840
+[gprofd] #16 engine+0x007d0d0c    0.97%  bytes=51851840
+[gprofd] #17 engine+0x007c5ac8    0.90%  bytes=48256068
+[gprofd] #18 engine+0x007c5ad4    0.84%  bytes=45149868
