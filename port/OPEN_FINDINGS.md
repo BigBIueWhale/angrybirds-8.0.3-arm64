@@ -9428,6 +9428,29 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛 R775fe — **MY MEMORY-INDEX CLEANUP SILENTLY DISABLED A REPO GATE. `precommit` stayed green for ~40 commits; `validate_all` caught it.**
+
+Earlier this session the memory index was over its read limit (26.4 KB against ~24.4 KB), so entries
+at the end were loading as nothing, and I rewrote it down to 4.5 KB. In doing so I reformatted the
+deliverable line from `DELIVERABLE …` to `Deliverable …`. **`port/validation/memory_index_check.sh`
+matches that word literally**, so from then on:
+
+    [FAIL] the index names no `DELIVERABLE <path>` = `<hash>` pair, so the hash CANNOT be checked
+
+The check's own comment predicted the exact failure mode — *"either the artifact claim was dropped
+(the index's most important fact) or the line was reformatted and this check just went silently
+inert"* — and refuses to report it as an `[INFO]` for precisely that reason. **Both halves of that
+prediction were live: the hash stopped being verified, and nothing said so for ~40 commits**, because
+`precommit.sh` does not run this stage. Restored (uppercase, with an inline comment saying why the
+casing is load-bearing), and it now reports `deliverable hash matches: … = 1bf098f32f67d452`.
+
+📌 **THE LESSON IS NOT "be careful with casing".** It is that **the repo gates my memory index**, so
+memory hygiene is a change to a checked artifact and belongs under the same discipline as a code
+change. I treated a 26 KB → 4.5 KB rewrite as housekeeping outside the repo; one of its lines was
+load-bearing for a gate. ⚠️ **AND IT VINDICATES THE STANDING INSTRUCTION TO RUN `validate_all` RATHER
+THAN TRUST `precommit`** — the header has warned since 2026-08-07 that "`precommit.sh` does NOT catch
+that class", and this is that class, caught exactly as advertised.
+
 ## ✅ R775fd — **THE CANDIDATE THE OWNER WOULD INSTALL IS VERIFIED AS AN ARTIFACT, not just as a fix. And arm64 execution here is confirmed still closed, so the phone really is the only remaining path.**
 
 Everything R775fa-fc measured is about *behaviour*. This is the other question — **is the thing I am
