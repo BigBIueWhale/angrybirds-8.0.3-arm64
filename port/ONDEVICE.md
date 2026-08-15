@@ -389,6 +389,28 @@ flag; the app's own allocation outcomes are unchanged (hit/miss split matches ba
 `adb devices` has been empty all session, so the end-to-end effect on the owner's A56 — the only
 number that answers this bug — is still unmeasured. **This entry stays RED until it is.**
 
+📦 **AN arm64 CANDIDATE IS BUILT AND WAITING, so the device session is a measurement and not a build:**
+
+    out/angrybirds-8.0.3-arm64-gbins.apk    6a8ee34306be86c5
+    (deliverable, unchanged, for the A/B:   1bf098f32f67d452)
+
+**How to run it when the phone is next attached** — `install -r` only, never `adb uninstall`, which
+would wipe the owner's stars:
+
+```bash
+. port/validation/lib_install.sh          # NOT raw `adb install -r` (R775fp: 4-of-9 stall)
+install_apk out/angrybirds-8.0.3-arm64-gbins.apk
+```
+
+The A/B to run is the same one measured off-device: enter levels with `ABSHIM_SLOWCALL` active and
+compare `body=` durations against the deliverable. **What would falsify the fix on hardware:** medians
+that do not separate, or any `galloc_check` failure. Expected if it holds: the recurring stall drops
+by roughly a third.
+
+⚠️ **The remaining ~90% of a stall is emulation, not the allocator (R775fx)** — so do not expect this
+to make the game feel fast, only measurably less bad. Shader compilation is refuted as a cause
+(27 ms across a whole run).
+
 ⇒ **THE OPEN QUESTION IS SPECIFICALLY: what stalls remain ON THE PHONE, on the CURRENT play build,
 after keepAssets and with a real GPU?** The mirror cannot answer it — its biggest remaining stall is
 the software rasteriser's shader compile, which the phone does not have.

@@ -467,6 +467,27 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-htgen.apk" ;;
     esac
 fi
+# ABSHIM_GBINS=1 — R775fw, on arm64. Segregated free lists in galloc. `galloc_malloc` first-fits ONE
+# singly-linked free list, and R775fv counted what that costs: the walk averages ~170 hops per call in
+# steady state, 1.06 BILLION hops in a 25-entry run, worst single call 87,945 hops, growing without
+# bound as the heap fragments. R775fu had already timed it — malloc is 53.0% of ALL bridge time at
+# 4.99 us/call, against free at 0.16 us, because free inserts at the head in O(1) and malloc scans.
+# With bins: malloc 4.99 -> 0.13 us/call, bridge time 0.739 -> 0.255 us/call, and the median
+# nativeUpdate stall 1253 -> 853 ms (replicated: 1266 -> 864 ms). That is BUG #6's root cause, and the
+# reason the owner reports it across MANY operations is that every allocation everywhere pays.
+# Covered in both directions by test_gbins.sh — the un-flagged build asserts the long walk, the
+# flagged build asserts O(1) — plus a 300k-op randomised stress and byte-identical output from the
+# pre-existing quarantine suite.
+# ⚠️ NOT the default: every figure above is from the x86 mirror, and the A56 has never run it. The
+# allocator is also where a wrong answer costs the owner's saved stars rather than just time, so this
+# stays opt-in until there is hardware evidence.
+if [ "${ABSHIM_GBINS:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GBINS"
+    case "$OUT_APK" in
+        *gbins*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-gbins.apk" ;;
+    esac
+fi
 # ABSHIM_GECFRAME=1 — R775ey, on arm64. One JNI local-ref frame stack per guest execution context:
 # the arrangement handle_table.h specifies. Fixes both of bug #5's failure modes at the source —
 # the premature free that ART reports as "use of invalid jobject", and the interleave leak.
