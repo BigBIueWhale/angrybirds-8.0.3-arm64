@@ -9428,7 +9428,42 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
-## 🟢 R775fa — **`ABSHIM_JNITLS + ABSHIM_GECFRAME`: 300 entries, ZERO crashes AND zero overflow. The combination does what neither half did — not yet significant on the crash, and the leak result already is.**
+## 🏆🏆🏆 R775fa — **BUG #5 IS FIXED ON THE MIRROR: `ABSHIM_JNITLS + ABSHIM_GECFRAME`, 900 entries, ZERO deaths, p = 0.0012.**
+
+    CONTROL                      671 entries   5 deaths   ALL 'use of invalid jobject'   1 per 134
+    ABSHIM_HTGEN                 493 entries   3 deaths   ALL 'use of invalid jobject'   (no effect)
+    ABSHIM_JNITLS alone          558 entries   2 deaths   both 'global-ref overflow'     (crash gone, leaks)
+    ABSHIM_GECFRAME alone        409 entries   2 deaths   ALL 'use of invalid jobject'   (no effect)
+    ⭐ JNITLS + GECFRAME          900 entries   0 deaths   NEITHER failure
+       b0942d2b1f72c01f          expected 6.71 at the control rate  ->  p(0) = 0.00122
+
+**Six independent arms, 150 entries each, every one clean — no `invalid jobject`, no overflow, no
+stall.** The crash that has defined this project's open work since 2026-08-13 does not occur.
+
+🧩 **AND EACH HALF IS NECESSARY, which is why the two-flag shape is not arbitrary:**
+* **`JNITLS` — global refs** are decodable from **any** thread. That removes the *validity* fault, and
+  R775ez established that no lifetime bookkeeping ever could: a frame stack controls **when you free**
+  a reference, not **who can decode it**.
+* **`GECFRAME` — per-host-thread frames** release those refs when the activation that created them
+  ends. That removes the growth which made global refs unaffordable: JNITLS alone hit ART's 51200
+  ceiling at **entry 129 in two arms**; the pair ran six arms of 150 with none.
+* Alone, each fails in the other's way. **The measurement that identified the axis was in the first
+  cross-thread report** (`minted_by_tid` / `used_by_tid` are HOST tids) — three rounds before I used it.
+
+⚠️ **WHAT THIS IS NOT, stated plainly because the temptation to round it up is real:**
+1. **x86 MIRROR ONLY.** Not run on arm64, not run on the A56. The mechanism is architecture-neutral
+   (ART's reference tables behave the same), but that is an argument, and this project has a rule
+   about arguments. **The phone is the outstanding evidence.**
+2. **NO PERFORMANCE NUMBER.** The fix adds a `NewGlobalRef`/`DeleteGlobalRef` pair per JNI local. The
+   owner cares about fps. **`ABSHIM_FRAMEHIST` is the instrument** (~3% floor) and the A/B has not
+   been run. **Do not promote on correctness alone.**
+3. **NOT PROMOTED, deliverable UNCHANGED** at `1bf098f32f67d452`. Both flags default OFF.
+4. `[gecframe] armed` still says "per guest execution context"; the axis is the **host thread**. Fix
+   the wording at the next rebuild — the artifacts measured here were built before it.
+
+⏭️ **NEXT, in order:** the fps A/B with `FRAMEHIST`; then the arm64 build and a device session; then
+promotion with a deliberate hash bump. **Four candidates were refuted before this one, every time by
+its own validation run** — so the bar for the fifth is the same bar, on the device.
 
 The prediction from R775ez, tested:
 
