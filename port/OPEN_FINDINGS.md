@@ -9466,6 +9466,25 @@ of the right instrument settled it.*
 stalls averaging 1.1 s are, to every percentile this project has published, twenty-five identical
 tally marks.** p50 stays at 20 ms because the other 15,000 frames are fine.
 
+📊 **TOP-LEVEL SPLIT OF THE WINDOWS CONTAINING THE STALLS** (`SLOWCALL` + `PERF` in one build, so the
+stall and the split come from the same run rather than two):
+
+    emulator  64-67% of frame
+    bridges   10-16%  — but 2.9 MILLION calls per 300-frame window
+    JNI        8-14%  — essentially all ART-blocking (736-913 ms per window)
+
+⚠️ **The bridge CALL COUNT is the anomaly: 2.9 M against ~1.19 M in R775eo's gameplay windows — 2.4x.**
+The bridge *share* stays modest because each call is cheap (R773n: the transition is <0.025 µs), but
+this is a workload doing more than twice the crossings of ordinary play. **Not yet attributed to a
+family**, and `bridge_asset`'s own counters would say which — the obvious next probe.
+
+🔗 **AND THIS RE-OPENS A QUESTION I CLOSED THIS SESSION.** R775en concluded *"the allocator is NOT a
+performance lever — 0.76% of wall"*. That was measured across a whole run **dominated by gameplay**.
+R773k's load-window profile says the allocator is **~396 ms of a ~1070 ms level entry (37%)**, and
+R773o adds that ~348 ms of it is the **UAF quarantine — load-bearing**. **Both are true: the allocator
+is irrelevant to throughput and substantial to load latency.** A conclusion measured in one regime was
+being applied to another, which is the same error as measuring frames when the complaint is latency.
+
 ⏭️ **THE QUESTION IS NOW WELL-POSED FOR THE FIRST TIME: what is inside `nativeUpdate`'s body for 1.1
 seconds?** It is the frame driver, so in single-thread mode it does update *and* render, and these
 samples are taken across level entry — asset load and scene construction are the obvious suspects, and

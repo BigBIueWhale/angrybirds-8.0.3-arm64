@@ -1,0 +1,21 @@
+# R775fh — the owner's stall (SLOWCALL) and the frame split (PERF) from ONE build/run,
+# so the stall and the attribution cannot be from different programs.
+# build: angrybirds-8.0.3-x86shim-slowcall-openlevels-belyield30ms-luainsb-luainsa-perf.apk
+
+== stalls ==
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1148ms belwait=0ms body=1148ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1239ms belwait=0ms body=1239ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1277ms belwait=0ms body=1277ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1277ms belwait=0ms body=1277ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1279ms belwait=0ms body=1279ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1218ms belwait=7ms body=1211ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1274ms belwait=0ms body=1274ms  (THIS call was slow - not lock contention)
+[slowcall] Java_com_rovio_fusion_NativeApplication_nativeUpdate total=1236ms belwait=0ms body=1236ms  (THIS call was slow - not lock contention)
+
+== frame split in the same windows ==
+[perf-split] IN-shim=6899ms = emulator=4905ms (64% of frame) + bridges=1255ms (16%, 2926683 calls, GL 35ms) + JNI=738ms (9%: dispatch 1ms + ART-blocking 736ms)
+[perf-split] IN-shim=5704ms = emulator=4121ms (65% of frame) + bridges=678ms (10%, 2058702 calls, GL 27ms) + JNI=904ms (14%: dispatch 1ms + ART-blocking 902ms)
+[perf-split] IN-shim=7017ms = emulator=5118ms (67% of frame) + bridges=1037ms (13%, 2715826 calls, GL 31ms) + JNI=860ms (11%: dispatch 1ms + ART-blocking 859ms)
+[perf-split] IN-shim=7078ms = emulator=5094ms (65% of frame) + bridges=1070ms (13%, 2870085 calls, GL 34ms) + JNI=913ms (11%: dispatch 1ms + ART-blocking 911ms)
+[perf-split] IN-shim=6798ms = emulator=4919ms (66% of frame) + bridges=1209ms (16%, 2917757 calls, GL 34ms) + JNI=670ms (8%: dispatch 1ms + ART-blocking 668ms)
+[perf-split] IN-shim=6941ms = emulator=4990ms (65% of frame) + bridges=1182ms (15%, 2936321 calls, GL 35ms) + JNI=769ms (10%: dispatch 1ms + ART-blocking 767ms)
