@@ -9405,6 +9405,54 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔎 R775el — **THE 2.14 µs WAS TRACED BACK TO ITS SOURCE TABLE, AND THE GAP GETS WORSE, NOT BETTER: ~2000 ns PER `free` IS UNACCOUNTED FOR, AND HOSTMEM ALREADY DOES WHAT R775ek PROPOSED.**
+
+R775ek recommended re-deriving R773n's figure before optimising anything. Done, as far as the record
+allows. R773n's table (the source of every "allocator is the lever" claim since):
+
+    symbol     crossings              ms       µs / crossing
+    strlen        40,193   below the 1 ms cut       < 0.025
+    memcpy       395,508             109 ms           0.28
+    malloc        68,833              87 ms           1.26
+    free          84,406             181 ms           2.14
+
+**`free` costs 7.6x a `memcpy` crossing** — for an allocator whose entire logic measures ~30 ns.
+R773n itself says the bridge transition is **< 0.025 µs, "roughly 1% of an allocator crossing"**, so
+~99% is work *inside* the bridge. Accounting for that work:
+
+    galloc's own logic (measured, R775ej)                        ~30 ns   1.4%
+    ALL its guest-memory accesses (~40 x 2.8 ns, R775ek)        ~112 ns   5.2%
+    the bridge transition (R773n's own bound)                    <25 ns   1.2%
+    ------------------------------------------------------------------------
+    UNACCOUNTED                                                ~2000 ns  93%
+
+🧊 **AND THE OBVIOUS CANDIDATE FOR THE GAP IS ALREADY ELIMINATED.** The natural guess is that heap
+accesses cost `uc_mem_read` prices (11.7-16.3 ns), which for ~130 accesses would land near 2 µs. It is
+wrong: **`RG_HEAP` IS host-backed** (`hb_map(c, RG_HEAP, RG_HEAP_SZ, ...)`, cpu.c:361) and
+**`m_read`/`m_write` already memcpy through the host pointer instead of calling Unicorn** — cpu.c:94-97
+states it outright: *"uc_mem_read of 4 bytes costs 11.7 ns and a direct host pointer costs 0.9 ns — 13x
+… m_read/m_write can memcpy directly instead of calling into it."*
+
+⇒ **THIS ALSO SHRINKS R775ek's OWN PROPOSAL RETROSPECTIVELY.** `ABSHIM_FLATMEM` was pitched as
+"bypass the mem-ops indirection", but HOSTMEM already bypasses the *expensive* part; all FLATMEM removes
+is the residual **function-pointer call** — which is exactly the ~0.8 ns R775ek measured, and precisely
+why its per-access ratio (1.2-1.6x) was so much smaller than its per-workload one (3.1x). Consistent,
+and consistently small.
+
+🎯 **WHAT REMAINS, STATED AS THE OPEN QUESTION IT IS.** Something costs ~2 µs per guest `free` that is
+neither the allocator's logic, nor its memory accesses, nor the transition. Candidates, none tested:
+**(a)** the profiler attributed callee time to `free` (R773n's table is per-symbol totals — if the
+guest's own `free` wrapper or the WAF/quarantine bookkeeping is charged here, the "allocator" line is
+not the allocator); **(b)** dispatch cost per bridge call (name lookup / argument marshalling) that
+`strlen`'s <0.025 µs bound does not cover because `strlen` may take a different path; **(c)** the
+measurement is a sampling profile and 84,406 x 2.14 µs = 181 ms is an attribution, not a stopwatch.
+
+⛔ **SO THE STANDING ADVICE HARDENS: DO NOT OPTIMISE THE ALLOCATOR.** Two efforts (R775ei/ej, R775ek)
+have now been aimed at this number; one made things slower and one is worth ~2% of it. **The next
+person should instrument ONE guest `free` end to end** — timestamp at bridge entry and exit, count the
+guest-memory accesses inside it — and find where ~2 µs actually goes, before any further work here.
+That is a small, decisive experiment and it has never been run.
+
 ## 🚀 R775ek — **THE REAL ALLOCATOR LEVER, FOUND BY FOLLOWING R775ej's REFUTATION: bypassing the mem-ops indirect call is a 3.1x SPEEDUP. Flag-gated, positive-controlled, not yet wired into production.**
 
 R775ej killed the idea that `free()`'s 2.14 µs was galloc's data structures (the same logic runs at
