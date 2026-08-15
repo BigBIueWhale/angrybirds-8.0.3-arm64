@@ -9434,6 +9434,20 @@ worth knowing for **diagnostic** builds, where `heap_pin` is real and its 200,00
 seconds. It is simply not a shipped cost, so **`free`'s 2.14 µs remains unexplained** and R775el's list
 of eliminated candidates stands at four, not five.
 
+✅ **AND THE POSITIVE VERSION, WHICH IS WORTH MORE THAN THE FALSE ALARM: THE SHIPPED ALLOCATOR PATH IS
+CLEAN.** Both probes have release no-ops, found by enumerating every definition WITH its enclosing
+guards rather than reading a window:
+
+    dispatch.c:123  static void heap_ck(dispatch_t*d){ ... }        #ifndef ABSHIM_RELEASE
+    dispatch.c:178  static inline void heap_ck(dispatch_t*d){ (void)d; }   <- RELEASE: no-op
+    dispatch.c:220  static void heap_pin(dispatch_t*d, ...){ ... }   #ifndef ABSHIM_RELEASE
+    dispatch.c:291  #define heap_pin(d,w,o) ((void)0)                <- RELEASE: no-op
+
+⇒ The shipped `h_free` (dispatch.c:491, unguarded) reduces to **`galloc_free(d->cpu->heap, W(d,c))`**
+and nothing else. **No probe, no heap walk, no validation runs in the owner's build** — which is the
+reassuring fact this false alarm accidentally established, and it is now checked rather than assumed.
+It also means `free`'s 2.14 µs cannot come from anything in the bridge wrapper either.
+
 ⇒ **Reverted:** `ABSHIM_NO_HEAPPIN` and its build wiring are removed; `dispatch.c` and
 `build_apk_x86_release.sh` are byte-identical to HEAD. Nothing shipped on this premise.
 
