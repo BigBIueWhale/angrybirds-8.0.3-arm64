@@ -446,6 +446,11 @@ if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSB"; fi
 if [ "${ABSHIM_LUAINSA:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LUAINSA"; fi
 # ABSHIM_FRAMEHIST=1 — see build_apk.sh. Per-frame interval histogram (R775al).
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEHIST"; fi
+# ABSHIM_JNIREFLOG=1 — R775er. Flags a JNI LOCAL ref minted on one thread and resolved on another,
+# the decisive test for R775eq's cross-thread route into "use of invalid jobject" (bug #5).
+# Silent unless it happens. MUST be assigned here, before the compile — a flag added only in the
+# naming section renames the artifact without changing the program (R775am/ao).
+if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNIREFLOG"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1184,6 +1189,7 @@ if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmver
 # printed the same path. An appended suffix composes with whatever named the build; an assignment
 # discards it.
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
+if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.apk"; fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote

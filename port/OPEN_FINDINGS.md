@@ -9493,6 +9493,125 @@ not evade them. **And note CheckJNI is what turned a silent error into a clean a
 phone may run with it OFF, where the same dangling reference is simply DEREFERENCED. That is the more
 dangerous case and it is consistent with the owner's ~1-in-3 rate against the mirror's ~1-in-450.**
 
+### ✅✅✅ PROVEN — **THE PROBE CAUGHT THE EXACT OBJECT ART ABORTED ON. Cross-thread local ref, minted on a shim scheduler thread, used on GraphicsThread.**
+
+`ABSHIM_JNIREFLOG` fired **once** in the run that died, and it names the same pointer the runtime then
+refused to decode:
+
+    [jnireflog] CROSS-THREAD local ref: tok=0x100052b5 obj=0x75d5a2ffec78
+                minted_by_tid=2766  used_by_tid=2755   used_at_slot=192
+
+    Abort message: '… use of invalid jobject 0x75d5a2ffec78'
+    pid 2727, tid: 2755, name: GraphicsThread
+
+**`obj` == the aborted jobject, and `used_by_tid` == the crashing tid.** Not a correlation — the same
+object, the same thread, the same instant. `2766` is one of the **shim's own guest-scheduler host
+threads** (it is the tid emitting `[sched-dump]` in the same capture); `2755` is GraphicsThread.
+**R775eq's cross-thread route is now demonstrated rather than argued.**
+
+🎯 **AND THE CRASH SITE IS EXACT.** Slot 192 lands in `slot>=191 && slot<=198` —
+`Release<T>ArrayElements`, `ty = 192-191 = 1` = **`ReleaseByteArrayElements`** — whose first two
+statements are:
+
+    jni_entry.c:3812  jarray ja=(jarray)real_of(ar);              /* resolve the array token   */
+    jni_entry.c:3813  jsize len=(*e)->GetArrayLength(e,ja);       /* <-- #09 in every backtrace */
+
+`real_of` immediately followed by `GetArrayLength` **is** frames #10→#09 of all five tombstones. The
+static reading and the runtime probe meet on the same two lines.
+
+⚠️ **ONE FIELD OF MY OWN PROBE IS NOT TRUSTWORTHY, AND IT IS THE TEMPTING ONE.** `g_jrl_cur_slot` is a
+**single global**, not per-thread, so `minted_at_slot` can be whatever some *other* thread was
+dispatching at the time. **`used_at_slot` is reliable** (read inside the same dispatch as the use) and
+it corroborates the backtrace; `minted_at_slot` must not be used to name the minting call. *Recorded
+because the probe reports both, and the unreliable one looks exactly as authoritative as the good one.*
+
+📌 **WHAT REMAINS OPEN:** which JNI call *minted* that byte array (a `[B` parameter arriving on the
+audio/mixer path is the obvious candidate given `nativeMixData:(J[BI)V`, but that is a hypothesis, not
+this measurement), and the fix itself. **Rarity is now explained:** the probe fired ONCE across a whole
+run, so cross-thread local-ref use is rare rather than routine — which is exactly why the crash is
+nondeterministic and needed ~122 entries to appear.
+
+🛠️ **THE FIX — THREE OPTIONS, WITH THE OBJECTION TO EACH. Deliberately not implemented in the same
+breath as the diagnosis.**
+1. **Per-thread JNI state** (a handle table per host thread, and a real per-thread `JNIEnv` via
+   `AttachCurrentThread`/`GetEnv` instead of the single `G.jni.real_env`). *Correct by construction* —
+   it stops collapsing per-thread runtime state into globals, which is the actual defect. Also the
+   largest change, and it touches the BEL discipline that the audio fix depends on.
+2. **Back every `HK_LOCAL` token with a GLOBAL ref**, freed exactly where the shim already frees
+   locals (`ht_delete_ref` on `DeleteLocalRef`, `ht_frame_pop` on `PopLocalFrame`). Small and
+   targeted; a global ref is valid on any thread, which removes the failure. ⚠️ **The objection is
+   real and must be measured, not assumed away:** the shim's frame list pops only on an *explicit*
+   `PopLocalFrame`, whereas real JNI also frees locals when a native method returns — so anything the
+   engine never explicitly releases becomes a permanent leak, and R773o already showed this engine's
+   arena is a budget we cannot casually spend. **Measure with `ABSHIM_HEAPHW` before believing it.**
+3. **Reject the cross-thread resolve** (return NULL when `minting tid != using tid`). Cheapest and it
+   converts an abort into a NULL — but a NULL `jarray` into `GetArrayLength` is *also* a CheckJNI
+   error, so this mostly relocates the crash. **Diagnostic value only; not a fix.**
+
+⚖️ **A fourth "option" that is not one:** disabling CheckJNI. It would silence the abort on the mirror
+while leaving the phone dereferencing a dangling reference — trading a loud, reproducible failure for
+a quiet, unpredictable one. **Do not.**
+
+### 📊 THIRD DEATH — **3 of 3 identical, and the `c78` pattern holds**
+
+    container   invalid jobject      thread          watchdog
+    a           0x734598ff4c78       GraphicsThread  samples=782   maxflat=0
+    b           0x7715059fec78       GraphicsThread  samples=1075  maxflat=0
+    d           0x7053a29fec78       GraphicsThread  samples=3453  maxflat=0
+
+**All three end in `c78`; b and d share seven digits (`9fec78`).** Three independent emulator
+instances, three different address spaces, the same low bits — a specific recurring reference, and
+the strongest single handle on *which* one it is. **And `samples=3453` with `maxflat=0` is ~29 minutes
+of continuous 500 ms sampling without one flat tick: the "hang" reading of bug #5 is finished.**
+
+### 🐛 A SECOND, SILENT HAZARD IN THE SAME TABLE — **tokens have NO generation counter, so a stale token can resolve to a DIFFERENT, VALID object**
+
+Found while reading `handle_table.c` for the above; recorded because it is the *mute* sibling of the
+crash and will not announce itself. `pool_alloc` **reuses freed indices from a free list**
+(handle_table.c:29) and a token is just `(kind<<28)|idx` (handle_table.h:25-26) — **no epoch, no
+generation**. So:
+
+    tok T = (LOCAL, idx 7)  ->  freed, idx 7 pushed to the free list
+    next mint reuses idx 7  ->  mints the SAME 32-bit token value T for a DIFFERENT object
+    a stale copy of T now resolves successfully, to the wrong object, with NO error
+
+`ht_resolve` checks only `used` (handle_table.c:124), so this produces **no abort and no log** — it is
+strictly harder to see than bug #5, which at least crashes. ⚠️ **NOT observed, and NOT claimed as a
+cause of anything**; it is a code-reading result about a hazard that exists. The standard fix is a
+generation field in the spare token bits, checked in `ht_resolve`. **Do not bundle it into the bug #5
+fix** — it would make an unmeasured change ride along with a measured one.
+
+### 🔥 AMENDMENT, same session — **THE CROSS-THREAD ROUTE IS NOT A GUESS: THE SHIM STORES A PER-THREAD `JNIEnv*` IN A GLOBAL, AND ITS OWN COMMENTS SAY OTHER THREADS OVERWRITE IT.**
+
+`renv()` — the env every JNI call is dispatched through — is **one word of global state**:
+
+    jni_entry.c:96    static JNIEnv *renv(void){ return (JNIEnv*)G.jni.real_env; }
+    jni_entry.c:3526  G.jni.real_env = e;   /* render changed the global real_env while we were
+                                             * parked; restore ours */
+    jni_entry.c:3349  G.jni.real_env = e;   /* same restore as jni_entry.c:2640, same reason */
+
+**A `JNIEnv*` is per-thread by specification.** Two sites exist purely to *put the global back* after
+another thread changed it, so it is established — by the code, not by inference — that **multiple host
+threads dispatch JNI through one time-multiplexed global env**, serialised by the BEL. Pair that with
+a **global** handle table minting **`HK_LOCAL`** tokens, and the failure is structural: ART decodes a
+local ref against **the current thread's** indirect-reference table, so a token minted while running
+as one thread and resolved while running as another **cannot decode** — which is `DecodeJObject`
+failing with exactly `use of invalid jobject`, on `GraphicsThread`, both times.
+
+📌 **THE BOUNDARY MOVES, BUT ONLY PARTWAY — AND THIS IS THE PART TO BE HONEST ABOUT.**
+* **Now PROVEN by code:** the env is a single global that threads overwrite and restore; the handle
+  table is global; local tokens are minted from it. Those three facts make cross-thread local-ref use
+  *possible by construction*, which is more than the "hypothesis" R775eq first recorded.
+* **Still NOT PROVEN:** that the token which actually aborted took that route. A frame-pop stale ref
+  on a single thread produces an identical message. **Reading the code cannot close this; only a
+  mint/resolve log can** — record `(token, jobject, kind, minting tid, resolving tid)` and the answer
+  falls out, because ART prints the offending jobject value and the two observed ones share their low
+  bits (`c78`).
+* ⚠️ **AND DO NOT LET THE TIDINESS OF THIS STORY SUBSTITUTE FOR THAT MEASUREMENT.** A mechanism that
+  explains the evidence, is visible in the source, and matches the failing thread is exactly the kind
+  of account this project has twice adopted before testing it (R775ed, R775dw). It is a strong lead
+  with a cheap decisive test, not a conclusion.
+
 ## 🔧 R775ep — **BUILT `emu_hangwatch.sh`: catch bug #5 WHILE IT IS HUNG instead of autopsying it. Its own selftest caught that my first detector did not work — and that the control which "passed" was vacuous.**
 
 Every bug #5 capture so far fires on `[ -z "$(pidof)" ]` — **only once the process is already gone.**

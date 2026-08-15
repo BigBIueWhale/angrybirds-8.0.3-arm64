@@ -100,8 +100,88 @@ static handle_table *HT(void){ return G.jni.ht; }
 static void rd_str(uint32_t p, char*o, int max){ int i=0; if(!p){o[0]=0;return;} for(;i<max-1;i++){ uint8_t ch=0; if(uc_mem_read(G.cpu.uc,p+i,&ch,1)!=UC_ERR_OK||!ch) break; o[i]=(char)ch; } o[i]=0; }
 static void set_r0(uint32_t v){ uc_reg_write(G.cpu.uc,UC_ARM_REG_R0,&v); }
 static void set_r1(uint32_t v){ uc_reg_write(G.cpu.uc,UC_ARM_REG_R1,&v); }
-static uint32_t tok(jobject o, int kind){ return o? ht_new_ref(HT(),kind,(void*)o) : HT_NULL; }
-static jobject real_of(uint32_t t){ return (jobject)ht_resolve(HT(),t); }
+#ifdef ABSHIM_JNIREFLOG
+/* R775er — the decisive test for R775eq's cross-thread route, and NOTHING MORE.
+ *
+ * R775eq proved bug #5 is ART aborting with `use of invalid jobject` from our env_dispatch_real, and
+ * showed by code reading that the shim keeps a PER-THREAD JNIEnv* in a global (jni_entry.c:96, with
+ * :3349/:3526 existing purely to put it back after another thread clobbered it) while minting
+ * HK_LOCAL tokens from a GLOBAL handle table. That makes cross-thread local-ref use possible by
+ * construction — but a frame-pop stale ref on ONE thread produces an identical message, and reading
+ * the code cannot separate them. This can: record which thread MINTED each local token, and shout if
+ * a different thread RESOLVES it.
+ *
+ * Cost when the flag is off: zero (the whole thing compiles out). When on: one store per local mint,
+ * one compare per local resolve, and output only on a mismatch — so a clean run is genuinely silent
+ * rather than merely quiet-looking.
+ */
+#include <sys/syscall.h>
+#define JRL_N 262144u
+static uint32_t g_jrl_tid[JRL_N];
+static uint32_t g_jrl_slot[JRL_N];
+static uint32_t jrl_tid(void){ return (uint32_t)syscall(__NR_gettid); }
+static int g_jrl_cur_slot = -1;              /* JNI vtable slot being dispatched, for attribution */
+/* Which threads dispatch JNI at all. If this only ever shows ONE tid, the cross-thread route is
+ * excluded outright and the frame-pop route is the remaining explanation — so the field decides
+ * something and must not be a placeholder. */
+#define JRL_TIDS 16
+static uint32_t g_jrl_seen[JRL_TIDS]; static unsigned g_jrl_nseen;
+static void jrl_note_tid(uint32_t tid){
+    for (unsigned k=0;k<g_jrl_nseen;k++) if (g_jrl_seen[k]==tid) return;
+    if (g_jrl_nseen<JRL_TIDS) g_jrl_seen[g_jrl_nseen++]=tid;
+}
+static unsigned long g_jrl_mints_fwd;   /* fwd-declared use in jrl_mint; real counter below */
+static void jrl_mint(uint32_t t){
+    if (ht_kind(t)!=HK_LOCAL) return;
+    uint32_t i=ht_index(t); if (i>=JRL_N) return;
+    uint32_t tid=jrl_tid(); jrl_note_tid(tid);
+    g_jrl_mints_fwd++;
+    g_jrl_tid[i]=tid; g_jrl_slot[i]=(uint32_t)(g_jrl_cur_slot<0?0:g_jrl_cur_slot);
+}
+/* COUNTERS EXIST SO THAT "no cross-thread use" IS A RESULT RATHER THAN A SILENCE.
+ * A probe that never runs is indistinguishable from a probe that runs and finds nothing — the exact
+ * ambiguity that made emu_hangwatch's first NEGATIVE control worthless (R775ep). These make the path
+ * itself observable: a summary with large mints/uses and cross=0 is evidence; no summary at all means
+ * the probe never executed and the run says nothing. */
+static unsigned long g_jrl_uses, g_jrl_cross, g_jrl_untracked;
+static void jrl_summary(void){
+    char tids[160]; int p=0; tids[0]=0;
+    for (unsigned k=0;k<g_jrl_nseen && p<(int)sizeof(tids)-12;k++)
+        p+=snprintf(tids+p,sizeof(tids)-p,"%s%u",k?",":"",g_jrl_seen[k]);
+    LOG("[jnireflog] SUMMARY mints=%lu uses=%lu cross_thread=%lu untracked_use=%lu dispatch_tids=%u [%s]",
+        g_jrl_mints_fwd, g_jrl_uses, g_jrl_cross, g_jrl_untracked, g_jrl_nseen, tids);
+}
+static void jrl_use(uint32_t t, void *r){
+    if (ht_kind(t)!=HK_LOCAL) return;
+    uint32_t i=ht_index(t); if (i>=JRL_N) return;
+    g_jrl_uses++;
+    if ((g_jrl_uses % 200000UL)==0UL) jrl_summary();
+    uint32_t m=g_jrl_tid[i];
+    if (!m){ g_jrl_untracked++; return; }   /* resolved a local token this probe never saw minted */
+    uint32_t cur=jrl_tid();
+    if (m!=cur){
+        g_jrl_cross++;
+        static int n=0;
+        if (n++<400)
+            LOG("[jnireflog] CROSS-THREAD local ref: tok=0x%08x obj=%p minted_by_tid=%u minted_at_slot=%u used_by_tid=%u used_at_slot=%d",
+                t, r, m, g_jrl_slot[i], cur, g_jrl_cur_slot);
+    }
+}
+#endif
+static uint32_t tok(jobject o, int kind){
+    uint32_t t = o? ht_new_ref(HT(),kind,(void*)o) : HT_NULL;
+#ifdef ABSHIM_JNIREFLOG
+    if (t!=HT_NULL) jrl_mint(t);
+#endif
+    return t;
+}
+static jobject real_of(uint32_t t){
+    void *r = ht_resolve(HT(),t);
+#ifdef ABSHIM_JNIREFLOG
+    if (r) jrl_use(t, r);
+#endif
+    return (jobject)r;
+}
 /* Free a guest heap buffer handed back at a Release* call. Range-guarded so a foreign/
  * bogus pointer (per the JNI contract this can't happen, but be defensive like f_fclose)
  * is ignored rather than corrupting the allocator. Without this, every Get<String/Array>
@@ -3543,6 +3623,9 @@ static void jni_block_finish_cb(gthread *gt){      /* GEL HELD: tokenise + injec
 /* ---- device-real env slot dispatch ---- */
 static void env_dispatch_real(jni_state*J, uint32_t slot){
     abshim_mark_op(NULL,(int)slot);                             /* DIAG watchdog: last JNI slot (catches a blocking Call*Method) */
+#ifdef ABSHIM_JNIREFLOG
+    g_jrl_cur_slot = (int)slot;      /* so a cross-thread report names the JNI call on both ends */
+#endif
     cpu_t*c=J->cpu; JNIEnv*e=renv(); mcur cur; marshal_cur_init(&c->mem,&cur);
     (void)marshal_pull_word(&c->mem,&cur);                       /* env */
     #define PW marshal_pull_word(&c->mem,&cur)
