@@ -186,6 +186,31 @@ if [ -x /tmp/t_glsz ]; then
   timeout 600 $QEMU /tmp/t_glsz >/dev/null 2>&1 && ok "gl_sizes contract on AArch64" || bad "gl_sizes FAILED on AArch64"
 else bad "gl_sizes did not link for AArch64"; fi
 
+# ---- bug #5's fix, on the target architecture (R775fb) -------------------------------------------
+# R775fa fixed the owner's level-entry crash and measured it entirely on the x86 mirror: 900 entries,
+# 0 deaths, p=0.0012. The phone was unavailable, so "the mechanism is architecture-neutral" was an
+# ARGUMENT. These two suites make it a measurement on AArch64 — and they are built BOTH ways, so the
+# un-fixed behaviour is pinned here too rather than merely absent.
+#   test_gecframe : one local-ref frame stack per HOST THREAD (the premature free AND the leak)
+#   test_htgen    : a generation in the token (the recycled-slot aliasing)
+# ⚠️ SCOPE, so this is not over-read: it exercises the HANDLE TABLE's logic under qemu-user Linux.
+# It does NOT exercise ABSHIM_JNITLS, whose NewGlobalRef/DeleteGlobalRef need a real ART. That half
+# still has no arm64 evidence and the device session is still the thing that settles it.
+echo
+for suite in gecframe htgen; do
+  for mode in off on; do
+    case "$suite:$mode" in
+      gecframe:on) D=-DABSHIM_GECFRAME ;; htgen:on) D=-DABSHIM_HTGEN ;; *) D="" ;;
+    esac
+    if $CC -Wall -O2 -iquote "$SRC" $D -o "/tmp/t_$suite$mode" \
+           "$REPO/port/validation/test_$suite.c" "$SRC/handle_table.c" 2>/dev/null; then
+      if timeout 300 $QEMU "/tmp/t_$suite$mode" 2>&1 | grep -q ' 0 failed'; then
+        ok "test_$suite ($mode) on AArch64"
+      else bad "test_$suite ($mode) FAILED on AArch64"; fi
+    else bad "test_$suite ($mode) did not build for AArch64"; fi
+  done
+done
+
 echo
 [ "$FAIL" = 0 ] && echo "ARM64 CROSS TEST PASSED" || echo "ARM64 CROSS TEST FAILED"
 echo "ARM64_EMULATION_TEST_DONE"

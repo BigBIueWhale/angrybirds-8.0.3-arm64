@@ -9428,6 +9428,31 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧭 R775fb — **HALF THE FIX NOW HAS ARM64 EVIDENCE WITHOUT THE PHONE: both handle-table suites cross-compiled for AArch64 and run under qemu-user, identical results, and they are now IN the cross suite.**
+
+R775fa's numbers are all x86, and "the mechanism is architecture-neutral" was an argument. For the
+handle-table half it no longer has to be:
+
+    test_gecframe  baseline (defect pinned)  x86 10/10   AArch64 10/10
+    test_gecframe  ABSHIM_GECFRAME           x86 13/13   AArch64 13/13
+    test_htgen     baseline (defect pinned)  x86 23/23   AArch64 23/23
+    test_htgen     ABSHIM_HTGEN              x86 26/26   AArch64 26/26
+
+**Identical on both architectures, in BOTH directions** — the un-fixed behaviour is pinned on AArch64
+too, so this is not a suite that would pass on an empty table. Added to `arm64_cross_test.sh`, which
+now reports `ARM64 CROSS TEST PASSED` with them included, so it runs routinely instead of by hand.
+
+⚠️ **SCOPE, because this is exactly the kind of result that gets over-read.** It exercises the
+**handle table's logic** under qemu-user **Linux**. It does **not** exercise `ABSHIM_JNITLS` — whose
+`NewGlobalRef`/`DeleteGlobalRef` need a real ART — and it does not exercise the shim under the engine.
+**The half that removes the crash still has no arm64 evidence; the half that makes it affordable now
+does.** The device session remains the thing that settles it.
+
+🐛 The first attempt reported all four as *"did not build for AArch64"*: the suite's `$T` is
+`port/shim/test` and these live in `port/validation`, and the build line discards stderr. **A build
+error suppressed to `/dev/null` reports as a test failure**, which is a slower thing to diagnose than
+the compiler message would have been.
+
 ## 🏆🏆🏆 R775fa — **BUG #5 IS FIXED ON THE MIRROR: `ABSHIM_JNITLS + ABSHIM_GECFRAME`, 900 entries, ZERO deaths, p = 0.0012.**
 
     CONTROL                      671 entries   5 deaths   ALL 'use of invalid jobject'   1 per 134
