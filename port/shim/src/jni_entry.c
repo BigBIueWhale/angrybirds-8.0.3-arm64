@@ -148,14 +148,23 @@ static void jrl_summary(void){
     char tids[160]; int p=0; tids[0]=0;
     for (unsigned k=0;k<g_jrl_nseen && p<(int)sizeof(tids)-12;k++)
         p+=snprintf(tids+p,sizeof(tids)-p,"%s%u",k?",":"",g_jrl_seen[k]);
-    LOG("[jnireflog] SUMMARY mints=%lu uses=%lu cross_thread=%lu untracked_use=%lu dispatch_tids=%u [%s]",
-        g_jrl_mints_fwd, g_jrl_uses, g_jrl_cross, g_jrl_untracked, g_jrl_nseen, tids);
+    /* live_local is the number that decides whether the candidate fix is affordable at all: if every
+     * HK_LOCAL token were promoted to a real GLOBAL ref (the targeted fix for the cross-thread
+     * abort), this is exactly how many ART global refs would be held at once, against ART's ~51200
+     * global-ref ceiling. Measuring it costs one walk of a pool and settles the question before any
+     * fix is written — the alternative being to build it and discover the ceiling on the phone. */
+    LOG("[jnireflog] SUMMARY mints=%lu uses=%lu cross_thread=%lu untracked_use=%lu dispatch_tids=%u [%s] live_local=%u live_global=%u",
+        g_jrl_mints_fwd, g_jrl_uses, g_jrl_cross, g_jrl_untracked, g_jrl_nseen, tids,
+        ht_live(HT(),HK_LOCAL), ht_live(HT(),HK_GLOBAL));
 }
 static void jrl_use(uint32_t t, void *r){
     if (ht_kind(t)!=HK_LOCAL) return;
     uint32_t i=ht_index(t); if (i>=JRL_N) return;
     g_jrl_uses++;
-    if ((g_jrl_uses % 200000UL)==0UL) jrl_summary();
+    /* 200000 was too high to ever fire — the previous run produced NO summary at all, so "cross=0"
+     * could not be told apart from "the probe never ran". Emit on the FIRST use (proving the path
+     * executes at all) and then regularly. */
+    if (g_jrl_uses==1UL || (g_jrl_uses % 20000UL)==0UL) jrl_summary();
     uint32_t m=g_jrl_tid[i];
     if (!m){ g_jrl_untracked++; return; }   /* resolved a local token this probe never saw minted */
     uint32_t cur=jrl_tid();

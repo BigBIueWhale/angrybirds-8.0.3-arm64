@@ -603,6 +603,7 @@ drift a reader can see.
 | `port/validation/emu_gpu_capture.sh` | capture the whole GPU-facing surface in one run, reproducibly. |
 | `port/validation/emu_signature_clash.sh` | prove the install-triage row for INSTALL_FAILED_UPDATE_INCOMPATIBLE is right, by actually causing it. |
 | `port/validation/emu_premise.sh` | the problem and the fix, on ONE device, in ONE run. |
+| `port/validation/emu_hangwatch.sh` | catch bug #5 WHILE the process is still alive instead of autopsying it. Samples CPU jiffies on-device every 500 ms — a normal level load climbs the counter, a real hang goes flat — and on a stall dumps every thread's `syscall` with its six arguments, `wchan` and the fd table. `ABSHIM_HANGWATCH_SELFTEST=1` runs both controls (SIGSTOP must fire it; a healthy app must not), each verifying its own premise. |
 | `port/validation/emu_intent_probe.sh` | the one kind of "internet access" the four de-phone-home layers cannot block. |
 | `port/validation/emu_a56_screen.sh` | run at the A56's ACTUAL screen geometry, because that is one of the very few device attributes this host can genuinely reproduce. |
 | `port/validation/emu_doc_verify.sh` | the VERIFICATION commands the docs hand the user: do they run, and do they give the documented answer? |
@@ -703,6 +704,7 @@ for the check than a heading quietly fixed.
 | `port/validation/test_freshguard.sh` | the device-time freshness guard must refuse a stale build. @stage1. |
 | `port/validation/test_glcallsites.sh` | the graphics locator must refuse when its address arithmetic cannot hold. @stage1. |
 | `port/validation/test_gprofanalyze.sh` | the profile reader must not let a share escape without its denominator. @stage1. |
+| `port/validation/test_htgen.sh` | the JNI handle table's stale-token behaviour, asserted BOTH ways: the un-flagged build asserts the defect (a recycled slot returns a bit-identical token that aliases the new object — the mechanism behind bug #5), the `ABSHIM_HTGEN` build asserts the fix. Builds `port/validation/test_htgen.c` twice; a silent change to the table turns the baseline red. @stage1. |
 | `port/validation/test_incpath.sh` | every local #include in a compiled test source must RESOLVE under the include. |
 | `port/validation/test_loopvar.sh` | prove loopvar_clobber.py finds the bug it was written for, and does not invent others. |
 | `port/validation/test_luavmbails.sh` | the bail reader must not straddle a restart or blend phases. @stage1. |

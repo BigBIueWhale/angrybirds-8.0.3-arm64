@@ -5,7 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { void *real; const void *desc; int used; } slot;
+typedef struct { void *real; const void *desc; int used;
+#ifdef ABSHIM_HTGEN
+                 unsigned char gen;   /* bumped on every RECYCLE; see handle_table.h */
+#endif
+               } slot;
 typedef struct {
     slot     *v; uint32_t cap, n;      /* v[0..n) are live-range slots */
     uint32_t *fl, fl_len, fl_cap;      /* free-list of reusable indices */
@@ -26,8 +30,14 @@ struct handle_table {
 #define POOL_FULL 0xffffffffu
 static uint32_t pool_alloc(pool *p, void *real, const void *desc){
     uint32_t idx;
-    if (p->fl_len) idx = p->fl[--p->fl_len];
-    else {
+#ifdef ABSHIM_HTGEN
+    int recycled = 0;
+#endif
+    if (p->fl_len){ idx = p->fl[--p->fl_len];
+#ifdef ABSHIM_HTGEN
+        recycled = 1;
+#endif
+    } else {
         if (p->n >= p->cap){
             uint32_t nc = p->cap ? p->cap*2 : 16;
             slot *nv = (slot*)realloc(p->v, (size_t)nc*sizeof(slot));
@@ -35,7 +45,17 @@ static uint32_t pool_alloc(pool *p, void *real, const void *desc){
             p->v = nv; p->cap = nc;
         }
         idx = p->n++;
+#ifdef ABSHIM_HTGEN
+        /* realloc does NOT zero, so a fresh slot's generation is whatever was in that memory.
+         * Seed it explicitly — otherwise the very first token for this index carries a garbage
+         * generation and every later comparison against it is meaningless. */
+        p->v[idx].gen = 0;
+#endif
     }
+#ifdef ABSHIM_HTGEN
+    /* Recycling is exactly the event that must invalidate every token naming this slot. */
+    if (recycled) p->v[idx].gen++;
+#endif
     p->v[idx].real = real; p->v[idx].desc = desc; p->v[idx].used = 1;
     return idx;
 }
@@ -101,7 +121,17 @@ uint32_t ht_new_ref(handle_table *t, int kind, void *real){
     if (kind < HK_LOCAL || kind > HK_WEAK) return HT_NULL;
     uint32_t idx = pool_alloc(&t->p[kind], real, NULL);
     if (idx == POOL_FULL) return HT_NULL;      /* out of memory -> behave as a null ref */
+#ifdef ABSHIM_HTGEN
+    /* REFUSE rather than truncate. A truncated index would alias a completely unrelated slot, which
+     * is a worse bug than the one this flag exists to fix. HT_NULL is already every caller's
+     * "null reference" path, so failing closed here is handled everywhere. */
+    if (idx > HT_IDX_MAX){ pool_free(&t->p[kind], idx); return HT_NULL; }
+    uint32_t tok = ((uint32_t)kind << 28)
+                 | ((uint32_t)(t->p[kind].v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) << HT_IDX_BITS)
+                 | idx;
+#else
     uint32_t tok = ((uint32_t)kind << 28) | idx;
+#endif
     if (kind == HK_LOCAL){
         /* The local-ref frame records tokens so they can be released together. If it cannot grow,
          * the ref stays valid but will not be auto-released on frame pop - a bounded leak, chosen
@@ -122,6 +152,12 @@ void *ht_resolve(handle_table *t, uint32_t tok){
     if (k < HK_LOCAL || k > HK_ID) return NULL;
     pool *p = &t->p[k];
     if (idx >= p->n || !p->v[idx].used) return NULL;
+#ifdef ABSHIM_HTGEN
+    /* THE WHOLE POINT: the slot is live, but is it live as the SAME reference this token named?
+     * IDs are interned and never recycled, so they are exempt — their generation is always 0 and
+     * checking it would be harmless but pointless. */
+    if (k != HK_ID && (uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) != ht_gen(tok)) return NULL;
+#endif
     return p->v[idx].real;
 }
 
@@ -131,6 +167,12 @@ int ht_delete_ref(handle_table *t, uint32_t tok){
     if (k < HK_LOCAL || k > HK_WEAK) return 0;     /* IDs are never deleted */
     pool *p = &t->p[k];
     if (idx >= p->n || !p->v[idx].used) return 0;
+#ifdef ABSHIM_HTGEN
+    /* A stale token must not be able to free the slot's CURRENT occupant — that would turn a
+     * harmless stale delete into a live-reference kill, which is the same class of bug pointing the
+     * other way. */
+    if ((uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) != ht_gen(tok)) return 0;
+#endif
     pool_free(p, idx);
     return 1;
 }
@@ -141,6 +183,12 @@ uint32_t ht_intern_id(handle_table *t, void *real_id, const void *desc){
     if (existing) return existing;
     uint32_t idx = pool_alloc(&t->p[HK_ID], real_id, desc);
     if (idx == POOL_FULL) return HT_NULL;
+#ifdef ABSHIM_HTGEN
+    /* IDs are interned and never deleted, so their generation stays 0 and ht_resolve exempts them.
+     * The INDEX still has to fit: an overflowing id index would spill into the generation field and
+     * silently become a different token. */
+    if (idx > HT_IDX_MAX) return HT_NULL;
+#endif
     uint32_t tok = ((uint32_t)HK_ID << 28) | idx;
     if (t->idmap_cap == 0 || t->idmap_len*4 >= t->idmap_cap*3) idmap_grow(t);
     idmap_put_raw(t, real_id, tok);
@@ -159,7 +207,15 @@ void ht_frame_pop(handle_table *t, uint32_t mark){
     while (t->frame_len > mark){
         uint32_t tok = t->frame[--t->frame_len];
         uint32_t idx = ht_index(tok); pool *p = &t->p[HK_LOCAL];
+#ifdef ABSHIM_HTGEN
+        /* Same reasoning as ht_delete_ref: if this slot was explicitly deleted and then RECYCLED
+         * during the activation, the frame still holds the old token — popping it blind would free
+         * the new occupant, killing a live reference. Skip when the generation no longer matches. */
+        if (idx < p->n && p->v[idx].used
+            && (uint32_t)(p->v[idx].gen & ((1u<<HT_GEN_BITS)-1u)) == ht_gen(tok)) pool_free(p, idx);
+#else
         if (idx < p->n && p->v[idx].used) pool_free(p, idx);
+#endif
     }
 }
 

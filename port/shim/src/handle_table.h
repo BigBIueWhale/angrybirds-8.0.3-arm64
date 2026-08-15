@@ -23,7 +23,32 @@ typedef struct handle_table handle_table;
 #define HT_NULL 0u
 enum { HK_NULL=0, HK_LOCAL=1, HK_GLOBAL=2, HK_WEAK=3, HK_ID=4 };
 static inline uint32_t ht_kind (uint32_t tok){ return tok >> 28; }
+
+#ifdef ABSHIM_HTGEN
+/* ---- R775es: a GENERATION in the token, so a recycled slot fails a stale token CLOSED ----------
+ * Without this, `pool_alloc` hands a recycled index straight back and the 32-bit token is bit-for-bit
+ * what it was, so a token the guest kept past its activation silently starts naming whatever object
+ * now occupies that slot. When that object is another thread's JNI local ref, ART aborts with
+ * "use of invalid jobject" — which is bug #5 (R775eq/R775er). When it is a same-thread object it is
+ * worse: no error at all, just the wrong object.
+ *
+ *   layout:  kind[31:28] | gen[27:20] | index[19:0]
+ *
+ * 20 bits of index = 1,048,576 live slots per kind. `ht_new_ref` REFUSES (returns HT_NULL, which every
+ * caller already handles as a null ref) rather than truncating an index that does not fit, so the
+ * failure mode is a null reference and not a silently aliased one.
+ *
+ * ⚠️ THE WRAP IS REAL AND IS NOT HAND-WAVED: an 8-bit generation repeats after 256 recycles of the
+ * SAME index, so this reduces the aliasing window by 256x rather than eliminating it. That is a
+ * probability argument, and it is the reason this is a flag and not yet a default. */
+#define HT_GEN_BITS   8u
+#define HT_IDX_BITS   20u
+#define HT_IDX_MAX    ((1u << HT_IDX_BITS) - 1u)
+static inline uint32_t ht_index(uint32_t tok){ return tok & HT_IDX_MAX; }
+static inline uint32_t ht_gen  (uint32_t tok){ return (tok >> HT_IDX_BITS) & ((1u<<HT_GEN_BITS)-1u); }
+#else
 static inline uint32_t ht_index(uint32_t tok){ return tok & 0x0FFFFFFFu; }
+#endif
 
 handle_table *ht_create (void);
 void          ht_destroy(handle_table *t);

@@ -9428,6 +9428,69 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛠️🛠️ R775es — **THE MECHANISM IS NOW REPRODUCED ON THE HOST IN 60 LINES OF C, AND FIXED BEHIND `ABSHIM_HTGEN`. The handle table finally has a test — its first.**
+
+R775er left the fix as three options and a bit-split that needed measuring. Writing the test first
+settled it, because **the defect reproduces with no emulator, no APK and no phone at all:**
+
+    port/validation/test_htgen.c, built WITHOUT the flag — these are PASSING assertions:
+      [ ok ] baseline: recycling returns a bit-identical token (the defect)
+      [ ok ] baseline: the STALE token aliases the new object (the defect)
+      [ ok ] baseline: the stale outer token aliases f3 (the defect)
+      [ ok ] baseline: the original token follows every recycle          (63 recycles)
+
+**A freed slot's index is handed straight back and the 32-bit token is bit-for-bit what it was, so a
+token retained past its activation resolves to whatever now occupies the slot** — exactly the aliasing
+R775eq inferred from a tombstone and R775er caught in the act. *The whole bug, in a unit test, in
+milliseconds.*
+
+✅ **THE FIX: a generation in the token.** `kind[31:28] | gen[27:20] | index[19:0]`; `pool_alloc` bumps
+the generation on every **recycle**; `ht_resolve` returns NULL when it no longer matches. Also checked
+in `ht_delete_ref` (so a stale token cannot free the slot's *current* occupant — the same bug pointing
+the other way) and in `ht_frame_pop` (same reason, for a stale frame entry). With the flag: **26/26**,
+including *"STALE token does NOT alias the recycled slot"* and *"after 63 recycles the original token
+is still dead"*.
+
+🧪 **AND THE TWO BUILDS ASSERT OPPOSITE THINGS ABOUT THE SAME CODE, WHICH IS THE POINT.** `test_htgen.sh`
+(@stage1) builds it twice and requires both to pass: the un-flagged build asserts the **defect**, the
+flagged build asserts the **fix**. **A silent change to the table turns the baseline red**, so this
+cannot decay into a test that passes because it tests nothing — the failure mode this session hit
+repeatedly. The suite also compares assertion counts between the builds (23 vs 26) to prove the flag
+is not inert.
+
+📌 **DESIGN CHOICES MADE WITHOUT THE MEASUREMENT I WANTED, AND SAID SO.** I intended to size the bit
+split from `ht_live()` at steady state, and the probe that reports it went silent for reasons I have
+not explained (see the caveat below). So the split is defensive instead: 20 bits of index (1,048,576
+live slots per kind) and **`ht_new_ref` REFUSES — returns `HT_NULL`, every caller's existing null path
+— rather than truncating** an index that will not fit. Failing closed does not need the measurement to
+be safe.
+
+✅ **INERT WHEN OFF, PROVEN AT THE OBJECT LEVEL.** Compiling `handle_table.c` at `-O2` with the flag
+unset produces an object file **byte-identical to HEAD's** (same header, same source, `cmp` clean).
+Every edit sits inside `#ifdef ABSHIM_HTGEN`, and that is now checked rather than asserted — a
+stronger statement than "the pinned artifacts did not move", because it holds before any linking or
+packaging could mask a difference.
+
+⚠️ **THE WRAP IS NOT ELIMINATED AND MUST NOT BE DESCRIBED AS IF IT WERE.** An 8-bit generation repeats
+after **256 recycles of the same index**, so this shrinks the aliasing window ~256x. It is a
+probability argument. That, plus the absence of any hardware evidence yet, is why `ABSHIM_HTGEN` is a
+**flag and not the default**, and why the deliverable is unchanged.
+
+⏭️ **THE NEXT STEP IS THE ONE THAT MATTERS AND IT IS NOT DONE:** build the x86 mirror with
+`ABSHIM_HTGEN` and run `emu_hangwatch.sh` for **≥500 entries**. At the measured **1 death per 122
+entries** (4 deaths / 491 entries, and a 5th at entry 53 of the probe run), ~500 clean entries would be
+the first real evidence; fewer than ~370 proves nothing at 95%. **A clean 40-entry run is not
+evidence** — the run that finished today survived 40 and that is exactly what a 28%-likely null looks
+like.
+
+🐛 **AN UNEXPLAINED SILENCE, RECORDED RATHER THAN BURIED.** The `ABSHIM_JNIREFLOG` build that adds
+`live_local` reporting emits **no `[jnireflog]` lines at all** — not even the summary that fires on the
+*first* local resolve — although the marker string is present in the *installed* library and the
+previous build of the same probe produced its `CROSS-THREAD` line. So `jrl_use` is not executing in
+that build and I do not know why; the earlier evidence stands on the build that did fire.
+**Not chased further because the fix does not depend on it**, but it means `live_local` is still
+unmeasured and the bit-split above rests on failing closed, not on data.
+
 ## 🎯🎯🎯🎯🎯 R775eq — **BUG #5 IS DIAGNOSED. It is NOT a hang: it is `SIGABRT` from ART's CheckJNI — `use of invalid jobject` — raised on `GraphicsThread` from OUR OWN JNI bridge. Caught twice, identical signature.**
 
 Two independent containers, same build (`67469b196e316b33`), deaths at entry 43 and entry 59:
@@ -9531,8 +9594,45 @@ this measurement), and the fix itself. **Rarity is now explained:** the probe fi
 run, so cross-thread local-ref use is rare rather than routine — which is exactly why the crash is
 nondeterministic and needed ~122 entries to appear.
 
-🛠️ **THE FIX — THREE OPTIONS, WITH THE OBJECTION TO EACH. Deliberately not implemented in the same
-breath as the diagnosis.**
+### 🔬 REFINEMENT — **"CROSS-THREAD" AND THE "SILENT ABA" ARE THE SAME DEFECT, AND THE SAME DEFECT IS SLOT RECYCLING. This narrows the fix and partly supersedes the framing above.**
+
+Reading further undercuts the simple story. **`shim_call` ALREADY pops the frame at the end of every
+native call** — `jni_entry.c:6569  ht_frame_pop(HT(), frame);  /* free this activation's local tokens
+*/` — and `ht_new_ref` pushes every `HK_LOCAL` token onto that frame. So the shim *does* model "locals
+die when the native method returns". **A token merely retained past its call would therefore resolve
+to NULL** (`used==0`), which does not abort.
+
+**Getting an abort requires the slot to be LIVE AGAIN.** `pool_alloc` pops recycled indices off a free
+list (handle_table.c:29) and the token carries no generation, so:
+
+    call A on thread X:  mint T = (LOCAL, idx 5) -> object O1        guest keeps T
+    call A returns:      ht_frame_pop frees idx 5 -> onto the free list
+    call B on thread Y:  pool_alloc REUSES idx 5 -> the SAME 32-bit T, now naming O2,
+                                                    a local ref belonging to thread Y
+    guest resolves T  -> gets O2 -> uses it on thread X -> ART: use of invalid jobject
+
+**Every observation falls out of this and not merely alongside it:** the probe's
+`minted_by_tid != used_by_tid` is what recycling *looks like* (the tid recorded is whoever minted the
+slot's CURRENT occupant); the abort needs no dangling ART pointer, only a live ref owned by the wrong
+thread; and the recurring low bits **`c78`** are one recycled index landing on one IRT slot. **So the
+"second, silent hazard" logged below is not a sibling of this bug — it IS this bug**, and its quiet
+form (resolving to a different but same-thread object) is the case ART cannot catch.
+
+⚠️ **AND THE HEADER ALREADY PROMISED THE GUARANTEE IT DOES NOT PROVIDE.** `handle_table.h:34` documents
+`ht_resolve` as *"token -> real pointer; NULL for HT_NULL or a **stale**/invalid token."* There is no
+staleness check in the implementation. The contract was written; only the code was missing.
+
+🛠️ **THE FIX THIS POINTS AT — a generation counter in the token**, so a recycled slot fails a stale
+token closed (NULL) instead of silently aliasing a live object. Token is `kind[31:28] | index[27:0]`
+today; splitting the low 28 into `gen | index` costs nothing at runtime and is checked in `ht_resolve`.
+⚠️ **Two things must be settled by MEASUREMENT before writing it, not after:** how many slots are live
+at steady state (which decides the bit split — `ht_live()` already exists and is now reported by
+`ABSHIM_JNIREFLOG`), and the wrap: an 8-bit generation still aliases after 256 recycles of one index,
+so the split is a probability argument that has to be stated, not hand-waved. **`handle_table.c` has
+NO unit test in this repo — a test with positive and negative controls ships with the change or the
+change does not ship.**
+
+🛠️ **THE EARLIER THREE OPTIONS, kept because the objections still apply to any variant.**
 1. **Per-thread JNI state** (a handle table per host thread, and a real per-thread `JNIEnv` via
    `AttachCurrentThread`/`GetEnv` instead of the single `G.jni.real_env`). *Correct by construction* —
    it stops collapsing per-thread runtime state into globals, which is the actual defect. Also the

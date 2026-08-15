@@ -451,6 +451,10 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_FRAMEHIST";
 # Silent unless it happens. MUST be assigned here, before the compile — a flag added only in the
 # naming section renames the artifact without changing the program (R775am/ao).
 if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNIREFLOG"; fi
+# ABSHIM_HTGEN=1 — R775es. Puts a generation in the JNI handle token so a RECYCLED slot fails a stale
+# token closed (NULL) instead of silently aliasing whatever now occupies it. That aliasing is the
+# mechanism behind bug #5 (R775eq/R775er). Covered both ways by test_htgen.sh.
+if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HTGEN"; fi
 # ABSHIM_PERF=1 — R775bs: compile the [perf] wall-time split back in. This build sets
 # -DABSHIM_RELEASE, which #if's out the one instrument that answers "what actually dominates frame
 # time here" — IN-shim vs OUT-shim (Java swap/vsync) vs the emulator residual. It was never plumbed
@@ -1190,6 +1194,7 @@ if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmver
 # discards it.
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
 if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.apk"; fi
+if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
 # R775am: LUAINSB MOVED HERE FROM THE ASSIGNMENT FORM, and this one did real damage rather than
 # merely threatening it. As an assignment at line ~889 it was overridden by the GPROF+MIRROR rule
 # ~30 lines below, so `MIRROR+OPENLEVELS+LUAINSB+GPROF` wrote

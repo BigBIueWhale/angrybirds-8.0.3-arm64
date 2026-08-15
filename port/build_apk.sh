@@ -452,6 +452,21 @@ if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-framehist.apk" ;;
     esac
 fi
+# ABSHIM_HTGEN=1 — R775es, on arm64. Puts a generation in the JNI handle token so a RECYCLED slot
+# fails a stale token CLOSED (NULL) instead of silently aliasing whatever object now occupies it.
+# That aliasing is the measured mechanism behind bug #5, the owner's level-entry crash: a token kept
+# past its activation starts naming another thread's live JNI local ref, and ART aborts with
+# "use of invalid jobject" (R775eq/R775er). Covered in both directions by test_htgen.sh — the
+# un-flagged build asserts the defect, the flagged build asserts the fix.
+# ⚠️ NOT the default: the generation is 8 bits, so it shrinks the aliasing window 256x rather than
+# closing it, and it has not yet been shown on hardware to stop the crash.
+if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_HTGEN"
+    case "$OUT_APK" in
+        *htgen*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-htgen.apk" ;;
+    esac
+fi
 # ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert, on arm64. Chains the new key at a free node when
 # the colliding node is already in its own main position; declines case A (the relocate, which needs
 # `while (gnext(othern) != mp)`) and everything unclassifiable. R775ag measured B at 67% of the
