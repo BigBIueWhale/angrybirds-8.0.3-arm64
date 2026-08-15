@@ -35,6 +35,9 @@ static guest_mem *make_mem(hostmem*h, uint32_t base, uint32_t size){
     h->buf = calloc(1,size); h->base=base; h->size=size;
     guest_mem *m = calloc(1,sizeof *m);
     m->read=hm_read; m->write=hm_write; m->reg_get=hm_reg_get; m->reg_set=hm_reg_set; m->ctx=h;
+    #ifdef ABSHIM_FLATMEM
+    m->flat = (uint8_t*)h->buf; m->flat_base = base; m->flat_size = size;
+#endif
     return m;
 }
 

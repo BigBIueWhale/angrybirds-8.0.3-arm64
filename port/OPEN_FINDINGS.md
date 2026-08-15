@@ -9405,6 +9405,112 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🚀 R775ek — **THE REAL ALLOCATOR LEVER, FOUND BY FOLLOWING R775ej's REFUTATION: bypassing the mem-ops indirect call is a 3.1x SPEEDUP. Flag-gated, positive-controlled, not yet wired into production.**
+
+R775ej killed the idea that `free()`'s 2.14 µs was galloc's data structures (the same logic runs at
+~62 ns/pair on a host harness) and pointed instead at **how galloc reaches guest memory**: every header
+touch goes through `gm_rd32`/`gm_wr32`, whose bodies are `m->read(...)` / `m->write(...)` — **an
+INDIRECT CALL per 4 bytes** (memops.h:29). A first-fit walk over N chunks makes N of them. That was an
+inference. It has now been tested directly.
+
+🔧 **`ABSHIM_FLATMEM`** adds three additive fields to `guest_mem` (`flat`, `flat_base`, `flat_size`) and
+makes the width helpers take a **direct load** when the address falls inside a contiguous host-backed
+window, **falling back to the vtable otherwise** — so behaviour is identical either way. Production
+already backs the DATA regions with host memory (`ABSHIM_HOSTMEM` / `uc_mem_map_ptr`, cpu.c:91), so
+such a window genuinely exists there.
+
+    vtable    62.6  62.3  63.3 ns     per malloc+free pair, quarantine ring saturated
+    FLATMEM   20.4  19.4  20.5 ns     ⇒ **3.1x faster (-68%)**, 3 repeats, ranges DISJOINT
+
+✅ **CORRECTNESS, WITH A POSITIVE CONTROL — because "the tests pass" was VACUOUS TWICE before it was
+true.** `test_galloc` and `test_galloc_quarantine` build their own `guest_mem` with `calloc`, so
+`m->flat` was NULL and **the fast path never executed**: the first "ALL PASS under -DABSHIM_FLATMEM"
+proved only that the fallback still worked. A second attempt to wire the harnesses **aborted on an
+assertion before modifying either file**, and printed "ALL PASS" again from the same unexercised code.
+Both were caught by checking whether the files actually contained the flag. After wiring them properly:
+
+    fast path LIVE            galloc ALL PASS      galloc_quarantine ALL PASS
+    fast path BROKEN by 4 B   galloc FAIL          galloc_quarantine FAIL      <- the control
+
+**The control is the point**: it proves these tests can *detect* a defective fast path, which no amount
+of green output from the unexercised version could.
+
+🧾 **DEFAULT BUILD PROVABLY UNAFFECTED.** With the flag off, `galloc.o`'s `.text` is byte-identical to
+HEAD's, and the full module suite passes. The change is additive and inert until asked for.
+
+⛔ **NOT WIRED INTO PRODUCTION — but the wiring turned out to be FOUR LINES, and safe by construction,
+because the guard I said it needed ALREADY EXISTS.** The worry was that a window claiming a range
+Unicorn did not host-back would read and write the wrong memory silently. `cpu.c` already answers that:
+it keeps an array `c->hb[]` of host-backed regions, populated **only** after a successful
+`uc_mem_map_ptr` (cpu.c:175), and exposes
+
+    unsigned char *cpu_hostmem(uint32_t a, uint32_t n);      /* cpu.h:47 */
+    /* cpu.c:159-161 — returns hb[i].host + (a - hb[i].lo) ONLY if the WHOLE [a,a+n) lies inside a
+     * host-backed region; NULL otherwise, including when the HOSTMEM mmap fell back (cpu.c:107). */
+
+So the wiring is exactly, with `RG_HEAP 0x50000000` / `RG_HEAP_SZ 0x20000000` (regions.h:25-26):
+
+    #ifdef ABSHIM_FLATMEM
+    { unsigned char *hp = cpu_hostmem(RG_HEAP, RG_HEAP_SZ);
+      if (hp){ m->flat = hp; m->flat_base = RG_HEAP; m->flat_size = RG_HEAP_SZ; } }
+    #endif
+
+**`cpu_hostmem` returning NULL is precisely the fallback case**, and a NULL `flat` makes every helper
+take the vtable path — so a failed host-backing degrades to today's behaviour rather than to corruption.
+The dangerous version of this change (hand-rolling the range check) is the one NOT to write.
+
+✅ **THE COHERENCE FOUNDATION IS VERIFIED IN THIS ENVIRONMENT, not inherited.** FLATMEM's real
+correctness risk is aliasing: guest code writing through Unicorn while the shim reads through the flat
+pointer. `test_mapptr.c` (R131) tests exactly that, including *"let GUEST CODE store to the region,
+read both ways -> must match"*. Run against the vendored host Unicorn:
+
+    === mapptr OK — 5 checks, 0 failures ===
+
+⚠️ **AND A CORRECTION MADE IN PASSING.** I first reported these tests as SKIPPED, having checked
+`/opt/unicorn` — the **container's AArch64** build, which cannot link a host binary (`EM: 183`,
+"file in wrong format"). The suite actually uses `$UNI = port/shim/vendor/unicorn`, which **is present
+and is a host build**. So the Unicorn-dependent tests do run here; "ALL MODULE TESTS PASSED" was the
+broader statement I first doubted it was. Recorded because the mistake is instructive: I checked the
+path I had been using all night rather than the path the suite reads.
+
+⚠️ **STILL DO NOT SHIP ON THE BENCHMARK ALONE.** Wire it, then re-run the module suite AND an emulator
+playthrough. `test_mapptr` proves the aliasing primitive; it does not prove that the shim populates the
+window for the right range, nor that no region reached through `gm_*` lies outside a host-backed area
+at a moment when `flat` is set.
+
+📉 **THEN THE PER-ACCESS COSTS WERE MEASURED AGAINST REAL UNICORN, AND THEY TEMPER THIS ENTRY'S OWN
+HEADLINE.** Built against the vendored host Unicorn; one 4-byte guest read, 2M iterations, 64-byte
+stride so every access takes a fresh cache line:
+
+    uc_mem_read()          16.32  16.51 ns    a NON host-backed region (the fallback path)
+    vtable -> memcpy        2.82   2.73 ns    what ABSHIM_HOSTMEM costs TODAY
+    direct host load        1.72   2.25 ns    what FLATMEM would cost
+    ⇒ FLATMEM vs today      1.64x  1.21x      per read — small, and NOISY
+
+⇒ **The per-access win is ~0.8 ns, not 3x.** The 3.1x on the malloc+free *pair* is arithmetically
+consistent with it (~40 accesses x ~1 ns ≈ the 42 ns saved), but it is the accumulation of a small
+edge, not a large one — and **HOSTMEM already took the big win** (16.4 -> 2.8 ns, ~5.8x). FLATMEM
+scrapes what is left.
+
+🚨 **AND THE COMPARISON THAT MATTERS MOST DISCREDITS R775ej's CONCLUSION AS WELL AS THIS ONE.**
+
+    galloc malloc+free pair, vtable path (host)        62 ns
+    galloc's guest accesses alone (~40 x 2.8 ns)     ~112 ns
+    `free()` ALONE on the shim (R773n)               2140 ns
+
+**Neither galloc's algorithm NOR its guest-memory access explains the device figure — they are ~34x and
+~19x too small.** R775ej concluded "the cost is how galloc reaches guest memory"; that is now measured,
+and it is ~112 ns of a claimed 2140. **So the 2.14 µs is dominated by something OUTSIDE galloc
+entirely** — plausibly the guest->host bridge crossing that reaches it, or a measurement that scoped
+more than the allocator. **Re-derive R773n's 2.14 µs before optimising anything here:** two separate
+optimisation efforts have now been aimed at a number nothing in this file can account for.
+
+⚠️ **WHAT THE 3.1x DOES AND DOES NOT MEAN.** It is real for *this workload on this harness*, and the
+FLATMEM mechanism is sound and correctness-tested (positive control above). But at ~2% of the device's
+stated `free()` cost it is **not** a win the owner would notice, and shipping it spends a shim-source
+change, a full rebuild and a device validation to get it. **Recommendation: do NOT wire it until the
+2.14 µs is explained.** The mechanism keeps; the priority does not.
+
 ## 🧪❌ R775ej — **THE ALLOCATOR OPTIMISATION WAS BUILT, MEASURED, AND IS 16% SLOWER. Reverted — and the measurement kills R775ei's premise, which is worth more than the optimisation would have been.**
 
 R775ei argued `free()`'s 2.14 µs was dominated by the quarantine's 1 MB open-addressed `qhash`

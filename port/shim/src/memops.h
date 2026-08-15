@@ -23,11 +23,34 @@ typedef struct guest_mem {
     uint32_t (*reg_get)(struct guest_mem *m, int i);
     void     (*reg_set)(struct guest_mem *m, int i, uint32_t v);
     void     *ctx;   /* backend state (uc_engine* in prod, buffer in tests) */
+#ifdef ABSHIM_FLATMEM
+    uint8_t  *flat;         /* host base of a contiguous guest window, or NULL */
+    uint32_t  flat_base;    /* guest address that `flat` maps */
+    uint32_t  flat_size;    /* bytes covered */
+#endif
 } guest_mem;
 
 /* Width helpers — the only vocabulary the core needs on top of read/write. */
+/* R775ek: ABSHIM_FLATMEM — OPTIONAL direct-load fast path, measured before it is designed further.
+ * R775ej found the shim's free() (2.14 us, R773n) cannot be galloc's ALGORITHM: the same logic runs
+ * at ~62 ns/pair on a host harness. What differs is that every galloc header touch goes through
+ * `m->read` — an INDIRECT CALL per 4 bytes. Production already backs the DATA regions with host
+ * memory (ABSHIM_HOSTMEM, uc_mem_map_ptr, cpu.c:91), so for those regions a flat host pointer
+ * exists and the call is avoidable. This is the experiment, not the shipped design: it falls back to
+ * the vtable whenever the address is outside the flat window, so behaviour is identical either way. */
+#ifdef ABSHIM_FLATMEM
+static inline uint32_t gm_rd32(guest_mem *m, uint32_t a){
+    if (m->flat && (uint32_t)(a - m->flat_base) < m->flat_size){
+        uint32_t v; memcpy(&v, m->flat + (a - m->flat_base), 4); return v; }
+    uint32_t v; m->read(m,&v,a,4); return v; }
+static inline void     gm_wr32(guest_mem *m, uint32_t a, uint32_t v){
+    if (m->flat && (uint32_t)(a - m->flat_base) < m->flat_size){
+        memcpy(m->flat + (a - m->flat_base), &v, 4); return; }
+    m->write(m,a,&v,4); }
+#else
 static inline uint32_t gm_rd32(guest_mem *m, uint32_t a){ uint32_t v; m->read(m,&v,a,4); return v; }
 static inline void     gm_wr32(guest_mem *m, uint32_t a, uint32_t v){ m->write(m,a,&v,4); }
+#endif
 static inline uint16_t gm_rd16(guest_mem *m, uint32_t a){ uint16_t v; m->read(m,&v,a,2); return v; }
 static inline void     gm_wr16(guest_mem *m, uint32_t a, uint16_t v){ m->write(m,a,&v,2); }
 static inline uint8_t  gm_rd8 (guest_mem *m, uint32_t a){ uint8_t  v; m->read(m,&v,a,1); return v; }
