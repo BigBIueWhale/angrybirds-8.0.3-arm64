@@ -9444,6 +9444,13 @@ prediction were live: the hash stopped being verified, and nothing said so for ~
 `precommit.sh` does not run this stage. Restored (uppercase, with an inline comment saying why the
 casing is load-bearing), and it now reports `deliverable hash matches: … = 1bf098f32f67d452`.
 
+✅ **AND THE HOLE IS CLOSED, not just the instance.** The check now runs as **`precommit` stage 4/4**,
+so this class is caught at the commit that causes it rather than whenever someone next spends 25
+minutes on `validate_all`. It is safe everywhere: with no index (a fresh clone, any other machine) it
+prints `[INFO]` and exits 0, so it cannot fail for people who do not have one. **Verified able to
+fail** — pointed at a fixture with the lowercase spelling it returns `MEMORY INDEX FAIL=1` and the
+same `[FAIL]` line, i.e. it would have caught the original regression at commit time.
+
 📌 **THE LESSON IS NOT "be careful with casing".** It is that **the repo gates my memory index**, so
 memory hygiene is a change to a checked artifact and belongs under the same discipline as a code
 change. I treated a 26 KB → 4.5 KB rewrite as housekeeping outside the repo; one of its lines was

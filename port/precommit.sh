@@ -96,7 +96,7 @@ MIN_CLAIM_CHECKS=54   # 53 + 1: the docs must agree with the shipped build about
 MIN_SELFTEST_CASES=270   # 267 + 3: the x86 mirror really carries the deliverable's features
                          # (test_mirrorfidelity.sh, R309)
 
-echo "== 1/3 host self-test suites (@stage1) =="
+echo "== 1/4 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
 # what a device claim is cited from. Once phone_verify_all.sh started recording provenance, the
 # pre-existing test that drives it with a stub began appending a row asserting the shipped build had
@@ -181,12 +181,12 @@ else
     echo "         not currently proven able to fail. Re-prove with: bash port/validation/mutation_test.sh"
 fi
 
-echo "== 2/3 prose-in-command-position =="
+echo "== 2/4 prose-in-command-position =="
 OUT=$(bash port/validation/test_prose.sh 2>&1)
 if printf '%s' "$OUT" | grep -q 'ALL PROSE-DETECTOR CASES BEHAVE'; then echo "  clean"
 else printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1)); fi
 
-echo "== 3/3 claim gate =="
+echo "== 3/4 claim gate =="
 if command -v docker >/dev/null && docker image inspect ab-port >/dev/null 2>&1; then
     OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-port \
           bash port/validation/verify_claims.sh 2>&1)
@@ -232,6 +232,26 @@ if [ -f port/validation/memory_header_check.sh ]; then
         echo "    A fresh session follows that pointer and would miss everything after it."
         echo "    Fix: bash port/validation/memory_header_check.sh --fix"
     fi
+fi
+
+# ---- 4/4 the memory index's MECHANICS (R775fe) --------------------------------------------------
+# Added because this exact check went silently inert for ~40 commits and only validate_all noticed.
+# Rewriting the index (it had grown past its read limit, so its tail was loading as nothing) changed
+# `DELIVERABLE …` to `Deliverable …`, and memory_index_check.sh matches that word LITERALLY — so the
+# deliverable-hash verification stopped happening while every precommit stayed green. The index is a
+# checked artifact; it belongs on the per-commit path, not only in the 25-minute gate.
+#
+# Safe everywhere: with no index (a fresh clone, any other machine) the check prints [INFO] and exits
+# 0, so this cannot fail for people who do not have one.
+echo
+echo "== 4/4 memory index mechanics =="
+MIC=$(bash port/validation/memory_index_check.sh 2>&1)
+if printf '%s' "$MIC" | grep -q 'MEMORY INDEX FAIL=0'; then
+    printf '%s\n' "$MIC" | grep -aE '\[ OK \]|\[INFO\]' | sed 's/^/  /'
+else
+    printf '%s\n' "$MIC" | grep -aE '\[FAIL\]' | sed 's/^/  /'
+    echo "  (the index names the deliverable; a reformat can make this check inert — see R775fe)"
+    FAIL=$((FAIL+1))
 fi
 
 echo
