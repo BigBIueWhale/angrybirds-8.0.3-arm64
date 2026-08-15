@@ -1,0 +1,10 @@
+# R775fc — reference counts under ABSHIM_JNITLS+ABSHIM_GECFRAME (+JNIREFLOG to report them).
+# build: …-jnireflog-jnitls-gecframe-luainsb-luainsa.apk, 120 level entries, survived.
+# The point: live_global is CONSTANT at 58 between 60k and 180k mints — bounded, not merely
+# under ART's 51200 ceiling. JNITLS alone had accumulated >51200 by entry 129.
+
+== hangwatch: angrybirds-8.0.3-x86shim-release-openlevels-belyield30ms-jnireflog-jnitls-gecframe-luainsb-luainsa.apk b5bfb5381ef0e81d… ==
+-- jnireflog --
+  mints=151240 uses=40000 cross_thread=0 untracked_use=0 dispatch_tids=3 [2738,2766,2777] live_local=3 live_global=58 frame_depth=0
+  mints=160000 uses=42357 cross_thread=0 untracked_use=0 dispatch_tids=3 [2738,2766,2777] live_local=3 live_global=58 frame_depth=0
+  mints=180000 uses=47647 cross_thread=0 untracked_use=0 dispatch_tids=3 [2738,2766,2777] live_local=3 live_global=58 frame_depth=0

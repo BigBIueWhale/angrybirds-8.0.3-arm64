@@ -9434,12 +9434,15 @@ R775fa showed six arms of 150 entries with no global-ref overflow. That proves i
 *for 150 entries* — it does not prove the count is **bounded**, and the owner plays for hours. Measured
 directly with `ABSHIM_JNIREFLOG` on top of the fix:
 
-    mints=2       live_local=2  live_global=0   frame_depth=0
-    mints=60000   live_local=3  live_global=58  frame_depth=0
-                  dispatch_tids=3 [2738,2766,2777]   cross_thread=0 over 15,933 resolves
+    mints=      2   live_local=2  live_global= 0  frame_depth=0
+    mints= 60,000   live_local=3  live_global=58  frame_depth=0
+    mints=180,000   live_local=3  live_global=58  frame_depth=0   <- 3x the mints, IDENTICAL
+                    dispatch_tids=3 [2738,2766,2777]   cross_thread=0 over 47,647 resolves
+                    (the run survived all 120 entries)
 
-**60,000 references created and 58 alive.** Flat, at a small constant — the release path is reaching
-essentially everything. Against `ABSHIM_JNITLS` alone, which had accumulated **>51200 by entry 129**,
+**180,000 references created and 58 alive — and the count did not move between 60k and 180k.** Not
+merely bounded: **constant.** The release path is reaching everything; tripling the work changes
+nothing, which is the shape you want and is much stronger than "it did not overflow". Against `ABSHIM_JNITLS` alone, which had accumulated **>51200 by entry 129**,
 that is the difference between a fix and a postponement. `frame_depth=0` between activations says the
 frames are being popped rather than quietly growing.
 
