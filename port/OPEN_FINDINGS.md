@@ -9442,6 +9442,42 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔒 R775gx — **"REMOVE ALL PHONE-HOMES AND INTERNET ACCESS OF ANY TYPE" IS NOW VERIFIED, NOT ASSUMED — and `strings` had it wrong.**
+
+Part of the owner's standing request, and nothing in this repo checked it. The port's mechanism turns
+out to be elegant: the dangerous permissions are **name-mangled in the manifest**, so Android has
+nothing to grant. Decoded from the shipped `1bf098f32f67d452`:
+
+    android.permission.XNTERNET                                     <- INTERNET
+    android.permission.XCCESS_NETWORK_STATE                         <- ACCESS_NETWORK_STATE
+    android.permission.XET_ACCOUNTS                                 <- GET_ACCOUNTS
+    com.android.vending.XILLING                                     <- BILLING
+    com.google.android.c2dm.permission.XECEIVE / XEGISTRATION       <- push
+    com.rovio.angrybirds.permission.X2D_MESSAGE                     <- push
+    com.google.android.finsky.permission.XIND_GET_INSTALL_REFERRER_SERVICE
+    android.permission.WAKE_LOCK               <- LIVE, gameplay
+    android.permission.WRITE_EXTERNAL_STORAGE  <- LIVE, the owner's saves
+
+**Ten requested, eight mangled, two live and neither can open a socket.**
+
+⛔ **AND THE FIRST PASS OF THIS AUDIT WAS WRONG, WHICH IS THE POINT.** Using `strings` on the manifest
+I read `android.permission.INSTALL_PACKAGES` sitting unmangled among mangled neighbours and flagged it
+as a concern. It is a **string-pool leftover that no `<uses-permission>` references** — the decoder
+shows the app does not request it. `strings` cannot distinguish a live request from a dead string, and
+on a question like "can this reach the network" that difference is the whole answer.
+
+🛠️ **`port/tools/axml_permissions.py`** decodes the binary XML directly (no aapt2 or apktool exists in
+the `ab-port` image). Writing it took two corrections worth recording: the attribute block begins at
+`node + 16 + attributeStart`, **not** `node + attributeStart` — omitting the 16-byte node header
+produced name indices like 1,310,740 against a 116-string pool, which surfaced as ten permissions all
+reporting `<no name attr>`. A parser that silently reports nothing looks exactly like a clean result.
+
+🛡️ **`test_nophonehome.sh` (@stage1)** makes it a commit-time gate: every requested permission must be
+allowlisted or mangled. **Proven by control** — it PASSES on the deliverable and FAILS on a copy whose
+`XNTERNET` was flipped back to `INTERNET` (caught twice: by the allowlist rule and by explicit name).
+The control needed an `ABSHIM_NOPHONEHOME_APK` override, because copying the script to retarget it
+broke its relative paths and made it report "decoder missing" instead of testing anything.
+
 ## 🐛🐛 R775gw — **BUG #5's FIX IS ALIVE AGAIN: the A56 abort was ONE LINE of my own code, found by reading the disassembly of my own dispatch rather than by another soak.**
 
 R775ge retracted `ABSHIM_JNITLS` because it aborted the A56 before the menu:
