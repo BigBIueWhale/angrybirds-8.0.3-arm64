@@ -47885,3 +47885,118 @@ whole `png_read_image` row loop.
 row-loop entry in the engine, and substitute the whole decode natively (zlib is already linked for
 `ZFAST`). Prove it the way `PNGFAST` earned its release default — **bit-identical output on every row,
 0 handed back** — before it is allowed anywhere near the deliverable.
+
+---
+
+## ⚠️ R775hn — **`sheettime` LABELS EVERY GAP WITH THE WRONG ASSET (off by one), AND CORRECTING IT REWRITES THE SELECTOR STALL: 63% PNG decode over THIRTEEN files, plus a single `.stream.7z` worth 322 ms that R775hk credited to an atlas.**
+
+Found while checking R775hm's own asset names before they hardened into the record. The instrument is
+sound; its *labelling* is not, and every per-asset name this repo has printed from it is shifted by one.
+
+### The defect
+
+`bridge_asset.c` prints, inside the `AAsset_getBuffer` handler for the asset it has just read:
+
+    gap  = now - prev_ns          <- time since the PREVIOUS getBuffer
+    name = g_last_asset           <- the asset being read RIGHT NOW
+
+So the gap spans `[read(prev) … read(current)]`, and the work in it is the processing of **`prev`** —
+but it is printed under **`current`**'s name. The number was always right. The name was always the
+next file.
+
+### Proof, from adjacent lines rather than argument
+
+Mirror capture, four consecutive reads:
+
+    #950 gap=  3.5ms pngrows=0    'themes_android/THEME_23_1.png'          <- the PNG is read (cheap)
+    #951 gap=119.3ms pngrows=1496 'themes_android/THEME_23_PU_SCHOOL_BG_1.sheet.json'
+    #952 gap=  0.7ms pngrows=0    'themes_android/THEME_23_PU_SCHOOL_BG_1.png'
+
+1,496 Paeth rows are un-filtered in interval #951, which is labelled with a **`.sheet.json`** — a small
+JSON file that contains no pixels. They are the decode of `THEME_23_1.png`, read at #950.
+
+Re-attributing every decode to the preceding read: **38 of 38 land on a `.png`. 100%.** A labelling
+convention that is wrong produces a scatter of file types; the corrected one produces `.png` and
+nothing else. That is the check that settles it.
+
+### What it does to R775hm's numbers — very little
+
+    keyed on the printed (wrong) name    77% first-time / 23% repeat
+    keyed on the true owner              72% first-time / 28% repeat
+
+**R775hm's conclusion is unchanged and stands: do not build the decoded-atlas cache.** It recovers
+repeat decodes only, and repeats are ~a quarter of decode time either way.
+
+### What it does to R775hk's headline — a great deal
+
+R775hk's per-asset table was read straight off the labels, so every atlas it named is the file read
+*after* the work. Re-attributed, the 1,914 ms A56 selector open is:
+
+    .png            1202.0 ms   62.9%   over 13 reads     <- real PNG decodes
+    .stream.7z       321.8 ms   16.8%   over  1 read      <- ONE LZMA stream
+    .sheet.json      276.7 ms   14.5%   over 47 reads
+    .compo.json       94.3 ms    4.9%   over  4 reads
+    other             17.5 ms    0.9%   over  2 reads
+
+    corrected top items, by what was ACTUALLY being processed:
+      321.8 ms  data/images/base/INGAME_BIRDS_1.stream.7z          <- R775hk called this MENU_ELEMENTS_1_1
+      160.2 ms  data/images/1024x768/MENU_ELEMENTS_1_1.png         <- R775hk called this MENU_ELEMENTS_2_1
+      149.4 ms  data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png
+      132.4 ms  data/images/1024x768/MENU_ELEMENTS_2_1.png
+
+So **"85% is fifteen atlas decodes" was three claims, and two of them were wrong**: it is **63% over
+thirteen** PNG files, and *the single largest item in the whole stall is not a PNG at all* — it is one
+`.stream.7z`, 322 ms, 17% of the selector open, previously invisible because it was filed under the
+atlas that happened to be read next.
+
+Combining with R775hm's measured 83% row-loop share: **~998 ms of the 1,914 ms stall (52%) is the
+libpng row loop**, and that — not the cache — is what a native decode would attack.
+
+### The `.stream.7z` is now the second target, and it is NOT yet refuted
+
+⚠️ **R773f refuted "LZMA" as a time lever at 0.86% of WALL time, and that refutation is not
+contradicted here** — 0.86% was a share of a whole session, while this is 17% of one specific screen.
+Both can be true. What is *not* established is that the 322 ms is LZMA at all; all that is measured is
+that it follows a `.7z` read. **`ABSHIM_LZMATIME` already exists and is already armed on
+`LzmaDec_DecodeToBuf` (`engine+0x76a2f8`)**, so the honest next measurement is cheap — and it must be
+made before anyone calls this an LZMA problem. Two wiring gaps to fix first, both the same class as the
+one R775hm found: `-DABSHIM_LZMATIME` is wired in the **x86** script but **not** in `build_apk.sh`, and
+**no harness collects the `lzmatime` tag**.
+
+### Fixed
+
+`sheettime`/`pngspan` now print `owner=` — the asset whose processing the gap actually measures —
+alongside the read that terminated it. The old field is kept and renamed `next=` so that every capture
+already in `reports/` can still be read against the code that produced it.
+
+### Both wiring gaps fixed, and both instruments then answered on the first run
+
+Collecting `[zfast]` and `[lzmatime]` needed no new code — only the two lines that had been missing for
+however long. Both had been *building and firing* the whole time, into a log nobody grepped.
+
+**ZFAST — inflate is NOT the 64 µs per row.**
+
+    [zfast] 30001 call(s) native, 95565279 byte(s) decoded, 590 declined
+
+**98% of `inflate_fast` calls run native** (590 declines in 30,591). So zlib is not where the decode
+time goes, and R775hm's remaining ~99% is what is left after *both* native pieces: with un-filtering
+native (`PNGFAST`) and inflate native (`ZFAST`), the 64 µs/row is **libpng's own driver, its transforms,
+and Fusion's `ImageReader_png.cpp` wrapper** — all still emulated. That is a much better-specified
+target than "the decode", and it is what a native substitution has to replace.
+
+**LZMA — real, measurable, and small as a share.**
+
+    [lzmatime] frame[1201]: 143 call(s), 69.5 ms in LZMA of 5849.4 ms wall (1.2%) — cumulative 1068 calls, 760.1 ms
+    [lzmatime] frame[1801]: 143 call(s), 63.3 ms in LZMA of 5825.4 ms wall (1.1%) — cumulative 1211 calls, 823.4 ms
+
+LZMA runs in bursts of 143 calls costing ~65 ms, **1.1–1.2% of wall** in the windows containing them —
+which **agrees with R773f's 0.86%** rather than overturning it. Cumulative 823 ms across the run is not
+nothing, but no burst here comes close to the A56's single 322 ms gap.
+
+⚠️ **So the A56's 322 ms `.stream.7z` is still NOT attributed.** The mirror does not reproduce that
+sequence, and 143 calls × ~65 ms is not 322 ms. It remains "the largest single item in the selector
+open, following a `.7z` read, cause unmeasured" — and calling it LZMA would be exactly the attribution
+error this entry exists to correct. The clean way to settle it is the pattern R775hm already proved:
+accumulate LZMA nanoseconds **per sheettime interval** by snapshot/diff, the way `pngspan` does, so the
+answer prints on the same line as the gap it must fit inside. That is the next measurement, and
+`-DABSHIM_LZMATIME` now builds for arm64, so it can be made on the phone too.

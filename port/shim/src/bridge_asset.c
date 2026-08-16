@@ -718,6 +718,14 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
            * The other 96% is not in the sheet reads and has to be FOUND, not divided out. */
           {
             static unsigned long long _prev_ns = 0; static unsigned _n = 0;
+            /* R775hn: the OWNER of this gap. The gap spans [read(prev) .. read(current)], so the work
+             * in it is the processing of PREV -- but every version of this instrument printed CURRENT's
+             * name, and so every per-asset figure in the record was shifted by one file. Re-attributed,
+             * 38 of 38 measured decodes land on a .png (they had been landing on .sheet.json, which
+             * contains no pixels). Both names are printed now: owner= is the answer, next= is what the
+             * old captures in reports/ were showing, so they remain readable against the code that
+             * produced them. */
+            static char _prev_name[192];
             struct timespec _ts; clock_gettime(CLOCK_MONOTONIC, &_ts);
             unsigned long long _now = (unsigned long long)_ts.tv_sec*1000000000ull + (unsigned long long)_ts.tv_nsec;
             uint32_t _lr = 0; uc_reg_read(c->uc, UC_ARM_REG_LR, &_lr);
@@ -747,17 +755,21 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
                              ? (double)(abshim_pngspan_last_ns - abshim_pngspan_first_ns)/1e6 : 0.0;
                 double _gapms = (double)(_now - _prev_ns)/1e6;
                 if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms pngrows=%lu pngspan=%.1fms "
-                                        "pngshare=%.0f%% lr=0x%08x '%s'%s",
+                                        "pngshare=%.0f%% lr=0x%08x owner='%s' next='%s'%s",
                                         _n, _gapms, abshim_pngspan_rows, _span,
                                         (_gapms > 0.05) ? (100.0*_span/_gapms) : 0.0,
-                                        _lr, g_last_asset,
+                                        _lr, _prev_name, g_last_asset,
                                         (_span > _gapms + 0.5) ? "  <<< BUG: span exceeds gap" : ""); }
               abshim_pngspan_first_ns = 0; abshim_pngspan_last_ns = 0; abshim_pngspan_rows = 0;
 #else
-            if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms lr=0x%08x '%s'",
-                                    _n, (double)(_now - _prev_ns)/1e6, _lr, g_last_asset);
+            if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms lr=0x%08x owner='%s' next='%s'",
+                                    _n, (double)(_now - _prev_ns)/1e6, _lr, _prev_name, g_last_asset);
 #endif
-            _prev_ns = _now; _n++; } }
+            _prev_ns = _now; _n++;
+              { size_t _k = g_last_asset ? strlen(g_last_asset) : 0;
+                if (_k >= sizeof _prev_name) _k = sizeof _prev_name - 1;
+                if (_k) memcpy(_prev_name, g_last_asset, _k);
+                _prev_name[_k] = 0; } } }
 #endif
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: getBuffer length -> pin empty (len=0) assets */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}

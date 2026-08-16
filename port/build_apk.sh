@@ -989,6 +989,12 @@ fi
 # R456: ON BY DEFAULT. Load 29.9 -> 23.4 s with disjoint ranges, decode verified against the guest's
 # own output over 96.9 MB of real assets with 0 differences, 25-min soak clean, graphics correct.
 # ABSHIM_ZFAST=0 builds the emulated-inflate arm for comparison.
+# ABSHIM_LZMATIME=1 — R773. Times LzmaDec_DecodeToBuf (engine+0x76a2f8). THIS LINE WAS MISSING from
+# the arm64 script while the x86 one had it — the exact mirror of the ABSHIM_SHEETTIME gap R775hm
+# found, and it matters now: R775hn measured one .stream.7z at 322 ms, 17% of the A56 selector open,
+# and this is the instrument that says whether that is LZMA. Unmeasurable on the phone until now.
+if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LZMATIME"
+    OUT_APK="${OUT_APK%.apk}-lzmatime.apk"; fi
 if [ "${ABSHIM_ZFAST:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
     # The cap is a VALUE, so it must appear in the artifact name: a cap=200 build and a cap=20000
