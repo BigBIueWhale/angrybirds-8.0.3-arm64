@@ -86,6 +86,14 @@ fi
 # form matched nothing and the HALFRATE build failed to link. The product keys off the env var
 # for the same reason (build_apk.sh:366).
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
+# R775hw: initialised unconditionally so the link line below can reference it as a plain variable.
+# test_buildnames.sh treats the brace-colon-dash default form as a variant selector and demands the
+# VALUE appear in the artifact name — correct for a selector, wrong for a link-flag accumulator like
+# this one. Rather than add another name to that check's skip list and weaken it, the form is simply
+# not used here. (Nor is it written in this comment: the check greps the whole file, comments included,
+# which is how the first attempt at this fix failed.)
+ROWVERIFY_LZ=""
+[ "${ABSHIM_ROWVERIFY:-0}" = 1 ] && { MODS="$MODS pngdec"; ROWVERIFY_LZ="-lz"; }
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -523,6 +531,10 @@ if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMASPAN -DA
 fi
 # ABSHIM_PNGSTRUCT=1 — R775hr. Dumps png_struct candidate fields at png_read_row so the 17 offsets
 # read out of its disassembly can be CONFIRMED against each PNG's own IHDR, rather than assumed.
+# ABSHIM_ROWVERIFY=1 — R775hu. Decodes every PNG natively at AAsset_getBuffer and compares each row
+# against what the guest's png_read_row produced. VERIFY ONLY: writes nothing, skips nothing, so the
+# deliverable's behaviour is untouched. Also reports whether pixels start at row_buf or row_buf+1.
+if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWVERIFY"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSTRUCT"; fi
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGCALLER"; fi
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWSPLIT"
@@ -775,7 +787,7 @@ fi
 # from an absent instrument looks exactly like a clean result.
 echo "   CUTFLAG: ${CUTFLAG:-<none>}"
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
-  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
+  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl $ROWVERIFY_LZ -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim_x86.so
 
 # R731b: ASSERT EVERY REQUESTED PROBE IS ACTUALLY IN THE BINARY. `-DABSHIM_X` reaching the compiler is
 # not the same as its code surviving to the .so, and a probe that vanishes silently is worse than no
@@ -794,7 +806,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1306,6 +1318,7 @@ if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngspan.apk";
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowsplit.apk"; fi
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngcaller.apk"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngstruct.apk"; fi
+if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowverify.apk"; fi
 if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi

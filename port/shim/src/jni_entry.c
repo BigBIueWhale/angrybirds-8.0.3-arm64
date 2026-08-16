@@ -7968,6 +7968,58 @@ static void pngstruct_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){
     LOG("%s", line);
 }
 #endif
+#ifdef ABSHIM_ROWVERIFY
+#include "pngdec.h"          /* abshim_png — bridge_asset.c includes it too; this file needs the type */
+/* R775hu: VERIFY ONLY. Writes nothing into the guest, changes no register, skips no code -- it lets
+ * png_read_row run exactly as it always has and then compares what it produced against the row this
+ * port decoded independently from the file. That is the PNGVERIFY/ZFVERIFY pattern, and it is how
+ * PNGFAST earned its release default (19,679 rows bit-identical, 0 handed back).
+ *
+ * It also SETTLES THE row_buf QUESTION WITH DATA. row_buf was observed at an odd address
+ * (0x52750b1f), consistent with libpng pointing one byte past a filter-byte slot. Guessing wrong
+ * shifts every pixel by one byte and still renders something, so both candidates are compared and
+ * the counters say which is right. No assumption is made about the answer. */
+extern abshim_png abshim_rv_img;
+extern int        abshim_rv_have;
+extern unsigned long abshim_rv_decoded, abshim_rv_declined;
+static unsigned long rv_at0, rv_at1, rv_neither, rv_rows, rv_norow;
+static uint32_t rv_png, rv_rowbuf, rv_rowbytes, rv_rownum; static int rv_armed;
+
+static void rv_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u; rv_armed = 0;
+    if (!abshim_rv_have) return;
+    uint32_t png = 0; uc_reg_read(uc, UC_ARM_REG_R0, &png);
+    if (!png) return;
+    uint32_t rb = 0, buf = 0, rn = 0;
+    if (uc_mem_read(uc, png + 0x1d0, &rb,  4) != UC_ERR_OK) return;   /* rowbytes   (R775hr) */
+    if (uc_mem_read(uc, png + 0x1e0, &buf, 4) != UC_ERR_OK) return;   /* row_buf    (R775hr) */
+    if (uc_mem_read(uc, png + 0x1d8, &rn,  4) != UC_ERR_OK) return;   /* row_number (R775hr) */
+    if (!rb || !buf) return;
+    if (rb != abshim_rv_img.stride || rn >= abshim_rv_img.h) { rv_norow++; return; }
+    rv_png = png; rv_rowbuf = buf; rv_rowbytes = rb; rv_rownum = rn; rv_armed = 1;
+}
+
+static void rv_exit(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u;
+    if (!rv_armed) return;
+    rv_armed = 0;
+    if (rv_rowbytes > (1u<<20)) return;
+    unsigned char *g0 = (unsigned char*)malloc(rv_rowbytes + 1u);
+    if (!g0) return;
+    const unsigned char *mine = abshim_rv_img.pixels + (size_t)rv_rownum * abshim_rv_img.stride;
+    rv_rows++;
+    if (uc_mem_read(uc, rv_rowbuf, g0, rv_rowbytes + 1u) == UC_ERR_OK) {
+        if      (!memcmp(g0,     mine, rv_rowbytes)) rv_at0++;        /* pixels start AT row_buf */
+        else if (!memcmp(g0 + 1, mine, rv_rowbytes)) rv_at1++;        /* ...at row_buf+1 */
+        else                                          rv_neither++;
+    }
+    free(g0);
+    if ((rv_rows % 2000ul) == 1ul)
+        LOG("[rowverify] rows=%lu  match@row_buf=%lu  match@row_buf+1=%lu  NEITHER=%lu  "
+            "(images decoded=%lu declined=%lu, skipped rows=%lu)",
+            rv_rows, rv_at0, rv_at1, rv_neither, abshim_rv_decoded, abshim_rv_declined, rv_norow);
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8098,6 +8150,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_cc_h2,UC_HOOK_CODE,(void*)cc_pos_cb,0,pos,pos))
             LOGE("[callcost] uc_hook_add FAILED — no call-path pricing");
         else LOG("[callcost] armed at engine+0x7c8348/0x7c800c (COUNT ONLY = lower bound on interception)");
+    }
+#endif
+#ifdef ABSHIM_ROWVERIFY
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x6ed240u);   /* png_read_row entry (R775hp) */
+        uint64_t x = (uint64_t)(RG_ENGINE + 0x6ed3dcu);   /* its single pop {...,pc} exit */
+        static uc_hook h_rv_e, h_rv_x;
+        if(uc_hook_add(G.cpu.uc,&h_rv_e,UC_HOOK_CODE,(void*)rv_entry,0,e,e)
+        || uc_hook_add(G.cpu.uc,&h_rv_x,UC_HOOK_CODE,(void*)rv_exit, 0,x,x))
+            LOGE("[rowverify] uc_hook_add FAILED — no verification");
+        else LOG("[rowverify] armed on png_read_row (engine+0x6ed240, exit +0x6ed3dc) — comparing the "
+                 "guest's row against a natively decoded one. VERIFY ONLY: writes nothing, skips nothing.");
     }
 #endif
 #ifdef ABSHIM_PNGSTRUCT

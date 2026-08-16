@@ -21,6 +21,17 @@ extern void abshim_tblhw(const char *name, int n);
 #ifdef ABSHIM_LZMASPAN
 extern unsigned long long abshim_lz_ns, abshim_lz_calls, abshim_lzin_calls, abshim_lzin_ns;   /* R775hq, defined in jni_entry.c */
 #endif
+#ifdef ABSHIM_ROWVERIFY
+/* R775hu: decode each PNG natively AS ITS BYTES ENTER THE GUEST, from the file the shim already
+ * holds. Deliberately NOT from libpng's z_stream (png_struct+0x144): inflate is destructive, so
+ * consuming the guest's stream would leave it decoding garbage and make verification impossible
+ * (R775ht). Decoding the file independently means the two paths share no state, which is the only
+ * way "bit-identical" means anything. */
+#include "pngdec.h"
+abshim_png abshim_rv_img;                 /* the one image currently decoded, host side */
+int        abshim_rv_have;
+unsigned long abshim_rv_decoded, abshim_rv_declined;
+#endif
 #ifdef ABSHIM_PNGSPAN
 extern unsigned long long abshim_rs_pf_ns, abshim_rs_zf_ns;   /* R775ho, defined in jni_entry.c */
 extern unsigned long long abshim_pngspan_first_ns, abshim_pngspan_last_ns;   /* defined in jni_entry.c */
@@ -705,6 +716,19 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
          * *.lua) as C strings and over-reads past `len` if there's no terminator; the trailing
          * byte lands in uninitialised guest heap (benign zeros in a fresh process, GARBAGE in a
          * long-running one) -> non-deterministic runaway parse. The NUL bounds the parser. */
+#ifdef ABSHIM_ROWVERIFY
+        if (buf && len > 64 && g_last_asset) {
+            size_t _n = strlen(g_last_asset);
+            if (_n > 4 && !strcmp(g_last_asset + _n - 4, ".png")) {
+                if (abshim_rv_have) { abshim_png_free(&abshim_rv_img); abshim_rv_have = 0; }
+                if (abshim_png_decode((const unsigned char*)buf, (size_t)len, &abshim_rv_img)) {
+                    abshim_rv_have = 1; abshim_rv_decoded++;
+                } else {
+                    abshim_rv_declined++;      /* palette / interlaced / corrupt -> guest handles it */
+                }
+            }
+        }
+#endif
         uint32_t g=0; if(buf&&len>0){ g=galloc_malloc(c->asset_heap,(uint32_t)len+1u); if(g){ uc_mem_write(c->uc,g,buf,(uint32_t)len); uint8_t z=0; uc_mem_write(c->uc,g+(uint32_t)len,&z,1); abuf_put(at,g); } }
 #ifdef ABSHIM_SHEETTIME
         /* R775gi: WALL CLOCK for R775gf's 2.0 s level-selector stall, without a profiler. R775gf counted the

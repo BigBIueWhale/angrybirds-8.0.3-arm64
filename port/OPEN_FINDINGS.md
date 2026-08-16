@@ -48635,3 +48635,190 @@ because a comparator that silently matches everything is exactly the failure thi
 is the verify-only build described above: decode at `AAsset_getBuffer`, compare against the guest's
 `row_buf` at `png_read_row`, write nothing. Only after that reads bit-identical over many thousands of
 real rows does the skip become defensible.
+
+## ⚖️ R775hv — **CORRECTION TO MY OWN ESTIMATE: the native decode is worth ~2x (≈31% of the stall), not the ~39% R775ho implied. The 75% emulated share was a ceiling that silently assumed the replacement work is free.**
+
+R775ho measured the decode window as 8.1% native un-filter, 16.8% native inflate, **75.0% emulated**,
+and R775ht carried that to "~748 ms of a 1,914 ms stall (39%)". With `pngdec.c` now existing, that
+estimate can be replaced by a measurement instead of an inference — and it moves.
+
+**Same host, same 38 images, native versus emulated:**
+
+    emulated (guest libpng, with ZFAST and PNGFAST already native)   1006.6 ms
+    native   (pngdec.c, whole-file decode)                            500   ms
+                                                                     -------
+    saved                                                            ~506 ms   = 2.0x, ~50%
+
+The mirror's own `pngspan` numbers supply the emulated figure and the same machine runs the native
+one, so this is not a cross-hardware comparison.
+
+**Why the 75% was optimistic.** It is the share of the decode window spent in *emulated* code, which
+would be the prize only if the native code replacing it cost nothing. It does not:
+
+    38 decodes: 11.9 MB compressed in -> 98.3 MB RGBA out
+    500 ms native  =>  197 MB/s of output
+
+197 MB/s is a normal zlib-inflate-plus-un-filter rate. The native path is doing real work, not idling,
+and that work is the floor no substitution can go below.
+
+**Revised, and this is the number to plan against:**
+
+    A56 PNG decode (R775hn, measured)      1202 ms of a 1914 ms selector open
+    at the measured 2.0x                   ~600 ms saved      = ~31% of the stall
+
+Still the largest single lever left on that screen, still covering first-time decodes (which were
+100% of the decodes on the measured screen), and still worth building — but **31%, not 39%**, and the
+record should not carry the larger figure.
+
+⚠️ **The generalisable mistake, since this repo keeps meeting it.** R775gs says *attribution is not
+removability*. This is the same error one level further in: **an emulated-share measurement is not a
+saving either**, because something has to do the work afterwards. "75% of this is emulated" and "75%
+of this can be removed" are different claims, and only the second one needs a working replacement to
+be measured — which is exactly why the replacement was built before the number was quoted again.
+
+There may be headroom in `pngdec.c` (it allocates a filtered buffer and an output buffer and copies
+between them; un-filtering in place would avoid ~98 MB of traffic), but **no optimisation should be
+claimed until it is measured the same way this was.**
+
+### The optimisation I flagged: real, but small — and the reason is the useful part
+
+R775hv above suggested un-filtering in place to avoid a second buffer and ~98 MB of copying, with the
+explicit condition that nothing be claimed until measured. Measured:
+
+    byte-identical to the committed decoder on 28 distinct images   (correctness checked FIRST)
+    committed : 0.50 / 0.49 / 0.50 s
+    in-place  : 0.47 / 0.48 / 0.48 s        ~4% faster
+
+**4%, not the 10-20% the copied bytes suggested — because the copy is not the bottleneck. inflate is.**
+That is worth knowing before anyone spends another session on decoder micro-optimisation: at 197 MB/s
+the path is dominated by decompression, so the remaining headroom lives in zlib, not in this code.
+
+The change is still worth taking, for the reason that was secondary when it was proposed and is now
+primary: **it halves peak memory.** One buffer of `(stride+1)*h` instead of that plus `stride*h` —
+15.9 MB instead of 31.9 MB for the 2000x1991 atlas. On a phone decoding thirteen atlases during a
+screen transition, that matters more than 4%.
+
+The in-place pass is safe by construction rather than by testing: row `y` reads from
+`raw[y*(stride+1)+1]` and writes to `raw[y*stride]`, so the destination is always `y+1` bytes BEHIND
+the source and a forward pass cannot clobber what it still needs. The `None` filter case uses
+`memmove`, not `memcpy`, precisely because the two regions overlap by design.
+
+### A load-bearing assumption, checked — and a fifth uncollected tag found while checking it
+
+`pngdec.c` decodes at `AAsset_getBuffer`, which assumes the shim holds the COMPLETE png there rather
+than a streamed fragment. Trying to confirm that from a capture failed: `[AAsset_getBuffer]` is **not
+in `emu_hangwatch.sh`'s tag list**, so those lines have never been collected — the fifth instrument in
+this session found to be firing into a log nobody greps (`sheettime`, `zfast`, `lzmatime`, `lzmaspan`,
+and now this).
+
+The assumption holds anyway, by a route already in the data: **`sheettime` prints from inside the
+`AAsset_getBuffer` handler**, and it reports `owner='<...>.png'` for every atlas, so PNGs demonstrably
+travel that path. `AAsset_getBuffer` returns a pointer to the whole asset by Android's API contract,
+and the handler copies exactly `len` bytes into the guest — the same bytes `pngdec.c` is handed.
+
+The tag is added to the harness so the next session can check this directly instead of reasoning about
+it. ⚠️ Inference from a contract is weaker than a measurement, and it is recorded as such.
+
+## ✅ R775hw — **VERIFIED ON LIVE ROWS: 26,001 rows, 0 mismatches, 42 images, 0 declines, 0 skips. And the `row_buf` question is settled by data: pixels start at `row_buf+1`.**
+
+`ABSHIM_ROWVERIFY` decodes every PNG natively as its bytes enter the guest at `AAsset_getBuffer`, lets
+`png_read_row` run **completely untouched**, and then compares what the guest produced against the row
+this port decoded independently from the file. It writes nothing, skips nothing, and changes no
+register — the `ZFVERIFY`/`PNGVERIFY` pattern.
+
+    [rowverify] rows=26001  match@row_buf=354  match@row_buf+1=25647  NEITHER=0
+                (images decoded=42 declined=0, skipped rows=0)
+
+**`NEITHER=0` is the result.** Every one of 26,001 rows the running game produced is byte-identical to
+the natively decoded row. For scale, `PNGFAST` earned its release default on **19,679** rows.
+
+**The `row_buf` ambiguity is resolved, and it was a real trap.** R775ht flagged that `row_buf` was
+observed at an odd address (`0x52750b1f`), consistent with libpng pointing one byte past a filter-byte
+slot — and that guessing wrong shifts every pixel by one byte while still rendering *something*. Both
+candidates were compared rather than one being chosen:
+
+    pixels start at row_buf+1   25,647 rows (98.6%)   <-- the answer
+    matched at row_buf             354 rows ( 1.4%)   uniform rows where BOTH offsets match, and the
+                                                      check happens to try row_buf first
+
+**Three risks retired by the same run:**
+
+* `skipped rows=0` — the stride matched on every row, so the image-to-`png_ptr` association held
+  throughout. R775ht warned this could produce false mismatches; it produced none.
+* `declined=0` — all 42 images in the run were the supported shape, so the narrow scope is not
+  narrow in practice.
+* `transformations` (png_struct+0x13c) read 0 in R775hr, suggesting Fusion sets no libpng transform.
+  26,001 identical rows confirm it: if any transform were active, the guest's rows would differ from a
+  plain file decode.
+
+### What this does and does not license
+
+It licenses the **skip**: writing the decoded row into `row_buf+1` and setting `PC=LR`, exactly as
+`PNGFAST` does. Correctness is no longer the open question.
+
+⚠️ It does **not** license shipping it yet. The measured benefit is R775hv's **2.0x, ~31% of the
+selector stall — not the 39% I previously quoted** — and that number comes from the x86 mirror. The A56
+has never run this code. The port's own history says that matters: `ABSHIM_JNITLS` passed 900 entries
+on the emulator and then aborted the A56 before the menu (R775ge). **On-device verification is
+required before promotion**, and the honest order is: land the skip behind its flag, keep the
+verify build as the proof, and promote only after the phone says so.
+
+### R775hw addendum — the SKIP is not "write the row and return", and here is why
+
+With correctness settled, the obvious next move is `PNGFAST`'s: write the decoded row and set `PC=LR`.
+Disassembly says that is not sufficient, and it is worth knowing before the code is written.
+
+**`png_read_row` writes NOTHING to `png_struct` directly.** Classifying every `ldr`/`str` against the
+`png_ptr` register in its 416 bytes:
+
+    WRITES: (none)
+    reads : 0x134 0x138 0x13c 0x1d4 0x1d8 0x1e0 0x1e4 0x20c 0x20d 0x20f 0x210 0x212 0x213 0x217 0x27c 0x308
+
+Yet `row_number` (0x1d8) demonstrably advances 0,1,2,3,4,5 across consecutive calls (R775hr). So the
+state changes happen inside its **callees** — `png_read_IDAT_data` and `png_read_finish_row`. Skipping
+the function skips those too, which leaves two problems:
+
+1. **`row_number` never advances.** Easy: the skip writes it. It is a single word at a confirmed offset.
+2. **The IDAT stream is never consumed.** Not easy. libpng would end the image believing it has read
+   nothing, and anything that finishes the stream afterwards (`png_read_end`, or a CRC/`IEND` check)
+   would see an untouched `z_stream`. Whether that matters depends entirely on whether Fusion calls it
+   — many readers go straight from `png_read_image` to `png_destroy_read_struct`, where an unconsumed
+   stream is simply freed.
+
+**That is a question, not an assumption, and it has a cheap answer.** R775hs identified
+`png_struct+0x10c` and `+0x110` as libpng's `error_fn`/`warning_fn`, both pointing into Fusion
+(`engine+0x67d91c`, `engine+0x67db20`), and both confirmed to be real function prologues. **Hooking
+those two addresses and counting invocations turns "does skipping upset libpng?" into a number**: a
+skip build that fires zero libpng errors and zero warnings across a full run has answered it, and one
+that fires them has failed loudly instead of rendering something subtly wrong.
+
+⚠️ **Do not implement the skip without that counter armed.** The whole reason this decoder was built
+the slow way is that its failure mode is silent. A skip that corrupts libpng's state may still produce
+correct-looking menus for a while, and "it looked fine" is precisely the evidence this record does not
+accept.
+
+**Order of work, therefore:** arm the error/warning counters first; then the skip behind its own flag;
+then a run that must show 0 errors, 0 warnings, and rows still bit-identical under `ROWVERIFY`; and
+only then a phone A/B. The measured prize is R775hv's ~31%, which is worth this care and not worth
+shortcutting.
+
+### ⚠️ R775hv's 2.0x is the MIRROR's ratio, and the A56's may not be the same number
+
+The 2.0x that produced "~31% of the stall" is **x86-native versus x86-emulated on one host**. The
+deliverable runs an **ARM32 guest under emulation on an ARM64 phone**. Two different things could move
+the ratio, and they move it in opposite directions:
+
+* the A56's CPU is slower than this host, which makes the **native** decode take longer — pushing the
+  saving DOWN;
+* emulation overhead is not a fixed multiplier, and the A56's measured decode (1202 ms for 31 MB of
+  output = ~26 MB/s effective, R775hv) is far worse relative to its hardware than the mirror's is —
+  which would push the saving UP.
+
+A naive scaling makes that concrete and is exactly why it should not be quoted: 31 MB of output at the
+host's measured 197 MB/s is ~158 ms, and even at 2-3x slower on the phone that is ~320-480 ms against
+1202 ms emulated — a saving of **730-880 ms**, i.e. *larger* than the 600 ms the 2.0x ratio predicts.
+
+**Both estimates are unverified on the hardware that matters, and the record should carry the measured
+one (2.0x, ~31%) rather than the flattering one.** The A56 has to produce its own number. This is the
+same discipline that R775hv itself applied when it corrected 39% down to 31%: prefer the figure that
+was measured over the figure that was derived, even when the derived one is better news.
