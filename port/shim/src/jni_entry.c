@@ -1015,6 +1015,9 @@ static void lza_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
  * wall time is not comparable to a build without the probe.
  */
 static unsigned long long lzt_ns, lzt_calls, lzt_t0, lzt_prev_ns, lzt_prev_calls, lzt_prev_dump;
+#ifdef ABSHIM_LZMASPAN
+unsigned long long abshim_lz_ns, abshim_lz_calls, abshim_lzin_calls, abshim_lzin_ns;   /* R775hq: read by bridge_asset.c */
+#endif
 static int lzt_depth;
 static unsigned long long lzt_now(void){
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -1026,7 +1029,26 @@ static void lzt_enter(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
 }
 static void lzt_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     (void)uc; (void)addr; (void)size; (void)user;
-    if (lzt_depth > 0 && --lzt_depth == 0){ lzt_ns += lzt_now() - lzt_t0; lzt_calls++; }
+    if (lzt_depth > 0 && --lzt_depth == 0){ unsigned long long _d = lzt_now() - lzt_t0;
+        lzt_ns += _d; lzt_calls++;
+#ifdef ABSHIM_LZMASPAN
+        /* R775hq: the SAME nanoseconds, also accumulated per sheettime interval so they can be
+         * attributed to the asset whose processing they fall in. R775hn measured one .stream.7z
+         * followed by a 322 ms gap -- the single largest item in the A56 selector open -- and could
+         * not say what it was. LZMATIME's own dump is per-FRAME and cumulative, which answers "how
+         * much LZMA overall" (1.1-1.2% of wall, agreeing with R773f) but never "is THAT gap LZMA".
+         * Printed on the sheettime line, where lzma<=gap is checkable, exactly as pngspan is. */
+        /* Announcement, not a printed FIELD, for the probe assertion to key on: lzma=/lzmacalls=
+         * are emitted whenever PNGSPAN is on, so a probe keyed on those would pass in a build with
+         * no LZMASPAN accumulators in it at all -- the vacuity class test_probelist.sh's second
+         * ratchet exists for, nearly self-inflicted twice in one session. */
+        { static int _lzs_ann = 0;
+          if (!_lzs_ann) { _lzs_ann = 1;
+              LOG("[lzmaspan] armed — LZMA nanoseconds are now attributed to the sheettime interval "
+                  "they fall in, so 'is THIS gap LZMA?' is answerable on the gap's own line."); } }
+        abshim_lz_ns += _d; abshim_lz_calls++;
+#endif
+    }
 }
 static void lzt_dump(const char *why){
     unsigned long long now = lzt_now();
@@ -1263,7 +1285,31 @@ static void pngspan_stamp(void){
     abshim_pngspan_last_ns = now; abshim_pngspan_rows++;
 }
 #endif
+#ifdef ABSHIM_PNGCALLER
+/* R775hp: WHICH function drives the PNG row loop? Static analysis narrowed it to 8 candidates and
+ * then stopped, because libpng dispatches the filter as a TAIL call (`bx r3` at engine+0x6fa004)
+ * through a table built at runtime -- so there is no BL, no stored address, and no relocation naming
+ * the filter. Four separate static searches returned zero.
+ *
+ * The tail call is also the gift: LR has ALREADY been restored to the grandparent by the time the
+ * filter body runs, so the guest LR here is png_read_row's call site, not png_read_filter_row's.
+ * One register read answers what five scans could not. Distinct values only, so a per-row hook does
+ * not flood the log. */
+static struct { uint32_t lr; unsigned long n; } pcl[12];
+static unsigned pcl_n;
+static void pngcaller_note(uc_engine *uc){
+    uint32_t lr = 0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    for (unsigned i = 0; i < pcl_n; i++) if (pcl[i].lr == lr) { pcl[i].n++; return; }
+    if (pcl_n < 12) { pcl[pcl_n].lr = lr; pcl[pcl_n].n = 1; pcl_n++;
+        LOG("[pngcaller] row-loop call site #%u: guest LR=0x%08x = engine+0x%06x  (tail call => this "
+            "is png_read_row's site, one level above png_read_filter_row at engine+0x6f9fcc)",
+            pcl_n, lr, (unsigned)(lr - RG_ENGINE)); }
+}
+#endif
 static void pngf_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+#ifdef ABSHIM_PNGCALLER
+    pngcaller_note(uc);
+#endif
 #ifdef ABSHIM_PNGSPAN
     pngspan_stamp();
 #endif
@@ -5841,11 +5887,25 @@ static unsigned long long lz_now(void)
 { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
   return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
 static void lz_enter_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
-{ (void)uc;(void)a;(void)z;(void)u; if (g_lz_in) return;
-  g_lz_in = 1; g_lz_t0 = lz_now(); if (!g_lz_w0) g_lz_w0 = g_lz_t0; }
+{
+    (void)uc;(void)a;(void)z;(void)u;
+    if (g_lz_in) return;                      /* re-entrancy guard FIRST, so nesting is not counted */
+#ifdef ABSHIM_LZMASPAN
+    /* R775hq: count/time the INNER LzmaDec per sheettime interval. The outer entry
+     * (LzmaDec_DecodeToBuf, engine+0x76a2f8) reported ZERO calls during every .stream.7z gap -- which
+     * turned out to be evidence only that THAT entry is unused. The inner decoder fires 1,455 times in
+     * the same gaps, reached through a different outer entry. Hooking one entry point of two produced
+     * a clean negative that was an artifact of coverage, not a fact about the workload. */
+    abshim_lzin_calls++;
+#endif
+    g_lz_in = 1; g_lz_t0 = lz_now(); if (!g_lz_w0) g_lz_w0 = g_lz_t0; }
 static void lz_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
 { (void)uc;(void)a;(void)z;(void)u; if (!g_lz_in) return;
-  g_lz_in = 0; g_lz_ns += lz_now() - g_lz_t0; g_lz_calls++;
+  g_lz_in = 0; { unsigned long long _d = lz_now() - g_lz_t0; g_lz_ns += _d; g_lz_calls++;
+#ifdef ABSHIM_LZMASPAN
+    abshim_lzin_ns += _d;
+#endif
+  }
   if ((g_lz_calls % 2000ull) == 1ull) {
       unsigned long long w = lz_now() - g_lz_w0;
       LOG("[lzprof] LzmaDec inner: %llu call(s), %llu ms inside, %llu ms wall = %llu%% of wall",

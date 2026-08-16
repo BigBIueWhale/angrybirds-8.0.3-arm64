@@ -511,6 +511,17 @@ if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHEETTIME";
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
 # emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
 # i.e. the price tag R775gs demands before building one. Needs ABSHIM_PNGSPAN (it prints on its line).
+# ABSHIM_PNGCALLER=1 — R775hp. Logs the distinct guest LRs at the Paeth row hook. Because libpng
+# tail-calls the filter, LR names png_read_row's call site directly — the row loop a native decode
+# would replace. Observation only.
+# ABSHIM_LZMASPAN=1 — R775hq. Attributes LZMA nanoseconds to the sheettime interval they fall in,
+# so "is that 322 ms gap actually LZMA?" is answerable on the same line as the gap. Needs LZMATIME
+# (the hooks) and PNGSPAN (the line).
+if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMASPAN -DABSHIM_LZPROF"
+  if [ "${ABSHIM_LZMATIME:-0}" != 1 ] || [ "${ABSHIM_PNGSPAN:-0}" != 1 ]; then
+    echo "FATAL: ABSHIM_LZMASPAN needs ABSHIM_LZMATIME and ABSHIM_PNGSPAN"; exit 1; fi
+fi
+if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGCALLER"; fi
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWSPLIT"
   if [ "${ABSHIM_PNGSPAN:-0}" != 1 ]; then echo "FATAL: ABSHIM_ROWSPLIT needs ABSHIM_PNGSPAN"; exit 1; fi
 fi
@@ -780,7 +791,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1290,6 +1301,8 @@ if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-sheettime.a
 if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nopngfast.apk"; fi
 if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngspan.apk"; fi
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowsplit.apk"; fi
+if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngcaller.apk"; fi
+if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so

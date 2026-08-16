@@ -18,6 +18,9 @@ extern void abshim_tblhw(const char *name, int n);
 #include <dlfcn.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef ABSHIM_LZMASPAN
+extern unsigned long long abshim_lz_ns, abshim_lz_calls, abshim_lzin_calls, abshim_lzin_ns;   /* R775hq, defined in jni_entry.c */
+#endif
 #ifdef ABSHIM_PNGSPAN
 extern unsigned long long abshim_rs_pf_ns, abshim_rs_zf_ns;   /* R775ho, defined in jni_entry.c */
 extern unsigned long long abshim_pngspan_first_ns, abshim_pngspan_last_ns;   /* defined in jni_entry.c */
@@ -755,17 +758,28 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
               { double _span = (abshim_pngspan_last_ns > abshim_pngspan_first_ns)
                              ? (double)(abshim_pngspan_last_ns - abshim_pngspan_first_ns)/1e6 : 0.0;
                 double _gapms = (double)(_now - _prev_ns)/1e6;
+#ifdef ABSHIM_LZMASPAN
+                double _lz = (double)abshim_lz_ns/1e6; unsigned long long _lzc = abshim_lz_calls;
+                unsigned long long _lzi = abshim_lzin_calls;
+                double _lzims = (double)abshim_lzin_ns/1e6;
+                abshim_lz_ns = 0; abshim_lz_calls = 0; abshim_lzin_calls = 0; abshim_lzin_ns = 0;
+#else
+                double _lz = 0.0, _lzims = 0.0; unsigned long long _lzc = 0, _lzi = 0;
+#endif
                 double _pf = (double)abshim_rs_pf_ns/1e6, _zf = (double)abshim_rs_zf_ns/1e6;
                 double _emu = _span - _pf - _zf; if (_emu < 0.0) _emu = 0.0;
-                if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms pngrows=%lu pngspan=%.1fms "
+                if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.2fms pngrows=%lu pngspan=%.2fms "
                                         "pngshare=%.0f%% pf=%.2fms zf=%.2fms emu=%.2fms emushare=%.0f%% "
-                                        "lr=0x%08x owner='%s' next='%s'%s%s",
+                                        "lzma=%.2fms lzmacalls=%llu lzin=%llu lzinms=%.2fms "
+                                        "lr=0x%08x owner='%s' next='%s'%s%s%s",
                                         _n, _gapms, abshim_pngspan_rows, _span,
                                         (_gapms > 0.05) ? (100.0*_span/_gapms) : 0.0,
                                         _pf, _zf, _emu, (_span > 0.05) ? (100.0*_emu/_span) : 0.0,
+                                        _lz, _lzc, _lzi, _lzims,
                                         _lr, _prev_name, g_last_asset,
                                         (_span > _gapms + 0.5) ? "  <<< BUG: span exceeds gap" : "",
-                                        (_pf + _zf > _span + 0.5) ? "  <<< BUG: pf+zf exceeds span" : ""); }
+                                        (_pf + _zf > _span + 0.5) ? "  <<< BUG: pf+zf exceeds span" : "",
+                                        (_lz > _gapms + 0.5) ? "  <<< BUG: lzma exceeds gap" : ""); }
               abshim_rs_pf_ns = 0; abshim_rs_zf_ns = 0;
               abshim_pngspan_first_ns = 0; abshim_pngspan_last_ns = 0; abshim_pngspan_rows = 0;
 #else

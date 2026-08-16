@@ -48211,3 +48211,116 @@ restored to the grandparent when the filter runs — so **the guest LR at PNGFAS
 `png_read_row`'s call site directly**, one level higher than it would with an ordinary call, with no
 disassembly at all. That is the cheap way to finish locating the row loop, and it needs one `LOG` line
 in a hook this port has shipped for many revisions.
+
+### R775ho correction — the "Fusion copies 4 KB per row" hypothesis is WEAKER than that entry implied
+
+R775ho named "Fusion's row callback copying ~4 KB per row" as the leading candidate for the emulated
+75%, flagged as "a hypothesis with an arithmetic case and no measurement". Checking it costs one grep,
+and it does not survive in that form:
+
+    dispatch.c:1005   {"memcpy",1,h_memcpy},{"memmove",1,h_memmove},{"memset",1,h_memset},...
+
+**`memcpy`, `memmove` and `memset` are already bridged to native handlers.** If the row callback moves
+its bytes through libc — the normal case for a C++ image reader — that copy is *already native* and
+cannot be the emulated 75%.
+
+What survives is narrower and should be stated as the open question rather than a favourite:
+
+* an **open-coded / inlined** copy loop in the engine, which the compiler emitted rather than calling
+  libc, and which therefore is emulated;
+* libpng's per-row driver **bookkeeping** — `png_read_row`'s own logic, which is control flow rather
+  than bulk data and is exactly the kind of code emulation is worst at;
+* something not yet enumerated.
+
+**No candidate is measured, so none should be quoted as the cause.** The honest next instrument is a
+time-ranked profile of guest code *scoped to the decode window* — `ABSHIM_PCPROF` is interval
+accounting on a wall clock and is the trusted tool for that, unlike the byte-ranked profilers this
+record has twice been misled by (`GPROF`, `SLOWPROF`; R773f measured the LZMA range coder at 20% of
+bytes and 0.86% of wall). `ABSHIM_PNGCALLER` narrows the address range first, so that profile has
+somewhere to point.
+
+### …and 75% is a FLOOR, because the "native" 8.1% is mostly boundary, not arithmetic
+
+    pf = 83.9 ms over 16,172 Paeth rows = 5.2 us per row
+
+5.2 µs is far more than un-filtering ~4 KB costs natively. The bulk of it is the **emulator boundary**:
+a `uc` hook dispatch, register reads, and guest-memory reads/writes through Unicorn — paid **once per
+row**, 20,470 times per selector open. The same is true of `zf`'s 16.8%: `ZFAST` is entered once per
+`inflate_fast` call, 30,591 times in this run.
+
+A whole-image substitution crosses that boundary **once per image** instead. So it would recover the
+75% *plus* most of the 8.1% and much of the 16.8% — which makes **75% a floor on the prize, not a
+ceiling on it**, and R775ho's word "ceiling" is right only for the narrow claim it was attached to
+(what a decoder that still round-trips per row could recover).
+
+This does not license optimism about the total: the stall is what it is, and 39% of it is the honest
+figure to plan against until a prototype produces a measured number on real hardware.
+
+---
+
+## 🎯 R775hp — **THE ROW LOOP IS `engine+0x6ed240`, CONFIRMED BY TWO INDEPENDENT METHODS. And `ABSHIM_LZMASPAN` settles R775hn's open question: the `.stream.7z` gap IS LZMA (87.3%) — which the existing LZMA instrument could not have told anyone, because it hooks one entry point of two and undercounts by 19x.**
+
+### The row loop, named
+
+R775ho left the substitution target unlocated. `ABSHIM_PNGCALLER` reads the guest LR at PNGFAST's
+existing Paeth hook; because libpng **tail-calls** the filter (`bx r3` at `engine+0x6fa004`), LR is
+already restored to the grandparent, so it names `png_read_row`'s call site directly:
+
+    [pngcaller] row-loop call site #1: guest LR=0x406ed318 = engine+0x6ed318
+
+**One site, and only one** — the whole PNG decode path uses a single row loop. It matches one of the 8
+`BL` return addresses derived independently by a static branch scan, so two unrelated methods agree:
+
+    engine+0x6ed240   png_read_row            (416 bytes, 2 callers)   <- the substitution target
+      BL @0x6ed314 -> engine+0x6f9fcc   png_read_filter_row
+          bx r3    -> engine+0x6f538c   ...paeth_multibyte_pixel   (PNGFAST hooks this)
+    engine+0x75b40c   inflate_fast   (ZFAST hooks this)
+
+⚠️ Ghidra contributed **nothing usable** here and is recorded as untrustworthy for this binary on three
+counts: it bounds a function at `0x6f5350` when `0x6f5388` is `pop {r4-r8,pc}`; it makes the same error
+at `0x75b40c`; and it reports the function *containing* `0x6e7b40` as `FUN_006e9804`, an entry **above**
+the address. Its call graph inherits all of it. Check the prologue before believing any boundary it gives.
+
+### The `.stream.7z` gap, attributed — and a 19x instrument defect found on the way
+
+R775hn recorded 321.8 ms after one `.stream.7z` as the largest single item in the A56 selector open and
+**refused to call it LZMA without measuring**. `ABSHIM_LZMASPAN` attributes LZMA nanoseconds to the
+sheettime interval they fall in. The first run said:
+
+    .stream.7z intervals: outer LzmaDec_DecodeToBuf calls = 0
+
+which reads exactly like "not LZMA" — and **would have been recorded as such one run earlier.** It is
+false. `ABSHIM_LZPROF` already hooks a *lower* entry (`engine+0x768dc0`, LzmaDec inner). Counting that:
+
+    .stream.7z intervals:  outer calls = 0     INNER calls = 1,455
+
+The 7z path reaches the same decoder through a **different outer entry**. Hooking one entry point of
+two produced a clean, confident negative that was an artifact of coverage, not a fact about the
+workload — the same class as the two `SLOWPROF` coverage defects, which is why that instrument now
+prints `COVERAGE=`. With the inner decoder timed per interval:
+
+    owner type      gap        LZMA time      share    calls
+    .stream.7z     661.6 ms     577.9 ms      87.3%     1,136     <- 83-93% on every individual gap
+    .lua          2777.8 ms     562.4 ms      20.2%     9,775
+    .sheet.json   1118.9 ms     101.3 ms       9.1%     8,201
+    .png          1258.4 ms       0.0 ms       0.0%         0     <- disjoint, as it must be
+
+**So the A56's 322 ms IS LZMA**, ~87% of it. R775hn's caution was right to demand the measurement, and
+the measurement went the other way from the first reading.
+
+**`.png` at exactly 0.0 ms is the control that matters**: it proves the PNG decode numbers in
+R775hm/ho are not contaminated by LZMA, which nothing before this could have shown.
+
+### ⚠️ The correction this forces on earlier numbers
+
+    outer LzmaDec_DecodeToBuf calls, whole run : 1,210
+    INNER LzmaDec calls, whole run            : 22,919      -> 19x
+
+**Every LZMA share this record computed from the outer entry undercounts**, including `ABSHIM_LZMATIME`'s
+"1.1-1.2% of wall". That figure is not wrong about what it measured; it is wrong as a statement about
+LZMA. This does **not** resurrect the LZMA direction as a general lever — R773f's separate refutation
+stands on its own method — but "LZMA is ~1% of wall" must not be quoted from the outer instrument again.
+
+**Standing rule this earns:** before an instrument's *negative* is believed, establish that it covers
+the path it is being used to exonerate. A zero from a hook that is not on the live path is
+indistinguishable from a zero from a path that does no work.
