@@ -9443,6 +9443,41 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ✅ R775hf — **THE PROMOTED CONFIGURATION PLAYS EPISODE CONTENT. The one check `validate_all` cannot do, done on the bytes that actually changed.**
+
+`validate_all` says so itself: *"Not covered here: the emulator play/win tests (need /dev/kvm, and
+their screenshots must be looked at, not scored)."* R775gy changed what the deliverable IS, and nothing
+had played the new configuration. So:
+
+    mirror built with the promoted default   angrybirds-8.0.3-x86shim-mirror-gbins.apk
+    -DABSHIM_GBINS confirmed in the compile line (not inferred from the filename)
+
+    episode level loaded: data/levels/MightyLeagueLevels/Learning5.lua
+    h_fatal: 0   (0 = no crash; 5688 shim log lines, so this was MEASURED, not absent)
+    [ OK ] a NON-TUTORIAL level was loaded and played
+    [ OK ] no h_fatal while playing episode content
+
+**AND THE SCREENSHOT WAS LOOKED AT, which is the whole point of excluding this from the gate.**
+`epwin_3_end.png` shows Mighty League terrain, the slingshot with a fired trajectory arc, an intact
+pig structure, the power-up bar, and **SCORE 22220 against SCORE TO BEAT 50000**.
+
+⚠️ **IT PLAYED AND SCORED. IT DID NOT WIN** — 22220 is short of 50000 and there is no `LEVEL CLEARED`
+banner. R647 exists because "the deliverable plays and wins" was once stated more broadly than it had
+been shown, and winning episode content remains DEVICE evidence. What is shown here is exactly:
+non-tutorial content loads, renders correctly, accepts input, accumulates score, and does not fault
+under the promoted allocator.
+
+📌 Recorded in `visual_confirmations.tsv` as **`epwin6_3_end.png`, force-added to git**, with the
+image's sha256 — so stage 5i fails if the picture ever stops matching this description.
+
+🐛 **Two gate catches while filing it, both correct and both mine.** (1) The play container wrote
+`provenance.tsv` and the screenshots back as **root**; `test_phoneprov` refused ("not writable by
+user"). Note `test_treereadable` (R775he) did NOT catch this — those files stayed *readable*, only
+un-writable, which is a different mode and a different gate. (2) The first ledger row pointed at
+`epwin_3_end.png`, which `.gitignore` covers, so **a clone could not verify the claim**; the checker
+said exactly that. Re-pointed at a force-added copy, the way every other proof image in this ledger
+got there.
+
 ## 🛡️ R775he — **THE ROOT-OWNED-FILE HAZARD IS NOW A PRECOMMIT FAILURE, which is the gate that was blind to it.**
 
 R775hd's damage was not the Ghidra project — it was that **`precommit` could not see it**. The
