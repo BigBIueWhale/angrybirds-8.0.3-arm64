@@ -495,6 +495,10 @@ if [ "${ABSHIM_GBINS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GBINS"; fi
 # ABSHIM_MIXIDLE=1 — R775ha. Counts mix calls that contribute NOTHING (zero gain, or an all-zero
 # source). A voice that contributes nothing can be skipped with no quality cost, unlike HALFRATE.
 if [ "${ABSHIM_MIXIDLE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MIXIDLE"; fi
+# ABSHIM_NO_PNGFAST=1 — R775hg. Turn the native PNG un-filter OFF, to PRICE it. The escape hatch
+# existed only in build_apk.sh, so setting it here silently did nothing and the "off" arm kept
+# PNGFAST — caught by grepping the .so for its armed-message rather than trusting the env var.
+if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NO_PNGFAST"; fi
 # ABSHIM_GBINSCK=1 — R775gc. Arms the bins-only invariant sweep inside a release build. Needs GBINS
 # (there are no bins to check without it) and GWALK for the GW_LOG macro.
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GBINSCK -DABSHIM_GBINS -DABSHIM_GWALK"; fi
@@ -1250,6 +1254,7 @@ if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brtime.apk"; f
 if [ "${ABSHIM_GWALK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gwalk.apk"; fi
 if [ "${ABSHIM_GBINS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbins.apk"; fi
 if [ "${ABSHIM_MIXIDLE:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-mixidle.apk"; fi
+if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nopngfast.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so

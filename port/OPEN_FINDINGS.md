@@ -9443,6 +9443,51 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛🐛 R775hg — **`ABSHIM_NO_PNGFAST`, the documented escape hatch, DOES NOT BUILD in the mirror configuration — because two unrelated features are defined inside the PNG-verify block.**
+
+Pricing the PNG-filter category needed one thing: a build with the native un-filter OFF. The escape
+hatch is documented in `build_apk.sh:440` — *"To turn it OFF use ABSHIM_NO_PNGFAST, the escape hatch
+that actually exists."* It does not work on the mirror:
+
+    jni_entry.c:6871  error: call to undeclared function 'adl_final'
+    jni_entry.c:8097  error: use of undeclared identifier 'lvm_fast'
+    jni_entry.c:8154  error: use of undeclared identifier 'adl_entry'
+
+**The cause, located with a `#ifdef` state machine rather than guessed:**
+
+    line 1334  adl_entry DEFINED   guarded by: ifdef ABSHIM_PNGVERIFY > if ADLERVERIFY||ADLERFAST
+    line 3319  lvm_fast  DEFINED   guarded by: ifdef ABSHIM_PNGVERIFY > if LUAVM_VERIFY||… > ifdef LUAVM_FAST
+    line 8097  lvm_fast  HOOKED    guarded by: ifdef ABSHIM_LUAVM_FAST          <- outside PNGVERIFY
+    line 8154  adl_entry HOOKED    guarded by: if ADLERVERIFY||ADLERFAST        <- outside PNGVERIFY
+
+`ABSHIM_NO_PNGFAST` suppresses the block that defines **both** `ABSHIM_PNGFAST` *and*
+`ABSHIM_PNGVERIFY` (jni_entry.c:757-765). Killing PNGVERIFY therefore deletes the **implementations**
+of the native adler32 and native-Lua-VM hooks while leaving their **installation** compiled in. Two
+features nested inside a third's verification block — a mis-scoped `#endif`, invisible until someone
+used the escape hatch.
+
+⚠️ **It builds on arm64 and fails only on the x86 mirror**, which is why nothing caught it: the arm64
+default does not reach both conditions. An escape hatch that compiles in one configuration and not the
+other is not an escape hatch, and this one is *documented* as the supported way to turn PNGFAST off.
+
+📉 **AND IT BLOCKS THE MEASUREMENT THAT MOTIVATED IT.** The static analysis is worth keeping — the real
+menu atlases are **49-73% Paeth**, so **27-51% of rows use filters PNGFAST does not accelerate**:
+
+    MENU_GRADIENTS_1        None 1%  Sub 13%  Up  8%  Average 28%  Paeth 49%
+    MENU_ELEMENTS_1_1       None 2%  Sub 12%  Up 10%  Average  3%  Paeth 73%
+    ML_STICKERBOOK_BASE     None 2%  Sub 13%  Up 25%  Average 11%  Paeth 49%
+    ML_MAIN_MENU            None 1%  Sub 11%  Up 20%  Average  5%  Paeth 64%
+
+Sub/Up/Average are trivial to implement natively and `PNGVERIFY` is exactly the harness for proving
+bit-identity. **But R775gs is the standing rule — price it with an EXPERIMENT first**, and the
+experiment is a PNGFAST-off arm, which cannot currently be built. **So: fix the `#ifdef` scoping, then
+price it, then decide.** Not the other way round.
+
+🐛 **Caught by checking the BINARY, not the flag.** The first "off" arm reported success and its
+`.so` still contained `[pngfast] armed` — `ABSHIM_NO_PNGFAST` was only wired into `build_apk.sh`, never
+into the x86 script, so setting it did nothing at all. Now wired (and the arm gets a `-nopngfast`
+name), which is what surfaced the real compile failure underneath.
+
 ## ✅ R775hf — **THE PROMOTED CONFIGURATION PLAYS EPISODE CONTENT. The one check `validate_all` cannot do, done on the bytes that actually changed.**
 
 `validate_all` says so itself: *"Not covered here: the emulator play/win tests (need /dev/kvm, and
