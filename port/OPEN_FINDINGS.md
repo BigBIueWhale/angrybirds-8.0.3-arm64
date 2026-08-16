@@ -9443,6 +9443,38 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛡️ R775hi — **EVERY PROBE ADDED THIS SESSION WAS OUTSIDE THE BUILD'S PROBE-PRESENCE ASSERTION. Now inside it, on BOTH build paths, proven both ways.**
+
+R731b added the rule that a requested probe must be present in the built `.so` or the **build fails** —
+because *"a null result from an absent instrument reads exactly like a clean one"*. The list was a
+hand-maintained set of flag:tag pairs, and **not one of the probes written in the R775f*/g* work was in
+it.** The gap was not theoretical; it cost time three times today:
+
+* `ABSHIM_SHEETTIME` — flag wired, the patch adding the code silently failed its anchor, and the build
+  produced a `-sheettime-` APK **with no probe in it**. Caught by hand.
+* `ABSHIM_NO_PNGFAST` — wired only into `build_apk.sh`, so setting it for the mirror did nothing and the
+  "PNGFAST off" arm still contained `[pngfast] armed`. Caught by grepping the `.so`.
+* `ABSHIM_MIXIDLE` — present but SILENT (its dump threshold was never reached), which is the same
+  failure in different clothes; fixed by making its first call announce itself.
+
+**Both loops extended** — x86 (`BRTIME GWALK GBINSCK SLOWPROF PCPROF MIXIDLE SHEETTIME STRCMPVERIFY
+STRCMPFAST`) and arm64 (`SHEETTIME PCPROF SLOWPROF GWALK SLOWSPLIT STRCMPVERIFY STRCMPFAST`). The arm64
+one matters more, and its own comment says why: on that path the cost is *"an APK installed on the
+owner's phone that measures 'no change' because it contains no change."*
+
+✅ **Proven in both directions, on both paths**, by renaming a probe's log tag so the flag is requested
+and the marker is absent:
+
+    x86   : build exit 1 — "[FAIL] ABSHIM_MIXIDLE was requested but [mixidle] is NOT in the built .so"
+    arm64 : build exit 1 — "[FAIL] ABSHIM_SHEETTIME was requested but [sheettime] is NOT in the built .so"
+            with its positive control intact: grep 'abshim' present? 29
+    and    "[ OK ] probe present" for both once the tag was restored.
+
+⚠️ **A hand-maintained list will drift again** — that is exactly how this gap appeared. It is still
+strictly better than nothing, and the honest framing is that the assertion covers *the probes someone
+remembered to add*. A version that derived the list from the source (every `ABSHIM_*` flag that owns a
+`[tag]`) would not drift; it is not written, and saying so is better than implying the list is complete.
+
 ## 🛑 R775hh — **THE PNG-FILTER CATEGORY IS DEAD, PRICED BEFORE A LINE OF IT WAS WRITTEN. And the 2,694-line `#ifdef` that blocked the measurement is fixed, byte-identically.**
 
 **1. The scoping defect (R775hg) is repaired.** `#ifdef ABSHIM_PNGVERIFY` spanned **877→3571, 2,694

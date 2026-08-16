@@ -748,7 +748,21 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # R731b: ASSERT EVERY REQUESTED PROBE IS ACTUALLY IN THE BINARY. `-DABSHIM_X` reaching the compiler is
 # not the same as its code surviving to the .so, and a probe that vanishes silently is worse than no
 # probe because its null result reads as evidence. Fail the BUILD, not the analysis.
-for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast; do
+# R775hi: EVERY PROBE ADDED SINCE R731b WAS MISSING FROM THIS LIST, and the gap cost real time today.
+# The assertion exists because a probe can be requested, named in the artifact, and simply not be in
+# the binary — a null result from an absent instrument reads exactly like a clean one. That happened
+# three times in one session with probes this loop did not cover:
+#   ABSHIM_SHEETTIME  the flag was wired, the patch that added the code silently failed its anchor,
+#                     and the build produced a "-sheettime-" APK with no probe in it;
+#   ABSHIM_NO_PNGFAST the flag was only wired into build_apk.sh, so setting it here did nothing and
+#                     the "PNGFAST off" arm still contained [pngfast] armed;
+#   ABSHIM_MIXIDLE    present but silent (its dump threshold was never reached), which is the same
+#                     failure wearing different clothes — hence its "armed" line.
+# A list that must be extended by hand will drift again; extending it is still strictly better than
+# not, and each entry below is a tag this repo has actually shipped.
+for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
+          BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue

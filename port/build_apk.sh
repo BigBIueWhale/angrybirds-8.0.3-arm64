@@ -1242,8 +1242,15 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/in
 # where the variant contained LESS than the file it matched. On the arm64 path the cost is not a
 # wasted analysis, it is an APK installed on the owner's phone that measures "no change" because it
 # contains no change. Fail the BUILD.
+# R775hi: the probes added in the R775f*/g* work were missing from this list, and on the ARM64 path
+# the cost of that is the one this comment already names — an APK installed on the owner's PHONE that
+# measures "no change" because it contains no change. It nearly happened: ABSHIM_SHEETTIME's flag was
+# wired while the patch adding its code silently failed, producing a "-sheettime-" artifact with no
+# probe in it (caught by hand, not by this loop).
 for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
-          SHADERDUMP:shaderdump INPUTLAT:inputlat; do
+          SHADERDUMP:shaderdump INPUTLAT:inputlat \
+          SHEETTIME:sheettime PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
