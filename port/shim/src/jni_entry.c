@@ -763,6 +763,117 @@ static void gprof_dump(const char *why, unsigned topn){
 #  endif
 #endif
 
+/* ============ R775gs: NATIVE std::string::compare(const char*) at engine+0x88cb9c ==================
+ *
+ * WHY THIS ONE. R775gn identified it by decompilation (40 bytes; strlen, then memcmp over min(len),
+ * with the length read from *(uint*)(data-0xc) -- libstdc++ COW _Rep::_M_length). R775gr then PRICED
+ * it on the owner's A56 with exhaustive interval accounting:
+ *
+ *     engine+0x0088cba8   26,191 ms = 12.45% of CPU   =   body 2,834 ms  +  OVERHEAD 23,356 ms (89%)
+ *
+ * The body is the bridge work (strlen/memcmp) that any implementation must do; the 89% is the round
+ * trip -- guest -> stub -> dispatch -> return -- paid twice per call across 154 call sites. Replacing
+ * the whole function removes both crossings AND the ~10 emulated instructions: ~11% of the phone's CPU.
+ * This is the first substitution in this repo priced BEFORE it was written (R773f is why that matters).
+ *
+ * SEMANTICS, matched to the disassembly rather than to a memory of what compare() does:
+ *     r0 = &this->_M_p     r1 = const char* rhs
+ *     data = *(u32*)r0 ; len = *(u32*)(data-12) ; n = min(len, strlen(rhs))
+ *     r = memcmp(data, rhs, n) ; if (r == 0) r = len - strlen(rhs) ; return r
+ * memcmp's value (not just its sign) is returned, so the native version reproduces the byte
+ * difference exactly as both bionic's memcmp and this repo's synthesised ARM32 memcmp do
+ * (`ldrb; ldrb; subs`, i.e. (int)ua - (int)ub for the first differing byte).
+ *
+ * VERIFY FIRST. This is the C++ runtime: a wrong answer is a wrong game, silently. ABSHIM_STRCMPVERIFY
+ * computes the native answer at entry, lets the EMULATED body run, and compares at the exit -- the
+ * same discipline that earned PNGFAST its release default (19,679 rows bit-identical, 0 handed back).
+ * ABSHIM_STRCMPFAST skips the body only once that has been run. */
+#if defined(ABSHIM_STRCMPVERIFY) || defined(ABSHIM_STRCMPFAST)
+#define SCF_MAXLEN 4096u
+static unsigned long long scf_fast, scf_fallback, scf_ok, scf_bad, scf_calls;
+static int      scf_active;          /* a native answer is pending comparison at the exit */
+static int32_t  scf_want;            /* the native answer */
+/* Read a NUL-terminated guest string, bounded. Returns -1 if absent or longer than the cap, which
+ * makes the caller hand the call back to the emulator rather than guess. */
+static int scf_gstr(uc_engine *uc, uint32_t g, unsigned char *out, unsigned cap){
+    unsigned n = 0;
+    while (n < cap) {
+        unsigned chunk = 64; if (n + chunk > cap) chunk = cap - n;
+        if (uc_mem_read(uc, g + n, out + n, chunk) != UC_ERR_OK) return -1;
+        for (unsigned i = 0; i < chunk; i++) if (out[n+i] == 0) return (int)(n + i);
+        n += chunk;
+    }
+    return -1;
+}
+static void scf_compute(uc_engine *uc){
+    scf_active = 0;
+    uint32_t r0 = 0, r1 = 0;
+    uc_reg_read(uc, UC_ARM_REG_R0, &r0);
+    uc_reg_read(uc, UC_ARM_REG_R1, &r1);
+    uint32_t data = 0;
+    if (uc_mem_read(uc, r0, &data, 4) != UC_ERR_OK) { scf_fallback++; return; }
+    if (data < 4096u) { scf_fallback++; return; }              /* NULL/absurd this->_M_p */
+    uint32_t len = 0;
+    if (uc_mem_read(uc, data - 12u, &len, 4) != UC_ERR_OK) { scf_fallback++; return; }
+    if (len > SCF_MAXLEN) { scf_fallback++; return; }
+    static unsigned char lhs[SCF_MAXLEN], rhs[SCF_MAXLEN + 1];
+    int slen = scf_gstr(uc, r1, rhs, SCF_MAXLEN);
+    if (slen < 0) { scf_fallback++; return; }
+    if (len && uc_mem_read(uc, data, lhs, len) != UC_ERR_OK) { scf_fallback++; return; }
+    uint32_t n = ((uint32_t)slen < len) ? (uint32_t)slen : len;
+    int32_t r = 0;
+    for (uint32_t i = 0; i < n; i++) { if (lhs[i] != rhs[i]) { r = (int32_t)lhs[i] - (int32_t)rhs[i]; break; } }
+    if (r == 0) r = (int32_t)((int32_t)len - (int32_t)slen);   /* matches `subs r0, r4, r6` exactly */
+#ifdef ABSHIM_STRCMPMUTANT
+    /* POSITIVE CONTROL. "5,000,000 match, 0 MISMATCH" is worth nothing unless the comparison is able
+     * to report a difference. This deliberately breaks the native answer for a bounded number of
+     * calls; the verify pass MUST then report mismatches. If it does not, the equivalence result is
+     * an artefact of the harness and not evidence about the implementation. */
+    { static unsigned long long mut; if (++mut <= 100000ull) r = ~r; }
+#endif
+    scf_want = r; scf_active = 1; scf_calls++;
+}
+static void scf_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)addr; (void)size; (void)user;
+    scf_compute(uc);
+#ifdef ABSHIM_STRCMPFAST
+    if (!scf_active) return;                                   /* unhandled shape -> emulate it */
+    uint32_t lr = 0, out = (uint32_t)scf_want;
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_R0, &out);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+    scf_active = 0;                                            /* the exit hook must not fire */
+    scf_fast++;
+    if ((scf_fast % 200000ull) == 0ull)
+        LOG("[strcmpfast] %llu calls served natively, %llu handed back to the emulator",
+            (unsigned long long)scf_fast, (unsigned long long)scf_fallback);
+#endif
+}
+static void scf_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    (void)addr; (void)size; (void)user;
+    if (!scf_active) return;
+    scf_active = 0;
+    uint32_t got = 0; uc_reg_read(uc, UC_ARM_REG_R0, &got);
+    int32_t g = (int32_t)got;
+    /* Compare the SIGN and zero-ness, and the exact value: callers use both (< 0, == 0, and the
+     * numeric difference), so anything less than exact equality is not equivalence. */
+    if (g == scf_want) scf_ok++;
+    else {
+        scf_bad++;
+        if (scf_bad <= 6) LOG("[strcmpverify] MISMATCH #%llu: emulated=%d native=%d",
+                              (unsigned long long)scf_bad, g, scf_want);
+    }
+    if (((scf_ok + scf_bad) % 200000ull) == 0ull)
+        LOG("[strcmpverify] %llu match, %llu MISMATCH, %llu handed back",
+            (unsigned long long)scf_ok, (unsigned long long)scf_bad, (unsigned long long)scf_fallback);
+}
+static void scf_final(void){
+    LOG("[strcmpverify] FINAL: %llu match, %llu MISMATCH, %llu native, %llu handed back (of %llu seen)",
+        (unsigned long long)scf_ok, (unsigned long long)scf_bad, (unsigned long long)scf_fast,
+        (unsigned long long)scf_fallback, (unsigned long long)scf_calls);
+}
+#endif
+
 #ifdef ABSHIM_PNGVERIFY
 /* ---- PNGVERIFY: prove a native PNG un-filter would be BIT-IDENTICAL, before anything uses one ----
  *
@@ -8055,6 +8166,22 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #endif
       atexit(pngv_final);
     }
+#endif
+#if defined(ABSHIM_STRCMPVERIFY) || defined(ABSHIM_STRCMPFAST)
+  { static uc_hook hsc[2];
+    uc_hook_add(G.cpu.uc,&hsc[0],UC_HOOK_CODE,(void*)scf_entry,NULL,
+                RG_ENGINE+0x88cb9cu, RG_ENGINE+0x88cb9cu);
+    uc_hook_add(G.cpu.uc,&hsc[1],UC_HOOK_CODE,(void*)scf_exit,NULL,
+                RG_ENGINE+0x88cbc2u, RG_ENGINE+0x88cbc2u);
+    atexit(scf_final);
+#ifdef ABSHIM_STRCMPFAST
+    LOG("[strcmpfast] armed on std::string::compare (engine+0x88cb9c) — the emulated body is SKIPPED "
+        "and computed natively; shapes it cannot handle are handed back");
+#else
+    LOG("[strcmpverify] armed on std::string::compare (engine+0x88cb9c entry, +0x88cbc2 exit) — "
+        "OBSERVATION ONLY, behaviour unchanged. 0 calls means the hook missed, not that it is unused.");
+#endif
+  }
 #endif
 #ifdef ABSHIM_LZMAARGS
     { static uc_hook hlz;

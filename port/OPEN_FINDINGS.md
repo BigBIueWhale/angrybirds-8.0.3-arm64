@@ -9442,6 +9442,50 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑🛑🛑 R775gs — **THE SUBSTITUTION WAS BUILT, VERIFIED OVER 5,000,000 COMPARISONS, AND BUYS EXACTLY NOTHING. A correct time profile does not tell you what is REMOVABLE.**
+
+R775gr priced a native `std::string::compare` at ~11% of the phone's CPU and called it the first
+substitution this project had costed before writing. It was written, verified, and measured:
+
+    equivalence   5,000,000 comparisons on the A56, 0 MISMATCH, 0 handed back
+    positive ctl  ABSHIM_STRCMPMUTANT corrupts the native answer -> mismatches reported immediately,
+                  so the clean run is evidence and not a harness artefact
+    coverage      9,200,000 calls served natively, 0 handed back to the emulator
+    selector open 2014 ms baseline  ->  2037 ms   (6 samples each; noise)
+    level tap     3876 ms baseline  ->  3838 ms   (noise)
+    CPU, 20 s in the same level:  2106 jiffies baseline  ->  2114 with the substitution
+
+**Zero. The predicted 11% did not appear anywhere.**
+
+⛔ **WHY THE PRIZE CALCULATION WAS WRONG, and this is the transferable part.** Interval accounting
+charges the span between boundary N-1 and boundary N to the PC at N-1. That attribution is CORRECT —
+R775gq validated it three ways, and it still accounts 99% of a CPU-saturated run. **But attribution is
+not removability.** Deleting the call site deletes its BOUNDARIES, not the work: the guest still
+executes, the emulator still runs it, and the same time simply lands in whatever interval now contains
+it. The 89% "overhead" was never a per-crossing tax waiting to be reclaimed; it was mostly emulated
+guest execution that a substitution at *this* site does not touch.
+
+**So the rule is not "byte profiles lie and time profiles don't".** This time profile is accurate. The
+error was inferring a COUNTERFACTUAL ("remove the site, recover its share") from a DESCRIPTIVE
+measurement ("time was spent in intervals beginning here"). Those are different claims, and only an
+A/B settles the second one. R773f taught this project to price a lever before building it; R775gs adds
+that **the price has to be an experiment, not an attribution** — the four instruments that preceded
+this one (bytes, samples, boundary-frequency, interval time) each got closer to the truth and none of
+them could have predicted this null.
+
+✅ **WHAT IS WORTH KEEPING.** `ABSHIM_STRCMPFAST` is correct, universal (0 fallbacks over 9.2 M calls)
+and neutral — but it earns nothing, so it stays **OFF**, exactly as `ABSHIM_SYNMEMCMP` did when its own
+A/B came back noise. The verify harness and its mutant control stay: they are the pattern for the next
+candidate, and they cost nothing when the flag is off.
+
+🧭 **AND IT NARROWS THE CATEGORY QUESTION USEFULLY.** The owner's instinct — extract a whole class of
+functions from emulation — is not refuted, but this result says **the class is not "hot-looking C++
+runtime leaves"**. Two independent substitutions of exactly that shape (`SYNMEMCMP`, now
+`STRCMPFAST`) have both measured as noise. What remains unexplained and unattempted is
+`engine+0x00642324`: **97% bridge BODY, 22,528 ms of real work inside a bridge implementation**
+(R775gr). That is the one top-ten entry whose time is demonstrably spent doing something, rather than
+being attributed to a boundary — and it is where the next attempt belongs.
+
 ## 🏆🏆🏆🏆 R775gr — **THE PRIZE IS MEASURED AND IT IS BIG: 89% of the time at the top call site is DISPATCH OVERHEAD, not bridge work. A native `std::string::compare` would remove ~11% of the phone's CPU.**
 
 R775gq left one thing open and refused to argue it: `brtime` prices `strlen` at 0.07 µs/call while the

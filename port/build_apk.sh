@@ -137,6 +137,25 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_STRCMPVERIFY / ABSHIM_STRCMPFAST — R775gs, on arm64. Native std::string::compare(const char*)
+# at engine+0x88cb9c, priced by R775gr at ~11% of the phone's CPU (89% of that call site is dispatch
+# overhead, not bridge work). VERIFY runs both and compares; FAST skips the emulated body. Always run
+# VERIFY to a clean result first — this is the C++ runtime and a wrong answer is a wrong game.
+if [ "${ABSHIM_STRCMPVERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_STRCMPVERIFY"
+    case "$OUT_APK" in *strcmpverify*) ;; *) OUT_APK="${OUT_APK%.apk}-strcmpverify.apk" ;; esac
+fi
+# ABSHIM_STRCMPMUTANT=1 — the POSITIVE CONTROL for STRCMPVERIFY: deliberately corrupts the native
+# answer so the verify pass MUST report mismatches. A clean verify run is only evidence if this run
+# is dirty.
+if [ "${ABSHIM_STRCMPMUTANT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_STRCMPMUTANT"
+    case "$OUT_APK" in *strcmpmutant*) ;; *) OUT_APK="${OUT_APK%.apk}-strcmpmutant.apk" ;; esac
+fi
+if [ "${ABSHIM_STRCMPFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_STRCMPFAST"
+    case "$OUT_APK" in *strcmpfast*) ;; *) OUT_APK="${OUT_APK%.apk}-strcmpfast.apk" ;; esac
+fi
 # ABSHIM_PCPROF=1 — R775gl, on arm64. THE TIME-RANKED GUEST PROFILER. Samples the guest PC at
 # run_loop boundaries on a 1 ms wall clock, so its histogram is TIME, not emulated bytes. Every other
 # guest profiler here (GPROF, gprofd, SLOWPROF) ranks bytes and R773f measured that overstating LZMA
