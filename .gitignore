@@ -89,3 +89,4 @@ __pycache__/
 
 # run lock for evidence-producing validation scripts (see port/validation/lib_runlock.sh)
 .abshim-evidence-run.lock
+ghidra_proj/

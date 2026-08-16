@@ -9442,6 +9442,56 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🏆🏆🏆 R775gn — **THE CATEGORY THE OWNER ASKED FOR, NAMED BY MEASUREMENT: the hot guest code is the C++ RUNTIME, not game logic. `std::string::compare` is 17.06% of guest time in FORTY BYTES.**
+
+R775gk recorded the owner's steer — *"this type of thing should not be to only fix a very specific
+narrow symptom, but a whole category of such functions"* — and named the blocker: no time-ranked list
+existed. R775gl/gm built the list. Ghidra now names it (`port/tools/ghidra_pcprof_hotspots.py`,
+`ab-ghidra` image, project kept at `ghidra_proj/` for re-runs without re-analysis):
+
+    share  addr              what it is                              size   callers
+    17.06% engine+0x88cb9c   std::string::compare(const char*)         40      154
+     7.82% engine+0x7e2ac8   FUN_007e2ac8 -> FUN_007d7cec(p,4)         96       35
+     7.76% engine+0x7c2cb4   (no function defined -- analysis gap)      -        -
+     5.92% engine+0x1dd36c   Java_..._nativeUpdate (the frame driver) 1288        0
+     5.15% engine+0x8edc9c   FUN_008edc9c                            1000        1
+     4.84% engine+0x85a620   operator new                              70     2260
+
+🎯 **#01 IS `std::string::compare`, AND ITS DECOMPILATION IS UNAMBIGUOUS:**
+
+    __s1  = *param_1;
+    sVar1 = strlen(param_2);
+    uVar3 = *(uint *)((int)__s1 + -0xc);      /* libstdc++ COW _Rep::_M_length, 12 bytes before data */
+    __n   = (uVar3 <= sVar1) ? uVar3 : sVar1;
+    iVar2 = memcmp(__s1, param_2, __n);
+    if (iVar2 == 0) iVar2 = uVar3 - sVar1;
+
+40 bytes, 2 callees (`strlen`, `memcmp`), **154 distinct call sites**. And it CROSS-VALIDATES: R775fj's
+independent memcmp-caller attribution named `engine+0x88cbbe` — 0x16 bytes into this same function —
+the top memcmp caller at 24%. Two methods sharing no assumption, one function.
+
+🎯 **AND #06 IS `operator new` WITH 2,260 CALL SITES.** Together #01 and #06 are **~22% of guest
+time in 110 BYTES of code.**
+
+🧭 **SO THE CATEGORY IS: the C++ RUNTIME PRIMITIVES, not the game's own logic.** That is a far
+better target than any single symptom, exactly as the owner argued:
+* they are **tiny** (40 and 70 bytes) — a native implementation is small and reviewable;
+* they are **pure and mechanical** — no engine state, so equivalence is testable exhaustively the way
+  `memcmp_arm_test.c` tests the synthesised memcmp (27,521 executed cases);
+* they are called from **154 and 2,260 sites**, so no call site needs touching;
+* the shim **already has the mechanism** — address-bound native substitution, which is what
+  `ABSHIM_PNGFAST` does for the Paeth row (`engine+0x6f538c`).
+
+⚠️ **WHAT IS NOT YET KNOWN, before anyone writes code.** `std::string::compare` being 17% of *samples*
+says where the PC is, not that a native version recovers 17% of wall time: it already calls `memcmp`,
+which `ABSHIM_SYNMEMCMP` runs in-guest by default on arm64 (build_apk.sh:828), so part of that 17% is
+work a substitution would still do. **The prize needs a wall-clock bound before the machine is built**
+— R773f is in this file precisely because that step was skipped once. The cheap version: hook this
+one address with an `ABSHIM_LZMATIME`-style entry/exit timer and read the milliseconds off.
+
+📌 **#03 (7.76%) has NO function defined at that address.** Reported rather than skipped: it is either
+data, or an analysis gap, and 7.76% of guest time is too much to leave unnamed.
+
 ## 🎯🎯🎯🎯🎯🎯🎯 R775gm — **THE TIME PROFILER IS FIXED AND IT NAMES ONE FUNCTION AT 17% — the same function an INDEPENDENT instrument fingered as the top memcmp caller. Two methods, one address.**
 
 R775gl's profiler worked but 80% of its samples landed in `RG_STUB` with only **109 distinct PCs**,
