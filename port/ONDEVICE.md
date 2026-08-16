@@ -315,12 +315,16 @@ The owner reported *"audio is completely broken"*. Cause: the last install of a 
 frames and `build_apk.sh` says of it, in its own comment, **"Produces wrong audio by design. Never
 shipped."** The clean build was restored after the earlier arms and not after the last one.
 
-**FIX (install -r; never `adb uninstall`, it wipes saves and stars):**
+**FIX — one command, no arguments, nothing to remember:**
 
 ```bash
-. port/validation/lib_install.sh
-install_apk out/angrybirds-8.0.3-arm64-gbins.apk      # 6a8ee34306be86c5, normal audio
+bash port/validation/restore_clean.sh
 ```
+
+It verifies the artifact's hash before installing (refusing rather than guessing), uses `install -r`
+so saves and stars survive, never touches `adb uninstall`, never blanks the screen, and launches the
+game and confirms the process is alive. With no phone attached it says so and exits 1 instead of
+pretending. All three refusal paths — no device, wrong hash, missing file — were tested to fire.
 
 **WHY IT HAPPENED AND WHAT CHANGED.** Restoring was a step to *remember*, at the end of a long
 sequence, which is exactly the kind of step that gets dropped. `install_apk` now prints a loud warning
