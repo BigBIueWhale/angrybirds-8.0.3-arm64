@@ -9442,6 +9442,51 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ✅✅✅ R775gp/gq — **A REAL TIME PROFILE AT LAST: exhaustive interval accounting, validated against wall clock AND against the phone's own CPU counter. The app is pegged at 102% of a core, so wall time IS CPU time.**
+
+R775go retracted the sampler as a frequency histogram and named the fix: weight each sample by the
+DURATION of the interval it owns. Doing that properly removes the sampling entirely.
+
+**THE ACCOUNTING.** Between boundary N-1 and boundary N, the guest was executing whatever boundary N-1
+handed control to. So charge `t_N - t_{N-1}` to the PC recorded at N-1. **Every nanosecond is
+attributed exactly once, to the code that actually ran in it.** No sampling, no weighting, no
+statistics. Cost: one `CLOCK_MONOTONIC` read per run_loop boundary instead of one per millisecond —
+~500k reads in a 2 s stall, ~0.5%.
+
+**A56, one level entry plus one selector open, 213 s wall:**
+
+    [pcprof] 210379 ms accounted over 682 distinct PCs (lost 0 ms; 89844 boundaries resolved via LR)
+      #01 engine+0x0088cba8  26185 ms  12.45%    std::string::compare — return from its strlen call
+      #02 engine+0x00642324  23229 ms  11.04%
+      #03 engine+0x001dd36c  19277 ms   9.16%    Java_..._nativeUpdate (the frame driver)
+      #04 engine+0x007d2ae8  14974 ms   7.12%
+      #05 engine+0x007c2cb4  13555 ms   6.44%
+      #06 engine+0x0085a620  10438 ms   4.96%    operator new
+      #07 engine+0x008de1e4   7761 ms   3.69%
+      #08 engine+0x0088e29c   6536 ms   3.11%
+
+✅✅ **AND IT IS VALIDATED THREE WAYS, which is why this one is not being retracted like the last two.**
+1. **210,379 ms accounted against 213 s of wall clock** — 99%, so essentially nothing is unaccounted.
+2. **That 99% is not idle being miscounted.** An idle-exclusion hook was added to `idle_wait_pick`
+   first, and it changed nothing — because **`[idlenap]` events in the run = 0**. There was no idle.
+3. **The phone's own kernel counter agrees:** `utime+stime` over 10 s = **1023 jiffies = 102% of one
+   core.** The app is CPU-saturated, so wall time genuinely IS CPU time here.
+
+That third check is the one that turns a suspicious 99% into a validation. It also confirms from the
+OS side what the memory index has said all along — *"the emulator is the frame"*.
+
+⚠️ **ONE RECONCILIATION IS STILL OPEN, and it is stated rather than explained away.** `brtime` prices
+`strlen` itself at **0.07 µs/call, 2.7% of bridge time**, while the interval beginning at `0x88cba8`
+takes **12.45% of CPU**. The two measure different spans: `brtime` times the bridge BODY, whereas an
+interval covers the whole round trip — guest → stub → dispatch → body → return → the next few guest
+instructions. **That is a hypothesis, not a measurement.** Until it is checked, do not claim "strlen is
+12% of CPU"; the defensible claim is *"12.45% of CPU is spent in intervals that begin at this call
+site"*. R775go exists because a share was quoted as something it was not.
+
+⏭️ **NEXT: split one such interval.** The bridge body is already timed per symbol (`brtime`); the
+interval is now timed too. Subtracting them per call site names the dispatch/return overhead directly,
+and THAT is the quantity a native substitution of `std::string::compare` would actually remove.
+
 ## ⛔⛔ R775go — **`ABSHIM_PCPROF` IS NOT A TIME PROFILE EITHER. It is a TIME-SAMPLED BOUNDARY-FREQUENCY histogram, and two instruments disagreeing by 60x is what exposed it.**
 
 R775gm/gn called PCPROF's output "TIME, not bytes" and ranked `std::string::compare` at **17.06% of

@@ -213,6 +213,9 @@ static void thread_exit(sched*S, gthread*g, uint32_t retval){
 /* nothing runnable and cur is blocked/exited: service timed waits, else release
  * the GEL and wait for another host thread to make something runnable. */
 static gthread *idle_wait_pick(sched*S){
+#ifdef ABSHIM_PCPROF
+    { extern int abshim_pcp_skip_next; abshim_pcp_skip_next = 1; }   /* R775gq: drop this interval */
+#endif
     for(;;){
         uint64_t now=now_ns(); uint64_t earliest=0; int have=0;
         { static uint64_t s_last=0; if(now - s_last > 8000000000ull){ s_last=now; sched_dump_state(S); } }  /* DIAG: pin stalls (rate-limited 8s) */
@@ -327,19 +330,20 @@ static void pcp_dump(void){
      * essentially arbitrary, so the histogram is FREQUENCY-weighted by call site and time-weighted
      * only ACROSS phases. Reading it as a time share overstated std::string::compare 60x against the
      * brtime figure for the same work. Not bytes -- but not time either. */
-    SLOG("[pcprof] ^ shares are of SAMPLED BOUNDARIES, not of guest time (R775go). LR-attributed"
-         " entries are RETURN addresses: most-traversed call sites, not hot instructions.");
-    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu; %llu = %.0f%% attributed via LR at a bridge boundary)",
-         (unsigned long long)g_pcp_total, n, (unsigned long long)g_pcp_lost,
-         (unsigned long long)g_pcp_viaLR, 100.0*(double)g_pcp_viaLR/(double)g_pcp_total);
+    SLOG("[pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is"
+         " charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER"
+         " that owns the interval.");
+    SLOG("[pcprof] %llu ms accounted over %u distinct PCs (lost %llu ms; %llu boundaries resolved via LR)",
+         (unsigned long long)(g_pcp_total/1000000ull), n, (unsigned long long)(g_pcp_lost/1000000ull),
+         (unsigned long long)g_pcp_viaLR);
     for(unsigned k=0;k<20u && k<n;k++){
         unsigned best=k;
         for(unsigned j=k+1;j<n;j++) if(g_pcp[idx[j]].n > g_pcp[idx[best]].n) best=j;
         uint32_t t=idx[k]; idx[k]=idx[best]; idx[best]=t;
         uint32_t pc=g_pcp[idx[k]].pc;
-        SLOG("[pcprof] #%02u %s0x%08x  %8llu samples  %5.2f%%", k+1,
+        SLOG("[pcprof] #%02u %s0x%08x  %8llu ms  %5.2f%%", k+1,
              pc>=RG_ENGINE?"engine+":"", pc>=RG_ENGINE?pc-RG_ENGINE:pc,
-             (unsigned long long)g_pcp[idx[k]].n, 100.0*(double)g_pcp[idx[k]].n/(double)g_pcp_total);
+             (unsigned long long)(g_pcp[idx[k]].n/1000000ull), 100.0*(double)g_pcp[idx[k]].n/(double)g_pcp_total);
     }
 }
 /* R775gm: ATTRIBUTE A BRIDGE-BOUNDARY SAMPLE TO ITS CALLER. The first revision recorded resume_pc
@@ -352,22 +356,54 @@ static void pcp_dump(void){
  * is spending the time, the trampoline is not. So when the PC is inside RG_STUB, sample the LR.
  * Counted separately (g_pcp_viaLR) so the two populations stay distinguishable and the bias is
  * reportable rather than hidden. */
+/* R775gp: EXHAUSTIVE INTERVAL ACCOUNTING, replacing the sampler. R775go retracted the sampler's
+ * output as a boundary-FREQUENCY histogram: it fired once per ms and recorded whichever boundary was
+ * current, which within a bridge-heavy phase is an arbitrary pick, and it overstated
+ * std::string::compare 60x against brtime for the same work.
+ *
+ * The correct accounting needs no sampling at all. Between boundary N-1 and boundary N the guest was
+ * executing the code that boundary N-1 handed control to. So charge (t_N - t_{N-1}) to the PC recorded
+ * at N-1. Every nanosecond is attributed exactly once, to the code that actually ran in it -- this is
+ * a TIME profile in the strict sense, not a sample of one.
+ *
+ * COST: one clock read per run_loop iteration instead of one per ms. At ~500k boundaries in a 2 s
+ * stall and ~20 ns per CLOCK_MONOTONIC read that is ~10 ms per 2 s, about 0.5%. Stated because an
+ * instrument that changes what it measures must say so.
+ *
+ * A stub PC still resolves through LR: the interval FOLLOWING a bridge-entry boundary is spent in the
+ * bridge and then in the caller's code, and the caller is the meaningful owner of it. */
+static uint32_t g_pcp_prev_pc; static int g_pcp_have_prev;
+/* R775gq: DO NOT CHARGE IDLE TO THE CODE THAT PRECEDED IT. idle_wait_pick() releases the GEL and
+ * cond_waits between frames (up to 200 ms, see the [idlenap] log), and that interval sits between two
+ * run_loop boundaries like any other. The first version of this accounting charged it to the previous
+ * PC, so it accounted 210,553 ms over a ~210 s run -- 100% of WALL time, idle included, which is not
+ * a CPU profile. Set from inside the wait; the interval it spans is dropped, not attributed. */
+int abshim_pcp_skip_next;
 static void pcp_sample_at(sched *S, uint32_t pc){
     uint64_t now = pcp_now();
-    if(g_pcp_last_ns && now - g_pcp_last_ns < PCP_INTERVAL_NS) return;
-    g_pcp_last_ns = now;
     if(pc >= RG_STUB && pc < RG_STUB + RG_STUB_SZ){
-        uint32_t lr = rd(S, UC_ARM_REG_LR) & ~1u;    /* clear the Thumb bit */
+        uint32_t lr = rd(S, UC_ARM_REG_LR) & ~1u;
         if(lr){ pc = lr; g_pcp_viaLR++; }
     }
-    uint32_t h = (pc * 2654435761u) >> 16, i;
-    for(i=0;i<32u;i++){
-        uint32_t sl=(h+i)&(PCP_SLOTS-1u);
-        if(g_pcp[sl].pc==pc || g_pcp[sl].n==0){ g_pcp[sl].pc=pc; g_pcp[sl].n++; g_pcp_total++; goto done; }
+    if(abshim_pcp_skip_next){        /* the interval just ended contained an idle wait */
+        abshim_pcp_skip_next = 0; g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now; return;
     }
-    g_pcp_lost++; g_pcp_total++;
+    if(g_pcp_have_prev){
+        uint64_t dt = now - g_pcp_last_ns;
+        if(dt > 0 && dt < 5000000000ull){        /* ignore a >5 s gap: that is a pause, not execution */
+            uint32_t key = g_pcp_prev_pc;
+            uint32_t h = (key * 2654435761u) >> 16, i;
+            for(i=0;i<32u;i++){
+                uint32_t sl=(h+i)&(PCP_SLOTS-1u);
+                if(g_pcp[sl].pc==key || g_pcp[sl].n==0){ g_pcp[sl].pc=key; g_pcp[sl].n+=dt; goto done; }
+            }
+            g_pcp_lost += dt;
 done:
-    if(g_pcp_total - g_pcp_dumped >= 20000ull){ g_pcp_dumped=g_pcp_total; pcp_dump(); }
+            g_pcp_total += dt;
+        }
+    }
+    g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now;
+    if(g_pcp_total - g_pcp_dumped >= 2000000000ull){ g_pcp_dumped=g_pcp_total; pcp_dump(); }
 }
 #endif
 
