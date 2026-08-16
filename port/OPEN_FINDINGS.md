@@ -9442,6 +9442,50 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🏆🏆🏆🏆 R775gr — **THE PRIZE IS MEASURED AND IT IS BIG: 89% of the time at the top call site is DISPATCH OVERHEAD, not bridge work. A native `std::string::compare` would remove ~11% of the phone's CPU.**
+
+R775gq left one thing open and refused to argue it: `brtime` prices `strlen` at 0.07 µs/call while the
+interval beginning at `0x88cba8` takes 12.45% of CPU. The hypothesis was that they measure different
+spans. **Measured, by charging each interval's bridge-BODY time from the same counter `brtime` uses
+and reporting the remainder:**
+
+    #01 engine+0x0088cba8  26191 ms (12.45%) = body   2834 ms + OVERHEAD 23356 ms  (89%)
+    #02 engine+0x00642324  23107 ms (10.98%) = body  22528 ms + OVERHEAD   579 ms  ( 3%)  <-- opposite
+    #03 engine+0x001dd36c  17561 ms ( 8.35%) = body   1431 ms + OVERHEAD 16129 ms  (92%)
+    #04 engine+0x007d2ae8  14883 ms ( 7.07%) = body   1103 ms + OVERHEAD 13780 ms  (93%)
+    #05 engine+0x007c2cb4  13313 ms ( 6.33%) = body   1488 ms + OVERHEAD 11825 ms  (89%)
+    #06 engine+0x0085a620  10316 ms ( 4.90%) = body    843 ms + OVERHEAD  9472 ms  (92%)
+
+✅ **THE HYPOTHESIS WAS RIGHT AND IS NOW A MEASUREMENT.** `brtime` was never wrong about `strlen`: the
+bridge body really is only **2,834 ms of the 26,191 ms**. The other **89% is the round trip** — guest →
+stub → dispatch → return → the handful of emulated instructions to the next call. Both numbers were
+correct; they were answering different questions, which is exactly what R775go was retracted for
+assuming rather than checking.
+
+🎯 **AND THAT IS THE WALL-CLOCK BOUND THE CATEGORY NEEDED (R775gk/gn).** A native
+`std::string::compare` bound at `engine+0x88cb9c` — the same address-substitution mechanism
+`ABSHIM_PNGFAST` already uses — removes **the whole interval, not just the body**: the `strlen`
+crossing, the `memcmp` crossing, and the ~10 emulated instructions between them. Against 210,397 ms
+accounted that is **~23.4 s, or ~11% of the phone's CPU, from substituting ONE 40-BYTE FUNCTION with
+154 call sites.** That is a real prize, measured rather than inferred, and it is the first time this
+project has had one for a substitution before writing it.
+
+🔎 **#02 IS A DIFFERENT ANIMAL AND MAY BE WORTH MORE.** `engine+0x00642324` is **97% bridge
+BODY — 22,528 ms of genuine work inside a bridge implementation**, the inverse of every other entry.
+Substituting the *caller* would buy nothing there; the cost is in whatever bridge it invokes, and
+naming that bridge is a separate and possibly larger lever. **Do not lump it in with the others.**
+
+⚠️ **THE OVERHEAD IS 89-93% AT ALMOST EVERY TOP SITE**, which says something structural: on this
+workload the shim's per-crossing cost dominates the work it crosses for. That is the categorical
+statement the owner was reaching for — not "PNG decode is slow" but *"the bridge round trip is the
+tax, and the C++ runtime primitives pay it most often."*
+
+⏭️ **NEXT: write it.** `SYN_TAB` already binds synthesised ARM32 at an address (`floor`, `memcmp`);
+`ABSHIM_PNGFAST` already binds a native C implementation at an engine address. `std::string::compare`
+needs the second form — read `_M_length` at `data-0xc`, compare, return — plus an exhaustive
+equivalence test in the shape of `memcmp_arm_test.c` (27,521 executed cases), because this is the C++
+runtime and a wrong answer is a wrong game.
+
 ## ✅✅✅ R775gp/gq — **A REAL TIME PROFILE AT LAST: exhaustive interval accounting, validated against wall clock AND against the phone's own CPU counter. The app is pegged at 102% of a core, so wall time IS CPU time.**
 
 R775go retracted the sampler as a frequency histogram and named the fix: weight each sample by the

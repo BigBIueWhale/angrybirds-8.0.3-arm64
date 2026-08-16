@@ -316,7 +316,14 @@ extern void abshim_bel_yield(void);
  * yields at least one sample either way. This is a diagnostic build; the 1 ms slice is not shipped. */
 #include <time.h>
 #define PCP_SLOTS 65536u
-static struct { uint32_t pc; uint64_t n; } g_pcp[PCP_SLOTS];
+/* R775gr: TWO numbers per site. `n` is the whole interval; `body` is how much of it was spent INSIDE
+ * a bridge implementation, taken from the same counter brtime uses (stub_bridge_ns, dispatch.c). The
+ * DIFFERENCE is dispatch + return + emulated guest instructions -- and that difference is precisely
+ * what a native substitution of the call site would remove, whereas the body is work it would still
+ * have to do. R775gq left this as the open reconciliation; this measures it instead of arguing it. */
+static struct { uint32_t pc; uint64_t n; uint64_t body; } g_pcp[PCP_SLOTS];
+extern uint64_t stub_bridge_ns(void);
+static uint64_t g_pcp_prev_body;
 static uint64_t g_pcp_total, g_pcp_lost, g_pcp_last_ns, g_pcp_dumped, g_pcp_viaLR;
 #define PCP_INTERVAL_NS 1000000ull        /* 1 ms */
 static uint64_t pcp_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
@@ -341,9 +348,12 @@ static void pcp_dump(void){
         for(unsigned j=k+1;j<n;j++) if(g_pcp[idx[j]].n > g_pcp[idx[best]].n) best=j;
         uint32_t t=idx[k]; idx[k]=idx[best]; idx[best]=t;
         uint32_t pc=g_pcp[idx[k]].pc;
-        SLOG("[pcprof] #%02u %s0x%08x  %8llu ms  %5.2f%%", k+1,
-             pc>=RG_ENGINE?"engine+":"", pc>=RG_ENGINE?pc-RG_ENGINE:pc,
-             (unsigned long long)(g_pcp[idx[k]].n/1000000ull), 100.0*(double)g_pcp[idx[k]].n/(double)g_pcp_total);
+        { uint64_t iv=g_pcp[idx[k]].n, bd=g_pcp[idx[k]].body;
+          SLOG("[pcprof] #%02u %s0x%08x  %7llu ms (%5.2f%%) = bridge-body %6llu ms + OVERHEAD %6llu ms (%.0f%% of it)",
+             k+1, pc>=RG_ENGINE?"engine+":"", pc>=RG_ENGINE?pc-RG_ENGINE:pc,
+             (unsigned long long)(iv/1000000ull), 100.0*(double)iv/(double)g_pcp_total,
+             (unsigned long long)(bd/1000000ull), (unsigned long long)((iv-bd)/1000000ull),
+             100.0*(double)(iv-bd)/(double)(iv?iv:1)); }
     }
 }
 /* R775gm: ATTRIBUTE A BRIDGE-BOUNDARY SAMPLE TO ITS CALLER. The first revision recorded resume_pc
@@ -386,23 +396,29 @@ static void pcp_sample_at(sched *S, uint32_t pc){
         if(lr){ pc = lr; g_pcp_viaLR++; }
     }
     if(abshim_pcp_skip_next){        /* the interval just ended contained an idle wait */
-        abshim_pcp_skip_next = 0; g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now; return;
+        abshim_pcp_skip_next = 0; g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now;
+        g_pcp_prev_body = stub_bridge_ns(); return;
     }
+    uint64_t bnow = stub_bridge_ns();
     if(g_pcp_have_prev){
         uint64_t dt = now - g_pcp_last_ns;
+        /* Per-thread counter: if the emulating host thread changed, the delta is meaningless. Drop it
+         * rather than record a negative or absurd body time. */
+        uint64_t db = (bnow >= g_pcp_prev_body) ? (bnow - g_pcp_prev_body) : 0ull;
+        if(db > dt) db = dt;
         if(dt > 0 && dt < 5000000000ull){        /* ignore a >5 s gap: that is a pause, not execution */
             uint32_t key = g_pcp_prev_pc;
             uint32_t h = (key * 2654435761u) >> 16, i;
             for(i=0;i<32u;i++){
                 uint32_t sl=(h+i)&(PCP_SLOTS-1u);
-                if(g_pcp[sl].pc==key || g_pcp[sl].n==0){ g_pcp[sl].pc=key; g_pcp[sl].n+=dt; goto done; }
+                if(g_pcp[sl].pc==key || g_pcp[sl].n==0){ g_pcp[sl].pc=key; g_pcp[sl].n+=dt; g_pcp[sl].body+=db; goto done; }
             }
             g_pcp_lost += dt;
 done:
             g_pcp_total += dt;
         }
     }
-    g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now;
+    g_pcp_prev_pc = pc; g_pcp_have_prev = 1; g_pcp_last_ns = now; g_pcp_prev_body = bnow;
     if(g_pcp_total - g_pcp_dumped >= 2000000000ull){ g_pcp_dumped=g_pcp_total; pcp_dump(); }
 }
 #endif

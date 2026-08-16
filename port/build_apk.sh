@@ -145,7 +145,7 @@ fi
 # ⚠️ It lowers the scheduler slice 16 ms -> 1 ms so bridge-free guest code is not under-sampled, so
 # ABSOLUTE times under this build are not shipping times. The DISTRIBUTION is what transfers.
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then
-    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PCPROF"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PCPROF -DABSHIM_PERF"   # PERF supplies stub_bridge_ns()
     case "$OUT_APK" in
         *pcprof*) ;;
         *) OUT_APK="${OUT_APK%.apk}-pcprof.apk" ;;
