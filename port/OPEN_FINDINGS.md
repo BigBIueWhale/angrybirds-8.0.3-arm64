@@ -9443,6 +9443,50 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775hb — **THE EMULATOR-LEVEL LEVERS ARE EXHAUSTED, AND THE RECORD ALREADY CLOSED THEM. Two suspects checked, both dead before a build was spent.**
+
+With the allocator promoted and the mixer closed, ~90% of a stall is emulated guest execution
+(R775fx), so the remaining question is whether the EMULATOR itself is misconfigured. Two suspects, both
+answered without writing anything:
+
+**1. Hook width — dead, by construction.** A `UC_HOOK_CODE` over a wide range defeats TCG block
+chaining; this repo measures that cost at **1.56x** for mere instruction counting (sched.c:314), and
+it is why `ABSHIM_GPROF` is unusable and why `ABSHIM_SLOWPROF` could not finish a selector-open on the
+phone. But the shipping build's ONLY range hook is
+`uc_hook_add(..., RG_STUB, RG_STUB+RG_STUB_SZ)` — **128 KB of trampoline arena, not the 11 MB
+engine** (`RG_STUB_SZ = 0x20000`). Every other hook in a release build is a single address
+(`a,a`): PNGFAST's Paeth row, ZFAST's `inflate_fast`, NATIVEFRAME's mixer loop. **Guest engine code is
+not hooked at all, so chaining is intact and there is nothing to reclaim.**
+
+**2. `uc_ctl` tuning — CLOSED BY R76, and the record says so.** The knobs exist and are env-driven
+(`ABSHIM_TCG_MB`, `ABSHIM_CPU_MODEL`, `ABSHIM_TLB`, cpu.c:274-314), defaulting to no `uc_ctl` call at
+all. R76 measured them on 2.27 M instructions of REAL engine code:
+
+    TCG buffer default is ALREADY 1024 MB
+    TCG buffer 256 MB              +8.1%
+    baseline REPEAT (A/A control)  +8.1%   <- the same arm, run last: the "gain" is host drift
+    CPU model cortex-a15   BROKEN: 0/125 constructors ran
+    TLB VIRTUAL            BROKEN: 4/125
+
+**The A/A control is what makes that a real closure rather than a shrug** — an arm identical to the
+baseline reports the identical "improvement", so the +8.1% is the host warming up over the length of
+the table, not the knob. This is the same discipline that later caught PCPROF's frequency histogram
+and the CPU-percentage metric.
+
+🧭 **SO THE PERFORMANCE SEARCH HAS CONVERGED, and saying so is more useful than circling.** What was
+found and shipped: the allocator (`ABSHIM_GBINS`, now the default — stall count halved on the A56).
+What was found and priced but costs audio quality: the mixer (`ABSHIM_HALFRATE`, ~7%, the owner's
+call). What was measured and refuted: LZMA (0.86% of wall), shader compilation (27 ms/run),
+`std::string::compare` (null on stalls), `operator new`, the whole "hot C++ leaf" category, hook width,
+and every `uc_ctl` knob. **What remains is emulated guest throughput, which is the wall this port has
+always had, and no instrument built this session found a way through it.**
+
+⏭️ **The honest next steps are not more micro-levers.** They are (a) the bug #5 crash fix, which is
+built and waits only for the phone, and (b) if throughput is ever revisited, a change of KIND — not a
+knob — such as caching the level-selector's re-parsed sprite descriptors so the 2.0 s of work is not
+repeated at all. R775gf measured that work as **identical on every open**, which is the one property
+that makes avoidance possible where optimisation is not.
+
 ## 🧊 R775ha — **THE MIXER IS NOT MIXING SILENCE: 86.3% of its calls do real work. There is no quality-preserving win, so HALFRATE's trade is the only mixer lever.**
 
 R775gu made the audio mixer the one measured lever on the owner's complaint (13% of the selector
