@@ -1213,6 +1213,39 @@ static void emu_dump(const char *why){
  * bpp is nonsense, pngv_entry leaves pngv_active = 0 and this does NOTHING — the emulated body then
  * runs normally. A bridge that cannot handle a case must hand it back, not approximate it. */
 #ifdef ABSHIM_PNGSPAN
+/* R775ho: WHAT IS THE ~51 us PER ROW? R775hm measured the decode window; R775hn then eliminated both
+ * obvious suspects -- un-filtering is native (PNGFAST) and 98% of inflate_fast is native (ZFAST,
+ * 590 declines in 30,591) -- and the atlases turned out to be plain 8-bit RGBA non-interlaced, so
+ * there is no palette expansion or format conversion either. "Something else" is not a number anyone
+ * can build against.
+ *
+ * This splits the decode window exhaustively, using only clocks already trusted here:
+ *      pf    time inside PNGFAST's native un-filter
+ *      zf    time inside ZFAST's native inflate
+ *      emu   the remainder = pngspan - pf - zf, i.e. EMULATED GUEST CODE
+ * `emu` is the CEILING on what a native PNG decode could ever recover, which is the price tag the
+ * standing rule (R775gs: attribution is not removability) demands before that substitution is built.
+ * pf+zf<=pngspan prints on the same line as an invariant, the way R775hm's span<=gap does.
+ *
+ * These are defined whenever PNGSPAN is on but only WRITTEN under ROWSPLIT: the stopwatches cost a
+ * clock read per row and per inflate call, which would inflate pngspan itself and invalidate the 83%
+ * that R775hm already published. Off, they read 0.00 and cost nothing. */
+unsigned long long abshim_rs_pf_ns, abshim_rs_zf_ns;
+#ifdef ABSHIM_ROWSPLIT
+static unsigned long long rs_now_ns(void){
+    /* The announcement lives here, not in the print, because the pf=/zf=/emu= FIELDS are emitted
+     * whenever PNGSPAN is on -- so a probe assertion keyed on those would pass in a build with no
+     * ROWSPLIT stopwatches in it at all. That is precisely the vacuity class test_probelist.sh's
+     * second ratchet was added for (R775hm), and it would have been self-inflicted here. */
+    static int rs_announced = 0;
+    if (!rs_announced) { rs_announced = 1;
+        LOG("[rowsplit] armed — timing PNGFAST's native un-filter and ZFAST's native inflate inside "
+            "the decode window. pf/zf/emu print on the [sheettime] line; emu is the ceiling on what a "
+            "native PNG decode could recover. OBSERVATION ONLY, behaviour unchanged."); }
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (unsigned long long)ts.tv_sec*1000000000ull + (unsigned long long)ts.tv_nsec;
+}
+#endif
 /* R775hm -- see the long note at the read side in bridge_asset.c. Stamped BEFORE the fast/fallback
  * decision so the span covers the decode whether or not PNGFAST handled that row: this must measure
  * the GUEST'S decode, not PNGFAST's share of it. */
@@ -1250,6 +1283,17 @@ static void pngf_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
 }
 #endif
 
+#if defined(ABSHIM_ROWSPLIT) && defined(ABSHIM_PNGFAST)
+/* R775ho: the same hook with a stopwatch around it. Wrapping rather than editing pngf_entry keeps its
+ * fast/fallback logic exactly as PNGFAST proved it (19,679 rows bit-identical, 0 handed back). */
+static void pngf_entry_timed(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+    unsigned long long t0 = rs_now_ns(); pngf_entry(uc, addr, size, user);
+    abshim_rs_pf_ns += rs_now_ns() - t0;
+}
+#  define PNGF_HOOK_FN pngf_entry_timed
+#else
+#  define PNGF_HOOK_FN pngf_entry
+#endif
 static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
     (void)addr; (void)size; (void)user;
     if (!pngv_active) return;
@@ -5324,6 +5368,21 @@ static void zfast_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
     uc_emu_stop(uc);
 #endif
 }
+#ifdef ABSHIM_ROWSPLIT
+/* R775ho: ditto for native inflate -- zfast_cb has a dozen decline paths and none of them are touched. */
+static void zfast_cb_timed(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    /* ONLY count inflate that happens INSIDE a decode window. ZFAST hooks every zlib inflate in the
+     * process, not just PNG's, so accumulating unconditionally billed unrelated inflation to the
+     * decode -- which showed up honestly as 4 lines of "pf+zf exceeds span" on the first run. That
+     * over-count deflates `emu`, i.e. it UNDERSTATES the very thing being measured, so the first
+     * reading (74.5%) is a floor rather than an error. Scoped, the split closes. */
+    if (!abshim_pngspan_first_ns) { zfast_cb(uc,a,z,u); return; }
+    unsigned long long t0 = rs_now_ns(); zfast_cb(uc,a,z,u); abshim_rs_zf_ns += rs_now_ns() - t0;
+}
+#  define ZFAST_HOOK_FN zfast_cb_timed
+#else
+#  define ZFAST_HOOK_FN zfast_cb
+#endif
 
 #ifdef ABSHIM_ZFVERIFY
 static void zfverify_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
@@ -7860,7 +7919,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #endif
 #if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)
     {   uint64_t e = (uint64_t)(RG_ENGINE + 0x75b40cu);
-        if(uc_hook_add(G.cpu.uc,&g_zf_hook,UC_HOOK_CODE,(void*)zfast_cb,0,e,e))
+        if(uc_hook_add(G.cpu.uc,&g_zf_hook,UC_HOOK_CODE,(void*)ZFAST_HOOK_FN,0,e,e))
             LOGE("[zfast] uc_hook_add FAILED — inflate_fast stays emulated");
         else
             LOG("[zfast] armed at engine+0x75b40c (zlib inflate_fast)");
@@ -8201,7 +8260,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
      * run reporting 0 rows checked is not a run reporting 0 mismatches. */
     { static uc_hook hpv[2];
 #ifdef ABSHIM_PNGFAST
-      uc_hook_add(G.cpu.uc,&hpv[0],UC_HOOK_CODE,(void*)pngf_entry,NULL,
+      uc_hook_add(G.cpu.uc,&hpv[0],UC_HOOK_CODE,(void*)PNGF_HOOK_FN,NULL,
                   RG_ENGINE+0x6f538cu, RG_ENGINE+0x6f538cu);
       LOG("[pngfast] armed on png_read_filter_row_paeth_multibyte_pixel (engine+0x6f538c) — the "
           "emulated body is SKIPPED and computed natively; rows it cannot handle are handed back");

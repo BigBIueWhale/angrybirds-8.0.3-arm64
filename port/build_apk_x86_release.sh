@@ -508,6 +508,12 @@ if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NO_PNGFAST
 # the probe assertion refused that build rather than shipping a silent instrument, which is the only
 # reason this was a failed build and not another vacuous result (R775hm).
 if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHEETTIME"; fi
+# ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
+# emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
+# i.e. the price tag R775gs demands before building one. Needs ABSHIM_PNGSPAN (it prints on its line).
+if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWSPLIT"
+  if [ "${ABSHIM_PNGSPAN:-0}" != 1 ]; then echo "FATAL: ABSHIM_ROWSPLIT needs ABSHIM_PNGSPAN"; exit 1; fi
+fi
 if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSPAN"
   if [ "${ABSHIM_SHEETTIME:-0}" != 1 ]; then echo "FATAL: ABSHIM_PNGSPAN needs ABSHIM_SHEETTIME (it prints on its line)"; exit 1; fi
 fi
@@ -774,7 +780,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1283,6 +1289,7 @@ if [ "${ABSHIM_MIXIDLE:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-mixidle.apk";
 if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-sheettime.apk"; fi
 if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nopngfast.apk"; fi
 if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngspan.apk"; fi
+if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowsplit.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so

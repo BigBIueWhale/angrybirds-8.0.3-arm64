@@ -323,7 +323,7 @@ say ""
 # how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
 # not a harness.
 { echo "== instrument lines (last of each) =="
-  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk slowprof gbinsck mixidle sheettime pngspan pngfast zfast lzmatime; do
+  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk slowprof gbinsck mixidle sheettime pngspan rowsplit pngfast zfast lzmatime; do
       # gprof prints a RANKED table, so its tail is the COLDEST rows — reading it from the end is a
       # defect this repo has now hit four times (R775bz twice, R775eo, and again here). Take enough
       # lines to hold a whole table for ranked tags; the last dump's head is then the top of it.

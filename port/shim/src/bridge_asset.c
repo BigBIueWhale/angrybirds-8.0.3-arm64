@@ -19,6 +19,7 @@ extern void abshim_tblhw(const char *name, int n);
 #include <string.h>
 #include <stdint.h>
 #ifdef ABSHIM_PNGSPAN
+extern unsigned long long abshim_rs_pf_ns, abshim_rs_zf_ns;   /* R775ho, defined in jni_entry.c */
 extern unsigned long long abshim_pngspan_first_ns, abshim_pngspan_last_ns;   /* defined in jni_entry.c */
 extern unsigned long abshim_pngspan_rows;
 #endif
@@ -754,12 +755,18 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
               { double _span = (abshim_pngspan_last_ns > abshim_pngspan_first_ns)
                              ? (double)(abshim_pngspan_last_ns - abshim_pngspan_first_ns)/1e6 : 0.0;
                 double _gapms = (double)(_now - _prev_ns)/1e6;
+                double _pf = (double)abshim_rs_pf_ns/1e6, _zf = (double)abshim_rs_zf_ns/1e6;
+                double _emu = _span - _pf - _zf; if (_emu < 0.0) _emu = 0.0;
                 if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms pngrows=%lu pngspan=%.1fms "
-                                        "pngshare=%.0f%% lr=0x%08x owner='%s' next='%s'%s",
+                                        "pngshare=%.0f%% pf=%.2fms zf=%.2fms emu=%.2fms emushare=%.0f%% "
+                                        "lr=0x%08x owner='%s' next='%s'%s%s",
                                         _n, _gapms, abshim_pngspan_rows, _span,
                                         (_gapms > 0.05) ? (100.0*_span/_gapms) : 0.0,
+                                        _pf, _zf, _emu, (_span > 0.05) ? (100.0*_emu/_span) : 0.0,
                                         _lr, _prev_name, g_last_asset,
-                                        (_span > _gapms + 0.5) ? "  <<< BUG: span exceeds gap" : ""); }
+                                        (_span > _gapms + 0.5) ? "  <<< BUG: span exceeds gap" : "",
+                                        (_pf + _zf > _span + 0.5) ? "  <<< BUG: pf+zf exceeds span" : ""); }
+              abshim_rs_pf_ns = 0; abshim_rs_zf_ns = 0;
               abshim_pngspan_first_ns = 0; abshim_pngspan_last_ns = 0; abshim_pngspan_rows = 0;
 #else
             if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms lr=0x%08x owner='%s' next='%s'",

@@ -47873,8 +47873,8 @@ written instead of after — which is exactly what the rule is for.
 
     1,035.2 ms / 16,172 rows  =  64 µs per row
 
-`PNGFAST` already un-filters every one of those rows natively and measures **−1%** on the stall
-(R775hk). So un-filtering is ~1% and **the other ~99% of the decode is still emulated guest code**:
+`PNGFAST` already un-filters those rows natively and measures **−1%** on the stall
+(R775hh — this entry first mis-cited it as R775hk). So un-filtering is ~1% and **the other ~99% of the decode is still emulated guest code**:
 libpng's driver loop, the colour conversion, and the row callbacks. That is a target that covers *all*
 1,035 ms including first-time decodes — nine times the cache's reach — and it is the *same technique
 already proven twice here*, just at a wider boundary: an address-bound native substitution, like
@@ -48000,3 +48000,214 @@ error this entry exists to correct. The clean way to settle it is the pattern R7
 accumulate LZMA nanoseconds **per sheettime interval** by snapshot/diff, the way `pngspan` does, so the
 answer prints on the same line as the gap it must fit inside. That is the next measurement, and
 `-DABSHIM_LZMATIME` now builds for arm64, so it can be made on the phone too.
+
+### The A56's own data closes the cache question harder than the mirror did
+
+Re-attributed, the selector open contains **13 PNG decodes over 13 DISTINCT files. Zero repeats.**
+
+     160.2 ms  MENU_ELEMENTS_1_1.png            94.3 ms  LEVELSELECTION_SHEET_2_1.png
+     149.4 ms  ML_MAIN_MENU_ML_EGG_REWARDS_1.png 88.4 ms  LEVELSELECTION_GRADIENTS_1.png
+     132.4 ms  MENU_ELEMENTS_2_1.png             66.1 ms  ML_MAIN_MENU_ML_MAIN_MENU_1.png
+     104.0 ms  DAILY_CHALLENGE_SHEET_1_1.png     63.7 ms  BACKGROUNDS_GE_1_1.png
+     102.9 ms  ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png  56.7 ms  LEVELSELECTION_SHEET_4_1.png
+     102.8 ms  MENU_GRADIENTS_1.png              51.8 ms  LEVELSELECTION_SHEET_3_1.png
+                                                 29.3 ms  POWERUP_SCHOOL_SHEET_0_1.png
+
+**A decoded-atlas cache therefore saves EXACTLY NOTHING on the open that was measured.** Every decode
+in it is a first decode. It could only ever pay on a *later* open — and R775hm measured that case on
+the mirror at 28% of decode time, with every repeated asset repeating exactly twice and never more.
+
+This is the third independent line of evidence against building it, and it is the one that comes from
+the owner's own hardware: R775hk's "REPEATED IDENTICALLY ON EVERY OPEN" is contradicted **within** an
+open by its own capture, and was never measured **across** opens at all — it was one capture, and the
+phrase was inference presented as measurement.
+
+**The 1,202 ms of PNG decode in that open is real and is 63% of the stall. None of it is redundant.**
+Only a faster decode can touch it, which is why R775hm's native-substitution target is the whole lever
+and the cache is none of it.
+
+### Two corrections to R775hm's own arithmetic, found by checking its denominator
+
+**1. `pngrows` is not the row count.** `PNGFAST` hooks
+`png_read_filter_row_paeth_multibyte_pixel` — the **Paeth** variant only. PNG filtering is adaptive and
+per row, so every row that chose None/Sub/Up/Average is never stamped. Measured against the real IHDR
+heights of the files the capture named:
+
+    THEME_23_1.png          Paeth 1496 of 1991 rows   75%
+    PARTICLES_1.png         Paeth 1227 of 1465 rows   84%
+    POPUPS_SHEET_1_1.png    Paeth 1149 of 1383 rows   83%
+    MENU_ELEMENTS_1_1.png   Paeth  738 of 1006 rows   73%
+
+**≈79% of rows are Paeth**, so the true row count behind 16,172 stamps is ≈20,470, and the per-row cost
+is **≈51 µs, not the 64 µs R775hm reported — an overstatement of ~26%.** The *share* figures in R775hm
+are unaffected (they are ratios of wall clock, not of rows); only the per-row number was wrong, and it
+is exactly the number anyone would use to size a native decoder's expected gain.
+
+`pngspan` itself is not meaningfully affected: at 79% density the expected number of leading
+non-Paeth rows before the first stamp is well under one row, and `span <= gap` held on every line.
+
+**2. …which also means `PNGFAST` covers only ~79% of rows today.** The other ~21% un-filter in
+*emulation*. That is a real, unexploited gap and the fix is trivial in the proven pattern — hook the
+other four filter variants the same way. ⚠️ **But it is not a lever, and the arithmetic says so before
+anyone builds it:** R775hh measured all of `PNGFAST` at **−1%** of the stall, so the missing 21% of
+rows is worth roughly **0.3%**. Recorded so the next session does not rediscover it as an opportunity.
+
+### And the atlases are the SIMPLEST possible libpng input, which matters twice
+
+All 253 PNGs in the tree, by header:
+
+    depth=8  RGBA        interlace=0   241 files
+    depth=8  RGB         interlace=0     5 files
+    depth=8  RGBA        interlace=1     4 files
+    depth=8  PALETTE     interlace=0     3 files
+
+    THEME_23_1.png        2000x1991  8-bit RGBA
+    MENU_ELEMENTS_1_1.png 1014x1006  8-bit RGBA
+    PARTICLES_1.png       1468x1465  8-bit RGBA
+
+Every atlas that matters is **8-bit RGBA, non-interlaced** — the path with *no* palette expansion, *no*
+bit-depth conversion, *no* interlace de-stagger, and *no* transform. That cuts both ways and both are
+useful:
+
+* **It rules out the obvious suspects.** The per-pixel work that usually dominates a libpng decode is
+  not present here, so the ~51 µs/row is not palette lookup or format conversion. Combined with
+  R775hn's elimination of inflate (98% native) and un-filtering (native), the remaining candidates are
+  libpng's per-row driver and **Fusion's row callback copying ~4 KB per row into the destination
+  image** — 1014×4 = 4,056 bytes for MENU_ELEMENTS_1_1, ~84 MB across a whole selector open.
+* **It makes the native substitution much more tractable than feared.** A replacement decoder has to
+  handle one shape — 8-bit RGBA, non-interlaced, zlib IDAT — and can decline everything else to the
+  guest, which is exactly how `ZFAST` and `PNGFAST` are already structured and how they earned their
+  release defaults. The 3 palette and 4 interlaced files are declines, not work.
+
+**Next, and still measurement before construction:** `ABSHIM_ROWSPLIT` splits the decode window into
+native un-filter, native inflate, and emulated remainder. The remainder is the ceiling on what any
+native decode can recover, and until it is measured the substitution has an argument but no price.
+
+---
+
+## 📐 R775ho — **THE NATIVE PNG DECODE HAS A PRICE NOW: 75% of the decode window is emulated guest code. That is ~748 ms of the A56's 1,914 ms selector open (39%), and unlike the cache it covers first-time decodes.**
+
+R775hm/hn established *that* the PNG decode is the selector stall's largest real item and eliminated
+every obvious explanation for its cost: un-filtering is native, 98% of inflate is native, and the
+atlases are plain 8-bit RGBA non-interlaced so there is no palette expansion or format conversion. What
+was left was "something else", which is not a number anyone can build against. `ABSHIM_ROWSPLIT`
+turns it into one.
+
+### The instrument
+
+Two stopwatches, wrapped around the two hooks that are already native, so their proven bodies are not
+touched — `pngf_entry` (PNGFAST's un-filter, 19,679 rows bit-identical) and `zfast_cb` (ZFAST's
+inflate, a dozen decline paths). The split is exhaustive by construction:
+
+    emu = pngspan - pf - zf
+
+and `pf + zf <= pngspan` prints on the same line as a self-check, exactly as R775hm's `span <= gap`
+does. The stopwatches are written **only** under `ABSHIM_ROWSPLIT` — a clock read per row and per
+inflate call would inflate `pngspan` itself and invalidate the 83% already published.
+
+### The instrument caught its own defect on the first run
+
+The first reading flagged **4 windows with `pf+zf exceeds span`**. Real, and the cause was structural:
+`ZFAST` hooks *every* zlib inflate in the process, not just PNG's, so unrelated inflation was being
+billed to the decode. That over-count deflates `emu` — it **understates the very thing being
+measured** — so the first reading was a floor, not an error. Scoped to the decode window:
+
+    decode window total   1031.0 ms   38 windows
+    native un-filter pf     83.9 ms    8.1%
+    native inflate   zf    173.6 ms   16.8%
+    EMULATED        emu    773.6 ms   75.0%   <- the ceiling for a native decode
+    invariant violations:  0  (pf+zf>span)   0  (span>gap)
+
+74.5% → 75.0%. The defect was small and in the safe direction, and it was found because the instrument
+was built to accuse itself rather than to report a number.
+
+### What it prices
+
+Carried to the A56's measured selector open (R775hn's corrected attribution):
+
+    selector open                     1914 ms
+      PNG decode gaps                 1202 ms   63%
+        x 83% row-loop share (R775hm)  998 ms
+          x 75% emulated (this entry)  748 ms   <- 39% of the whole stall
+
+**~748 ms of a 1,914 ms stall**, and — the part that separates this from the cache R775hm killed — it
+applies to **first-time decodes**, which are 100% of the decodes in the measured open (13 files, 13
+distinct, zero repeats). The cache's reach was zero on that screen. This is 39% of it.
+
+⚠️ **Stated limits, so this is not over-read.** It is the **mirror**, not the A56; the two agree on
+mechanism, not on milliseconds. "Ceiling" is honest: a native decoder still has to inflate and
+un-filter, so it cannot recover the 8.1% + 16.8% those already cost — 75% is what is *available*, not
+what a real implementation would land. And `emu` is not yet attributed to a *function*: it is
+libpng's per-row driver plus Fusion's row callback copying ~4 KB per row, which is a hypothesis with
+an arithmetic case (~84 MB of copying across one selector open) and no measurement behind it yet.
+
+### Ghidra, and one more vacuous success
+
+Locating the substitution target needs the disassembler; the hand-rolled xref scan for both
+literal-pool and PC-relative forms found zero references (the library is PIC). Two failures worth
+recording because both **exited 0**:
+
+1. `analyzeHeadless` returned success while reporting `Import failed ... conflicting program file`.
+   The script never ran.
+2. With that fixed, it returned success again — and the script *still* never ran:
+   `SyntaxError: Non-ASCII character ... but no encoding declared`. Jython 2 rejects the em-dashes this
+   record's prose style puts in comments.
+
+**The exit code is not the success signal for `analyzeHeadless`; the script's own end marker is.** With
+`# -*- coding: utf-8 -*-` and ASCII text it runs, and the first ground truth is recorded:
+
+    paeth un-filter (engine+0x6f538c)      FUN_006f5350 @ 0x6f5350 (1080 bytes)
+    inflate_fast    (engine+0x75b40c)      FUN_0075b370 @ 0x75b370 (1308 bytes)
+    LzmaDec_DecodeToBuf (engine+0x76a2f8)  FUN_00769750 @ 0x769750 (3144 bytes)
+
+⚠️ **Do not build on that first line yet.** PNGFAST hooks **0x6f538c**, and the bytes there are
+`e92d47f0` = `push {r4-r10,lr}` — a function *prologue* — yet Ghidra places it 0x3c inside a function
+starting at 0x6f5350. One of the two is wrong about the boundary, and the 16 `UNCONDITIONAL_CALL`
+references reported are references to **0x6f5350**, not to the address this port actually hooks. That
+has to be resolved before any of those callers is treated as libpng's row loop.
+
+### R775ho addendum — `png_read_filter_row` IS `engine+0x6f9fcc`, found from ground truth rather than guessed
+
+R775ho left the substitution target unlocated and warned against trusting Ghidra's boundary. Resolved,
+and every failed search turned out to be evidence.
+
+**Ghidra's boundary is wrong, provably.** It bounds a function at `0x6f5350`, but:
+
+    0x6f5384: 1affffe8
+    0x6f5388: e8bd81f0   pop {r4-r8, pc}      <- FUNCTION END
+    0x6f538c: e92d47f0   push {r4-r10, lr}    <- FUNCTION START, and what PNGFAST hooks
+
+A `pop {…,pc}` immediately precedes it. `0x6f538c` is a genuine function entry; Ghidra merged two
+functions and its 16 reported "callers" are references to the wrong address.
+
+**Four searches for a caller returned zero, and the zeros were the answer.** No ARM `B`/`BL` targets it
+(scanned all conditions). No Thumb `BL`/`BLX` targets it. The address appears nowhere in the file as a
+raw dword, at any alignment. No relocation mentions it. No GOTOFF literal encodes it.
+
+**Because the call is a tail call through a runtime-built table.** The one surviving candidate — a
+PIC literal whose pool sits 40 bytes from its own code, the only one of 8 raw matches that survives the
+constraint that a literal pool lives beside its `LDR` — points into `0x6fa040`, inside this:
+
+    0x6f9fcc: e92d4070   push {r4,r5,r6,lr}          <- function start
+    0x6f9fdc: 88bd8070   pop  {r4,r5,r6,pc}  (cond)  <- early out
+    0x6f9ff4: e8bd4070   pop  {r4,r5,r6,lr}          <- restore, then...
+    0x6fa004: e12fff13   bx   r3                     <- TAIL CALL through the filter pointer
+    0x6fa01c: e08f6006   add r6,pc,r6   \
+    0x6fa024: e08f5005   add r5,pc,r5    |  FIVE filter addresses formed, after the tail call:
+    0x6fa02c: e08f4004   add r4,pc,r4    |  png_init_filter_functions, inlined as the cold
+    0x6fa040: 108fe00e   add lr,pc,lr    |  "table not built yet" path. 0x6fa040 forms 0x6f538c.
+    0x6fa050: e08fe00e   add lr,pc,lr   /
+
+That is `png_read_filter_row` exactly as libpng 1.6.21 writes it — *"if read_filter[0] is NULL,
+initialise the table; then call read_filter[filter-1]"* — with the final call tail-called and the
+initialiser laid out cold. **Five** `add`s is the corroboration: five is how many filter functions
+libpng installs.
+
+    engine+0x6f9fcc   png_read_filter_row    (8 direct callers; one of them is png_read_row)
+    engine+0x6f538c   ...paeth_multibyte_pixel  (already hooked by PNGFAST)
+
+**And it hands the runtime method a bonus.** Because the dispatch is a *tail* call, LR is already
+restored to the grandparent when the filter runs — so **the guest LR at PNGFAST's existing hook names
+`png_read_row`'s call site directly**, one level higher than it would with an ordinary call, with no
+disassembly at all. That is the cheap way to finish locating the row loop, and it needs one `LOG` line
+in a hook this port has shipped for many revisions.
