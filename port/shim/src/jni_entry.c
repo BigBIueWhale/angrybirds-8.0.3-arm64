@@ -4157,7 +4157,25 @@ static void env_dispatch_real(jni_state*J, uint32_t slot){
         G.disp.fatal=1; uc_emu_stop(G.cpu.uc); } break;
     case 21: { uint32_t o=PW; set_r0(tok((*e)->NewGlobalRef(e,real_of(o)),HK_GLOBAL)); } break;
     case 22: { uint32_t o=PW; (*e)->DeleteGlobalRef(e,real_of(o)); ht_delete_ref(HT(),o); } break;
-    case 23: { uint32_t o=PW; (*e)->DeleteLocalRef(e,real_of(o)); ht_delete_ref(HT(),o); } break;
+    /* R775gw: THIS LINE IS WHY ABSHIM_JNITLS ABORTED THE A56 BEFORE ITS MENU (R775ge).
+     *
+     * Under JNITLS `tok()` backs an HK_LOCAL token with a GLOBAL ref (NewGlobalRef, :277), so
+     * `real_of(o)` here is a global. Handing that to DeleteLocalRef is precisely what ART reported:
+     *
+     *     Abort message: 'Attempt to delete global reference reference as local JNI reference'
+     *
+     * It is also a DOUBLE release: `ht_delete_ref` fires the table's local_release for an HK_LOCAL
+     * slot (handle_table.c:217), and that callback is `jnitls_release`, which calls DeleteGlobalRef —
+     * the correct release. So under JNITLS the explicit call is not merely wrong, it is redundant.
+     *
+     * The emulator never caught this over 900 entries (R775fa) because it never exercised this path
+     * or its CheckJNI did not object; the phone aborted on the first launch. A fix validated only
+     * off-device is a fix validated against the paths the emulator happens to take. */
+    case 23: { uint32_t o=PW;
+#ifndef ABSHIM_JNITLS
+               (*e)->DeleteLocalRef(e,real_of(o));
+#endif
+               ht_delete_ref(HT(),o); } break;
     case 24: { uint32_t a=PW,b=PW; set_r0((*e)->IsSameObject(e,real_of(a),real_of(b))); } break;
     case 25: { uint32_t o=PW; set_r0(tok((*e)->NewLocalRef(e,real_of(o)),HK_LOCAL)); } break;
     case 31: { uint32_t o=PW; set_r0(tok((*e)->GetObjectClass(e,real_of(o)),HK_LOCAL)); } break;

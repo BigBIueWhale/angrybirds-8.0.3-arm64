@@ -308,6 +308,34 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
+## 🐛 BUG #5 — **a fixed candidate is waiting; the ONE observation needed is "does it reach the menu"**
+
+`ABSHIM_JNITLS` aborted this phone before its menu (R775ge). The cause was one line of the shim's own
+JNI dispatch handing a JNITLS-promoted GLOBAL ref to `DeleteLocalRef` (R775gw, jni_entry.c:4174).
+Fixed, audited for siblings (there are none), regression-tested at 120 entries on the mirror with zero
+aborts of either kind, and guarded at commit time by `port/validation/test_jnitls_refkind.sh`.
+
+    out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk   d73930a01e985f45
+    (= the allocator fix + bug #5's crash fix, release configuration, no diagnostics)
+
+**⛔ THE MIRROR CANNOT ANSWER THIS ONE.** It never caught the abort across 900 entries; API 36 aborted
+on the first launch. So a clean emulator run is not evidence the phone will boot.
+
+**When the phone is next attached:**
+
+```bash
+. port/validation/lib_install.sh
+install_apk out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk
+bash port/validation/phone_enter_level.sh      # refuses to claim success unless a level really loaded
+```
+
+*Reaches `menus/main_menu.lua` and then a level* ⇒ the abort is gone and bug #5's fix is live on
+hardware for the first time. *Aborts again* ⇒ paste the `Abort message:` line; it names the next
+mismatch as precisely as this one did.
+
+⚠️ **If anything goes wrong, `bash port/validation/restore_clean.sh` puts the known-good build back
+in one command.**
+
 ## 🚨 DEVICE HYGIENE — **I LEFT A DIAGNOSTIC BUILD ON THE OWNER'S PHONE AND BROKE THEIR AUDIO (2026-08-16)**
 
 The owner reported *"audio is completely broken"*. Cause: the last install of a measurement session was

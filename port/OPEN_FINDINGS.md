@@ -9442,6 +9442,49 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛🐛 R775gw — **BUG #5's FIX IS ALIVE AGAIN: the A56 abort was ONE LINE of my own code, found by reading the disassembly of my own dispatch rather than by another soak.**
+
+R775ge retracted `ABSHIM_JNITLS` because it aborted the A56 before the menu:
+
+    Abort message: 'Attempt to delete global reference reference as local JNI reference'
+
+**The cause is `case 23` — `DeleteLocalRef` — in the shim's own JNI dispatch (jni_entry.c:4174):**
+
+    case 23: { uint32_t o=PW; (*e)->DeleteLocalRef(e,real_of(o)); ht_delete_ref(HT(),o); } break;
+
+Under JNITLS, `tok()` backs an `HK_LOCAL` token with **`NewGlobalRef`** (jni_entry.c:277), so
+`real_of(o)` here is a **GLOBAL**. Handing a global to `DeleteLocalRef` is exactly what ART reported,
+and on API 36 it aborts. It is also a **double release**: `ht_delete_ref` fires the table's
+`local_release` for an `HK_LOCAL` slot (handle_table.c:217), and that callback is `jnitls_release`,
+which calls `DeleteGlobalRef` — the correct release. So the explicit call was not merely wrong, it was
+redundant. **Fix: skip it under JNITLS; the slot free already does the right thing.**
+
+🔎 **AND THE AUDIT FOUND NOTHING ELSE.** Every local-ref-specific JNI entry point was checked against
+what JNITLS actually stores: `PopLocalFrame`'s result and `NewLocalRef`'s argument legally accept any
+reference kind, `PushLocalFrame`/`EnsureLocalCapacity` take no references. `DeleteLocalRef` was the
+only one, which is why the phone aborted at exactly one place.
+
+✅ **REGRESSION ON THE MIRROR: 120 entries across two parallel arms, 0 deaths, 0 aborts of either
+kind** — `use of invalid jobject` (bug #5 itself) and `delete global reference` (the new one) both
+zero. The pair still fixes what it fixed, and no longer breaks what it broke.
+
+⛔ **AND THE HONEST LIMIT ON THAT EVIDENCE.** The emulator NEVER caught this bug across 900 entries
+(R775fa) — it either does not take that path or its CheckJNI does not object, while API 36 aborts on
+the first launch. **So a clean mirror run is not evidence that the phone will boot.** The candidate is
+built and waits for hardware: `out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk`. The single
+observation that matters is whether it reaches `menus/main_menu.lua`.
+
+🛡️ **`test_jnitls_refkind.sh` (@stage1) makes this class of bug a COMMIT-TIME failure, not a
+device-time one.** It scans `jni_entry.c` with a real `#if`/`#ifdef` state machine — not the
+preprocessor — and fails if any local-only JNI entry point is handed `real_of(...)` in a JNITLS build.
+Proven both ways: **PASS on the fixed source (7,927 lines scanned), FAIL on the pre-fix source, naming
+line 4174.**
+
+⚠️ **AND IT ALMOST SHIPPED VACUOUS.** The first version used `cpp -fdirectives-only`, which truncates
+at the first missing header: it emitted **462 lines of an 8,000-line file** and reported *"[ OK ] no
+violation"* **on the pre-fix source**. Only the line-count assertion caught it. A guard against
+vacuity is the reason that guard exists — and it is now the reason this one is trustworthy.
+
 ## 🔍 R775gv — **THE MIXER'S COST IS PER-SAMPLE, so there is no quality-preserving win. And I left a diagnostic build on the owner's phone and broke their audio.**
 
 **The measurement.** R775gu showed the mixer is worth 13% of the selector stall and asked the obvious
