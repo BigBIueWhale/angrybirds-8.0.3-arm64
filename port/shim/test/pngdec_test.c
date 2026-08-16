@@ -20,7 +20,11 @@ static void blk(sha*c,const unsigned char*p){
     0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
     0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
     uint32_t w[64],a,b,cc,d,e,f,g,h,t1,t2; int i;
-    for(i=0;i<16;i++) w[i]=(p[i*4]<<24)|(p[i*4+1]<<16)|(p[i*4+2]<<8)|p[i*4+3];
+    /* UBSan: p[i] promotes to int, so p[i]<<24 overflows for any byte >= 0x80. Benign on every
+     * compiler this will meet, and still undefined — caught by -fsanitize=undefined during the
+     * malformed-input fuzz, and fixed rather than tolerated. */
+    for(i=0;i<16;i++) w[i]=((uint32_t)p[i*4]<<24)|((uint32_t)p[i*4+1]<<16)|
+                           ((uint32_t)p[i*4+2]<<8)|(uint32_t)p[i*4+3];
     for(;i<64;i++){ uint32_t s0=ror(w[i-15],7)^ror(w[i-15],18)^(w[i-15]>>3);
                     uint32_t s1=ror(w[i-2],17)^ror(w[i-2],19)^(w[i-2]>>10);
                     w[i]=w[i-16]+s0+w[i-7]+s1; }

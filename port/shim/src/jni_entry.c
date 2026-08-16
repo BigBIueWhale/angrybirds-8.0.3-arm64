@@ -8020,6 +8020,27 @@ static void rv_exit(uc_engine *uc, uint64_t a, uint32_t z, void *u){
             rv_rows, rv_at0, rv_at1, rv_neither, abshim_rv_decoded, abshim_rv_declined, rv_norow);
 }
 #endif
+#ifdef ABSHIM_PNGERRCNT
+/* R775hx: count libpng's OWN complaints. R775hs identified png_struct+0x10c and +0x110 as
+ * error_fn/warning_fn, both pointing into Fusion (engine+0x67d91c, engine+0x67db20), both confirmed
+ * real function prologues, and the mapping corroborated by write_data_fn at 0x118 reading NULL --
+ * exactly what a READ struct must have.
+ *
+ * WHY IT IS ARMED ALONE, BEFORE ANY SKIP EXISTS. The skip (R775ia) leaves libpng's IDAT stream
+ * unconsumed, and whether that matters is a question about Fusion, not a thing to reason about. These
+ * counters answer it with a number. But a skip build reading 0/0 proves nothing unless the UNTOUCHED
+ * build also reads 0/0 -- so the baseline is measured first, with no skip in the binary at all.
+ * A control that shares the thing it controls for is not a control. */
+static unsigned long g_pngerr, g_pngwarn;
+static void pngerr_cb (uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)uc;(void)a;(void)z;(void)u; g_pngerr++;
+    if (g_pngerr <= 4ul) LOG("[pngerrcnt] libpng ERROR callback fired (#%lu)", g_pngerr);
+}
+static void pngwarn_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)uc;(void)a;(void)z;(void)u; g_pngwarn++;
+    if (g_pngwarn <= 4ul) LOG("[pngerrcnt] libpng WARNING callback fired (#%lu)", g_pngwarn);
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8150,6 +8171,18 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_cc_h2,UC_HOOK_CODE,(void*)cc_pos_cb,0,pos,pos))
             LOGE("[callcost] uc_hook_add FAILED — no call-path pricing");
         else LOG("[callcost] armed at engine+0x7c8348/0x7c800c (COUNT ONLY = lower bound on interception)");
+    }
+#endif
+#ifdef ABSHIM_PNGERRCNT
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x67d91cu);   /* libpng error_fn   (png_struct+0x10c) */
+        uint64_t w = (uint64_t)(RG_ENGINE + 0x67db20u);   /* libpng warning_fn (png_struct+0x110) */
+        static uc_hook h_pe, h_pw;
+        if(uc_hook_add(G.cpu.uc,&h_pe,UC_HOOK_CODE,(void*)pngerr_cb, 0,e,e)
+        || uc_hook_add(G.cpu.uc,&h_pw,UC_HOOK_CODE,(void*)pngwarn_cb,0,w,w))
+            LOGE("[pngerrcnt] uc_hook_add FAILED — libpng complaints will NOT be counted");
+        else LOG("[pngerrcnt] armed on libpng's error_fn/warning_fn (engine+0x67d91c / +0x67db20). "
+                 "A BASELINE run should read 0/0; anything else means the untouched build already "
+                 "complains, and a later skip build reading 0/0 would prove nothing.");
     }
 #endif
 #ifdef ABSHIM_ROWVERIFY

@@ -2333,3 +2333,39 @@ uninstall, which wipes saves.
   and `[slowcall]` probes, for `phone_deadzone.sh`. Diagnostic only.
 
 Both fix builds reproduce byte-for-byte from a bare clone offline (R711).
+
+## 🖼️ BUG #6 follow-on — the native PNG decoder needs ONE A/B on the phone
+
+**Do the queued items first** (audio restore, then bug #5's fix). This one is a performance
+measurement, not a fix, and it must not jump the queue.
+
+**What it is.** The level-selector stall is 63% PNG decode over thirteen atlases (R775hn). A native
+decoder now exists, proven byte-identical to libpng on 387 files offline, on 26,001 live rows in the
+running game, and clean under ASan/UBSan against malformed input. On the x86 mirror it is **2.0x**
+faster than the emulated path, which would be **~600 ms of the 1,914 ms stall**.
+
+**Why the phone must decide.** Every one of those numbers is from the mirror. This port has been
+burned by exactly that gap before: `ABSHIM_JNITLS` survived 900 emulator entries and then aborted the
+A56 before it reached the menu (R775ge). Also, the mirror's 2.0x may understate the phone — the A56's
+emulated decode runs at ~26 MB/s effective against the host's 197 MB/s native, so the ratio there
+could be larger (R775hy). It could equally be smaller. **Neither guess is worth acting on.**
+
+**The A/B, once a skip build exists and has passed its own gates:**
+
+    1. bash port/validation/restore_clean.sh          # known-good baseline, normal audio
+    2. open the level selector 3 times, note the feel
+    3. install_apk out/<the skip build>.apk           # install -r ONLY; never adb uninstall
+    4. open the level selector 3 times again
+    5. capture:  adb logcat -d -s abshim | grep -E '\[sheettime\]|\[pngerrcnt\]'
+
+**What decides it, in order:**
+
+* `[pngerrcnt] libpng errors=0 warnings=0` — if this is not zero, STOP and restore. A skip that
+  upsets libpng can still render correct-looking menus for a while; the counter is the only honest
+  signal (R775hx).
+* `gap=` on the atlas reads should fall by roughly half. If it does not move, the mirror's 2.0x did
+  not transfer and the change should not ship, however good the offline numbers look.
+* Anything visually wrong — wrong colours, shifted pixels, garbled atlases — means the row offset or
+  the decode is wrong on ARM. `bash port/validation/restore_clean.sh` puts the good build back.
+
+⚠️ **The decoder is NOT in the deliverable and must not be promoted on mirror evidence alone.**

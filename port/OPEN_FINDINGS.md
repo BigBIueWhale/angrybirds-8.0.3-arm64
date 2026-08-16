@@ -48822,3 +48822,186 @@ host's measured 197 MB/s is ~158 ms, and even at 2-3x slower on the phone that i
 one (2.0x, ~31%) rather than the flattering one.** The A56 has to produce its own number. This is the
 same discipline that R775hv itself applied when it corrected 39% down to 31%: prefer the figure that
 was measured over the figure that was derived, even when the derived one is better news.
+
+### R775hv addendum — the decoder is not a level-selector fix, it is a screen-transition fix
+
+Everything above measures the level selector, because that is the screen the A56 capture covers. The
+mirror run shows the same cost recurring on ordinary level entries:
+
+    3 level entries: 38 PNG decodes over 28 distinct files, 1007 ms total
+      => ~336 ms of PNG decode PER LEVEL ENTRY
+      => ~168 ms saved per entry at the measured 2.0x
+
+**That matters for the complaint that is actually open.** The owner's words were *"lack of
+responsiveness after a menu operation, sometimes for full seconds"*, across *"many operations,
+throughout the app"* — not "the level selector is slow". A cost that recurs on every transition
+loading new atlases fits that description; a one-off menu cost would not.
+
+⚠️ **Limits, stated rather than glossed:** three level entries is a small sample; the mirror is not the
+phone; and the A/B in `ONDEVICE.md` measures the *selector*, because that is where an A56 baseline
+exists. The per-entry figure is a mirror observation that widens the motivation — it is **not** a
+second measured result, and it should not be quoted as one.
+
+### R775ib — what an INTERRUPTED gate looks like, and why `git status` after one is mandatory
+
+Stopping a gate mid-suite (to prevent a commit landing under the wrong message) left the tree looking
+alarming for as long as the gate was still winding down:
+
+    M reports/shots/provenance.tsv
+    ?? a dot-prefixed .negcontrol_verify_<pid>.sh scratch file under port/validation/
+
+and the provenance diff was not cosmetic — it rewrote a **`phone_verify`** row's APK hash from the old
+deliverable to the current one, and added a `phone_verify_audiocore` row:
+
+    -phone_verify  1bf098f32f67d452…  angrybirds-8.0.3-arm64.apk  device:SM-A566B/api36
+    +phone_verify  6a8ee34306be86c5…  angrybirds-8.0.3-arm64.apk  device:SM-A566B/api36
+
+**That row asserts the current deliverable was verified on the A56. No phone was attached at any point
+in this session** (`adb devices` empty, checked again at that moment), so it could not be true.
+
+**The resolution is the important part, and it corrects the first reading.** Once the gate exited
+properly — via the TERM trap R537 added — **its own cleanup restored the file and removed that scratch
+script.** The row was a **transient mid-run state**, exactly what R772z names, not a permanent
+corruption. `test_phoneverify.sh` and `mutation_test.sh` are provenance WRITERS, and a mutation suite
+deliberately modifies and then reverts; interrupting one just catches it between the two halves.
+
+**So the rule is narrower than the alarm suggested, and worth stating precisely:**
+
+* an interrupted gate does **not** permanently falsify the record — it cleans up if allowed to exit;
+* but a commit made **during** that window would capture the transient row as fact, which is precisely
+  the hazard the concurrency guard exists to prevent (R772z), and why it must never be worked around;
+* therefore: never `kill -9` a gate (that skips the trap and leaves both the lock and the mutation),
+  always let TERM take effect, and always `git status` afterwards before committing anything.
+
+The near-miss was mine: I killed the gate for a good reason (it was about to commit under a message
+describing an already-landed commit) and then had to be careful not to commit its half-finished state.
+
+## 🔭 R775ic — **AFTER THE PNG DECODER, LZMA IS THE NEXT LEVER AND IT IS BIGGER. 419.9 ms per level entry against PNG's 335.5 ms — and `.lua` alone is 562 ms of it.**
+
+With the inner decoder finally counted (R775hp: the outer entry undercounts by **19x**), the two
+decompression costs can be compared for the first time. Mirror, 3 level entries:
+
+    PNG decode (all images)   1006.6 ms total    335.5 ms per level entry
+    LZMA (inner LzmaDec)      1259.7 ms total    419.9 ms per level entry
+
+    LZMA by what was being processed:
+      .stream.7z    577.9 ms   (1,136 inner calls)
+      .lua          562.4 ms   (9,775 inner calls)   <- the game's Lua is LZMA-compressed
+      .sheet.json   101.3 ms   (8,201 inner calls)
+      other          18.1 ms
+
+**LZMA is the larger of the two.** That is not what this record has believed.
+
+### How this sits with R773f, precisely — it is not a contradiction
+
+R773f refuted "the LZMA direction" at **0.86% of WALL time**, and that measurement is not overturned
+here. The two are answering different questions:
+
+* **R773f's question:** what share of the whole session is LZMA? Answer: ~1%. Correct, and it is why
+  LZMA was rightly dropped as a *throughput* lever.
+* **The question that is actually open:** what share of the STALLS is LZMA? The owner's complaint is
+  *"lack of responsiveness after a menu operation, sometimes for full seconds"* — a cost concentrated
+  inside asset-loading gaps does not need a large share of wall time to dominate what is felt.
+
+Both are true. A cost can be 1% of a session and 87% of the gap the user is staring at (R775hp
+measured exactly that for `.stream.7z`).
+
+⚠️ **What this does NOT establish.** No native LZMA exists, none has been priced, and R775hv is the
+standing warning against assuming the emulated share is the saving — the replacement work is not free.
+The PNG decoder went 39% → 31% the moment a real implementation could be timed, and LZMA should be
+expected to behave the same way. **This is a target, not a number.**
+
+**Order of work.** Finish the PNG decoder first: it is built, verified on 387 files and 26,001 live
+rows, and blocked only on an A56 A/B. LZMA is the follow-on, and the honest first step there is the
+same one that worked here — build a native decoder, verify it byte-identical offline against an
+independent implementation, and only then measure what it saves.
+
+### The dependency is NOT free this time, unlike the PNG decoder
+
+`pngdec.c` cost nothing to depend on: the NDK ships `zlib.h`/`libz.so` and **libz is a guaranteed
+Android platform library**, so system `inflate()` was used with nothing vendored and nothing
+downloaded — the reproducible-build promise untouched.
+
+LZMA has no such luck. Checked:
+
+    NDK sysroot .../arm-linux-androideabi/28/   ->  no liblzma, no LzmaDec anywhere
+    the shim's only LZMA references              ->  the INSTRUMENTS (LZMATIME, LZPROF), not a decoder
+
+So a native LZMA means **vendoring the 7-Zip LZMA SDK** (public domain, ~1,500 lines for the decoder
+alone). The standing request permits downloading into the app folder, and this repo's discipline
+already has the pattern — Ghidra is fetched "pinned AND sha256-CHECKED" — so it is allowed and
+tractable. But it is a genuinely larger commitment than `-lz` was:
+
+* a third-party decoder enters the build and must be pinned, checksummed, and reproducible from a bare
+  clone like everything else;
+* it must be verified byte-identical against the guest's own output, the way `pngdec.c` was — and LZMA
+  has no convenient independent reference in another language the way Python's `zlib` gave one for PNG,
+  so the reference would likely have to BE the guest's output, which is weaker evidence;
+* and R775hv's warning applies unchanged: the emulated share is not the saving.
+
+**None of that argues against doing it — it argues for pricing it before starting, which is the rule
+that has held all session.** Finish the PNG decoder's A56 A/B first; it is built and verified, and it
+will also calibrate how well a mirror-measured ratio transfers to the phone, which is exactly the
+number an LZMA estimate would need.
+
+### The `.lua` attribution, checked rather than assumed
+
+"562 ms of LZMA on `.lua` owners" only means something if the Lua assets are actually LZMA-packed.
+Checked, by leading bytes:
+
+    LZMA raw stream (5d 00 ...)   11 files    e.g. SmartFrame.lua
+    7z container                   8 files    e.g. GSAchievementDialog.lua
+    high-entropy binary           23 files    e.g. UGCLevel9.lua, ActivatedState.lua
+    plain text or Lua bytecode     0 files
+
+`0x5d` is the standard LZMA properties byte (lc=3, lp=0, pb=2), so LZMA is confirmed **directly** for
+the first group and by container for the second. The remaining files are opaque but demonstrably not
+text — nothing in the tree ships as readable Lua.
+
+So the attribution stands: the 9,775 inner-LzmaDec calls during `.lua` gaps are those files being
+unpacked. ⚠️ Stated at its actual strength: **confirmed for 19 of 42 by signature, consistent for the
+rest** — not "all Lua is LZMA", which the data does not show.
+
+### The in-place un-filter, validated on the whole corpus and landed for MEMORY, not speed
+
+R775hv proposed un-filtering in place and measured ~4% on a 38-image subset. On the full corpus:
+
+    byte-identical to the committed decoder on ALL 387 images
+    committed: 1.70 / 1.70 s
+    in-place : 1.67 / 1.67 s      ~2%
+
+**~2%, not 4%** — the subset was flattering because the full corpus contains many small images where
+fixed costs dominate. The record takes the 2%.
+
+It is landed anyway, for the reason that was always the stronger one: **one buffer instead of two
+halves peak memory** — 15.9 MB rather than 31.9 MB for the 2000x1991 atlas. A phone decoding thirteen
+atlases during a screen transition cares about that more than about 2%.
+
+The pass is safe by construction, not by testing: row `y` reads at `raw[y*(stride+1)+1]` and writes at
+`raw[y*stride]`, always `y+1` bytes behind, so a forward pass cannot clobber what it still needs; the
+`None` filter uses `memmove` because the regions overlap by design. The 387-image identity check is
+the evidence that the construction argument is right.
+
+### ⚠️ `declined=0` means the FALLBACK PATH HAS NEVER RUN
+
+R775hw reported `images decoded=42 declined=0, skipped rows=0`, and that reads as unambiguous good
+news: every image the game loaded was the supported shape. It also means something less comfortable —
+**the decline path was never exercised.**
+
+That matters for the skip, not for the verify. Under `ROWVERIFY` a decline is inert: nothing is
+compared, nothing is written. Under `ROWFAST` a decline is the safety mechanism itself — it is what
+must happen when a palette or interlaced image appears, and if it is wrong the guest gets a row that
+was never decoded, or no row at all.
+
+By construction it is the safe default: `rf_entry` returns without touching `PC`, so the guest's
+`png_read_row` runs exactly as it always has. But "by construction" is what was also said about the
+row offset before R775hw counted both candidates and found 354 rows matching the other one.
+
+**Before `ROWFAST` ships, the decline path must be deliberately exercised** — e.g. a build flag that
+declines every Nth image, confirming the game still renders those and that `[rowfast]` reports the
+declines. There are 3 palette and 4 interlaced PNGs in the tree that the game apparently never loads in
+these runs; forcing declines is the only way to know the fallback works before a user's device is the
+first thing to try it.
+
+This is the same class as the uncollected instruments found five times this session: a path that never
+ran cannot be said to work, and `0` in a counter is not evidence that the zero case is handled.

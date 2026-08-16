@@ -7,9 +7,17 @@
  * 75.0%**. R775hr then showed the cost tracks ROWS, not pixels (r=0.849 vs 0.726): it is libpng's
  * per-row driver being interpreted ~9,865 times per selector open, ~122 us each on the A56.
  *
- * That 75% is what this replaces. The prize is ~748 ms of a 1,914 ms stall, and unlike the
- * decoded-atlas cache R775hm killed, it applies to FIRST-time decodes — which were 100% of the decodes
- * on the screen actually measured (13 files, 13 distinct, zero repeats).
+ * That 75% is what this replaces -- but NOT all of it. R775hv measured this decoder against the
+ * emulated path on the same host, same 38 images: 1006.6 ms -> 500 ms, i.e. 2.0x. Carried to the A56's
+ * 1,202 ms of PNG decode that is ~600 ms of a 1,914 ms stall, **~31%**.
+ *
+ * ⚠️ An earlier version of this comment said "~748 ms ... 39%", derived from the 75% emulated share
+ * before this decoder existed to be timed. That was wrong: an emulated share is only the prize if the
+ * replacement is free, and at 197 MB/s it is not. The measured figure is 31%; do not restore the 39%.
+ *
+ * Unlike the decoded-atlas cache R775hm killed, this applies to FIRST-time decodes — 100% of the
+ * decodes on the screen actually measured (13 files, 13 distinct, zero repeats) — and it recurs on
+ * every screen transition, ~336 ms of decode per level entry (R775hz).
  *
  * WHAT IT DELIBERATELY DOES NOT DO
  * --------------------------------
@@ -121,17 +129,20 @@ int abshim_png_decode(const unsigned char *file, size_t len, abshim_png *out)
      * else, or a short count, is a decline -- a partially-decoded atlas must never be handed on. */
     if (!((zr == Z_STREAM_END || zr == Z_BUF_ERROR) && produced == raw_sz)) { free(raw); return 0; }
 
-    /* ---- un-filter into the final RGBA buffer ---- */
-    unsigned char *px = (unsigned char *)malloc((size_t)out_sz);
-    if (!px) { free(raw); return 0; }
+    /* ---- un-filter IN PLACE, into the front of the same buffer ----
+     * Row y is filtered at raw[y*(stride+1)+1] and un-filters to raw[y*stride]. The destination is
+     * always (y+1) bytes BEHIND the source, and each byte is read before the byte at its own index is
+     * written, so a forward pass cannot clobber data it still needs. This removes a second
+     * ~98 MB-per-run allocation and the copy between the two. */
+    unsigned char *px = raw;
     for (uint32_t y = 0; y < h; y++) {
         const unsigned char ft  = raw[(size_t)y * (stride + 1)];
         const unsigned char *src = raw + (size_t)y * (stride + 1) + 1;
-        unsigned char *dst       = px  + (size_t)y * stride;
+        unsigned char *dst       = raw + (size_t)y * stride;
         const unsigned char *up  = y ? (px + (size_t)(y - 1) * stride) : NULL;
         switch (ft) {
         case 0:                                                   /* None */
-            memcpy(dst, src, (size_t)stride);
+            memmove(dst, src, (size_t)stride);   /* overlapping by construction: memmove, not memcpy */
             break;
         case 1:                                                   /* Sub */
             for (uint64_t x = 0; x < stride; x++)
@@ -156,11 +167,9 @@ int abshim_png_decode(const unsigned char *file, size_t len, abshim_png *out)
             }
             break;
         default:
-            free(raw); free(px); return 0;                        /* unknown filter -> decline */
+            free(raw); return 0;                                  /* unknown filter -> decline */
         }
     }
-    free(raw);
-
     out->w = w; out->h = h; out->stride = (uint32_t)stride; out->pixels = px;
     return 1;
 }

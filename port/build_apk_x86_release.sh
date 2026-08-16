@@ -534,6 +534,10 @@ fi
 # ABSHIM_ROWVERIFY=1 — R775hu. Decodes every PNG natively at AAsset_getBuffer and compares each row
 # against what the guest's png_read_row produced. VERIFY ONLY: writes nothing, skips nothing, so the
 # deliverable's behaviour is untouched. Also reports whether pixels start at row_buf or row_buf+1.
+# ABSHIM_PNGERRCNT=1 — R775hx. Counts libpng's own error/warning callbacks. Armed independently so a
+# BASELINE can be taken with no skip in the build: if the untouched game already warns, a skip build
+# that warns proves nothing.
+if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGERRCNT"; fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWVERIFY"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSTRUCT"; fi
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGCALLER"; fi
@@ -806,7 +810,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1319,6 +1323,7 @@ if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowsplit.apk
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngcaller.apk"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngstruct.apk"; fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowverify.apk"; fi
+if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngerrcnt.apk"; fi
 if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
