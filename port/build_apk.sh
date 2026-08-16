@@ -137,6 +137,16 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_SHEETTIME=1 — R775gi, on arm64. Times the GAP between consecutive *.sheet.json reads, which
+# IS the guest's processing of the previous one (no other bridge call occurs between them), and logs
+# the guest LR so the caller can be named. Wall clock, so unlike SLOWPROF it is immune to R773f.
+if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHEETTIME"
+    case "$OUT_APK" in
+        *sheettime*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-sheettime.apk" ;;
+    esac
+fi
 # ABSHIM_SLOWPROF=1 — R775fy/ga, on arm64. Ranks the GUEST BLOCKS executed inside ONE slow call, by
 # snapshot/diff of the gprof table at that call's entry and exit. This is what names the code behind
 # R775gf's 2.0-second level-selector stall (94% REST, i.e. guest CPU, ~42 ms per 240-byte sheet.json).

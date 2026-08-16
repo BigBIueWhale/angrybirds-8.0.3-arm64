@@ -9442,6 +9442,93 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧭 R775gk — **THE OWNER'S STEER: substitute a CATEGORY, not a symptom. What blocks it is that every guest profiler here ranks BYTES, so the category cannot be enumerated.**
+
+On seeing R775gj the owner said PNG atlas decode *"sounds like something that could be extracted from
+the emulation"*, and added the important half: *"ideally this type of thing should not be to only fix
+a very specific narrow symptom, but a whole category of such functions."* That is the right frame and
+it is worth writing down properly, because this repo has been doing the narrow version four times over.
+
+**WHAT ALREADY EXISTS — four hand-found substitutions, each a separate investigation:**
+
+    ABSHIM_PNGFAST    libpng Paeth un-filter row      engine+0x6f538c   ON in release (R107: A56 A/B won)
+    ABSHIM_ZFAST      zlib inflate_fast               native module     ON in release (load 29.9 -> 23.4 s)
+    ABSHIM_ADLERFAST  adler32                         native module     ON in release
+    ABSHIM_SYNMEMCMP  memcmp, as synthesised ARM32     RG_SYN blob       opt-in (fps A/B was noise)
+
+⚠️ **AND NOTE WHAT PNGFAST IS NOT.** It replaces ONE FUNCTION — the Paeth row filter — not PNG decode.
+A menu atlas still costs **322 ms with PNGFAST live** (R775gj), so the remainder is the rest of the
+libpng/zlib driver, the format conversion, or the GL upload. "PNG is already native" is false and must
+not be used to close this.
+
+🧱 **THE STRUCTURAL OBSTACLE, stated plainly.** libpng and zlib are **statically linked into the 11 MB
+engine**, so there is no import to rebind — which is exactly why PNGFAST hooks a raw ADDRESS. A
+categorical substitution therefore needs a list of *addresses worth substituting*, ranked by TIME.
+
+**This project cannot currently produce that list.** Every guest-side profiler it owns ranks EMULATED
+BYTES: `ABSHIM_GPROF`, its `gprofd` interval variant, and `ABSHIM_SLOWPROF`. R773f measured what that
+costs — LZMA is ~20% of bytes and **0.86% of wall time**, a 24x overstatement — and R775gg walked into
+the same trap again. Byte-share found PNGFAST (R102) and it was right that time; it also found LZMA and
+was wrong by 24x. **A category cannot be enumerated with an instrument that is right by luck.**
+
+⏭️ **SO THE PREREQUISITE IS A TIME-RANKED GUEST PROFILER, and it is the same gap R775gg named.**
+A sampling profiler: a second host thread reading the emulated PC on a timer, histogrammed by guest
+address. That is ~100 lines, it is the standard tool, and it converts "which guest code is expensive"
+from a 24x-uncertain inference into a measurement. **Every candidate for the owner's category — the
+rest of the PNG path, the Ogg decoder, the JSON/atlas parser, the physics step — falls out of one such
+profile.** Build that before writing another hand-found substitution.
+
+📌 **A per-asset wall clock already exists and should be reused meanwhile** (`ABSHIM_SHEETTIME`,
+R775gj): the gap between consecutive bridge calls is honest wall-clock time and needs no profiler at
+all. It is how the 2.0 s stall got attributed correctly after the byte profiler failed twice.
+
+## 🎯🎯🎯🎯🎯🎯🎯 R775gj — **THE LEVEL-SELECTOR STALL IS PNG ATLAS DECODING, MEASURED PER ASSET IN MILLISECONDS. And it refutes R775gf's own attribution, which was arithmetic.**
+
+R775gg concluded that no byte-ranked profiler could answer "what costs the 2.0 s". The answer did not
+need a profiler at all. **The gap between two consecutive asset reads IS the guest's processing of the
+first one** — the R775gf capture proves no other bridge call occurs between them — so `ABSHIM_SHEETTIME`
+timestamps every `AAsset_getBuffer` and logs the interval plus the guest LR. Wall clock, exactly
+scoped, immune to R773f's byte-vs-time trap.
+
+⛔ **FIRST RESULT: IT REFUTED MY OWN HEADLINE.** R775gf said "~42 ms per 240-byte sheet.json". Measured:
+
+    [sheettime] #189 gap=1.9ms  GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json
+    [sheettime] #190 gap=1.7ms  GROUNDS_MOVIE_THEME_GROUND_1.sheet.json
+    [sheettime] #193 gap=1.8ms  GROUNDS_THEME_16_GROUND_1.sheet.json      ... 1.5-1.9 ms, all 48
+
+48 × ~1.7 ms = **~82 ms, 4% of the stall.** The 42 was `2014 / 48` — a total divided by a count and
+asserted as causation. It survived one commit because it *sounded* like a measurement.
+
+✅ **SECOND RESULT: THE REAL COST, AND IT IS TEXTURE DECODE.** Excluding the 36,928 ms idle gap before
+the tap, the remaining **1,915 ms across 68 assets ≈ the whole 2,014 ms stall**, and it is concentrated
+in the menu ATLASES, not the ground sheets:
+
+     321.8 ms  data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json
+     160.2 ms  data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json
+     149.4 ms  data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json
+     132.4 ms  data/images/1024x768/MENU_GRADIENTS_1.sheet.json
+     104.0 ms  data/images/base/INGAME_BIRDS.compo.json
+     102.9 ms  data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json
+     102.8 ms  data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json
+
+And the window after the dearest one contains exactly one thing:
+
+    [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' len=1520 buf=ok
+    [AAsset_open]      'data/images/1024x768/MENU_ELEMENTS_1_1.png' -> ok      <- the 322 ms is HERE
+
+**The `.sheet.json` is a descriptor that names a PNG; the cost is decoding that PNG.** The ground
+sheets are cheap precisely because their atlases are already resident — they are 1.5 ms of bookkeeping.
+
+🧭 **ALL 69 assets share ONE caller: guest LR `0x406d062c`** (engine+0x6d062c). That is the entry point
+an `ABSHIM_LZMATIME`-style wall-clock hook would attach to, if a finer split is ever needed.
+
+⏭️ **NEXT — and check the record first, because `ABSHIM_PNGFAST` ALREADY EXISTS** and its `pngfast` tag
+is live in these captures. So PNG decode is *already* natively accelerated and a menu atlas still costs
+322 ms. The question is therefore **not** "write a native PNG decoder" but **which part of the
+atlas path is left**: the decode PNGFAST does not cover, the guest-side pixel handling, or the GL
+upload. Measure that split before proposing anything — R773f and this very entry are what happens
+otherwise.
+
 ## 🛑 R775gg — **`ABSHIM_SLOWPROF` CANNOT ANSWER R775gf ON THE PHONE, for two independent reasons, and the profile it produced would have been wrong twice over.**
 
 R775gf named the cost (48 `*.sheet.json` at ~42 ms each) but not the guest code. `ABSHIM_SLOWPROF` was
@@ -9474,7 +9561,14 @@ depend on this: opening the selector is 2.0 s, 94% guest CPU, 48 sheet files, ±
 🐛 **The phone was returned to the clean build** `6a8ee34306be86c5` after this run; a GPROF build
 is drastically slower than shipping and must never be left installed.
 
-## 🎯🎯🎯🎯🎯🎯 R775gf — **"THE LEVEL SELECTOR IS EXTREMELY SLOW" IS 2.0 SECONDS, EVERY TIME, AND IT IS 48 SPRITE-SHEET JSON FILES AT ~42 ms EACH. Measured on the owner's phone, attributed to the gesture.**
+## 🎯🎯🎯 R775gf (ATTRIBUTION CORRECTED BY R775gj) — **"the level selector is extremely slow" IS 2.0 SECONDS, EVERY TIME. The 2.0 s is measured; the "42 ms per sheet.json" in this entry is WRONG.**
+
+> ⛔ **CORRECTION (R775gj).** The stall figure below stands — 2014 ms, ±1%, 94% guest CPU, measured on
+> the A56 and attributed to the gesture. **The CAUSE stated below does not.** "~42 ms per 240-byte
+> sheet.json" was **2014 ÷ 48**: arithmetic presented as a per-item cost, which is the exact error this
+> file warns about elsewhere ("~20 hops from the timing would have been arithmetic, not a
+> measurement"). Measured directly with `ABSHIM_SHEETTIME`, a sheet read costs **1.5–1.9 ms**, so all
+> 48 are **~82 ms = 4% of the stall**. See R775gj for where the other 96% actually is.
 
 Every performance measurement in this file so far has been LEVEL ENTRY, because that is what a headless
 harness can drive. The owner's actual words were *"the level selector is still extremely slow"* and

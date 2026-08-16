@@ -18,6 +18,14 @@ extern void abshim_tblhw(const char *name, int n);
 #include <dlfcn.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef ABSHIM_SHEETTIME
+/* At FILE SCOPE and under this flag. The three other `#include <time.h>` in this TU all sit INSIDE
+ * other probes' #ifdef blocks (ASSETRO at :69 and the open-burst probe at :156), so building with
+ * only ABSHIM_SHEETTIME left clock_gettime undeclared and the build failed — while the flag still
+ * produced a `-sheettime-` APK with the probe absent from it. R731b's rule exactly: a requested probe
+ * missing from the binary must never look like a clean run. */
+#include <time.h>
+#endif
 #include <stdio.h>
 
 typedef void*   (*fromJava_t)(void*, void*);
@@ -690,6 +698,31 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
          * byte lands in uninitialised guest heap (benign zeros in a fresh process, GARBAGE in a
          * long-running one) -> non-deterministic runaway parse. The NUL bounds the parser. */
         uint32_t g=0; if(buf&&len>0){ g=galloc_malloc(c->asset_heap,(uint32_t)len+1u); if(g){ uc_mem_write(c->uc,g,buf,(uint32_t)len); uint8_t z=0; uc_mem_write(c->uc,g+(uint32_t)len,&z,1); abuf_put(at,g); } }
+#ifdef ABSHIM_SHEETTIME
+        /* R775gi: WALL CLOCK for R775gf's 2.0 s level-selector stall, without a profiler. R775gf counted the
+         * work (48 *.sheet.json, ~240 bytes each => ~42 ms per file) but not WHICH guest code spends it, and
+         * SLOWPROF cannot say (R775gg: its premise failed under GPROF on the phone, and it ranks emulated
+         * BYTES, which R773f showed overstates the LZMA range coder 24x).
+         * THE GAP BETWEEN TWO CONSECUTIVE SHEET READS *IS* THE GUEST'S PROCESSING OF THE FIRST: the R775gf
+         * capture shows 69 AAsset calls inside that window and no other bridge call between them. So this
+         * bounds the per-file cost in MILLISECONDS. The guest LR goes with it, naming the return address
+         * of whatever called getBuffer for a sheet — the entry point an LZMATIME-style hook would need. */
+        if (g_last_asset) { size_t _sl = strlen(g_last_asset);
+          /* R775gj: widened from *.sheet.json to EVERY asset. Restricted to sheets it measured
+           * 1.5-1.9 ms each -- 48 of them is ~82 ms, i.e. 4% of the 2014 ms stall -- which REFUTES
+           * R775gf's "~42 ms per file". That 42 was 2014/48: arithmetic presented as a per-item cost.
+           * The other 96% is not in the sheet reads and has to be FOUND, not divided out. */
+          {
+            static unsigned long long _prev_ns = 0; static unsigned _n = 0;
+            struct timespec _ts; clock_gettime(CLOCK_MONOTONIC, &_ts);
+            unsigned long long _now = (unsigned long long)_ts.tv_sec*1000000000ull + (unsigned long long)_ts.tv_nsec;
+            uint32_t _lr = 0; uc_reg_read(c->uc, UC_ARM_REG_LR, &_lr);
+            static int (*_rl)(int,const char*,const char*,...) = 0; static int _t = 0;
+            if(!_t){ _t=1; _rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print"); }
+            if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms lr=0x%08x '%s'",
+                                    _n, (double)(_now - _prev_ns)/1e6, _lr, g_last_asset);
+            _prev_ns = _now; _n++; } }
+#endif
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: getBuffer length -> pin empty (len=0) assets */
           if(!t){t=1; rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
           if(rl) rl((len>0&&g)?4:6,"abshim","[AAsset_getBuffer] '%s' len=%lld buf=%s g=0x%x%s",g_last_asset,(long long)len,buf?"ok":"NULL",g,(len>0&&!g)?" <<< GALLOC-FAIL(null data ptr!)":((len>0)?"":" <<< EMPTY")); }
