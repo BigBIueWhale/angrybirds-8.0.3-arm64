@@ -499,6 +499,18 @@ if [ "${ABSHIM_MIXIDLE:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_MIXIDLE"; fi
 # existed only in build_apk.sh, so setting it here silently did nothing and the "off" arm kept
 # PNGFAST — caught by grepping the .so for its armed-message rather than trusting the env var.
 if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NO_PNGFAST"; fi
+# ABSHIM_PNGSPAN=1 — R775hm. Times the guest PNG decode (first Paeth row to last) and prints it on
+# sheettime's own line, so span/gap answers whether the atlas gaps ARE decode. Needs ABSHIM_SHEETTIME.
+# ABSHIM_SHEETTIME=1 — R775gi. Wall clock between consecutive asset reads. THIS LINE WAS MISSING:
+# the flag was listed in the probe-presence assertion at the bottom and honoured by the arm64
+# build_apk.sh, but no line here ever added -DABSHIM_SHEETTIME, so every sheettime capture to date
+# came from the phone and the mirror could not reproduce one. Requesting it built a .so without it;
+# the probe assertion refused that build rather than shipping a silent instrument, which is the only
+# reason this was a failed build and not another vacuous result (R775hm).
+if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHEETTIME"; fi
+if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSPAN"
+  if [ "${ABSHIM_SHEETTIME:-0}" != 1 ]; then echo "FATAL: ABSHIM_PNGSPAN needs ABSHIM_SHEETTIME (it prints on its line)"; exit 1; fi
+fi
 # ABSHIM_GBINSCK=1 — R775gc. Arms the bins-only invariant sweep inside a release build. Needs GBINS
 # (there are no bins to check without it) and GWALK for the GW_LOG macro.
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GBINSCK -DABSHIM_GBINS -DABSHIM_GWALK"; fi
@@ -762,7 +774,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1268,7 +1280,9 @@ if [ "${ABSHIM_BRTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-brtime.apk"; f
 if [ "${ABSHIM_GWALK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gwalk.apk"; fi
 if [ "${ABSHIM_GBINS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbins.apk"; fi
 if [ "${ABSHIM_MIXIDLE:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-mixidle.apk"; fi
+if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-sheettime.apk"; fi
 if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nopngfast.apk"; fi
+if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
 # R775fm: GPROF's name is set in the ASSIGNMENT-form block above, which other flags override — so

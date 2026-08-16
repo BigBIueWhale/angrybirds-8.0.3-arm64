@@ -47774,3 +47774,114 @@ it is now written down as a KNOWN GAP rather than assumed covered. One cannot be
 **Why bother recording this.** These constraints belong to the person whose machine and phone this
 runs on, not to the project. A future session inherits the tests automatically; it inherits my
 memory of the rules only if they are written where it will look. This is that place.
+
+---
+
+## 🔬 R775hm — **THE ATLAS GAP *IS* THE DECODE (83%, reconciled). BUT ONLY 23% OF DECODE TIME IS REPEAT WORK, SO THE DECODED-ATLAS CACHE R775hk NAMED IS A ~23% LEVER, NOT AN 85% ONE. Do not build it. The decode ITSELF is the target: 64 µs per row, and PNGFAST covers ~1% of it.**
+
+R775hk ended by naming a decoded-atlas cache as "the only lever" and pricing it at "up to ~1.6 s of a
+2.0 s stall" — then, correctly, refused to build it before an experiment. This is that experiment. It
+says the cache is worth roughly a quarter of what that sentence implies, and it found the real target
+on the way.
+
+### What R775hk actually established, and what it did not
+
+It measured the **gap** between consecutive asset reads and found 15 gaps ≥50 ms totalling 1,618 ms of
+a 1,914 ms selector open. A gap is an **upper bound**: it says "1,618 ms elapses after these reads",
+not "1,618 ms is spent decoding". Building on that is precisely the **R775gs** mistake — an 11%
+attribution for `std::string::compare` that delivered exactly zero, because *attribution is not
+removability*.
+
+### The removal experiment cannot be run here
+
+The first attempt was the **ABSHIM_NOMIX trick**: make the work impossible and diff the stall.
+`ABSHIM_ATLASSKIP` served a 1×1 PNG in place of every atlas ≥20 KB, so the guest would decode one
+pixel instead of a million.
+
+    [atlasskip] #1 served a 1x1 PNG for '...' — MEASUREMENT ONLY
+    [FAIL] never reached a level — nothing below would mean anything
+    FATAL: app not running after launch
+
+It kills the app before the first level: the sheet's UV coordinates assume the real atlas dimensions.
+**Removal is not available for this one**, and the flag was deleted rather than left as a trap.
+
+### So measure the decode instead of removing it — `ABSHIM_PNGSPAN`
+
+`PNGFAST` already hooks the Paeth row filter at `engine+0x6f538c`, **once per row of every PNG**.
+First row to last row *is* the libpng decode, in wall-clock ms, inside the guest. `PNGSPAN` stamps
+every row and prints the span **on `[sheettime]`'s own line**, next to the gap it must fit inside:
+
+    [sheettime] #N gap=104.2ms pngrows=1227 pngspan=84.8ms pngshare=81% lr=0x... 'HUD_INGAME_1.compo.json'
+
+`span > gap` is an invariant the instrument cannot violate without being wrong, and it prints
+`<<< BUG: span exceeds gap` if it ever does. **0 violations in 1,445 lines.** This is the R775-standing
+rule that a new instrument must be reconciled against a trusted one — here on the same line, plus an
+independent row count from `[pngfast]`: **sheettime saw 16,172 Paeth rows, pngfast reported 16,000**
+(it prints every 4,000, so truth is 16,000–19,999). **CONSISTENT.**
+
+### THREE defects found before a single number was trustworthy
+
+1. **`-DABSHIM_SHEETTIME` was never wired into the x86 mirror script.** Every sibling flag has a line
+   adding its `-D`; this one had none — it existed only in the arm64 `build_apk.sh`, which is why every
+   sheettime capture in this record came from the phone and the mirror had never produced one.
+   Requesting it built a `.so` without it. **The probe-presence assertion refused the build** rather
+   than shipping a silent instrument — the only reason this was a failed build and not a vacuous result.
+2. **`emu_hangwatch.sh` never extracted `[sheettime]` at all.** The tag was absent from its tag list, so
+   a correctly-built, correctly-firing probe produced **zero lines**, which reads exactly like "the
+   instrument found nothing". `test_probelist.sh` does not cover this: it checks that a flag is asserted
+   by the *build*, not that the *harness* collects it. **That is a third vacuity class** — the suite that
+   ran, produced output, and had it thrown away downstream.
+3. **The cap truncated the answer, again.** With the tag added at the default cap the capture held
+   *exactly* 1,500 lines, every one reading `pngrows=0`. That is not "no decoding happened" — `tail`
+   keeps the LAST reads and **the atlas decodes all happen during startup**, in the part thrown away.
+   Cap is now `ABSHIM_SHEETTIME_LN` (this run used 20,000; 1,447 lines produced, so untruncated).
+
+### The result
+
+Over 3 level entries on the mirror, 1,445 asset reads, **38 of them followed by PNG decoding**:
+
+    total gap on decoding reads   1,241.1 ms
+    measured decode                1,035.2 ms   ->  83%    of the gap IS the decode
+    per-read decode share          81% .. 91%   (every single one; a very tight distribution)
+
+**R775hk's attribution is confirmed.** The gap after an atlas read is the decode, not bookkeeping
+around it. `PNGFAST` handled all 16,172 rows natively with **0 handed back**.
+
+### …and the number that kills the cache
+
+A cache can only ever recover a **repeat** decode. Splitting the same 1,035 ms by whether the asset had
+been decoded before:
+
+    FIRST-time decode      792.2 ms   77%    a cache CANNOT remove this — it must run once
+    REPEAT decode          243.0 ms   23%    this, and only this, is what a cache recovers
+                           10 repeats of 38 decodes; 28 distinct assets
+
+Every repeated asset repeats exactly **twice**, never three times, across three level entries — so the
+engine **already avoids most re-decoding on its own**. That directly contradicts R775hk's headline
+"REPEATED IDENTICALLY ON EVERY OPEN", which was inferred from a single capture rather than measured
+across opens. ⚠️ **Caveat, stated rather than buried:** this is the mirror over 3 entries, and the A56's
+selector-open pattern is not proven identical. The check is cheap when the phone returns — one capture
+with `ABSHIM_SHEETTIME_LN` high, counting repeats. But the burden has moved: the cache now has to earn
+its megabytes-per-atlas in a 32-bit guest heap on a **23% share of a 1.0 s budget**, not an 85% one.
+
+**Do not build the decoded-atlas cache.** This is R775gs a second time, caught before the code was
+written instead of after — which is exactly what the rule is for.
+
+### The lever this DID find
+
+77% of decode time is first-time work, so the cost is **the decode itself, not its redundancy**:
+
+    1,035.2 ms / 16,172 rows  =  64 µs per row
+
+`PNGFAST` already un-filters every one of those rows natively and measures **−1%** on the stall
+(R775hk). So un-filtering is ~1% and **the other ~99% of the decode is still emulated guest code**:
+libpng's driver loop, the colour conversion, and the row callbacks. That is a target that covers *all*
+1,035 ms including first-time decodes — nine times the cache's reach — and it is the *same technique
+already proven twice here*, just at a wider boundary: an address-bound native substitution, like
+`PNGFAST` at `engine+0x6f538c` and `SYN_TAB`'s synthesised memcmp, moved up from one row filter to the
+whole `png_read_image` row loop.
+
+**Next step, and it is priced by the line above, not by hope:** find the guest's `png_read_image` /
+row-loop entry in the engine, and substitute the whole decode natively (zlib is already linked for
+`ZFAST`). Prove it the way `PNGFAST` earned its release default — **bit-identical output on every row,
+0 handed back** — before it is allowed anywhere near the deliverable.

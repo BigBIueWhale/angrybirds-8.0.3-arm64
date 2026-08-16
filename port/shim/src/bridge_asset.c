@@ -18,6 +18,10 @@ extern void abshim_tblhw(const char *name, int n);
 #include <dlfcn.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef ABSHIM_PNGSPAN
+extern unsigned long long abshim_pngspan_first_ns, abshim_pngspan_last_ns;   /* defined in jni_entry.c */
+extern unsigned long abshim_pngspan_rows;
+#endif
 #ifdef ABSHIM_SHEETTIME
 /* At FILE SCOPE and under this flag. The three other `#include <time.h>` in this TU all sit INSIDE
  * other probes' #ifdef blocks (ASSETRO at :69 and the open-burst probe at :156), so building with
@@ -719,8 +723,40 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
             uint32_t _lr = 0; uc_reg_read(c->uc, UC_ARM_REG_LR, &_lr);
             static int (*_rl)(int,const char*,const char*,...) = 0; static int _t = 0;
             if(!_t){ _t=1; _rl=(int(*)(int,const char*,const char*,...))asym("__android_log_print"); }
+#ifdef ABSHIM_PNGSPAN
+              /* R775hm. THE QUESTION R775hk LEFT OPEN. R775hk priced the level-selector stall at 85%
+               * fifteen atlas reads (1,618 ms of 1,914 ms) by measuring the GAP between consecutive
+               * asset reads -- but a gap is only an upper bound on the decode. It says "1,618 ms
+               * elapses after these reads", not "1,618 ms is spent decoding". Building a decoded-atlas
+               * cache on that would be exactly the R775gs mistake: an 11% attribution for
+               * std::string::compare that delivered zero, because attribution is not removability.
+               *
+               * The removal experiment was tried first and cannot be run: serving a 1x1 PNG so the
+               * decode cannot happen (the ABSHIM_NOMIX trick) killed the app before the first level,
+               * because the sheet's UV coordinates assume the real atlas dimensions.
+               *
+               * So MEASURE the decode instead of removing it. PNGFAST already hooks the Paeth row
+               * filter at engine+0x6f538c, once per row of every PNG. First row to last row of an
+               * atlas IS the libpng decode, in wall-clock milliseconds, inside the guest.
+               *
+               * Printed on the SAME LINE as sheettime's gap deliberately: span <= gap is an invariant
+               * this instrument cannot violate without being wrong, and span/gap is the answer. Two
+               * earlier instruments here (SLOWPROF twice) reported a share of a call they had barely
+               * sampled, with the contradicting number on an adjacent line of the same log. */
+              { double _span = (abshim_pngspan_last_ns > abshim_pngspan_first_ns)
+                             ? (double)(abshim_pngspan_last_ns - abshim_pngspan_first_ns)/1e6 : 0.0;
+                double _gapms = (double)(_now - _prev_ns)/1e6;
+                if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms pngrows=%lu pngspan=%.1fms "
+                                        "pngshare=%.0f%% lr=0x%08x '%s'%s",
+                                        _n, _gapms, abshim_pngspan_rows, _span,
+                                        (_gapms > 0.05) ? (100.0*_span/_gapms) : 0.0,
+                                        _lr, g_last_asset,
+                                        (_span > _gapms + 0.5) ? "  <<< BUG: span exceeds gap" : ""); }
+              abshim_pngspan_first_ns = 0; abshim_pngspan_last_ns = 0; abshim_pngspan_rows = 0;
+#else
             if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.1fms lr=0x%08x '%s'",
                                     _n, (double)(_now - _prev_ns)/1e6, _lr, g_last_asset);
+#endif
             _prev_ns = _now; _n++; } }
 #endif
         { static int (*rl)(int,const char*,const char*,...)=0; static int t=0;   /* DIAG: getBuffer length -> pin empty (len=0) assets */

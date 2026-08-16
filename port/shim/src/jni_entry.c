@@ -1212,7 +1212,28 @@ static void emu_dump(const char *why){
  * FALLS BACK RATHER THAN GUESSING. If the row could not be read, or is wider than the buffer, or
  * bpp is nonsense, pngv_entry leaves pngv_active = 0 and this does NOTHING — the emulated body then
  * runs normally. A bridge that cannot handle a case must hand it back, not approximate it. */
+#ifdef ABSHIM_PNGSPAN
+/* R775hm -- see the long note at the read side in bridge_asset.c. Stamped BEFORE the fast/fallback
+ * decision so the span covers the decode whether or not PNGFAST handled that row: this must measure
+ * the GUEST'S decode, not PNGFAST's share of it. */
+unsigned long long abshim_pngspan_first_ns, abshim_pngspan_last_ns;
+unsigned long abshim_pngspan_rows;
+static void pngspan_stamp(void){
+    static int announced = 0;
+    if (!announced) { announced = 1;
+        LOG("[pngspan] armed on the Paeth row filter (engine+0x6f538c) — timing the guest PNG decode. "
+            "Result prints on the [sheettime] line as pngrows=/pngspan=/pngshare=, so span<=gap is "
+            "checkable on the same line. OBSERVATION ONLY, behaviour unchanged."); }
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    unsigned long long now = (unsigned long long)ts.tv_sec*1000000000ull + (unsigned long long)ts.tv_nsec;
+    if (!abshim_pngspan_first_ns) abshim_pngspan_first_ns = now;
+    abshim_pngspan_last_ns = now; abshim_pngspan_rows++;
+}
+#endif
 static void pngf_entry(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
+#ifdef ABSHIM_PNGSPAN
+    pngspan_stamp();
+#endif
     pngv_entry(uc, addr, size, user);           /* snapshot + compute into pngv_want */
     if (!pngv_active) { pngv_fallback++; return; }   /* unhandled shape -> let the guest do it */
     if (uc_mem_write(uc, pngv_rowptr, pngv_want, pngv_len) != UC_ERR_OK) {
