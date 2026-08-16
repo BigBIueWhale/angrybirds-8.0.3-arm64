@@ -308,6 +308,29 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
+## 🚨 DEVICE HYGIENE — **I LEFT A DIAGNOSTIC BUILD ON THE OWNER'S PHONE AND BROKE THEIR AUDIO (2026-08-16)**
+
+The owner reported *"audio is completely broken"*. Cause: the last install of a measurement session was
+`angrybirds-8.0.3-arm64-slowsplit-gbins-halfmix.apk`. `ABSHIM_HALFMIX` asks the mixer for half the
+frames and `build_apk.sh` says of it, in its own comment, **"Produces wrong audio by design. Never
+shipped."** The clean build was restored after the earlier arms and not after the last one.
+
+**FIX (install -r; never `adb uninstall`, it wipes saves and stars):**
+
+```bash
+. port/validation/lib_install.sh
+install_apk out/angrybirds-8.0.3-arm64-gbins.apk      # 6a8ee34306be86c5, normal audio
+```
+
+**WHY IT HAPPENED AND WHAT CHANGED.** Restoring was a step to *remember*, at the end of a long
+sequence, which is exactly the kind of step that gets dropped. `install_apk` now prints a loud warning
+whenever the artifact name contains `nomix`, `halfmix`, `halfrate`, `mutant`, `pcprof`, `slowprof`,
+`gprof` or `strcmpverify`, naming the restore command in the same breath. That does not make it
+impossible — only visible in the log, where an unrestored device can be noticed.
+
+⚠️ **THE RULE: the LAST install of any session is the clean build.** Not the one that produced the
+last number.
+
 ## 🔴 BUG #6 — **THE APP IS UNACCEPTABLY SLOW, AND IT IS *NOT* FRAME RATE (owner report, 2026-08-15)**
 
 **In the owner's own words:**

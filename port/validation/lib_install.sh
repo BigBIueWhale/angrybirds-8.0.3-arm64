@@ -225,6 +225,23 @@ assert_device_running() {
 }
 
 install_apk() {                       # $1 = host path to apk   $2 = tries (default 3)
+    # R775gv: NEVER LEAVE A MEASUREMENT-ONLY BUILD ON THE OWNER'S PHONE.
+    #
+    # This happened: the HALFMIX arm was installed for one experiment and not restored, and the owner
+    # found the game with broken audio. HALFMIX's own comment in build_apk.sh reads "Produces wrong
+    # audio by design. Never shipped." — the danger was documented and still shipped to the device,
+    # because restoring afterwards was a step I had to remember rather than something enforced.
+    #
+    # These names are diagnostics: wrong audio, drastically slower, or both. Installing one is fine —
+    # that is what they are for — but it now announces itself loudly and records a restore reminder in
+    # the log, so an unrestored device is visible instead of silent.
+    case "$(basename "$1")" in
+      *nomix*|*halfmix*|*halfrate*|*mutant*|*pcprof*|*slowprof*|*gprof*|*strcmpverify*)
+        echo "   ⚠️  DIAGNOSTIC BUILD — $(basename "$1")"
+        echo "   ⚠️  This is MEASUREMENT ONLY (wrong audio and/or much slower). Do NOT leave it on the"
+        echo "   ⚠️  owner's phone. Restore with:  install_apk out/angrybirds-8.0.3-arm64-gbins.apk"
+        ;;
+    esac
     local apk="$1" tries="${2:-3}" t out want got path
     [ -f "$apk" ] || { echo "  install: $apk does not exist — nothing to install"; return 1; }
     # R775ff: say something IMMEDIATELY when there is no device. Dry-running the owner-facing

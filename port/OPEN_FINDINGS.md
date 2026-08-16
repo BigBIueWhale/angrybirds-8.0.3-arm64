@@ -9442,6 +9442,36 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔍 R775gv — **THE MIXER'S COST IS PER-SAMPLE, so there is no quality-preserving win. And I left a diagnostic build on the owner's phone and broke their audio.**
+
+**The measurement.** R775gu showed the mixer is worth 13% of the selector stall and asked the obvious
+follow-up: does that cost scale with the number of mix CALLS or with the number of SAMPLES? If it were
+per-call, a bigger buffer at the same rate would cut it **for free**.
+
+    SELECTOR OPEN          median   range        vs baseline
+      baseline (full)      2038 ms  2029-2051         —
+      HALFRATE (half rate) 1895 ms  1883-1914       -7%
+      HALFMIX  (half frames)1912 ms 1901-1932       -6%
+      NOMIX    (no audio)  1774 ms  1772-1786      -13%
+
+**HALFRATE and HALFMIX are equal within noise, and each recovers about HALF of what NOMIX does.** Both
+halve the total samples mixed — one by rate, one by frame count — so the cost tracks *samples*, and
+per-call overhead is negligible. **A larger buffer at the same rate would buy nothing.** The only
+lever on the mixer is fewer samples, which means lower audio quality: `ABSHIM_HALFRATE`, ~7%, the
+owner's call. No free lunch here, and that is now measured rather than assumed.
+
+🚨 **AND THE PART THAT MATTERS MORE.** The owner reported *"audio is completely broken"*. The
+last install of this session was the **HALFMIX** arm, whose own comment in `build_apk.sh` reads
+*"Produces wrong audio by design. Never shipped."* I restored the clean build after the earlier arms
+and not after the last one, and the phone went back to its owner in that state.
+
+**This is not a measurement error, it is an operational one, and it is worse:** every wrong number in
+this file cost me time, this cost the owner their game's audio. `install_apk` now warns loudly on any
+artifact named `nomix|halfmix|halfrate|mutant|pcprof|slowprof|gprof|strcmpverify` and prints the
+restore command with it (`lib_install.sh`), and `ONDEVICE.md` carries the incident and the one-line
+fix. **The rule, written where it will be read: the LAST install of a session is the clean build —
+not the one that produced the last number.**
+
 ## 🏆🏆🏆🏆🏆 R775gu — **THE MIXER *IS* A LEVER — 13% OFF THE OWNER'S SELECTOR STALL, WITH DISJOINT RANGES. The CPU metric said "nothing"; the stall metric says otherwise, and a three-arm dose-response confirms it.**
 
 R775gt dismissed the audio mixer on CPU jiffies (2112 → 2140, "no saving") and then discovered that
