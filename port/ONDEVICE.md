@@ -308,6 +308,17 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
+## 📌 NEXT DEVICE SESSION — **three things, in this order**
+
+1. **Restore audio** (I left a diagnostic build on the phone; see the hygiene entry below):
+   `bash port/validation/restore_clean.sh`
+2. **Bug #5's crash fix on hardware** — the one observation that decides it:
+   `install_apk out/angrybirds-8.0.3-arm64-gecframe-jnitls.apk` (`d73930a01e985f45`), then
+   `bash port/validation/phone_enter_level.sh`. Reaches `menus/main_menu.lua` and a level ⇒ the abort
+   is gone. Aborts ⇒ paste the `Abort message:` line; it named the last one precisely.
+3. **Apply the staged `nseen` OOB fix (R775hc)** in the same window, since the deliverable has to move
+   for it anyway and this is the session where the new bytes can be device-verified before they ship.
+
 ## 🐛 BUG #5 — **a fixed candidate is waiting; the ONE observation needed is "does it reach the menu"**
 
 `ABSHIM_JNITLS` aborted this phone before its menu (R775ge). The cause was one line of the shim's own

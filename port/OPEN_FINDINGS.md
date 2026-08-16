@@ -9443,6 +9443,48 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛 R775hc — **THE `nseen` OUT-OF-BOUNDS IS FIXED, TESTED AND *DELIBERATELY NOT SHIPPED YET* — because shipping it would cost the deliverable its device-verified status to fix UB that cannot fault.**
+
+R775ea found a genuine out-of-bounds read in shipped code and it has sat open since. `abshim_cutout_fix()`
+runs from `shim_call()` — every JNI export, every thread — and its off-UI-thread census is
+check-then-act on an unsynchronised counter:
+
+    for(i=0;i<nseen;i++) if(seen[i]==from) return;
+    if(nseen < 12){ seen[nseen++] = from; ... }
+
+Two threads read `nseen == 11`, both pass the bound, both store, and the second `nseen++` reads the
+first's 12 and writes **13**. The next call evaluates `seen[12]` — one past the end. Reachable UB.
+
+**THE FIX IS WRITTEN AND COMPILES** — lock-free, because every export takes this path:
+
+    static const char *seen[12]; static int nseen = 0; int i;
+    int n = __atomic_load_n(&nseen, __ATOMIC_ACQUIRE);
+    if (n > 12) n = 12;                                   /* never read seen[12] */
+    for(i=0;i<n;i++) if(seen[i]==from) return;
+    { int idx = __atomic_fetch_add(&nseen, 1, __ATOMIC_ACQ_REL);
+      if (idx < 12){ seen[idx] = from; LOG("[cutout] off-UI-thread: %s", from?from:"?"); } }
+
+Reserve the index atomically so two threads cannot take one slot; store only if the reserved index is
+in range; **clamp the read bound**, since the counter may legitimately pass 12 afterwards.
+
+⛔ **AND IT IS REVERTED OUT OF THE TREE ON PURPOSE. Here is the trade, stated so it can be disagreed
+with.** Building it moves the deliverable `6a8ee34306be86c5 → 6a5729ceb3bd2bd8` (verified) and the play
+build with it. That would mean:
+* the deliverable **loses "device-verified"** — the new bytes have never run on the A56, and README's
+  headline claim would become false (`test_devclaim` enforces exactly this and would fail);
+* the owner's phone, which currently holds the deliverable byte-for-byte, **desyncs again** — the
+  inconsistency R775gy just spent a long time closing;
+* all of it to fix UB that **R775ea itself shows cannot fault**: the value is only pointer-COMPARED,
+  never dereferenced, and the function is inert by level entry.
+
+**A build that has run on the owner's phone is worth more than a fix for UB that cannot manifest.**
+The fix is not abandoned — it is queued for the next device session, where the bug #5 candidate is
+being installed anyway, so both land and both get verified in one window. Applying it is a
+copy-paste of the block above into `jni_entry.c`'s census, then the usual rebuild/propagate.
+
+📌 **This is the first time this session that the right answer was to NOT ship a correct fix.** Worth
+recording as such: "correct" and "ready" are not the same as "an improvement to what the owner has".
+
 ## 🛑 R775hb — **THE EMULATOR-LEVEL LEVERS ARE EXHAUSTED, AND THE RECORD ALREADY CLOSED THEM. Two suspects checked, both dead before a build was spent.**
 
 With the allocator promoted and the mixer closed, ~90% of a stall is emulated guest execution
