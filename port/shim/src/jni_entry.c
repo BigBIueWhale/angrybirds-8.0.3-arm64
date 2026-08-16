@@ -1267,6 +1267,15 @@ static void pngv_exit(uc_engine *uc, uint64_t addr, uint32_t size, void *user){
  * the cluster is audio decode, essentially every hit lands while a .ogg is open.
  * Classification is sampled (every 4096th hit) because the block runs ~10^7 times; the hit COUNT
  * is exact. A wrong answer here is one that reports a tie, not one that reports silence. */
+#endif /* ABSHIM_PNGVERIFY — R775hh: CLOSED HERE, where the PNG code actually ends.
+ * This guard used to span 2,694 lines (877-3571) and swallowed MDCTPROBE, LZMATIME, TPROF,
+ * ADLERFAST, ZLIBTIME, TABLEHW, LUATIME, LUAOP, HGETFAST, the native Lua VM and FRAMEHIST —
+ * features inserted between pngv_exit and pngv_final over time, each inheriting a guard that
+ * has nothing to do with it. The consequence was not cosmetic: ABSHIM_NO_PNGFAST (the
+ * documented escape hatch, build_apk.sh:440) also clears ABSHIM_PNGVERIFY, which deleted the
+ * IMPLEMENTATIONS of adl_entry/lvm_fast while leaving their hook INSTALLATION compiled in, so
+ * the mirror build failed with "use of undeclared identifier lvm_fast" (R775hg).
+ * pngv_final is re-wrapped below, next to the rest of the PNG code it belongs to. */
 #ifdef ABSHIM_MDCTPROBE
 extern const char *abshim_last_asset(void);
 static unsigned long mdctp_hits, mdctp_ogg, mdctp_png, mdctp_lua, mdctp_other, mdctp_none;
@@ -3563,6 +3572,7 @@ static void fh_dump(const char *why){
         why, fh_n, p50, p90, p99, mean, fh_bucket[512], p50 > 0.0 ? 1000.0 / p50 : 0.0);
 }
 #endif
+#ifdef ABSHIM_PNGVERIFY   /* R775hh: re-opened for the last PNG function only */
 static void pngv_final(void){
     LOG("[pngverify] FINAL: %llu rows match, %llu MISMATCH, %llu skipped, %llu native, %llu handed back",
         (unsigned long long)pngv_ok, (unsigned long long)pngv_bad, (unsigned long long)pngv_skipped,

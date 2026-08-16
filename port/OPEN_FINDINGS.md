@@ -9443,6 +9443,42 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑 R775hh — **THE PNG-FILTER CATEGORY IS DEAD, PRICED BEFORE A LINE OF IT WAS WRITTEN. And the 2,694-line `#ifdef` that blocked the measurement is fixed, byte-identically.**
+
+**1. The scoping defect (R775hg) is repaired.** `#ifdef ABSHIM_PNGVERIFY` spanned **877→3571, 2,694
+lines**, swallowing MDCTPROBE, LZMATIME, TPROF, ADLERFAST, ZLIBTIME, TABLEHW, LUATIME, LUAOP,
+HGETFAST, the native Lua VM and FRAMEHIST. Not a missing `#endif` — the PNG functions *bracket* the
+region (`pngv_entry` 917 … `pngv_exit` 1232 … `pngv_final` 3566) and eleven unrelated features were
+inserted between them over the years, each silently inheriting a PNG guard. Closed after the PNG code
+and re-opened for `pngv_final` alone.
+
+✅ **Proven to be pure re-scoping: the release `.o` is BYTE-IDENTICAL before and after** (same-basename
+compile, so `__FILE__` cannot confound it). And `ABSHIM_NO_PNGFAST` now builds on the mirror and
+genuinely removes the feature — verified by the absence of `[pngfast] armed` from the `.so`, not by
+the flag being passed.
+
+**2. And with the hatch working, the category priced out at nothing:**
+
+    PNGFAST ON  (Paeth un-filter native)   n=12  median 836 ms
+    PNGFAST OFF (all filtering emulated)   n=11  median 828 ms
+    => removing the native un-filter costs -1% of the median stall. Noise.
+
+R102 chose Paeth because it was **15.2% of emulated instructions** during asset loading — a BYTE
+share. Measured in wall clock against the level-entry stall, the whole feature is worth nothing here.
+**Accelerating the other four filters would therefore buy a fraction of nothing**, and the static
+analysis that motivated it (27-51% of rows are Sub/Up/Average/None) is a share of an irrelevant total.
+Not built.
+
+⚠️ **THIS DOES NOT REFUTE R107, AND THE DISTINCTION IS THE POINT.** PNGFAST earned its release default
+on the A56 against **time to first gameplay** — 113/114/116 s versus 119/128/132 s, every sample
+beating every baseline. That is a LOAD metric. What is measured here is the level-entry STALL, a
+different quantity, on the mirror. PNGFAST stays on: it is proven on the metric it was accepted for,
+and this measurement says only that it does not move THIS one.
+
+🧭 **So the last performance lead standing is closed the same way as the others: by experiment, not by
+argument, and before the code existed.** The tally for the session is unchanged — the allocator is the
+one thing that moved the owner's number.
+
 ## 🐛🐛 R775hg — **`ABSHIM_NO_PNGFAST`, the documented escape hatch, DOES NOT BUILD in the mirror configuration — because two unrelated features are defined inside the PNG-verify block.**
 
 Pricing the PNG-filter category needed one thing: a build with the native un-filter OFF. The escape
