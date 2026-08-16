@@ -314,7 +314,7 @@ extern void abshim_bel_yield(void);
 #include <time.h>
 #define PCP_SLOTS 65536u
 static struct { uint32_t pc; uint64_t n; } g_pcp[PCP_SLOTS];
-static uint64_t g_pcp_total, g_pcp_lost, g_pcp_last_ns, g_pcp_dumped;
+static uint64_t g_pcp_total, g_pcp_lost, g_pcp_last_ns, g_pcp_dumped, g_pcp_viaLR;
 #define PCP_INTERVAL_NS 1000000ull        /* 1 ms */
 static uint64_t pcp_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
     return (uint64_t)t.tv_sec*1000000000ull + (uint64_t)t.tv_nsec; }
@@ -322,8 +322,9 @@ static void pcp_dump(void){
     if(!g_pcp_total) return;
     unsigned n=0; static uint32_t idx[PCP_SLOTS];
     for(unsigned i=0;i<PCP_SLOTS;i++) if(g_pcp[i].n) idx[n++]=i;
-    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu) -- ranked by TIME, not bytes",
-         (unsigned long long)g_pcp_total, n, (unsigned long long)g_pcp_lost);
+    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu; %llu = %.0f%% attributed via LR at a bridge boundary) -- TIME, not bytes",
+         (unsigned long long)g_pcp_total, n, (unsigned long long)g_pcp_lost,
+         (unsigned long long)g_pcp_viaLR, 100.0*(double)g_pcp_viaLR/(double)g_pcp_total);
     for(unsigned k=0;k<20u && k<n;k++){
         unsigned best=k;
         for(unsigned j=k+1;j<n;j++) if(g_pcp[idx[j]].n > g_pcp[idx[best]].n) best=j;
@@ -334,10 +335,24 @@ static void pcp_dump(void){
              (unsigned long long)g_pcp[idx[k]].n, 100.0*(double)g_pcp[idx[k]].n/(double)g_pcp_total);
     }
 }
-static void pcp_sample(uint32_t pc){
+/* R775gm: ATTRIBUTE A BRIDGE-BOUNDARY SAMPLE TO ITS CALLER. The first revision recorded resume_pc
+ * directly and 80% of its samples landed in RG_STUB (only 109 distinct PCs), because with ~500k bridge
+ * calls in a 2 s stall a boundary arrives every ~4 us and a 1 ms sampler essentially always hits one.
+ * A stub address is not a guest hotspot and reporting it as one is worthless.
+ *
+ * But the information was already in the register file: at a bridge boundary LR points into the GUEST
+ * CODE THAT MADE THE CALL, which is exactly the attribution a time profile wants — the caller is what
+ * is spending the time, the trampoline is not. So when the PC is inside RG_STUB, sample the LR.
+ * Counted separately (g_pcp_viaLR) so the two populations stay distinguishable and the bias is
+ * reportable rather than hidden. */
+static void pcp_sample_at(sched *S, uint32_t pc){
     uint64_t now = pcp_now();
     if(g_pcp_last_ns && now - g_pcp_last_ns < PCP_INTERVAL_NS) return;
     g_pcp_last_ns = now;
+    if(pc >= RG_STUB && pc < RG_STUB + RG_STUB_SZ){
+        uint32_t lr = rd(S, UC_ARM_REG_LR) & ~1u;    /* clear the Thumb bit */
+        if(lr){ pc = lr; g_pcp_viaLR++; }
+    }
     uint32_t h = (pc * 2654435761u) >> 16, i;
     for(i=0;i<32u;i++){
         uint32_t sl=(h+i)&(PCP_SLOTS-1u);
@@ -360,7 +375,7 @@ static uc_err run_loop(sched *S, gthread *gt){
             guard, r->id, begin, r->inject_r0, r->wait_kind, S->runq_head?"Y":"n");
         if(++guard>50000000L){ fprintf(stderr,"[SCHED] runaway loop guard tripped\n"); S->fatal=1; break; }
 #ifdef ABSHIM_PCPROF
-        pcp_sample(begin);       /* one clock read; no hook, same thread, see the header above */
+        pcp_sample_at(S, begin); /* one clock read; no hook, same thread, see the header above */
 #endif
         g_sched_tick++;          /* DIAG: watchdog progress heartbeat (frozen=>blocked in a bridge/JNI call; advancing=>spin) */
         if((guard%500L)==0L)     /* DIAG: periodic PC sample -> locate a slow spin (lowered 20000->500: fires ~15s into a stall) */

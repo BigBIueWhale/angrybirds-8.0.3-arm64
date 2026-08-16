@@ -9442,6 +9442,45 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🎯🎯🎯🎯🎯🎯🎯 R775gm — **THE TIME PROFILER IS FIXED AND IT NAMES ONE FUNCTION AT 17% — the same function an INDEPENDENT instrument fingered as the top memcmp caller. Two methods, one address.**
+
+R775gl's profiler worked but 80% of its samples landed in `RG_STUB` with only **109 distinct PCs**,
+because a bridge boundary arrives every ~4 µs and a 1 ms sampler always hits one. The fix needed no new
+machinery: **at a bridge boundary `LR` points into the guest code that made the call**, which is
+exactly the attribution a time profile wants — the caller spends the time, the trampoline does not.
+
+    before:  109 distinct PCs,  80% of samples in RG_STUB,  stub addresses ranked #01-#05
+    after:   683 distinct PCs,  80% attributed via LR,      ZERO stub entries in the top 20
+
+**THE A56 TIME PROFILE, 100,000 samples, 0 lost:**
+
+    #01 engine+0x0088cba8   17.06%      #05 engine+0x008dddec    5.15%
+    #02 engine+0x007d2ae8    7.82%      #06 engine+0x0085a620    4.84%
+    #03 engine+0x007c2cb4    7.76%      #07 engine+0x00756f78    3.23%
+    #04 engine+0x001dd36c    5.92%      #08 engine+0x0088e29c    3.23%
+
+✅✅ **AND #01 CROSS-VALIDATES AGAINST A COMPLETELY DIFFERENT INSTRUMENT.** R775fj attributed memcmp
+CALLS to their guest callers and named `engine+0x88cbbe` the top one at 24%. The time profiler,
+sampling wall clock and knowing nothing about memcmp, ranks **`engine+0x88cba8` first at 17.06%** —
+**0x16 bytes apart, the same function.** Two methods with no shared assumption landing on one address
+is the strongest evidence this file has produced about where guest time goes.
+
+⛔ **AND IT KILLS THE OBVIOUS FOLLOW-UP BEFORE IT COSTS A BUILD.** "It hammers memcmp, so enable
+`ABSHIM_SYNMEMCMP`" — already on: `build_apk.sh:828` defaults it to **1** on arm64, so the crossing is
+already gone on the owner's phone and this function is still #1. **Its cost is its own work, not the
+bridge.** (`syncode.c` also records SYNMEMCMP was never proven faster by an FPS A/B — but that was the
+wrong instrument for a latency question, so its ON-by-default status is what settles this, not that.)
+
+⏭️ **NEXT: name `engine+0x0088cba8`.** It is 17% of guest time on the owner's device and the top
+memcmp caller, which together suggest a string/table-heavy routine. Naming it needs decompilation —
+Ghidra is NOT in the `ab-port` image, and `port/tools/ghidra_memcmp_callers.py` already exists and
+already lists this address, so the work is to provision the tool and run the script that was written
+for exactly this. **That is the first concrete entry on the category list R775gk asked for**, and it
+was produced by measurement rather than by hand-picking.
+
+📌 **Trust order, updated:** `SHEETTIME` inter-bridge wall clock (honest ms) → **PCPROF with LR
+attribution (time, now unbiased, 683 PCs, cross-validated)** → byte profilers (twice shown wrong).
+
 ## 🔬 R775gl — **A TIME-RANKED GUEST PROFILER EXISTS NOW (`ABSHIM_PCPROF`), IT RAN ON THE A56, AND ITS ANSWER DISAGREES WITH THE BYTE PROFILER — which is the entire point. But 80% of its samples land on a bridge stub, so it is not finished.**
 
 R775gk named the prerequisite for the owner's "substitute a whole category" request: a list of guest
