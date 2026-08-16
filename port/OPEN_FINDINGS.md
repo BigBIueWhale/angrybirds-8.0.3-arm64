@@ -9442,6 +9442,50 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🏆🏆🏆🏆🏆 R775gu — **THE MIXER *IS* A LEVER — 13% OFF THE OWNER'S SELECTOR STALL, WITH DISJOINT RANGES. The CPU metric said "nothing"; the stall metric says otherwise, and a three-arm dose-response confirms it.**
+
+R775gt dismissed the audio mixer on CPU jiffies (2112 → 2140, "no saving") and then discovered that
+metric is void — this app is pegged at ~105% of a core by `RENDERMODE_CONTINUOUSLY` no matter what is
+removed. It flagged the NOMIX result as needing a re-run against stalls. **Re-run, same session, same
+6-round workload, and the answer inverts:**
+
+    SELECTOR OPEN (the gesture the owner complained about)
+      baseline  (full audio)           median 2038 ms    range 2029-2051
+      HALFRATE  (audio, half rate)     median 1895 ms    range 1883-1914     -7%
+      NOMIX     (no audio, diagnostic) median 1774 ms    range 1772-1786    -13%
+
+    LEVEL TAP
+      baseline 3843 ms  ->  NOMIX 3469 ms   -10%
+
+**ALL THREE RANGES ARE DISJOINT** (max HALFRATE 1914 < min baseline 2029; max NOMIX 1786 < min
+HALFRATE 1883), and the ordering is monotonic in how much mixing work is removed. That is a
+dose-response, not a difference of medians — the strongest causal shape this project's accept rule
+recognises, and the first user-facing win since `ABSHIM_GBINS`.
+
+✅ **THIS VINDICATES R775gt'S METRIC CORRECTION IN THE SHARPEST POSSIBLE WAY.** The same intervention,
+measured two ways: **CPU says +1.3% (nothing), stall duration says -13% (disjoint).** Had the CPU
+reading been trusted — and it nearly was, it is what "the mixer is not a lever either" was based on —
+a real lever would have been closed on a metric that cannot move. Every future A/B here goes against
+stalls or frames.
+
+🎯 **AND `ABSHIM_HALFRATE` KEEPS THE AUDIO.** NOMIX is a diagnostic (silent buffer, never shippable);
+HALFRATE halves the AudioTrack rate at the `AudioOutput` constructor, so the game still has sound and
+recovers **about half the available win**. That is a genuine quality-for-latency trade and it is
+**the owner's call, not mine** — presented, not promoted. Candidate built:
+`out/angrybirds-8.0.3-arm64-slowsplit-gbins-halfrate.apk`.
+
+📌 **What this says about the earlier nulls.** `SYNMEMCMP` and `STRCMPFAST` were both measured against
+stalls and were genuinely null, so they stay off. The mixer is different in kind: it is not a leaf
+primitive whose work migrates elsewhere, it is a fixed per-frame workload, and reducing it reduces the
+frame's critical path directly. **The category that pays is not "hot functions" but "work done every
+frame whether or not it is needed."**
+
+⏭️ **NEXT: find the rest of the mixer's cost without giving up audio quality.** HALFRATE is a blunt
+instrument (half the samples). The mixer's frame loop is already native (`ABSHIM_NATIVEFRAME`), so the
+remaining question is why a native mixer costs ~260 ms of a 2 s stall at all — buffer sizing, the
+per-channel loop, or resampling. `ABSHIM_HALFMIX` (half the frames, same rate) separates "cost scales
+with frames" from "cost scales with rate" and is the next cheap measurement.
+
 ## 🛑🛑🛑🛑 R775gt — **`engine+0x642324` IS `nativeMixData` — and REMOVING THE MIXER ENTIRELY SAVES NOTHING. Worse: CPU jiffies cannot detect a win in this app at all, so half my A/B evidence was measuring nothing.**
 
 R775gs left one candidate: `engine+0x00642324`, the only top-ten entry that was 97% bridge BODY
