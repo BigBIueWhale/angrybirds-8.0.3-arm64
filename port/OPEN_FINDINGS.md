@@ -9443,6 +9443,34 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛡️ R775he — **THE ROOT-OWNED-FILE HAZARD IS NOW A PRECOMMIT FAILURE, which is the gate that was blind to it.**
+
+R775hd's damage was not the Ghidra project — it was that **`precommit` could not see it**. The
+mutation harness lives in `validate_all` stage 2b, so a tree the harness could not copy skipped all 20
+cases while the 4-stage gate reported success for many commits. Fixing the one directory does not fix
+that; the next container to write into the repo as root reintroduces it in a single command.
+
+`test_treereadable.sh` (**@stage1 — it runs in PRECOMMIT**) fails if any file in the tree is unreadable
+or any directory untraversable by the user running the gates. **Proven by recreating R775hd exactly:**
+
+    docker run ... ab-port bash -c 'mkdir -p /work/.rootprobe && echo x > /work/.rootprobe/f && chmod 000 ...'
+    [FAIL] unreadable path(s) in the working tree — a tool ran as the wrong user.
+             ./.rootprobe/f
+
+and PASS once removed. It carries a negative control (a deliberately unreadable file must be reported,
+so a walk that matches nothing cannot pass forever) and **declines to claim a clean result when run as
+root**, since root can read anything and the check would be weaker than it looks.
+
+🧭 **THE GENERAL SHAPE, worth more than the check.** The failure was not a wrong answer — it was a
+suite that *stopped running* and said so only in a gate nobody had run. Guards in this repo mostly
+verify claims; this one verifies that the machinery which verifies claims is still able to. Ordered
+by what each can catch:
+* a wrong result → caught by the assertion;
+* a vacuous result → caught by the negative control;
+* **a suite that never ran → caught only by something checking the suite's preconditions.**
+That third one has now bitten twice this session — the mutation harness here, and every probe whose
+silence looked like a null (R775ha) — and it is the one with the fewest guards.
+
 ## 🐛🐛 R775hd — **I SILENTLY DISABLED THE MUTATION HARNESS FOR MOST OF THIS SESSION — by leaving a root-owned Ghidra project in the working tree. 20 of 20 cases skipped; `precommit` never noticed.**
 
 `validate_all` (the 6-stage gate, the one that must report `0 stages skipped`) had not run since before
