@@ -7939,17 +7939,17 @@ static void pngstruct_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){
      * from png_struct. Guessing further offsets would be inventing field names again. Instead dump a
      * raw window of the struct and let the OFFLINE matcher find the offsets whose values equal the
      * decoded image's real IHDR width/height/rowbytes. Values first, names second. */
-    unsigned char raw[0x340];
+    unsigned char raw[0x600];
     if (uc_mem_read(uc, png, raw, sizeof raw) != UC_ERR_OK) return;
-    for (unsigned seg = 0; seg < 4u; seg++) {
-        char hex[2*0xD0 + 8]; unsigned p = 0;
-        for (unsigned i = 0; i < 0xD0u; i++) {
-            unsigned char c = raw[seg*0xD0u + i];
+    for (unsigned seg = 0; seg < 6u; seg++) {
+        char hex[2*0x100 + 8]; unsigned p = 0;
+        for (unsigned i = 0; i < 0x100u; i++) {
+            unsigned char c = raw[seg*0x100u + i];
             static const char H[] = "0123456789abcdef";
             hex[p++] = H[c >> 4]; hex[p++] = H[c & 15];
         }
         hex[p] = 0;
-        LOG("[pngstruct] #%u png=0x%08x seg%u@0x%03x %s", g_ps_n, png, seg, seg*0xD0u, hex);
+        LOG("[pngstruct] #%u png=0x%08x seg%u@0x%03x %s", g_ps_n, png, seg, seg*0x100u, hex);
     }
     return;
     static const uint32_t WOFF[] = {0x134,0x138,0x13c,0x1d4,0x1d8,0x1e0,0x1e4,0x27c,0x308};

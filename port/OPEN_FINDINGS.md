@@ -48474,3 +48474,164 @@ against something independently known — not by reading a 1.6.21 header and hop
 ⚠️ The first images decoded at startup are FONT atlases, not the menu atlases the stall is made of.
 The layout is per-`png_struct` and version-wide so it carries over, but any *timing* read from these
 samples would not.
+
+### R775hr addendum — three more fields fall out of the same dump, and they cross-validate the whole map
+
+Surveying every pointer-like word in the dumped window, rather than only the offsets `png_read_row`
+touches:
+
+    0x10c = 0x4067d91c   -> engine+0x67d91c   push {r4-r10,lr}   FUNCTION ENTRY
+    0x110 = 0x4067db20   -> engine+0x67db20   push {r4-r10,lr}   FUNCTION ENTRY
+    0x11c = 0x4067d588   -> engine+0x67d588   push {r4-r6,lr}    FUNCTION ENTRY
+    0x120 = 0x5274fc90       a heap object   (io_ptr — Fusion's reader instance)
+    0x140 = 0x49444154       ASCII "IDAT"    (chunk_name)
+    0x1dc = 0x49444154       ASCII "IDAT"
+    0x1e0 = 0x52750b1f       row_buf         (already identified)
+    0x1e4 = 0x527502cf       prev_row        (already identified)
+
+**All three function pointers land within ~0x600 bytes of `engine+0x67d60c`** — the Fusion per-row
+wrapper R775hp identified from a completely different direction (the vtable slot at `0xaab800`). They
+are libpng's `read_data_fn` / `error_fn` / `warning_fn`, pointing back into Fusion's own code.
+
+That is the useful part: **two independent investigations converge**. The call-graph walk found
+Fusion's PNG code at `0x67d60c` by following `png_read_row`'s callers; the struct dump found Fusion's
+callbacks at `0x67d588`–`0x67db20` by reading png_ptr's fields at runtime. Neither used the other's
+result. A wrong identification in either would have put these in unrelated parts of the binary.
+
+`chunk_name` reading literally `"IDAT"` at the moment `png_read_row` runs is a third small
+confirmation that the window really is a live `png_struct` mid-IDAT, not a misaligned read.
+
+### What is still missing, and how it will be found
+
+**The zlib stream state.** No `z_stream` candidate appears in the 0x340-byte window — its `next_in` /
+`avail_in` / `next_out` / `avail_out` / `total_out` signature matches nothing there. libpng 1.6's
+`png_struct` is roughly 1.4 KB, so the `z_stream` simply lies past what was dumped.
+
+**It will be found the same way as everything else here: by value.** Widen the window, then require
+the candidate to satisfy a property nothing else will — `total_out` must advance by exactly
+`rowbytes + 1` between consecutive rows of the same image (2049, 4097 and 4093 for the three images
+already sampled). ⚠️ Not "it looks like a z_stream at a plausible offset": that is the inference this
+whole entry exists to avoid.
+
+### …and the z_stream was already in the captured data — `png_struct+0x144`, confirmed 3/3
+
+The plan above was to widen the dump and watch `total_out` advance. That was not needed: the
+`z_stream` has a signature far stronger than an advancing counter. **libpng sets
+`zstream.opaque = png_ptr`**, so somewhere in the struct there is a word equal to the struct's own
+address, at a fixed offset from a base whose `zalloc`/`zfree` are code pointers. Searching for *that*:
+
+    png=0x5274fdb0  ==> z_stream @ png_struct+0x144
+       opaque +0x28 = 0x5274fdb0  == png_ptr        <-- the signature
+       zalloc +0x20 = engine+0x6dc8b0
+       zfree  +0x24 = engine+0x6dc90c
+       state  +0x1c = 0x52751350  (inflate internal state, per-image)
+
+    png=0x527cbdd0  ==> +0x144   opaque == 0x527cbdd0   state = 0x527ce370
+    png=0x5283a460  ==> +0x144   opaque == 0x5283a460   state = 0x5283ca00
+
+**3 of 3, and `opaque` is a different value for each image** — it matched each struct's own address, so
+this cannot be a coincidental constant. `zalloc`/`zfree` are the same two engine functions every time
+(consistent), `state` a distinct heap pointer every time (also correct).
+
+It also explains the field found earlier: **`0x140` holding ASCII `"IDAT"` is `zowner`**, the chunk type
+that currently owns the zstream — exactly libpng's declaration order `mode, flags, transformations,
+zowner, zstream`. So `0x134`=`mode`, `0x138`=`flags`, `0x13c`=`transformations`, and the whole
+neighbourhood is accounted for rather than partially guessed.
+
+### The complete map a native `png_read_row` needs
+
+    0x10c error_fn        0x134 mode           0x1c0 width        0x1e0 row_buf
+    0x110 warning_fn      0x138 flags          0x1c4 height       0x1e4 prev_row
+    0x114 error_ptr       0x13c transforms     0x1c8 height       0x1f0 info_rowbytes
+    0x118 write_data_fn   0x140 zowner "IDAT"  0x1d0 rowbytes     0x20f color_type (6)
+    0x11c read_data_fn    0x144 z_stream       0x1d4 usr_width    0x210 bit_depth  (8)
+    0x120 io_ptr            +0x00 next_in      0x1d8 row_number   0x212 pixel_depth(32)
+                            +0x04 avail_in                        0x213 channels   (4)
+                            +0x0c next_out
+                            +0x10 avail_out
+                            +0x14 total_out
+
+**The reverse-engineering phase is done.** Every field is confirmed by value against something
+independently known — IHDR dimensions, a per-image struct address, real function prologues — and
+nothing is named from a libpng header. That was the precondition R775hr set before any decoder could
+responsibly be written.
+
+⚠️ What remains is still not small: the decoder must reproduce libpng's IDAT-read semantics exactly,
+and the first version must be **verify-only** (compute natively, compare, discard, let the guest's row
+stand), held to `PNGFAST`'s bar of bit-identical output with 0 handed back. Knowing the layout removes
+the guesswork, not the work.
+
+### R775ht — the decoder design, and why driving libpng's `z_stream` would have been the wrong shape
+
+With the layout confirmed the obvious plan is: hook `png_read_row`, read `z_stream` at `+0x144`, pull
+the row's bytes through inflate, un-filter, done. **That plan does not survive contact with the
+verification requirement.**
+
+A verify-only first version has to compute the row natively *and let the guest compute it too*, so the
+two can be compared. But inflate is **destructive**: consuming bytes from the guest's `z_stream`
+advances `next_in`/`total_out` and mutates the internal `state` heap object. The guest would then
+decode garbage. Snapshotting and restoring is not a fix either — `state` points to a separate
+allocation with its own Huffman tables and window; copying it correctly is harder than the decode.
+
+**So do not touch the z_stream at all.** The shim already holds the entire PNG file: `AAsset_getBuffer`
+is where the bytes enter the guest, and `bridge_asset.c` has them in host memory before the guest sees
+them. Decode the whole image there, independently, and use `png_struct` only for the three fields
+needed to deliver rows:
+
+    at AAsset_getBuffer(*.png)   decode the file natively -> one RGBA buffer (host side)
+    at png_read_row entry        row N := decoded[N]  ->  write into row_buf (0x1e0)
+                                 row index from row_number (0x1d8), length from rowbytes (0x1d0)
+    verify mode                  do NOT write; let the guest run; compare at exit; count
+    skip mode                    write the row and set PC=LR, exactly as PNGFAST does
+
+**Verify mode is then genuinely non-interfering** — the native decode reads the file bytes, never the
+guest's stream — which is what makes a bit-identical claim meaningful rather than circular.
+
+**The dependency resolves cleanly.** The shim has no full zlib today (`ZFAST` is a hand-written
+`inflate_fast` only, not a complete inflate). The NDK ships both, and `libz` is a guaranteed Android
+platform library:
+
+    /opt/android-ndk-r26d/.../sysroot/usr/lib/arm-linux-androideabi/*/libz.so
+    /opt/android-ndk-r26d/.../sysroot/usr/include/zlib.h
+
+so `-lz` and system `inflate()` are available with **nothing vendored and nothing downloaded**, which
+keeps the reproducible-build promise intact.
+
+**Scope, deliberately narrow.** Handle only 8-bit RGBA non-interlaced — 241 of the 253 PNGs in the
+tree, and every atlas that matters. Decline palette (3 files) and interlaced (4 files) to the guest,
+the way `ZFAST` declines the shapes it has not proven.
+
+⚠️ **Open risks, stated before writing a line.** `row_buf` was observed at `0x52750b1f` — an *odd*
+address, consistent with libpng pointing it one byte past a filter-byte slot; whether to write at
+`row_buf` or `row_buf+1` must be settled by comparison, not assumption, and getting it wrong shifts
+every pixel by one byte. Memory: a 2000x1991 atlas is ~16 MB decoded, so buffers must be freed when the
+last row is delivered, not held. And the bar remains `PNGFAST`'s: **bit-identical on every row, 0 handed
+back**, before this goes anywhere near the deliverable.
+
+### R775ht (cont.) — the decoder EXISTS and is byte-identical to an independent implementation
+
+`port/shim/src/pngdec.c`, ~180 lines, decoding 8-bit RGBA non-interlaced PNG with the system zlib and
+declining everything else. Validated **entirely offline**, before touching the emulator or the shim:
+
+    8 atlas(es) byte-identical to the independent reference, 4 declined by both
+    negative control: a perturbed hash IS reported as a mismatch (0 -> 1)
+    test_pngdec: PASS        (5.1 s)
+
+The reference, `port/shim/test/pngdec_ref.py`, is written from the PNG specification in **Python** —
+deliberately not a translation of the C. A reference derived from the implementation would reproduce
+its mistakes and agree with them, which is worth nothing. Agreement between two implementations in two
+languages, over the real atlases including the largest (2000x1991, ~16 MB decoded), is the claim.
+
+The four DECLINEs are the point as much as the matches: 3 palette + 1 interlaced file, refused by both
+sides. `pngdec.c` handles exactly one shape (241 of 253 PNGs in the tree, every atlas that matters) and
+hands the rest to the guest, the way `ZFAST` declines the stream shapes it has not proven.
+
+**`test_pngdec.sh` is a @stage1 gate suite** with a floor of 5 real atlases, so an empty corpus cannot
+read as a pass, and a negative control that perturbs a hash and requires the comparator to notice —
+because a comparator that silently matches everything is exactly the failure this repo keeps hitting.
+
+**Nothing is wired into the shim yet.** `pngdec.c` is not in `MODS`, so the deliverable is untouched —
+`rebuild_pinned` reports 18/18 unchanged and the deliverable is still `6a8ee34306be86c5`. The next step
+is the verify-only build described above: decode at `AAsset_getBuffer`, compare against the guest's
+`row_buf` at `png_read_row`, write nothing. Only after that reads bit-identical over many thousands of
+real rows does the skip become defensible.
