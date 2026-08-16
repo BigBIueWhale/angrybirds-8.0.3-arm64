@@ -9443,6 +9443,44 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🐛🐛 R775hd — **I SILENTLY DISABLED THE MUTATION HARNESS FOR MOST OF THIS SESSION — by leaving a root-owned Ghidra project in the working tree. 20 of 20 cases skipped; `precommit` never noticed.**
+
+`validate_all` (the 6-stage gate, the one that must report `0 stages skipped`) had not run since before
+the promotion. Run now, it FAILED:
+
+    == 2b/6 the module tests can FAIL — mutation harness (R765) ==
+        detected: 0   NOT detected: 0   skipped: 20   documented gaps: 0
+        NOTHING WAS TESTED — 20 skipped, 0 ran. NOT a pass.
+
+**Cause: `ghidra_proj/`.** R775gn ran Ghidra in a container bind-mounted on the repo, so the analysis
+project was written into the working tree **owned by root**. `mutation_modules.sh` copies the tree in
+order to mutate a module, the copy hit `Permission denied` on `ghidra_proj/abproj.rep`, reported
+`copy incomplete 15809/15810`, and skipped **every** case.
+
+⛔ **THE PART THAT MATTERS: `precommit` PASSED THROUGHOUT.** It runs 4 stages; the mutation harness is
+stage 2b of `validate_all`'s 6. So every commit since R775gn was gated by a suite whose ability to
+detect its own defects was **unverified**, and nothing said so. The harness itself was faultless — it
+printed "NOTHING WAS TESTED … NOT a pass" exactly as designed. **The failure was that I did not run
+it**, for many commits, while relying on the 4-stage gate.
+
+✅ **Fixed, and the fix is verified, not assumed:**
+
+    detected: 20   NOT detected: 0   skipped: 0   documented gaps: 0
+    ALL 20 MODULE MUTATIONS DETECTED
+
+The root-owned tree is removed (via a container, since my user could not), and
+`ghidra_pcprof_hotspots.py`'s recipe now says to bind a scratch directory instead — with the reason
+written next to it, because the next person to run Ghidra will otherwise reintroduce it in one command.
+
+📌 **TWO LESSONS, both about the shape of gates rather than this bug.**
+1. **A tool that writes into the working tree as root can disable a test suite silently.** Nothing in
+   the repo forbade it, and `.gitignore` made the directory invisible to review while leaving it very
+   visible to `find`.
+2. **`precommit` is not `validate_all`, and I treated it as if it were.** The memory index says so in
+   as many words — *"`bash port/validate_all.sh` is the full offline gate and must report `0 stages
+   skipped`. Run it — do not assume it is green."* I ran the 4-stage gate ~15 times today and the
+   6-stage gate twice.
+
 ## 🐛 R775hc — **THE `nseen` OUT-OF-BOUNDS IS FIXED, TESTED AND *DELIBERATELY NOT SHIPPED YET* — because shipping it would cost the deliverable its device-verified status to fix UB that cannot fault.**
 
 R775ea found a genuine out-of-bounds read in shipped code and it has sat open since. `abshim_cutout_fix()`

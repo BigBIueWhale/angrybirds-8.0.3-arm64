@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
 # ghidra_pcprof_hotspots.py -- name the guest functions that ABSHIM_PCPROF ranks by TIME.
 #
-#   analyzeHeadless /work/ghidra_proj abproj -import work803/libv7/libAngryBirdsClassic.so \
+#   ⚠️ PUT THE PROJECT OUTSIDE THE REPO. Writing it to /work/ghidra_proj left a ROOT-OWNED tree in the
+#   working directory, and port/shim/test/mutation_modules.sh copies the tree to mutate it — the copy
+#   hit "Permission denied", reported "copy incomplete 15809/15810", and SKIPPED ALL 20 mutation cases.
+#   validate_all then failed with "NOTHING WAS TESTED — 20 skipped, 0 ran". Mount a scratch dir:
+#     -v "$SCRATCH":/proj   and use /proj instead of /work/ghidra_proj
+#   analyzeHeadless /proj abproj -import work803/libv7/libAngryBirdsClassic.so \
 #       -scriptPath port/tools -postScript ghidra_pcprof_hotspots.py
 #   # iterate later WITHOUT re-analysing:
 #   analyzeHeadless /work/ghidra_proj abproj -process libAngryBirdsClassic.so -noanalysis \
