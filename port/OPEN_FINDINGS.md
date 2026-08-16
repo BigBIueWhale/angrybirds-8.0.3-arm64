@@ -9442,6 +9442,51 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛑🛑🛑🛑 R775gt — **`engine+0x642324` IS `nativeMixData` — and REMOVING THE MIXER ENTIRELY SAVES NOTHING. Worse: CPU jiffies cannot detect a win in this app at all, so half my A/B evidence was measuring nothing.**
+
+R775gs left one candidate: `engine+0x00642324`, the only top-ten entry that was 97% bridge BODY
+(22,528 ms) rather than attributed overhead. Disassembly names it immediately — it is not a return
+address at all:
+
+    00642324 <Java_com_rovio_fusion_AudioOutput_nativeMixData>:
+      642324: e92d41f0   push {r4, r5, r6, r7, r8, lr}      <- a FUNCTION ENTRY, and a symbol
+
+So the 22.5 s is the **native audio mixer** (`ABSHIM_NATIVEFRAME` runs its whole frame loop natively),
+i.e. host code we own — which looked like the best possible target: real work, not emulation.
+
+**Priced by EXPERIMENT, as R775gs demands, using the existing `ABSHIM_NOMIX` arm (mix skipped, silent
+buffer):**
+
+    NOMIX (mixer entirely skipped)   2140 jiffies / 20 s
+    baseline (mixer on)              2112 jiffies / 20 s
+
+**Removing the whole audio mixer costs slightly MORE.** Zero saving, for the second candidate running.
+
+⛔⛔ **AND HERE IS THE REAL FINDING, WHICH INVALIDATES MY OWN METRIC.** R70 established that the Java
+half uses **`RENDERMODE_CONTINUOUSLY`** — GLSurfaceView's thread calls `nativeUpdate` as fast as it
+can. **So this app consumes ~100% of a core no matter how much work is removed; freed time becomes
+MORE FRAMES, not less CPU.** Measured: ~105% of a core in every arm, including the one with the mixer
+switched off entirely.
+
+**CPU jiffies therefore cannot detect a win here, and never could.** That retroactively voids the CPU
+half of R775gs's evidence (2106 → 2114) and the whole of this NOMIX result. What it does NOT void is
+R775gs's other metric: `std::string::compare` was also null on **stall duration** (2014 → 2037 ms),
+which is a valid metric. **R775gs's conclusion survives on the valid measurement; this entry's does
+not, and NOMIX must be re-run against stalls or frames before the mixer is dismissed.**
+
+✅ **VALID METRICS FOR THIS APP, established here:**
+* **stall duration** — `[slowcall] body=`, what the owner actually feels;
+* **frame throughput** over a fixed window — baseline measured at **300 frames in ~25 s ≈ 12 fps**
+  in a level on the A56, which is the number a work reduction should move;
+* ⛔ **NOT CPU%** — pegged by construction, insensitive to everything.
+
+🧭 **THE PATTERN ACROSS THREE EXPERIMENTS IS NOW HARD TO IGNORE.** `SYNMEMCMP`, `STRCMPFAST` and (on
+an invalid metric) `NOMIX` all removed real, measured work and moved nothing the owner would feel. A
+continuously-rendering emulator that is CPU-saturated will absorb any local saving into extra frames
+unless the saving is large enough to change the stall itself. **The next attempt must therefore be
+sized against the STALL, not against a share of anything**, and re-running NOMIX that way is the
+cheapest outstanding experiment.
+
 ## 🛑🛑🛑 R775gs — **THE SUBSTITUTION WAS BUILT, VERIFIED OVER 5,000,000 COMPARISONS, AND BUYS EXACTLY NOTHING. A correct time profile does not tell you what is REMOVABLE.**
 
 R775gr priced a native `std::string::compare` at ~11% of the phone's CPU and called it the first
@@ -9454,6 +9499,8 @@ substitution this project had costed before writing. It was written, verified, a
     selector open 2014 ms baseline  ->  2037 ms   (6 samples each; noise)
     level tap     3876 ms baseline  ->  3838 ms   (noise)
     CPU, 20 s in the same level:  2106 jiffies baseline  ->  2114 with the substitution
+                                ^ ⛔ VOID metric — R775gt shows CPU is pegged by
+                                  RENDERMODE_CONTINUOUSLY. The STALL null above stands.
 
 **Zero. The predicted 11% did not appear anywhere.**
 
