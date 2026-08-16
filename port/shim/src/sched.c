@@ -322,7 +322,14 @@ static void pcp_dump(void){
     if(!g_pcp_total) return;
     unsigned n=0; static uint32_t idx[PCP_SLOTS];
     for(unsigned i=0;i<PCP_SLOTS;i++) if(g_pcp[i].n) idx[n++]=i;
-    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu; %llu = %.0f%% attributed via LR at a bridge boundary) -- TIME, not bytes",
+    /* R775go: SAY WHAT THIS IS. It samples once per ms of wall clock and records whichever run_loop
+     * boundary is current; with a boundary every ~4 us the pick within a bridge-heavy phase is
+     * essentially arbitrary, so the histogram is FREQUENCY-weighted by call site and time-weighted
+     * only ACROSS phases. Reading it as a time share overstated std::string::compare 60x against the
+     * brtime figure for the same work. Not bytes -- but not time either. */
+    SLOG("[pcprof] ^ shares are of SAMPLED BOUNDARIES, not of guest time (R775go). LR-attributed"
+         " entries are RETURN addresses: most-traversed call sites, not hot instructions.");
+    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu; %llu = %.0f%% attributed via LR at a bridge boundary)",
          (unsigned long long)g_pcp_total, n, (unsigned long long)g_pcp_lost,
          (unsigned long long)g_pcp_viaLR, 100.0*(double)g_pcp_viaLR/(double)g_pcp_total);
     for(unsigned k=0;k<20u && k<n;k++){

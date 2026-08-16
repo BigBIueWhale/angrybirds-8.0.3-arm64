@@ -9442,6 +9442,52 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## ⛔⛔ R775go — **`ABSHIM_PCPROF` IS NOT A TIME PROFILE EITHER. It is a TIME-SAMPLED BOUNDARY-FREQUENCY histogram, and two instruments disagreeing by 60x is what exposed it.**
+
+R775gm/gn called PCPROF's output "TIME, not bytes" and ranked `std::string::compare` at **17.06% of
+guest time**. Reconciling it against an existing trusted instrument — the rule this file added at
+R775ga after being burned twice — refutes that reading:
+
+    PCPROF          engine+0x88cba8 = 17.06% of samples
+    brtime (x775fu) strlen = 1400 ms of 52,838 ms bridge time = 2.7% of BRIDGE time
+                    and bridges are ~10% of a stall post-GBINS (R775fx)  =>  ~0.3% of a stall
+                                                                            ^^^ 60x apart
+
+**The disassembly says which reading is right.** The sampled address is the instruction immediately
+after `blx strlen`:
+
+    88cba4: blx  .plt+0x98        <- strlen
+    88cba8: mov  r1, r5           <- THE SAMPLED PC. It is a RETURN ADDRESS, not a hot instruction.
+    88cbba: blx  .plt+0x5c        <- memcmp
+    88cbbe: cbnz r0, ...          <- R775fj's "top memcmp caller" — also a return address
+
+🧭 **SO WHAT PCPROF ACTUALLY MEASURES.** It samples once per millisecond of wall time and records
+whichever run_loop boundary is current. With ~500k bridge calls in a 2 s stall a boundary arrives every
+~4 µs, so within a bridge-heavy phase the sample lands on an essentially arbitrary boundary — making
+the histogram **frequency-weighted by call site**, not duration-weighted. It is time-weighted only
+*across phases* (a phase that lasts longer collects more ticks). **"17.06% of guest time" is wrong;
+"17.06% of sampled boundaries" is right**, and for a call site whose bridge costs 0.07 µs those are
+very different claims.
+
+✅ **WHAT SURVIVES, AND IT IS NOT NOTHING.** The identification is unaffected — `engine+0x88cb9c` IS
+`std::string::compare(const char*)`, 40 bytes, 154 call sites, confirmed at instruction level, and it
+IS the single most frequently traversed bridge call site in the game. `operator new` with 2,260
+callers is likewise real. **The CATEGORY R775gn names (C++ runtime primitives) stands; only the
+share attached to it does not.**
+
+⚠️ **AND IT KILLS THE SUBSTITUTION I WAS ABOUT TO PROPOSE.** The obvious move was to add `strlen` to
+`SYN_TAB` beside `memcmp` — same mechanism, proven pattern. But strlen's own measured cost is
+**0.07 µs/call and 2.7% of bridge time**, so removing the crossing buys ~0.3% of a stall, not 17%.
+That is R773f's shape exactly: a hot-looking histogram entry whose wall-clock prize is negligible.
+**Not built.**
+
+⏭️ **THE INSTRUMENT NEEDS ONE MORE FIX TO BE A TIME PROFILE: weight each sample by the DURATION of the
+boundary it lands on**, not by its arrival. The clock is already read at every sample; recording
+`now - prev_boundary_ns` against the PC would turn this histogram into real time. Until that exists,
+**quote PCPROF as "most-traversed call sites", never as a time share** — and the trust order stands
+with `ABSHIM_SHEETTIME`'s inter-bridge wall clock at the top, because it is the only guest-side
+instrument here that has never had to be retracted.
+
 ## 🏆🏆🏆 R775gn — **THE CATEGORY THE OWNER ASKED FOR, NAMED BY MEASUREMENT: the hot guest code is the C++ RUNTIME, not game logic. `std::string::compare` is 17.06% of guest time in FORTY BYTES.**
 
 R775gk recorded the owner's steer — *"this type of thing should not be to only fix a very specific
@@ -9449,8 +9495,10 @@ narrow symptom, but a whole category of such functions"* — and named the block
 existed. R775gl/gm built the list. Ghidra now names it (`port/tools/ghidra_pcprof_hotspots.py`,
 `ab-ghidra` image, project kept at `ghidra_proj/` for re-runs without re-analysis):
 
-    share  addr              what it is                              size   callers
+    share* addr              what it is                              size   callers
     17.06% engine+0x88cb9c   std::string::compare(const char*)         40      154
+    * ⛔ "share" is share of SAMPLED BOUNDARIES, not of guest time — see R775go, which retracts the
+      time reading. The identifications below are unaffected; the percentages are not time shares.
      7.82% engine+0x7e2ac8   FUN_007e2ac8 -> FUN_007d7cec(p,4)         96       35
      7.76% engine+0x7c2cb4   (no function defined -- analysis gap)      -        -
      5.92% engine+0x1dd36c   Java_..._nativeUpdate (the frame driver) 1288        0
