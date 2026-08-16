@@ -9442,6 +9442,50 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🔬 R775gl — **A TIME-RANKED GUEST PROFILER EXISTS NOW (`ABSHIM_PCPROF`), IT RAN ON THE A56, AND ITS ANSWER DISAGREES WITH THE BYTE PROFILER — which is the entire point. But 80% of its samples land on a bridge stub, so it is not finished.**
+
+R775gk named the prerequisite for the owner's "substitute a whole category" request: a list of guest
+addresses ranked by TIME, which nothing here could produce. `ABSHIM_PCPROF` is the first attempt.
+
+**HOW IT AVOIDS GPROF'S COST.** A per-block hook defeats TCG block chaining — this repo measures that
+at x1.56 for mere instruction counting (sched.c:314), and it is why `ABSHIM_SLOWPROF` could not even
+complete a selector-open on the phone (R775gg). But `run_loop` **already** regains control on the
+emulating thread at every bridge boundary and every slice deadline. Sampling there costs one clock
+read per iteration, installs no hook, and is thread-safe by construction. The slice is lowered
+16 ms → 1 ms under the flag so bridge-free guest code is not under-sampled 16x.
+
+**IT RAN, on the A56, 100,000 samples, 0 lost:**
+
+    ENGINE-CODE hotspots by TIME          share of all samples
+      engine+0x001dd36c   5905             5.91%
+      engine+0x008dddec   5129             5.13%
+      engine+0x00756f78   3096             3.10%
+      engine+0x00642324   2501             2.50%
+      engine+0x00755d1c   1481             1.48%
+      engine+0x008de1e4   1458             1.46%
+
+✅ **AND IT CONTRADICTS THE BYTE PROFILER, EMPIRICALLY.** `ABSHIM_SLOWPROF` ranked
+`engine+0x768e00..0x76d100` — the LZMA range coder — at 44% of a stall. **Not one of PCPROF's
+time-ranked hotspots is in that range.** That is R773f's 24x overstatement reproduced from the other
+side, by direct measurement rather than by argument, and it is the justification for the instrument.
+
+⛔ **NOT FINISHED, AND THE NUMBER SAYS SO: 80% of samples land at `0x100000xx` = `RG_STUB`**, the
+import trampoline arena (regions.h:6). Only **109 distinct PCs** appear at all. The cause is
+structural: with ~500k bridge calls in a 2 s stall a bridge boundary arrives every ~4 µs, so a 1 ms
+sampler essentially always lands on one, and `resume_pc` there is a stub address. **The engine subset
+is therefore 20% of samples and the ranking within it is real but thin.**
+
+⏭️ **TO FINISH IT, the PC must be sampled from INSIDE emulation, not at run_loop boundaries.** Two
+routes, neither yet tried: a POSIX timer signal delivered to the emulating thread whose handler reads
+the guest PC; or a second host thread reading Unicorn's CPU state directly (racy by design, which
+sampling tolerates, but it needs a stability check before it is trusted). **Until then quote PCPROF's
+engine subset as indicative, not as the category list R775gk asks for** — and never quote its stub
+entries as guest hotspots at all.
+
+📌 **What is trustworthy right now, in order:** (1) `ABSHIM_SHEETTIME`'s inter-bridge wall clock
+(R775gj) — honest ms, no profiler; (2) PCPROF's engine subset — real time samples, thin; (3) the byte
+profilers — right by luck, twice now demonstrated wrong.
+
 ## 🧭 R775gk — **THE OWNER'S STEER: substitute a CATEGORY, not a symptom. What blocks it is that every guest profiler here ranks BYTES, so the category cannot be enumerated.**
 
 On seeing R775gj the owner said PNG atlas decode *"sounds like something that could be extracted from

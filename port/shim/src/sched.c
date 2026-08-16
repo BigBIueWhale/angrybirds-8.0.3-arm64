@@ -291,6 +291,64 @@ static int SDBG=-1;
 extern int  abshim_bel_should_yield(void);   /* jni_entry.c — owns G.bel and the hold clock */
 extern void abshim_bel_yield(void);
 #endif
+#ifdef ABSHIM_PCPROF
+/* ============ R775gl: A TIME-RANKED GUEST PROFILER. The instrument this project has never had. =====
+ *
+ * WHY. Every existing guest profiler here ranks EMULATED BYTES -- ABSHIM_GPROF, its gprofd interval
+ * variant, and ABSHIM_SLOWPROF. R773f measured what that costs: the LZMA range coder is ~20% of bytes
+ * and 0.86% of WALL TIME, a 24x overstatement, because a tight loop of small blocks is CHEAP to
+ * emulate and therefore dominates a byte histogram. Byte-share found PNGFAST (right) and LZMA
+ * (wrong by 24x); it is right by luck. R775gk records why that blocks the owner's actual request --
+ * substituting a CATEGORY of hot guest routines natively needs a list of addresses ranked by TIME.
+ *
+ * WHY IT CAN BE CHEAP HERE. The obvious implementation -- a per-block hook -- is exactly what makes
+ * GPROF unusable: it defeats TCG block chaining (this file measures that at x1.56 for mere instruction
+ * counting, sched.c:314). But run_loop ALREADY regains control on this same host thread at every
+ * bridge boundary and at every slice deadline. Sampling there costs ONE clock read per iteration, adds
+ * NO hook, and is thread-safe by construction because it runs on the emulating thread.
+ *
+ * THE BIAS, STATED. Sampling at bridge boundaries over-represents code that calls bridges. The slice
+ * deadline is the counterweight: any stretch of pure guest code still gets sampled when the slice
+ * expires, so PCPROF lowers SCHED_SLICE_NS to 1 ms (below) and every millisecond of guest execution
+ * yields at least one sample either way. This is a diagnostic build; the 1 ms slice is not shipped. */
+#include <time.h>
+#define PCP_SLOTS 65536u
+static struct { uint32_t pc; uint64_t n; } g_pcp[PCP_SLOTS];
+static uint64_t g_pcp_total, g_pcp_lost, g_pcp_last_ns, g_pcp_dumped;
+#define PCP_INTERVAL_NS 1000000ull        /* 1 ms */
+static uint64_t pcp_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (uint64_t)t.tv_sec*1000000000ull + (uint64_t)t.tv_nsec; }
+static void pcp_dump(void){
+    if(!g_pcp_total) return;
+    unsigned n=0; static uint32_t idx[PCP_SLOTS];
+    for(unsigned i=0;i<PCP_SLOTS;i++) if(g_pcp[i].n) idx[n++]=i;
+    SLOG("[pcprof] %llu samples over %u distinct PCs (lost %llu) -- ranked by TIME, not bytes",
+         (unsigned long long)g_pcp_total, n, (unsigned long long)g_pcp_lost);
+    for(unsigned k=0;k<20u && k<n;k++){
+        unsigned best=k;
+        for(unsigned j=k+1;j<n;j++) if(g_pcp[idx[j]].n > g_pcp[idx[best]].n) best=j;
+        uint32_t t=idx[k]; idx[k]=idx[best]; idx[best]=t;
+        uint32_t pc=g_pcp[idx[k]].pc;
+        SLOG("[pcprof] #%02u %s0x%08x  %8llu samples  %5.2f%%", k+1,
+             pc>=RG_ENGINE?"engine+":"", pc>=RG_ENGINE?pc-RG_ENGINE:pc,
+             (unsigned long long)g_pcp[idx[k]].n, 100.0*(double)g_pcp[idx[k]].n/(double)g_pcp_total);
+    }
+}
+static void pcp_sample(uint32_t pc){
+    uint64_t now = pcp_now();
+    if(g_pcp_last_ns && now - g_pcp_last_ns < PCP_INTERVAL_NS) return;
+    g_pcp_last_ns = now;
+    uint32_t h = (pc * 2654435761u) >> 16, i;
+    for(i=0;i<32u;i++){
+        uint32_t sl=(h+i)&(PCP_SLOTS-1u);
+        if(g_pcp[sl].pc==pc || g_pcp[sl].n==0){ g_pcp[sl].pc=pc; g_pcp[sl].n++; g_pcp_total++; goto done; }
+    }
+    g_pcp_lost++; g_pcp_total++;
+done:
+    if(g_pcp_total - g_pcp_dumped >= 20000ull){ g_pcp_dumped=g_pcp_total; pcp_dump(); }
+}
+#endif
+
 static uc_err run_loop(sched *S, gthread *gt){
     if(SDBG<0){ SDBG = getenv("SCHED_DBG")?1:0; }
     uc_err e=UC_ERR_OK;
@@ -301,6 +359,9 @@ static uc_err run_loop(sched *S, gthread *gt){
         if(SDBG && guard<400) fprintf(stderr,"[loop %ld] cur=%u begin=0x%x inj=%d wk=%d runq=%s\n",
             guard, r->id, begin, r->inject_r0, r->wait_kind, S->runq_head?"Y":"n");
         if(++guard>50000000L){ fprintf(stderr,"[SCHED] runaway loop guard tripped\n"); S->fatal=1; break; }
+#ifdef ABSHIM_PCPROF
+        pcp_sample(begin);       /* one clock read; no hook, same thread, see the header above */
+#endif
         g_sched_tick++;          /* DIAG: watchdog progress heartbeat (frozen=>blocked in a bridge/JNI call; advancing=>spin) */
         if((guard%500L)==0L)     /* DIAG: periodic PC sample -> locate a slow spin (lowered 20000->500: fires ~15s into a stall) */
             SLOG("[sched-sample] q=%ld cur=%u begin=+0x%x wk=%d runq=%s nthreads=%d",
@@ -358,7 +419,13 @@ static uc_err run_loop(sched *S, gthread *gt){
          * question -- my timer produced a fault in a different subsystem on every attempt -- and this
          * isolates it: same count=0 fast path, same 16 ms bound, Unicorn's mechanism instead of mine.
          * The synchronous bridge-boundary check stays armed as a second, provably-safe bound. */
+#ifdef ABSHIM_PCPROF
+        /* 1 ms instead of 16: without this, a stretch of guest code that calls no bridge is sampled
+         * only once per 16 ms and is under-represented by up to 16x against bridge-heavy code. */
+        dispatch_arm_slice(S->cpu->uc, _cnt ? 0ull : 1000000ull);
+#else
         dispatch_arm_slice(S->cpu->uc, _cnt ? 0ull : SCHED_SLICE_NS);
+#endif
         /* TIMEOUT MUST BE 0. Unicorn's own `timeout` parameter bounds the slice asynchronously, and
          * MEASURED it hits full speed (59.99 fps play-phase, card at ~45 s) while reproducing exactly
          * the fault my own timer thread produced: THROW St9bad_alloc, h_fatal=1.

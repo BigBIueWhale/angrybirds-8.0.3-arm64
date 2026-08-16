@@ -137,6 +137,20 @@ if [ "${ABSHIM_SLOWCALL:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-slowcall.apk" ;;
     esac
 fi
+# ABSHIM_PCPROF=1 — R775gl, on arm64. THE TIME-RANKED GUEST PROFILER. Samples the guest PC at
+# run_loop boundaries on a 1 ms wall clock, so its histogram is TIME, not emulated bytes. Every other
+# guest profiler here (GPROF, gprofd, SLOWPROF) ranks bytes and R773f measured that overstating LZMA
+# 24x. This is the prerequisite R775gk names for substituting a CATEGORY of hot guest routines
+# natively rather than hand-finding them one at a time.
+# ⚠️ It lowers the scheduler slice 16 ms -> 1 ms so bridge-free guest code is not under-sampled, so
+# ABSOLUTE times under this build are not shipping times. The DISTRIBUTION is what transfers.
+if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PCPROF"
+    case "$OUT_APK" in
+        *pcprof*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-pcprof.apk" ;;
+    esac
+fi
 # ABSHIM_SHEETTIME=1 — R775gi, on arm64. Times the GAP between consecutive *.sheet.json reads, which
 # IS the guest's processing of the previous one (no other bridge call occurs between them), and logs
 # the guest LR so the caller can be named. Wall clock, so unlike SLOWPROF it is immune to R773f.
