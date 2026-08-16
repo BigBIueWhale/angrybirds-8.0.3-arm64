@@ -229,13 +229,14 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > then `sha256sum` settles it in one command — which is what the note under this line already says to
 > do, and which nobody did.
 >
-> ⭐ **THE BUILD ON THE PHONE IS
-> `angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`
-> = `d136f3f762726232`** — promoted and installed 2026-08-14 (R775dj); it superseded
-> `162486ee8cf656a6`, which this line named until then
+> ⭐ **THE BUILD ON THE PHONE IS THE DELIVERABLE
+> `angrybirds-8.0.3-arm64.apk` = `6a8ee34306be86c5`** — R775gy promoted the allocator fix
+> (`ABSHIM_GBINS`) to the build default on 2026-08-16, so the documented deliverable and the installed
+> build are now the same bytes; the phone has run them since R775gd. The phone then held the play
+> build, which used to be `d136f3f762726232` and is `9a46db00c54d79ba` now
 > — both fixes with the instrumentation compiled out (R775j), audio confirmed by AudioFlinger's own
 > underrun counter rather than by the shim logging it no longer has (R775k: 13762 → 13762, growth 0).
-> **Its logging twin `26838af5328fc264` is NOT retired — it is the build to install when you want to
+> **Its logging twin `6a8610d2c135a401` is NOT retired — it is the build to install when you want to
 > MEASURE**, since `phone_belyield_test.sh` reads `[belyield]` lines the quiet build does not emit.
 > (This line said `26838af5` was "what is on the phone" for about an hour after that stopped being
 > true. **Run `"$ADB" shell pm path` + `sha256sum` rather than believing it** — the standing rule for
@@ -329,8 +330,8 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > 🛑 **R775be found UNDEFINED BEHAVIOUR in the shipped case-B insert — `1u << blsz` with blsz a
 > guest byte, unbounded — unreachable via hg_str's guard but exactly the x86/arm64 divergence class.
 > Fixed; the play build BECAME `0dea7b517e20b691` and the phone then held `e7b2c21b2f18f166`.
-> **(Both superseded on 2026-08-14 by R775dj: the play build is `d136f3f762726232` and the phone
-> holds it. Past-tensed rather than updated, because this sentence is about what R775be did.)** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
+> **(Both superseded on 2026-08-14 by R775dj: the play build then held `d136f3f762726232` and the phone used to
+> hold it. Past-tensed rather than updated, because this sentence is about what R775be did.)** ✅ **R775bf: both inserts then ran CLEAN UNDER UBSan — zero traps
 > over 196,777,241 natively-retired opcodes — so of the two ways identical C can differ across
 > architectures, float is bit-identical (R136aa) and UB is measured absent.** ⭐ **R775bg: the full
 > offline gate is now GREEN WITH NO ANDROID SDK — two of the three "environment" failures were repo
@@ -9441,6 +9442,44 @@ stability ⏳ *20-minute in-level soak on the A56 not yet run* · inertness ⏳ 
 fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts and must be added.*
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
+
+## 🏆🏆🏆🏆🏆🏆 R775gy — **THE DELIVERABLE MOVED, FOR THE FIRST TIME IN THIS EFFORT: `1bf098f32f67d452` → `6a8ee34306be86c5`. `ABSHIM_GBINS` is now the default.**
+
+The documented deliverable did not contain the allocator fix, while the owner's phone has been running
+that fix since R775gd. **The docs described a worse build than the one in the owner's hand.** That is
+the inconsistency this closes, and the promotion bar was already met — with the benefit leg measured on
+the A56 rather than on the mirror:
+
+    correctness  300k randomised ops, full galloc_check every 2,000, per-block payload patterns;
+                 the two PRE-EXISTING galloc suites byte-identical with and without bins
+    benefit      A56, 34 re-entry cycles/arm: stalls >120ms 28 -> 14; small 120-500ms hitches 16 -> 2;
+                 free-list hops mean 77.2 -> 1.0, worst single call 110,038 -> 2,815
+    stability    60-entry soak, 23.6M mallocs, 69.9M chunk inspections, ZERO violations, checker
+                 proven able to fail by deliberate corruption
+    inertness    18 pinned artifacts byte-identical with the flag off
+
+✅ **THE NEW DELIVERABLE IS BYTE-IDENTICAL TO WHAT THE OWNER IS ALREADY RUNNING.** Promoting the flag
+produced exactly `6a8ee34306be86c5` — the build installed on the A56 since R775gd. Nothing new is
+being shipped; the documentation caught up with reality.
+
+✅ **AND THE PREDECESSOR IS PRESERVED, NOT DELETED.** `ABSHIM_GBINS=0` now produces
+`angrybirds-8.0.3-arm64-nogbins.apk`, **verified byte-identical to the old deliverable** — which also
+proves the promotion changed exactly one thing and nothing else. It is pinned in `rebuild_pinned.sh`
+in place of the old separate gbins entry, so every future allocator A/B keeps a maintained baseline.
+
+⚠️ **WHAT THIS COSTS, STATED PLAINLY: the device PROOF SCREENSHOTS were captured on the predecessor.**
+`reports/shots/README.md` now opens with that warning. What HAS been re-verified on `6a8ee343`, on the
+A56: installs, launches, reaches `menus/main_menu.lua`, loads `1_PoachedEggs/Level43`, stays alive,
+half the stall count. What has NOT been re-captured as images: the padlocked episode grid and the level
+win. **Those claims are inherited, not re-proven**, and must be re-shot when the phone returns.
+
+🐛 **A MISTAKE WORTH RECORDING: I nearly falsified the record.** Updating the hash across the
+docs, I blanket-replaced `1bf098f32f67d452` in `angrybirds-8.0.3-arm64-port.md` — **300 occurrences**,
+almost all of them HISTORICAL statements about measurements actually taken on that build. That would
+have rewritten the past to match the present. Reversed in full (verified: 0 hybrid strings, all 300
+restored) and redone surgically — only the frontmatter's current-deliverable claim and one new STATUS
+entry. **`OPEN_FINDINGS.md`'s 40 references were never touched for the same reason.** A hash in a
+finished entry is part of what that entry measured.
 
 ## 🔒 R775gx — **"REMOVE ALL PHONE-HOMES AND INTERNET ACCESS OF ANY TYPE" IS NOW VERIFIED, NOT ASSUMED — and `strings` had it wrong.**
 

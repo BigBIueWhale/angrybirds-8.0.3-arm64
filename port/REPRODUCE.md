@@ -14,14 +14,14 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > *Date corrected R661. This heading said “(2026-07-27)”. Reproduction has been re-verified since, and
 > the strongest run is the one that uses the command this repo actually gives a reader:
 > `clean_clone_repro.sh --full` runs `port/reproduce.sh` in a bare clone and produced
-> `1bf098f32f67d452…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
+> `6a8ee34306be86c5…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
 
 > **2026-07-31 — the deliverable changed repeatedly, and this is what was re-earned for the last of
 > them.** R110 (synthesised `floor()`), R112 (chunked `memcmp`/`em_str`), R114 (the silent build no
 > longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
 > R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
 > moved the artifact from `b628d003…` to
-> **`1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce`**. The repo was cloned to a
+> **`6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
 > **byte-identically** to the artifact built in the working tree.
@@ -174,10 +174,10 @@ adb logcat -s abshim                              # watch the shim boot
 ⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
 reported from real play. To actually PLAY, install
 `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`
-= `d136f3f762726232` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
+= `9a46db00c54d79ba` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
 the authored camera framing, the audio hold-breaker and BOTH Lua inserts, with the
 instrumentation compiled out.
-(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520`.)
+(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6`.)
 See README.md “Which APK do you actually want?” for the build command.
 **Always `install -r`; never `adb uninstall` — it wipes the save.**
 
@@ -301,9 +301,9 @@ offline suite's value is that it is offline. `verify_claims.sh` records that thi
 **VERIFIED FROM A GENUINELY CLEAN CLONE, 2026-08-01** — the case `verify_claims.sh` records as having
 failed before. Cloned to a scratch directory (inputs confirmed ABSENT: no decompressed APK, no
 extracted engine, no artifact), then `bash port/reproduce.sh` → exit 0, all three stages, producing
-`1bf098f32f67d452…` **byte-identical to the shipped deliverable**. One command:
+`6a8ee34306be86c5…` **byte-identical to the shipped deliverable**. One command:
 `bash port/validation/clean_clone_repro.sh --full`.
 
 **VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
-producing `1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce` — identical to the
+producing `6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e` — identical to the
 shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.

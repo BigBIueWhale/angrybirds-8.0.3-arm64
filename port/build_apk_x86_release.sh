@@ -69,6 +69,10 @@ if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
     : "${ABSHIM_NATIVEFRAME:=1}"
     : "${ABSHIM_ZFAST:=1}"
     : "${ABSHIM_ADLERFAST:=1}"
+    # R775gy: GBINS became a PRODUCT DEFAULT, so the mirror must carry it or every ABSHIM_MIRROR=1
+    # measurement silently runs the old first-fit allocator — which is exactly the drift R614's
+    # comment above describes and test_mirrorparity.sh exists to catch. It caught this one.
+    : "${ABSHIM_GBINS:=1}"
 fi
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"

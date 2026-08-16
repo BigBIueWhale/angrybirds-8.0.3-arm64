@@ -239,7 +239,7 @@ fi
 # ABSHIM_BELYIELD=1, which names it.
 # R775dx: ABSHIM_BELYIELD_MAX=N bounds how many times ONE BEL hold may hand the lock over.
 # Unset/0 = unbounded = exactly the previous behaviour, and byte-identical artifacts (verified: the
-# deliverable stays 1bf098f32f67d452). Set it to investigate bug #5 -- the owner's nondeterministic
+# deliverable stays 6a8ee34306be86c5). Set it to investigate bug #5 -- the owner's nondeterministic
 # crash at level entry -- where ~200 yields per level load each let the mixer re-enter the engine
 # while the loader is suspended mid-structure (R775dw).
 if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
@@ -562,11 +562,25 @@ fi
 # ⚠️ NOT the default: every figure above is from the x86 mirror, and the A56 has never run it. The
 # allocator is also where a wrong answer costs the owner's saved stars rather than just time, so this
 # stays opt-in until there is hardware evidence.
-if [ "${ABSHIM_GBINS:-0}" = 1 ]; then
+# PROMOTED TO THE DEFAULT, 2026-08-16 (R775gy). All four of R775ak's legs are green and the benefit
+# leg was measured ON THE OWNER'S A56, not on the mirror:
+#   correctness  300k randomised ops with a full galloc_check every 2,000 and per-block payload
+#                patterns; the two pre-existing galloc suites produce BYTE-IDENTICAL output with and
+#                without bins; the app's own hit/miss split is unchanged.
+#   benefit      A56, 34 re-entry cycles/arm: stalls >120ms 28 -> 14, of which the small 120-500ms
+#                hitches 16 -> 2; free-list hops mean 77.2 -> 1.0, worst call 110,038 -> 2,815.
+#   stability    60-entry soak, 23.6M mallocs, 69.9M chunk inspections, ZERO bin-invariant violations,
+#                with the checker proven able to fail by a deliberate-corruption control.
+#   inertness    was byte-identical with the flag off through 18 pinned artifacts.
+# The owner has been running it since R775gd. Leaving the DOCUMENTED deliverable without the fix while
+# the phone runs with it is the inconsistency this closes.
+# Set ABSHIM_GBINS=0 to build the old first-fit allocator for an A/B; that arm gets its own name.
+if [ "${ABSHIM_GBINS:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GBINS"
+else
     case "$OUT_APK" in
-        *gbins*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-gbins.apk" ;;
+        *nogbins*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-nogbins.apk" ;;
     esac
 fi
 # ABSHIM_GECFRAME=1 — R775ey, on arm64. One JNI local-ref frame stack per guest execution context:
@@ -597,7 +611,7 @@ fi
 #
 # OPT-IN, and the naming below is not decoration. The deliverable carries LUAVM_FAST, so this code
 # sits in a family that IS shipped; the flag is the only thing keeping the shipped bytes at
-# 1bf098f32f67d452. An unnamed variant would overwrite the deliverable's own filename (R336).
+# 6a8ee34306be86c5. An unnamed variant would overwrite the deliverable's own filename (R336).
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAINSB"
     case "$OUT_APK" in

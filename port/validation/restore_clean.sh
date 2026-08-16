@@ -22,14 +22,14 @@
 set +e
 cd "$(dirname "$0")/../.." 2>/dev/null || exit 1
 
-CLEAN="out/angrybirds-8.0.3-arm64-gbins.apk"     # allocator fix, release config, normal audio
+CLEAN="out/angrybirds-8.0.3-arm64.apk"          # THE deliverable (R775gy: gbins is the default now)
 CLEAN_SHA="6a8ee34306be86c5"
 
 say(){ printf '%s\n' "$*"; }
 
 [ -f "$CLEAN" ] || {
     say "FATAL: $CLEAN is missing. Rebuild it with:"
-    say "    docker run --rm --network none -v \"\$PWD\":/work -e ABSHIM_GBINS=1 ab-port bash /work/port/build_apk.sh"
+    say "    docker run --rm --network none -v \"\$PWD\":/work ab-port bash /work/port/build_apk.sh"
     exit 1
 }
 GOT=$(sha256sum "$CLEAN" | cut -c1-16)

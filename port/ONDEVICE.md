@@ -289,7 +289,7 @@ command:
 |---|---|---|
 | `e7b2c21b2f18f166…` | the superseded insert build with the latent UB | replace, per step 2 |
 | `162486ee8cf656a6…` | already the recommended build | nothing to do |
-| `1bf098f32f67d452…` | the faithful DELIVERABLE — no user fixes | replace if you want the fixes |
+| `6a8ee34306be86c5…` | the faithful DELIVERABLE (allocator fix is now the default, R775gy) — no user fixes | replace if you want the fixes |
 | anything else | `phone_verify_all.sh` will name it from the record (R775cf) | read what it says |
 
 **Step 2 — install the recommended build. `install -r`, NEVER `uninstall`** (uninstall wipes saves
@@ -301,7 +301,7 @@ and stars; the committed debug keystore is why `-r` works):
 # expect: 162486ee8cf656a6…
 ```
 
-**Why THAT build and not the UB-fixed insert build `0dea7b517e20b691` (R775ci).** The two differ by
+**Why THAT build and not the UB-fixed insert build `e09df962bea1a180` (R775ci).** The two differ by
 exactly one thing — the case-B Lua insert, 1,840 bytes. R775bq measured its fps effect as **null**,
 R542 bounds what any run-length gain can buy at **0.10% of wall**, and R775be found the UB *in that
 insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger underrun counter
@@ -447,7 +447,8 @@ number that answers this bug — is still unmeasured. **This entry stays RED unt
 📦 **AN arm64 CANDIDATE IS BUILT AND WAITING, so the device session is a measurement and not a build:**
 
     out/angrybirds-8.0.3-arm64-gbins.apk    6a8ee34306be86c5
-    (deliverable, unchanged, for the A/B:   1bf098f32f67d452)
+    (the A/B baseline was 1bf098f32f67d452, which was the deliverable then and is now
+     shipped as angrybirds-8.0.3-arm64-nogbins.apk — R775gy promoted the fix)
 
 **How to run it when the phone is next attached** — `install -r` only, never `adb uninstall`, which
 would wipe the owner's stars:
@@ -535,7 +536,7 @@ flags are verified present in the **arm64** `.so`, not merely in the filename.
 
     out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-\
         luainsa-gecframe-jnitls-luainsb-belyield30ms-quiet.apk   = d81f9f5744f53119
-    (the play build it is based on, for reference)               = d136f3f762726232
+    (the play build it is based on, for reference)               = 9a46db00c54d79ba
 
 **WHAT TO DO WHEN THE PHONE IS BACK, in order:**
 
@@ -932,7 +933,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce  angrybirds-8.0.3-arm64.apk
+6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -993,7 +994,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `1bf098f32f67d452…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `6a8ee34306be86c5…` | **the deliverable — install this one** |
 
 > **SAVES SURVIVE AN UPDATE-INSTALL — TESTED, not just asserted (R291).** This claim appears here,
 > in RELEASE_NOTES.md and in OPEN_FINDINGS.md, and until now nothing had exercised it: `emu_save_test.sh`
@@ -1064,10 +1065,10 @@ adb logcat -c && adb logcat -s abshim                  # clear, then watch ONLY 
 ⭐ **That is the REFERENCE PORT — Rovio's 8.0.3 unmodified, which still has the four defects
 reported from real play. To actually PLAY, install
 `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`
-= `d136f3f762726232` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
+= `9a46db00c54d79ba` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
 the authored camera framing, the audio hold-breaker and BOTH Lua inserts, with the
 instrumentation compiled out.
-(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520`.)
+(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6`.)
 See README.md “Which APK do you actually want?” for the build command.
 **Always `install -r`; never `adb uninstall` — it wipes the save.**
 
@@ -1197,7 +1198,7 @@ is the same defect as R659's bold-false/unbolded-true sentence, one level up.*
 > ✅ **SUPERSEDED 2026-08-01→05: THE NATIVE LUA VM IS NOW THE DEFAULT AND HAS RUN ON THE PHONE.**
 > On the A56 it produced **53,091,422 lockstep predictions with 0 mismatches**, cleared levels, and
 > measured **1.27× in a real level** (13.54–14.10 without it vs 17.68–18.45 with, disjoint ranges);
-> the shipped `1bf098f3…` then soaked 143,401 frames across 18 levels with `h_fatal=0`. The caution
+> the then-shipped `1bf098f3…` then soaked 143,401 frames across 18 levels with `h_fatal=0`. The caution
 > below is KEPT because its REASONING is still correct and still applies to the next thing built for
 > arm64 that cannot be executed here — only its verdict changed.
 >
@@ -1495,9 +1496,9 @@ Closed 2026-08-12: every build any documented command can install has now been t
 
 | build | digest | verify_apk verdict |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` (deliverable) | `1bf098f32f67d452` | **APK VERIFY OK** — zero asset changes |
-| `…-pinchzoom-belyield30ms.apk` ⭐ | `6ff0da29f610cd40` | 1 = exactly the 5 intended userfix assets |
-| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `26838af5328fc264` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
+| `angrybirds-8.0.3-arm64.apk` (deliverable) | `6a8ee34306be86c5` | **APK VERIFY OK** — zero asset changes (verified on the predecessor `1bf098f32f67d452`, which differs only in the allocator) |
+| `…-pinchzoom-belyield30ms.apk` ⭐ | `ffab566c084575ec` | 1 = exactly the 5 intended userfix assets |
+| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `6a8610d2c135a401` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
 | `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
 | `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
 | `…-aspectfix2340x1080-belyield30ms-quiet.apk` ⭐🔇 | `162486ee8cf656a6` | 1 = the same 1071 as its logging twin |
@@ -1562,13 +1563,13 @@ counters across ~1230 yields. Mirror, not arm64 — which is what the phone run 
 # ── DONE 2026-08-12 (R774): audio fix on real arm64 — 398 yields, worst mixer wait 295 ms,
 #    0 waits over the 371 ms buffer, 0 ANRs / 0 crashes. Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30
-#   installs …-pinchzoom-belyield30ms.apk = 6ff0da29f610cd40  — framing UNCHANGED
+#   installs …-pinchzoom-belyield30ms.apk = ffab566c084575ec  — framing UNCHANGED
 #   captures [belyield]/[belshare] for 240 s, prints the revert line, reverts NOTHING by itself
 
 # ── DONE 2026-08-12 (R774 audio + R775 framing): both fixes together, equally clean
 #    (388 yields, worst 346 ms). Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30 both
-#   installs …-aspectfix2340x1080-belyield30ms.apk = 26838af5328fc264
+#   installs …-aspectfix2340x1080-belyield30ms.apk = 6a8610d2c135a401
 #   same audio capture, and it prompts you to open 3-1 and look
 
 # ── ⭐ HIGHEST-VALUE UNRUN DEVICE EXPERIMENT (R775s): CALIBRATE THE A/B HARNESS WITH A NULL ARM.
@@ -1621,10 +1622,10 @@ measured 3-1 at **1.000x** of its own authored framing against a same-phone 4:3 
 
 ```bash
 adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk
-#   sha256 d136f3f762726232   (NEVER `adb uninstall` — it wipes saves and stars)
+#   sha256 9a46db00c54d79ba   (NEVER `adb uninstall` — it wipes saves and stars)
 ```
 
-⚠️ **The LOGGING build (`26838af5328fc264`) is still the right one to install when you want to
+⚠️ **The LOGGING build (`6a8610d2c135a401`) is still the right one to install when you want to
 MEASURE**, because `phone_belyield_test.sh` reads the `[belyield]`/`[belfair]` lines that the quiet
 build does not emit. Two builds, two purposes — do not "upgrade" a measurement arm to the quiet one
 and then wonder why the harness reports nothing (that failure would look exactly like R773ae's
@@ -2288,24 +2289,24 @@ These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports
 by name — that is expected and is listed there. Install with adb's replace-in-place flag; never
 uninstall, which wipes saves.
 
-- `out/angrybirds-8.0.3-arm64-userfix.apk` = `0c651ea07466b2a2` — star loss (R703), menu dead zone
+- `out/angrybirds-8.0.3-arm64-userfix.apk` = `e167c2c00ffd7f21` — star loss (R703), menu dead zone
   (R704u), Level77 camera (R705). Rovio's level progression is left intact. **REHASHED (R753g)**,
   same cause as the entry below: it was `4c11b2ba1a215e34` while ZOOMFIX was inert. The stale file
   sat on disk passing the hash gate purely because nothing had rebuilt it — a build no current
   source could regenerate, which is the R733ad defect. Rebuilt deterministically.
-- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `147e7ee072b5d257` — the same three, plus every
+- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `0df8037db732ba57` — the same three, plus every
   level in the selector unlocked (R707). **REHASHED (R753g):** it was `75a8895f04d7e38f` until
   `ABSHIM_ZOOMFIX` was repaired. R753e found that patch had been writing `birdCameraData.left` while
   the engine reads `birdCameraData['ipad'].left` (R729r) — i.e. it changed the asset, satisfied
   every gate, and did nothing. Fixing it to move the field the engine actually reads necessarily
   changed the bytes of every build containing ZOOMFIX. The rebuild is deterministic.
-- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `e256936d0eaf0520` — **the build to
+- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6` — **the build to
   install to PLAY.** Everything above, plus pinch-to-zoom re-enabled (R753/R753c: 8.0.3 ships
   `multitouchZoom` built but gated behind a flag hardcoded `false`) and **every EPISODE unlocked**
   (R753n — the 4th reported bug, star-gated progression). Device-verified on the A56: 3-1 zooms both
   directions with the slingshot unaffected, previously-locked Mighty Hoax opens and plays, and the
   save survives it all at 3,184,130 / 139-189.
-- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `13fb9bc1fe7d573e` (**R753r: rehashed AGAIN, and
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `6dec97e008c1bc58` (**R753r: rehashed AGAIN, and
   it lands back on R729's ORIGINAL pin.** A clean rebuild from the documented recipe
   `ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_OPENER=1 ABSHIM_SLOWCALL=1` produces
   `f46b0399d6ff2b0f` — the very hash R729 discarded as not matching the recipe. Returning to it by

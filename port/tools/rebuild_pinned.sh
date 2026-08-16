@@ -34,7 +34,13 @@ set -u
 cd "$(dirname "$0")/../.." || exit 1
 [ -d out ] || { echo "  [FAIL] run from the repo root (out/ not found)"; exit 1; }
 
-D() { docker run --rm --network none -v "$PWD":/work "$@" ab-port bash /work/port/build_apk.sh; }
+# R775gz: forward ABSHIM_OVERWRITE_DIFFERENT into the container. Without this, exporting it in the
+# shell does nothing (docker does not inherit the caller's environment) and every rebuild after a
+# DEFAULT changes hits build_apk.sh's R775am guard — "writing it would replace a differently-compiled
+# binary under a name other evidence may cite" — and fails, which used to print as "unchanged".
+D() { docker run --rm --network none -v "$PWD":/work \
+        ${ABSHIM_OVERWRITE_DIFFERENT:+-e ABSHIM_OVERWRITE_DIFFERENT="$ABSHIM_OVERWRITE_DIFFERENT"} \
+        "$@" ab-port bash /work/port/build_apk.sh; }
 
 # name|env, in the order build_apk.sh's own naming rules compose them (build_apk.sh:166-186).
 # R775dz: the last FOUR rows are bug #5's bisection ladder — the pre-window CONTROL and the three
@@ -42,14 +48,18 @@ D() { docker run --rm --network none -v "$PWD":/work "$@" ab-port bash /work/por
 # reason the shipped pair is: each was verified byte-identical on a second build, and without a
 # pin nothing would reveal that a later shim edit had stopped one reproducing. An unreproducible
 # candidate is worthless — you could not promote whichever one turns out to fix the crash.
-# R775gh: the GBINS build is pinned because it is INSTALLED ON THE OWNER'S PHONE (R775gd) and its hash
+# R775gy: GBINS is now the DEFAULT, so the base artifact IS the gbins build. What is pinned here
+# instead is the -nogbins A/B control: without a pin, the arm every future allocator comparison
+# measures against could stop reproducing and nothing would say so. The original note follows.
+# (was) the GBINS build is pinned because it is INSTALLED ON THE OWNER'S PHONE (R775gd) and its hash
 # is quoted in ONDEVICE.md and OPEN_FINDINGS. It went stale three times in one session — every edit to
 # build_apk.sh invalidated it while this list rebuilt everything except it, so `test_artifactfresh`
 # failed and the fix was a manual rebuild each time. A doc-pinned artifact that is not in this list is
 # a pin nothing maintains.
+FAILED_BUILDS=""     # R775gz: must be initialised — this script runs under set -u
 PINNED="
 angrybirds-8.0.3-arm64.apk|
-angrybirds-8.0.3-arm64-gbins.apk|-e ABSHIM_GBINS=1
+angrybirds-8.0.3-arm64-nogbins.apk|-e ABSHIM_GBINS=0
 angrybirds-8.0.3-arm64-savguard.apk|-e ABSHIM_SAVGUARD=1
 angrybirds-8.0.3-arm64-userfix.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1
 angrybirds-8.0.3-arm64-userfix-open.apk|-e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1
@@ -80,7 +90,13 @@ echo "== rebuilding $(printf '%s\n' "$PINNED" | grep -c '|') pinned artifact(s) 
 while IFS='|' read -r apk env; do
     [ -n "$apk" ] || continue
     printf '  %-62s ' "$apk"
-    if D $env >/dev/null 2>&1; then echo "built"; else echo "BUILD FAILED"; fi
+    # R775gz: A FAILED BUILD MUST NOT BE ABLE TO READ AS A CLEAN RESULT. When D fails, the file on
+    # disk is untouched, so the hash comparison below finds it identical and prints "unchanged" —
+    # which is exactly what a successful no-op rebuild prints. That is how a run with 18 BUILD FAILED
+    # lines summarised itself as "18/18 unchanged — the source change is inert across the documented
+    # set" while the promotion of ABSHIM_GBINS had reached none of them. Record the failure so the
+    # verdict can refuse.
+    if D $env >/dev/null 2>&1; then echo "built"; else echo "BUILD FAILED"; FAILED_BUILDS="$FAILED_BUILDS $apk"; fi
 done <<< "$PINNED"
 
 echo
@@ -93,7 +109,10 @@ while IFS='|' read -r apk env; do
     if [ -z "${BEFORE[$apk]}" ]; then
         printf '  %-62s %s  (was absent)\n' "$apk" "${now:0:16}"
     elif [ "$now" = "${BEFORE[$apk]}" ]; then
-        printf '  %-62s %s  unchanged\n' "$apk" "${now:0:16}"
+        case " $FAILED_BUILDS " in
+          *" $apk "*) printf '  %-62s %s  UNCHANGED BUT ITS BUILD FAILED — not evidence\n' "$apk" "${now:0:16}" ;;
+          *)          printf '  %-62s %s  unchanged\n' "$apk" "${now:0:16}" ;;
+        esac
     else
         printf '  %-62s %s  MOVED from %s\n' "$apk" "${now:0:16}" "${BEFORE[$apk]:0:16}"
         MOVED=$((MOVED+1))
@@ -104,7 +123,7 @@ done <<< "$PINNED"
 # installed on the owner's phone. Named so a moved hash cannot scroll past as one row among six.
 echo
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
-[ "$DEL" = "1bf098f32f67d452" ] && echo "  OK   deliverable  1bf098f32f67d452" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 1bf098f32f67d452)"
+[ "$DEL" = "6a8ee34306be86c5" ] && echo "  OK   deliverable  6a8ee34306be86c5" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 6a8ee34306be86c5)"
 # R775ae: the owner build moved twice on 2026-08-13 and this assertion tracked neither. It is now
 # the QUIET combined build — what the owner actually plays and what README/RELEASE_NOTES/ONDEVICE/
 # REPRODUCE all recommend (play_recommendation_check.sh keeps those four in agreement). The old
@@ -120,12 +139,19 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # entry (R775di: disjoint 1.035x on the A56, both arms reproducing to two decimals in both rounds;
 # SETTABLE's share of bails 8.7% -> 5.8%). Its predecessor 0dea7b517e20b691 is still built and still
 # pinned one row above — superseded, not retired. NOT an fps claim in either direction (R775bq).
-OWN_WANT=d136f3f762726232
+OWN_WANT=9a46db00c54d79ba
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 
 echo
 if [ "$MOVED" -eq 0 ]; then
+    if [ -n "$FAILED_BUILDS" ]; then
+        echo "  ⛔ $N/$N files are unchanged BUT $(printf '%s' "$FAILED_BUILDS" | wc -w) BUILD(S) FAILED:"
+        echo "     $FAILED_BUILDS"
+        echo "     An unchanged file after a failed build is NOT evidence that the source change is"
+        echo "     inert — it is evidence that nothing was rebuilt. Fix the builds and re-run."
+        exit 1
+    fi
     echo "  $N/$N unchanged — the source change is inert across the documented set."
     echo "  NOW regenerate the manifest, in the SAME commit:"
     echo "    ( cd port/shim/src && sha256sum *.c *.h | grep -v ' jni_thunks.gen.c\$' | LC_ALL=C sort -k2 ) \\"

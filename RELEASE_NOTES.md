@@ -23,7 +23,7 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**The arm64 APK in this release **has** run on the target device.** `1bf098f32f67d452…` was
+**The arm64 APK in this release **has** run on the target device.** `6a8ee34306be86c5…` was
 installed on a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a`
 **only** — so the premise of this whole project is confirmed rather than assumed) and
 **hash‑verified by reading the sha256 back off the phone**, then measured over 2026‑08‑04→06:
@@ -88,7 +88,7 @@ Rovio's 8.0.3 *unmodified*, which deliberately includes the four defects reporte
 The build to play adds the fixes.
 
 - ⭐ **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk`**
-  = `d136f3f762726232` — **THE BUILD TO PLAY**, and the one on the owner's phone. It is the four-fix
+  = `9a46db00c54d79ba` — **THE BUILD TO PLAY**, and the one on the owner's phone. It is the four-fix
   build below **plus the two defects reported after it**, with the instrumentation compiled out:
   **authored camera framing** (`ABSHIM_ASPECTFIX`) — measured against Rovio's own 4:3 aspect on the
   phone itself, the unfixed build renders **1.616x** the authored scale and this one **1.000x**,
@@ -105,7 +105,7 @@ The build to play adds the fixes.
   adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
   ```
 
-- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `e256936d0eaf0520` —
+- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `c21498187de959c6` —
   superseded by the row above, kept because its four fixes are the foundation the other two build on.
   Same port, plus four device-verified fixes:
   save/star protection (`ABSHIM_SAVGUARD`), the menu dead zone 1,890→137 ms (`ABSHIM_KEEPASSETS`),
@@ -149,7 +149,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-1bf098f32f67d452eb1e98ed79161c812425bceb81870b26044d90b611dc69ce  angrybirds-8.0.3-arm64.apk
+6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

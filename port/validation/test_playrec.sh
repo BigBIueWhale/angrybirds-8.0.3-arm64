@@ -81,9 +81,9 @@ mkhdr(){ # $1=dir  $2=wording  $3=hash named
     mkdir -p "$1/port/tools"
     { echo "# Open findings"; echo "## Open"
       echo "> **R775ak PROMOTED it:"
-      echo "> $2 \`$3\`; the deliverable is untouched at \`1bf098f32f67d452\`.**"
+      echo "> $2 \`$3\`; the deliverable is untouched at \`6a8ee34306be86c5\`.**"
       echo "## next section"; } > "$1/port/OPEN_FINDINGS.md"
-    printf 'OWN_WANT=0dea7b517e20b691\n[ "$DEL" = "1bf098f32f67d452" ]\n' > "$1/port/tools/rebuild_pinned.sh"
+    printf 'OWN_WANT=0dea7b517e20b691\n[ "$DEL" = "6a8ee34306be86c5" ]\n' > "$1/port/tools/rebuild_pinned.sh"
 }
 hdrflags(){ run "$1" | grep -cE "names .* as the build to play"; }
 

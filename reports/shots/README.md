@@ -1,4 +1,17 @@
 # Screenshot evidence — what each PROOF actually shows
+> ⚠️ **THE DEVICE PROOFS BELOW WERE CAPTURED ON `1bf098f32f67d452`, WHICH IS NO LONGER THE
+> DELIVERABLE.** R775gy promoted `ABSHIM_GBINS` to the default, so the deliverable is now
+> `6a8ee34306be86c5` — the same bytes the owner's phone has been running since R775gd, and the
+> predecessor is preserved as `angrybirds-8.0.3-arm64-nogbins.apk` (byte-identical to the old
+> deliverable, verified).
+>
+> What HAS been re-verified on `6a8ee34306be86c5`, on the A56, this session: it installs, launches,
+> reaches `menus/main_menu.lua`, loads `1_PoachedEggs/Level43`, and stays alive; its stall count is
+> half the predecessor's. What has NOT been re-captured as IMAGES is everything below — the padlocked
+> episode grid and the level win. **Those claims are inherited, not re-proven.** Re-capture them the
+> next time the phone is attached; until then read every "the DELIVERABLE" caption below as "its
+> predecessor, which differs only in the allocator".
+
 
 Every correctness claim in this repo ultimately rests on these images, so this index records, per
 proof: **what is visible in it**, **which binary produced it**, **which Android version**, and
