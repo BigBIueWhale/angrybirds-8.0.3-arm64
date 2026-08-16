@@ -9443,6 +9443,33 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🛡️ R775hj — **THE PROBE LIST NO LONGER DRIFTS: ownership is DERIVED from the sources and ratcheted. 52 flags own a tag and are not asserted — that number may now only fall.**
+
+R775hi extended the build's probe-presence lists by hand and said the honest thing about it: *"a
+hand-maintained list will drift again — that is exactly how this gap appeared."* This removes the
+hand.
+
+`port/tools/derive_probe_tags.py` walks the shim sources with a `#ifdef` state machine and decides
+ownership: **a flag owns a tag when every `"[tag]"` emission sits inside that flag's guard and nowhere
+else.** Tags that are unconditional (43) or shared between flags (37) are reported separately rather
+than attributed on a guess. Result: **66 flags own a tag; 14 are asserted by the build; 52 are not.**
+
+`test_probelist.sh` (@stage1) compares the two and **ratchets**: the unasserted count may fall freely
+and may never rise. That shape is deliberate — failing on all 52 today would be a permanently red
+gate, and R650 records that as precisely the thing which teaches people to ignore gates. Fixing any of
+the 52 lowers the floor for good; **adding a new probe without listing it turns it red immediately.**
+
+✅ **Both directions proven:**
+
+    baseline                              [ OK ] 52 unasserted, floor 52
+    a new flag+tag added to galloc.c      [FAIL] fell behind: 53 unasserted, floor is 52
+    reverted                              [ OK ] back to 52
+
+🐛 **And the negative control caught its own first version.** It stripped `SLOWCALL:slowcall`
+from a copy of ONE build script and saw 52 → 52 — because that pair is listed in BOTH scripts, so the
+other still supplied it. A control that cannot detect the removal it performs is worth nothing; it now
+strips from both and reports 52 → 53. **The control needed a control.**
+
 ## 🛡️ R775hi — **EVERY PROBE ADDED THIS SESSION WAS OUTSIDE THE BUILD'S PROBE-PRESENCE ASSERTION. Now inside it, on BOTH build paths, proven both ways.**
 
 R731b added the rule that a requested probe must be present in the built `.so` or the **build fails** —
