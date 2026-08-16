@@ -521,6 +521,9 @@ if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMASPAN -DA
   if [ "${ABSHIM_LZMATIME:-0}" != 1 ] || [ "${ABSHIM_PNGSPAN:-0}" != 1 ]; then
     echo "FATAL: ABSHIM_LZMASPAN needs ABSHIM_LZMATIME and ABSHIM_PNGSPAN"; exit 1; fi
 fi
+# ABSHIM_PNGSTRUCT=1 — R775hr. Dumps png_struct candidate fields at png_read_row so the 17 offsets
+# read out of its disassembly can be CONFIRMED against each PNG's own IHDR, rather than assumed.
+if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSTRUCT"; fi
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGCALLER"; fi
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWSPLIT"
   if [ "${ABSHIM_PNGSPAN:-0}" != 1 ]; then echo "FATAL: ABSHIM_ROWSPLIT needs ABSHIM_PNGSPAN"; exit 1; fi
@@ -791,7 +794,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1302,6 +1305,7 @@ if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nopngfast.
 if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngspan.apk"; fi
 if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowsplit.apk"; fi
 if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngcaller.apk"; fi
+if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngstruct.apk"; fi
 if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi

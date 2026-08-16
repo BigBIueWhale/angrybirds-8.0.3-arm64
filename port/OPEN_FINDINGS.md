@@ -48324,3 +48324,153 @@ stands on its own method — but "LZMA is ~1% of wall" must not be quoted from t
 **Standing rule this earns:** before an instrument's *negative* is believed, establish that it covers
 the path it is being used to exonerate. A zero from a hook that is not on the live path is
 indistinguishable from a zero from a path that does no work.
+
+### R775hp addendum — the decode path is now mapped end to end, and the substitution point is chosen
+
+Walking up from `png_read_row` (`engine+0x6ed240`) gives two callers, and one of them is not libpng:
+
+    engine+0x67d60c   Fusion per-row wrapper, 252 bytes, address stored at 0xaab800
+                      in .data.rel.ro => a VTABLE SLOT, i.e. a virtual method
+    engine+0x6ed5cc   the libpng-side caller (png_read_image / png_read_rows)
+
+So the shape is **Fusion virtual method -> png_read_row, once per row** — there is no whole-image
+decode function on the Fusion side to hook. 252 bytes cannot be an image decoder.
+
+**That decides the substitution point: `png_read_row` itself.** A whole-image substitution would need
+the driver above an *indirect* vtable call, which cannot be located statically and would buy only the
+per-row boundary; `png_read_row` is where the emulated 75% actually lives.
+
+**What a native `png_read_row` needs from `png_struct`**, read straight off its own field accesses:
+
+    words:  0x134  0x138  0x13c        0x1d4  0x1d8  0x1e0  0x1e4    0x27c  0x308
+    bytes:  0x20c  0x20d  0x20f  0x210  0x212  0x213  0x217
+
+17 distinct fields. The byte cluster at 0x20c-0x217 is the shape metadata libpng keeps adjacent
+(`bit_depth`, `color_type`, `filter_type`, `interlaced`, `pass`, `row_number` low bytes); the word
+group around 0x1d4-0x1e4 is where the row buffers (`row_buf`, `prev_row`) and `rowbytes` live. **None
+of that is confirmed yet** — the offsets are observed, the *names* are inference, and a decoder built
+on inferred field names is a decoder that corrupts textures silently.
+
+**Cost, stated honestly before anyone starts.** This is not a `PNGFAST`-sized job. It needs: each of
+the 17 offsets confirmed against behaviour rather than guessed; libpng's IDAT-read semantics
+reproduced exactly (including the end-of-row and end-of-pass cases); and then the bar this repo
+already sets — `PNGFAST` earned its release default with **19,679 rows bit-identical and 0 handed
+back**, and nothing less should be accepted here. The prize is real and measured (~39% of the selector
+stall, first-time decodes included) but it is a multi-session build with a live risk of silent image
+corruption, which is worse than a slow menu.
+
+**The safe first move is a VERIFY-ONLY build**, exactly as `ZFVERIFY` and `PNGVERIFY` were done: compute
+the row natively, compare against what the guest produced, **discard the native result and let the
+guest's stand**. That yields a correctness number with zero risk to the deliverable, and only once it
+reads 100% over many thousands of rows does the skip become defensible.
+
+### Two cheap closures while the gate ran
+
+**CRC-32 is not a lever — closed before anyone spends a session on it.** libpng CRC-32s every IDAT
+chunk, and unlike zlib's adler32 (native since R437 via `ABSHIM_ADLERFAST`) **`crc32` is not in the
+dispatch table at all**, so it is emulated. That looks like an obvious oversight. It is not worth
+fixing:
+
+    the 13 selector atlases: 4.26 MB of compressed IDAT is what gets CRC'd
+    emulated CRC-32 at ~0.55 GB/s  ~=  8 ms   of a measured 1202 ms   =  at most 0.7%
+
+The CRC covers the **compressed** bytes, not the 31 MB of pixels — which is why the intuition
+("megabytes per atlas!") overstates it by ~7x. Recorded as closed, with the arithmetic, so the next
+session recognises it as already-answered rather than as a free win.
+
+**And the same numbers sharpen the case for the substitution.** For those 13 atlases:
+
+    decompressed pixel bytes produced : 30.96 MB
+    measured decode on the A56        : 1202 ms
+    => effective throughput            : ~26 MB/s
+    emulated bulk-copy speed (record)  : ~550 MB/s
+
+**The decode runs ~21x slower than merely copying the same bytes.** So it is not bandwidth-bound and
+not dominated by data movement — it is dominated by per-row and per-pixel *logic*, executed one
+emulated instruction at a time. That is exactly the part a native decoder deletes, and it is
+independent corroboration of R775ho's measured 75% emulated share: two unrelated routes to "most of
+this decode is interpretation overhead, not work".
+
+⚠️ It does **not** license the assumption that a native decoder reaches 550 MB/s — it would still do
+real decoding work. The honest claim remains R775ho's measured ceiling, not a throughput extrapolation.
+
+### What actually drives the decode cost: ROWS, not pixels — measured, not assumed
+
+Regressing the 13 A56 decode times (R775hn's corrected attribution) against each atlas's real IHDR:
+
+    time vs HEIGHT (row count)   r = 0.849      0.122 ms/row
+    time vs PIXELS               r = 0.726      148 ns/px
+    time vs WIDTH                r = 0.601
+
+    file                                     w     h      ms   us/row
+    MENU_ELEMENTS_1_1.png                 1014  1006   160.2    159.2
+    MENU_GRADIENTS_1.png                   690   661   102.8    155.5
+    BACKGROUNDS_GE_1_1.png                1028   772    63.7     82.5
+    POWERUP_SCHOOL_SHEET_0_1.png           436   404    29.3     72.5
+
+**Row count predicts decode time better than pixel count does, and width barely predicts it at all.**
+`MENU_GRADIENTS_1` is 690 px wide and costs 155 µs/row; `BACKGROUNDS_GE_1_1` is *fifty percent wider*
+and costs 82 µs/row — half as much per row. A cost proportional to bytes-per-row cannot do that.
+
+So the decode is dominated by a **largely fixed per-row overhead — ~122 µs/row on the A56 across
+~9,865 rows** — which is libpng's driver being interpreted once per row, not per-pixel arithmetic.
+Three independent routes now say the same thing:
+
+1. `ROWSPLIT`: 75% of the decode window is emulated, with un-filtering and inflate both already native
+2. throughput: 26 MB/s effective against ~550 MB/s emulated copy speed — a 21x gap, so not data movement
+3. this regression: cost tracks ROWS, not pixels or width
+
+**Design consequence.** A native `png_read_row` is still called ~9,865 times by the guest loop, so it
+keeps the per-row boundary (`pf` measured that at ~5.2 µs/row) but deletes the ~122 µs of interpreted
+driver. That is where R775ho's 75% actually lives, and it is why the substitution point chosen above
+is the right one even though a whole-image hook would have been tidier.
+
+⚠️ r = 0.849 is a strong relationship, not a law: 13 points, and the residual spread (72–163 µs/row)
+is real — compression ratio varies the inflate work per row. The claim is "rows dominate", not
+"pixels are free".
+
+### R775hr — the `png_struct` layout is CONFIRMED BY VALUE, on three images, not inferred
+
+A native `png_read_row` needs libpng's state, and the version is known (1.6.21) but the binary is
+stripped, so the layout has to be established rather than assumed. **A decoder built on guessed field
+names corrupts textures silently, which is worse than a slow menu** — so nothing here is named from a
+header file.
+
+**v1 guessed and failed usefully.** Dumping the 17 offsets `png_read_row` itself touches identified the
+per-row and colour fields — `0x1d8` counts 0,1,2,3,4,5 across consecutive rows (**row_number**),
+`0x1e0`/`0x1e4` hold pointers into png_ptr's own heap region (**row_buf**/**prev_row**), and
+`0x20f`=6 / `0x210`=8 / `0x212`=32 / `0x213`=4 are exactly **color_type RGBA / bit_depth 8 /
+pixel_depth 32 / channels 4** for these atlases. But **width, height and rowbytes were not among
+them**, because `png_read_row` reads those via `row_info`. Guessing more offsets would have been
+inventing names again.
+
+**v2 stopped guessing and searched.** Dump a raw 0x340-byte window of the struct and let an offline
+matcher find the offsets whose values equal the decoded image's real IHDR. Values first, names second:
+
+    width    1024  at 0x1c0 and 0x1d4          (libpng keeps width and usr_width)
+    height    380  at 0x1c4 and 0x1c8
+    rowbytes 4096  at 0x1d0 and 0x1f0          (rowbytes and info_rowbytes)
+
+**v3 checked it on other images, because 1024/380/4096 are common enough to be coincidence:**
+
+    512 x 203    rowbytes 2048 = 512*4    FONT_HEADER_NOOUT.png
+    1024 x 555   rowbytes 4096 = 1024*4   FONT_BASIC_NOOUT_N900.png
+    1023 x 384   rowbytes 4092 = 1023*4   FONT_BUTTON_COIN_IPAD3.png
+
+The third is the one that settles it: an **odd** width of 1023 yields rowbytes 4092 exactly, and every
+(width,height) pair resolves to a real PNG in the tree. One image is a coincidence; three, including a
+non-power-of-two, is a layout.
+
+    0x1c0  width          0x1d0  rowbytes       0x1e0  row_buf     0x20f  color_type (6=RGBA)
+    0x1c4  height         0x1d4  width (usr)    0x1e4  prev_row    0x210  bit_depth  (8)
+    0x1c8  height (copy)  0x1d8  row_number     0x1f0  rowbytes    0x212  pixel_depth(32)
+                                                       (info)      0x213  channels   (4)
+
+**This is the foundation the native decoder needed, and it is now evidence rather than inference.**
+What it does NOT yet give: where libpng keeps the zlib stream state for the IDAT read. That is the
+remaining unknown before a row can be produced natively, and it must be found the same way — by value,
+against something independently known — not by reading a 1.6.21 header and hoping the build matches.
+
+⚠️ The first images decoded at startup are FONT atlases, not the menu atlases the stall is made of.
+The layout is per-`png_struct` and version-wide so it carries over, but any *timing* read from these
+samples would not.

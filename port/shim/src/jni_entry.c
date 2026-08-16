@@ -7908,6 +7908,66 @@ static void guard_tree_walk(uc_engine*uc, uint64_t addr, uint32_t sz, void*u){
             LOG("[tree-walk-guard] 0x7d2d18 count r2=0x%x -> bound %u (sentinel/huge; caps a cyclic-chain grind, acyclic walks unaffected; r0=0x%x r1=0x%x caller=+0x%x)", r2, TREE_WALK_BOUND, r0, r1, lr>=RG_ENGINE?lr-RG_ENGINE:lr); }
     }
 }
+#ifdef ABSHIM_PNGSTRUCT
+/* R775hr: CONFIRM the png_struct offsets instead of inferring them. R775hp read 17 distinct field
+ * accesses out of png_read_row's disassembly, but an offset is not a field NAME, and a native decoder
+ * built on guessed names corrupts textures silently -- which is worse than a slow menu.
+ *
+ * So dump the candidates at the hook and check them against something independently known: the IHDR
+ * of the very PNG being decoded, which is readable offline from the asset. rowbytes MUST equal
+ * width*4 for these 8-bit RGBA atlases, and width/height must match the header. An offset that fails
+ * that is not the field it was assumed to be. */
+static unsigned g_ps_n;
+static void pngstruct_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u;
+    uint32_t png = 0; uc_reg_read(uc, UC_ARM_REG_R0, &png);
+    if (!png) return;
+    /* R775hr v3: sample the first rows of several DISTINCT images, not many rows of one. v2 confirmed
+     * width/height/rowbytes by value -- but on a single image whose numbers (1024, 380, 4096) are
+     * common enough to be coincidence. An offset that holds width for one image and garbage for the
+     * next is not the width field, and only a second image with DIFFERENT dimensions can say so. */
+    static uint32_t seen_png[4]; static unsigned seen_n, per_img[4];
+    unsigned idx = 4u;
+    for (unsigned i = 0; i < seen_n; i++) if (seen_png[i] == png) { idx = i; break; }
+    if (idx == 4u) { if (seen_n >= 4u) return; idx = seen_n++; seen_png[idx] = png; per_img[idx] = 0; }
+    if (per_img[idx] >= 2u) return;
+    per_img[idx]++;
+    g_ps_n++;
+    /* R775hr v2: DUMP THE STRUCT, do not guess offsets. v1 dumped the 17 offsets png_read_row itself
+     * touches and identified row_number/row_buf/prev_row/colour metadata -- but width, height and
+     * rowbytes were simply NOT among them, because png_read_row reads those via row_info rather than
+     * from png_struct. Guessing further offsets would be inventing field names again. Instead dump a
+     * raw window of the struct and let the OFFLINE matcher find the offsets whose values equal the
+     * decoded image's real IHDR width/height/rowbytes. Values first, names second. */
+    unsigned char raw[0x340];
+    if (uc_mem_read(uc, png, raw, sizeof raw) != UC_ERR_OK) return;
+    for (unsigned seg = 0; seg < 4u; seg++) {
+        char hex[2*0xD0 + 8]; unsigned p = 0;
+        for (unsigned i = 0; i < 0xD0u; i++) {
+            unsigned char c = raw[seg*0xD0u + i];
+            static const char H[] = "0123456789abcdef";
+            hex[p++] = H[c >> 4]; hex[p++] = H[c & 15];
+        }
+        hex[p] = 0;
+        LOG("[pngstruct] #%u png=0x%08x seg%u@0x%03x %s", g_ps_n, png, seg, seg*0xD0u, hex);
+    }
+    return;
+    static const uint32_t WOFF[] = {0x134,0x138,0x13c,0x1d4,0x1d8,0x1e0,0x1e4,0x27c,0x308};
+    static const uint32_t BOFF[] = {0x20c,0x20d,0x20f,0x210,0x212,0x213,0x217};
+    char line[512]; int p = 0;
+    p += snprintf(line+p, sizeof line-p, "[pngstruct] #%u png=0x%08x  w:", g_ps_n, png);
+    for (unsigned i = 0; i < sizeof WOFF/sizeof WOFF[0]; i++) {
+        uint32_t v = 0; uc_mem_read(uc, png + WOFF[i], &v, 4);
+        p += snprintf(line+p, sizeof line-p, " %03x=%u", WOFF[i], v);
+    }
+    p += snprintf(line+p, sizeof line-p, "  b:");
+    for (unsigned i = 0; i < sizeof BOFF/sizeof BOFF[0]; i++) {
+        uint8_t v = 0; uc_mem_read(uc, png + BOFF[i], &v, 1);
+        p += snprintf(line+p, sizeof line-p, " %03x=%u", BOFF[i], v);
+    }
+    LOG("%s", line);
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8038,6 +8098,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_cc_h2,UC_HOOK_CODE,(void*)cc_pos_cb,0,pos,pos))
             LOGE("[callcost] uc_hook_add FAILED — no call-path pricing");
         else LOG("[callcost] armed at engine+0x7c8348/0x7c800c (COUNT ONLY = lower bound on interception)");
+    }
+#endif
+#ifdef ABSHIM_PNGSTRUCT
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x6ed240u);   /* png_read_row (R775hp) */
+        static uc_hook h_ps;
+        if(uc_hook_add(G.cpu.uc,&h_ps,UC_HOOK_CODE,(void*)pngstruct_cb,0,e,e))
+            LOGE("[pngstruct] uc_hook_add FAILED — no field dump");
+        else LOG("[pngstruct] armed on png_read_row (engine+0x6ed240) — dumping png_struct candidate "
+                 "fields for the first calls. OBSERVATION ONLY.");
     }
 #endif
 #ifdef ABSHIM_LZPROF
