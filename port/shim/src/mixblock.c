@@ -179,6 +179,45 @@ int abshim_mix_block_win(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32
  * DECLINES, and says so. Anything outside the envelope returns 0 and the caller must let the guest
  * run — the contract every fast path here follows, and the reason none has produced wrong audio.
  */
+#ifdef ABSHIM_MIXIDLE
+/* R775ha: IS THE MIXER MIXING SILENCE? R775gu measured the audio mixer at 13% of the owner's
+ * level-selector stall, and R775gv showed the cost is PER-SAMPLE — so the only lever found so far is
+ * fewer samples, i.e. lower audio quality (ABSHIM_HALFRATE, ~7%). That conclusion is only forced if
+ * every sample mixed actually contributes.
+ *
+ * This asks the question the timing cannot: how many mix calls do WORK, and how many walk a voice
+ * that is silent (gain 0, or a source block that is entirely zero)? A voice that contributes nothing
+ * can be skipped with NO quality cost at all — unlike halving the rate. Counting is cheap and the
+ * counts are a property of the PROGRAM, so unlike a duration they transfer from the mirror.
+ *
+ * Reported as a ratio, never as a bare "N idle": the number that matters is the fraction. */
+unsigned long g_mi_calls, g_mi_zero_gain, g_mi_silent_src, g_mi_useful, g_mi_blocks;
+#ifdef __ANDROID__
+#include <android/log.h>
+#define MI_LOG(...) __android_log_print(4,"abshim",__VA_ARGS__)
+#else
+#include <stdio.h>
+#define MI_LOG(...) do{ fprintf(stderr,__VA_ARGS__); fputc('\n',stderr); }while(0)
+#endif
+static void mi_report(void){
+    unsigned long idle = g_mi_zero_gain + g_mi_silent_src;
+    MI_LOG("[mixidle] %lu mix calls, %lu blocks: zero-gain %lu (%.1f%%), silent-source %lu (%.1f%%), "
+           "USEFUL %lu (%.1f%%)",
+           g_mi_calls, g_mi_blocks, g_mi_zero_gain, 100.0*(double)g_mi_zero_gain/(double)(g_mi_calls?g_mi_calls:1),
+           g_mi_silent_src, 100.0*(double)g_mi_silent_src/(double)(g_mi_calls?g_mi_calls:1),
+           g_mi_useful, 100.0*(double)g_mi_useful/(double)(g_mi_calls?g_mi_calls:1));
+    (void)idle;
+}
+/* Is every byte of the source window this call will read zero? Bounded, and it reads only the window
+ * the call is already going to touch, so it cannot fault where the mix itself would not. */
+static int mi_src_is_silent(const unsigned char *swin, uint32_t swin_n){
+    if (!swin || !swin_n) return 0;
+    uint32_t n = swin_n > 65536u ? 65536u : swin_n;   /* bounded: this is a diagnostic */
+    for (uint32_t i = 0; i < n; i++) if (swin[i]) return 0;
+    return 1;
+}
+#endif
+
 int abshim_mix_frames(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t dst_floats,
                       const unsigned char *swin, uint32_t swin_off, uint32_t swin_n, uint32_t src_bytes,
                       int width, int dch, int sch, int frames_per_block,
@@ -188,6 +227,17 @@ int abshim_mix_frames(float *dwin, uint32_t dwin_off, uint32_t dwin_n, uint32_t 
     if (frames_per_block <= 0 || iterations <= 0) return 0;
     /* Bound the walk: a wild iteration count must decline, not scribble. */
     if (iterations > (1 << 20)) return 0;
+#ifdef ABSHIM_MIXIDLE
+    g_mi_calls++; g_mi_blocks += (unsigned long)iterations;
+    if (gain == 0.0f)                    g_mi_zero_gain++;
+    else if (mi_src_is_silent(swin, swin_n)) g_mi_silent_src++;
+    else                                 g_mi_useful++;
+    /* ANNOUNCE THE FIRST CALL. A 200,000-call threshold produced ZERO output on a 12-entry run, and
+     * silence from a probe is indistinguishable from "the path is never taken" — which is the very
+     * thing being measured. Now the first call says so, and reports are frequent enough to appear. */
+    if (g_mi_calls == 1ul) MI_LOG("[mixidle] armed: abshim_mix_frames IS being called");
+    if ((g_mi_calls % 2000ul) == 0ul) mi_report();
+#endif
 
     for (int k = 0; k < iterations; k++) {
         int dbase = dbase0 + k * dch;      /* R407/R412: destination advances by dch per iteration */

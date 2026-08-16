@@ -9443,6 +9443,37 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 🧊 R775ha — **THE MIXER IS NOT MIXING SILENCE: 86.3% of its calls do real work. There is no quality-preserving win, so HALFRATE's trade is the only mixer lever.**
+
+R775gu made the audio mixer the one measured lever on the owner's complaint (13% of the selector
+stall) and R775gv found its cost is **per-sample**, leaving only "fewer samples = worse audio".
+That conclusion is forced ONLY if every sample mixed actually contributes. So the obvious hope: if the
+engine walks a voice list full of silent voices, they can be skipped at **zero quality cost**, unlike
+`ABSHIM_HALFRATE`.
+
+`ABSHIM_MIXIDLE` counts what each `abshim_mix_frames` call is worth. x86 mirror, 10 level entries:
+
+    4000 mix calls, 8,180,000 blocks:
+      zero-gain        518   12.9%
+      silent-source     83    2.1%
+      USEFUL          3399   85.0%     (86.3% at the previous sample — stable)
+
+⛔ **So ~15% of mix calls are idle, and skipping ALL of them perfectly would recover ~15% of the
+mixer's 13% ≈ 2% of the stall.** That is not worth touching the audio path for. **The mixer really is
+doing the work it costs**, and `ABSHIM_HALFRATE` (~7%, half the sample rate, audible) remains the only
+meaningful mixer lever — a quality-for-latency trade that is the owner's call, not mine.
+
+📌 **Counts, not durations, on purpose.** The mirror's timings do not transfer to the A56 (R775gd
+measured that the hard way), but "what fraction of calls contribute nothing" is a property of the
+PROGRAM and does. That is why this question could be answered at all with the phone disconnected.
+
+🐛 **AND THE PROBE WAS SILENT ON ITS FIRST RUN — which is the failure mode, not a result.** The
+dump fired every 200,000 calls and a 12-entry run produced **zero** lines; the only `mixidle` match in
+the capture was the APK's own filename. Silence from a probe is indistinguishable from "the path is
+never taken", which is precisely what was being measured. Fixed by making the first call announce
+itself (`[mixidle] armed: abshim_mix_frames IS being called`) and reporting 100x more often. **Every
+probe this session that produced a null needed this same treatment; it should be the default shape.**
+
 ## 🏆🏆🏆🏆🏆🏆 R775gy — **THE DELIVERABLE MOVED, FOR THE FIRST TIME IN THIS EFFORT: `1bf098f32f67d452` → `6a8ee34306be86c5`. `ABSHIM_GBINS` is now the default.**
 
 The documented deliverable did not contain the allocator fix, while the owner's phone has been running

@@ -315,7 +315,7 @@ JNI dispatch handing a JNITLS-promoted GLOBAL ref to `DeleteLocalRef` (R775gw, j
 Fixed, audited for siblings (there are none), regression-tested at 120 entries on the mirror with zero
 aborts of either kind, and guarded at commit time by `port/validation/test_jnitls_refkind.sh`.
 
-    out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk   d73930a01e985f45
+    out/angrybirds-8.0.3-arm64-gecframe-jnitls.apk        d73930a01e985f45
     (= the allocator fix + bug #5's crash fix, release configuration, no diagnostics)
 
 **⛔ THE MIRROR CANNOT ANSWER THIS ONE.** It never caught the abort across 900 entries; API 36 aborted
@@ -325,7 +325,7 @@ on the first launch. So a clean emulator run is not evidence the phone will boot
 
 ```bash
 . port/validation/lib_install.sh
-install_apk out/angrybirds-8.0.3-arm64-gbins-gecframe-jnitls.apk
+install_apk out/angrybirds-8.0.3-arm64-gecframe-jnitls.apk
 bash port/validation/phone_enter_level.sh      # refuses to claim success unless a level really loaded
 ```
 
