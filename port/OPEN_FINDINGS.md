@@ -9443,6 +9443,49 @@ fresh; `luainsa` appears in **0** of `rebuild_pinned.sh`'s 14 pinned artifacts a
 **Not promoted on a single green leg — R507 is in this file as the entry that did that.**
 
 
+## 💰 R775hk — **THE SELECTOR STALL IS 85% FIFTEEN ATLAS DECODES (1,618 ms of 1,914 ms), REPEATED IDENTICALLY ON EVERY OPEN. That is the largest priced prize in this file — and the obvious ways to take it are already spent.**
+
+Re-analysing the A56 capture with the inter-asset wall clock (R775gj), scoped to one selector open:
+
+    68 asset reads, 1,914 ms accounted
+      321.8 ms  MENU_ELEMENTS_1_1        132.4 ms  MENU_GRADIENTS_1
+      160.2 ms  MENU_ELEMENTS_2_1        104.0 ms  INGAME_BIRDS.compo
+      149.4 ms  ML_MAIN_MENU             102.9 ms  DAILY_CHALLENGE_SHEET_1_1
+                                         102.8 ms  BACKGROUNDS_GE_1_1 …
+    15 gaps >= 50 ms  = 1,618 ms = 85% of the window
+    the other 53 reads = 296 ms
+
+**And R775gf established the counts and the duration are identical on every open (±1%).** Work that is
+byte-identical each time is the one shape that can be *avoided* rather than merely optimised, which is
+why this is worth stating precisely.
+
+⛔ **BUT THE TWO OBVIOUS COMPONENTS ARE ALREADY NATIVE, AND ONE OF THEM IS WORTH NOTHING.**
+* inflate → `ABSHIM_ZFAST`, on by default since R456;
+* un-filter → `ABSHIM_PNGFAST`, on by default — and **R775hh measured it at −1% of the stall**, i.e.
+  the filtering is not where the 322 ms goes.
+So the per-atlas cost is libpng's driver path, colour conversion and the guest's own texture
+bookkeeping: diffuse guest code again, not a routine to substitute.
+
+🧭 **THAT LEAVES EXACTLY ONE LEVER, AND IT IS A CHANGE OF KIND: cache the DECODED atlas.** Hook the
+guest's decode entry the way `PNGFAST` hooks a row filter, key on the asset path, and write the
+previously-decoded pixels straight into the guest buffer on a repeat. Because the input bytes and the
+output are identical every time, the cache is exact rather than approximate. **Up to ~1.6 s of a 2.0 s
+stall.**
+
+⚠️ **AND IT IS NOT CHEAP OR SAFE ENOUGH TO START BLIND.** Decoded atlases are megabytes each
+(MENU_ELEMENTS_1_1 is 1014×1006), so a cache is a real memory budget in a 32-bit guest that already
+has an allocator; the hook must find the decode entry and prove bit-identical output the way
+`PNGVERIFY` did for the un-filter; and **R775gs is the standing warning** — an attribution of 11% for
+`std::string::compare` delivered exactly zero. **Price it with an experiment before building it**, and
+the honest experiment is a one-atlas prototype measured against the stall.
+
+🐛 **A vacuity trap avoided while measuring this.** I first grepped the capture for
+`glTexImage2D`/`glDeleteTextures` and got **0**, which looks like "the guest never re-uploads". It is
+not: the shim does not LOG GL calls, so zero means unlogged. The real evidence is `brtime`, which
+counts every bridge symbol and shows **no texture-upload call in the top 12 at all** — so the upload
+genuinely is not the cost, and the decode is. Same conclusion, from an instrument that could have said
+otherwise.
+
 ## 🛡️ R775hj — **THE PROBE LIST NO LONGER DRIFTS: ownership is DERIVED from the sources and ratcheted. 52 flags own a tag and are not asserted — that number may now only fall.**
 
 R775hi extended the build's probe-presence lists by hand and said the honest thing about it: *"a
