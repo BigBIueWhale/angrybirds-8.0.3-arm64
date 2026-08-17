@@ -50962,3 +50962,19 @@ source comment, in the very file whose instrument I was using.
 It is also the **third** time this session I have drawn a conclusion from a counter without first
 establishing what it covers (R775iu's power, R775jj's uninstrumented-capture dilution, and now this).
 The pattern is specific enough to name: **before aggregating a counter, find out what it hooks.**
+
+
+### R775jk follow-through, verified at RUNTIME
+
+The commit that added the `[sheettime]` coverage note proved the string was **in the shipped `.so`**.
+That is not the same claim as **it fires** — a distinction this record has paid for repeatedly (six
+instruments once emitted numbers no harness collected; `ABSHIM_LZMACALLER`'s first run had the probe
+present and produced nothing). So it was run:
+
+    sheettime lines captured : 1299
+    [sheettime] NOTE: lzma=/lzmacalls= cover ONLY the outer LzmaDec entry (engine+0x76a2f8)…
+    occurrences              : 1
+
+**Present, firing, and exactly once** — the intended behaviour, since `sheettime` emits thousands of
+lines and a per-line banner would be noise rather than a warning. Anyone who now aggregates `lzma=`
+meets the caveat in their own capture before they compute anything.
