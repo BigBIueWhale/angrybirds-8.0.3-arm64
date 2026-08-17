@@ -22,8 +22,24 @@
 set +e
 cd "$(dirname "$0")/../.." 2>/dev/null || exit 1
 
-CLEAN="out/angrybirds-8.0.3-arm64.apk"          # THE deliverable (R775gy: gbins is the default now)
-CLEAN_SHA="6a8ee34306be86c5"
+# ⚠️ R775kq: THIS USED TO RESTORE THE *DELIVERABLE*, AND THAT LEFT THE OWNER UNABLE TO PLAY.
+# out/angrybirds-8.0.3-arm64.apk is the FAITHFUL build — game assets bit-identical to the original
+# 8.0.3 APK, which is a guarantee worth keeping (verify_apk.sh enforces it on that filename). But on a
+# 2340x1080 screen it renders 0.615 of the authored world height, and R775kn showed with screenshots
+# what that means in practice: the MAIN MENU HAS NO BUTTONS — no EPISODES, no EVENTS, no MIGHTY
+# LEAGUE — and in a level the pigs are off-screen. A recovery script that "succeeds" and leaves the
+# owner staring at a menu they cannot press is not a recovery.
+#
+# So this restores the PLAY build: same core fixes (GBINS, native Lua VM, BELYIELD audio — verified
+# from out/.buildflags, not assumed), PLUS the camera fix that makes the game usable, pinch-zoom, and
+# the episode unlock. It is a release configuration with no diagnostics, which is what "clean" is for
+# here: the opposite of halfmix, not the opposite of "patched".
+#
+# ⏭️ When the RUNTIME camera fix exists (R775kp: correct CameraSystem.lua main#43 `zoom <- ipad.sx` in
+# the shim instead of patching 1067 assets), the deliverable becomes both authentic AND playable, and
+# this should point back at it. Until then, pointing at the deliverable is pointing at a brick.
+CLEAN="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk"
+CLEAN_SHA="9a46db00c54d79ba"
 
 say(){ printf '%s\n' "$*"; }
 
@@ -51,7 +67,8 @@ N=$(printf '%s\n' "$LIST" | awk 'NR>1 && $2=="device"' | grep -c .)
 [ "$N" -eq 1 ] || { say "No phone connected (devices in 'device' state: $N). Plug it in and re-run."; exit 1; }
 
 say "== restoring the clean build =="
-say "   $CLEAN  ($CLEAN_SHA)  — allocator fix, release configuration, NORMAL AUDIO"
+say "   $CLEAN"
+ say "   ($CLEAN_SHA) — release config, NORMAL AUDIO, camera fix so the menu has buttons"
 install_apk "$CLEAN" || { say "FATAL: install failed"; exit 1; }
 
 "$ADB" shell am start -n com.rovio.angrybirds/com.rovio.fusion.App >/dev/null 2>&1

@@ -52289,3 +52289,36 @@ runs gets built, screenshot-verified on hardware, and gated before it is called 
 unlocked episodes + audio/Lua fixes), which is playable and verified across menu, level and selector.
 The deliverable remains `6a8ee34306be86c5`, authentic and — until the runtime fix exists — not playable
 on a 2340x1080 screen. **The record should stop calling that the thing to install.**
+
+
+---
+
+## 🩹 R775kq — **the recovery script restored a build the owner cannot play.** Fixed, and proven end to end on the phone.
+
+`restore_clean.sh` exists for one job: after a diagnostic build is left on the owner's phone, put the
+good one back in a single argumentless command. It installed `out/angrybirds-8.0.3-arm64.apk` — the
+faithful deliverable — which R775kn has just shown, with screenshots, **has no menu buttons on this
+device**: no EPISODES, no EVENTS, no MIGHTY LEAGUE, and pigs off-screen in a level.
+
+**A recovery that succeeds and leaves the owner staring at a menu they cannot press is not a recovery.**
+This is R775ke's class (the documented way to un-break the phone was itself broken) in a worse form:
+R775ke's hint pointed at a file that did not exist, so it failed loudly. This one worked perfectly and
+delivered a brick.
+
+It now restores the play build `9a46db00c54d79ba` — same core fixes (`GBINS`, native Lua VM, `BELYIELD`
+audio, read out of `out/.buildflags` rather than assumed), plus the camera fix that makes the game
+usable, pinch-zoom, and the episode unlock. Release configuration, no diagnostics: **"clean" here means
+the opposite of `halfmix`, not the opposite of "patched"** — a distinction the old line quietly conflated.
+
+Verified by running it:
+
+    == restoring the clean build ==
+       …-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk
+       (9a46db00c54d79ba) — release config, NORMAL AUDIO, camera fix so the menu has buttons
+      install: ok, device verified running 9a46db00…
+    ON PHONE: 9a46db00c54d79ba
+
+⏭️ **This is a workaround for a positioning problem, not the fix.** When the runtime camera correction
+lands (R775kp — scale `CameraSystem.lua` main#43's `zoom <- ipad.sx` inside the shim rather than patching
+1067 assets), the deliverable becomes authentic AND playable and this should point back at it. The
+comment in the script says exactly that, so the next session does not have to rediscover why it moved.
