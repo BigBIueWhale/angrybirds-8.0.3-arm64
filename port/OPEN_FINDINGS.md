@@ -50403,3 +50403,60 @@ same abort string and thread.
 The reason not to run mirror A/Bs for bug #5 is therefore **the rate (0.2 %/entry), not fidelity** —
 and R775iy's arithmetic and recommendation stand unchanged on that basis. The sentence was wrong; the
 conclusion was not.
+
+
+---
+
+## 🔗 R775jb — **the queued fix covers R775ja's confirmed crash path at the exact mint site, and its own known regression is closed.** Source-verified end to end; the device observation is still what decides.
+
+R775ja confirmed the mechanism from a captured death: an array minted as an **`HK_LOCAL`** token at
+`New<T>Array`, used later at `Get`/`Release<T>ArrayElements`, whose backing ART local ref has expired —
+`real_of()` returns a dangling `jobject` and `GetArrayLength` aborts. R775ja said the queued candidate
+was *"aimed at"* that mechanism. This checks whether it actually reaches it.
+
+### 1. Both fixes act at `tok()` — the single mint point the crash path uses
+
+    static uint32_t tok(jobject o, int kind){
+    #ifdef ABSHIM_GECFRAME
+        gec_arm();                       /* ht_set_ctx_fn(HT(), gec_ctx) — one frame stack per context */
+    #endif
+    #ifdef ABSHIM_JNITLS
+        if (o && kind == HK_LOCAL){
+            JNIEnv *e = renv_tls();
+            if (e){ jobject gl = (*e)->NewGlobalRef(e,o); if (gl) keep = gl; }   /* promote */
+        }
+    ...
+
+`New<T>Array` mints via `set_r0(tok(jarr_new(e,ty,len), HK_LOCAL))`, so it goes through this exact
+function. Under **JNITLS** that `HK_LOCAL` becomes a **global** ref, which by construction does not die
+when ART pops a local frame — the precise failure R775ja captured. Under **GECFRAME** the local refs
+are scoped per guest execution context instead of sharing one process-global table.
+
+### 2. The regression that promotion caused is closed, and is present in the tree
+
+Promoting locals to globals is what made the A56 abort on `DeleteLocalRef` (R775ge/R775gw). Verified at
+`jni_entry.c:4295`:
+
+    case 23: { uint32_t o=PW;
+    #ifndef ABSHIM_JNITLS
+               (*e)->DeleteLocalRef(e,real_of(o));
+    #endif
+
+Under JNITLS the explicit call is skipped and the slot free performs the correct `DeleteGlobalRef`.
+So the fix's own known failure mode is handled in the shipped source, not merely described.
+
+### ⚠️ What this does NOT establish
+
+* **Not that the fix works.** Three code paths lining up with a mechanism is a coherence check, not a
+  test. The deciding observation is unchanged: install `d73930a01e985f45` on the A56 and see whether it
+  reaches `menus/main_menu.lua`.
+* **Not that promotion is free.** Every `HK_LOCAL` becoming a global must be released or it leaks;
+  release runs through the table's `local_release` → `jnitls_release` → `DeleteGlobalRef`. That path
+  exists — **it has not been leak-tested here**, and the record already lists an "interleave leak" as
+  one of bug #5's two failure modes.
+* **Not that the mirror can validate it.** R775iy's rate arithmetic stands: 0.2 %/entry needs ≈2,500
+  entries per arm, and the JNITLS regression is invisible to the mirror anyway (R775gw).
+
+**Net:** the candidate is no longer "a plausible fix waiting for hardware". It is a fix whose mechanism
+matches a *captured* death, which acts at the mint site that death passes through, and whose own
+regression is closed in source. That is the strongest statement obtainable without the phone.
