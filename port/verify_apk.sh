@@ -61,6 +61,43 @@ else
     bad "expected exactly one ABI directory (arm64-v8a); a 32-bit one would not run on this phone"
 fi
 
+# ---- SDK levels: the OTHER thing that decides whether `pm install` succeeds ----------------------
+# The ABI check above answers "will the code RUN". This answers "will Android ACCEPT the package", and
+# the acceptable window is bounded at BOTH ends:
+#   * FLOOR   modern Android refuses very old targetSdk apps (API 34 blocks <23, API 35 blocks <24), so
+#             too low and `pm install` fails outright on the A56.
+#   * CEILING targetSdk < 29 is what keeps WRITABLE+EXECUTABLE memory permitted, which the Unicorn JIT
+#             requires (port/ONDEVICE.md:44). At 29+ the APK still installs and then the emulator
+#             breaks — a regression that looks fine until it runs.
+# A future "let's modernise the manifest" change is exactly what this catches. Uses the repo's own AXML
+# reader because aapt is NOT present in ab-port, and an absent tool must not turn this into silence.
+say ""
+say "== SDK levels (install acceptance + the W^X window the JIT needs) =="
+_MF=$(mktemp -d); unzip -o -q "$A" AndroidManifest.xml -d "$_MF" 2>/dev/null
+if [ ! -f "$_MF/AndroidManifest.xml" ]; then
+    bad "could not extract AndroidManifest.xml - SDK levels UNCHECKED, which is not the same as fine"
+elif ! command -v python3 >/dev/null 2>&1 || [ ! -f port/validation/axml_sdk.py ]; then
+    bad "no python3 or port/validation/axml_sdk.py - SDK levels UNCHECKED, not fine"
+else
+    _SDK=$(python3 port/validation/axml_sdk.py "$_MF/AndroidManifest.xml" 2>/dev/null | grep -oE 'RESULT [0-9]+ [0-9]+')
+    _MIN=$(printf '%s' "$_SDK" | awk '{print $2}'); _TGT=$(printf '%s' "$_SDK" | awk '{print $3}')
+    if [ -z "$_MIN" ] || [ -z "$_TGT" ]; then
+        bad "the AXML reader returned no RESULT line - SDK levels UNCHECKED, not fine"
+    else
+        say "    minSdk=$_MIN targetSdk=$_TGT"
+        if [ "$_MIN" -le 36 ]; then ok "minSdk $_MIN <= 36 - the A56 (API 36) is above the floor"
+        else bad "minSdk $_MIN is ABOVE the phone's API 36 - it would refuse to install"; fi
+        if [ "$_TGT" -ge 24 ] && [ "$_TGT" -lt 29 ]; then
+            ok "targetSdk $_TGT in [24,29) - installable on modern Android AND keeps W^X for the JIT"
+        elif [ "$_TGT" -lt 24 ]; then
+            bad "targetSdk $_TGT < 24 - Android 15+ REFUSES to install this"
+        else
+            bad "targetSdk $_TGT >= 29 - installs, but W^X is gone and the Unicorn JIT breaks (ONDEVICE.md:44)"
+        fi
+    fi
+fi
+rm -rf "$_MF"
+
 say ""
 say "== network =="
 T=$(mktemp -d) || exit 1
