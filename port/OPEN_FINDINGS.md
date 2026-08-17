@@ -49638,3 +49638,55 @@ was not attempted while chasing an unrelated result — a half-done sweep is wor
 `out/` (273 non-writable) and `port/build/` are **not** part of this: they are container build output
 that only container builds overwrite. The one tracked non-writable file is `port/debug.ks`, which
 nothing writes.
+
+
+---
+
+## ✅ R775in — **the 7z sink is `io::ByteArrayOutputStream`, a vector-backed append. One large write is not merely tolerated, it is the CHEAPER case.** R775il's option (b) is answered.
+
+R775il ended static analysis at a trampoline forwarding to `target->vtable[2](buf,len)` with the target
+chosen at run time, and said the way to name it was a probe logging the target's vtable — "the same
+technique that named `ZipFileLZMA`". `ABSHIM_LZMASINK` does exactly that, hooking the funnel at
+`engine+0x6cde1c` and reading `sink[1]` then `target[0]`.
+
+    [lzmasink] census: 0 distinct target vtable(s), 0 over cap, 0 unreadable      <- first call
+    [lzmasink] target #1: vtable=0x40aacab8 = engine+0xaacab8
+    [lzmasink] census: 1 distinct target vtable(s), 0 over cap, 0 unreadable
+    [lzmasink]   engine+0xaacab8  x1000
+
+**Exactly one** target class across 3 level entries and 1000+ calls, `0 unreadable`, `0 over cap`. The
+census prints on the FIRST call as well as every 200th, so the opening `0 distinct` line is positive
+evidence the hook armed and ran — an empty census here could not be confused with a hook that never
+fired, which is the failure six instruments in this repo have shipped.
+
+Resolving the vtable: `offset-to-top = 0`, typeinfo name **`N2io21ByteArrayOutputStreamE`** =
+**`io::ByteArrayOutputStream`**. Slot 2, the method the trampoline calls, is `engine+0x6b4900`:
+
+    r0=this, r1=buf, r2=len
+    r8 = this[0x10]                      ; the backing vector
+    begin=[r8], end=[r8+4], cap_end=[r8+8]
+    size = end - begin
+    len == 0                     -> return
+    len <= cap_end - end         -> 0x6b4a24   (fits: copy and advance)
+    len > ~size                  -> length_error
+    new_cap = max(2*size, size+len)            ; geometric growth, then copy
+
+That is a `std::vector<uint8_t>` append. **It has no chunk-size contract at all**, so replacing N
+64 KB writes with one `write(buf, total)` is safe — and strictly better, because it grows the vector
+**once** instead of ~14 times per archive and drops the intermediate copies with it.
+
+### What this changes, and what it does not
+
+**Changes:** R775il framed (b) — "the sink tolerates one large write" — as *an assumption about guest
+code, not a measurement*. It is now a measurement plus a read of the implementation, and the answer is
+yes. The chunking protocol is not an obstacle to substitution.
+
+**Does not change:** option (a) is still required. A native decoder must still **call back into the
+guest** to perform that one append (or write the guest's vector memory directly, which is more
+invasive). Nothing in the shim does a guest call from inside a `UC_HOOK_CODE` hook today, and that
+capability — not the format, not the sink's contract — is now the single remaining unknown for this
+lever.
+
+**Still not a saving.** R775gs stands: the ~153 ms/entry from R775ij remains an upper bound, and the
+honest precedent is `pngdec.c` landing at 2.0x where its emulated share implied 4x. Ordering is
+unchanged — the A56 PNG A/B comes first and calibrates every mirror ratio quoted here.

@@ -8125,6 +8125,44 @@ static void lzmacaller_outer(uc_engine *uc, uint64_t a, uint32_t z, void *u){
     (void)a;(void)z;(void)u; lzmacaller_note(uc, "LzmaDec_DecodeToBuf");
 }
 #endif
+#ifdef ABSHIM_LZMASINK
+/* R775in: WHAT consumes the decoded 7z bytes? R775il followed the chain statically to a trampoline at
+ * engine+0x6cdb90 that forwards to target->vtable[2](buf,len) — and there static analysis ends, because
+ * the target is chosen at run time. This logs the target's VTABLE address, which maps back to a
+ * typeinfo name exactly as the ZipFileLZMA vtable did (R775ik).
+ *
+ * Layout, from R775il:  sink = r1 at engine+0x6cde1c ; sink[0] = trampoline fn ; sink[1] = target
+ *                       target[0] = vtable ; vtable[2] = the write method
+ * Observation only: reads guest memory, writes none, and every read is checked. */
+static struct { uint32_t vt; unsigned long n; } lzs[16];
+static unsigned lzs_n, lzs_over, lzs_badread;
+static unsigned long lzs_calls;
+static void lzmasink_dump(void);
+static void lzmasink_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u;
+    /* Census on the FIRST call and every 200th. On the first call it proves the hook armed and ran,
+     * so an empty census can be told apart from a hook that never fired — the distinction six
+     * instruments in this repo failed to make. */
+    if ((lzs_calls++ % 200ul) == 0ul) lzmasink_dump();
+    uint32_t sink = 0, target = 0, vt = 0;
+    if (uc_reg_read(uc, UC_ARM_REG_R1, &sink) != UC_ERR_OK || !sink) { lzs_badread++; return; }
+    if (uc_mem_read(uc, sink + 4u, &target, 4) != UC_ERR_OK || !target) { lzs_badread++; return; }
+    if (uc_mem_read(uc, target, &vt, 4) != UC_ERR_OK || !vt) { lzs_badread++; return; }
+    for (unsigned i = 0; i < lzs_n; i++) if (lzs[i].vt == vt) { lzs[i].n++; return; }
+    if (lzs_n >= 16) { lzs_over++; return; }
+    lzs[lzs_n].vt = vt; lzs[lzs_n].n = 1; lzs_n++;
+    LOG("[lzmasink] target #%u: vtable=0x%08x = engine+0x%06x (sink=0x%08x target=0x%08x)",
+        lzs_n, vt, (unsigned)(vt - RG_ENGINE), sink, target);
+}
+static void lzmasink_dump(void){
+    /* Print the census even when nothing was seen, and say WHY it is empty — a silent zero here would
+     * be indistinguishable from "the hook never armed", which this repo has shipped six times. */
+    LOG("[lzmasink] census: %u distinct target vtable(s), %u over cap, %u unreadable",
+        lzs_n, lzs_over, lzs_badread);
+    for (unsigned i = 0; i < lzs_n; i++)
+        LOG("[lzmasink]   engine+0x%06x  x%lu", (unsigned)(lzs[i].vt - RG_ENGINE), lzs[i].n);
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8275,6 +8313,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[lzmacaller] uc_hook_add FAILED — no caller data");
         else LOG("[lzmacaller] armed on LzmaDec inner (engine+0x768dc0) and DecodeToBuf "
                  "(engine+0x76a2f8) — logging distinct guest LRs to find the 7z integration point.");
+    }
+#endif
+#ifdef ABSHIM_LZMASINK
+    {   uint64_t f = (uint64_t)(RG_ENGINE + 0x6cde1cu);   /* the 7z decode funnel (R775ik/R775il) */
+        static uc_hook h_lzs;
+        if(uc_hook_add(G.cpu.uc,&h_lzs,UC_HOOK_CODE,(void*)lzmasink_entry,0,f,f))
+            LOGE("[lzmasink] uc_hook_add FAILED — no target data");
+        else LOG("[lzmasink] armed on the 7z funnel (engine+0x6cde1c) — logging distinct sink TARGET "
+                 "vtables to name the class that consumes decoded bytes.");
     }
 #endif
 #ifdef ABSHIM_PNGERRCNT

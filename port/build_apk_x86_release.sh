@@ -553,6 +553,9 @@ fi
 # ABSHIM_LZMACALLER=1 — R775ik. Logs distinct guest LRs at both LZMA entries, to locate the 7z
 # integration point R775ij named as the missing piece. Observation only.
 if [ "${ABSHIM_LZMACALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMACALLER"; fi
+# ABSHIM_LZMASINK=1 — R775in. Logs the distinct TARGET vtables the 7z funnel writes decoded bytes to,
+# to name the consuming class. Observation only. Rename lives in the rename section, not here.
+if [ "${ABSHIM_LZMASINK:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMASINK"; fi
 if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGERRCNT"; fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWVERIFY"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSTRUCT"; fi
@@ -826,7 +829,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt LZMACALLER:lzmacaller ROWFAST:rowfast LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1346,6 +1349,7 @@ if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngerrcnt.a
 # flag and X86R_APK on the same LINE, which the misplaced version satisfied. Same line is necessary,
 # not sufficient; the line also has to run after X86R_APK exists.
 if [ "${ABSHIM_LZMACALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmacaller.apk"; fi
+if [ "${ABSHIM_LZMASINK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmasink.apk"; fi
 # The decline RATE is a VALUE, so it must appear in the artifact name and must be referenced HERE,
 # in the X86R_APK assignment itself — test_buildnames.sh looks for the flag in this line, and reaching
 # it through a helper variable hides it. Two decline rates are two experiments (R454's bisect produced
