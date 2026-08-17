@@ -50306,3 +50306,44 @@ The historical arm at **matched size** — 4 × 250 = 1,000 entries — now runn
 ⚠️ **Either way this is the x86 MIRROR.** The deliverable is arm64 and a different binary; R775gw's
 warning stands that a clean mirror result is not evidence about the A56. What this can establish is
 whether the *fix comparison* is worth running at all — not whether the owner's phone still crashes.
+
+
+### R775iy RESULT — matched historical arm: **2 deaths in 997 entries vs 0 in 1,000. p ≈ 0.25. Still not a difference, and this line of work should now STOP.**
+
+    historical (release, pre-GBINS)  67469b196e316b33   2 deaths / 997 entries   = 0.201 %/entry
+    current-default (mirror+GBINS)   826a8aa58ce9140a   0 deaths / 1,000 entries
+    conditional p (both deaths landing in the historical arm)  =  0.249
+
+⚠️ **The denominators are ENTRIES ACTUALLY RUN, not entries planned.** A death ends that container's
+run, so `hpD` contributed 98 of its 250, and the earlier `histA` contributed 49 of its 100. Writing
+"1,000" for an arm that executed 848 would inflate the control's apparent safety — the arm that
+crashes is precisely the one that runs fewer entries, so the naive denominator is biased in the
+direction of the conclusion you want.
+
+### The line is closed, and here is the arithmetic that closes it
+
+At the measured **0.201 %/entry**, reaching p < 0.05 with zero deaths in the treatment arm needs
+**≥5 control deaths**, i.e. **≈2,500 entries per arm — ≈5,000 entries, ≈3.6 h of four-container wall
+clock.** That is affordable. It is still the wrong thing to spend it on:
+
+* It answers a **mirror-configuration** question (does GBINS-era default crash less than the 08-14
+  build?), **not** the question that matters — does the fix stop the crash **on the A56**.
+* R775gw already established the mirror **cannot** see the failure mode that actually aborted the
+  phone: `ABSHIM_JNITLS` survived 900 mirror entries and then aborted the A56 before its menu. A clean
+  mirror arm is not evidence about the device, at any sample size.
+* The device observation is **one install and one level entry** — cheaper by orders of magnitude and
+  decisive where 5,000 mirror entries are not.
+
+**RECOMMENDATION, recorded so it is not rediscovered: do not run further mirror A/Bs for bug #5.**
+The mirror's role for this bug is *reproduction for diagnosis* (R775ee used it exactly that way, and it
+still works — `hpD` died at entry 98), not *validation of a fix*. Those are different jobs and the rate
+only supports the first.
+
+### What the three runs did establish
+
+* The reproducer is alive: 2 independent deaths, both on the historical build, `maxflat=0` each time —
+  consistent with the record's "bug #5 is a death, not a hang".
+* The current-default configuration is **not obviously worse**, and may be better — but 0 vs 2 at
+  p ≈ 0.25 does not support the stronger claim, and I am not making it.
+* Every earlier bug #5 A/B in this record — R775gw's 120 entries, R775iu's 400 — was underpowered by
+  1–2 orders of magnitude. Their "0 deaths" lines should be read as *no information*, not as support.
