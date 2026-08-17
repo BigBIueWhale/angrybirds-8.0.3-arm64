@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reproducible build + arm64-emulated smoke test of the shim's C loader.
 # Run inside the `ab-port` Docker image:
-#   docker run --rm -v "$PWD":/work ab-port bash /work/port/shim/build_test.sh
+#   docker run --rm --network none -v "$PWD":/work ab-port bash /work/port/shim/build_test.sh
 set -e
 NDK=/opt/android-ndk-r26d
 CC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang

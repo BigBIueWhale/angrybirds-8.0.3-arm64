@@ -51185,3 +51185,37 @@ session found (R775jo), this one being real is worth stating rather than assumin
 
 **Why the clean results are recorded too:** a sweep that lists only its findings cannot be told apart
 from a sweep that stopped early. These two were checked and are fine; they do not need re-auditing.
+
+
+---
+
+## 🔐 R775js — **the network-isolation guard could not see `port/shim/`, and that is exactly where the one unisolated command was.** Scope now matches where `docker run` actually lives.
+
+Continuing R775jr's sweep from the phone to the **box**, which the owner states is on public IPv4.
+`test_netisolation.sh` is `@stage1`, so it runs on every commit, and its own header states the
+principle precisely:
+
+> *"SCOPE. Comments are checked too, deliberately — a documented command is a command someone will run."*
+
+**Its scope was `port/*.sh port/validation/*.sh`.** Of 133 `docker run` occurrences in the repo, four
+lacked `--network none`; three are the guard's own negative control, deliberately unisolated to prove
+it fires. The fourth:
+
+    port/shim/build_test.sh:4
+    #   docker run --rm -v "$PWD":/work ab-port bash /work/port/shim/build_test.sh
+
+A copy-pasteable command with no isolation, in a directory the guard does not read — **invisible to
+the check that exists to catch exactly that**, and matching its stated principle exactly.
+
+**Both halves fixed:** the usage line now shows `--network none`, and the scope was widened to every
+directory that actually contains a `docker run`, enumerated rather than guessed:
+
+    port  port/shim  port/shim/test  port/tools  port/tools/pinchinject  port/validation
+
+`port/shim/test/` and `port/tools/pinchinject/` were already clean — but being clean and being
+*checked* are different states, and only the second survives the next edit.
+
+**This is the fifth "the check exists but does not cover X" of the session** (R775is, R775ix, R775jn,
+R775jo, and now a scope rather than an invocation). The variant here is the subtlest: the guard ran on
+every commit, passed honestly, and reported *"every docker invocation (including those shown in
+comments) uses --network none"* — a sentence that was true of what it read and false of the repo.

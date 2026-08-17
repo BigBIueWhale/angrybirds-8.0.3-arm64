@@ -37,7 +37,11 @@ unisolated(){   # $1 = path
 
 echo "=== does any container run with network access? ==="
 OUT=""
-for f in port/*.sh port/validation/*.sh; do
+# R775js: port/shim/*.sh was OUT OF SCOPE while this file's own header says "a documented command is
+# a command someone will run". port/shim/build_test.sh:4 carried a copy-pasteable `docker run` with no
+# --network none — invisible to the guard that exists to catch exactly that, on a box the owner says
+# is on public IPv4. Scope now covers it.
+for f in port/*.sh port/validation/*.sh port/shim/*.sh port/shim/test/*.sh port/tools/*.sh port/tools/*/*.sh; do
     [ -f "$f" ] || continue
     case "$(basename "$f")" in test_netisolation.sh) continue;; esac
     echo "$f" | grep -qE "$EXEMPT" && continue
