@@ -2363,18 +2363,36 @@ A56 before it reached the menu (R775ge). Also, the mirror's 2.0x may understate 
 emulated decode runs at ~26 MB/s effective against the host's 197 MB/s native, so the ratio there
 could be larger (R775hy). It could equally be smaller. **Neither guess is worth acting on.**
 
-**Building the two APKs** (the x86 mirror script cannot make an APK the phone will run):
+**BOTH APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
 
-    # baseline = the shipped deliverable, nothing to build
+    out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458   the skip build
+    out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191   forced-decline, every 3rd image
+    # baseline = the shipped deliverable 6a8ee34306be86c5, nothing to build
+
+Both carry `[rowfast]` and `[pngerrcnt]` and a DT_NEEDED on libz; the decline build MUST be run at
+least once before the skip is trusted, because R775hw saw `declined=0` over 42 images — the fallback
+had never executed.
+
+⚠️ **Until 2026-08-17 neither of these could be built at all, and the recipe here did not say so.**
+Two defects, both found by trying to pre-build rather than by reading:
+
+* `port/build_apk.sh` initialised `PNGDEC_LZ=""` ~250 lines **after** the block that sets it to `-lz`,
+  silently erasing it. Every arm64 decoder build died with `undefined symbol: inflateInit_`. The x86
+  script always had the order right, which is why the decoder looked "built and validated" — it was,
+  but only for the mirror, never for the phone.
+* `ABSHIM_ROWFAST_DECLINE_N` was wired **only** in the x86 script, while this recipe told the operator
+  to pass it to `build_apk.sh`. It was ignored there, and the value was absent from the artifact name,
+  so the "forced-decline" build came out identical to the plain one **under the same filename**,
+  overwriting it. Two experiments, one file, no way to tell them apart — R454 exactly.
+
+The two hashes above differ, which is the positive evidence that `DECLINE_N` now actually takes effect.
+
+If you rebuild them anyway, the commands are:
+
     docker run --rm --network none -v "$PWD":/work -e ABSHIM_ROWFAST=1 \
         ab-port bash /work/port/build_apk.sh
-    # -> out/angrybirds-8.0.3-arm64-...-rowfast.apk   (implies ROWVERIFY's decoder + PNGERRCNT)
-
-    # and the FORCED-DECLINE variant, which MUST be run at least once before trusting the skip:
     docker run --rm --network none -v "$PWD":/work -e ABSHIM_ROWFAST=1 \
         -e ABSHIM_ROWFAST_DECLINE_N=3 ab-port bash /work/port/build_apk.sh
-    # every 3rd image falls back to the guest. R775hw saw declined=0 over 42 images, so the fallback
-    # has NEVER executed; this is what proves it works before a phone relies on it.
 
 **THE PREDICTION, stated before the measurement so the phone can contradict it.** The A56 capture
 (R775hn) has the selector open at **1,914 ms**, of which **1,202 ms is PNG decode** over 13 atlases.

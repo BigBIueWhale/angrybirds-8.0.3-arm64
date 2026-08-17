@@ -997,6 +997,7 @@ if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LZMATI
     OUT_APK="${OUT_APK%.apk}-lzmatime.apk"; fi
 # ABSHIM_ROWVERIFY / ABSHIM_PNGERRCNT / ABSHIM_ROWFAST — R775ht/hx/ia. The native PNG decoder
 # (port/shim/src/pngdec.c) and its guards, so the A56 A/B in port/ONDEVICE.md is actually buildable.
+PNGDEC_LZ=""
 # MODS_EXTRA is appended to MODS before SRCS is built, so this is the correct place: adding the module
 # later compiles nothing and the link then fails on an undefined abshim_png_decode (R775hu hit exactly
 # that on the x86 side). -lz is added ONLY under these flags — an unconditional -lz would put a
@@ -1012,7 +1013,17 @@ if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then
 fi
 if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWFAST -DABSHIM_ROWVERIFY -DABSHIM_PNGERRCNT"
-    OUT_APK="${OUT_APK%.apk}-rowfast.apk"
+    # ABSHIM_ROWFAST_DECLINE_N=<n> declines every nth image so the FALLBACK is EXERCISED, not assumed
+    # (R775hw saw declined=0 over 42 images — the path had never run). This was wired in the x86
+    # script only, while port/ONDEVICE.md's A56 recipe told the operator to pass it HERE. It was
+    # therefore silently ignored, and — because the value was also absent from the artifact name — the
+    # "forced-decline" build came out byte-for-byte the plain one, under the SAME filename,
+    # overwriting it. Two experiments, one file, no way to tell: R454 exactly, which is why the value
+    # goes in the name.
+    if [ -n "${ABSHIM_ROWFAST_DECLINE_N:-}" ]; then
+        AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWFAST_DECLINE_N=$ABSHIM_ROWFAST_DECLINE_N"
+    fi
+    OUT_APK="${OUT_APK%.apk}-rowfast${ABSHIM_ROWFAST_DECLINE_N:+-decline$ABSHIM_ROWFAST_DECLINE_N}.apk"
 fi
 if [ "${ABSHIM_ZFAST:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
@@ -1246,7 +1257,10 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-1}" = 1 ] && MODS="$MODS mixblock"
-PNGDEC_LZ=""
+# R775iq: PNGDEC_LZ is initialised ~250 lines ABOVE, before the ROWVERIFY/ROWFAST block that sets it.
+# It used to be initialised HERE, i.e. AFTER that block, which silently erased the "-lz" and made the
+# arm64 decoder build fail to link (undefined inflateInit_/inflate/inflateEnd). The x86 script has
+# always had the order right. An initialisation placed after its assignment is not a no-op.
 MODS="$MODS $MODS_EXTRA"
 [ "${ABSHIM_NFVERIFY:-0}" = 1 ]    && MODS="$MODS mixblock"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"

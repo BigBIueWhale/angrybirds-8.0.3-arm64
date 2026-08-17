@@ -49811,3 +49811,60 @@ assumption, and it must be written down as one until the target is disassembled.
 It also shows the cheap defence working: the error survived about ten minutes, because the very next
 thing done was to keep tracing rather than to move on. R775io was committed and retracted inside one
 iteration, which is the intended cost of being wrong in this record — not zero, but small and visible.
+
+
+---
+
+## 🧨 R775iq — **the queued A56 decoder experiment was UNBUILDABLE, and nothing said so.** Two defects, both found by trying to pre-build it rather than by reading the recipe.
+
+The PNG decoder has been described across R775ht–R775ii as "built, validated, blocked only on the
+phone". The first half was true **only for the mirror**. Attempting to pre-build the two arm64 APKs so
+a device session would not waste its window on compiling produced this, twice:
+
+    ld.lld: error: undefined symbol: inflateInit_
+    ld.lld: error: undefined symbol: inflate
+    ld.lld: error: undefined symbol: inflateEnd
+    >>> referenced by pngdec.c
+
+### Defect 1 — an initialisation placed after its own assignment
+
+`port/build_apk.sh` set `PNGDEC_LZ="-lz"` inside the ROWVERIFY/ROWFAST block at line ~1005, and then
+ran `PNGDEC_LZ=""` at line ~1259 — **after** it — before using it on the link line at ~1270. So `-lz`
+was erased on every arm64 decoder build. `port/build_apk_x86_release.sh` initialises its equivalent
+(`ROWVERIFY_LZ`) at line 95, *before* the block that sets it at 96–97, which is why the same code
+linked fine for the mirror and the gap stayed invisible.
+
+**This is the same class as the `X86R_APK` rename defect fixed earlier the same day (R775ik)**: a
+statement that is correct in isolation and wrong for where it sits. Both were caught by the build
+failing, not by review, and both would have read as "the flag does nothing".
+
+### Defect 2 — a value-bearing flag wired in one script only, and absent from the artifact name
+
+`ABSHIM_ROWFAST_DECLINE_N` existed **only** in the x86 script. `port/ONDEVICE.md` told the operator to
+pass it to `build_apk.sh`, where it was silently ignored — and because the value was not in the
+artifact name either, the "forced-decline" build came out byte-for-byte the plain build, **under the
+same filename**, overwriting it. Two experiments, one file, no way to tell them apart. That is R454
+verbatim, the finding that `test_buildnames.sh` exists because of; the suite passed throughout,
+because it checks the x86 script's naming and this flag had no arm64 existence to check.
+
+The forced-decline build is not optional decoration: R775hw measured `declined=0` over 42 images, so
+the fallback path **has never executed**. It is the only thing that would prove the fallback works
+before a phone relies on it.
+
+### Fixed and verified
+
+Both wired in `build_apk.sh`, with the value in the name. Both APKs now build:
+
+    out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458
+    out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191
+
+Each carries `[rowfast]` and `[pngerrcnt]` and a DT_NEEDED on libz. **The two hashes differ**, which is
+the positive evidence that `DECLINE_N` now takes effect — under the old wiring they would have been
+identical, and identical is exactly what the operator would have measured as "the fallback is fine".
+
+### The lesson
+
+**"Built and validated" was true of the host and the mirror and false of the artifact the phone needs,
+and the record did not distinguish them.** Every status line about this decoder should have named the
+target. A queued experiment is not ready until its artifact exists; the cheapest way to find out is to
+build it, which costs minutes off-device and would have cost the device window instead.
