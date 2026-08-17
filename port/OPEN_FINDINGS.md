@@ -49916,3 +49916,61 @@ replace those files. `port/tools/reown_reports.sh` already takes a root argument
 `bash port/tools/reown_reports.sh out` handles it; the gate is still not extended to `out/`, because
 282 files there are legitimately root-owned and a permanently red gate teaches people to ignore gates
 (R650). **The hazard is now documented rather than mis-reasoned away, which is the actual repair.**
+
+
+---
+
+## 🧹 R775is — **every build a phone session would install was stale, three of them in SUBSTANCE (pre-GBINS), and `variant_freshness.sh` was red.** Now green, and the manifest matches disk.
+
+Continuing R775iq/R775ir's sweep of the device queue. `variant_freshness.sh` — which exists because
+variant APKs "are protected by nothing … and their hashes get written into notes where they quietly
+rot" — reported **`fresh=0 stale=75`, FAIL**.
+
+### Two different problems wearing the same label
+
+**(a) Mtime noise I caused myself.** R775ir's pre-flight applied the `nseen` patch, built, then
+`git checkout`-reverted it. Content came back identical — the committed `shim_sources.sha256` still
+matches the tree byte for byte — but `jni_entry.c`'s **mtime** moved, and this checker is mtime-based
+*on purpose* ("it may well be identical … but that has to be established by rebuilding, not assumed").
+So every artifact went stale at once. Repaired the way the tool demands: rebuild. All four artifacts
+the current queue installs came back **hash-for-hash identical** —
+
+    6a8ee34306be86c5  deliverable          d73930a01e985f45  gecframe-jnitls
+    a1193d82a6ada458  rowfast              b010a338238e7191  rowfast-decline3
+
+which restores freshness *and* is independent confirmation that the pre-flight changed nothing.
+
+**(b) Real, substantive staleness that predates today.** Three builds `phone_*.sh` scripts install —
+`audiotime-audiofmt`, `inputlat`, `luavmverify` — were from **08-13** and the build refused to
+overwrite them:
+
+    [FAIL] ...already exists and was built from DIFFERENT flags.
+           existing: ... -DABSHIM_LUAVM_FAST ...
+           this run: ... -DABSHIM_GBINS -DABSHIM_LUAVM_FAST ...
+
+**They predate GBINS becoming the default.** A phone session installing them would have measured a
+configuration the deliverable no longer ships — silently, because the file existed and had a
+plausible name. That guard (R775am) did exactly its job by making someone look.
+
+### Handled deliberately, not by silencing the guard
+
+The three hashes were **cited in `ONDEVICE.md`**, which is what the guard protects. Checked what the
+citations were before overwriting: they are *manifest rows* ("which APK each phone script installs"),
+not historical measurements, so refreshing them is a documentation update rather than evidence
+destruction. Rebuilt with `ABSHIM_OVERWRITE_DIFFERENT=1` — the flag that exists for exactly this — and
+updated all three rows in the same change:
+
+    599aa1896ef13b1b -> 729e200b9bd57c28   audiotime-audiofmt
+    02a614ac15a4ba66 -> 50554155c7fcc339   inputlat
+    19472f8cb52f3baa -> 886b644e9f0c7dfc   luavmverify
+
+`variant_freshness.sh` now reports **`fresh=23 stale=52 (of which 0 are used by a phone session)`,
+FAIL=0**. The remaining 52 are off the phone path and the tool downgrades them to INFO.
+
+### The pattern across R775iq, R775ir and this
+
+Three consecutive checks of "is the queued thing actually ready?" found: one experiment **unbuildable**,
+one **exactly as predicted**, and one whole class **built from superseded defaults**. The common
+property is that all three looked fine from the record alone — the artifacts existed, with plausible
+names and documented hashes. **Only building them told the truth**, and off-device that costs minutes
+where on-device it costs the window.
