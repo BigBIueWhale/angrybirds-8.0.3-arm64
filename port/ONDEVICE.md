@@ -310,6 +310,16 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 
 ## 📌 NEXT DEVICE SESSION — **four things, in this order** (the fourth is free)
 
+> 🛟 **RECOVERY, READ BEFORE STARTING: every step below is one command away from undone.**
+> `bash port/validation/restore_clean.sh` reinstalls the **device-verified deliverable**
+> `6a8ee34306be86c5` over the top (`install -r`, never `adb uninstall` — that would wipe the owner's
+> saves and stars). **Run it the moment a step leaves the app broken, and again before ending the
+> session** — the hygiene entry below records a session that ended with a diagnostic build left
+> installed and the owner's audio broken. Steps 2 and 3 install builds that have never run on this
+> phone; step 2's predecessor `ABSHIM_JNITLS` **aborted this device before its menu** (R775ge), so
+> "it does not reach the menu" is a KNOWN possible outcome, not a surprise — capture the abort line,
+> then restore.
+
 1. **Restore audio** (I left a diagnostic build on the phone; see the hygiene entry below):
    `bash port/validation/restore_clean.sh`
 2. **Bug #5's crash fix on hardware** — the one observation that decides it:
