@@ -51546,3 +51546,45 @@ runs when hand-fed arguments is an orphan waiting to happen (R775jo found sevent
 **This closes the rehearsal series.** Every step of the phone procedure has now been built, run, and
 compared against its own description: capture (R775jv/jw), expected values (R775jx), analysis metric
 (R775jy), window (R775jy addendum), and now the arithmetic itself.
+
+
+---
+
+## 🧩 R775kb — **the funnel's SOURCE is the mirror image of its sink: a stack adapter at `sp+64` forwarding to `target->vtable[2]`.** Narrows R775jm's unknown #2, statically, with no build.
+
+R775jm listed four unknowns blocking the per-file-decompressor route. Unknown #2 was *"does the guest
+`source` read from the shim's cached buffer at all, or from something derived? Never checked."* It is
+answerable from the disassembly the earlier entries already produced.
+
+At the call into the funnel (`engine+0x6cee30`):
+
+    6cee28:  add r1, sp, #72    -> the SINK   adapter   (its first word stored at 0x6cec08 = 0x6cdb90)
+    6cee2c:  add r2, sp, #64    -> the SOURCE adapter   (its first word stored at 0x6cec04 = 0x6cdb58)
+
+**Both arguments are small stack structs in the caller's frame, and both first words are function
+pointers, not vptrs** (the funnel does a single `ldr`, not two). The source's trampoline at
+`engine+0x6cdb58` has the same shape as the sink's:
+
+    ldr r0,[r0,#4]     ; unwrap — the real target lives at self+4
+    ldr r3,[r0]        ; target's vtable
+    ldr r3,[r3,#8]     ; slot 2
+    blx r3             ; target->slot2(...)
+
+So `read` and `write` are symmetric: two adapters, two runtime-determined targets, both reached at
+vtable slot 2. R775in named the sink's target (`io::ByteArrayOutputStream`) with `ABSHIM_LZMASINK`;
+naming the source's needs the identical probe pointed at `r2` instead of `r1` — `r2 → [r2+4] → [target]`.
+
+### What this does to the route
+
+**It does not block it, and that is the useful part.** R775jm's idea was that the shim need not call
+`source->read` *at all*, because it already holds the compressed bytes from `AAsset_getBuffer`. That
+remains true whatever the source's class turns out to be — the shim does not have to understand the
+source, only to not need it.
+
+**What it does change is unknown #1.** If the shim cannot inspect the source to learn *which* asset is
+being decompressed, the correlation has to come from elsewhere — "the most recent `getBuffer`" — which
+is exactly the off-by-one that `sheettime` already had to have corrected (R775hn). **Unknown #1 is
+therefore the load-bearing one, not #2**, and R775jm listed them in the wrong order of importance.
+
+Recorded because it cost nothing: the addresses were already in R775ik/il/in, and the answer was one
+disassembly window away from findings written days apart.
