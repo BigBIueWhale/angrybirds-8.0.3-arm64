@@ -52377,3 +52377,84 @@ owner's own build and is **14,251 / 14,233 / 14,229 ms** (0.15% spread, the tigh
 record), against the deliverable's 14,257 ms: **the camera fix costs nothing at startup.**
 
 Evidence: `reports/shots/R775kr_a56_startup_sheettime.txt`
+
+
+---
+
+## 🔬 R775ks — **the A56's startup is TWO different costs, not one — and both the obvious explanations are refuted by the capture that suggested them.**
+
+Following R775kr's decomposition into the three large pre/post-menu gaps. All from the same instrumented
+cold launch, so the markers below are simultaneous with the gaps, not from a different run.
+
+### Hypothesis 1, REFUTED: the network hard-fails
+
+The de-phone-home layer refuses `socket`/`gethostname`/`poll`, and a blocked network call is a classic
+multi-second startup stall — `l_poll` especially. **There are exactly 3 `[net]` lines in the whole
+launch and all three are at +0.2s**, nowhere near any large gap. Networking costs this startup nothing.
+
+### Hypothesis 2, REFUTED: C++ exception unwinding
+
+Unwinding through emulated ARM is expensive, and the capture does contain throws — 12 of them, 10
+`util::JSON::BadType` and 2 `io::IOException`. But they do not track the cost:
+
+    gap 6,959 ms (varyings.sh)   throws inside: 1
+    gap 3,221 ms (.dat)          throws inside: 5
+    gap 2,346 ms (audio.lua)     throws inside: 0     <-- decisive
+
+Twelve throws cannot produce 3.2 s while zero throws produce 2.3 s. **No dose-response, so exceptions are
+not the mechanism** — they are a passenger. Recorded because "expensive C++ exceptions in an emulator" is
+exactly the kind of story that survives on plausibility if nobody counts.
+
+### What IS distinctive: the 3.2 s gap has a signature, the others have none
+
+    ALL 20 [luavmbail] lines of the entire startup fall inside the 3,221 ms gap. Zero in any other gap.
+
+Together with `[fopen] fusion.registry`, the 5 JSON `BadType` throws and `[onion-skip]`, the 3.2 s window
+is doing something specific and instrumented: reading the registry, failing JSON type checks, and
+**bailing the native Lua VM out to the interpreter twenty times**.
+
+**The 6,959 ms and 2,346 ms gaps fire NO instrument at all** — no bails, no throws, no net, no asset
+activity. They are pure emulated guest work, invisible to every probe this port has.
+
+### Which is the tractable target, and which is not
+
+* **3.2 s (`fusion.registry` / JSON / 20 Lua bails)** — has identifiable behaviour, so it can be traced
+  to a call site. It is also suspicious on its face: 3.2 seconds attributed to a **4,545-byte** file,
+  while `TEXTS_BASIC.dat` at **589,800 bytes** costs 18.8 ms. Nothing about that is I/O.
+* **6,959 ms + 2,346 ms** — no signature. Attacking these means a time profile of emulated code, which is
+  the instrument class this record has repeatedly shown to be unreliable (`SLOWPROF` a work profile,
+  `PCPROF` v1 a boundary histogram). Do not start there.
+
+### ⛔ CORRECTION to this entry, same night, before it could be built on
+
+**"All 20 `[luavmbail]` lines fall inside the 3,221 ms gap … bailing the native Lua VM out to the
+interpreter twenty times" is WRONG.** The lines are not events. They are a **statistics dump** — a
+per-opcode histogram — and the twenty lines are **two dumps of ten**, at exactly two timestamps
+(01:59:53.094 and 01:59:55.644):
+
+    [luavmbail] SETTABLE  op 9  ended 19033 runs (41.2% of bails)
+    [luavmbail] NEWTABLE  op 10 ended  8832 runs (19.1% of bails)
+    ...
+
+Those totals (19,033 SETTABLE-ended runs) are for the **whole run**, not for the gap. So the gap contains
+two log dumps, not twenty bailouts, and the counts say nothing about what happened inside it.
+
+**What survives:** both dumps landed in that window, and only two dumps exist in a 21-second capture, so
+they are not simply periodic — which *may* mean the dump triggers on bail volume and therefore *may*
+indicate concentrated activity. **I do not know the trigger, so I am not claiming it.** Establishing it
+means reading the emitter in the shim, which is one grep and has not been done.
+
+**This is the third instance tonight of the same mistake** — R775km (read a screenshot for the wrong
+property), the `declined` sum that turned out to be Lua-VM counters, and now this. The rule already in
+the record is *"before aggregating a counter, find out what it hooks"*; the general form is **before
+counting log lines as events, check whether they are events.** Two of tonight's three were caught by
+looking at the raw lines rather than the aggregate — which is the cheap habit that keeps working.
+
+⇒ **The honest state of the 3.2 s gap: `fusion.registry` is read, 5 JSON `BadType` throws occur, and two
+Lua-bail statistics dumps print. Nothing in it is yet established as the cause.** The `.dat` size
+argument stands untouched and remains the strongest fact here: 3.2 seconds attributed to a 4,545-byte
+file while a 589,800-byte one costs 18.8 ms is not I/O, whatever it is.
+
+⚠️ **Neither gap is explained yet.** This entry narrows where to look and closes two blind alleys; it does
+not name a cause. The next step is tracing the 3.2 s window's Lua bailouts to their call sites, which is
+off-device work against `reports/shots/R775kr_a56_startup_sheettime.txt`.
