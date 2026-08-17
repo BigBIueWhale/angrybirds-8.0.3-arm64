@@ -51513,3 +51513,36 @@ and a total over different work is not a comparison.
 
 **Recorded because the negative result is load-bearing:** the next person to look at this will have the
 same idea about automatic burst-detection, and the numbers above are why it was not used.
+
+
+---
+
+## 🧮 R775jz — **the A/B's final step was a hand-run `awk` one-liner. It is now a script that refuses the three ways it can lie.**
+
+R775jy fixed *which* number to compute; R775jy's addendum made the window obtainable. What remained was
+that the operator computes it by hand, with a phone plugged in and limited time — the same conditions
+R772w blames for the most consequential mistakes in this repo.
+
+`port/validation/selector_ab.sh` takes the two captures and prints the number. It is deliberately dumb
+about the window — **the capture IS the window**, because the procedure now says one selector open per
+arm — and it refuses the three failure modes this session established:
+
+    no [sheettime] lines      -> REJECTED, not summed to 0 ms   (R775jv: the first A/B arms had no probe,
+                                                                 and a missing probe reads as a fast run)
+    a whole-session capture   -> REJECTED (>10 s)                (the prediction is for ONE open; the two
+                                                                 rehearsal captures were 28 s and 26 s)
+    .png-only sums            -> warned against by name          (R775ih/R775jy: ~6x artifact)
+
+It prints the prediction bands beside the result — `~1,300 ms` transferred, `~1,900 ms` did not, far
+below is *suspicious rather than a triumph* — so the number is read against a claim written before the
+measurement, not interpreted afterwards.
+
+**Run with no arguments it self-tests**, which is how `precommit` runs every `@stage1` suite: synthetic
+captures with known totals (500 ms → 200 ms), plus two negative controls — an empty capture must not
+produce a count, and a bare `gap=` line that is not a `[sheettime]` record must not be counted. Without
+that mode it would have exited 2 under the gate and read as a failure, and an operator tool that only
+runs when hand-fed arguments is an orphan waiting to happen (R775jo found seventeen).
+
+**This closes the rehearsal series.** Every step of the phone procedure has now been built, run, and
+compared against its own description: capture (R775jv/jw), expected values (R775jx), analysis metric
+(R775jy), window (R775jy addendum), and now the arithmetic itself.
