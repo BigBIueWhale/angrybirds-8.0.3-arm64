@@ -51987,3 +51987,50 @@ R775gd dilution correction (**raw 1.127x → 1.274x excluding the startup consta
 
 **Net effect on the queue: startup is now a MEASURED, large, unexplained A56 target — and it is device-
 blocked like everything else.** The PNG A/B ordering is unchanged.
+
+
+---
+
+## 🔐 R775kj — **de-phone-home VERIFIED LIVE ON THE OWNER'S A56, with a positive control.** And a self-inflicted false reading, recorded because it is the third time this shape has appeared.
+
+Phone attached 2026-08-17. Captured with **no install and no app launch** — purely reading state from a
+session the owner already had running (pid 17923).
+
+**1. The app tries to reach the network, and is refused every time.** Straight from the device log:
+
+    [net] l_socket       -> hard-fail (de-phone-home)
+    [net] l_gethostname  -> hard-fail (de-phone-home)
+    [net] l_poll         -> hard-fail (de-phone-home)
+
+**2. The INSTALLED package holds no INTERNET permission — with a positive control:**
+
+    com.rovio.angrybirds    android.permission.INTERNET mentions in dumpsys: 0
+    com.android.vending     android.permission.INTERNET mentions in dumpsys: 4   <- control
+
+The control matters: a grep returning 0 is worthless unless the same grep returns non-zero where the
+thing exists. It does. So the app's UID is not in `AID_INET`, Android denies `socket()` in the kernel,
+and the shim's "hard-fail" lines are that denial being observed from inside the guest.
+
+Together with the artifact-level check (`verify_apk.sh`: no live INTERNET, mangled `XNTERNET` marker
+present so absence cannot be confused with an unprocessed manifest, every network permission mangled),
+the chain is now closed at all three levels: **manifest → OS grant → runtime attempt.**
+
+⚠️ **Scope, stated honestly:** the build installed during this capture was
+`…-slowsplit-gbins-halfmix.apk` (`60dfb99176995626`), not the deliverable. The de-phone-home layer and
+the depermission step are common to every build, but this specific evidence is from that artifact.
+
+### The false reading, and why it is recorded
+
+Before the check above, I reported **"socket fds held by the process: 0"** as evidence of no networking.
+It was `ls: /proc/17923/fd: Permission denied` — an unrooted shell cannot read another process's fd
+table. **Zero was the absence of the instrument, not the absence of sockets.**
+
+What caught it was a control run for a different reason: `com.android.systemui` also reported 0 socket
+fds, which is certainly false. Two unrelated processes returning the same impossible number is the tell.
+Also confirmed in the same pass that `/proc/PID/net/tcp*` is **namespace-wide on Android, not
+per-process** — angrybirds and systemui both report 13 tcp6 rows — so those connection counts say
+nothing about which app owns them.
+
+This is the same shape as R775ix and R775jw: **a check that cannot run looks exactly like a check that
+passed.** The remedy is the one used here — run it against something where the answer is known to be
+non-zero.
