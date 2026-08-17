@@ -50129,3 +50129,55 @@ that choice may itself have removed the reproduction. Two candidate explanations
 **Next step is NOT another A/B.** It is to re-establish that the reproducer still reproduces, by running
 the exact historical build `67469b196e316b33` under the same harness. Until a control dies, no arm
 comparison here can mean anything.
+
+
+---
+
+## 📉 R775iv — **the mirror DOES still reproduce bug #5, but at ~1 death per 200 entries, not 1 per 40–60. Every A/B run at this sample size — including R775gw's and R775iu's — was underpowered by construction.**
+
+R775iu ended inconclusive because its control never died. Two explanations were open: the reproducer
+had decayed, or a current default (GBINS the obvious suspect) had masked the race. **Neither. The
+recorded RATE is wrong.**
+
+Re-ran the exact historical build `67469b196e316b33` — release, pre-GBINS, the one R775ee reproduced
+on — under the same harness, 2 containers × 100 entries:
+
+    histA   entry 49: PROCESS DIED (frames 17701 -> ?) — died without a caught stall
+            watchdog: samples=892 maxflat=0  → consistent with "not a hang", as the record says
+    histB   survived 100 entries, no stall, no death
+
+**1 death in 200 entries.** The reproducer works — that part is settled, and it means R775iu's null was
+not a broken harness. But the rate the record carries, *"~1 death per 40–60 entries"*, would have
+predicted **3–5 deaths** here. We saw one.
+
+### What that does to the comparison
+
+Current-default build: **0 / 200**. Historical build: **1 / 200**. That is **not a difference**, and no
+amount of writing it up makes it one. At an observed p ≈ 0.005/entry the 200-entry arms in R775iu had
+essentially no power, so:
+
+* R775iu's "inconclusive" verdict is now confirmed for a **second, independent reason** — not merely
+  "the control didn't die", but "the design could not have expected it to".
+* **R775gw's 120-entry two-arm run reporting "0 deaths, 0 aborts" is weaker still** and should not be
+  cited as evidence the fix holds. At this rate 120 entries expects **0.6** deaths.
+* My own follow-up hypothesis — that GBINS had masked bug #5 — **is not supported**. It was the
+  obvious reading of 0/200 vs an assumed 3–5, and it evaporates once the rate is measured instead of
+  quoted.
+
+### Where the wrong rate came from
+
+Unverified, but the plausible reading: `[[bug5-reproduces-offdevice]]` records *"~1 death per 40–60
+entries **across 4 parallel containers**"*. If that figure pooled 4 containers, then "40–60 entries"
+meant 40–60 **per container**, i.e. 160–240 entries of total work per death — which is exactly what was
+just measured. **The rate was probably never wrong; the units were.** A per-container rate and a pooled
+rate differ by 4x, and every plan built on it inherited the error.
+
+### What a powered experiment would cost
+
+At ~2 entries/minute/container and p ≈ 0.005, distinguishing "unchanged" from "fixed" needs on the
+order of **1,000 entries per arm** (≈5 expected deaths in the control). With 4 containers per arm that
+is ≈2 hours of wall clock per arm — **feasible**, and worth doing before the phone is asked to settle
+anything, but it must be run at that size or not at all.
+
+**Do not run another 200-entry bug #5 A/B.** It cannot answer the question, and it produces a clean
+result that looks like an answer.
