@@ -1,10 +1,12 @@
 #!/bin/bash
 # test_memindex.sh — does memory_index_check.sh actually catch a decayed index? @stage1
 #
-# @negcontrol: five fixture indexes are built and run through the REAL checker — a clean one that must
-#              pass, and four separately broken ones (dangling link, unindexed memory, wrong deliverable
-#              hash, rotting size figure) that must each FAIL. Without these the checker could be inert
-#              and its clean run would look identical to a working one.
+# @negcontrol: fixture indexes are built and run through the REAL checker — clean ones that must pass,
+#              and separately broken ones (dangling link, unindexed memory, wrong deliverable hash,
+#              rotting size figure, reformatted DELIVERABLE line, stale record description, dead APK
+#              path) that must each FAIL. Without these the checker could be inert and its clean run
+#              would look identical to a working one. The count is deliberately not stated: this header
+#              said "five" while nine cases ran, which is the same self-rotting figure check 4 bans.
 #
 # WHY THIS EXISTS
 # ---------------
@@ -126,6 +128,63 @@ if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0'; then
     ok "a record description naming the current artifact is accepted (no false positive)"
 else
     bad "flagged a CORRECT record description — the check would cry wolf:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+# ---- an APK path the index NAMES but which does not exist -----------------------------------------
+# R775ke. Check 3 only ever verified the ONE path in the DELIVERABLE sentence. The index names others
+# in prose, and the RECOVERY line was one of them: it said to restore the owner's phone with
+# `install_apk out/angrybirds-8.0.3-arm64-gbins.apk`, a file that stopped existing when ABSHIM_GBINS
+# became the default. The documented un-break-the-phone step would itself have failed.
+#
+# These cases need control over whether `out/` exists, and the checker resolves it relative to its own
+# location (`$HERE/../..`). So the checker is run from a SYNTHETIC repo root — still the real script.
+runroot(){ # $1 = root dir, $2 = fixture memdir name
+    mkdir -p "$1/port/validation"; cp "$CHK" "$1/port/validation/"
+    ABSHIM_MEMDIR="$T/$2" bash "$1/port/validation/memory_index_check.sh" 2>&1
+}
+
+mk deadapk
+printf -- '- restore with `install_apk out/angrybirds-8.0.3-arm64-gbins.apk`\n' >> "$T/deadapk/MEMORY.md"
+mkdir -p "$T/rootA/out"                      # out/ IS built, but the named APK is not in it
+OUT=$(runroot "$T/rootA" deadapk)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=1' && printf '%s' "$OUT" | grep -q 'DO NOT EXIST'; then
+    ok "an APK path named in the index but absent from out/ is caught"
+else
+    bad "a DEAD APK PATH was not caught — the recovery instruction points at a build that is gone"
+fi
+
+mk liveapk
+printf -- '- install `out/angrybirds-real.apk`\n' >> "$T/liveapk/MEMORY.md"
+mkdir -p "$T/rootB/out"; printf 'x' > "$T/rootB/out/angrybirds-real.apk"
+OUT=$(runroot "$T/rootB" liveapk)
+if printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0'; then
+    ok "an APK path that does exist is accepted (no false positive)"
+else
+    bad "flagged a LIVE APK PATH — the check would cry wolf on every index that names a build:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+fi
+
+# ---- the deliverable NOT BUILT here must skip, not crash ------------------------------------------
+# R775ke regression. `h` (the artifact's real hash) was assigned only in check 3's file-exists branch,
+# but check 3b read it unconditionally — so on a clean clone, where out/ is gitignored and absent, the
+# python block died with NameError at 3b. Checks 3c and 4 never ran and the `MEMORY INDEX FAIL=` line
+# was never printed. Both callers require that line and correctly count its absence as a failure, so it
+# surfaced as a precommit FAIL carrying no [FAIL] line to explain itself. Assert on the SUMMARY LINE
+# and on the absence of a traceback: "no [FAIL] line" alone would have passed while it was crashing.
+mk unbuilt
+sed -i "s#$T/artifact.bin#$T/never-built.bin#" "$T/unbuilt/MEMORY.md"
+printf -- '---\nname: x\ndescription: Deliverable %s.\nmetadata:\n---\n' "$GOOD" \
+    > "$T/unbuilt/angrybirds-8.0.3-arm64-port.md"
+printf -- '- [Rec](angrybirds-8.0.3-arm64-port.md) — the record\n' >> "$T/unbuilt/MEMORY.md"
+OUT=$(run unbuilt)
+if printf '%s' "$OUT" | grep -q 'Traceback'; then
+    bad "the checker CRASHED when the deliverable was not built — a clean clone cannot run it:
+$(printf '%s' "$OUT" | sed 's/^/           /')"
+elif printf '%s' "$OUT" | grep -q 'MEMORY INDEX FAIL=0' && printf '%s' "$OUT" | grep -q 'NOT VERIFIED'; then
+    ok "an unbuilt deliverable runs to completion and reports skips as skips"
+else
+    bad "an unbuilt deliverable did not produce a completed, skip-reporting run:
 $(printf '%s' "$OUT" | sed 's/^/           /')"
 fi
 

@@ -89,6 +89,13 @@ else:
     print("  [INFO] no memory files besides the index — nothing to cross-check")
 
 # 3. the deliverable hash is real -----------------------------------------------------------------
+# `h` is the ACTUAL sha256 of the deliverable, and stays None when the artifact is not built here.
+# It is initialised outside the branch because 3b reads it: before R775ke it was only ever assigned in
+# the file-exists branch, so on a clean clone (out/ is gitignored) 3b raised NameError, the python
+# block died there, and checks 3c and 4 never ran — nor did the `MEMORY INDEX FAIL=` summary line.
+# Both callers require that line and correctly treat its absence as a failure, so this surfaced as a
+# precommit FAIL with no [FAIL] line to explain it: a crash wearing an index defect's clothes.
+h = None
 m = re.search(r'DELIVERABLE\s+`([^`]+)`\s*=\s*`([0-9a-f]{16,64})`', s)
 if not m:
     # NOT an INFO. A quiet "nothing to check" here is the inert-guard defect this repo has been
@@ -121,7 +128,12 @@ else:
 # 48.5 ms. Nothing checked it, because the index check only ever looked at MEMORY.md.
 # Only the HASH is checkable here; the prose is not, and that is stated rather than implied.
 rec = os.path.join(memdir, 'angrybirds-8.0.3-arm64-port.md')
-if os.path.isfile(rec) and m:
+if os.path.isfile(rec) and m and h is None:
+    # The comparison needs the real hash, which check 3 could not compute. Say so — silence here would
+    # read as "the description is current", which is the exact rot this check exists to catch.
+    print("  [INFO] the record's description cannot be checked: the deliverable is not built here —")
+    print( "         NOT VERIFIED (this is a skip, not a pass)")
+elif os.path.isfile(rec) and m:
     head = open(rec, encoding='utf-8').read(4000)
     dm = re.search(r'^description:(.*)$', head, re.M)
     if dm:
@@ -136,6 +148,37 @@ if os.path.isfile(rec) and m:
             ok(f"the record's description names the current artifact ({hashes[0][:16]}…)")
         else:
             print("  [INFO] the record's description names no hash — nothing to check there")
+
+# 3c. every APK path the index NAMES must exist ---------------------------------------------------
+# R775ke. Check 3 verifies the ONE path in the `DELIVERABLE` sentence. The index names others in
+# prose, and those rot silently when an experimental build is PROMOTED to the default: the artifact
+# is renamed, the sentence that pointed at the old name is not.
+#
+# The case that motivated this was not cosmetic. The index's RECOVERY line — the one a session reads
+# after leaving a wrong-audio build on the owner's phone — read
+#     Restore: `install_apk out/angrybirds-8.0.3-arm64-gbins.apk`
+# and that file had not existed since ABSHIM_GBINS became the default (R775gy); the same bits were at
+# out/angrybirds-8.0.3-arm64.apk. So the documented way to un-break the owner's phone would itself
+# have failed, at exactly the moment it mattered. The same edit left the index asserting the fix was
+# "NOT promoted ... it has never run on the A56" four sentences after reporting its A56 measurement.
+#
+# Only EXISTENCE is checkable here — whether the prose around a path is true is not.
+apks = sorted(set(re.findall(r'\bout/[A-Za-z0-9._-]+\.apk\b', s)))
+if not apks:
+    print("  [INFO] the index names no out/*.apk path — nothing to resolve")
+elif not os.path.isdir('out'):
+    # Clean clone: out/ is gitignored. Same convention as check 3 — a skip, stated as one.
+    print(f"  [INFO] index names {len(apks)} APK path(s) but out/ is not built here —")
+    print( "         NOT VERIFIED (this is a skip, not a pass)")
+else:
+    missing = [p for p in apks if not os.path.isfile(p)]
+    if missing:
+        fail("the index names APK path(s) that DO NOT EXIST: " + ", ".join(missing) +
+             "\nan index that points at a build which is gone sends the next session to a dead path —\n"
+             "and the recovery instruction is one of these, so this fails when it is needed most.\n"
+             "if the build was promoted, point the sentence at its NEW path; if it was deleted, cut it")
+    else:
+        ok(f"all {len(apks)} APK path(s) named in the index exist")
 
 # 4. no rotting size/count figure -----------------------------------------------------------------
 rot = re.findall(r'[0-9][0-9.]*\s*(?:MB|KB)\s*/\s*[0-9]+\s*entries', s)

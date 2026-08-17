@@ -510,28 +510,42 @@ patterns; the two pre-existing galloc suites produce **byte-identical** output w
 flag; the app's own allocation outcomes are unchanged (hit/miss split matches baseline to ~0.05%).
 ✅ The change is **byte-identical in release builds** — the deliverable is untouched until promoted.
 
-⏳ **NOT YET PROMOTED, and not yet confirmed on the phone.** The measurement above is the x86 mirror.
-`adb devices` has been empty all session, so the end-to-end effect on the owner's A56 — the only
-number that answers this bug — is still unmeasured. **This entry stays RED until it is.**
+✅ **PROMOTED, AND MEASURED ON THE OWNER'S A56.** The two caveats that used to stand here — *"not yet
+promoted"* and *"not yet confirmed on the phone"* — are both FALSE now, and are corrected in place
+rather than left standing above their own refutation (R775ke).
 
-📦 **AN arm64 CANDIDATE IS BUILT AND WAITING, so the device session is a measurement and not a build:**
+* **R775gy promoted it.** The deliverable moved for the first time in this effort:
+  `1bf098f32f67d452` → `6a8ee34306be86c5`. **`ABSHIM_GBINS` is ON BY DEFAULT and IS the deliverable.**
+  ⚠️ **There is no `out/angrybirds-8.0.3-arm64-gbins.apk`** — that path stopped existing at promotion,
+  and this block told the operator to install it for a full day afterwards.
+* **R775gd measured it on the A56**, 34 re-entry cycles per arm:
 
-    out/angrybirds-8.0.3-arm64-gbins.apk    6a8ee34306be86c5
-    (the A/B baseline was 1bf098f32f67d452, which was the deliverable then and is now
-     shipped as angrybirds-8.0.3-arm64-nogbins.apk — R775gy promoted the fix)
+        baseline   8,600,000 mallocs  663,568,251 hops  mean 77.2  max 110,038
+        GBINS     10,600,000 mallocs   10,195,297 hops  mean  1.0  max   2,815
 
-**How to run it when the phone is next attached** — `install -r` only, never `adb uninstall`, which
-would wipe the owner's stars:
+        stalls >120ms (count)              28  ->  14
+          of which SMALL (120-500ms)       16  ->   2
+          of which LARGE (>=500ms)         12  ->  12     <-- UNCHANGED
+        total stalled time (ms)         56330  -> 50185
+
+⛔ **DO NOT QUOTE A MEDIAN FROM THAT A/B.** The arms have different stall COUNTS and `slowcall`
+truncates at 120 ms, so the medians compare different populations — the naive read is *"18x WORSE"*,
+an artifact of GBINS removing the small stalls that held the baseline's median down. **Count and total
+are the honest numbers.**
+
+📉 **What it bought: the small 120-500 ms hitches essentially vanish (16 → 2) and the stall count
+halves. What it did NOT buy: the multi-second freezes the owner actually complained about** — 12 in
+both arms, median 2.6 s, max 14.3 s, unchanged. The mirror's 1.47x became 1.12x on total stalled time.
+
+**The A/B artifacts, if this is ever re-run** — `install -r` only, never `adb uninstall`, which would
+wipe the owner's stars:
 
 ```bash
 . port/validation/lib_install.sh          # NOT raw `adb install -r` (R775fp: 4-of-9 stall)
-install_apk out/angrybirds-8.0.3-arm64-gbins.apk
+install_apk out/angrybirds-8.0.3-arm64.apk           # GBINS ON  — the deliverable, 6a8ee34306be86c5
+install_apk out/angrybirds-8.0.3-arm64-nogbins.apk   # GBINS OFF — the baseline arm
+bash port/validation/restore_clean.sh                # ...and ALWAYS end the session on the clean build
 ```
-
-The A/B to run is the same one measured off-device: enter levels with `ABSHIM_SLOWCALL` active and
-compare `body=` durations against the deliverable. **What would falsify the fix on hardware:** medians
-that do not separate, or any `galloc_check` failure. Expected if it holds: the recurring stall drops
-by roughly a third.
 
 ⚠️ **The remaining ~90% of a stall is emulation, not the allocator (R775fx)** — so do not expect this
 to make the game feel fast, only measurably less bad. Shader compilation is refuted as a cause
@@ -542,10 +556,9 @@ inertness. The stability leg is a 60-entry soak: **23.6 M mallocs, 69.9 M chunk 
 bin-invariant violations**, with the checker proven able to fail by a positive control. Mean free-list
 hops stayed **flat at 1.4** where the baseline grew 30 → 108 → ~170 and was still climbing.
 
-**So the only thing standing between the owner and this fix is a phone that has not been attached.**
-When it is: install the candidate, play or run the entry loop, and compare `[slowcall] body=` medians
-against the deliverable. If they separate the way the mirror says, promote it; if they do not, this
-entry gets the negative result written into it and the flag stays off.
+**That promotion is DONE and its hardware result is written above.** What remains open for this bug is
+not the allocator — it is the ~90% that is emulation, and specifically the multi-second freezes GBINS
+did not touch (12 in both arms, unchanged).
 
 ⇒ **THE OPEN QUESTION IS SPECIFICALLY: what stalls remain ON THE PHONE, on the CURRENT play build,
 after keepAssets and with a real GPU?** The mirror cannot answer it — its biggest remaining stall is

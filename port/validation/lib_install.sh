@@ -239,7 +239,11 @@ install_apk() {                       # $1 = host path to apk   $2 = tries (defa
       *nomix*|*halfmix*|*halfrate*|*mutant*|*pcprof*|*slowprof*|*gprof*|*strcmpverify*)
         echo "   ⚠️  DIAGNOSTIC BUILD — $(basename "$1")"
         echo "   ⚠️  This is MEASUREMENT ONLY (wrong audio and/or much slower). Do NOT leave it on the"
-        echo "   ⚠️  owner's phone. Restore with:  install_apk out/angrybirds-8.0.3-arm64-gbins.apk"
+        # R775ke: this named out/angrybirds-8.0.3-arm64-gbins.apk, which stopped existing when ABSHIM_GBINS
+        # became the default (R775gy) — so the restore hint printed at the exact moment a diagnostic build
+        # lands on the owner's phone pointed at a file that was not there. It now names restore_clean.sh,
+        # which resolves the deliverable itself and verifies the install: no path left here to rot.
+        echo "   ⚠️  owner's phone. Restore with:  bash port/validation/restore_clean.sh"
         ;;
     esac
     local apk="$1" tries="${2:-3}" t out want got path

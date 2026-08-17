@@ -51674,3 +51674,72 @@ The A56 PNG A/B remains the only performance item worth device time: **1,202 ms 
 decoder built, 387/387 on arm64 codegen, procedure rehearsed end to end (R775jv–jz), analysis scripted.
 Every alternative lever examined this session — JSON parse, `.lua` LZMA, 7z, per-file decompressor —
 has been priced and declined, each on its own measurement.
+
+
+---
+
+## 🩹 R775ke — **the documented way to un-break the owner's phone pointed at a file that did not exist.** A promotion, unlike a removal, leaves no retraction behind.
+
+`ABSHIM_GBINS` was promoted to the default at R775gy, which moved the deliverable
+`1bf098f32f67d452` → `6a8ee34306be86c5` and, as a side effect, meant
+`out/angrybirds-8.0.3-arm64-gbins.apk` **stopped existing** — those bits now ship as
+`out/angrybirds-8.0.3-arm64.apk`. Four places went on naming the old path:
+
+| where | what it said | why it mattered |
+|---|---|---|
+| `lib_install.sh:242` | the ⚠️ hint printed **when a diagnostic build is installed** | wrong advice delivered at the exact moment a wrong-audio build lands on the owner's phone |
+| `MEMORY.md` (recovery bullet) | `Restore: install_apk …-gbins.apk` | the index line a session reads **after** breaking the owner's audio |
+| `ONDEVICE.md` BUG #6 | `install_apk …-gbins.apk` | the operator procedure for a device session |
+| `validation/README.md` | describes `restore_clean.sh` as installing `…-gbins.apk` | mis-describes the one tool that actually works |
+
+`restore_clean.sh` itself was **correct** the whole time (`CLEAN="out/angrybirds-8.0.3-arm64.apk"`,
+with an `R775gy: gbins is the default now` comment). So the tool worked and every human-facing pointer
+around it named a file that was not there. `lib_install.sh` now names `restore_clean.sh` rather than any
+path, which removes the rot instead of updating it.
+
+### Why this survived when two identical cases did not
+
+`…-arm64-audio.apk` and `…-arm64-luavmfast.apk` are also absent, and both are handled correctly —
+ONDEVICE.md marks them PHANTOM, and `phone_luavm_ab.sh:128` has a FATAL guard naming the reason.
+The difference is the *kind* of event:
+
+* **A removal is noticed.** Someone deletes a build, the next reader hits a dead path, a retraction gets
+  written.
+* **A promotion is silent.** The build is not deleted, it is *renamed to the default*. Nothing fails at
+  the moment of the change, the old name simply stops resolving, and every sentence pointing at it keeps
+  reading as valid prose.
+
+The BUG #6 block showed the same half-applied shape as the index bullet: **"⏳ NOT YET PROMOTED, and not
+yet confirmed on the phone"** stood nine lines above **"R775gy promoted the fix"**, and claimed the A56
+number was "still unmeasured" when R775gd had measured it (28 → 14 stalls, small hitches 16 → 2, the
+twelve multi-second freezes unchanged). Rewritten with the hardware result and the real A/B pair
+(deliverable vs `…-nogbins.apk`, which exists).
+
+### The guard, and its deliberate limit
+
+`memory_index_check.sh` gains **check 3c: every `out/*.apk` the index names must exist** — proven able
+to fail, and skipping (stated as a skip) when `out/` is not built.
+
+⛔ **It is deliberately NOT generalised to scripts, and must not be.** Auditing every tracked file finds
+~70 such paths, and almost all are legitimate: `emu_*.sh` name `out/angrybirds-8.0.3-x86shim-release.apk`
+because they **build** it, and the suites use fixtures like `out/foo.apk`, `out/x.apk`, `out/some-other.apk`.
+The check is sound on the index because **an index asserts current state**; a script names its own output.
+The same rule applied to scripts would fire constantly and be turned off within a day.
+
+### A crash found by the control, not by the check
+
+Writing the clean-clone control exposed a **pre-existing** defect: `h` (the deliverable's real hash) was
+assigned only inside check 3's file-exists branch, but check 3b read it unconditionally. On a clean clone
+`out/` is gitignored and absent, so 3b raised `NameError`, the python block died there, **checks 3c and 4
+never ran, and the `MEMORY INDEX FAIL=` summary was never printed.** Both callers require that line and
+correctly count its absence as a failure — so it surfaced as a precommit FAIL carrying no `[FAIL]` line to
+explain itself: a crash wearing an index defect's clothes. Fixed, with the regression case asserting on
+the summary line *and* the absence of a traceback, and proven able to fail by reintroducing the bug.
+
+### Correction
+
+The first read of this blamed a **stale deliverable hash** in MEMORY.md. That was wrong: the on-disk index
+already said `6a8ee34306be86c5`, matching the artifact, and the hash guard was working exactly as designed.
+The stale text was the session-start **context snapshot**, not the file. Comparing a snapshot of a file
+against the artifact and concluding the *file* is stale is a new instance of an old failure — checking the
+copy you were handed instead of the source.
