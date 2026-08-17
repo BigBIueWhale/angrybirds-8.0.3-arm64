@@ -2405,8 +2405,19 @@ nothing back and skips nothing, so a mismatch is a log line rather than a corrup
 
 Install it, open the level selector once, then:
 
-    adb logcat -d -s abshim | grep '\[rowverify\]'
-    # expect:  rows=N  match@row_buf=0  match@row_buf+1=N  NEITHER=0  (images decoded=M declined=0 ...)
+    adb logcat -d -s abshim | grep '\[rowverify\] rows=' | tail -1
+
+⚠️ **Take the LAST line, and only `NEITHER` decides (R775jx — the first version of this instruction was
+wrong twice).** The counters are CUMULATIVE and print every 2000 rows starting at row 1, so a naive
+`grep -m1` returns `rows=1` — a single sample, not a result. And `match@row_buf` is **not** zero in a
+healthy run. Measured on the mirror with this exact build:
+
+    first line   rows=1      match@row_buf=1    match@row_buf+1=0      NEITHER=0
+    LAST line    rows=26001  match@row_buf=354  match@row_buf+1=25647  NEITHER=0   <- the result
+
+**354 rows matching at `row_buf` is NORMAL** (rows whose bytes happen to satisfy the offset-0 compare
+first). The stop condition is **`NEITHER=0`** — any non-zero `NEITHER` means the native decode
+disagrees with the guest, and neither A/B arm should be installed until it is understood.
 
 **`NEITHER=0` is the stop condition.** Any non-zero `NEITHER` means the native decode disagrees with
 the guest on the A56's real data, and **neither A/B APK below should be installed** until that is

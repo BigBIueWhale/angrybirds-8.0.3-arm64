@@ -51409,3 +51409,41 @@ one procedure that decides whether a change touches the owner's phone.
 Only with the first present does the second mean what it looks like. **Found by rehearsing rather than
 reading**: the wording had survived many readings, including several of mine this session, and failed
 the moment an actual capture was compared against it.
+
+
+---
+
+## 🎭 R775jx — **rehearsing STEP 0 caught my own instruction being wrong twice.** The expectation I wrote in R775jp did not match what the probe prints.
+
+R775jw rehearsed the A/B capture and found its stop condition described a non-existent line. The same
+method applied to STEP 0 — the verify-only build added in R775jp — found **two** errors, both mine,
+both in the instruction I had written three iterations earlier and re-read several times since.
+
+Built the x86 twin of STEP 0 and captured 2 level entries:
+
+    first line   rows=1      match@row_buf=1    match@row_buf+1=0      NEITHER=0
+    LAST line    rows=26001  match@row_buf=354  match@row_buf+1=25647  NEITHER=0
+
+**Error 1 — I told the operator to expect `match@row_buf=0`. It is 354.** A healthy run has hundreds of
+rows matching at offset 0 (their bytes satisfy the offset-0 compare first). Following my instruction,
+an operator would have read a perfectly good result as a disagreement and stopped.
+
+**Error 2 — the counters are CUMULATIVE and print every 2000 rows starting at row 1**, so a plain
+`grep` returns fourteen lines and `grep -m1` returns `rows=1` — one sample presented as a verdict, with
+the *inverted* shape (`match@row_buf=1, match@row_buf+1=0`) that looks alarming for the opposite
+reason. The instruction now says `| tail -1` and explains why.
+
+**Only `NEITHER` decides.** That was right in the original and is now the only thing the instruction
+asks the operator to judge.
+
+### The pattern across R775jv, R775jw and this
+
+Three consecutive defects in the phone procedure, none of which a reading found:
+
+* R775jv — neither A/B arm carried the timing probe; the experiment could not answer its own question
+* R775jw — the stop condition named a line that is never printed
+* R775jx — the expected values were wrong, in the direction that reads as failure
+
+All three were written by me, reviewed by me, and survived. **What found them was building the artifact
+and comparing a real capture against the words.** A procedure is a claim about what will happen, and
+claims in this record are supposed to be measured — this one was not, until now.
