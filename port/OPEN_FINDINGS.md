@@ -37,6 +37,13 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > route that survives at R775jm). **The funnel long labelled "7z" actually decompresses `.lua` and
 > `.sheet.json`** (R775jl).
 >
+> **FPS / GRAPHICS ENGINE — asked every time, and the answer is CLOSED, below in this header:** on the
+> **A56** the frame is **82 % emulator** in a level (86 % on the grid), against bridges 8-9 %, JNI 3-6 %,
+> swap/vsync 2-3 % (R775cw). The graphics path is ~11 % of frame *in total* and sits under the phone
+> harness's ~10 % floor, and the hottest guest block is 2.22 % of frame — so there is no lever there,
+> on either architecture, in every scene measured. **The owner's complaint is latency, not fps**
+> (R775fg), which is why the work is on stalls.
+>
 > **METHOD, four instances in one session and all of them mine:** a check that is *cited* as running
 > may run nowhere (R775is, R775ix, R775jn, R775jo — `verify_apk.sh` is now precommit stage 5/5); an
 > absent instrument reads exactly like a clean one; a single-valued result is not a specific one
