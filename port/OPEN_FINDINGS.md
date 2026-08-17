@@ -49868,3 +49868,51 @@ identical, and identical is exactly what the operator would have measured as "th
 and the record did not distinguish them.** Every status line about this decoder should have named the
 target. A queued experiment is not ready until its artifact exists; the cheapest way to find out is to
 build it, which costs minutes off-device and would have cost the device window instead.
+
+
+---
+
+## ✅ R775ir — **the staged `nseen` fix is pre-flighted: it still applies, it builds, and it produces EXACTLY the hash R775hc predicted.** Queue item 3 is verified-ready.
+
+R775iq's lesson was that a queued experiment is not ready until its artifact exists. Applying that to
+the rest of the device queue found the decoder A/B broken; this applies it to item 3, and item 3 is
+fine — which is worth knowing with the same confidence.
+
+**Checked, in order:**
+
+1. **The anchor has not drifted.** `jni_entry.c`'s census still reads verbatim what R775hc's patch
+   expects to replace, so "a copy-paste of the block above" is still literally true.
+2. **It builds.** `rc=0`, no warnings of note.
+3. **It produces the predicted bytes.** R775hc wrote that applying it moves the deliverable
+   `6a8ee34306be86c5 → 6a5729ceb3bd2bd8`. Measured now: **`6a5729ceb3bd2bd8`.** A prediction written
+   before the fact and confirmed after an intervening month of shim edits — the LZMACALLER and LZMASINK
+   probes added this session are `#ifdef`-inert, and this is independent evidence of that.
+
+**It is still NOT applied, and the reasoning is R775hc's, unchanged.** The deliverable carries a real
+device-verified provenance row — `phone_enter_level_gbins_deliverable … device:SM-A566B/api36` — so
+shipping the fix would trade a build that has run on the owner's phone for a fix to UB that R775ea
+shows cannot fault (the value is only pointer-COMPARED, never dereferenced). That trade is only worth
+making in a window where the phone is present to re-verify, which is exactly where the queue puts it.
+
+The device session now has a **pre-verified target hash**: after applying the fix, the deliverable must
+build to `6a5729ceb3bd2bd8`. Anything else means something ELSE changed too.
+
+### ⚠️ And a correction to R775im, from the same experiment
+
+R775im scoped the write-bit gate to `reports/` and justified excluding `out/` like this: *"`out/` and
+`port/build/` are container build output that only container builds overwrite."* **That reasoning is
+wrong, and it failed within the day.** This pre-flight built the patched deliverable in Docker (root),
+then tried to restore the backup from the HOST and could not:
+
+    cp: cannot create regular file 'out/angrybirds-8.0.3-arm64.apk': Permission denied
+
+For a few minutes `out/angrybirds-8.0.3-arm64.apk` was the **patched** build, not the device-verified
+one — the file every gate, the README claim and the owner's phone are pinned to. The fix was the same
+unlink-then-copy trick (`out/` is user-owned, so unlink succeeds where overwrite cannot), and the
+deliverable is restored and re-verified at `6a8ee34306be86c5` with `test_devclaim` passing.
+
+`out/` is **not** exclusively written by containers: any host-side restore, revert or bisect has to
+replace those files. `port/tools/reown_reports.sh` already takes a root argument, so
+`bash port/tools/reown_reports.sh out` handles it; the gate is still not extended to `out/`, because
+282 files there are legitimately root-owned and a permanently red gate teaches people to ignore gates
+(R650). **The hazard is now documented rather than mis-reasoned away, which is the actual repair.**
