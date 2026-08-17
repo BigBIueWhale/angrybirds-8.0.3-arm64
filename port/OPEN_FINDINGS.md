@@ -52520,3 +52520,203 @@ That is the honest blocker, and it is the same one R775ks reached from the other
 ⚠️ **Do not quote R775kr's per-asset percentages.** They are the sum of correctly-measured intervals under
 an attribution rule that does not hold for silent stretches. The 100% coverage figure IS valid — the
 window is fully accounted for; only the per-file billing is wrong.
+
+
+---
+
+## 🎯🎯 R775kw — **THE OWNER'S STARTUP, NAMED: 10.2% of it is inside zlib's OUTER `inflate()`, which `ABSHIM_ZFAST` does not touch.** First time-ranked hotspot list for the launch phase, on the phone.
+
+R775kv left the startup's two silent multi-second computations unexplained and said naming them needed a
+time profile of emulated code. `ABSHIM_PCPROF` v2 is exactly that instrument and is second in this
+record's own trust order — **exhaustive interval accounting, "every ns between run_loop boundaries", and
+it reported `lost 0 ms` over 32,022 ms.** It was never pointed at a cold launch until now.
+
+    FINAL cumulative dump: 32,022 ms accounted, 443 distinct PCs, 0 ms lost
+
+    #01 engine+0x007d2ae8   3,020 ms  9.43%    FUN_007e2ac8 — 96 BYTES, no strings
+    #02 engine+0x00642324   2,899 ms  9.05%    nativeMixData — 97% BODY (real bridge work, audio)
+    #03 engine+0x007c2cb4   2,387 ms  7.46%
+    #04 engine+0x0085a620   2,250 ms  7.03%    operator new (R775gn)
+    #05 engine+0x00755d1c   2,245 ms  7.01%    ── zlib inflate()
+    #06 engine+0x001dd36c   1,956 ms  6.11%    Java_..._nativeUpdate
+    #07 engine+0x007d9408   1,522 ms  4.76%    FUN_007e93b4 — 220 bytes, calls memcpy
+    #09 engine+0x00756f78   1,019 ms  3.18%    ── zlib inflate()
+
+### The identification, from strings rather than inference
+
+`0x755d1c` and `0x756f78` are two sample points inside **one 8,024-byte function**, `FUN_0076586c`,
+whose string table settles it:
+
+    'incorrect length check'      'invalid distance too far back'   'header crc mismatch'
+    'invalid stored block lengths' 'unknown compression method'     'unknown header flags set'
+    'too many length or distance symbols'  'invalid code lengths set'  'invalid distance code'
+
+**That is zlib's `inflate()` error set, verbatim.** Together the two points are **3,264 ms = 10.2% of the
+owner's startup**, executing as emulated guest code.
+
+### Why ZFAST does not already cover it — and why that matters
+
+`zfast.c` is a native transcription of **`inflate_fast`**, zlib's inner decode loop, default-on since
+R456 and worth 17-24% of load time when it landed (R446). **`inflate()` is a different function** — the
+outer state machine that parses headers, walks block boundaries and builds the Huffman trees, and it
+calls `inflate_fast` from inside. ZFAST accelerated the loop and left the machine around it emulated.
+
+⇒ **This is the clearest performance target this port has had in weeks**, and unusually it comes with its
+own precedent: substituting a zlib function natively is a thing this codebase has already done once,
+correctly, with a validation harness (`inflate_replay_test`). ⚠️ It is also **harder** than ZFAST was —
+`inflate()` is 8 KB and stateful where `inflate_fast` is a loop — so it is recorded as a target, not
+started. **After R775km, nothing that changes what the owner runs gets built without a hardware
+screenshot check first.**
+
+### The other shape in the list
+
+`0x7d2ae8` (96 bytes) and `0x7d9408` (220 bytes) are **tiny functions with no strings** taking 3,020 and
+1,522 ms. That is the bridge-tax pattern R775gs already priced and declined once: small, pure, called
+from everywhere. R775gs's lesson stands — **attribution is not removability** — and that lesson is
+precisely why zlib, an 8 KB self-contained decompressor, is the better candidate than a 96-byte leaf.
+
+Evidence: `reports/shots/R775kw_a56_startup_pcprof.txt` (the capture),
+`reports/shots/R775kw_ghidra_startup_hotspots.txt` (the naming run).
+
+⚠️ **Tooling note:** `analyzeHeadless` needs **`-overwrite`**; without it the import dies with "Found
+conflicting program file in project" against a project it created itself, twice, before analysing
+anything. The project was bound to a scratch dir, never `/work` — writing it into the tree is what once
+made `mutation_modules.sh` skip all 20 cases.
+
+
+---
+
+## 🧩🧩 R775kx — **the 10.2% inside zlib `inflate()` IS PNG DECOMPRESSION — confirmed from the callers' own strings. The PNG path is far more expensive than the "13 decodes" figure implied, and this is why ROWFAST broke.**
+
+R775kw named `FUN_0076586c` as zlib `inflate()` from its error strings and left "who calls it" open.
+Ghidra, re-run against the kept project with `-noanalysis` (seconds, not 25 minutes), answers it — again
+from strings, not inference:
+
+    engine+0x6fa070   'Extra compressed data' 'Too much image data' 'invalid chunk type'
+                      'insufficient memory to read chunk' 'Not enough image data'   -> libpng IDAT reader
+    engine+0x6f5454   'zstream unclaimed'                                           -> libpng zstream
+    engine+0x717ef4   '1.2.8'                                                       -> zlib version
+    engine+0x6ed240   'bad adaptive filter value' 'sequential row overflow'         -> png_read_row
+                                                     (independently confirms R775's identification)
+
+**Three of `inflate()`'s five callers are libpng.** The 3,264 ms is PNG image decompression, executing as
+emulated guest code during launch.
+
+### What this does to the PNG lever's value
+
+R775kk priced the native decoder from the SELECTOR: 13 decodes, 1,146 ms of a 1,877 ms open. That was
+the visible tip. The decode path also costs **~10% of the entire cold launch in zlib alone**, before
+counting `png_read_row`'s filtering and libpng's own overhead. **The PNG path is the single largest
+identified cost in this port**, spanning both the launch and the menus the owner complains about.
+
+### And it explains the ROWFAST failure precisely
+
+`ABSHIM_ROWFAST` served decoded rows and skipped `png_read_row`'s body — but `png_read_row` is the
+consumer that DRIVES the zstream through the IDAT reader above. Skip it and `inflate()` is never pumped:
+the shim's own comment said *"the IDAT stream is left unconsumed"*, and R775km measured the consequence
+(no textures). **The speedup was real precisely because it stopped doing the 10.2%; the breakage was the
+same act.** That is now mechanically explained rather than merely observed.
+
+⇒ **The substitution point must be ABOVE libpng, not inside it.** The shim already decodes the whole file
+natively at `AAsset_getBuffer`; what it must not do is hand rows back into a libpng that still believes
+it is streaming. Either drive the guest's zstream to completion as the guest would have, or intercept
+where the ENGINE asks libpng for a finished image rather than mid-row. Both are real designs; neither is
+"skip the row driver".
+
+### ⛔ CORRECTION — "substitute above libpng" is REFUTED by R775hp, which I failed to grep first
+
+The suggestion above ("intercept where the ENGINE asks libpng for a finished image") had already been
+investigated and closed. **R775hp walked up from `png_read_row` and found exactly the two callers this
+entry rediscovered**, and went further:
+
+    engine+0x67d60c   Fusion per-row wrapper, 252 bytes, address stored at 0xaab800
+                      in .data.rel.ro => a VTABLE SLOT, i.e. a virtual method
+    engine+0x6ed5cc   the libpng-side caller (png_read_image / png_read_rows)
+
+> "So the shape is **Fusion virtual method -> png_read_row, once per row** — there is no whole-image
+> decode function on the Fusion side to hook. 252 bytes cannot be an image decoder. **That decides the
+> substitution point: `png_read_row` itself.** A whole-image substitution would need the driver above an
+> *indirect* vtable call, which cannot be located statically."
+
+So `png_read_row` was not a careless choice — it was the ONLY statically-locatable point, and R775hp said
+so before ROWFAST was written. **My "the substitution point must be ABOVE libpng" is not a correction to
+that reasoning; it is a restatement of the option R775hp had already ruled out.**
+
+### What the real remaining design problem is, stated correctly
+
+Substituting at `png_read_row` is right AND leaves the IDAT stream unconsumed — both are true, and that
+is the whole difficulty. The open problem is therefore narrower and harder than "hook somewhere else":
+
+  **serve the rows natively AND leave the guest's `z_stream` in the state the guest's own decode would
+  have left it in.** Not "skip and hope libpng does not notice" (R775km measured what it notices).
+
+Two candidate routes, neither started, neither costed:
+  * **Drain**: after serving, drive the guest's `inflate()` over the IDAT bytes purely to advance state,
+    discarding output. Correct by construction, but pays the 10.2% this was meant to remove — so it only
+    wins if `png_read_row`'s FILTERING (the other half) is the larger share. **That split is unmeasured.**
+  * **Synthesise**: write the post-decode `z_stream`/`png_struct` state directly. Faster, and exactly the
+    class of change that fails silently — R775hp's own struct dump exists because those offsets are only
+    knowable empirically.
+
+⚠️ **The meta-lesson, third time tonight:** the record had the answer and I wrote the analysis first. The
+rule is already in the memory index — *grep the record before building anything* — and it applies to
+proposing designs, not just to writing code. Two greps (`0x67d60c`, `pngcaller`) would have replaced this
+entire section with a citation.
+
+⚠️ Recorded as analysis. **Not started** — and after R775km, a change on this path gets a hardware
+screenshot check (`test_screencontent.sh`) before it is called anything.
+
+**Also ruled out on the way:** storing the APK's 1,034 deflated assets uncompressed would NOT remove this
+cost (+38.9 MB for nothing). APK-entry decompression is Android's NATIVE zlib; the emulated `inflate()`
+here belongs to the engine's own libpng. Checking that before proposing it cost one `zipfile` call.
+
+
+---
+
+## 🧷 R775kz — **`pngdec.c` predicted R775km in its own header, from the opposite direction: verify-mode and ship-mode are mutually exclusive BY CONSTRUCTION, and nothing gated that.**
+
+Chasing the drain-vs-filter split sent me to `pngdec.c`, whose header already answers it — and, read
+against last night's failure, explains it completely.
+
+**The decode window was split long ago (R775ho):** native un-filter **8.1%**, native inflate **16.8%**,
+**emulated guest code 75.0%** — and R775hr showed that 75% tracks ROWS not pixels: *"libpng's per-row
+driver being interpreted ~9,865 times per selector open, ~122 us each on the A56."* So the prize was
+never inflate; it is the row driver. **That does not contradict R775kw** — that measured the OUTER
+`inflate()` at 10.2% of the COLD LAUNCH, a different phase from the selector window R775ho split. Two
+phases, two profiles.
+
+### The sentence that predicted the disaster
+
+> *"It does not touch libpng's `z_stream` (png_struct+0x144). Driving that would be destructive:
+> consuming the guest's stream advances `next_in`/`total_out` and mutates a separate `state` allocation,
+> **so the guest could no longer decode** — which makes a verify-only build impossible, and a verify-only
+> build is the only honest way to earn a bit-identical claim."*
+
+The decoder was designed to leave the stream alone **precisely so that verification would be possible**.
+`ABSHIM_ROWFAST` then skipped `png_read_row` — the consumer that pumps that stream — and the guest
+indeed *could no longer decode*. **R775km measured exactly the outcome this paragraph describes.**
+
+⇒ **The two modes are mutually exclusive by construction, and the gate never encoded that.** STEP 0's
+`NEITHER=0` over 38,001 rows was a valid statement about a program in which the guest still decodes. It
+could not have said anything about a program in which the guest does not — and nothing in the build or
+the procedure marked those as different claims. R775km reached this empirically ("verify and skip are
+different programs"); the source said it first, in the file being promoted.
+
+### What a correct ship build must therefore do
+
+Not "hook higher" (R775hp closed that; see R775kx's correction). It must **serve rows AND leave the
+`z_stream` where the guest's own decode would have left it**, accepting that such a build is
+**unverifiable by row-compare** and needs a different acceptance test — screenshots
+(`test_screencontent.sh`) plus a whole-image checksum against the verify build's output, not
+`NEITHER=0`.
+
+* **Drain** — pump the guest's `inflate()` over the IDAT purely for state. Correct by construction; costs
+  back the inflate share (16.8% of the selector window, ~10.2% of the launch by R775kw) while saving the
+  75% row driver. **On those numbers it is still strongly net-positive — which R775kx doubted only
+  because it had not found this split.**
+* **Synthesise** — write the post-decode stream state directly. Faster, silent-failure-prone, needs
+  `png_struct` offsets that are only knowable empirically.
+
+⚠️ Still not started. But the open question is no longer "is it worth it" — the split says yes — it is
+**"what acceptance test replaces `NEITHER=0` for a build the row-compare cannot validate."** That is the
+thing to design first, before any code.

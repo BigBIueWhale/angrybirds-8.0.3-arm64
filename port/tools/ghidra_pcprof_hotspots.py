@@ -29,13 +29,22 @@
 from ghidra.app.decompiler import DecompInterface
 from ghidra.util.task import ConsoleTaskMonitor
 
+# R775kw: the first six came from an IN-LEVEL PCPROF run. The next four are from the first
+# instrumented COLD LAUNCH on the A56 (32,022 ms accounted, 0 ms lost), where the ranking differs --
+# startup is not steady-state, and two of the biggest startup costs do not appear in the in-level list
+# at all. Percentages below are each measurement's own share, so they are NOT comparable across the two
+# groups; they are kept only to say why each address is here.
 SITES = [
-    (0x88cba8, "17.06%", "PCPROF #01; == R775fj's top memcmp caller 0x88cbbe"),
-    (0x7d2ae8, "7.82%",  "PCPROF #02"),
-    (0x7c2cb4, "7.76%",  "PCPROF #03"),
-    (0x1dd36c, "5.92%",  "PCPROF #04"),
-    (0x8dddec, "5.15%",  "PCPROF #05"),
-    (0x85a620, "4.84%",  "PCPROF #06"),
+    (0x88cba8, "17.06%", "PCPROF #01 in-level; == R775fj's top memcmp caller 0x88cbbe"),
+    (0x7d2ae8, "7.82%",  "PCPROF #02 in-level; ALSO #01 at startup (9.43%, 94% overhead)"),
+    (0x7c2cb4, "7.76%",  "PCPROF #03 in-level; ALSO #03 at startup (7.46%)"),
+    (0x1dd36c, "5.92%",  "PCPROF #04 in-level; ALSO #06 at startup (6.11%)"),
+    (0x8dddec, "5.15%",  "PCPROF #05 in-level"),
+    (0x85a620, "4.84%",  "PCPROF #06 in-level = operator new (R775gn); #04 at startup"),
+    (0x755d1c, "7.01%",  "STARTUP #05 -- 98% OVERHEAD, absent from the in-level list"),
+    (0x7d9408, "4.76%",  "STARTUP #07 -- 93% overhead; adjacent to 0x7d2ae8, likely same subsystem"),
+    (0x756f78, "3.18%",  "STARTUP #09 -- 99% overhead; adjacent to 0x755d1c"),
+    (0x8de1e4, "3.15%",  "STARTUP #10 -- 90% overhead"),
 ]
 
 prog = currentProgram
