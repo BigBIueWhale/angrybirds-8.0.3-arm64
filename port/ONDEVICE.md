@@ -308,7 +308,7 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
-## 📌 NEXT DEVICE SESSION — **four things, in this order** (the fourth is free)
+## 📌 NEXT DEVICE SESSION — **five things, in this order** (the fourth is free; the fifth is the prize)
 
 > 🛟 **RECOVERY, READ BEFORE STARTING: every step below is one command away from undone.**
 > `bash port/validation/restore_clean.sh` reinstalls the **device-verified deliverable**
@@ -360,6 +360,23 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    Do it AFTER steps 1-3 have the app running; it needs no separate launch. Expect attempts, and
    expect every one refused — attempts present is the point, since zero attempts would mean the
    evidence proves nothing.
+
+5. **THE PNG DECODER A/B — the actual performance prize, and the reason most of this file exists.**
+   63% of the 1,914 ms selector stall is PNG decode. The decoder is built, validated 387/387 against an
+   independent reference **on arm64 codegen**, and every step below has been rehearsed on the mirror.
+   It was **not referenced from this queue at all until R775ka** — the section is ~2,000 lines below,
+   so a session that followed these steps would have stopped at 4 and never run the one thing with a
+   measurable payoff.
+
+   Do it LAST: steps 2-3 change what is installed, and this needs its own clean sequence. Jump to
+   **"🖼️ BUG #6 follow-on — the native PNG decoder needs ONE A/B on the phone"** below (the heading is
+   quoted exactly; the first draft of this item pointed at a heading that did not exist) and follow it
+   from **STEP 0** (the verify-only build — it cannot
+   corrupt anything, and `NEITHER=0` gates everything after it). Budget ~20 minutes: three installs,
+   one selector open each, then `bash port/validation/selector_ab.sh baseline.txt skip.txt`.
+
+   If time runs out, **stop after STEP 0 and restore** — the verify result alone is worth having,
+   because it is the only evidence that the native decode matches the guest on the A56's real data.
 
 ## 🐛 BUG #5 — **a fixed candidate is waiting; the ONE observation needed is "does it reach the menu"**
 
