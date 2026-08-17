@@ -49694,6 +49694,14 @@ unchanged — the A56 PNG A/B comes first and calibrates every mirror ratio quot
 
 ---
 
+## ⛔ R775io — **RETRACTED BY R775ip. Its claim 1 is FALSE: the input is NOT resident, it is pulled
+from a guest source object 64 KB at a time.** Claim 2 (the guest heap is galloc) survives and is
+still useful; claim 3, the design built on claim 1, does not. Read R775ip before using anything
+below. The original text is kept, unedited, because a retraction that deletes the mistake teaches
+nothing about how it was made.
+
+<details><summary>original R775io text, retracted</summary>
+
 ## 🔓 R775io — **correcting R775il/R775in: a native 7z decode does NOT need to call back into the guest.** Both sides of the funnel are directly addressable, and the guest heap is the shim's own allocator.
 
 R775il concluded that substitution needed "a native callback INTO the guest sink — a capability the
@@ -49747,3 +49755,59 @@ and returns via `PC = LR` today.
 
 **Ordering is unchanged.** The A56 PNG A/B still comes first — it is built, validated, blocked only on
 the phone, and it is what calibrates every mirror-derived number quoted here, this one included.
+
+
+</details>
+
+---
+
+## 🔁 R775ip — **retracting R775io: BOTH ends of the 7z funnel are guest callbacks.** R775il's original conclusion was right, and my "correction" of it was the error.
+
+R775io claimed the compressed input was "already one contiguous guest buffer" with "no refill
+callback", and built a no-guest-calls design on it. **That is false.** I checked it minutes after
+committing it, by reading the branch target I had labelled instead of read.
+
+### What is actually there
+
+The loop's `beq 0x6cdfd0` is not the exit — it is the **refill**:
+
+    6cdfd0: ldr r10, [sp,#0x24]     ; input buffer = sp+292, 64 KB of STACK scratch
+    6cdfd8: ldr r0,  [sp,#0x28]     ; the SOURCE object — incoming argument r2
+    6cdfdc: mov r1,  #65536         ; ask for 64 KB
+    6cdfe0: str r1,  [r2,#-0xe8]!
+    6cdfe8: ldr r3,  [r0]           ; source's function pointer, same adapter shape as the sink
+    6cdfec: blx r3                  ; source->read(buf, 65536) -> r0 = bytes actually read
+    6cdff8: bl  0x6cdbc0            ; the second adapter variant, propagating the count
+    6ce000: ldr r2,  [r4,#-0xe8]    ; available = bytes read
+    6ce004: mov r10, #0             ; consumed = 0
+    6ce008: b   0x6cded0            ; back into the loop
+
+Two details confirm it independently. `[sp+0x24]` holds `sp+292` — a **stack** address inside the
+frame's first 64 KB buffer, not a guest heap pointer. And `[r4-0xe8]` is initialised to **zero** at
+`0x6cdea0`, which is precisely why the first iteration falls straight through to the refill.
+
+So the funnel **pulls input from a guest source object and pushes output to a guest sink**
+(`io::ByteArrayOutputStream`, R775in). Both ends are guest callbacks. **R775il's original conclusion
+stands unamended**, and the "single remaining unknown" it named — performing guest interaction from
+inside a hook — is still the unknown.
+
+### What survives from R775io
+
+Claim 2 only, and it is worth keeping: **the guest heap is the shim's own `galloc`**. `dispatch.c`
+binds `malloc`/`realloc`/`free` to `h_malloc`/`h_free` → `galloc_malloc`/`galloc_free` on `cpu->heap`,
+and `_Znwj` is guest code at `engine+0x85a620` reaching the same allocator. That remains true and
+remains useful — it means guest buffers can be allocated natively — but it does not by itself remove
+the need to drive the source and sink.
+
+### ⚠️ The method lesson, which is the valuable part
+
+**I labelled a branch target instead of reading it.** `beq 0x6cdfd0` appeared in disassembly I had
+already quoted in R775il, annotated "all input consumed -> exit". That annotation was a guess that
+looked like an observation, and every later inference inherited it. The repo's standing rules cover
+the adjacent cases — do not trust a boundary Ghidra reports, reconcile a new instrument against a
+trusted one — and this is the same failure in a third place: **an unread branch target is an
+assumption, and it must be written down as one until the target is disassembled.**
+
+It also shows the cheap defence working: the error survived about ten minutes, because the very next
+thing done was to keep tracing rather than to move on. R775io was committed and retracted inside one
+iteration, which is the intended cost of being wrong in this record — not zero, but small and visible.
