@@ -52322,3 +52322,58 @@ Verified by running it:
 lands (R775kp — scale `CameraSystem.lua` main#43's `zoom <- ipad.sx` inside the shim rather than patching
 1067 assets), the deliverable becomes authentic AND playable and this should point back at it. The
 comment in the script says exactly that, so the next session does not have to rediscover why it moved.
+
+
+---
+
+## 📱📱 R775kr — **THE A56's STARTUP, DECOMPOSED AT 100% COVERAGE — and R775ki's "the phone does not have the shader cost" is REFUTED: on the phone it is 6,959 ms, 3.5x the mirror's.**
+
+First instrumented COLD LAUNCH on the owner's hardware (`-sheettime.apk`, 806 asset reads).
+
+    +0.0s    first asset read
+    +7.2s    data/localization/TEXTS_DAILY_CHALLENGE.dat   3,221 ms gap   BEFORE menu
+    +12.3s   data/scripts/audio.lua                        2,346 ms gap   BEFORE menu
+    +12.5s   ⟵ MAIN MENU APPEARS (menus/main_menu.lua)
+    +20.7s   data/shaders/gles2/commons/varyings.sh        6,959 ms gap   AFTER menu
+    +21.2s   last asset read
+
+### Launch → menu is 12,468 ms, and it is ENTIRELY asset reads
+
+    COVERAGE 12,468 ms of 12,468 ms = 100.0%
+
+    .lua           5,544 ms  44.5%   484 reads   (11.5 ms each)
+    .dat           3,277 ms  26.3%    21 reads   (156 ms each — but see below)
+    .png           2,154 ms  17.3%    25 reads   (86 ms each)
+    .stream.7z       353 ms   2.8%     1
+    .sheet.json      284 ms   2.3%    23
+    rest           ~  856 ms   6.8%   252
+
+**The `.dat` share is ONE FILE.** `TEXTS_DAILY_CHALLENGE.dat` alone is **3,221 ms of the 3,277 ms** — the
+other twenty `.dat` reads total 56 ms. A single localization file costs the owner **3.2 seconds of every
+launch**, and its own name says it is for a daily-challenge feature on a build whose network is hard-
+failed. That is the cheapest-looking large target in this record.
+
+### ⛔ The correction: the shader cost is NOT mirror-only
+
+R775ki examined the mirror's startup, found a 1,968 ms gap at `varyings.sh`, matched it to R722/R723's
+software-rasteriser attribution, and concluded *"43% of the mirror's startup stall is something the phone
+does not have."* **The phone has it, and worse: 6,959 ms — 3.5x.** R722/R723's reasoning (a software GL
+stack makes shader compilation cost seconds, a real GPU makes it milliseconds) is sound as physics and
+was applied to the wrong quantity: whatever this 6,959 ms gap contains, **it is not eliminated by having
+a real GPU.** The inference was plausible, was never measured on hardware, and is now measured.
+
+### The user-visible consequence, which is the owner's actual complaint
+
+The menu is drawn at **+12.5s** and the app is still doing bulk work until **+21.2s**. That is the
+mechanism behind `phone_enter_level.sh`'s hard-won comment — *"the menu does not become interactive
+until ~60 s"* — which had been recorded as a timing quirk of the harness rather than as a symptom. It is
+a symptom. **"Time to a usable game" is not the 14.2 s cold-launch figure; the app is busy for roughly
+another 7 seconds after it looks ready.**
+
+⚠️ **Measured on `-sheettime.apk` (`34841d09`), not on the build the owner runs.** The play build
+`9a46db00` is the `quiet` configuration and emits no `[fopen]`/`[sheettime]`, so it cannot be
+instrumented — an honest limit on every latency number here. Cold-launch-to-menu WAS measured on the
+owner's own build and is **14,251 / 14,233 / 14,229 ms** (0.15% spread, the tightest figure in this
+record), against the deliverable's 14,257 ms: **the camera fix costs nothing at startup.**
+
+Evidence: `reports/shots/R775kr_a56_startup_sheettime.txt`
