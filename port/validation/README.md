@@ -1193,3 +1193,32 @@ profile that genuinely unlocks page 3, and arm A must be identified from the pau
 Rovio's binary emits no `[AAsset_open]` log.
 
     ABSHIM_APK=<apk> ABSHIM_TAG=<orig|port> bash port/validation/emu_ingamecompare.sh
+
+## `[sheettime]` field legend — READ THIS BEFORE AGGREGATING ANY OF THEM
+
+`ABSHIM_SHEETTIME` emits one line per asset-read interval. It has a dozen fields and **had no legend
+anywhere**, which is directly responsible for three wrong conclusions in one session (R775jk names
+them). The rule the failures produced: **before aggregating a counter, find out what it hooks.**
+
+    [sheettime] #N gap=..ms pngrows=.. pngspan=..ms pngshare=..% pf=..ms zf=..ms emu=..ms
+                emushare=..% lzma=..ms lzmacalls=.. lzin=.. lzinms=..ms
+                lr=0x........ owner='..' next='..'
+
+| field | what it is | ⚠️ coverage trap |
+|---|---|---|
+| `gap` | wall-clock ms between this asset read and the next | everything the guest did in between, **including compiling/running what it just read** — not just "loading" |
+| `owner` | the asset the gap is attributed to | the **corrected** label (R775hn). `next` is the old, off-by-one one — do not use `next` |
+| `lr` | guest return address of the `AAsset_getBuffer` caller | **format-agnostic**: one value (`0x406d062c`) for *every* asset type. It does not identify a per-format path (R775ji) |
+| `pngrows` / `pngspan` | rows decoded, and the span they cover | zero in builds without the PNG probes |
+| `pf` / `zf` | native PNGFAST / ZFAST time inside the span | |
+| `emu` / `emushare` | emulated time inside the span | |
+| `lzma` / `lzmacalls` | **OUTER** LZMA entry only — `LzmaDec_DecodeToBuf` (`engine+0x76a2f8`) | ⛔ **DOES NOT COVER THE 7z PATH.** The inner decoder has a second caller (`engine+0x769d28`, 5 external sites at `0x76b03c`–`0x76f218`). A zero here means "that entry was unused", **not** "no LZMA ran" — R775hq measured 1,455 inner calls in gaps where this read zero, and R775jh drew the wrong conclusion anyway |
+| `lzin` / `lzinms` | **INNER** `LzmaDec` calls and time — the counter that actually covers both paths | present only under `ABSHIM_LZMASPAN`; **absent ⇒ prints nothing, which is not a zero** |
+
+**Two standing cautions, both learned the hard way:**
+
+* **An absent instrument reads exactly like a clean one.** Most captures on disk lack the LZMA probes
+  entirely, so summing `lzma=` across *all* captures dilutes with structural zeros. Restrict any
+  aggregate to captures that demonstrably carry the probe.
+* **A single-valued result is not a specific result.** `lr` is the worked example: 6,180 `.sheet.json`
+  reads with exactly one call site looks like a dedicated path and is not one.
