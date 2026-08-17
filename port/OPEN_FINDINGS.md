@@ -50670,3 +50670,56 @@ The obvious follow-through is "make retracted figures un-restorable" — extract
 
 **One case plus fragile detection is not a gate; it is a liability.** Recorded as a manual audit item
 instead: when a figure is retracted in source, grep `MEMORY.md` for the old value in the same change.
+
+
+---
+
+## 🔎 R775jg — **the sheet-json parse entry point is NAMED — `engine+0x6d04d0` — and it was already in the captures, not in a new run. Its cost is 97% NOT decompression.**
+
+R775hn's corrected breakdown of the 1,914 ms A56 selector open leaves, after the PNG decoder's 1,202 ms:
+
+    .stream.7z    321.8 ms  16.8%   over  1 read     <- the 7z lever, priced, blocked on a guest call
+    .sheet.json   276.7 ms  14.5%   over 47 reads    <- this
+    .compo.json    94.3 ms   4.9%   over  4 reads    <- probably the same code path
+
+**371 ms of JSON is larger than the 322 ms 7z lever**, and R775gk had already written down what was
+needed: *"a wall-clock hook on a specific candidate … which requires naming the candidate first (the
+sheet-json parse entry point, found by decompiling the `AAsset_getBuffer` caller for a `.sheet.json`)."*
+
+### It required no new instrument and no new run
+
+`sheettime` has been printing `lr=0x%08x owner='%s'` on every asset gap all along. Filtering the
+existing captures for `.sheet.json` owners gives **one** distinct return address across **6,180**
+reads:
+
+    lr=0x406d062c   ->   engine+0x6d062c        (single-valued; there is one call site, not a family)
+
+    enclosing fn   engine+0x6d04d0   push {r4..r9,...}   (prev insn `pop {r4, pc}` — a real boundary)
+    direct callers 1  ->  engine+0x6d0fd4
+
+**That is the candidate R775gk asked for**, and grepping the record produced it where a build-and-run
+would have cost ~40 minutes. `grep-record-before-building`, working as advertised.
+
+### The cost is parsing, not unpacking — measured from the same captures
+
+4,409 `.sheet.json` reads:
+
+    mean gap                   3.05 ms
+    mean lzma inside that gap  0.10 ms   =  3.2 %
+    everything else                        96.8 %
+
+So `.sheet.json` assets *are* LZMA-packed, but decompression is **3%** of their cost. **~97% is
+emulated guest work after the bytes arrive** — parsing into guest data structures.
+
+### ⚠️ Priced, but assessed as a POOR lever — and this is the assessment, not a plan
+
+* **Smaller than PNG by 4x** (277 ms vs 1,202 ms), and PNG's replacement is already built and validated.
+* **Far harder to substitute than a pixel buffer.** `pngdec.c` works because its output is *bytes* the
+  guest already expected. A JSON parser's output is a **guest object graph** — allocated with the
+  guest's allocator, laid out to the guest's structs, pointered into guest memory. Handing that back
+  natively means reimplementing the guest's data model, not a decoder.
+* R775gs applies with full force: 277 ms is an *attribution*, and attribution is not removability.
+
+**Recorded as named-and-priced so nobody re-derives it, and explicitly NOT queued for building.** The
+ordering is unchanged: the A56 PNG A/B first, because it is built, validated on arm64 codegen, and is
+4x the size of this.
