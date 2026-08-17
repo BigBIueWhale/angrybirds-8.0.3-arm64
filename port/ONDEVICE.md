@@ -2522,12 +2522,23 @@ decode changed.
   prediction is stated in. Getting it out of ~1,200 log lines needs a defined window, and automatic
   burst-detection is not good enough — on a real capture it finds **8** runs of ≥20 consecutive
   atlas/sheet reads with summed gaps from **24 ms to 579 ms**, only some of which are selector opens.
-  So bracket it by hand, which the timestamps make easy:
+  So do not bracket at all — **clear the log first, so the capture IS the window.** (An earlier
+  revision of this block said to bracket by hand using the timestamps; clearing is simpler and removes
+  the judgement call, and `selector_ab.sh` then needs no window logic.)
 
-      # per arm: open the selector ONCE, note the clock time, then
-      adb logcat -d -v time -s abshim | grep '\[sheettime\] #'
-      # keep the lines between the tap and the screen settling, and sum EVERY gap in that window:
-      #   awk -F'gap=' '{split($2,a,"ms"); s+=a[1]} END {print s " ms"}'
+      # per arm: open the selector ONCE, then save just that window to a file
+      adb logcat -c                                  # clear, so the capture IS the window
+      #   ... open the level selector once, wait for it to settle ...
+      adb logcat -d -v time -s abshim > baseline.txt      # (and skip.txt on the other arm)
+
+      bash port/validation/selector_ab.sh baseline.txt skip.txt
+
+**Do not do this sum by hand (R775jz).** `selector_ab.sh` prints the number *and refuses the three
+ways it can lie*: a capture with no `[sheettime]` lines is **rejected rather than reported as 0 ms**
+(R775jv — the first A/B arms had no probe, and a missing probe reads exactly like an instant run); a
+whole-session capture is rejected as >10 s, because the prediction is for **one** open; and it warns by
+name against re-running the sum over `.png`-owned gaps. It prints the prediction bands beside the
+result, so the number is read against a claim written before the measurement.
 
   Sum **every** gap in the window, not the `.png` ones — that is the artifact above. Compare the two
   arms over **one selector open each**, not over a whole session: the gap counts across full runs
