@@ -792,6 +792,19 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
 #endif
                 double _pf = (double)abshim_rs_pf_ns/1e6, _zf = (double)abshim_rs_zf_ns/1e6;
                 double _emu = _span - _pf - _zf; if (_emu < 0.0) _emu = 0.0;
+                /* R775jk: SAY WHAT THE LZMA FIELDS COVER, IN THE OUTPUT, ONCE. `lzma=`/`lzmacalls=` hook
+                 * ONLY the outer entry LzmaDec_DecodeToBuf (engine+0x76a2f8). The inner decoder has a
+                 * SECOND caller, engine+0x769d28, reached from five sites at 0x76b03c..0x76f218 — the 7z
+                 * path — which these fields never see. R775hq measured 1,455 inner calls in gaps where
+                 * `lzma=` read 0.00, and R775jh nevertheless published "\.stream.7z carries zero LZMA"
+                 * and had to be retracted. A zero here means THAT ENTRY WAS UNUSED, not "no LZMA ran".
+                 * Printed once rather than per line: sheettime emits thousands of lines. Same discipline
+                 * as [slowprof]'s "WORK profile, NOT time" banner. */
+                { static int _lzwarn; if(!_lzwarn && _rl){ _lzwarn = 1;
+                    _rl(4,"abshim","[sheettime] NOTE: lzma=/lzmacalls= cover ONLY the outer LzmaDec entry "
+                                   "(engine+0x76a2f8). The 7z path goes through engine+0x769d28 and is "
+                                   "INVISIBLE to them — a 0.00 there is 'that entry unused', not 'no LZMA'. "
+                                   "Use lzin=/lzinms= (ABSHIM_LZMASPAN) for both paths."); } }
                 if(_rl && _prev_ns) _rl(4,"abshim","[sheettime] #%u gap=%.2fms pngrows=%lu pngspan=%.2fms "
                                         "pngshare=%.0f%% pf=%.2fms zf=%.2fms emu=%.2fms emushare=%.0f%% "
                                         "lzma=%.2fms lzmacalls=%llu lzin=%llu lzinms=%.2fms "
