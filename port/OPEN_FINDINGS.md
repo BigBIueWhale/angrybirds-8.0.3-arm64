@@ -51447,3 +51447,46 @@ Three consecutive defects in the phone procedure, none of which a reading found:
 All three were written by me, reviewed by me, and survived. **What found them was building the artifact
 and comparing a real capture against the words.** A procedure is a claim about what will happen, and
 claims in this record are supposed to be measured — this one was not, until now.
+
+
+---
+
+## ⛔ R775jy — **the A/B's analysis instruction pointed straight at R775ih's known artifact. It would have reported ~6x.**
+
+R775jv/jw/jx rehearsed the phone procedure's *capture*. This rehearses its **analysis** — the step that
+turns 1,147 `[sheettime]` lines into a number — and it was the worst of the four.
+
+`ONDEVICE.md` said: *"`gap=` on the atlas reads should fall by roughly half."* Computing exactly that on
+two mirror captures:
+
+    .png-owned gaps only   1262 ms -> 204 ms     = 6.2x
+    TOTAL timeline        28016 ms -> 26150 ms   = 1.07x
+
+**The same captures, two methods, six-fold disagreement.** And the record already knew: R775ih measured
+`5.47x` by `.png` attribution and `~1.03x` on the total timeline, and explains why — *the native decode
+runs inside the `AAsset_getBuffer` handler and lands in the PREVIOUS interval*, so the `.png` gap loses
+guest work while the replacement cost is charged to a different owner.
+
+So the documented analysis would have produced a spectacular, wrong, and **already-retracted** number
+on the owner's phone, with the correction sitting in this same file.
+
+(The two captures differ in more than the fix, so 1.07x is not a measurement of it. The demonstration
+is that the *methods* disagree, which needs no clean A/B.)
+
+### Corrected
+
+The instruction now forbids the `.png`-only sum by name, shows both numbers so the trap is visible, and
+specifies the **total selector-open time over the same number of entries** — which is what the
+1,914 ms → ~1,300 ms prediction is stated in. It also notes that the gap counts differed (1296 vs 1147)
+between the two captures, so even totals must be compared over equal work.
+
+### Four rehearsals, four defects
+
+    R775jv  neither arm carried the timing probe          the experiment could not run
+    R775jw  the stop condition named a non-existent line  the safety check could not be evaluated
+    R775jx  the expected values were wrong                a good result would have read as failure
+    R775jy  the analysis pointed at a known artifact      the result would have been ~6x too large
+
+Every one was written by me and survived repeated readings. **Rehearsal found all four; review found
+none.** The general form: a procedure is a claim about what will happen, and this project's own rule is
+that claims are measured before they are trusted.

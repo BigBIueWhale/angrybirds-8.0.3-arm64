@@ -2506,8 +2506,23 @@ decode changed.
   Only with `armed` present does an empty `callback fired` mean what it looks like. A skip that upsets
   libpng can still render correct-looking menus for a while; this is the only honest signal (R775hx).
   Verified on the mirror with the exact flag combination the phone will run (R775jw).
-* `gap=` on the atlas reads should fall by roughly half. If it does not move, the mirror's 2.0x did
-  not transfer and the change should not ship, however good the offline numbers look.
+* ⛔ **DO NOT measure this by summing `gap=` on the `.png` reads. That is R775ih's artifact and it
+  overstates the result by ~6x (R775jy).** The native decode runs inside the `AAsset_getBuffer`
+  handler, so its cost lands in the **previous** interval — removing guest work from the `.png` gap
+  while the replacement cost is charged elsewhere. Demonstrated on two mirror captures:
+
+      .png-owned gaps only   1262 ms -> 204 ms    = 6.2x   <- ARTIFACT, do not quote
+      TOTAL timeline         28016 ms -> 26150 ms = 1.07x  <- the honest shape
+
+  (Those two builds differ in more than the fix, so 1.07x is not a measurement of it — the point is
+  that the two METHODS disagree by six-fold on the *same* captures. R775ih measured the same split:
+  5.47x by attribution, ~1.03x on the total timeline.)
+
+  **The comparable metric is the TOTAL selector-open time**, which is what the 1,914 ms → ~1,300 ms
+  prediction is stated in, and it must be compared over the **same number of level entries** — the gap
+  counts above (1296 vs 1147) differ, and a total over a different amount of work is not a comparison.
+  If the total does not move, the mirror's 2.0x did not transfer and the change should not ship,
+  however good the offline numbers look.
 * Anything visually wrong — wrong colours, shifted pixels, garbled atlases — means the row offset or
   the decode is wrong on ARM. `bash port/validation/restore_clean.sh` puts the good build back.
 
