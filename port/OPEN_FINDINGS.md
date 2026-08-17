@@ -51588,3 +51588,47 @@ therefore the load-bearing one, not #2**, and R775jm listed them in the wrong or
 
 Recorded because it cost nothing: the addresses were already in R775ik/il/in, and the answer was one
 disassembly window away from findings written days apart.
+
+
+---
+
+## 🎯 R775kc — **unknown #1 answered from existing captures: "most recent `getBuffer`" is exact for `.sheet.json` and FAILS for 1.7% of `.lua` — the asset class that carries most of the time.**
+
+R775kb established that unknown #1 — *can the shim tell WHICH asset a funnel entry is decompressing?* —
+is the load-bearing one, since the shim cannot inspect the source object to find out. The only proposed
+answer was "the most recent `getBuffer`". That is testable without a build: `lzmacalls` is counted **per
+sheettime interval**, and intervals are bounded by `getBuffer` calls, so the *distribution* of calls per
+interval says directly whether the attribution is unambiguous.
+
+Across the three instrumented captures:
+
+    .sheet.json   1359 intervals   [1 call: 1359]                          AMBIGUOUS = 0
+    .lua          1839 intervals   [0 calls: 6, 1: 1808, 2: 9, 3: 16]      AMBIGUOUS = 25
+
+**`.sheet.json` is exactly 1:1, 1359 of 1359.** For that asset class the heuristic is not a heuristic at
+all — it is exact, and a native decompressor could identify its input with certainty.
+
+**`.lua` is not.** 25 intervals carry 2–3 calls and 6 carry none: **31 of 1839, 1.7%, are not cleanly
+attributable.** An interval with three calls does not say which of three payloads belongs to the asset
+just read; an interval with none says the call landed in a neighbour's interval.
+
+### Why 1.7% is disqualifying rather than small
+
+A decompressor that mis-identifies its input does not fail loudly — it hands back **the wrong file's
+bytes**, and `pngdec.c`'s own header states the standard this project holds such things to: *"a decoder
+that is subtly wrong does not crash. It renders wrong pixels, on the owner's phone, silently."* For Lua
+scripts the equivalent is worse: wrong bytes become a script that either fails to parse or does
+something else entirely.
+
+And the split falls the wrong way. **`.lua` is the larger prize** — 1,881 ms of LZMA against
+`.sheet.json`'s 426 ms (R775jj) — so the correlation is exact precisely where the payoff is smallest.
+
+### Net effect on the route
+
+R775jm's route now reads: **viable in principle for `.sheet.json`** (~426 ms of LZMA, exact
+correlation, bounded further by that being only part of the 277 ms/open those files cost), and **not
+viable for `.lua` on this correlation method** without something better than "most recent read". The
+ordering is unchanged — the A56 PNG A/B is built, rehearsed and larger than either — but the record now
+says *which half* of the lever is reachable and why, rather than listing four unranked unknowns.
+
+Cost: one query over captures already on disk.
