@@ -49999,3 +49999,57 @@ one **exactly as predicted**, and one whole class **built from superseded defaul
 property is that all three looked fine from the record alone — the artifacts existed, with plausible
 names and documented hashes. **Only building them told the truth**, and off-device that costs minutes
 where on-device it costs the window.
+
+
+---
+
+## 🔑 R775it — **the 7z lever's gating capability is a composition of two primitives this shim already validates.** Not "can we do it?" but "does the composition hold?" — a materially smaller question than R775ip left open.
+
+R775ip closed with: *"performing guest interaction from inside a hook … nothing in the shim performs a
+guest call from inside a `UC_HOOK_CODE` hook today. That capability — not the format, not the sink's
+contract — is the single remaining unknown."* That is still literally true, and it is also less
+daunting than it sounds, because the two things such a call is made of are each already in service.
+
+### What the shim already does
+
+**1. It performs a NESTED `uc_emu_start` — but not from a hook, so this is NOT the answer.**
+`sched.c:127`, `clrex_on_switch()`, runs one instruction (`CLREX` planted at `RG_KUSER`) inside a
+nested start. It is called from `ctx_switch_in()`, i.e. from the **scheduler between slices**, outside
+the guest run loop. Noted explicitly so nobody later cites it as proof that nesting works from a hook.
+It is not.
+
+**2. It REDIRECTS guest control flow from inside a `UC_HOOK_CODE` hook, and that IS validated.**
+`rf_entry` (`jni_entry.c:8070`, registered `UC_HOOK_CODE` at `:8301`) writes `PC` from within the hook
+to skip the guest body entirely:
+
+    uint32_t lr = 0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);     /* return without running the guest body */
+
+That is not a sketch: **24,001 rows served this way, 0 libpng error/warning callbacks against a 0/0
+baseline** (R775ih). Writing `PC` from a code hook redirects execution in this Unicorn build.
+
+**3. It hooks arbitrary guest addresses**, which is what every probe in the port does, including
+`LZMACALLER` and `LZMASINK` this session.
+
+**4. And `arm_block()` (`sched.c:148`) shows the house idiom for a controlled unwind** — stash the
+resume point, set `LR = RG_RET`, let the current `uc_emu_start` return, resume later. The port's answer
+to "run something else" has consistently been *redirect*, never *nest*.
+
+### So the open question is now narrower
+
+A native 7z decode needs **one** guest call: `sink->write(buf, total)` (R775in — `io::ByteArrayOutputStream`,
+a `std::vector` append with no chunk-size contract). Composed from the above that is: set `r0/r1/r2`,
+set `LR` to a shim-hooked trampoline address, set `PC` to the target, and on the trampoline hook
+restore `PC` to the original return address. **Every element is a primitive already in use here; only
+the composition is untested.**
+
+### ⚠️ What this is NOT
+
+* **Not a result.** Nothing is built, nothing is measured, and "untested composition of known-good
+  parts" is exactly the description that preceded several retractions in this record. The honest status
+  is *the risk dropped*, not *the gate opened*.
+* **Not a saving.** ~153 ms/entry stays an upper bound (R775gs), and `pngdec.c` landed at 2.0x where
+  its emulated share implied 4x.
+* **Not a change of order.** The A56 PNG A/B still comes first: it is built, hash-verified, pre-flighted
+  (R775iq/R775is) and blocked only on hardware, and it is what calibrates every mirror ratio quoted
+  here — including this lever's.
