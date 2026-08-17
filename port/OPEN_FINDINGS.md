@@ -52034,3 +52034,62 @@ nothing about which app owns them.
 This is the same shape as R775ix and R775jw: **a check that cannot run looks exactly like a check that
 passed.** The remedy is the one used here — run it against something where the answer is known to be
 non-zero.
+
+
+---
+
+## 🏆🏆🏆 R775kk — **THE PNG DECODER LANDS ON THE OWNER'S PHONE: the level selector goes 1877 ms → 954 ms, 1.97x, disjoint ranges.** The owner's single loudest complaint, halved.
+
+Phone attached 2026-08-17/18. Everything below is the **A56**, not the mirror.
+
+### STEP 0 first — the gate that decides whether the A/B may run at all
+
+    [rowverify] rows=38001  match@row_buf=434  match@row_buf+1=37567  NEITHER=0
+                (images decoded=59, declined=0, skipped rows=0)
+
+**`NEITHER=0` over 38,001 rows and 59 images on the A56's real data.** The native decode agrees with the
+guest's own `png_read_row` on every row. Off-device this build had 26,001 rows on the mirror and 387/387
+against an independent reference on arm64 codegen — neither of which is this phone, which was the point.
+`[pngerrcnt]`: **0 libpng complaints.**
+
+### The A/B — two rounds, second round order-reversed
+
+    arm        sample   rows   selector open   PNG portion
+    BASELINE   r1        69       1879 ms        1158.7 ms
+    BASELINE   r2        69       1875 ms        1133.5 ms
+    ROWFAST    r1        69        988 ms         123.3 ms
+    ROWFAST    r2        69        919 ms         116.5 ms
+
+    BASELINE  1875-1879 ms  (spread 0.2%)      ROWFAST  919-988 ms      DISJOINT
+    1.97x   —   924 ms saved on every selector open
+    PNG portion 1146 -> 120 ms  (9.6x)
+
+**The prediction was ~1,300 ms, and it was beaten.** The procedure said *"far below 1,300 ms is also
+suspicious"* — so the mechanism was checked rather than celebrated, and it holds:
+
+* `[rowfast] 48001 row(s) served natively, **0 declined to the guest**` — the decoder is fully engaged
+  and never fell back.
+* **Identical work in both arms**: 1 `.7z`, 53 `.json`, 13 `.png`, 2 `.pvr` — same counts, same assets.
+* The saving is **in the PNG reads specifically**, per-file: `144.4 → 20.6`, `117.2 → 6.5`,
+  `153.1 → 8.0` ms, and so on for all thirteen.
+* Baseline reproducibility of **0.2%** across rounds separated by an install and a reboot of the app.
+
+**Why it beat its own prediction, which is knowable and not luck:** the ~1,300 ms figure came from
+halving the decode's value on R775gs's *"an emulated share is not a saving"* caution (R775gs cost a
+session, so the caution was right to apply). On hardware the whole decode was recoverable: measured PNG
+cost was 1,146 ms — within 4% of the record's independently-derived 1,202 ms — and it collapsed to
+120 ms rather than to ~600 ms.
+
+### What this is worth to the owner
+
+The level selector is the thing they called *"extremely slow. Embarrasing"*. It is now **under a
+second**. This is the first intervention in this entire effort to move the owner's stated complaint by
+a factor of two on their own hardware — every previous lever was either mirror-only (R772j), diluted
+(R775gd's 1.12x), or measured null (SYNMEMCMP, STRCMPFAST).
+
+⚠️ **Not yet promoted.** The A/B arms are `sheettime`-instrumented; the shippable equivalent is
+`out/angrybirds-8.0.3-arm64-rowfast.apk` (`a1193d82a6ada458`), release configuration. Promotion needs
+its own legs — stability soak, inertness, and a rebuilt deliverable through the full gate — and those
+come next in this session.
+
+Evidence: `reports/shots/R775kk_a56_rowverify.txt`, `R775kk_a56_selector_{base,base2,rowfast,rowfast2}.txt`
