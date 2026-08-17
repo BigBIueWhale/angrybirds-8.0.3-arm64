@@ -49504,3 +49504,88 @@ archives, reached by composing a `.7z` name — which is why `.stream.7z` never 
 **Ordering is unchanged.** R775ij's own recommendation still governs: finish the PNG work on the A56
 first, because that A/B is what calibrates how a mirror ratio transfers to the phone — the number this
 estimate, and every other one here, is quoted in.
+
+
+---
+
+## 🧱 R775il — **the 7z funnel is a STREAMING loop feeding a GUEST VIRTUAL SINK, so a `pngdec.c`-style hand-back does not apply.** This answers R775ij's third question, and the answer raises the lever's cost.
+
+R775ij listed three unknowns. R775ik answered *where* (`io::detail::ZipFileLZMA`, funnel at
+`engine+0x6cde1c`) and *what it does with the output* only loosely. This is the actual contract, read
+off the disassembly.
+
+### The contract
+
+    frame        131,372 B  =  two 64 KB buffers + 300 B of locals
+    out buffer   r9  = sp+65536+292
+    r5           the SINK object            (incoming arg r1)
+    r6:r7        64-bit remaining count, read from a STACK argument at sp+131408
+    r10          running total consumed
+
+    per iteration:
+      bl LzmaDec_DecodeToBuf
+      r0 != 0                      -> error exit at 0x6ce22c
+      r11 = destLen produced,  r2 = srcLen consumed
+      r6:r7 -= r11                 (64-bit)         ; r10 += r2
+      if (r5) { r12 = [r5]; blx r12 (r0=r5, r1=r9, r2=r11) }    <- sink->write(buf, len), a VIRTUAL call
+      r0 != r11                    -> short-write error at 0x6ce00c
+      loop while (r6:r7) != 0
+
+### Why this matters more than it looks
+
+`pngdec.c` was tractable for one specific reason, stated in its own header: **it shares no state with
+the guest.** It decodes the whole file up-front from bytes the shim already holds at
+`AAsset_getBuffer`, and the guest is never mid-call. None of that holds here. The decoded bytes are
+consumed by a **guest virtual method**, chunk by chunk, inside a live guest frame.
+
+So a native substitution must do one of:
+
+* **(a) call back into the guest sink from native code** — a capability the PNG path never needed, and
+  which nothing in the shim does at this depth today; or
+* **(b) rely on the sink tolerating one large write instead of N 64 KB writes** — which is an
+  *assumption about guest code*, not a measurement, and the kind this record has had to retract before.
+
+**Neither is demonstrated.** R775ij priced the decode and said plainly that it "explicitly excluded the
+integration"; this is the excluded part, and it is not free. The ~153 ms/entry figure is therefore an
+upper bound on the prize, not an estimate of the saving — consistent with R775gs (attribution is not
+removability) and with `pngdec.c` landing at 2.0x where its emulated share implied 4x.
+
+**Ordering is unchanged and now better justified:** the A56 PNG A/B comes first. It is built, validated
+and blocked only on the phone, and it is the measurement that calibrates every mirror ratio quoted
+here — including this one.
+
+
+---
+
+## 🕳️ R775im — **a root-owned file in `reports/` can kill a harness, and there are 134 of them.** Same class as R775hd, different permission bit.
+
+R775hd was about **readability**: a root-owned `ghidra_proj/` made `mutation_modules.sh` skip all 20 of
+its cases while precommit stayed green, and `test_treereadable.sh` was written to catch it.
+
+On 2026-08-17 the same class recurred through **writability**, which that suite does not check:
+
+    port/validation/emu_hangwatch.sh: line 71: reports/shots/emu_hangwatch.txt: Permission denied
+
+`emu_hangwatch.sh` opens its log with `: >"$LOG"`, which **truncates in place** and therefore needs
+write permission on an existing file. These harnesses run as **root inside the emulator container**, so
+the file each run leaves behind is root-owned; the next host-side run cannot truncate it and dies
+before capturing anything. That cost one capture.
+
+**Fixed where it bit:** the log is now unlinked before truncation. The *directory* is user-owned, so
+`rm -f` always succeeds where `: >` cannot, and the fresh file belongs to whoever runs.
+
+### What is NOT fixed, stated so it is not mistaken for handled
+
+* **134 files under `reports/` are currently not writable by the gate user**, almost all
+  `emu_hangwatch_*.txt` and other in-container captures. Each is a landmine for whichever harness next
+  targets that exact name.
+* **97 scripts under `port/validation/` write into `reports/`**, and only `emu_hangwatch.sh` has been
+  changed. A sweep was not attempted here: 97 edits to harness I/O is a large change to make while
+  chasing an unrelated result, and a half-done sweep is worse than a documented one.
+* **`test_treereadable.sh` still passes**, correctly — every one of those files IS readable. Extending
+  it to writability would fail on all 134 immediately and block commits until they are re-owned, so
+  the cleanup has to come first, in a change that owns that decision rather than smuggling it in.
+
+`out/` (273 non-writable) and `port/build/` are **not** part of this: they are container build output
+that only container builds overwrite. The one tracked non-writable file is `port/debug.ks`, which
+nothing writes.

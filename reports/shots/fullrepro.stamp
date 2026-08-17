@@ -1,7 +1,7 @@
-commit	6650f74b0a194137d49b0242384532e36ca5b55f
+commit	32b220e2f634994fd0163cdec4136ef5dd78b1c9
 apk	6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e
 play_apk	9a46db00c54d79ba922c70bcda728028c2d412d81e034b64470cd22a420c013d
 play_name	angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk
 entrypoint	port/reproduce.sh
-image	sha256:de79a26d689e
+image	sha256:79a8f5418b46
 toolchain	apksigner=31.0.2-1 zipalign=1:10.0.0+r36-1 zip=3.0-12build2 python3=3.10.6-1~22.04.1 jdk=17.0.19+10-1~22.04.2 ndk=android-ndk-r26d
