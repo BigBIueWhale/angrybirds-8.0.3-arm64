@@ -50978,3 +50978,54 @@ present and produced nothing). So it was run:
 **Present, firing, and exactly once** — the intended behaviour, since `sheettime` emits thousands of
 lines and a per-line banner would be noise rather than a warning. Anyone who now aggregates `lzma=`
 meets the caveat in their own capture before they compute anything.
+
+
+---
+
+## 🔄 R775jl — **the `ZipFileLZMA` funnel decompresses `.lua` and `.sheet.json`, NOT `.stream.7z`. Five entries of funnel analysis were correct and mislabelled.**
+
+Two facts already in this record, never put together:
+
+1. **`LzmaDec_DecodeToBuf` (`engine+0x76a2f8`) is called from `engine+0x6cdf24`, and from nowhere else
+   in the binary** — the `io::detail::ZipFileLZMA` funnel (R775ik, and stated again at line 18235).
+2. **`lzmacalls=` counts entries to that function**, and per asset read it is
+   **`.lua` 1.02, `.sheet.json` 1.00, `.stream.7z` 0.00** (R775jj).
+
+Therefore **every `.lua` and `.sheet.json` read drives exactly one pass through the `ZipFileLZMA`
+funnel, and `.stream.7z` drives none.** The funnel is a **per-file** decompressor for individually
+LZMA-packed assets — which is exactly what its class name says, in a zip-like VFS. The real 7z archive
+decoder is the *other* path: `engine+0x769d28`, reached from five sites at `0x76b03c`–`0x76f218`
+(R775jk).
+
+### What this re-labels, without invalidating
+
+R775ik/il/in/ip/it characterised that funnel in detail — its streaming loop, its 64 KB stack buffers,
+its guest `source->read` refill, its `io::ByteArrayOutputStream` sink, and the capability needed to
+substitute it. **All of that analysis is correct. It was filed under "the 7z lever" and belongs under
+"the per-file asset decompressor".** The header said `.stream.7z`; the code says every LZMA-packed
+asset.
+
+### And the target is better than the label suggested
+
+    what the funnel actually handles, per instrumented capture:
+      .lua          1,881 ms of LZMA over ~600 reads
+      .sheet.json     426 ms of LZMA over ~450 reads
+      total         ~2,300 ms, ~1,000+ invocations
+
+versus the `.stream.7z` framing, which implied **one archive per level entry**. A substitution here is
+invoked constantly rather than rarely — the same property that made the PNG decoder worth building
+(R775hm: it applies to first-time decodes, every screen transition).
+
+### ⚠️ Unchanged caveats, which still dominate
+
+* **R775jj's addendum bounds it**: `.lua` gap time is **78% NON-LZMA** (Lua engine), so the funnel
+  covers ~22% of `.lua` cost, not `.lua` cost.
+* **Attribution is not removability** (R775gs). ~2,300 ms is what the work costs emulated, not what a
+  native decoder returns; `pngdec.c` landed at 2.0x where its emulated share implied 4x.
+* **The capability gate is unchanged** (R775it): substitution still needs a guest call from inside a
+  hook, an untested composition of two validated primitives.
+* **Ordering is unchanged.** The A56 PNG A/B is built, arm64-validated, and larger than this.
+
+**The value here is that five entries of correct analysis now point at the right workload**, and the
+"~153 ms/entry from one `.stream.7z`" framing that survived R775jk should be read as describing the
+wrong asset entirely.
