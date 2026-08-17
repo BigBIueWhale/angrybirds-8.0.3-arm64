@@ -50583,3 +50583,45 @@ previously assumed rather than shown.
 **Scope, stated plainly:** this technique validates *self-contained translation units*. It does not and
 cannot validate the emulator-coupled parts of the shim off-device, and R714's "arm64 execution is
 closed" remains correct for the app as a whole.
+
+
+---
+
+## 🛡️ R775je — **cross-architecture parity is now a per-commit gate, not a one-off observation.** `test_archparity.sh`, 2.8 s, proven to catch a real codegen divergence.
+
+R775jd showed the arm64 build computes what the x86-tested build computes — 387/387 for `pngdec.c`, and
+bit-identical `int_semantics` / `float_semantics` checksums. That was a **measurement taken once**. The
+property it establishes is load-bearing for everything in this port (every correctness claim is made on
+x86; the owner installs arm64), so it belongs in a gate.
+
+    [ OK ] int_semantics:   CHECKSUM 6c9535510789304d identical on x86_64 and aarch64
+    [ OK ] float_semantics: CHECKSUM 202c5f9f5750862c identical on x86_64 and aarch64
+    [ OK ] negative control: a perturbed checksum IS reported as differing
+    test_archparity: PASS                                        real 0m2.777s
+
+### It FAILS rather than SKIPS when aarch64 is unavailable
+
+Deliberate, and the header says why: a skip here is **indistinguishable from "the architectures
+agree"** — the exact thing being tested. R775ix made that a counted offence at the suite level; this
+suite refuses to create one. The remedy is printed and is a single `docker pull`.
+
+### Proven to catch a REAL divergence, not just a perturbed string
+
+The negative control edits a checksum, which proves the *comparator* works. That is not the same as
+proving the *checksum* is sensitive to codegen. So a genuine divergence was manufactured — the aarch64
+side rebuilt with `-ffast-math`:
+
+    x86 (normal)          CHECKSUM 202c5f9f5750862c
+    aarch64 (-ffast-math) CHECKSUM efe6243a62dfffa4      -> DIFFER, caught
+
+**Both checks were needed and they test different things.** A suite with only the string-perturbation
+control could pass while comparing two constants; a suite with only the `-ffast-math` demo could pass
+while its comparator was broken.
+
+### Scope, in the file itself
+
+Self-contained translation units only. Anything linking Unicorn cannot build for aarch64 — the
+vendored `libunicorn.a` is pinned x86-64 (`file in wrong format`, EM: 62) — so `adler32_test` and
+`inflate_replay_test` are out of reach, and the suite states that rather than quietly covering less
+than its name suggests. `pngdec_test`'s full 416-file cross-architecture run stays a documented
+procedure rather than a per-commit cost.
