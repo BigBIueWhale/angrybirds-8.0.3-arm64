@@ -51219,3 +51219,38 @@ directory that actually contains a `docker run`, enumerated rather than guessed:
 R775jo, and now a scope rather than an invocation). The variant here is the subtlest: the guard ran on
 every commit, passed honestly, and reported *"every docker invocation (including those shown in
 comments) uses --network none"* — a sentence that was true of what it read and false of the repo.
+
+
+---
+
+## 🔁 R775jt — **applying R775js's lesson deliberately: `test_trapexit` did not check `precommit.sh`'s own lock-release trap.** Clean, but unchecked.
+
+R775js was found by accident — a guard whose scope missed the one directory holding a violation. The
+generalisation is cheap, so it was run rather than waited for: **for each `@stage1` suite that scans a
+file glob, is the glob as wide as the rule it enforces?**
+
+Most are correctly narrow — `test_freshguard`, `test_ownerbuild`, `test_provattrib` scan `phone_*.sh`
+because their rules are phone-specific; `test_nouninstall` scans `emu_*` and `phone_*` and
+deliberately exempts the rest (R775jr verified that one). One mismatch:
+
+**`test_trapexit`** enforces *"an INT/TERM handler must EXIT, not fall back into the run"* — general
+shell correctness, not a validation-directory convention — while scanning only
+`port/validation/*.sh`. Enumerating where the pattern actually occurs:
+
+    port/validation   20 files with INT/TERM traps   (in scope)
+    port               1 file                        (OUT of scope)
+
+That one file is **`port/precommit.sh:86`**, the gate itself:
+
+    trap 'rm -f "$LOCKF"; exit 130' INT TERM
+
+It is the **safe** form — it exits — so nothing was broken. But it is the trap that releases the
+concurrency lock R772z exists for, in the script that enforces every other rule in this repo, and the
+suite that checks trap correctness could not see it. Scope widened; suite still passes, with its
+behavioural controls (the bare form is executed and shown to resume; the fixed form is shown to exit).
+
+**Sixth instance of the coverage pattern this session, and the first found by looking rather than by
+tripping over it.** The five before were: a check in no gate (R775is), skips counted nowhere (R775ix),
+a check cited as gating and invoked nowhere (R775jn), an orphaned guard (R775jo), and a scope that
+missed a real violation (R775js). The through-line is that **every one of them reported success while
+covering less than its description**, which is why the description is never sufficient evidence.

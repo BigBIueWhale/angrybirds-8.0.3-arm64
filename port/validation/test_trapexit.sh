@@ -5,6 +5,12 @@
 #              and the `trap 'restore; exit 130' INT TERM` form must not. Both controls run, and the
 #              BEHAVIOUR is executed for real rather than pattern-matched only.
 #
+# R775jt: scope also covers port/*.sh. The rule here is general shell correctness, not a
+# validation-directory convention, and one script in port/ uses an INT/TERM trap while sitting
+# outside this glob. It currently uses the SAFE form — but "clean" and "checked" are different
+# states and only the second survives the next edit (R775js found the same shape in
+# test_netisolation.sh, where the unchecked directory held the one real violation).
+#
 # WHY THIS EXISTS
 # ---------------
 # R537. `trap restore EXIT INT TERM` looks like it makes a run interrupt-safe. It does not. Bash runs
@@ -38,7 +44,7 @@ falls_through(){        # $1 = file. Reports handlers that catch INT/TERM withou
 
 echo "=== does any INT/TERM handler fall back into the run? ==="
 OUT=""
-for f in port/validation/*.sh; do
+for f in port/validation/*.sh port/*.sh; do
     [ "$(basename "$f")" = "test_trapexit.sh" ] && continue
     HIT=$(falls_through "$f")
     [ -n "$HIT" ] && OUT="$OUT
