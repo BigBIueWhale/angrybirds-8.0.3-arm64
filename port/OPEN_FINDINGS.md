@@ -51029,3 +51029,47 @@ invoked constantly rather than rarely — the same property that made the PNG de
 **The value here is that five entries of correct analysis now point at the right workload**, and the
 "~153 ms/entry from one `.stream.7z`" framing that survived R775jk should be read as describing the
 wrong asset entirely.
+
+
+---
+
+## 🧭 R775jm — **a route R775io's retraction does NOT close: the shim already holds the compressed bytes, so the input may not need a guest call after all.** Stated as a hypothesis with its unknowns enumerated, not as a finding.
+
+R775io claimed no guest call was needed because the compressed input was "already one contiguous guest
+buffer" inside the funnel's frame. **That was false and stays retracted** (R775ip): the funnel refills
+64 KB of *stack* scratch by calling `source->read` on a guest object.
+
+But the reason it wanted to be true has a different, untested basis. `bridge_asset.c`:
+
+> *"getBuffer copies the (host mmap) asset bytes into a guest buffer; we cache it per open AAsset so
+> (a) repeat getBuffer returns the SAME guest pointer … and (b) AAsset_close frees it."*
+
+**The shim already has every asset's compressed bytes, and knows the guest address it put them at.**
+So a native decompressor at `engine+0x6cde1c` would not need to drive `source->read` to *obtain* the
+input — it has the file independently, from the read it already services. Combined with what is
+already established:
+
+* the guest heap **is** `galloc`, so a guest output buffer can be allocated natively (R775io claim 2,
+  which survived its own retraction);
+* the sink is a `std::vector` triple at `target[0x10]` with **no chunk-size contract** (R775in);
+* writing `PC` from inside a `UC_HOOK_CODE` hook to skip a guest body is **validated** — 24,001 rows,
+  0 complaints (R775it, via `rf_entry`).
+
+### ⚠️ Four unknowns, none of them tested. This is a route, not a plan.
+
+1. **Correlation.** Can the shim reliably tell *which* asset a given funnel entry is decompressing?
+   "The most recent `getBuffer`" is plausible and is exactly the off-by-one that R775hn had to correct
+   in `sheettime` — the same trap, one layer down.
+2. **Does the guest `source` read from that cached buffer at all**, or from something derived? Never
+   checked.
+3. **Output correctness.** Rewriting a live `std::vector`'s `begin/end/cap_end` under the guest is
+   not the same as handing back bytes at `AAsset_getBuffer`, which is what made `pngdec.c` safe.
+4. **The prize is bounded** by R775jj's addendum regardless: `.lua` gap time is 78% NON-LZMA, so this
+   targets ~2,300 ms of LZMA (R775jl), not the 8,660 ms of `.lua` gap.
+
+### Why it is recorded rather than pursued
+
+The ordering is unchanged and this does not compete with it: the A56 PNG A/B is built, arm64-validated,
+hash-recorded and blocked only on hardware. **This entry exists so the route is not lost, and so the
+next session does not re-derive it from R775io's retracted text** — which reads, correctly, as "that
+idea is dead". The idea is not dead; the *justification given for it* was wrong.
