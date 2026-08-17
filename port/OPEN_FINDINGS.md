@@ -50869,3 +50869,38 @@ decode is one call per file, and the remaining unknown is where the parameters c
 
 ⚠️ **Still not a saving.** R775gs: this is where the time *is*, not what removing it would *return*.
 And the ordering is unchanged — the A56 PNG A/B is built, validated, and 4x larger than anything here.
+
+
+### R775jj addendum — **the `.lua` LZMA lever is bounded at 22% of `.lua` cost. The other 78% is the Lua engine itself.**
+
+R775jj called `.lua` *"the largest single emulated-LZMA charge anywhere"* and *"one measurement short
+of reachable"*. Both true, and both easy to read as "therefore a big prize". Decomposing the `.lua`
+gaps in the same three instrumented captures says otherwise:
+
+    .lua reads         1,839
+    total gap time     8,660 ms
+    total lzma         1,881 ms   21.7%
+    NOT lzma           6,779 ms   78.3%
+    mean per read      4.71 ms gap, of which 1.02 ms lzma
+
+**A native LZMA decode for `.lua` addresses 22% of `.lua` time, not `.lua` time.** The same trap as the
+7z lever, caught before rather than after: the instrument names where LZMA *runs*, and being the
+largest LZMA charge says nothing about being the largest *removable* charge (R775gs, again).
+
+### What the other 78% is, and why it is not a new lever
+
+A `sheettime` gap is everything the guest does between two asset reads, so a `.lua` gap covers
+decompression **plus compiling and running the chunk**. 6,779 ms of Lua engine work is by some margin
+the largest single number in this analysis — and the record already closed that line:
+
+> *"Lua work list is spent: 89% of remaining bails are structurally blocked, and the hot guest code is
+> diffuse (top block 2.71%)."*
+
+`ABSHIM_LUAVM_FAST`, `LUAINSA` and `LUAINSB` are already shipped defaults. **Diffuse cost with no
+concentrated block is exactly what does not yield to a native substitution** — there is nothing to
+substitute *for*. So this decomposition does not open a lever; it explains why the largest number here
+has no attack, and prices the one that does at 1,881 ms rather than 8,660 ms.
+
+**Net effect on the plan: none.** PNG (1,202 ms of a single 1,914 ms stall, replacement built and
+validated on arm64) remains larger, better understood, and already sitting in `out/` waiting for the
+phone.
