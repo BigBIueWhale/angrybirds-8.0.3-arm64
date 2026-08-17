@@ -316,6 +316,22 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    `install_apk out/angrybirds-8.0.3-arm64-gecframe-jnitls.apk` (`d73930a01e985f45`), then
    `bash port/validation/phone_enter_level.sh`. Reaches `menus/main_menu.lua` and a level ⇒ the abort
    is gone. Aborts ⇒ paste the `Abort message:` line; it named the last one precisely.
+
+   **The two possible aborts mean OPPOSITE things — read the message before concluding anything:**
+
+       'use of invalid jobject'                         -> bug #5 itself, i.e. the fix did NOT work.
+                                                           This is the mechanism R775ja captured:
+                                                           an HK_LOCAL array token outliving its ART
+                                                           local frame, reaching GetArrayLength.
+       'delete global reference ... as local'           -> the JNITLS regression is BACK (R775ge/gw),
+                                                           a different failure introduced by the fix;
+                                                           the guard is jni_entry.c:4295's
+                                                           `#ifndef ABSHIM_JNITLS` around case 23.
+
+   Off-device this candidate now has four supports and none of them is a test that it works
+   (R775ja/jb/jc): mechanism confirmed from a captured death, the fix shown to act at that exact mint
+   site (`tok()`), its own regression closed in source, and no leak over 150 entries per arm. **This
+   one observation is what none of that can substitute for.**
 3. **Apply the staged `nseen` OOB fix (R775hc)** in the same window, since the deliverable has to move
    for it anyway and this is the session where the new bytes can be device-verified before they ship.
    **Pre-flighted 2026-08-17 (R775ir): the patch anchor still matches verbatim, it builds clean, and it
