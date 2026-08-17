@@ -51152,3 +51152,36 @@ four different names, so the count is visible rather than trusted.
 dirty: no other orphan is cited as enforced. `play_recommendation_check`, `flag_effect_check`,
 `proof_hashes`, `proof_sources` and `audio_decode_ref` are uninvoked and **not** claimed to be running,
 which is a consistent state — a tool, not a lapsed guard.
+
+
+---
+
+## 🛟 R775jr — **device-safety sweep of the phone queue: two real gaps (fixed), two checks sound.** The question was not "is this correct" but "what does it do to the owner's phone if it goes wrong".
+
+Everything in the device queue was *correct*. It was not *safe to run in order*, and that is a
+different property. Sweeping every device-touching step:
+
+**GAP 1 — the plan went straight to the SKIP build (R775jp).** `ABSHIM_ROWVERIFY` decodes natively and
+**compares**, writing nothing back; a decoder bug becomes a log line instead of corrupted textures. It
+appeared **zero times** in `ONDEVICE.md` and had no arm64 build. Built (`0e9f6c6d33cc1702`) and
+inserted as step 0 with `NEITHER=0` as the stop condition.
+
+**GAP 2 — no recovery instruction (R775jq).** Item 2 installs a candidate whose predecessor **aborted
+this exact phone before its menu** (R775ge), and item 3 moves the deliverable's bytes. Neither said how
+to put the phone back. `restore_clean.sh` was item 1 and the hygiene entry was further down the file —
+the information existed, but **not at the point of use**, which is where a recovery procedure has to
+be. Now a banner at the head of the queue.
+
+**SOUND 1 — `restore_clean.sh` verifies its own success.** It hashes the local APK before installing,
+checks `install_apk`'s exit code, launches the app, waits 30 s, and checks `pidof`, reporting either
+`[ OK ] launched and running` or a `[WARN]` telling the operator to check by hand. A recovery step
+that does not verify recovery would have been the same class as the two gaps above; this one does.
+
+**SOUND 2 — "NEVER `adb uninstall`" is ENFORCED, not merely written down.** `test_nouninstall.sh` is
+`@stage1`, so it runs on every commit; it scopes to `phone_*.sh` plus the shared `lib_install.sh`, and
+**deliberately exempts `emu_*`**, where uninstall is harmless and several scripts use it on purpose.
+7 passed, 0 failed, with a working negative control. Given how many "cited but never run" checks this
+session found (R775jo), this one being real is worth stating rather than assuming.
+
+**Why the clean results are recorded too:** a sweep that lists only its findings cannot be told apart
+from a sweep that stopped early. These two were checked and are fine; they do not need re-auditing.
