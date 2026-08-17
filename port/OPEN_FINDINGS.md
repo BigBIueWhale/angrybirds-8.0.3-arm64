@@ -51632,3 +51632,45 @@ ordering is unchanged — the A56 PNG A/B is built, rehearsed and larger than ei
 says *which half* of the lever is reachable and why, rather than listing four unranked unknowns.
 
 Cost: one query over captures already on disk.
+
+
+---
+
+## 🔚 R775kd — **the per-file LZMA decompressor is CLOSED, with numbers: the safe half is worth 0.77% of the stall and the valuable half cannot be safely addressed.**
+
+This closes the line opened at R775ik (found the funnel), developed through R775il/in/ip/it/jl/jm
+(characterised it), and narrowed by R775kb/kc. It ends on measurement rather than fatigue.
+
+**The two halves, priced:**
+
+    .sheet.json   correlation EXACT (1359/1359 intervals, R775kc)
+                  LZMA cost 0.313 ms/read x 47 reads per selector open = 14.7 ms
+                  = 0.77% of the 1,914 ms stall — and that is the CEILING, since a native
+                    decoder REPLACES the work rather than removing it (pngdec.c: 2.0x, so ~0.4%)
+
+    .lua          LZMA cost 1,881 ms — by far the larger charge (R775jj)
+                  correlation FAILS on 31 of 1839 intervals (1.7%, R775kc), and a decompressor
+                  that mis-identifies its input hands back another file's bytes SILENTLY
+
+**So the reachable half is worth under 1%, and the worthwhile half is not reachable by the only
+correlation method available.** Those are independent disqualifications; either alone would be enough.
+
+### What the eight entries were worth
+
+The funnel work was not wasted, but it should be read for what it produced: `io::detail::ZipFileLZMA`
+named, its streaming loop and 64 KB buffers mapped, its sink identified as `io::ByteArrayOutputStream`
+with no chunk-size contract, the guest heap confirmed to be the shim's own `galloc`, and the guest-call
+capability narrowed to an untested composition of two validated primitives. **All of that is durable
+knowledge about how this engine loads assets**, and R775jl corrected a mislabel that had the whole
+thread filed under "7z" when it is the per-file decompressor for `.lua` and `.sheet.json`.
+
+What it did **not** produce is a lever, and the reason is the one this record keeps restating:
+**attribution is not removability** (R775gs). 2,300 ms of LZMA exists; almost none of it is both
+safely identifiable and worth the cost of replacing.
+
+### The standing order is unchanged and now better justified
+
+The A56 PNG A/B remains the only performance item worth device time: **1,202 ms of a 1,914 ms stall**,
+decoder built, 387/387 on arm64 codegen, procedure rehearsed end to end (R775jv–jz), analysis scripted.
+Every alternative lever examined this session — JSON parse, `.lua` LZMA, 7z, per-file decompressor —
+has been priced and declined, each on its own measurement.
