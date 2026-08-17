@@ -50770,3 +50770,46 @@ building a decoder. R775ij already flagged that the integration point was unknow
 **Both readings point at `.lua`, not `.stream.7z`, as where the emulated LZMA time actually is** — and
 `.lua` is recorded as ~187 ms/entry and "unreachable until its container is reverse-engineered"
 (R775ii). That reachability question is now worth more than the 7z integration question.
+
+
+---
+
+## ❌ R775ji — **CORRECTING R775jg: `engine+0x6d04d0` is NOT the sheet-json parse entry point. It is the generic asset reader every file type goes through.**
+
+R775jg claimed the sheet-json parse entry point was named, on the strength of `.sheet.json` reads
+having exactly **one** distinct return address (`0x406d062c`) across 6,180 samples. Single-valued
+looked conclusive. **It was not, because I never checked whether that address discriminates.**
+
+Grouping every `sheettime` `lr=` by owning asset type — the control I skipped:
+
+    0x406d062c   total 19,436   lua=9131, json=6735, sh=1320, png=645, fx=330, 7z=330
+
+**One LR, all asset types.** `engine+0x6d04d0` is the single generic `AAsset_getBuffer` wrapper that
+*every* asset passes through. It parses nothing. `.sheet.json` reads have one LR because **all** reads
+have one LR.
+
+### The lesson, which is the useful part
+
+**A single-valued result is not a specific result.** "6,180 reads, exactly one call site" reads like
+strong evidence of a dedicated code path, and the number that would have refuted it — the same LR
+appearing for `.lua`, `.png`, `.sh` — was one grep away in the same files. I ran the query that could
+confirm and not the one that could discriminate.
+
+It is the same shape as [[unread-branch-target-is-an-assumption]]: a value that *looks* like a finding
+because it is precise, when precision was never the question.
+
+### What this does to the JSON lever
+
+R775gk asked for *"the sheet-json parse entry point, found by decompiling the `AAsset_getBuffer` caller
+for a `.sheet.json`"*. **That recipe cannot work as written**, and now we know why: the caller is
+format-agnostic, so the parse dispatch happens *downstream* of it, after the bytes are returned.
+
+The technique that succeeded twice this session worked because its anchor was **format-specific** —
+`png_read_row` for PNG (R775hr), `LzmaDec_DecodeToBuf` for 7z (R775ik). JSON has no such anchor
+identified. Finding one means locating a JSON-specific routine (a tokeniser, a `strtod`, a `{`
+comparison) — real reverse-engineering, not a capture grep.
+
+**What survives from R775jg:** its cost decomposition, which came from a different measurement and is
+unaffected — `.sheet.json` gaps are **3.05 ms mean, of which LZMA is 0.10 ms (3.2%)**, so ~97% is
+emulated work after the bytes arrive. And its conclusion stands for stronger reasons than it gave: the
+JSON lever is 4x smaller than PNG *and* its entry point is not actually located.
