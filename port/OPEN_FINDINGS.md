@@ -8,6 +8,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 
 ## Open
 
+> ### 📍 STATE AS OF 2026-08-17 — **CURRENT. Everything below this block is older.**
+>
+> Placed at the top deliberately: the next block down says a fresh session "meets the most stale state
+> block first, wearing the most emphatic heading in the file". That was still true until this block
+> existed. Dated, not folded in, per this file's convention.
+>
+> **DELIVERABLE `6a8ee34306be86c5` — unchanged for this entire session, and that is deliberate.** It is
+> device-verified on the A56 (`provenance.tsv`: `phone_enter_level_gbins_deliverable … device:SM-A566B/api36`),
+> so it does not move without hardware to re-verify it. Reproduces byte-for-byte from a bare clone,
+> offline; `verify_apk` 23 checks; no `INTERNET` permission; `validate_all` green, 0 stages skipped.
+>
+> **BLOCKED ON ONE DEVICE SESSION — both items are as ready as off-device work can make them:**
+>
+> * **Bug #5 (the crash).** Mechanism **confirmed from a captured death** (R775ja): a `HK_LOCAL` array
+>   token from `New<T>Array` outliving its ART frame, reaching `GetArrayLength`. The candidate
+>   `d73930a01e985f45` acts at that exact mint site (R775jb), its own regression is closed in source,
+>   and it shows **no leak** on two observables (R775jc). ⚠️ The mirror **cannot validate it** — 0.2 %/entry
+>   would need ≈2,500 entries/arm (R775iy). One install + one level entry decides it; `ONDEVICE.md`
+>   item 2 says which abort message means which outcome.
+> * **PNG decoder (the latency).** 63 % of the selector stall. 387/387 vs an independent reference **on
+>   arm64 codegen** (R775jd), both A/B APKs prebuilt: `a1193d82a6ada458`, `b010a338238e7191`.
+>
+> **PERFORMANCE LEVERS — three priced and DECLINED this session, so they are not re-derived:** JSON
+> (4x smaller than PNG, entry point not actually located — R775ji); `.lua` LZMA (bounded at 22 % of
+> `.lua` cost, the other 78 % being the Lua engine, which the record already closed as diffuse —
+> R775jj); 7z (~153 ms/entry upper bound, gated on a guest call from inside a hook — R775it, with a
+> route that survives at R775jm). **The funnel long labelled "7z" actually decompresses `.lua` and
+> `.sheet.json`** (R775jl).
+>
+> **METHOD, four instances in one session and all of them mine:** a check that is *cited* as running
+> may run nowhere (R775is, R775ix, R775jn, R775jo — `verify_apk.sh` is now precommit stage 5/5); an
+> absent instrument reads exactly like a clean one; a single-valued result is not a specific one
+> (R775ji); and **before aggregating a counter, find out what it hooks** (R775jk retracts R775jh for
+> exactly this).
+
 > ### 📍 STATE AS OF 2026-08-12 — ⛔ **SUPERSEDED. READ THE 08-13/08-14 BLOCK BELOW FIRST.**
 >
 > 🔴 **THIS BLOCK IS THE OLDEST TEXT IN THE HEADER AND IT SITS AT THE TOP, under what used to read
