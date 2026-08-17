@@ -50053,3 +50053,79 @@ the composition is untested.**
 * **Not a change of order.** The A56 PNG A/B still comes first: it is built, hash-verified, pre-flighted
   (R775iq/R775is) and blocked only on hardware, and it is what calibrates every mirror ratio quoted
   here — including this lever's.
+
+
+---
+
+## 🧪 R775iu — **PRE-REGISTERED: a paired 400-entry mirror soak of bug #5's fix, with the vacuity condition stated before the run.**
+
+Bug #5 — the owner's level-entry crash — is the most user-visible defect left, and its candidate fix
+has been waiting on hardware. But R775ee established that **bug #5 reproduces on the x86 mirror**
+(2026-08-14, entry 22 of 25, ~1 death per 40–60 entries), so mirror evidence is available and has not
+been gathered at strength.
+
+⚠️ **First, a reconciliation, because two entries in this record appear to contradict each other.**
+R775gw says *"the emulator NEVER caught this bug across 900 entries (R775fa)"*. That sentence is about
+the **JNITLS abort regression** (`Attempt to delete global reference … as local`), which the A56 hit
+and the mirror never did. It is **not** about bug #5 itself, which R775ee reproduced on the mirror.
+Both are true; the pronoun is doing too much work. Cited here so the next reader does not conclude the
+mirror is useless for bug #5 — it is not.
+
+### The design
+
+Two arms, **identical except for the fix**, both built fresh from current source:
+
+    control  x86shim-mirror-openlevels-belyield30ms-gbins.apk                 826a8aa58ce9140a
+    fixed    x86shim-mirror-openlevels-belyield30ms-jnitls-gecframe-gbins.apk 9e246a959e7afc1b
+
+2 containers per arm × 100 entries = **200 entries per arm**, `--network none`, no input.
+
+The 08-14 baseline (`67469b196e316b33`) was deliberately **not** reused as the control: it predates
+GBINS becoming the default, so comparing against it would confound the fix with the allocator change.
+That is the trap [[ab-comparison-is-not-correctness]] describes, and R775is found the same class of
+drift in three phone-path builds this week.
+
+### ⚠️ THE VACUITY CONDITION, stated before the run
+
+At ~1 death per 40–60 entries, 200 control entries should produce **≈3–5 deaths**.
+
+* **control ≥ 3 deaths and fixed = 0** → real support for the fix, at this sample size.
+* **control = 0 deaths** → **INCONCLUSIVE, NOT A PASS.** A clean fixed arm means nothing if the control
+  did not reproduce, and "both arms clean" is exactly the result that would otherwise be written up as
+  success. This is the failure mode this record has hit repeatedly — R775gw's own 120-entry run
+  reported "0 deaths" in both arms without establishing that 120 entries could have shown any.
+* **fixed > 0 deaths** → the fix does not close bug #5 on the mirror, and the phone session's single
+  observation becomes more important, not less.
+
+### What it cannot settle either way
+
+The A56 aborts on JNITLS in a way the mirror never reproduced (R775gw), so **a clean mirror result is
+still not evidence the phone will boot**. This raises or lowers confidence in the *crash* fix; the
+device queue's item 2 — does it reach `menus/main_menu.lua` — remains the deciding observation.
+
+
+### R775iu RESULT — **the vacuity condition fired. INCONCLUSIVE, and the pre-registration is why that is legible.**
+
+    ctlA  100 entries  0 deaths      fixA  100 entries  0 deaths
+    ctlB  100 entries  0 deaths      fixB  100 entries  0 deaths
+
+**The control did not reproduce bug #5 in 200 entries**, where ~3–5 deaths were expected. By the rule
+written before the run, that makes the fixed arm's clean 200 entries **worth nothing as evidence about
+the fix** — the experiment had no demonstrated power to detect a death at all.
+
+This is the exact result that, without a pre-registered vacuity condition, gets written up as
+"400 entries, zero crashes, the fix holds". It does not hold; nothing was tested. R775gw's earlier
+120-entry run has the same shape and should be read the same way.
+
+**The most likely confounder is mine, not the bug's.** R775ee reproduced on
+`x86shim-release-...-luainsb-luainsa` = `67469b196e316b33`, which is a **release** build predating
+GBINS. My control was **mirror + GBINS**, chosen to avoid confounding the fix with the allocator — and
+that choice may itself have removed the reproduction. Two candidate explanations, both untested:
+
+* the harness/config differs from R775ee's (which ran `ABSHIM_ENTRY_LOOP=25`, not `emu_hangwatch`), or
+* something in the current defaults — GBINS being the obvious suspect, since it changes allocation
+  timing everywhere — masks or fixes the race.
+
+**Next step is NOT another A/B.** It is to re-establish that the reproducer still reproduces, by running
+the exact historical build `67469b196e316b33` under the same harness. Until a control dies, no arm
+comparison here can mean anything.
