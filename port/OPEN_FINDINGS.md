@@ -49690,3 +49690,60 @@ lever.
 **Still not a saving.** R775gs stands: the ~153 ms/entry from R775ij remains an upper bound, and the
 honest precedent is `pngdec.c` landing at 2.0x where its emulated share implied 4x. Ordering is
 unchanged — the A56 PNG A/B comes first and calibrates every mirror ratio quoted here.
+
+
+---
+
+## 🔓 R775io — **correcting R775il/R775in: a native 7z decode does NOT need to call back into the guest.** Both sides of the funnel are directly addressable, and the guest heap is the shim's own allocator.
+
+R775il concluded that substitution needed "a native callback INTO the guest sink — a capability the
+PNG path never needed and which nothing in the shim does at this depth", and R775in repeated it as
+"the single remaining unknown". **That framing was wrong, and it was wrong because I had characterised
+only the output side of the funnel.** Checking the input side and the heap changes the answer.
+
+### 1. The input is already one contiguous guest buffer — there is no refill callback
+
+The loop head at `engine+0x6cdebc`:
+
+    ldr r2, [r4,#-0xe8]      ; TOTAL input length
+    cmp r10, r2 ; beq exit   ; r10 = consumed so far
+    ldr r3, [sp,#0x24]       ; input BASE pointer
+    add r3, r3, r10          ; src = base + consumed
+    rsb r2, r10, r2          ; srcLen = total - consumed
+
+The only calls anywhere in the loop body (`0x6cdebc`–`0x6cdf84`) are `LzmaDec_DecodeToBuf` and the sink
+write. **No read callback, no refill.** The whole compressed stream is resident and reachable with
+`uc_mem_read`.
+
+### 2. The guest heap IS galloc — the shim can allocate guest memory the guest will treat as its own
+
+    dispatch.c:1004   {"malloc",1,h_malloc}, {"realloc",…}, {"free",0,h_free}
+    h_malloc          -> galloc_malloc(d->cpu->heap, n)
+    h_free            -> galloc_free (d->cpu->heap, p)
+
+`_Znwj` (operator new) is **guest code** at `engine+0x85a620` — dispatch.c:266 says so — and it reaches
+the same allocator through the bridged `malloc`. So the `std::vector` behind
+`io::ByteArrayOutputStream` (R775in) is galloc memory, and `galloc_malloc`/`galloc_free` are already
+callable from native shim code.
+
+### 3. Therefore the substitution is the ROWFAST pattern, not a new capability
+
+Decode natively; `galloc_malloc` a guest buffer of the decoded size; `uc_mem_write` the bytes; rewrite
+the vector triple (`begin/end/cap_end` at `target[0x10]`, R775in); `galloc_free` the old buffer; set
+`PC = LR`. Every one of those operations already exists in this shim — `rf_entry` writes guest memory
+and returns via `PC = LR` today.
+
+### ⚠️ What is still NOT established — this is a DESIGN, not a result
+
+* **Nothing is built and nothing is measured.** No code, no A/B, no correctness check. `pngdec.c` only
+  earned its release default after 387/387 files matched an independent implementation and 26,001 live
+  rows matched the running game; this has none of that.
+* **The entry-register → frame-slot mapping is not worked out.** The base pointer and total length are
+  read at `[sp+0x24]` and `[r4-0xe8]` *after* the prologue has stored incoming arguments. Which
+  incoming register or stack slot each comes from has not been traced, and a substitution cannot be
+  written without it.
+* **The vector triple layout is read from disassembly**, not verified at run time.
+* **Still an upper bound.** R775gs: ~153 ms/entry is the ceiling, not the saving.
+
+**Ordering is unchanged.** The A56 PNG A/B still comes first — it is built, validated, blocked only on
+the phone, and it is what calibrates every mirror-derived number quoted here, this one included.
