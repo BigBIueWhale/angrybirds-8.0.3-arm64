@@ -2382,7 +2382,30 @@ A56 before it reached the menu (R775ge). Also, the mirror's 2.0x may understate 
 emulated decode runs at ~26 MB/s effective against the host's 197 MB/s native, so the ratio there
 could be larger (R775hy). It could equally be smaller. **Neither guess is worth acting on.**
 
-**BOTH APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
+### ⚠️ STEP 0, BEFORE EITHER A/B APK: the VERIFY-ONLY build. It cannot corrupt anything.
+
+    out/angrybirds-8.0.3-arm64-rowverify.apk        0e9f6c6d33cc1702
+
+`test_pngdec.sh` states the risk this exists for: *"a decoder that is subtly wrong does not crash. It
+renders wrong pixels, on the owner's phone, silently."* `ABSHIM_ROWVERIFY` decodes each PNG natively at
+`AAsset_getBuffer` and **compares** against what the guest's own `png_read_row` produces. It writes
+nothing back and skips nothing, so a mismatch is a log line rather than a corrupted texture.
+
+Install it, open the level selector once, then:
+
+    adb logcat -d -s abshim | grep '\[rowverify\]'
+    # expect:  rows=N  match@row_buf=0  match@row_buf+1=N  NEITHER=0  (images decoded=M declined=0 ...)
+
+**`NEITHER=0` is the stop condition.** Any non-zero `NEITHER` means the native decode disagrees with
+the guest on the A56's real data, and **neither A/B APK below should be installed** until that is
+understood. `match@row_buf+1` carrying all the rows is the expected shape — pixels start at `row_buf+1`
+(settled by counting both candidates, not by choosing).
+
+Off-device this build reported **26,001 live rows matching, 42 images, 0 declined, NEITHER=0** on the
+x86 mirror, and the decoder is 387/387 against an independent reference **on arm64 codegen** (R775jd).
+Neither of those is the A56, which is the whole point of running it here.
+
+**BOTH A/B APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
 
     out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458   the skip build
     out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191   forced-decline, every 3rd image
