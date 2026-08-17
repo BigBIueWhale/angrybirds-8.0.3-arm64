@@ -50723,3 +50723,50 @@ emulated guest work after the bytes arrive** — parsing into guest data structu
 **Recorded as named-and-priced so nobody re-derives it, and explicitly NOT queued for building.** The
 ordering is unchanged: the A56 PNG A/B first, because it is built, validated on arm64 codegen, and is
 4x the size of this.
+
+
+---
+
+## ⚠️ R775jh — **the LZMA time is NOT in `.stream.7z` gaps. It is overwhelmingly in `.lua` gaps.** R775ij's pricing of the 7z lever rests on an attribution this data does not support.
+
+Continuing to mine existing `sheettime` captures rather than run anything new. Summing the `lzma=` and
+`lzmacalls=` fields by the **corrected** `owner=` label (R775hn's fix), across every capture on disk:
+
+    owning gap      lzma_total       gaps    lzmacalls
+    .lua             1881.0 ms       6680       1874
+    .sheet.json       425.9 ms       4409       1359
+    .json              37.7 ms        264         66
+    .compo.json        10.0 ms        140         42
+    .stream.7z          0.0 ms        235          0      <- ZERO, over 235 reads
+
+**`.stream.7z` reads carry no LZMA work at all**, while their gaps average **30.5 ms** (max 126 ms).
+Meanwhile `.lua` gaps carry **1,881 ms** of it — by a wide margin the largest LZMA charge anywhere.
+
+### What this does and does not mean
+
+**It does NOT show that a native 7z decoder would be worthless.** R775ij's 48 ms-vs-578 ms comparison
+was a direct measurement of decoding those archives, and that stands on its own.
+
+**It DOES undercut the step from that measurement to "~153 ms per level entry."** That figure assumed
+the emulated decode cost is what sits inside the `.stream.7z` intervals. It is not there. Two readings,
+both consistent with the data and **neither yet tested**:
+
+* **Lazy consumption.** A `.stream.7z` is a *stream*: the guest may open it and pull from it while
+  loading other assets, so its decode cost lands in whatever intervals follow — which are mostly
+  `.lua` reads. If so the lever is real but its cost is *spread*, and the 322 ms attributed to
+  `.stream.7z` by R775hn is something else entirely.
+* **The `.lua` path is itself LZMA-driven.** 1,874 actual `lzmacalls` occur in `.lua` gaps. That is a
+  *call-counting* instrument, not the first-byte histogram R775ii correctly retracted — so it is
+  evidence of LZMA genuinely running there, whatever the container format turns out to be.
+
+### Why this is recorded now rather than resolved now
+
+Resolving it means correlating `lzmacaller` call sites with the owning asset — a build and a capture.
+What matters immediately is that **the record should not keep quoting ~153 ms/entry as the 7z prize
+without this caveat attached**, because that number is what a future session would use to justify
+building a decoder. R775ij already flagged that the integration point was unknown; this adds that the
+*cost attribution* is unsupported too.
+
+**Both readings point at `.lua`, not `.stream.7z`, as where the emulated LZMA time actually is** — and
+`.lua` is recorded as ~187 ms/entry and "unreachable until its container is reverse-engineered"
+(R775ii). That reachability question is now worth more than the 7z integration question.
