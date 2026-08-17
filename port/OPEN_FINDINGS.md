@@ -49555,6 +49555,43 @@ and blocked only on the phone, and it is the measurement that calibrates every m
 here — including this one.
 
 
+
+### R775il addendum — the sink is a trampoline, and its short-write check is vacuous
+
+Following the sink one level further (statically, no build). The object handed to the funnel is a stack
+struct in the caller's frame at `sp+0x48`, and the funnel's `ldr r12,[r5]; blx r12` is a **single**
+load — a real C++ vtable dispatch would need two. So the first word is a **function pointer**, not a
+vptr. It resolves to `engine+0x6cdb90`:
+
+    6cdb90: ldr r0, [r0, #4]    ; unwrap — the real target lives at self+4
+    6cdb94: push {r4, lr}
+    6cdb98: mov r4, r2          ; save len
+    6cdb9c: ldr r3, [r0]        ; target's vtable
+    6cdba0: ldr r3, [r3, #8]    ; slot 2
+    6cdba4: blx r3              ; target->slot2(buf, len)
+    6cdba8: mov r0, r4          ; RETURN THE REQUESTED LEN, unconditionally
+    6cdbac: pop {r4, pc}
+
+Two consequences.
+
+* **The `r0 != r11` short-write error branch at `0x6ce00c` cannot fire through this adapter**, because
+  the adapter returns `r4` — the length it was asked for — whatever the target did. That is one fewer
+  guest-side constraint on a substitution, and it also means that check must not be cited as evidence
+  the guest validates writes. It does not, on this path.
+* **The real consumer is `target->vtable[2]`, and the target is runtime-determined.** Static analysis
+  ends here: whether one large write is acceptable in place of N 64 KB writes depends on the concrete
+  class wrapped at run time. Answering R775il's option (b) therefore needs a probe that logs the
+  target's vtable and maps it to a typeinfo name — the same technique that named `ZipFileLZMA` — not
+  more disassembly.
+
+⚠️ **A boundary lesson, logged because it nearly landed.** The prologue heuristic used in R775ik ("last
+`push` that saves `lr`, preceded by a return") anchors these two adapters at `0x6cdb5c` and `0x6cdb94`.
+Both are **4 bytes late**: the real entry is the `ldr r0,[r0,#4]` at `0x6cdb58` / `0x6cdb90`, which the
+PC-relative literals point at exactly. A function does not have to begin with its `push`. The record's
+standing rule is "check for a `push` prologue before believing a boundary Ghidra reports"; this is the
+converse failure, and the fix is the same discipline — the literal that names the function is better
+evidence than a pattern that looks like a function start.
+
 ---
 
 ## 🕳️ R775im — **a root-owned file in `reports/` can kill a harness, and there are 134 of them.** Same class as R775hd, different permission bit.
@@ -49574,17 +49611,29 @@ before capturing anything. That cost one capture.
 **Fixed where it bit:** the log is now unlinked before truncation. The *directory* is user-owned, so
 `rm -f` always succeeds where `: >` cannot, and the fresh file belongs to whoever runs.
 
-### What is NOT fixed, stated so it is not mistaken for handled
+### Then fixed properly, in this order
 
-* **134 files under `reports/` are currently not writable by the gate user**, almost all
-  `emu_hangwatch_*.txt` and other in-container captures. Each is a landmine for whichever harness next
-  targets that exact name.
-* **97 scripts under `port/validation/` write into `reports/`**, and only `emu_hangwatch.sh` has been
-  changed. A sweep was not attempted here: 97 edits to harness I/O is a large change to make while
-  chasing an unrelated result, and a half-done sweep is worse than a documented one.
-* **`test_treereadable.sh` still passes**, correctly — every one of those files IS readable. Extending
-  it to writability would fail on all 134 immediately and block commits until they are re-owned, so
-  the cleanup has to come first, in a change that owns that decision rather than smuggling it in.
+1. **All 134 files re-owned, byte-for-byte.** We do not own them, so `chmod`/`chown` both fail — but we
+   own the DIRECTORY, so we may unlink. Copy preserving mode and mtime, verify the copy is identical,
+   unlink, swap in. All 134 SHA-256s compared before and after: **identical**. Several of these
+   captures are cited by `verify_claims.sh`, so silently rewriting one would have been worse than the
+   bug. Committed as `port/tools/reown_reports.sh`, idempotent.
+2. **`test_treereadable.sh` extended to the write bit**, scoped to `reports/` — with its own negative
+   control, and **proven able to fail on the real path**: planting one read-only file under `reports/`
+   turns the suite FAIL/exit 1 and names the remedy; removing it returns PASS.
+
+Scoped to `reports/` deliberately. `out/` (273 non-writable) and `port/build/` are container build
+output that only container builds overwrite; gating on those would fail during normal operation, which
+trains people to ignore the gate. `reports/` is where harnesses write, so it is where the bit matters.
+The one tracked non-writable file, `port/debug.ks`, is never written.
+
+### What remains, stated so it is not mistaken for handled
+
+**97 scripts under `port/validation/` write into `reports/`, and only `emu_hangwatch.sh` unlinks before
+truncating.** So a future in-container run will leave new root-owned captures and the extended gate
+will fail until `reown_reports.sh` is run. That is the intended trade: a loud, one-command-fixable
+precondition failure beats a harness that silently captures nothing. A 97-script sweep of harness I/O
+was not attempted while chasing an unrelated result — a half-done sweep is worse than a documented one.
 
 `out/` (273 non-writable) and `port/build/` are **not** part of this: they are container build output
 that only container builds overwrite. The one tracked non-writable file is `port/debug.ks`, which

@@ -66,5 +66,51 @@ else
     fi
 fi
 
+# ---- THE WRITE BIT, R775im ------------------------------------------------------------------------
+# The readability walk above stayed green through a failure of exactly the same shape. On 2026-08-17:
+#
+#     port/validation/emu_hangwatch.sh: line 71: reports/shots/emu_hangwatch.txt: Permission denied
+#
+# Those harnesses open their log with `: >"$LOG"`, which TRUNCATES IN PLACE and so needs write
+# permission on the existing file. They run as root inside the emulator container, so the file each run
+# leaves behind is root-owned and the next host-side run dies before capturing anything — one lost
+# capture. Readable, and still fatal. 134 such files had accumulated under reports/.
+#
+# Scoped to reports/ ON PURPOSE. out/ and port/build/ are container build output that only container
+# builds overwrite, and gating on those would fail on normal operation, which trains people to ignore
+# the gate. reports/ is where harnesses write, so it is where the write bit actually matters.
+unwritable_in(){   # $1 = root; echoes one path per problem
+    find "$1" -type f ! -writable -print 2>/dev/null
+}
+if [ -d reports ]; then
+    BADW=$(unwritable_in reports | head -20)
+    if [ -z "$BADW" ]; then
+        say "  [ OK ] every capture under reports/ is writable by $(id -un)"
+    else
+        say "  [FAIL] $(unwritable_in reports | wc -l) capture(s) under reports/ are not writable —"
+        say "         the next harness that targets one of these names will die on 'Permission denied'"
+        say "         before it captures anything, exactly as R775im describes. Fix, content-preserving:"
+        say "           bash port/tools/reown_reports.sh"
+        printf '%s\n' "$BADW" | head -6 | sed 's/^/           /'
+        FAIL=1
+    fi
+fi
+
+# NEGATIVE CONTROL for the write check, same reasoning as the one above: a walk that silently matches
+# nothing looks identical to a clean tree.
+TW=$(mktemp -d); trap 'chmod -R u+rwX "$T" "$TW" 2>/dev/null; rm -rf "$T" "$TW"' EXIT
+printf 'x\n' > "$TW/readonly.txt"; chmod 444 "$TW/readonly.txt"
+if [ "$(id -u)" = 0 ]; then
+    say "  [SKIP] write negative control: running as root, which can write anything — the check above"
+    say "         is therefore also weaker than it looks. Run the gates as a normal user."
+else
+    if unwritable_in "$TW" | grep -q 'readonly.txt'; then
+        say "  [ OK ] negative control: a deliberately read-only file IS reported"
+    else
+        say "  [FAIL] negative control: the walk did NOT report a read-only file — it guards nothing"
+        FAIL=1
+    fi
+fi
+
 [ "$FAIL" = 0 ] && say "  test_treereadable: PASS" || say "  test_treereadable: FAIL"
 exit $FAIL
