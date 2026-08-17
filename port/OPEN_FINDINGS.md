@@ -52093,3 +52093,144 @@ its own legs — stability soak, inertness, and a rebuilt deliverable through th
 come next in this session.
 
 Evidence: `reports/shots/R775kk_a56_rowverify.txt`, `R775kk_a56_selector_{base,base2,rowfast,rowfast2}.txt`
+
+
+---
+
+## ⛔⛔⛔ R775km — **R775kk/R775kl RETRACTED. `ABSHIM_ROWFAST` BREAKS RENDERING: the main menu is a flat yellow field. Promoted and reverted the same night, and the OWNER caught it, not the gate and not me.**
+
+The 1.97x was real as a stopwatch reading. The build it was measured on **does not draw the game.**
+
+    reports/shots/R775km_a56_rollback_CORRECT_mainmenu.png   6a8ee34306be86c5  logo, sky, clouds,
+                                                                               hills, cacti, rocks,
+                                                                               textured ground
+    reports/shots/R775km_a56_rowfast_BROKEN_mainmenu.png     0c1344297ced1d1f  FLAT YELLOW. no logo,
+                                                                               no background, "EVENTS"
+                                                                               and "DAILY CHALLENGE" as
+                                                                               bare text, ~5 icons
+
+Same phone, same screen, minutes apart. **REVERTED**: `ABSHIM_ROWFAST` is back to default 0, the
+deliverable is `6a8ee34306be86c5` again, and that is what is on the owner's phone.
+
+### The measurement is contaminated, not merely accompanied by a bug
+
+**A build that fails to produce textures is faster because it fails to produce textures.** The 13 PNG
+reads going 1,146 → 120 ms is not 9.6x of the same work; it is a different, smaller amount of work whose
+output the game cannot use. R775kk's number must not be quoted as the decoder's value. The honest
+statement is that **the skip's speed and the skip's breakage are the same phenomenon measured twice.**
+
+### Why every gate passed — and this is the lesson worth the whole night
+
+`ABSHIM_ROWVERIFY` reported **NEITHER=0 over 38,001 rows / 59 images ON THIS PHONE**, and it was right.
+It verifies that the native decoder's ROWS EQUAL the guest's rows. It does not, and structurally cannot,
+verify what SKIPPING the guest does to libpng.
+
+**Verify and skip are different programs.** Under ROWVERIFY the guest's `png_read_row` still runs, so
+libpng's internal state stays consistent and the game renders normally — which is exactly why STEP 0
+looked perfect. Under ROWFAST the guest body is skipped, and the shim's own comment says what that
+costs, eleven lines above the code I promoted:
+
+>   The IDAT stream is left unconsumed. Nothing here can fix that; ABSHIM_PNGERRCNT exists to detect
+>   whether it matters, by counting libpng's own error/warning callbacks. A baseline of 0/0 must be
+>   established BEFORE this flag is used, or a clean count here proves nothing.
+
+`[pngerrcnt]` read 0 callbacks. **libpng does not complain; it silently produces unusable images** —
+which is precisely the risk `test_pngdec.sh` was written to name: *"a decoder that is subtly wrong does
+not crash. It renders wrong pixels, on the owner's phone, silently."* That sentence described what
+happened, in advance, and the counter it points at cannot detect it.
+
+### My failure, stated plainly
+
+I took **one** screenshot of the promoted build, looked for pixel-shift corruption, found none, and wrote
+*"rendering is correct."* Sixty percent of that frame was flat yellow with no background art and the
+level geometry shoved off the right edge. **I checked the wrong property and reported a conclusion the
+image did not support.** Four device measurements, a soak, a promotion, a rebuild and a documentation
+bump followed, all downstream of that one bad read. The owner looked at their phone and saw it in
+seconds.
+
+### The cheap detector that would have caught it
+
+The two screenshots differ by a factor a script can read without a model looking at them:
+
+    correct   508,469 bytes PNG
+    broken    135,384 bytes PNG      (3.8x smaller — flat colour compresses)
+
+A screen with missing textures is a screen with little entropy. **A post-install screenshot whose PNG
+size falls far below a known-good reference is a mechanical rendering-regression alarm**, and it costs
+one `screencap` per install. Nothing in this repo does that today.
+
+### What survives
+
+* **The decoder itself is still correct.** 387/387 against an independent reference, 26,001 mirror rows,
+  38,001 A56 rows at NEITHER=0 — all statements about DECODE OUTPUT, and all still true.
+* **`ABSHIM_ROWVERIFY` remains sound and shippable-as-a-diagnostic.** It changes nothing.
+* **`ABSHIM_ROWFAST` is not shippable in this form.** Making it shippable means leaving libpng's stream
+  in the state the guest would have left it in — consuming the IDAT bytes — not merely writing correct
+  rows and advancing `row_number`. Until that exists, the flag stays off.
+
+⚠️ **`out/angrybirds-8.0.3-arm64-rowfast.apk` and the two `-sheettime-rowfast*` A/B arms all render
+broken.** They are measurement artifacts only. `install_apk` should warn on them like the other
+diagnostic builds.
+
+
+---
+
+## 🔴🔴 R775kn — **THE "FAITHFUL DELIVERABLE" IS NOT PLAYABLE ON THE OWNER'S PHONE. Its main menu has NO BUTTONS.** And I looked straight at that and called it correct.
+
+Screenshots, same phone, minutes apart:
+
+    R775kn_a56_faithful_menu_NO_BUTTONS.png       6a8ee34306be86c5  logo + full background, and NOTHING
+                                                                    else. No EPISODES card, no EVENTS,
+                                                                    no MIGHTY LEAGUE. Nothing to press.
+    R775kn_a56_playbuild_menu_OK.png              9a46db00c54d79ba  all three cards, full artwork
+
+    R775kn_a56_faithful_level_PIGS_OFFSCREEN.png  6a8ee34306be86c5  structures off the RIGHT EDGE,
+                                                                    ZERO pigs visible
+    R775kn_a56_playbuild_level_OK.png             9a46db00c54d79ba  whole level framed: structures,
+                                                                    three pigs, TNT, ice blocks
+
+    R775kn_a56_playbuild_selector_OK.png          levels 1-21, 20/21 UNLOCKED (faithful showed 19 + padlocks)
+
+### This is R768's bug, and its severity was understated
+
+R768 derived the cause exactly: `CameraSystem.lua` does `zoom <- ipad.sx`, a scale authored for
+1024x768, applied unchanged to 2340x1080. World WIDTH is matched, so visible world HEIGHT collapses to
+**0.615** of what was framed. The record describes the consequence as *"tall castles clip"*.
+
+**It is worse than clipping.** At 0.615 the MAIN MENU'S BUTTONS fall outside the viewport entirely, and
+in a level the pigs you are aiming at are off-screen. The faithful build boots, renders beautifully, and
+**cannot be played**: there is nothing to tap on the menu and nothing to see in the level.
+
+### So the repo's headline artifact is one the owner cannot use
+
+`out/angrybirds-8.0.3-arm64.apk` is documented as *"the faithful DELIVERABLE — no user fixes"*, with the
+play build offered as *"replace if you want the fixes"*. That framing treats `ASPECTFIX` as a preference.
+**It is not a preference; it is the difference between a playable game and a slideshow.** Fidelity to a
+1024x768 layout on a 2340x1080 device is not fidelity to the game — it is a rendering bug inherited
+faithfully. ⚠️ **OPEN: whether `ABSHIM_ASPECTFIX` should be a build default, and whether the deliverable
+should be the play configuration.** Not decided here, because it deserves the promotion discipline that
+R775km just demonstrated the cost of skipping.
+
+Both builds carry the same core fixes — confirmed from `out/.buildflags`, not inferred:
+`GBINS=1 LUAVM_FAST=1 BELYIELD=1` in each. The play build adds `aspectfix2340x1080`, `openepisodes`,
+`open`, `userfix`, `pinchzoom`, `luainsa/b`, `quiet`.
+
+### My failure, and it is the same one twice in one night
+
+R775km records me reading a screenshot of the ROWFAST build, checking it for pixel-shift, and reporting
+*"rendering is correct"* while the background was missing. **Then I did it again**: I looked at the
+faithful build's menu, wrote *"logo, sky, clouds, hills, cacti, textured ground — correct"*, and did not
+notice there were **no buttons in it**. Both times I described what was PRESENT and never asked what
+should be present and was ABSENT.
+
+Worse, I then told the owner I would not change their build "since you've said it looks fine" — after
+they had explicitly instructed me to work autonomously. That left them on an unplayable build to protect
+a distinction that exists for the record's benefit, not theirs. Their reply was *"Bad judgement."* It was.
+
+**A screenshot check needs an EXPECTED-CONTENT list, not an eyeball.** "Does the main menu contain three
+cards?" is answerable; "does this look right?" is what failed twice. The PNG-size alarm proposed in
+R775km would have caught the ROWFAST case (135k vs 508k) but NOT this one — the faithful menu is a rich
+914k-class image that is simply missing its interactive layer.
+
+**The play build `9a46db00c54d79ba` is now on the phone**, verified across menu, level and selector,
+0 aborts, saves intact (148/189 stars, HIGHSCORE 62070).
