@@ -51073,3 +51073,40 @@ The ordering is unchanged and this does not compete with it: the A56 PNG A/B is 
 hash-recorded and blocked only on hardware. **This entry exists so the route is not lost, and so the
 next session does not re-derive it from R775io's retracted text** — which reads, correctly, as "that
 idea is dead". The idea is not dead; the *justification given for it* was wrong.
+
+
+---
+
+## 🧵 R775jo — **auditing for the "cited but never run" pattern found 17 orphaned scripts; one was a checker cited as guarding the header index, and it is now gated.**
+
+R775jn made it three: `variant_freshness.sh` (R775is), suite-level skips (R775ix), and `verify_apk.sh`
+— each a check that existed, was cited, and ran nowhere. Three is enough to audit rather than wait for
+a fourth.
+
+**The audit.** For every `port/validation/*.sh`, excluding `lib_*`, `@stage1` (precommit runs those),
+and `@emulator`/`@phone`/`phone_*`/`emu_*` (manual by design), ask whether any script invokes it.
+**17 came back orphaned.** Most are legitimately manual tools — `capture_stock`, `stage_pull`,
+`reproof`, `arm64_boot_probe` — and being uninvoked is correct for them.
+
+**The discriminating question is not "is it orphaned" but "is it CITED AS ENFORCED while orphaned",**
+because that combination is what makes a gap invisible. Exactly one hit:
+
+> `OPEN_FINDINGS:16650` — *"`index_consistency_check.sh` (R775b) **guards** the header tables…"*
+
+It guarded nothing; nothing ran it. And what it checks is not incidental: *"a finding CLOSED in one
+index row must not still be OPEN in another"*, over **the header index of `OPEN_FINDINGS.md`, which is
+what a fresh session reads first** — the compaction-survival mechanism the owner explicitly relies on.
+
+**Cost to fix: 9 ms.** Now inside precommit stage 4, which is renamed *"findings + memory index
+mechanics"* because it now covers both indexes:
+
+    [ OK ] 6 finding(s) across 6 index row(s), each with ONE disposition
+
+`CHECKED=` is surfaced deliberately: 6 is a small number, and if it ever drifts toward zero the check
+goes vacuous while still printing `FAIL=0`. That is the failure mode this session has now hit under
+four different names, so the count is visible rather than trusted.
+
+**What the audit did NOT find**, stated because a clean result is only meaningful if it could have been
+dirty: no other orphan is cited as enforced. `play_recommendation_check`, `flag_effect_check`,
+`proof_hashes`, `proof_sources` and `audio_decode_ref` are uninvoked and **not** claimed to be running,
+which is a consistent state — a tool, not a lapsed guard.

@@ -266,7 +266,19 @@ fi
 # Safe everywhere: with no index (a fresh clone, any other machine) the check prints [INFO] and exits
 # 0, so this cannot fail for people who do not have one.
 echo
-echo "== 4/5 memory index mechanics =="
+# R775jo: the OPEN_FINDINGS header index is checked here too. index_consistency_check.sh (R775b) is
+# cited at OPEN_FINDINGS:16650 as something that "guards the header tables" — and it was invoked by
+# NOTHING, the same defect R775jn just fixed for verify_apk.sh. It costs 9 ms. CHECKED= is printed so a
+# silent drop toward zero (the check going vacuous) is visible rather than passing quietly.
+ICC=$(bash port/validation/index_consistency_check.sh 2>&1)
+if printf '%s' "$ICC" | grep -q 'INDEX CONSISTENCY FAIL=0'; then
+    printf '%s\n' "$ICC" | grep -aE '\[ OK \]' | sed 's/^/  /'
+else
+    printf '%s\n' "$ICC" | grep -aE '\[FAIL\]' | head -4 | sed 's/^/  /'
+    echo "  (a finding CLOSED in one header row and OPEN in another — the index a fresh session reads first)"
+    FAIL=$((FAIL+1))
+fi
+echo "== 4/5 findings + memory index mechanics =="
 MIC=$(bash port/validation/memory_index_check.sh 2>&1)
 if printf '%s' "$MIC" | grep -q 'MEMORY INDEX FAIL=0'; then
     printf '%s\n' "$MIC" | grep -aE '\[ OK \]|\[INFO\]' | sed 's/^/  /'
