@@ -50,9 +50,14 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
   too (the guest engine is emulated in Unicorn's own address space; Unicorn adapts to the host page
   size), so no 4 KB assumption leaks through. Harmless on a 4 KB A56, essential if it's 16 KB.
 
-  **RE-VERIFIED ON THE CURRENT DELIVERABLE `2c2efcf6368f1c3c` (R281, and again for R288 — each relink
-  is re-checked, because a relink is exactly
-  what silently breaks alignment and R276 relinked the shim.** On a real API 36 kernel reporting
+  **VERIFIED ON THE THEN-DELIVERABLE `2c2efcf6368f1c3c` (R281, and again for R288).** ⚠️ **R775ke: this
+  said "THE CURRENT DELIVERABLE" — it is not; the deliverable has moved twice since (`1bf098f32f67d452`,
+  then `6a8ee34306be86c5`).** The standard this paragraph sets — *each relink is re-checked, because a
+  relink is exactly what silently breaks alignment, and R276 relinked the shim* — is now met
+  MECHANICALLY rather than by hand: `verify_apk.sh` checks 16 KB alignment on the ARTIFACT ITSELF
+  (R666, `== 16 KB page alignment ==`), and that runs as precommit stage 5/5 on every commit. So the
+  property is guaranteed for whatever the deliverable currently is, which a hash written into prose
+  never can be. Original measurement: on a real API 36 kernel reporting
   `guest PAGE_SIZE = 16384`, via `emu_dlopen_pagesize.sh` — all three measurements, since none is
   interpretable alone:
 

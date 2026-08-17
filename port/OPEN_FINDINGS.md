@@ -51743,3 +51743,47 @@ already said `6a8ee34306be86c5`, matching the artifact, and the hash guard was w
 The stale text was the session-start **context snapshot**, not the file. Comparing a snapshot of a file
 against the artifact and concluding the *file* is stale is a new instance of an old failure — checking the
 copy you were handed instead of the source.
+
+
+---
+
+## 🔎 R775kf — **a hash sweep cannot see a claim that names no hash.** Two stale "CURRENT DELIVERABLE" claims, one of them the repo's proof that the game WINS on the owner's phone.
+
+R775ke fixed dead *paths*. This is the same rot in its harder-to-see form. `test_readmehash.sh` exists
+precisely to catch stale artifact claims, and it works — but it keys on a **hash token**. A sentence that
+says *"the current deliverable"* and names no hash is invisible to it, and survives every promotion.
+
+Sweeping the active docs for deictic artifact claims found **two** genuine instances:
+
+**1. `reports/shots/README.md:111` — the win proof.**
+
+    - PROOF_40_PHONE_deliverable_win.png — **ON THE PHONE — THE CURRENT DELIVERABLE WINS.**
+      … score 29240 …, ONE shot, ZERO fault lines, on `1bf098f32f67d452` …
+
+The headline contradicted the sentence it introduced: the body already named `1bf098f32f67d452`, which
+R775gy superseded. This is **the repo's evidence that the shipped APK actually plays and wins a level on
+the owner's phone** — after promotion it is evidence about the *previous* build. Now captioned
+`THE DELIVERABLE OF ITS TIME`, with the current build's own A56 evidence pointed at R775gd.
+
+**2. `port/ONDEVICE.md:53` — 16 KB page alignment.** Said *"RE-VERIFIED ON THE CURRENT DELIVERABLE
+`2c2efcf6368f1c3c`"* — a hash **two promotions** old, inside a paragraph whose own stated standard is
+*"each relink is re-checked, because a relink is exactly what silently breaks alignment"*. By its own
+rule it was overdue. The property itself was never at risk: `verify_apk.sh` checks 16 KB alignment **on
+the artifact itself** (R666) as precommit stage 5/5, so it holds for whatever the deliverable currently
+is. Reworded to say that, which is the durable form.
+
+**Ten other deictic claims were examined and are sound**, and the distinction is worth keeping:
+
+* **dated** — `README.md:767`, *"re-measured on the current build 2026-08-01"*. Anchored in time, cannot rot.
+* **quoted history** — `RELEASE_NOTES.md:46` quotes a past defect's wording.
+* **rules, not builds** — `validation/README.md:814` describes what `test_devclaim.sh` requires.
+
+### The lesson
+
+The remedy is **not a bigger regex**. A guard that keys on a token cannot be made to see claims that omit
+the token; widening it to the word *"current"* would flag all ten sound uses above and be switched off
+within a day — the same reasoning that kept R775ke's check off scripts. The durable fix is to **write the
+claim so it carries the token**: name the hash, and the existing sweep covers it forever after.
+
+Offline gate re-run whole at `744aa94`: **ALL OFFLINE VALIDATION PASSED (0 stages skipped)**, 118 PASS,
+bare-clone byte-for-byte reproduction green, mutation harness 20/20 detected with 0 skipped.
