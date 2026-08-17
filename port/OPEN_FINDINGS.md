@@ -50813,3 +50813,59 @@ comparison) — real reverse-engineering, not a capture grep.
 unaffected — `.sheet.json` gaps are **3.05 ms mean, of which LZMA is 0.10 ms (3.2%)**, so ~97% is
 emulated work after the bytes arrive. And its conclusion stands for stronger reasons than it gave: the
 JSON lever is 4x smaller than PNG *and* its entry point is not actually located.
+
+
+---
+
+## 🔑 R775jj — **`.lua` and `.sheet.json` assets are INDIVIDUALLY LZMA-compressed — one decode per read. R775jh's open question is resolved, and R775ii's "opaque" needs refining.**
+
+R775jh left two untested readings for why the LZMA time sits in `.lua` gaps: lazy consumption of a
+`.stream.7z`, or the `.lua` path being LZMA-driven in its own right. Both are testable from captures
+already on disk.
+
+### First, a defect in R775jh's own aggregate
+
+R775jh summed `lzma=` across **every** capture. Most of those builds **do not contain the LZMA
+instrument**, so they contribute `lzma=0.0ms` — and a zero from an absent instrument is
+indistinguishable from a measured zero. That is the failure this record names most often, and I
+committed it two entries ago.
+
+Restricted to the three captures that demonstrably have the instrument (`lz`, `lz2`, `lz3`), the
+result **holds**, so R775jh's conclusion survives its own methodological flaw:
+
+    capture   lua                     sheet.json              stream.7z
+    lz        621.5 ms / 620 calls    130.5 ms / 412 calls     absent (0)
+    lz2       652.0 ms / 637 calls    165.0 ms / 535 calls     absent (0)
+    lz3       607.5 ms / 617 calls    130.5 ms / 412 calls     absent (0)
+
+### The discriminator: calls per read
+
+    lua          620 calls over 609 gaps   = 1.02 per read
+    sheet.json   412 calls over 412 gaps   = 1.00 per read
+
+**Exactly one LZMA decode per file read**, in both cases, across three independent captures. Lazy
+consumption of a shared 7z stream would produce a variable count uncorrelated with `.lua` reads — it
+would not land on 1.00. So the second reading is the right one: **these assets are individually
+LZMA-compressed, and each read decompresses exactly one of them.**
+
+### What that does to R775ii
+
+R775ii correctly retracted *".lua is LZMA-packed"* on the grounds that it rested on a **first-byte
+histogram, not a signature check**, and that all 11 files fail `FORMAT_ALONE`. Both statements remain
+true. What is now added, from a **call-counting** instrument rather than a byte histogram:
+
+**The files are LZMA payloads without an `LZMA_ALONE` header.** That is exactly why a header check
+failed and why they look like high-entropy noise (verified again here: no consistent first byte across
+40 script `.lua` files). It implies the props byte and dictionary size are supplied by the *caller*
+rather than carried in the file — which is a normal way to embed LZMA and is **inference, not yet
+measurement**. Confirming it means reading the arguments at `LzmaDec_DecodeToBuf` for a `.lua` read.
+
+### Why this matters more than the 7z lever
+
+`.lua` carries **~620 ms of LZMA per capture** — the largest single emulated-LZMA charge anywhere, and
+R775jh showed `.stream.7z` carries none. The record lists `.lua` as *"unreachable until its container
+is reverse-engineered"*. It is now one measurement short of reachable: the container is LZMA, the
+decode is one call per file, and the remaining unknown is where the parameters come from.
+
+⚠️ **Still not a saving.** R775gs: this is where the time *is*, not what removing it would *return*.
+And the ordering is unchanged — the A56 PNG A/B is built, validated, and 4x larger than anything here.
