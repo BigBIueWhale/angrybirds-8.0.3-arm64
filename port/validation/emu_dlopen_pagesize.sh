@@ -53,7 +53,8 @@ if [ -n "$NEWEST_SRC" ] && [ "$NEWEST_SRC" -nt /work/out/shim_x86_64.so ]; then
     say "          the wrong-build defect this repo keeps paying for. Rebuild it first:"
     say "            docker run --rm --network none -v \$PWD:/work -w /work ab-port \\"
     say "                bash /work/port/validation/build_dltest.sh"
-    say "          The shipped ARM64 alignment is gated regardless, by verify_apk.sh on every commit."
+    say "          The shipped ARM64 alignment is gated regardless, by verify_apk.sh on every commit"
+    say "          (TRUE since R775jn wired it into precommit stage 5/5; before that it was invoked by NO gate)."
     exit 1
 fi
 

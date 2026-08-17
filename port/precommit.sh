@@ -96,7 +96,7 @@ MIN_CLAIM_CHECKS=54   # 53 + 1: the docs must agree with the shipped build about
 MIN_SELFTEST_CASES=270   # 267 + 3: the x86 mirror really carries the deliverable's features
                          # (test_mirrorfidelity.sh, R309)
 
-echo "== 1/4 host self-test suites (@stage1) =="
+echo "== 1/5 host self-test suites (@stage1) =="
 # THE SELF-TESTS MUST NOT MUTATE THE EVIDENCE LEDGER. reports/shots/provenance.tsv is tracked and is
 # what a device claim is cited from. Once phone_verify_all.sh started recording provenance, the
 # pre-existing test that drives it with a stub began appending a row asserting the shipped build had
@@ -203,12 +203,12 @@ else
     echo "         not currently proven able to fail. Re-prove with: bash port/validation/mutation_test.sh"
 fi
 
-echo "== 2/4 prose-in-command-position =="
+echo "== 2/5 prose-in-command-position =="
 OUT=$(bash port/validation/test_prose.sh 2>&1)
 if printf '%s' "$OUT" | grep -q 'ALL PROSE-DETECTOR CASES BEHAVE'; then echo "  clean"
 else printf '%s\n' "$OUT" | grep -a '\[FAIL\]' | head -4 | sed 's/^/  /'; FAIL=$((FAIL+1)); fi
 
-echo "== 3/4 claim gate =="
+echo "== 3/5 claim gate =="
 if command -v docker >/dev/null && docker image inspect ab-port >/dev/null 2>&1; then
     OUT=$(docker run --rm --network none -v "$PWD":/work -w /work ab-port \
           bash port/validation/verify_claims.sh 2>&1)
@@ -266,7 +266,7 @@ fi
 # Safe everywhere: with no index (a fresh clone, any other machine) the check prints [INFO] and exits
 # 0, so this cannot fail for people who do not have one.
 echo
-echo "== 4/4 memory index mechanics =="
+echo "== 4/5 memory index mechanics =="
 MIC=$(bash port/validation/memory_index_check.sh 2>&1)
 if printf '%s' "$MIC" | grep -q 'MEMORY INDEX FAIL=0'; then
     printf '%s\n' "$MIC" | grep -aE '\[ OK \]|\[INFO\]' | sed 's/^/  /'
@@ -277,5 +277,26 @@ else
 fi
 
 echo
+
+echo ""
+# R775jn: RUN verify_apk.sh, because two places in the record already CLAIM it runs here.
+# emu_dlopen_pagesize.sh:56 says "The shipped ARM64 alignment is gated regardless, by verify_apk.sh on
+# every commit", and OPEN_FINDINGS:22530 says the same. Neither was true: verify_apk.sh was invoked by
+# NO gate — it ran only when someone remembered. So the 16 KB alignment check (R666), the arm64-v8a-only
+# ABI check, the network/phone-home checks and the SDK-level window all sat outside every gate while
+# being cited as gated. Making the claim true is cheaper than weakening it: 786 ms, 23 checks, and it
+# reads ONLY the shipped APK, trusting nothing in the repo.
+# Precondition is already satisfied: stage 4 above verifies the deliverable's hash, so the file exists.
+echo "== 5/5 the shipped APK itself (verify_apk.sh — reads the artifact, trusts nothing else) =="
+VA=$(bash port/verify_apk.sh 2>&1); VARC=$?
+if [ "$VARC" = 0 ] && printf '%s' "$VA" | grep -q 'APK VERIFY OK'; then
+    echo "  $(printf '%s' "$VA" | grep -acE '^\s*\[ OK \]') check(s) hold on out/angrybirds-8.0.3-arm64.apk"
+    printf '%s\n' "$VA" | grep -aE 'minSdk=|arm64-v8a only' | head -2 | sed 's/^/  /'
+else
+    printf '%s\n' "$VA" | grep -aE '\[FAIL\]' | head -6 | sed 's/^/  /'
+    echo "  verify_apk.sh reads the SHIPPED artifact — a failure here is about what the owner installs."
+    FAIL=$((FAIL+1))
+fi
+
 [ "$FAIL" -eq 0 ] && echo "PRECOMMIT OK" || echo "PRECOMMIT FAILED ($FAIL stage(s)) — do not commit"
 exit "$FAIL"
