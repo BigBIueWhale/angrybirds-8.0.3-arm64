@@ -49315,3 +49315,76 @@ path is tested rather than assumed.
 
 **Everything that can be established without the phone now has been.** What remains is the A56 A/B in
 `port/ONDEVICE.md`, and it is still allowed to say no.
+
+## 🔧 R775ii — **CORRECTION to R775ic's `.lua` claim, and a better-founded LZMA plan**
+
+R775ic said the `.lua` attribution was "checked rather than assumed": *"11 raw LZMA streams by
+signature, 8 in 7z containers, 0 plain text"*. **That check was too weak and its conclusion is wrong.**
+
+**What the bytes actually say.** Over every `.lua` in the tree:
+
+    opaque / high-entropy                          2052 files
+    starts with ASCII '7' but NOT a 7z signature      8 files
+    plain text                                        1 file
+
+The "11 raw LZMA" were files whose *first byte* happened to be `0x5d` — the LZMA properties byte for
+lc=3,lp=0,pb=2, and also just a common byte. Testing them properly: `lzma.decompress(FORMAT_ALONE)`
+fails on all of them, the four bytes after `0x5d` are not a plausible dictionary size, the next eight
+are not a plausible uncompressed size, and `FORMAT_RAW` fails at every header offset and dictionary
+size tried. The "8 7z containers" start with ASCII `'7'` but **do not carry the 7z signature**.
+
+**So `.lua` assets are opaque on disk — encrypted or in a proprietary container — and their format is
+NOT identified.** ⚠️ A first-byte histogram is not a signature check, and calling it one was the error.
+
+**What survives untouched: the RUNTIME evidence.** 9,775 inner-`LzmaDec` calls and 562 ms during
+`.lua` gaps were *measured* at the hook, not inferred from bytes (R775hp/ic). LZMA genuinely runs while
+those files are processed. What is now unknown is what wraps them.
+
+### This reshapes the LZMA plan, and mostly in a good way
+
+    .stream.7z   26 files, REAL 7z signature (37 7a bc af 27 1c)  <- 577.9 ms, 87% of those gaps
+    .lua         opaque, format unidentified                       <- 562.4 ms, container unknown
+
+* **The 7z half is tractable and verifiable.** They are standard archives, so a native decoder can be
+  checked against ordinary tooling — the same two-implementations-agree standard `pngdec.c` was held
+  to. R775ic's caveat that LZMA has "no convenient independent reference in another language" is
+  **wrong for this half** and should not be quoted.
+* **The `.lua` half is not startable.** Its container must be identified first, and that is reverse
+  engineering of unknown size — quite possibly obfuscation, which is a different kind of work.
+
+**Revised order:** if LZMA is attempted, do `.stream.7z` only — ~578 ms per 3 entries, verifiable, and
+a bounded piece of work. Treat the `.lua` 562 ms as **unreachable until its container is identified**,
+not as part of the prize.
+
+**And the method note, since this is the second time in this session a "check" was really a guess:**
+R775hn caught `sheettime` labelling by asking what a wrong convention would produce (a scatter of file
+types) and confirming the corrected one produced only `.png`. The `.lua` claim had no such test — it
+matched bytes against expectations and stopped. **A signature check must actually attempt the decode.**
+
+### How opaque is `.lua`, exactly — measured, so the next session need not re-probe
+
+    2,061 .lua files
+    first 1 byte    198 distinct of 400 sampled   (most common 0xb5, 6 times)
+    first 4 bytes   390 distinct of 400           (no shared header)
+    last 4 bytes    399 distinct of 400           (no shared trailer)
+    entropy, first 4 KB   min 6.10  mean 7.67  max 7.96 bits/byte
+
+**No framing of any kind.** High entropy with no common prefix or suffix means compressed or encrypted
+with the metadata either absent, in-band, or elsewhere. Nothing further can be learned by looking at
+the bytes, and the two files that share a first-8-byte prefix are simply duplicates.
+
+**So identifying the container means reverse-engineering the guest's loader** — finding where it reads
+a `.lua`, following what it does with the bytes — the same technique that found `png_read_row` from
+`PNGFAST`'s hook (R775hp), applied to a path with no known landmark to start from. Bounded, but of
+unknown size, and possibly deliberate obfuscation rather than a format.
+
+**Worth stating the prize honestly, because it is not small:** 562 ms per 3 entries is **~187 ms per
+level entry**, larger than the PNG skip's measured ~112 ms. So this is not a rounding error to
+dismiss — it is the biggest single unclaimed item left. It is simply not startable today, and saying
+so is more useful than a plan that pretends the format is known.
+
+**Verification, if it is ever attempted:** the guest itself can serve as the reference, exactly as
+`ABSHIM_ROWVERIFY` used it — decode natively, compare against what the guest produced, write nothing.
+That is weaker than `pngdec.c`'s independent-implementation standard (a decoder reverse-engineered
+from the guest and checked against the guest shares its assumptions), and the weakness must be stated
+rather than glossed if that route is taken.
