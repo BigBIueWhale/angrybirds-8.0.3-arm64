@@ -51340,3 +51340,29 @@ commit (R775ju), so a superseded hash here becomes a gate failure rather than a 
 
 **How it was found:** by asking what the procedure would actually produce, rather than whether its
 steps were correct. Every step *was* correct. The artifacts could not answer them.
+
+
+### R775jv addendum — the same question applied to the REST of the queue: one defect, one false alarm
+
+R775jv came from asking what a procedure would *produce* rather than whether its steps were right. Run
+against every remaining queue item:
+
+| item | what it must produce | verdict |
+|---|---|---|
+| 0. rowverify | `[rowverify] … NEITHER=0` | ✅ `[rowverify]` present in the shipped `.so` (3 hits) |
+| 1. `restore_clean.sh` | the app running again | ✅ installs, launches, waits 30 s, checks `pidof` (R775jr) |
+| 2. bug #5 candidate | the `menus/main_menu.lua` marker | ✅ **checked, see below** |
+| 3. `nseen` fix | deliverable builds to `6a5729ceb3bd2bd8` | ✅ pre-verified (R775ir) |
+| 4. net re-capture | `[net]` lines from the deliverable | ✅ the deliverable carries the `[net]` format string |
+| A/B | `[sheettime]` timing | ❌ **was broken — R775jv** |
+
+**Item 2 was a false alarm, and worth recording as one.** Grepping the candidate's shipped `.so` for
+`main_menu` returns **0** — which looks damning until the same grep on the **deliverable** also returns
+0, and the deliverable demonstrably reaches the menu on this phone. The marker is not a shim string: it
+is a **guest script path**, logged through the shim's logging bridge. Confirmed two ways — it is entry
+`data/scripts/menus/main_menu.lua` in the injected `script_paths.json`, and it appears verbatim in real
+past captures (`audfresh_abshim.txt`, `belyield30_abshim.txt`).
+
+**The check that distinguished defect from false alarm was comparing against a build known to work.**
+Without that control, "0 occurrences in the binary" reads as a finding. It is the same discipline as
+every negative control in this repo, applied to a grep.
