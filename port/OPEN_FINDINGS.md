@@ -52450,6 +52450,25 @@ the record is *"before aggregating a counter, find out what it hooks"*; the gene
 counting log lines as events, check whether they are events.** Two of tonight's three were caught by
 looking at the raw lines rather than the aggregate — which is the cheap habit that keeps working.
 
+### ✅ RESOLVED, by the one grep the correction said had not been done
+
+`lvmf_dump()` is called from a block of `*_dump()` calls gated at `jni_entry.c:6979`:
+
+    if((++rf % 300u)==1u){ ... lvmf_dump(); ... }
+
+**The dump is PERIODIC BY FRAME COUNT — every 300 frames**, on frames 1, 301, 601 … Early in startup
+frames are slow, so frames 1 and 301 both land in the first seconds. **The two dumps inside the 3.2 s
+gap are frame pacing, and carry no information about bail activity there whatsoever.**
+
+So the hedge above ("*may* indicate concentrated activity") resolves to **no**. The 3.2 s window has no
+Lua-bail signature at all, and R775ks's original "signature" claim is fully withdrawn rather than merely
+weakened.
+
+**What is actually left in that window:** a `fusion.registry` read and five `util::JSON::BadType`
+throws — and the size argument, which no correction has touched: **3.2 seconds attributed to a 4,545-byte
+file while a 589,800-byte one costs 18.8 ms.** That remains the only hard fact about the gap, and it
+rules out I/O.
+
 ⇒ **The honest state of the 3.2 s gap: `fusion.registry` is read, 5 JSON `BadType` throws occur, and two
 Lua-bail statistics dumps print. Nothing in it is yet established as the cause.** The `.dat` size
 argument stands untouched and remains the strongest fact here: 3.2 seconds attributed to a 4,545-byte
@@ -52458,3 +52477,46 @@ file while a 589,800-byte one costs 18.8 ms is not I/O, whatever it is.
 ⚠️ **Neither gap is explained yet.** This entry narrows where to look and closes two blind alleys; it does
 not name a cause. The next step is tracing the 3.2 s window's Lua bailouts to their call sites, which is
 off-device work against `reports/shots/R775kr_a56_startup_sheettime.txt`.
+
+
+---
+
+## 🧮 R775kv — **R775kr's per-asset startup table is an ATTRIBUTION ARTIFACT.** Two of the three big gaps are ONE silent computation each, and the file they are charged to is incidental.
+
+R775kr reported startup as `.lua` 44.5% / `.dat` 26.3% / `.png` 17.3%, at 100% coverage. The coverage is
+real; **the attribution is not.** `[sheettime]`'s `gap` is an INTER-ARRIVAL time, so every interval is
+charged to the read that ENDS it — the record already knows this shape (R775ih, R775jy: the PNG decode
+lands in the previous interval). It was applied to a per-file-type table anyway.
+
+Sub-dividing each large gap by the events logged inside it:
+
+    gap 3,221 ms (.dat)          largest silent stretch 2,369 ms   74% of the gap
+    gap 6,959 ms (varyings.sh)   largest silent stretch 4,253 ms   61% of the gap
+    gap 2,346 ms (audio.lua)     largest silent stretch   181 ms    8% of the gap
+
+**Two of the three are a single uninterrupted computation** with no `[fopen]`, no throw, no bail, no
+asset activity — and the filename attached to them is simply whatever got read when the computation
+finished. "Startup is 26.3% `.dat`" is therefore false: it is **one 2.4-second silent computation billed
+to a 4,545-byte localization file**, which is exactly why that file looked absurd next to a 589,800-byte
+one costing 18.8 ms. The absurdity was the clue that the attribution was wrong, not that the file was
+slow.
+
+**`audio.lua` is the exception and is genuinely distributed** — its largest silent stretch is 8%, the
+rest is many small logged operations (audio init). That one plausibly IS about the work its name
+suggests.
+
+### What this does to the startup picture
+
+    ~2.4 s   silent computation   (charged to TEXTS_DAILY_CHALLENGE.dat)
+    ~2.3 s   distributed audio init (audio.lua, genuinely)
+    ~4.3 s   silent computation   (charged to varyings.sh, AFTER the menu is drawn)
+    ~5 s     everything else, spread across 800 reads
+
+**So roughly 6.7 seconds of the owner's ~21 s startup is two silent computations that no instrument in
+this port can see.** Naming them needs a time profile of emulated code — and this record has twice shown
+that instrument class to be unreliable (`SLOWPROF` a work profile; `PCPROF` v1 a boundary histogram).
+That is the honest blocker, and it is the same one R775ks reached from the other direction.
+
+⚠️ **Do not quote R775kr's per-asset percentages.** They are the sum of correctly-measured intervals under
+an attribution rule that does not hold for silent stretches. The 100% coverage figure IS valid — the
+window is fully accounted for; only the per-file billing is wrong.
