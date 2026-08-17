@@ -2394,7 +2394,9 @@ could be larger (R775hy). It could equally be smaller. **Neither guess is worth 
 
 ### ⚠️ STEP 0, BEFORE EITHER A/B APK: the VERIFY-ONLY build. It cannot corrupt anything.
 
-    out/angrybirds-8.0.3-arm64-rowverify.apk        0e9f6c6d33cc1702
+```
+out/angrybirds-8.0.3-arm64-rowverify.apk        0e9f6c6d33cc1702
+```
 
 `test_pngdec.sh` states the risk this exists for: *"a decoder that is subtly wrong does not crash. It
 renders wrong pixels, on the owner's phone, silently."* `ABSHIM_ROWVERIFY` decodes each PNG natively at
@@ -2417,9 +2419,11 @@ Neither of those is the A56, which is the whole point of running it here.
 
 **BOTH A/B APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
 
-    out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458   the skip build
-    out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191   forced-decline, every 3rd image
-    # baseline = the shipped deliverable 6a8ee34306be86c5, nothing to build
+```
+out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458   the skip build
+out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191   forced-decline, every 3rd image
+# baseline = the shipped deliverable 6a8ee34306be86c5, nothing to build
+```
 
 Both carry `[rowfast]` and `[pngerrcnt]` and a DT_NEEDED on libz; the decline build MUST be run at
 least once before the skip is trusted, because R775hw saw `declined=0` over 42 images — the fallback

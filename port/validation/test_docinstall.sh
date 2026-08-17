@@ -192,8 +192,16 @@ print("== 3. a digest quoted beside a documented install target matches the file
 # consequential hashes in the repo (what goes on the owner's phone tonight) were unchecked prose.
 # The `…-` shorthand elides an arbitrary middle, so the name is resolved by globbing out/ and
 # requiring EXACTLY ONE match — an ambiguous shorthand is reported, not guessed at.
+# R775ju: ALSO accept the WHITESPACE-ALIGNED form. This check exists because the `=` form once went
+# unmatched — "the two most consequential hashes in the repo ... were unchecked prose". It happened
+# again with a THIRD form: the device queue lists `out/...-rowverify.apk    0e9f6c6d33cc1702` in
+# aligned columns with no `=`, so five APK digests the operator installs by were unaudited. The hex
+# run must be 16-64 chars on the SAME line as the .apk. ⚠️ Use [ \t], NOT \s: Python's \s crosses
+# NEWLINES, so the first draft paired an .apk in one paragraph with a hash three lines later in
+# prose ('Deliverable untouched: `6910c281…`') and reported a false mismatch against a HISTORICAL
+# transcript. A checker that cries wolf gets ignored (R650), so the looser form was rejected.
 PAIR = re.compile(r"(…-[A-Za-z0-9._x-]+\.apk|\S*angrybirds-8\.0\.3-[A-Za-z0-9._x-]+\.apk)"
-                  r"\s*=\s*`?([0-9a-f]{16,64})`?")
+                  r"(?:[ \t]*=[ \t]*|[ \t]+)`?([0-9a-f]{16,64})`?")
 
 def resolve(name):
     if name.startswith("…-"):

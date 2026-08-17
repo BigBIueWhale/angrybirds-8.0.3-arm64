@@ -51254,3 +51254,49 @@ tripping over it.** The five before were: a check in no gate (R775is), skips cou
 a check cited as gating and invoked nowhere (R775jn), an orphaned guard (R775jo), and a scope that
 missed a real violation (R775js). The through-line is that **every one of them reported success while
 covering less than its description**, which is why the description is never sufficient evidence.
+
+
+---
+
+## 🧪 R775ju — **the device queue's APK digests were unchecked, and my first two fixes were both wrong.** Fixed by changing the DOCS to the checked form, not by loosening the checker.
+
+`test_docinstall.sh` section 3 verifies that *"a digest quoted beside a documented install target
+matches the file"* — the line a reader uses to confirm what they are about to install. It was checking
+**2 pairs**. The device queue names **five** APKs by digest, including the rowverify build added in
+R775jp. Those five were unchecked.
+
+The suite's own comment says it was written *because* an earlier form went unmatched: *"that form
+matched nothing, so the two most consequential hashes in the repo … were unchecked prose."* Third time.
+
+### Two wrong fixes, both caught by testing rather than by review
+
+**Wrong fix 1 — widen `PAIR` with `\s+`.** It fired immediately, reporting the deliverable as
+mismatched. That was a **false positive**: Python's `\s` crosses newlines, so an `.apk` in one
+paragraph paired with a hash three lines later in prose (`Deliverable untouched: 6910c281…`) inside a
+**historical transcript**. Fixed to `[ \t]` — same line only.
+
+**Wrong fix 2 — scan whole documents instead of ``` fences.** I ran it, saw no new failures, and wrote
+in the comment that this was *"verified empirically"*. **It was not: I had edited the loop in section 2,
+not section 3.** The clean result came from a change that was not in effect — a vacuous verification of
+exactly the kind this record keeps cataloguing, committed by me while writing about the pattern. When
+applied to the right loop it produced **six** false positives, all historical hashes in a 50,000-line
+record.
+
+### The fix that works
+
+**Change the docs to the form the checker reads.** The device-queue digests were in 4-space-indented
+blocks, which `FENCE.findall` never returns; they are now in ``` fences. The checker keeps its narrow,
+false-positive-free scope, and coverage went **2 → 5 pairs**.
+
+Proven to detect: planting a bogus digest on the rowverify line is reported
+(`documented <bogus>…, artifact 0e9f6c6d33cc1702…`) and removing it returns to green.
+
+⚠️ **The literal sentinel is deliberately NOT written here.** The first draft of this entry quoted it,
+and `test_phoneverify.sh` immediately failed: it uses that exact value as *"a digest the repo has
+never produced"*, and quoting it in the record made `phone_verify_all.sh` report it as cited. **A
+test's sentinel value must not appear in the corpus the test searches** — writing about a fixture
+can break it.
+
+**The lesson is the section-2/section-3 slip, not the regex.** I edited a scan loop without confirming
+which check owned it, then cited the resulting no-op as evidence. Line numbers are not identifiers —
+before editing shared machinery, confirm which consumer the line belongs to.
