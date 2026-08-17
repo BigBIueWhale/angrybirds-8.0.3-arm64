@@ -52234,3 +52234,58 @@ R775km would have caught the ROWFAST case (135k vs 508k) but NOT this one — th
 
 **The play build `9a46db00c54d79ba` is now on the phone**, verified across menu, level and selector,
 0 aborts, saves intact (148/189 stars, HIGHSCORE 62070).
+
+
+---
+
+## 🧭 R775kp — **ASPECTFIX cannot simply be promoted: the deliverable's plain name ASSERTS unmodified game content, and the fix patches 1067 assets.** The faithful/play split is a real guarantee, not bookkeeping — and the way out is a RUNTIME camera fix.
+
+R775kn established the faithful deliverable is unplayable (no menu buttons, pigs off-screen) and left
+open whether `ABSHIM_ASPECTFIX` should be the default. It was tried, with the discipline R775km's
+failure demanded, and the answer is **no — not in this form.**
+
+### What was verified before promoting anything, this time
+
+An ASPECTFIX-only candidate was built (`c67b9aad35012db1`, 1067 levels corrected, 2 partial, **0
+refused**), installed, and checked ON THE PHONE **before** any promotion:
+
+    R775kp_a56_aspectfix_only_menu_OK.png    all three cards present   centre-edge 7.56%  full 4.81%
+    R775kp_a56_aspectfix_only_level_OK.png   whole level, 3 pigs, TNT  centre-edge 1.06%  full 3.67%
+
+Both pass `test_screencontent.sh`, and the menu figure matches the known-good play build (7.64%).
+**`ASPECTFIX` alone is sufficient** — the missing buttons were purely the camera scale, not the
+`openepisodes`/`userfix` patches the play build also carries. That is a clean isolation of the cause.
+
+### Why it still cannot be the default
+
+`verify_apk.sh` refused the promoted build:
+
+    [FAIL] 1067 asset(s) differ from the original — the game content was modified
+
+The check is **name-aware by design** (`verify_apk.sh:275-281`): a filename that declares an
+asset-changing flag reports the difference as an expected `[note]`, while the **plain deliverable name
+asserts the shipped game content is bit-identical to the original 8.0.3 APK.** Promoting ASPECTFIX makes
+the plain name carry 1067 modified assets, which silently converts a guarantee into a lie.
+
+**So the faithful/play distinction is load-bearing after all.** R775kn called it "a distinction that
+serves the record, not the owner". That was half right: the *positioning* failed the owner, but the
+*guarantee* is real, and quietly deleting it to win playability would be the same class of mistake as
+promoting ROWFAST — trading a verified property for an unverified one.
+
+### The actual resolution, named
+
+The tension is only forced because the camera fix is implemented as an **asset patch**. R768 located the
+cause precisely: `CameraSystem.lua` main#43 does `zoom <- ipad.sx`, one value. A shim-side correction of
+that value at RUNTIME would make the deliverable **both authentic and playable** — no asset bytes
+touched, so the authenticity check keeps its meaning and the plain name keeps its promise. The shim
+already has Lua-level insertion machinery (`luainsa`/`luainsb`, `ABSHIM_LUAVM_FAST`).
+
+⏭️ **That is the next real piece of engineering on this port**, and it is worth more than any remaining
+performance lever: it converts the deliverable from "renders beautifully, cannot be played" into the
+artifact the owner actually asked for. Not started tonight — after R775km, a change to what the owner
+runs gets built, screenshot-verified on hardware, and gated before it is called done.
+
+**Interim state: the owner's phone runs `9a46db00c54d79ba`** (the play build: aspectfix + pinch-zoom +
+unlocked episodes + audio/Lua fixes), which is playable and verified across menu, level and selector.
+The deliverable remains `6a8ee34306be86c5`, authentic and — until the runtime fix exists — not playable
+on a 2340x1080 screen. **The record should stop calling that the thing to install.**

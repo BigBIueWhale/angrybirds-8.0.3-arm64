@@ -723,6 +723,7 @@ for the check than a heading quietly fixed.
 | `port/validation/test_luavmbails.sh` | the bail reader must not straddle a restart or blend phases. @stage1. |
 | `port/validation/test_memindex.sh` | does memory_index_check.sh actually catch a decayed index? @stage1. |
 | `port/validation/test_mirrorparity.sh` | does ABSHIM_MIRROR still build the PRODUCT's configuration? @stage1. |
+| `port/validation/test_screencontent.sh` | does a screenshot CONTAIN what that screen must contain? @stage1. Built from R775km/R775kn, where I twice read a screenshot of a broken build and called it correct. full-frame edge density catches MISSING TEXTURES (1.09% vs 4.89%); centre-band density catches MISSING BUTTONS (0.54% vs 7.64%, on a 508 KB frame a size-alarm would have passed). Per-screen profiles — a level's centre is legitimately empty sky. Fixtures are the REAL broken frames, which must fail. Does NOT catch wrong camera framing, and says so. |
 | `port/validation/test_orphans.sh` | every test that ASSERTS something must be run by something. @stage1. |
 | `port/validation/test_proofguard.sh` | the pre-rebuild proof warning must fire when it matters, and stay quiet otherwise. @stage1. |
 | `port/validation/test_readmehash.sh` | the README must name the artifact it actually ships. @stage1. |
