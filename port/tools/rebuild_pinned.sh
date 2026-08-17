@@ -5,6 +5,19 @@
 # THE FOUR BELYIELD BUILDS WERE ADDED AFTER THIS TOOL REPORTED '6/6 unchanged' AND THE PHONE PATH WAS
 # STALE ANYWAY (R773t). They are not doc-pinned in the hash sense, but they are what
 # `phone_belyield_test.sh` installs, and `freshguard` refuses to spend device time on a build older
+#
+# R775is: the SAME argument added `audiotime-audiofmt`, `inputlat` and `luavmverify`. They are what
+# `phone_audio_check.sh`, the latency probe and `phone_luavm_ab.sh` install, and they had sat since
+# 08-13 — built BEFORE GBINS became the default, so a phone session would have measured a
+# configuration the deliverable no longer ships, silently, because the files existed with plausible
+# names and documented hashes. `variant_freshness.sh` catches this but is in NO offline gate: it runs
+# only at DEVICE time, which is the one place the discovery is expensive. Rebuilding them here hooks
+# the check to a step the workflow already mandates after every shim edit, instead of adding another
+# gate that can be skipped.
+#
+# If one of these now REFUSES to build ("built from DIFFERENT flags"), that is the R775am guard
+# working: a default changed underneath it. Look at the diff before reaching for
+# ABSHIM_OVERWRITE_DIFFERENT=1, and update any hash cited in port/ONDEVICE.md in the same change.
 # than the shim source. A session that edits port/shim/src and sees '6/6 unchanged' would otherwise
 # reasonably conclude the phone path was ready; on 2026-08-12 it was not, and the refusal would have
 # landed at the start of the device window rather than here.
@@ -76,6 +89,9 @@ angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-be
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk|-e ABSHIM_BELYIELD_MAX=3 -e ABSHIM_BELYIELD=1 -e ABSHIM_BELYIELD_MS=30 -e ABSHIM_BELYIELD_QUIET=1 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1 -e ABSHIM_LUAINSA=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk|-e ABSHIM_BELYIELD=0 -e ABSHIM_ASPECTFIX=1 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1 -e ABSHIM_LUAINSB=1 -e ABSHIM_LUAINSA=1
 angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-nobelyield.apk|-e ABSHIM_BELYIELD=0 -e ABSHIM_SAVGUARD=1 -e ABSHIM_KEEPASSETS=1 -e ABSHIM_ZOOMFIX=1 -e ABSHIM_OPENLEVELS=1 -e ABSHIM_OPENEPISODES=1 -e ABSHIM_PINCHZOOM=1
+angrybirds-8.0.3-arm64-audiotime-audiofmt.apk|-e ABSHIM_AUDIOFMT=1 -e ABSHIM_AUDIOTIME=1
+angrybirds-8.0.3-arm64-inputlat.apk|-e ABSHIM_INPUTLAT=1
+angrybirds-8.0.3-arm64-luavmverify.apk|-e ABSHIM_LUAVM_VERIFY=1 -e ABSHIM_LUAVM_FAST=0
 "
 
 # BEFORE, so a moved hash is reported against what was actually on disk rather than against a

@@ -49967,6 +49967,31 @@ updated all three rows in the same change:
 `variant_freshness.sh` now reports **`fresh=23 stale=52 (of which 0 are used by a phone session)`,
 FAIL=0**. The remaining 52 are off the phone path and the tool downgrades them to INFO.
 
+### R775is addendum — the systemic repair, not just the cleanup
+
+Rebuilding the three fixed *today*. It does not stop them rotting again, and the reason they rotted is
+structural: **`variant_freshness.sh` is in no offline gate.** It is invoked only by `phone_luavm_ab.sh`
+and `lib_freshguard.sh` — i.e. **at device time**, the one place where discovering staleness is
+expensive. Between sessions nothing looks, which is how three builds sat five days behind a changed
+default with plausible names and documented hashes.
+
+Adding it to `precommit` would be wrong: fresh phone-path builds are not a precondition for committing
+a documentation change, and a gate that is red most of the time is one people learn to skip (R650).
+
+So it is hooked to a step the workflow **already mandates after every shim edit** — `rebuild_pinned.sh`,
+whose own header had made exactly this argument for the belyield builds:
+
+> *"They are not doc-pinned in the hash sense, but they are what `phone_belyield_test.sh` installs, and
+> `freshguard` refuses to spend device time on a build older than the shim source."*
+
+The same sentence is true of `audiotime-audiofmt`, `inputlat` and `luavmverify`, so they are now in the
+list: **18 artifacts → 21**, verified `21/21 unchanged` at the hashes this entry records. No new gate,
+no new thing to remember; the existing mandatory step now covers the whole phone path.
+
+If one of them later refuses to build ("built from DIFFERENT flags"), that is the R775am guard working
+— a default moved underneath it. The header now says so, and says to update any hash cited in
+`ONDEVICE.md` in the same change rather than reaching straight for `ABSHIM_OVERWRITE_DIFFERENT=1`.
+
 ### The pattern across R775iq, R775ir and this
 
 Three consecutive checks of "is the queued thing actually ready?" found: one experiment **unbuildable**,
