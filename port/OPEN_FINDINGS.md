@@ -50460,3 +50460,42 @@ So the fix's own known failure mode is handled in the shipped source, not merely
 **Net:** the candidate is no longer "a plausible fix waiting for hardware". It is a fix whose mechanism
 matches a *captured* death, which acts at the mint site that death passes through, and whose own
 regression is closed in source. That is the strongest statement obtainable without the phone.
+
+
+---
+
+## 🧪 R775jc — **the leak R775jb flagged does not appear: JNITLS's local→global promotion costs 0 MB over 150 entries.** The gap I named is closed for the observables that exist.
+
+R775jb verified the queued fix reaches the confirmed crash path, and then listed what it had **not**
+established. First on that list: *"every `HK_LOCAL` becoming a global must be released or it leaks …
+that path exists — it has not been leak-tested here, and the record already lists an 'interleave leak'
+as one of bug #5's two failure modes."* `emu_entryleak.sh` exists for exactly this question, so it was
+run rather than left as a caveat.
+
+    control            826a8aa58ce9140a   512 -> 537 MB   +25 MB / 149 entries   died=0
+    jnitls+gecframe    9e246a959e7afc1b   512 -> 536 MB   +24 MB / 149 entries   died=0
+
+**Identical within noise, and the fixed arm is 1 MB LOWER.** The ~25 MB both arms gain is a shared
+baseline (caches warming), not a JNITLS effect — which is exactly why the A/B was run in pairs rather
+than reading the fixed arm alone and calling +24 MB a leak.
+
+### A second, independent line: no global-ref table overflow
+
+If promotion leaked, the failure would not only be RSS. ART's **global reference table is capped
+(~51,200 entries)** and overflows with a distinctive abort. Over 150 entries — where an unreleased
+promotion of every array/object local would run to tens of thousands of globals — **no overflow abort
+occurred in either arm.** Two different observables, both negative.
+
+### ⚠️ Limits, stated because "no leak found" is the easiest result to overstate
+
+* **150 entries.** A slow leak below ~0.15 MB/entry is invisible at this length.
+* **RSS is indirect.** It is not a count of ART global refs; the overflow argument above is what covers
+  that, and it is a threshold test, not a measurement.
+* **The `arena_used` / `WAFleak` columns are UNMEASURED here** — these builds lack `ABSHIM_WAFDATA`,
+  and the harness prints *"(build lacks ABSHIM_WAFDATA — this line is NOT a negative result)"* rather
+  than a zero. Quoted because that is precisely the distinction this record keeps having to relearn:
+  an absent instrument reads exactly like a clean one.
+
+**Net:** the promotion is not obviously leaky, so the second of bug #5's two recorded failure modes has
+no supporting evidence on the mirror at this length. The deciding observation is unchanged and remains
+the A56.
