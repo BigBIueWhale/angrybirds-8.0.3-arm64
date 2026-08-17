@@ -51490,3 +51490,26 @@ between the two captures, so even totals must be compared over equal work.
 Every one was written by me and survived repeated readings. **Rehearsal found all four; review found
 none.** The general form: a procedure is a claim about what will happen, and this project's own rule is
 that claims are measured before they are trusted.
+
+
+### R775jy addendum — the corrected metric still had to be made PERFORMABLE
+
+Forbidding the artifact metric is only half a fix: the operator is left holding ~1,200 `[sheettime]`
+lines and a prediction stated for **one selector open**, with no way to isolate that window.
+
+Automatic burst-detection was tried and rejected on evidence. Scanning a real capture for runs of ≥20
+consecutive atlas/sheet reads finds **8 bursts**, with summed gaps from **24 ms to 579 ms** — some are
+selector opens, some are level loads, and nothing in the data distinguishes them. A detector that
+returns eight candidates for a one-number measurement is not a method.
+
+What works is the timestamps, which every line already carries:
+
+    08-17 12:25:49.663  2728  2756 I abshim  : [sheettime] #1 gap=0.47ms …
+
+So the instruction is now: **open the selector ONCE per arm**, note the clock time, keep the lines
+between the tap and the screen settling, and sum **every** gap in that window (not the `.png` ones).
+One selector open per arm, not a whole session — the full-run gap counts differ (1296 vs 1147 above)
+and a total over different work is not a comparison.
+
+**Recorded because the negative result is load-bearing:** the next person to look at this will have the
+same idea about automatic burst-detection, and the numbers above are why it was not used.

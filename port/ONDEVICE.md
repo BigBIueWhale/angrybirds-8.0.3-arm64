@@ -2519,8 +2519,20 @@ decode changed.
   5.47x by attribution, ~1.03x on the total timeline.)
 
   **The comparable metric is the TOTAL selector-open time**, which is what the 1,914 ms → ~1,300 ms
-  prediction is stated in, and it must be compared over the **same number of level entries** — the gap
-  counts above (1296 vs 1147) differ, and a total over a different amount of work is not a comparison.
+  prediction is stated in. Getting it out of ~1,200 log lines needs a defined window, and automatic
+  burst-detection is not good enough — on a real capture it finds **8** runs of ≥20 consecutive
+  atlas/sheet reads with summed gaps from **24 ms to 579 ms**, only some of which are selector opens.
+  So bracket it by hand, which the timestamps make easy:
+
+      # per arm: open the selector ONCE, note the clock time, then
+      adb logcat -d -v time -s abshim | grep '\[sheettime\] #'
+      # keep the lines between the tap and the screen settling, and sum EVERY gap in that window:
+      #   awk -F'gap=' '{split($2,a,"ms"); s+=a[1]} END {print s " ms"}'
+
+  Sum **every** gap in the window, not the `.png` ones — that is the artifact above. Compare the two
+  arms over **one selector open each**, not over a whole session: the gap counts across full runs
+  differ (1296 vs 1147 in the two captures above), and a total over a different amount of work is not
+  a comparison.
   If the total does not move, the mirror's 2.0x did not transfer and the change should not ship,
   however good the offline numbers look.
 * Anything visually wrong — wrong colours, shifted pixels, garbled atlases — means the row offset or
