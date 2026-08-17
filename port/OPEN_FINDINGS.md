@@ -51869,3 +51869,61 @@ big=[x for x in r if x[0]>=500]
 print(len(big), sum(1 for x in big if x[2]>x[1]), max(x[0] for x in r if x[1]>x[2]))
 EOF
 ```
+
+
+---
+
+## 🚀 R775kh — **the biggest single stall is a DETERMINISTIC ~14 s startup frame, it is not a tail, it dilutes R775gd's headline, and — unlike everything else queued — it REPRODUCES ON THE MIRROR.**
+
+R775kg established every large A56 stall is compute. Looking at the *shape* of those 82 `nativeUpdate`
+stalls rather than their total shows they are not one population:
+
+        500-1000 ms    4
+       1000-2000 ms   20
+       2000-3000 ms   19
+       3000-5000 ms   35
+       5000-8000 ms    0     <-- EMPTY BAND
+      8000-20000 ms    4     <-- 13665, 13940, 14311, 14313
+
+**The four are one per capture** — `slow_base`, `slow_gbins`, `slow2_base`, `slow2_gbins` — present in
+BOTH arms of BOTH rounds, spread 4.7%. A random tail does not do that. It is a single deterministic
+event, and `ABSHIM_GBINS` does not touch it.
+
+### It is STARTUP, and it is the holder in R772j's mechanism
+
+    row  1   nativeInit     4039 ms body        00:13:51.976
+    rows 4-9 nativeMixData  155-302 ms belwait  00:13:55.886 .. 00:14:00.473
+    row 10   nativeUpdate  14313 ms body        00:14:09.428   <- ran ~00:13:55.1 -> 00:14:09.4
+
+It lands at row 10-11 of every capture, ~17 s after `nativeInit`, and **the six mixer BEL-waits fall
+INSIDE its window** — the holder/waiter structure of R772j, on hardware, with the waits capped near
+300 ms because BELYIELD is in the build. **From launch to first usable frame is ~17.5 s, every time.**
+
+### It dilutes R775gd's headline, and the corrected number is better
+
+The record's "total stalled time" is the sum of all `nativeUpdate` slowcall totals; that definition
+reproduces from the captures (GBINS 50187 vs the recorded 50185; BASE 56556 vs 56330 — a 226 ms / 0.4%
+delta I cannot account for and am not smoothing over).
+
+    raw totals            BASE 56556   GBINS 50187   = 1.127x   (reproduces the recorded 1.12x)
+    minus the startup     BASE 28303   GBINS 22211   = 1.274x
+
+**On the recurring stalls the owner actually complains about, GBINS is worth 1.27x, not 1.12x** — the
+headline was diluted by a ~14 s constant sitting in both arms. The exclusion is not fitted: the empty
+5-8 s band means `>=8000 ms` selects exactly those four calls and nothing else.
+
+### ⭐ The part that matters most: it is NOT device-blocked
+
+Across **54 mirror captures that include startup**, the same event is there:
+
+    mirror   nativeInit 1498-1895 ms    max nativeUpdate 4170-6923 ms
+    A56      nativeInit ~4030 ms        max nativeUpdate 13665-14313 ms
+
+Same shape, same position, scaled by ~3x — the identical ratio `nativeInit` shows (4.0 s vs ~1.5 s), i.e.
+the phone being ~3x slower at this compute than the x86 host. **So the single largest stall in this
+record can be profiled RIGHT NOW, with no phone.** Every other performance item is waiting on the A56.
+
+⚠️ Two limits, stated so this is not over-read. The mirror gets *sizes* wrong (R775gd: 1.47x → 1.12x), so
+it can locate WHAT the 14 s consists of but must not be trusted for HOW MUCH the phone would save. And
+`ABSHIM_SLOWPROF` remains a **work** profile, not a time profile — its ranking must be reconciled against
+wall-clock before any of it is believed.
