@@ -50216,3 +50216,45 @@ the stale path, and both branches were verified **with the soak actually running
 This is the same discipline as every negative control in this repo, applied to a suppression rather
 than to a detector: **if a check can be silenced, silencing it must be reversible in one command, and
 the reversal must be shown to work.**
+
+
+---
+
+## 🧯 R775ix — **"a skip is not a pass" was enforced at the STAGE level and nowhere at the SUITE level. A `@stage1` suite that skipped its real work exited 0 and was counted as passing.**
+
+`validate_all.sh` has counted stage-level skips since R150, for a reason it states plainly: *"six stages
+could each print `[SKIP] … NOT a pass` and the final line would still read an unqualified ALL OFFLINE
+VALIDATION PASSED"*. The identical hole sat one level down and was never closed.
+
+`precommit.sh` runs ~30 `@stage1` suites and counts, per suite, `[ OK ]` lines and `[FAIL]` lines.
+**It did not count `[SKIP]` lines at all.** A suite that cannot do its real work — no `python3`, no
+`gcc`, no `aapt`, no APK to inspect — prints `[SKIP]`, exits 0, contributes zero failures, and is
+tallied among the passing suites. That is R775hd's mutation harness (20 cases skipped, gate green) in
+general form, and R775hd was fixed only for that one harness.
+
+Found by auditing what R775iw generalises to: **a suppression is a place where "no failure" and "not
+looking" become indistinguishable**, so every conditional that can silence a check deserves the same
+scrutiny as the check itself.
+
+### The fix, and its floor
+
+`precommit` now tallies `[SKIP]` across all `@stage1` suites, names which suite skipped and how many
+times, and ratchets:
+
+    1 @stage1 skip(s), at the floor — test_axmlsdk:1
+
+**The floor is MEASURED, not chosen**: exactly one suite skips today — `test_axmlsdk`, on
+`aapt not found — cannot cross-check the reader against Android's own parser`. That is a legitimate,
+loudly-announced skip of an optional cross-check. Any *new* skip now fails the gate; a skip that goes
+away lowers the floor.
+
+### Proven able to fail
+
+A ratchet that cannot fire guards nothing, so it was tested against a planted suite emitting two
+skips, through a real `precommit` run:
+
+    [FAIL] 3 @stage1 skip(s), floor 1 — test_axmlsdk:1 test_zzskipprobe:2
+           A SKIP IS NOT A PASS. ...
+
+It names the offenders rather than just counting, because "3 skips somewhere" is the kind of number
+that gets ignored. The planted suite was deleted immediately after.

@@ -105,17 +105,39 @@ echo "== 1/4 host self-test suites (@stage1) =="
 PROVTSV=reports/shots/provenance.tsv
 PROVSUM=$(sha256sum "$PROVTSV" 2>/dev/null | cut -d' ' -f1)
 TOT=0
+# R775ix: A SKIP IS NOT A PASS — enforced at the SUITE level, which nothing did.
+# validate_all.sh has counted STAGE-level skips since R150 ("six stages could each print [SKIP] ... and
+# the final line would still read an unqualified ALL OFFLINE VALIDATION PASSED"). The same hole existed
+# one level down and was never closed: a @stage1 suite that skips its real work — no python3, no gcc,
+# no aapt, no APK — prints [SKIP], exits 0, and is counted here as a passing suite. That is R775hd's
+# mutation harness (20 cases skipped, gate green) in general form.
+# The floor is MEASURED, not chosen: exactly one suite skips today.
+SKIPTOT=0; SKIPWHO=""; SKIPFLOOR=1
 for t in $(grep -l '@stage1' port/validation/test_*.sh port/validation/*_test.sh 2>/dev/null | LC_ALL=C sort -u); do
     OUT=$(timeout 300 bash "$t" 2>&1); rc=$?
     n=$(printf '%s' "$OUT" | grep -c '^  \[ OK \]')
     f=$(printf '%s' "$OUT" | grep -c '^  \[FAIL\]')
-    TOT=$((TOT+n))
+    k=$(printf '%s' "$OUT" | grep -cE '^\s*\[\s*SKIP\s*\]')
+    TOT=$((TOT+n)); SKIPTOT=$((SKIPTOT+k))
+    [ "$k" -gt 0 ] && SKIPWHO="$SKIPWHO $(basename "$t" .sh):$k"
     if [ "$rc" -ne 0 ] || [ "$f" -gt 0 ]; then
         echo "  [FAIL] $(basename "$t") ($f failures)"
         printf '%s\n' "$OUT" | grep '^  \[FAIL\]' | head -3 | sed 's/^/      /'
         FAIL=$((FAIL+1))
     fi
 done
+if [ "$SKIPTOT" -gt "$SKIPFLOOR" ]; then
+    echo "  [FAIL] $SKIPTOT @stage1 skip(s), floor $SKIPFLOOR —$SKIPWHO"
+    echo "         A SKIP IS NOT A PASS. A suite that skipped its real work exits 0 and is counted"
+    echo "         above as passing; that is how R775hd's mutation harness lost all 20 cases while"
+    echo "         precommit stayed green. Install the missing tool, or if the skip is legitimate and"
+    echo "         permanent, raise SKIPFLOOR in this file IN THE SAME COMMIT that explains why."
+    FAIL=$((FAIL+1))
+elif [ "$SKIPTOT" -lt "$SKIPFLOOR" ]; then
+    echo "  $SKIPTOT @stage1 skip(s) — it went DOWN; lower SKIPFLOOR to $SKIPTOT to keep the ratchet tight"
+else
+    echo "  $SKIPTOT @stage1 skip(s), at the floor —$SKIPWHO"
+fi
 # EVERY @stage1 SUITE MUST DECLARE THE KNOWN-BAD INPUT IT DETECTS. R150: validate_all used to print
 # "each proven to fire" about suites it never tested that way, and test_retired.sh — which had NO
 # negative control and passed the exact defect it was written for — would have been described that
