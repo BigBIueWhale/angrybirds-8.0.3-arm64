@@ -50258,3 +50258,51 @@ skips, through a real `precommit` run:
 
 It names the offenders rather than just counting, because "3 skips somewhere" is the kind of number
 that gets ignored. The planted suite was deleted immediately after.
+
+
+---
+
+## 📊 R775iy — **control arm at proper size: 0 deaths in 1,000 entries. Encouraging, and NOT yet a difference — p ≈ 0.17.**
+
+R775iv established that the mirror still reproduces bug #5, but at ~1 death per 200 entries rather than
+the ~1 per 40–60 the record carried, so every A/B run so far was underpowered. This is the control arm
+re-run at a size that can actually see something.
+
+    current-default build  826a8aa58ce9140a   4 x 250 = 1,000 entries
+      pwA 0   pwB 0   pwC 0   pwD 0      TOTAL 0 deaths, 0 CPU stalls
+
+`pwB` exited `rc=1` with zero deaths — that is the harness refusing to call a run clean when the
+watchdog trace was not collected (*"it may never have started, which is not a clean result"*), not a
+hidden death. Checked rather than assumed.
+
+### The comparison, done honestly
+
+Against the historical build's **1 death in 200 entries** (R775iv), the temptation is to read
+0/1,000 vs 1/200 as "the current configuration fixed it". **It does not support that yet.**
+
+Under the null that both builds crash at the same rate, conditioning on the single death observed
+across all 1,200 entries, the probability it landed in the 200-entry arm is simply
+
+    200 / 1200  =  0.167
+
+**p ≈ 0.17.** Not significant. The whole apparent effect rests on **one event**, and a rate estimated
+from one event has a 95% interval spanning roughly two orders of magnitude — at its low end,
+0 deaths in 1,000 is entirely unremarkable.
+
+This is the same error R775iv caught in a different costume: there, a *quoted* rate stood in for a
+measured one; here, a *single event* would stand in for a rate. Both produce a number that looks like
+evidence.
+
+### What is actually needed
+
+The historical arm at **matched size** — 4 × 250 = 1,000 entries — now running. Then:
+
+* **~5 historical deaths vs 0 current** → p ≈ (1/2)^5 ≈ 0.03, a real difference, and it would mean
+  something in the current defaults (GBINS the obvious suspect, since it changes allocation timing
+  everywhere) already suppresses bug #5 on the mirror.
+* **~1 historical death vs 0 current** → still nothing; the mirror rate is simply too low to run this
+  experiment at any size that fits in a session, and that becomes the finding.
+
+⚠️ **Either way this is the x86 MIRROR.** The deliverable is arm64 and a different binary; R775gw's
+warning stands that a clean mirror result is not evidence about the A56. What this can establish is
+whether the *fix comparison* is worth running at all — not whether the owner's phone still crashes.
