@@ -51927,3 +51927,63 @@ record can be profiled RIGHT NOW, with no phone.** Every other performance item 
 it can locate WHAT the 14 s consists of but must not be trusted for HOW MUCH the phone would save. And
 `ABSHIM_SLOWPROF` remains a **work** profile, not a time profile — its ranking must be reconciled against
 wall-clock before any of it is believed.
+
+
+---
+
+## ⛔ R775ki — **RETRACTION of R775kh's headline: the mirror's startup stall is 43% a software-rasteriser artifact and CANNOT stand in for the phone's. But the A56 measurement refutes a standing inference, which is worth more than the claim I withdrew.**
+
+R775kh concluded *"the single largest stall in this record can be profiled RIGHT NOW, with no phone."*
+**That is wrong.** Decomposing the mirror's startup call disproves it.
+
+### The decomposition, at 100% coverage
+
+Clipping each `[sheettime]` interval to the startup `nativeUpdate` window accounts for **4538.2 ms of a
+4538 ms call — 100.0%**. (The first attempt summed raw `gap` values and got **127.8%**, which is how the
+method announced it was wrong: `gap` is an inter-arrival time, so the first interval reaches back before
+the window. Coverage is the check that catches this.)
+
+    interval ending at                                    clipped     share
+    data/shaders/gles2/commons/varyings.sh   (#802)       1968.4 ms   43.4%
+    data/scripts/audio.lua                   (#698)       1056.6 ms   23.3%
+    data/images/base/INGAME_BIRDS_1.stream.7z (#655)       119.5 ms    2.6%
+    data/localization/TEXTS_DAILY_CHALLENGE.dat            112.0 ms    2.5%
+    ... top 10 = 82% of the call.  Reproduces in lz2: 4639 ms, same ordering.
+
+**The largest single component is a 1,968 ms gap sitting BETWEEN shader-source reads** — the engine reads
+`defines.sh`, `attributes.sh`, `uniforms.sh` … then spends two seconds, then reads `varyings.sh`.
+
+### Which the record already explained, and I did not check first
+
+R722/R723: **264 shader loads in one burst, compile-everything-once**, on an emulator running
+`-gpu swiftshader_indirect` — a **software rasteriser**, where *"shader compilation costs seconds; on the
+A56's real GPU it costs tens of milliseconds… very likely an artifact of the test environment rather than
+anything the owner experiences."*
+
+So 43% of the mirror's startup stall is something **the phone does not have**. It cannot be used to
+profile the A56's. **This is the "grep the record before building anything" rule, which is in the memory
+index, and I skipped it** — the answer had been written down for months.
+
+### What the A56 measurement does establish, and it is stronger than what I retracted
+
+R723 stated the phone's startup pause *"should be much smaller"* than the mirror's ~5 s, and was careful
+to label it **"inference, not measurement."** R775kh's A56 numbers are that measurement:
+
+    mirror  startup nativeUpdate   4170-6923 ms   (43% of it shader compile, mirror-only)
+    A56     startup nativeUpdate  13665-14313 ms  (4 of 4 captures, both arms, spread 4.7%)
+
+⭐ **The phone's startup pause is ~3x LARGER than the mirror's, not "much smaller". The standing
+inference is refuted by measurement.** And because the A56 has a real GPU where shader compile is cheap,
+its ~14 s is made of something the mirror's profile does not contain: subtracting the mirror's shader
+component leaves 2,570 ms, which at the ~3x host ratio predicts ~7.7 s — against ~14 s measured, so
+**~6 seconds of the phone's startup is unexplained by anything in this record.**
+
+### What survives from R775kh unchanged
+
+All of it except the "not device-blocked" claim — these are A56-only facts that never depended on the
+mirror: the bimodal distribution with an empty 5-8 s band; the four outliers being one-per-capture and
+deterministic; their position ~17 s after `nativeInit` with the mixer BEL-waits nested inside; and the
+R775gd dilution correction (**raw 1.127x → 1.274x excluding the startup constant**).
+
+**Net effect on the queue: startup is now a MEASURED, large, unexplained A56 target — and it is device-
+blocked like everything else.** The PNG A/B ordering is unchanged.
