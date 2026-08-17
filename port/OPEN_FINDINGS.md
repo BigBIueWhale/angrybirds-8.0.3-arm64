@@ -50544,3 +50544,42 @@ container was stopped **by its exact ID**, after confirming from `docker inspect
   errata-level or microarchitectural difference — though for pure integer/memory C over a byte buffer
   there is little room for one.
 * It does not make the decoder's *benefit* on the phone known; that is still the queued A/B.
+
+
+### R775jd addendum — how far the aarch64-unit technique reaches, and where it stops
+
+Having opened aarch64 unit execution, the obvious next question is which other shipping modules it can
+validate. Answer: **far fewer than it first appears**, and the reason is worth recording.
+
+**Most module tests are not self-contained.** `adler32_test.c` and `inflate_replay_test.c` fail on
+aarch64 at the link step:
+
+    /usr/bin/ld: port/shim/vendor/unicorn/lib/libunicorn.a: file in wrong format   (EM: 62 = x86-64)
+
+They replay against the *emulator*, so they need an aarch64 Unicorn build. The vendored archive is
+pinned x86-64 for reproducibility, and rebuilding it for aarch64 is not worth the cost.
+
+⚠️ **My first classification of "standalone" was wrong, and wrong in the way this record keeps
+punishing.** I grepped each test file for `unicorn` and listed the ones without it — which put
+`mixer_full_test.c` in the standalone column. It is not: it includes `cpu.h`, which includes
+`unicorn/unicorn.h`. **The grep did not follow the include chain.** Corrected by testing whether any
+included shim header transitively pulls Unicorn.
+
+**What genuinely runs on aarch64**, and the result of running it:
+
+    test_aff_role      8 case(s), 0 failure(s)                    identical on both architectures
+    int_semantics      OPERANDS 265   CHECKSUM 6c9535510789304d   IDENTICAL x86_64 vs aarch64
+    float_semantics    PAIRS 5776     CHECKSUM 202c5f9f5750862c   IDENTICAL x86_64 vs aarch64
+    pngdec_test        387 identical, 29 declined, 0 mismatched   (R775jd proper)
+
+`test_belyield`, `test_ctors` and `test_boot` need additional objects and were not pursued.
+
+**The two `CHECKSUM` lines are the useful part beyond pngdec.** `int_semantics` and `float_semantics`
+exist to pin the shim's ARM integer/float semantics, and they now produce **bit-identical checksums
+compiled by two different backends** — 265 integer operand cases and 5,776 float pairs. That is
+evidence the arm64 build computes these the same way the extensively-tested x86 build does, which was
+previously assumed rather than shown.
+
+**Scope, stated plainly:** this technique validates *self-contained translation units*. It does not and
+cannot validate the emulator-coupled parts of the shim off-device, and R714's "arm64 execution is
+closed" remains correct for the app as a whole.
