@@ -2420,10 +2420,20 @@ Neither of those is the A56, which is the whole point of running it here.
 **BOTH A/B APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
 
 ```
-out/angrybirds-8.0.3-arm64-rowfast.apk           a1193d82a6ada458   the skip build
-out/angrybirds-8.0.3-arm64-rowfast-decline3.apk  b010a338238e7191   forced-decline, every 3rd image
-# baseline = the shipped deliverable 6a8ee34306be86c5, nothing to build
+out/angrybirds-8.0.3-arm64-sheettime.apk                   34841d09570bb963   BASELINE arm
+out/angrybirds-8.0.3-arm64-sheettime-rowfast.apk           a2f28a895d55eb19   SKIP arm
+out/angrybirds-8.0.3-arm64-sheettime-rowfast-decline3.apk  eb6e3904c9268480   forced-decline variant
 ```
+
+⚠️ **The baseline is NOT the shipped deliverable, and the earlier A/B APKs are superseded (R775jv).**
+Step 5 below captures `[sheettime]`, which is how the 1,914 ms → ~1,300 ms prediction is measured — and
+**neither the deliverable nor the old `-rowfast` builds contain that probe** (`sheettime=0` in both, by
+inspection of the shipped `.so`). A session following the old plan would have installed, played,
+captured, and come away with `pngerrcnt` safety lines and **no timing at all**.
+
+All three arms above are instrumented **identically** (`sheettime=1`); they differ only by the fix
+under test, which is what makes the comparison an A/B rather than two unrelated runs. The deliverable
+still defines "known good" for `restore_clean.sh` — it is just not a measurement arm.
 
 Both carry `[rowfast]` and `[pngerrcnt]` and a DT_NEEDED on libz; the decline build MUST be run at
 least once before the skip is trusted, because R775hw saw `declined=0` over 42 images — the fallback

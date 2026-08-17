@@ -51300,3 +51300,43 @@ can break it.
 **The lesson is the section-2/section-3 slip, not the regex.** I edited a scan loop without confirming
 which check owned it, then cited the resulting no-op as evidence. Line numbers are not identifiers —
 before editing shared machinery, confirm which consumer the line belongs to.
+
+
+---
+
+## 🚨 R775jv — **the queued PNG A/B could not have produced its own measurement: neither arm contained the timing probe.**
+
+The A/B's step 5 is `adb logcat -d -s abshim | grep -E '\[sheettime\]|\[pngerrcnt\]'`, and the whole
+prediction — selector open **1,914 ms → ~1,300 ms** — is measured from `[sheettime]`. Inspecting the
+shipped `.so` of every artifact the plan named:
+
+    angrybirds-8.0.3-arm64.apk          (baseline)   sheettime=0  pngerrcnt=0
+    angrybirds-8.0.3-arm64-rowfast.apk  (skip arm)   sheettime=0  pngerrcnt=5  rowfast=3
+
+**`ROWFAST` implies `ROWVERIFY` and `PNGERRCNT`, but not `SHEETTIME`.** So the skip arm carried the
+safety counter and no timing, and the "baseline = the shipped deliverable, nothing to build" line named
+an artifact with neither. A device session following this plan would have installed, played, captured,
+and come away with `pngerrcnt` lines and **no measurement at all** — the experiment cannot answer its
+own question.
+
+This is R775iq's class again (a queued experiment that could not run), and R775jp's (the plan named an
+artifact that did not exist for the job). Third instance, and the most expensive of the three, because
+this one would have failed *silently*: every command succeeds, the log is just missing the lines nobody
+would think to check for until the phone was gone.
+
+### Fixed: three arms, instrumented identically, differing only by the fix
+
+    out/angrybirds-8.0.3-arm64-sheettime.apk                   34841d09570bb963  BASELINE
+    out/angrybirds-8.0.3-arm64-sheettime-rowfast.apk           a2f28a895d55eb19  SKIP
+    out/angrybirds-8.0.3-arm64-sheettime-rowfast-decline3.apk  eb6e3904c9268480  forced-decline
+
+Verified by inspecting each shipped `.so`: `sheettime=1` in all three, `pngerrcnt=5` and `rowfast=3` in
+the two that need them. **Identical instrumentation is what makes it an A/B** rather than two unrelated
+runs — the deliverable still defines "known good" for `restore_clean.sh`, but it is not a measurement
+arm.
+
+All six device-queue digests are now inside ``` fences and checked against the real files on every
+commit (R775ju), so a superseded hash here becomes a gate failure rather than a wasted phone session.
+
+**How it was found:** by asking what the procedure would actually produce, rather than whether its
+steps were correct. Every step *was* correct. The artifacts could not answer them.
