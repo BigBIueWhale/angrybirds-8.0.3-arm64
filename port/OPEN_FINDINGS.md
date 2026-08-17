@@ -51787,3 +51787,66 @@ claim so it carries the token**: name the hash, and the existing sweep covers it
 
 Offline gate re-run whole at `744aa94`: **ALL OFFLINE VALIDATION PASSED (0 stages skipped)**, 118 PASS,
 bare-clone byte-for-byte reproduction green, mutation harness 20/20 detected with 0 skipped.
+
+
+---
+
+## 🎯 R775kg — **ON THE OWNER'S A56, EVERY LARGE STALL IS COMPUTE. BEL-wait is ubiquitous, bounded at 361 ms, and never once causes a multi-second freeze.** The lock-contention lever does not exist on hardware.
+
+R772j is the most compelling stall mechanism in this record: one `nativeUpdate` holds the BEL for
+**6015 ms** while `nativeMixData` waits **3361 ms** to do 1 ms of work, with the timestamps bracketing
+exactly. Input takes that same lock. It reads like the explanation for *"lack of responsiveness after a
+menu operation, sometimes for full seconds"*.
+
+**R772j is the x86 mirror** (stated at its own head: *"this remains the x86 mirror"*). The stored A56
+captures answer the same question for the owner's phone, and the answer is the opposite.
+
+    every [slowcall] row in reports/shots/R775g*a56*.txt   (9 captures, 304 rows)
+
+    LARGE stalls (total >= 500 ms)      86      body-dominated  86      BEL-wait-dominated  0
+    time in those large stalls       282.8 s    body            282.8 s BEL-wait            0.0 s
+
+**Not one large stall on the A56 is BEL-wait-dominated.** The owner's multi-second freezes are the
+CPU computing, not a thread waiting.
+
+### Both controls, because 0-of-86 is exactly the shape this record has been fooled by twice
+
+**Control 1 — can this instrument report BEL-domination at all?** Emphatically yes: **189 of 304** rows
+are BEL-dominated, a clear majority. They are simply all small — **the largest BEL-dominated call on the
+A56 is 361 ms.** So the zero is a real ceiling, not a dead field. (Had this come back 0-of-304, the
+correct reading would have been "the instrument is broken", per [[null-on-one-instrument]].)
+
+**Control 2 — is the population truncated?** `R775gu_a56_stall_nomix.txt` keeps only 12 rows where its
+siblings keep 43-48, which looks like the harness cap that made an earlier A/B read as falsely disjoint.
+It is not: `nomix` removes the audio mixer, and the mixer is exactly what produces the small
+`nativeMixData` BEL-waits. Removing it removes the small rows and leaves the 12 large body stalls. The
+count difference is the *predicted* consequence of the arm, which is the strongest form this check takes.
+
+### What this corrects and what it costs
+
+R775gd reported its A/B over *"nativeUpdate **body-dominated** stalls"*, which reads as a **filter** —
+implying a BEL-dominated population was set aside. **That filter was vacuous: there was nothing to
+exclude.** Worth saying plainly, because the phrasing invites a future session to go looking for the
+excluded half.
+
+* ⛔ **There is no lock-contention lever for the owner's freezes.** On the A56 the BEL is never held long
+  enough to matter at the multi-second scale. Do not re-derive one from R772j — that is mirror data, and
+  this is the same over-promise as R775gd's 1.47x (mirror) → 1.12x (phone).
+* ✅ **BEL-wait still matters for AUDIO, and only for audio.** A 361 ms wait is nothing to a 2.6 s freeze
+  but is ~8x the 46.4 ms mixer deadline. R772j's conclusion survives for the dropouts it was about.
+* ➡️ **It confirms the emulation framing.** ~90% of a stall being emulated guest code (R775fx) and every
+  large stall being body are the same statement from two instruments. The remaining lever class is
+  reducing GUEST WORK — which is precisely what the queued PNG decoder A/B does.
+
+Reproduce with no device, from the committed captures:
+
+```bash
+python3 - <<'EOF'
+import re,glob
+p=re.compile(r'\[slowcall\]\s+\S+\s+total=(\d+)ms\s+belwait=(\d+)ms\s+body=(\d+)ms')
+r=[tuple(map(int,m.groups())) for f in glob.glob('reports/shots/R775g*a56*.txt')
+   for m in (p.search(l) for l in open(f,errors='ignore')) if m]
+big=[x for x in r if x[0]>=500]
+print(len(big), sum(1 for x in big if x[2]>x[1]), max(x[0] for x in r if x[1]>x[2]))
+EOF
+```
