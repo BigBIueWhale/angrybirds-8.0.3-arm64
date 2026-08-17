@@ -50727,6 +50727,13 @@ ordering is unchanged: the A56 PNG A/B first, because it is built, validated on 
 
 ---
 
+## ⛔ R775jh — **RETRACTED BY R775jk. Its central claim is FALSE.** `.stream.7z` gaps do NOT carry zero
+LZMA; the counter it used (`lzma=`, the OUTER entry) does not cover the 7z path, and the record had
+already said so in `jni_entry.c` before this entry was written. The 7z lever's pricing does NOT lose
+its footing on these grounds. Original text kept below, unedited.
+
+<details><summary>original R775jh text, retracted</summary>
+
 ## ⚠️ R775jh — **the LZMA time is NOT in `.stream.7z` gaps. It is overwhelmingly in `.lua` gaps.** R775ij's pricing of the 7z lever rests on an attribution this data does not support.
 
 Continuing to mine existing `sheettime` captures rather than run anything new. Summing the `lzma=` and
@@ -50904,3 +50911,54 @@ has no attack, and prices the one that does at 1,881 ms rather than 8,660 ms.
 **Net effect on the plan: none.** PNG (1,202 ms of a single 1,914 ms stall, replacement built and
 validated on arm64) remains larger, better understood, and already sitting in `out/` waiting for the
 phone.
+
+
+</details>
+
+---
+
+## 🔻 R775jk — **retracting R775jh: I re-derived a question the record had already answered, using the very instrument it had already flagged as blind.**
+
+R775jh concluded that `.stream.7z` gaps carry **zero** LZMA, and therefore that R775ij's ~153 ms/entry
+pricing of the 7z lever "loses its footing". **Both halves are wrong.**
+
+### The record had already answered it, in the source
+
+`port/shim/src/jni_entry.c:5895`, written at R775hq, in a comment I did not read before analysing:
+
+> *"The outer entry (`LzmaDec_DecodeToBuf`, `engine+0x76a2f8`) reported ZERO calls during every
+> `.stream.7z` gap — which turned out to be evidence only that THAT entry is unused. The inner decoder
+> fires **1,455 times** in the same gaps, reached through a different outer entry. **Hooking one entry
+> point of two produced a clean negative that was an artifact of coverage, not a fact about the
+> workload.**"*
+
+That is R775jh's finding, its refutation, and its lesson — all written down before I produced it.
+
+### And the binary confirms the coverage gap
+
+The `lzma=` field counts the outer entry only. Statically, the inner decoder has **two** callers:
+
+    0x76a2f8   LzmaDec_DecodeToBuf   <- 1 external caller (0x6cdf24, the ZipFileLZMA funnel)  [HOOKED]
+    0x769d28   (second path)         <- 5 external callers: 0x76b03c, 0x76d28c, 0x76e548,
+                                        0x76ebc8, 0x76f218                                   [NOT HOOKED]
+
+Five call sites in a region the `lzma=` counter never sees — consistent with an LZMA2/7z decoder, which
+reaches `LzmaDec` through `DecodeToDic` rather than `DecodeToBuf`.
+
+### What is restored, and what is not
+
+* **R775ij's 7z pricing is NOT undermined by R775jh.** It returns to its prior standing: priced at
+  ~153 ms/entry with the caveats it already carried (an upper bound, not a saving; mirror not phone).
+* **R775jj is unaffected.** Its `.lua` result rests on the `calls ≈ gaps` correlation within
+  instrumented captures, which does not depend on the outer counter covering 7z.
+* **R775jj's addendum is unaffected** — the 22%/78% split of `.lua` gap time stands.
+
+### The lesson, which is one I had already been taught this session
+
+**"Grep the record before building" applies to ANALYSING, not just building.** I ran a novel-looking
+aggregate over old captures and never checked whether the question had been settled. It had — in a
+source comment, in the very file whose instrument I was using.
+
+It is also the **third** time this session I have drawn a conclusion from a counter without first
+establishing what it covers (R775iu's power, R775jj's uninstrumented-capture dilution, and now this).
+The pattern is specific enough to name: **before aggregating a counter, find out what it hooks.**
