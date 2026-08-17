@@ -50347,3 +50347,59 @@ only supports the first.
   p ≈ 0.25 does not support the stronger claim, and I am not making it.
 * Every earlier bug #5 A/B in this record — R775gw's 120 entries, R775iu's 400 — was underpowered by
   1–2 orders of magnitude. Their "0 deaths" lines should be read as *no information*, not as support.
+
+
+---
+
+## 🔬 R775ja — **the two mirror deaths ARE bug #5, and the backtrace names the call: `GetArrayLength` on a stale `HK_LOCAL` token.** The mirror's diagnostic role, used.
+
+R775iy closed the mirror as a *validation* tool and kept it as a *reproduction* tool. This is that
+second role paying immediately: the death captures from `histA` (entry 49) and `hpD` (entry 98) were
+already on disk, ~74 KB each, and had never been read.
+
+### They are the owner's crash, not some other death
+
+    F libc  : Fatal signal 6 (SIGABRT), code -6 in tid 2747 (GraphicsThread)
+    F DEBUG : Abort message: 'art/runtime/java_vm_ext.cc:470] JNI DETECTED ERROR IN APPLICATION:
+              use of invalid jobject
+
+Identical in both captures, and identical to what the A56 reports. **The mirror reproduces bug #5's
+exact abort, on the same thread.**
+
+### The backtrace names the call
+
+    #08 art::Thread::DecodeJObject(_jobject*)          <- the invalid jobject is decoded here
+    #09 art::JNI::GetArrayLength(JNIEnv*, jarray)      <- called with a stale jarray
+    #10 libAngryBirdsClassic.so + 0xe394               <- our shim
+
+There are exactly four `GetArrayLength` call sites in the shim (`jni_entry.c:4227, 4232, 4330`, plus
+the `case 171` passthrough), and **every one passes `real_of(ar)`** — the guest-token → real-jobject
+lookup. Reading the surrounding dispatch:
+
+    slots 175-182  New<T>Array              set_r0(tok(jarr_new(...), HK_LOCAL))   <- minted HK_LOCAL
+    slots 183-190  Get<T>ArrayElements      ja = real_of(ar); GetArrayLength(e, ja)
+    slots 191-198  Release<T>ArrayElements  ja = real_of(ar); GetArrayLength(e, ja)
+
+So an array is handed to the guest as an **`HK_LOCAL` token**, and is used again at a later
+`Get`/`Release<T>ArrayElements`. If ART's local-ref frame is popped in between — which is what happens
+when execution crosses a native-method boundary — `real_of()` returns a **dangling** `jobject` and
+CheckJNI aborts on the next decode.
+
+**That is precisely the cause class the record already names**: *"`HK_LOCAL` tokens in a process-global
+handle table outliving ART's per-thread/per-frame local refs"* — now confirmed from a captured death
+rather than inferred, and localised to the array path.
+
+It is also exactly what `ABSHIM_GECFRAME` targets (*"one JNI local-ref frame stack per guest execution
+context"*). **This does not prove the fix works** — it shows the fix is aimed at the mechanism that
+actually fires, which is a weaker and more useful statement.
+
+### ⚠️ Correcting R775iy, one commit old
+
+R775iy wrote: *"the mirror cannot see the failure mode that aborted the phone."* **Too broad.** What
+the mirror could not see is the **JNITLS abort regression** (`delete global reference as local`,
+R775gw) — a failure introduced *by* the fix. Bug #5 itself the mirror reproduces faithfully, with the
+same abort string and thread.
+
+The reason not to run mirror A/Bs for bug #5 is therefore **the rate (0.2 %/entry), not fidelity** —
+and R775iy's arithmetic and recommendation stand unchanged on that basis. The sentence was wrong; the
+conclusion was not.
