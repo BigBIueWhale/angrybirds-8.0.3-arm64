@@ -50625,3 +50625,48 @@ vendored `libunicorn.a` is pinned x86-64 (`file in wrong format`, EM: 62) — so
 `inflate_replay_test` are out of reach, and the suite states that rather than quietly covering less
 than its name suggests. `pngdec_test`'s full 416-file cross-architecture run stays a documented
 procedure rather than a per-commit cost.
+
+
+---
+
+## 🧾 R775jf — **the memory index was propagating a figure the source explicitly retracted, plus a units error that had already cost hours.** Audited and corrected; a gate for it was considered and rejected.
+
+`MEMORY.md` is the file loaded into every new session and is the mechanism the owner named for
+surviving compaction. Three of its lines were audited against what this session established. Two were
+wrong, and both in ways that cause work rather than merely being untidy.
+
+**1. It carried the RETRACTED 39%.** The index said the PNG lever was *"priced at 75% of the decode
+window ≈ 39% of the stall"*. `port/shim/src/pngdec.c:16` says, in the source, in as many words:
+
+    The measured figure is 31%; do not restore the 39%.
+
+39% was the *emulated share*; the measured replacement is **2.0x ⇒ ~600 ms of a 1,914 ms stall = 31%**,
+because an emulated share is not a saving (R775gs). The index had been handing every new session the
+number the record had already withdrawn. Now corrected, and it states the retraction inline so the
+next reader sees *why* rather than just a different number.
+
+**2. It carried the units error that cost this session hours.** The index said bug #5 reproduces at
+*"~1 death per 40–60 entries across 4 parallel containers"* — a **pooled** figure read as
+per-container. Measured directly: **2 deaths / 997 entries = 0.201 %/entry**. That 4× error is what
+made R775gw's 120-entry and R775iu's 400-entry A/Bs underpowered. The line now carries the measured
+rate, the units warning, and the standing rule: **use the mirror to reproduce for diagnosis, never to
+validate a fix; never run another 200-entry bug #5 A/B.**
+
+(A third line, bug #5's "Fix not yet written", was corrected in the previous commit. The gbins line was
+checked and is current.)
+
+### A gate for this was considered and deliberately NOT built
+
+The obvious follow-through is "make retracted figures un-restorable" — extract `do not restore the
+<N>` markers and fail if `<N>` reappears. It was rejected, for reasons worth recording:
+
+* **There is exactly one machine-checkable marker in the whole tree** (`pngdec.c:16`). The other five
+  retraction-style rules are prose about non-numeric claims (*"never quote a stub name without its
+  synthesis set"*), which no grep can enforce.
+* **The check would fail on correct text.** The fix written above deliberately says *"It is 31%, NOT
+  39%"* — a retracted figure appearing **beside its correction** is exactly what good practice looks
+  like, and a naive matcher flags it. Distinguishing "asserted" from "retracted" needs parsing prose,
+  which is brittle in precisely the way that produces a gate people learn to bypass.
+
+**One case plus fragile detection is not a gate; it is a liability.** Recorded as a manual audit item
+instead: when a figure is retracted in source, grep `MEMORY.md` for the old value in the same change.
