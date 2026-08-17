@@ -50499,3 +50499,48 @@ occurred in either arm.** Two different observables, both negative.
 **Net:** the promotion is not obviously leaky, so the second of bug #5's two recorded failure modes has
 no supporting evidence on the mirror at this length. The deciding observation is unchanged and remains
 the A56.
+
+
+---
+
+## 🎯 R775jd — **the PNG decoder is now validated as ARM64 codegen, not just x86: 387 identical, 29 declined, 0 mismatched.** The artifact that ships had never been executed anywhere.
+
+Every correctness claim for `pngdec.c` — 387/387 files, 26,001 live rows, ASan/UBSan clean — was
+produced by **x86** builds. The APK the A56 installs is **arm64**, built by a different compiler
+backend, and R775iq had just shown that "validated" can be true of the host and mirror while false of
+the phone's artifact. So the same question applies to the decoder's code generation, and it had never
+been asked.
+
+### The port's "arm64 execution is closed" is true of the APP, not of a translation unit
+
+R714 re-tested and held that the ported app cannot be executed on arm64 off-device. That remains true.
+But **`qemu-aarch64` binfmt is registered on this host**, and `arm64v8/gcc:12` provides
+`aarch64 gcc 12.5.0` with `zlib.h` — enough to compile and run `pngdec.c` + its harness as a *unit*.
+Whole-app execution and unit execution are different questions, and only the first was closed.
+
+### Result
+
+    corpus                       416 PNGs from work803 (387 in-scope + 29 decline cases)
+    C decoder, compiled+run on   AARCH64  (uname -m = aarch64)
+    reference                    port/shim/test/pngdec_ref.py, an INDEPENDENT implementation
+
+    identical: 387    declined by both: 29    MISMATCHED: 0
+
+The 387 matches the x86 figure exactly, so the two backends agree file-for-file on the whole corpus.
+
+### Method note — the first attempt was wrong and was abandoned, not endured
+
+Running the *whole suite* inside the aarch64 container was the obvious move and produced nothing after
+ten minutes: the bottleneck is `pngdec_ref.py` decoding large atlases in pure Python **under qemu
+emulation**. The reference output is architecture-independent, so it only ever needed to run once on
+x86; only the C decoder needs the emulated CPU. Restructured that way it completes quickly. (The stuck
+container was stopped **by its exact ID**, after confirming from `docker inspect` that it was mine.)
+
+### ⚠️ Limits
+
+* This validates the **decoder translation unit's** arm64 codegen. It says nothing about the rest of
+  the arm64 shim, which still cannot be executed off-device.
+* `qemu-aarch64` implements aarch64 semantics but is **not the A56's CPU**. It would not catch an
+  errata-level or microarchitectural difference — though for pure integer/memory C over a byte buffer
+  there is little room for one.
+* It does not make the decoder's *benefit* on the phone known; that is still the queued A/B.
