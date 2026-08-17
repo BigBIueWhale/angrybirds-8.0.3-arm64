@@ -8100,6 +8100,31 @@ static void rf_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
         LOG("[rowfast] %lu row(s) served natively, %lu declined to the guest", rf_served, rf_declined);
 }
 #endif
+#ifdef ABSHIM_LZMACALLER
+/* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
+ * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
+ * for PNG the whole chain was located (AAsset_getBuffer for the bytes, png_read_row at
+ * engine+0x6ed240 for delivery), and nothing equivalent exists for 7z.
+ *
+ * This is PNGCALLER's technique (R775hp) pointed at LZMA: log the distinct guest LRs at the decoder
+ * entry. Each LR names a call site, and the set of them is the caller chain to walk up. Distinct
+ * values only, so a per-call hook does not flood the log. Observation only. */
+static struct { uint32_t lr; unsigned long n; } lzc[16];
+static unsigned lzc_n;
+static void lzmacaller_note(uc_engine *uc, const char *which){
+    uint32_t lr = 0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    for (unsigned i = 0; i < lzc_n; i++) if (lzc[i].lr == lr) { lzc[i].n++; return; }
+    if (lzc_n < 16) { lzc[lzc_n].lr = lr; lzc[lzc_n].n = 1; lzc_n++;
+        LOG("[lzmacaller] %s call site #%u: guest LR=0x%08x = engine+0x%06x",
+            which, lzc_n, lr, (unsigned)(lr - RG_ENGINE)); }
+}
+static void lzmacaller_inner(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u; lzmacaller_note(uc, "LzmaDec-inner");
+}
+static void lzmacaller_outer(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u; lzmacaller_note(uc, "LzmaDec_DecodeToBuf");
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8239,6 +8264,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[rowfast] uc_hook_add FAILED — rows stay emulated");
         else LOG("[rowfast] armed on png_read_row (engine+0x6ed240) — serving rows from a natively "
                  "decoded image and skipping the guest body. Check [pngerrcnt] reads 0/0.");
+    }
+#endif
+#ifdef ABSHIM_LZMACALLER
+    {   uint64_t i = (uint64_t)(RG_ENGINE + 0x768dc0u);   /* LzmaDec inner  (R775hp) */
+        uint64_t o = (uint64_t)(RG_ENGINE + 0x76a2f8u);   /* LzmaDec_DecodeToBuf */
+        static uc_hook h_lci, h_lco;
+        if(uc_hook_add(G.cpu.uc,&h_lci,UC_HOOK_CODE,(void*)lzmacaller_inner,0,i,i)
+        || uc_hook_add(G.cpu.uc,&h_lco,UC_HOOK_CODE,(void*)lzmacaller_outer,0,o,o))
+            LOGE("[lzmacaller] uc_hook_add FAILED — no caller data");
+        else LOG("[lzmacaller] armed on LzmaDec inner (engine+0x768dc0) and DecodeToBuf "
+                 "(engine+0x76a2f8) — logging distinct guest LRs to find the 7z integration point.");
     }
 #endif
 #ifdef ABSHIM_PNGERRCNT

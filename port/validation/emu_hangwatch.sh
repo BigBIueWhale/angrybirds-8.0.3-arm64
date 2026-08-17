@@ -68,7 +68,11 @@ PKG=com.rovio.angrybirds
 # build deleted another's device evidence"), and the loss would land on whichever container actually
 # caught the rare event. Distinct tag => distinct files.
 RT="${ABSHIM_HANGWATCH_TAG:+_$ABSHIM_HANGWATCH_TAG}"
-OUT=reports/shots; mkdir -p "$OUT"; LOG="$OUT/emu_hangwatch${RT}.txt"; : >"$LOG"
+# R775ik: UNLINK before truncating. These harnesses run as root inside the emulator container, so the
+# file they leave behind is root-owned; a later host-side run then dies on `Permission denied` at the
+# `: >` and never captures anything. That cost one capture on 2026-08-17. The DIRECTORY is user-owned,
+# so `rm -f` always succeeds where truncation cannot, and the fresh file belongs to whoever runs.
+OUT=reports/shots; mkdir -p "$OUT"; LOG="$OUT/emu_hangwatch${RT}.txt"; rm -f "$LOG" 2>/dev/null; : >"$LOG"
 say(){ echo "$@" | tee -a "$LOG"; }
 FAIL=0
 
@@ -323,7 +327,7 @@ say ""
 # how one fps A/B was run and lost. A measurement harness that does not capture the measurement is
 # not a harness.
 { echo "== instrument lines (last of each) =="
-  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk slowprof gbinsck mixidle sheettime pngspan rowsplit pngcaller pngstruct rowverify rowfast pngerrcnt AAsset_getBuffer lzmaspan pngfast zfast lzmatime; do
+  for tag in slowsplit shaderprof gprof callerprof slowcall hot-stub framehist jnireflog gecframe jnitls perf brtime gwalk slowprof gbinsck mixidle sheettime pngspan rowsplit pngcaller pngstruct rowverify rowfast lzmacaller pngerrcnt AAsset_getBuffer lzmaspan pngfast zfast lzmatime; do
       # gprof prints a RANKED table, so its tail is the COLDEST rows — reading it from the end is a
       # defect this repo has now hit four times (R775bz twice, R775eo, and again here). Take enough
       # lines to hold a whole table for ranked tags; the last dump's head is then the top of it.

@@ -49388,3 +49388,119 @@ so is more useful than a plan that pretends the format is known.
 That is weaker than `pngdec.c`'s independent-implementation standard (a decoder reverse-engineered
 from the guest and checked against the guest shares its assumptions), and the weakness must be stated
 rather than glossed if that route is taken.
+
+---
+
+
+## 💰 R775ij — **THE 7z LEVER IS PRICED: ~153 ms per level entry, LARGER than the PNG skip that was just shipped. And unlike `.lua`, it is a real format with reference tooling.**
+
+Priced before building, per R775gs. The 8 `.stream.7z` archives the mirror actually processes:
+
+    0.48 MB packed  ->  7.4 MB raw
+    native 7z decode of all 8      : 48 / 48 / 47 ms   (and that INCLUDES 8 process startups)
+    emulated, same archives        : 577.9 ms over 3 entries (~20 decodes, several read 3x)
+    normalised to ~20 decodes      : native ~120 ms  vs  emulated 578 ms  =  ~4.8x
+    => ~458 ms saved per 3 entries =  **~153 ms per level entry**
+
+For comparison the PNG skip, now shipped and validated, is **~112 ms per entry** (R775ih). **This is
+the bigger item**, and it sits behind a standard container rather than the opaque `.lua` wrapper
+(R775ii).
+
+**The verification story is as strong as PNG's, which was the doubt R775ic raised.** `7z` and `7za`
+are present in the `ab-port` image, so a native decoder can be checked against independent tooling on
+every archive in the tree — the two-implementations-agree standard `pngdec.c` met with 387/387 files.
+R775ic's worry about having no reference applies to `.lua`, not here.
+
+### ⚠️ What is NOT priced, and must be before any of this is believed
+
+* **The integration point is unknown.** For PNG the whole chain was located — `AAsset_getBuffer` for
+  the bytes, `png_read_row` at `engine+0x6ed240` for delivery. Nothing equivalent has been found for
+  7z: where the guest reads a `.stream.7z`, what it does with the output, and whether a decoded buffer
+  can be handed back at all. That is the same reverse-engineering that took most of this session for
+  PNG, and it is not done.
+* **The 48 ms is host x86, not the A56.** R775hy's warning stands: a mirror ratio is not a phone ratio.
+* **The attribution trap will apply again.** R775ih's 5.47x was an artifact of measuring only the gaps
+  where work was removed while the added work landed elsewhere. Any 7z result must be measured on the
+  TOTAL timeline, not on `.stream.7z`-owner gaps.
+* **`.lua` is not part of this.** Its 562 ms (~187 ms/entry) stays unreachable until its container is
+  identified (R775ii). Adding the two together would be exactly the kind of arithmetic this record
+  keeps having to retract.
+
+**Recommended order:** finish the PNG work on the phone first — it is built, validated, and its A/B
+also calibrates how mirror ratios transfer to the A56, which is the number every estimate here needs.
+
+
+---
+
+## 🎯 R775ik — **THE 7z INTEGRATION POINT IS FOUND: `io::detail::ZipFileLZMA`, funnelling through ONE call site at `engine+0x6cde1c`.** R775ij named this as the single unknown blocking the 7z lever; it is now known.
+
+R775ij priced the 7z lever at ~153 ms/entry and then said plainly what was missing: *"The integration
+point is unknown ... where the guest reads a `.stream.7z`, what it does with the output, and whether a
+decoded buffer can be handed back at all."* This entry answers the first two. The third is still open.
+
+### How it was found
+
+`ABSHIM_LZMACALLER` — the PNGCALLER technique aimed at LZMA. It hooks both LZMA entries and logs the
+DISTINCT guest LRs, so one short capture enumerates every call site instead of one per run:
+
+    [lzmacaller] LzmaDec-inner       #1  LR = engine+0x76a124
+    [lzmacaller] LzmaDec-inner       #3  LR = engine+0x76a7ec
+    [lzmacaller] LzmaDec-inner       #4  LR = engine+0x769f94
+    [lzmacaller] LzmaDec_DecodeToBuf #2  LR = engine+0x6cdf28      <-- the only one outside LZMA
+
+Three of the four are internal LZMA plumbing. Two (`0x769f94`, `0x76a124`) lie between the inner
+decoder and `DecodeToBuf`. The third, `0x76a7ec`, is **above** `0x76a2f8` and so is not covered by a
+naive "between the two hooked entries" range — it is inside `LzmaDec_DecodeToBuf`'s **own body**, at
+the `bl 0x768dc0` sitting at `0x76a7e8`, confirmed by there being **zero** intervening function
+prologues between `0x76a2f8` and it. (The first draft of this entry asserted a `0x768dc0`–`0x76a2f8`
+range that `0x76a7ec` falls outside; the claim was checked rather than left to read plausibly.)
+
+**Exactly one call site is outside the LZMA implementation.** 3 level entries on the mirror,
+`--network none`.
+
+The probe's distinct-LR table holds **16** entries and silently stops recording past that. **4 were
+seen, so the cap did not bind here** — but it is stated because a bounded instrument that does not say
+so reads as exhaustive, and this record has been burned by exactly that (the `emu_hangwatch.sh`
+last-25-`[slowcall]`-lines truncation, which made two overlapping distributions look disjoint).
+
+### The chain, verified instruction by instruction
+
+    engine+0x6cdf24:  bl 0x76a2f8           -> LzmaDec_DecodeToBuf   (LR 0x6cdf28, matches the probe)
+    engine+0x6cde1c:  push {r4-r11, lr}     -> enclosing fn prologue
+    engine+0x6cde20:  sub sp, sp, #131072   -> a 128 KB stack scratch buffer, then #300 more
+
+Callers, by an exhaustive scan of `.text` for ARM `BL` encodings targeting each address:
+
+    0x6cd3b4  (vtable slot)  ->  0x6ceb9c  ->  0x6cde1c  ->  LzmaDec_DecodeToBuf
+       0 direct       1 direct        1 direct
+
+`0x6cd3b4` has **zero** direct callers because it is reached through a vtable. It is stored exactly
+once in the whole file, at `.data.rel.ro` offset `0xaabd78`, as `vfn[2]` of a vtable whose typeinfo
+name string is `N2io6detail11ZipFileLZMAE` = **`io::detail::ZipFileLZMA`**.
+
+### The string evidence agrees
+
+The engine's only `.7z` literal sits at `0xa18d2c`, immediately followed by:
+
+    'streamFile: %s, or zip not found'
+    'Sheet %s needs to be packed with stream!!!!!!'
+
+Sheets are the atlases. So the class that owns this decode funnel is the one that serves the stream
+archives, reached by composing a `.7z` name — which is why `.stream.7z` never appears as a literal.
+
+### ⚠️ What this does NOT establish
+
+* **It is not a saving.** R775gs, and R775ih's retraction: attribution is not removability and an
+  emulated share is not a saving, because the replacement work is not free. `pngdec.c` measured 2.0x,
+  not the 4x its emulated share implied.
+* **Substitution feasibility is still unproven** — R775ij's third question. A 128 KB *stack* buffer is
+  a materially harder hand-back than PNG's: `pngdec.c` could decode the whole file up-front at
+  `AAsset_getBuffer` because it shared no state with the guest, whereas this funnel is mid-call with
+  the guest's own frame live. Whether a decoded buffer can be written back at all is not yet shown.
+* **`ZipFileLZMA` is a name, not a measurement.** That this class owns the LZMA decode time priced in
+  R775ij follows from it being the only non-LZMA caller, not from a per-class timing.
+* **Mirror, not phone.** Every address here is the x86 mirror's `libengine32.so`. R775hy stands.
+
+**Ordering is unchanged.** R775ij's own recommendation still governs: finish the PNG work on the A56
+first, because that A/B is what calibrates how a mirror ratio transfers to the phone — the number this
+estimate, and every other one here, is quoted in.
