@@ -2350,6 +2350,31 @@ A56 before it reached the menu (R775ge). Also, the mirror's 2.0x may understate 
 emulated decode runs at ~26 MB/s effective against the host's 197 MB/s native, so the ratio there
 could be larger (R775hy). It could equally be smaller. **Neither guess is worth acting on.**
 
+**Building the two APKs** (the x86 mirror script cannot make an APK the phone will run):
+
+    # baseline = the shipped deliverable, nothing to build
+    docker run --rm --network none -v "$PWD":/work -e ABSHIM_ROWFAST=1 \
+        ab-port bash /work/port/build_apk.sh
+    # -> out/angrybirds-8.0.3-arm64-...-rowfast.apk   (implies ROWVERIFY's decoder + PNGERRCNT)
+
+    # and the FORCED-DECLINE variant, which MUST be run at least once before trusting the skip:
+    docker run --rm --network none -v "$PWD":/work -e ABSHIM_ROWFAST=1 \
+        -e ABSHIM_ROWFAST_DECLINE_N=3 ab-port bash /work/port/build_apk.sh
+    # every 3rd image falls back to the guest. R775hw saw declined=0 over 42 images, so the fallback
+    # has NEVER executed; this is what proves it works before a phone relies on it.
+
+**THE PREDICTION, stated before the measurement so the phone can contradict it.** The A56 capture
+(R775hn) has the selector open at **1,914 ms**, of which **1,202 ms is PNG decode** over 13 atlases.
+At the mirror-measured 2.0x the decode becomes ~600 ms:
+
+    predicted selector open after the skip:  ~1,300 ms   (from 1,914 ms)
+    predicted saving:                        ~600 ms     (~31%)
+
+**If it lands near 1,900 ms the mirror's 2.0x did not transfer and the change does not ship** — however
+good the offline numbers are. Near 1,300 ms, the prediction held. **Far below 1,300 ms is also
+suspicious** and worth investigating rather than celebrating: it would mean something other than the
+decode changed.
+
 **The A/B, once a skip build exists and has passed its own gates:**
 
     1. bash port/validation/restore_clean.sh          # known-good baseline, normal audio

@@ -8041,6 +8041,65 @@ static void pngwarn_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u){
     if (g_pngwarn <= 4ul) LOG("[pngerrcnt] libpng WARNING callback fired (#%lu)", g_pngwarn);
 }
 #endif
+#ifdef ABSHIM_ROWFAST
+/* R775ia: THE SKIP. Supplies each row from the natively decoded image and returns, instead of letting
+ * the guest's libpng driver produce it. This is the change R775hv measured at 2.0x (~31% of the
+ * selector stall, ~168 ms per level entry).
+ *
+ * It is only defensible because of what came first, and none of it should be skipped if this is ever
+ * rewritten: 387/387 files byte-identical to an independent decoder (R775ht), 26,001 LIVE rows
+ * byte-identical to what this very function produced (R775hw), 10 malformed inputs clean under
+ * ASan/UBSan, and the row offset settled by COUNTING both candidates rather than choosing one --
+ * pixels start at row_buf+1, and a wrong guess there shifts every pixel one byte while still
+ * rendering a plausible game.
+ *
+ * WHAT THE SKIP MUST REPRODUCE. png_read_row stores NOTHING to png_struct itself (R775hx) -- every
+ * access against png_ptr in its 416 bytes is a load -- so the state changes happen in its callees.
+ * Two consequences:
+ *   row_number (0x1d8) must be advanced here, or libpng believes it is still on row 0.
+ *   The IDAT stream is left unconsumed. Nothing here can fix that; ABSHIM_PNGERRCNT exists to detect
+ *   whether it matters, by counting libpng's own error/warning callbacks. A baseline of 0/0 must be
+ *   established BEFORE this flag is used, or a clean count here proves nothing.
+ *
+ * Declines to the guest whenever anything does not line up: no decoded image, stride mismatch, row
+ * past the end. A decline is the safe direction -- the guest simply does the work. */
+extern abshim_png abshim_rv_img;
+extern int        abshim_rv_have;
+static unsigned long rf_served, rf_declined, rf_images;
+static uint32_t rf_last_png;
+static void rf_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
+    (void)a;(void)z;(void)u;
+    if (!abshim_rv_have) { rf_declined++; return; }
+#ifdef ABSHIM_ROWFAST_DECLINE_N
+    /* R775ic: FORCE the fallback to run. R775hw reported declined=0 over 42 images -- every one was
+     * the supported shape -- which means the decline path has NEVER executed. Under ROWVERIFY that is
+     * harmless; under the skip it is the safety mechanism itself, and an untested safety mechanism is
+     * the thing this record refuses to accept. Declining every Nth image proves the guest still
+     * renders those correctly BEFORE a user's device is the first to try it. */
+    { uint32_t p0 = 0; uc_reg_read(uc, UC_ARM_REG_R0, &p0);
+      if (p0 && p0 != rf_last_png) { rf_last_png = p0; rf_images++; }
+      if (rf_images && (rf_images % (unsigned long)(ABSHIM_ROWFAST_DECLINE_N)) == 0ul) {
+          rf_declined++; return; }                       /* let the guest decode this whole image */
+    }
+#endif
+    uint32_t png = 0; uc_reg_read(uc, UC_ARM_REG_R0, &png);
+    if (!png) { rf_declined++; return; }
+    uint32_t rb = 0, buf = 0, rn = 0;
+    if (uc_mem_read(uc, png + 0x1d0, &rb,  4) != UC_ERR_OK ||
+        uc_mem_read(uc, png + 0x1e0, &buf, 4) != UC_ERR_OK ||
+        uc_mem_read(uc, png + 0x1d8, &rn,  4) != UC_ERR_OK) { rf_declined++; return; }
+    if (!rb || !buf || rb != abshim_rv_img.stride || rn >= abshim_rv_img.h) { rf_declined++; return; }
+    const unsigned char *src = abshim_rv_img.pixels + (size_t)rn * abshim_rv_img.stride;
+    if (uc_mem_write(uc, buf + 1u, src, rb) != UC_ERR_OK) { rf_declined++; return; }  /* row_buf+1 */
+    uint32_t nrn = rn + 1u;
+    if (uc_mem_write(uc, png + 0x1d8, &nrn, 4) != UC_ERR_OK) { rf_declined++; return; }
+    uint32_t lr = 0; uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);                 /* return without running the guest body */
+    rf_served++;
+    if ((rf_served % 4000ul) == 1ul)
+        LOG("[rowfast] %lu row(s) served natively, %lu declined to the guest", rf_served, rf_declined);
+}
+#endif
 static void *stderr_pump(void *p){ int fd=(int)(long)p; char buf[512],line[640]; int c=0;
     for(;;){ int n=(int)read(fd,buf,sizeof buf); if(n<0) continue; if(n==0) break;
         for(int i=0;i<n;i++){ char ch=buf[i];
@@ -8171,6 +8230,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
         || uc_hook_add(G.cpu.uc,&g_cc_h2,UC_HOOK_CODE,(void*)cc_pos_cb,0,pos,pos))
             LOGE("[callcost] uc_hook_add FAILED — no call-path pricing");
         else LOG("[callcost] armed at engine+0x7c8348/0x7c800c (COUNT ONLY = lower bound on interception)");
+    }
+#endif
+#ifdef ABSHIM_ROWFAST
+    {   uint64_t e = (uint64_t)(RG_ENGINE + 0x6ed240u);   /* png_read_row (R775hp) */
+        static uc_hook h_rf;
+        if(uc_hook_add(G.cpu.uc,&h_rf,UC_HOOK_CODE,(void*)rf_entry,0,e,e))
+            LOGE("[rowfast] uc_hook_add FAILED — rows stay emulated");
+        else LOG("[rowfast] armed on png_read_row (engine+0x6ed240) — serving rows from a natively "
+                 "decoded image and skipping the guest body. Check [pngerrcnt] reads 0/0.");
     }
 #endif
 #ifdef ABSHIM_PNGERRCNT

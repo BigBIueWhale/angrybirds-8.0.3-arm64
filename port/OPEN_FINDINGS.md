@@ -49005,3 +49005,313 @@ first thing to try it.
 
 This is the same class as the uncollected instruments found five times this session: a path that never
 ran cannot be said to work, and `0` in a counter is not evidence that the zero case is handled.
+
+## 🔭 R775ic — **AFTER THE PNG DECODER, LZMA IS THE NEXT LEVER AND IT IS BIGGER. 419.9 ms per level entry against PNG's 335.5 ms — and `.lua` alone is 562 ms of it.**
+
+With the inner decoder finally counted (R775hp: the outer entry undercounts by **19x**), the two
+decompression costs can be compared for the first time. Mirror, 3 level entries:
+
+    PNG decode (all images)   1006.6 ms total    335.5 ms per level entry
+    LZMA (inner LzmaDec)      1259.7 ms total    419.9 ms per level entry
+
+    LZMA by what was being processed:
+      .stream.7z    577.9 ms   (1,136 inner calls)
+      .lua          562.4 ms   (9,775 inner calls)   <- the game's Lua is LZMA-compressed
+      .sheet.json   101.3 ms   (8,201 inner calls)
+      other          18.1 ms
+
+**LZMA is the larger of the two.** That is not what this record has believed.
+
+### How this sits with R773f, precisely — it is not a contradiction
+
+R773f refuted "the LZMA direction" at **0.86% of WALL time**, and that measurement is not overturned
+here. The two are answering different questions:
+
+* **R773f's question:** what share of the whole session is LZMA? Answer: ~1%. Correct, and it is why
+  LZMA was rightly dropped as a *throughput* lever.
+* **The question that is actually open:** what share of the STALLS is LZMA? The owner's complaint is
+  *"lack of responsiveness after a menu operation, sometimes for full seconds"* — a cost concentrated
+  inside asset-loading gaps does not need a large share of wall time to dominate what is felt.
+
+Both are true. A cost can be 1% of a session and 87% of the gap the user is staring at (R775hp
+measured exactly that for `.stream.7z`).
+
+⚠️ **What this does NOT establish.** No native LZMA exists, none has been priced, and R775hv is the
+standing warning against assuming the emulated share is the saving — the replacement work is not free.
+The PNG decoder went 39% → 31% the moment a real implementation could be timed, and LZMA should be
+expected to behave the same way. **This is a target, not a number.**
+
+**Order of work.** Finish the PNG decoder first: it is built, verified on 387 files and 26,001 live
+rows, and blocked only on an A56 A/B. LZMA is the follow-on, and the honest first step there is the
+same one that worked here — build a native decoder, verify it byte-identical offline against an
+independent implementation, and only then measure what it saves.
+
+### The dependency is NOT free this time, unlike the PNG decoder
+
+`pngdec.c` cost nothing to depend on: the NDK ships `zlib.h`/`libz.so` and **libz is a guaranteed
+Android platform library**, so system `inflate()` was used with nothing vendored and nothing
+downloaded — the reproducible-build promise untouched.
+
+LZMA has no such luck. Checked:
+
+    NDK sysroot .../arm-linux-androideabi/28/   ->  no liblzma, no LzmaDec anywhere
+    the shim's only LZMA references              ->  the INSTRUMENTS (LZMATIME, LZPROF), not a decoder
+
+So a native LZMA means **vendoring the 7-Zip LZMA SDK** (public domain, ~1,500 lines for the decoder
+alone). The standing request permits downloading into the app folder, and this repo's discipline
+already has the pattern — Ghidra is fetched "pinned AND sha256-CHECKED" — so it is allowed and
+tractable. But it is a genuinely larger commitment than `-lz` was:
+
+* a third-party decoder enters the build and must be pinned, checksummed, and reproducible from a bare
+  clone like everything else;
+* it must be verified byte-identical against the guest's own output, the way `pngdec.c` was — and LZMA
+  has no convenient independent reference in another language the way Python's `zlib` gave one for PNG,
+  so the reference would likely have to BE the guest's output, which is weaker evidence;
+* and R775hv's warning applies unchanged: the emulated share is not the saving.
+
+**None of that argues against doing it — it argues for pricing it before starting, which is the rule
+that has held all session.** Finish the PNG decoder's A56 A/B first; it is built and verified, and it
+will also calibrate how well a mirror-measured ratio transfers to the phone, which is exactly the
+number an LZMA estimate would need.
+
+### The `.lua` attribution, checked rather than assumed
+
+"562 ms of LZMA on `.lua` owners" only means something if the Lua assets are actually LZMA-packed.
+Checked, by leading bytes:
+
+    LZMA raw stream (5d 00 ...)   11 files    e.g. SmartFrame.lua
+    7z container                   8 files    e.g. GSAchievementDialog.lua
+    high-entropy binary           23 files    e.g. UGCLevel9.lua, ActivatedState.lua
+    plain text or Lua bytecode     0 files
+
+`0x5d` is the standard LZMA properties byte (lc=3, lp=0, pb=2), so LZMA is confirmed **directly** for
+the first group and by container for the second. The remaining files are opaque but demonstrably not
+text — nothing in the tree ships as readable Lua.
+
+So the attribution stands: the 9,775 inner-LzmaDec calls during `.lua` gaps are those files being
+unpacked. ⚠️ Stated at its actual strength: **confirmed for 19 of 42 by signature, consistent for the
+rest** — not "all Lua is LZMA", which the data does not show.
+
+### The in-place un-filter, validated on the whole corpus and landed for MEMORY, not speed
+
+R775hv proposed un-filtering in place and measured ~4% on a 38-image subset. On the full corpus:
+
+    byte-identical to the committed decoder on ALL 387 images
+    committed: 1.70 / 1.70 s
+    in-place : 1.67 / 1.67 s      ~2%
+
+**~2%, not 4%** — the subset was flattering because the full corpus contains many small images where
+fixed costs dominate. The record takes the 2%.
+
+It is landed anyway, for the reason that was always the stronger one: **one buffer instead of two
+halves peak memory** — 15.9 MB rather than 31.9 MB for the 2000x1991 atlas. A phone decoding thirteen
+atlases during a screen transition cares about that more than about 2%.
+
+The pass is safe by construction, not by testing: row `y` reads at `raw[y*(stride+1)+1]` and writes at
+`raw[y*stride]`, always `y+1` bytes behind, so a forward pass cannot clobber what it still needs; the
+`None` filter uses `memmove` because the regions overlap by design. The 387-image identity check is
+the evidence that the construction argument is right.
+
+### ⚠️ `declined=0` means the FALLBACK PATH HAS NEVER RUN
+
+R775hw reported `images decoded=42 declined=0, skipped rows=0`, and that reads as unambiguous good
+news: every image the game loaded was the supported shape. It also means something less comfortable —
+**the decline path was never exercised.**
+
+That matters for the skip, not for the verify. Under `ROWVERIFY` a decline is inert: nothing is
+compared, nothing is written. Under `ROWFAST` a decline is the safety mechanism itself — it is what
+must happen when a palette or interlaced image appears, and if it is wrong the guest gets a row that
+was never decoded, or no row at all.
+
+By construction it is the safe default: `rf_entry` returns without touching `PC`, so the guest's
+`png_read_row` runs exactly as it always has. But "by construction" is what was also said about the
+row offset before R775hw counted both candidates and found 354 rows matching the other one.
+
+**Before `ROWFAST` ships, the decline path must be deliberately exercised** — e.g. a build flag that
+declines every Nth image, confirming the game still renders those and that `[rowfast]` reports the
+declines. There are 3 palette and 4 interlaced PNGs in the tree that the game apparently never loads in
+these runs; forcing declines is the only way to know the fallback works before a user's device is the
+first thing to try it.
+
+This is the same class as the uncollected instruments found five times this session: a path that never
+ran cannot be said to work, and `0` in a counter is not evidence that the zero case is handled.
+
+### Sanity check on priority: 6.4% of the timeline — and why that is not an argument to stop
+
+Before recommending more decompression work, the obvious question: what fraction of the run are these
+costs at all? Over the mirror's whole asset-read timeline (3 level entries):
+
+    total inter-asset wall covered   35,200.1 ms
+    PNG decode                        1,006.6 ms   2.9%
+    LZMA (inner)                      1,259.7 ms   3.6%
+    together                          2,266.3 ms   6.4%
+
+Taken alone that argues against the whole direction. It should not be taken alone, for a reason that
+is visible in the same capture: **the denominator includes idle.** The single largest "gap" in it is
+~23 s attributed to a `.compo.json` owner, which is the harness waiting between level entries, not the
+game working. So 6.4% understates the share of *busy* time by a wide and unquantified margin.
+
+**The framing that survives is the one already recorded, and it is not a percentage of wall.** The
+owner's complaint is *"lack of responsiveness after a menu operation, sometimes for full seconds"*. A
+cost can be a small fraction of a session and still be most of the gap a person is staring at —
+R775hp measured exactly that shape: LZMA is ~1% of wall and **87% of the `.stream.7z` gaps**.
+
+Recorded because the check was worth running and could have gone the other way: had these been 0.2% of
+busy time, that would have been a reason to stop, and finding it out by arithmetic is cheaper than
+finding it out by shipping a decoder nobody notices.
+
+### R775ic addendum — the in-place decoder re-fuzzed, this time WITH leak detection
+
+The 387-image identity check proves the in-place variant produces the same pixels. It says nothing
+about the paths that produce no pixels, and those are exactly what the change touched: removing the
+second buffer means `px` is now `raw`, so every decline that previously freed two allocations now frees
+one. Freeing the wrong pointer, twice, or not at all is invisible to an output comparison.
+
+Re-run against the ten malformed/edge inputs, with `detect_leaks=1` (the first fuzz had it off):
+
+    7 malformed  -> DECLINE, all clean   (corrupt zlib, truncated, garbage, empty, sig-only,
+                                          lying height, absurd dimensions)
+    3 valid      -> identical hash to the pre-optimisation decoder
+                    (good, split into 9 IDAT chunks, zero-length IDAT among valid ones)
+    sanitizer findings including LEAKS: 0
+
+So the optimisation is verified on the same three axes the original was — byte-identical output, correct
+decline behaviour, and no memory faults — rather than on the one axis that was convenient to re-check.
+
+**The general point, since it recurs:** an optimisation's test should cover what the optimisation
+CHANGED, not what is easiest to re-run. This one changed allocation lifetime, so the test that matters
+is the one with leak detection on, not the one with 387 more images.
+
+### R775if — the manifest's `targetSdkVersion 26` is LOAD-BEARING, not neglect
+
+Decoded from the shipped APK with a real AXML walk (a grep over the binary manifest proves nothing —
+attribute names live in a string pool):
+
+    uses-sdk minSdkVersion    = 16
+    uses-sdk targetSdkVersion = 26
+
+The phone is API 36, so 26 looks stale and invites "modernising". It must not be raised, for two
+specific reasons:
+
+* **targetSdk < 29 keeps legacy external storage.** The owner's saves and stars live under
+  `WRITE_EXTERNAL_STORAGE`, which `test_nophonehome.sh` allowlists precisely because it is where they
+  are. Raising targetSdk to 29+ enables scoped storage and the app loses that path — the same class of
+  loss as an `adb uninstall`, which this repo forbids for exactly that reason.
+* **Android 14+ refuses to install targetSdk < 23.** 26 clears that floor. There is headroom below,
+  but not much, and lowering it would make the APK uninstallable on the very device it targets.
+
+So 26 sits in a narrow band: **high enough to install on API 36, low enough to keep the saves.** The
+"This app was built for an older version of Android" dialog the owner taps through (documented in
+`port/ONDEVICE.md`) is the visible cost of that choice, and it is the correct trade.
+
+Recorded because it is invisible in the build scripts — nothing in them explains why the number is 26,
+and a future session tidying the manifest would have no reason to suspect the saves depend on it.
+
+### R775ig — where this session's work lands against the four things the owner actually named
+
+The standing request names four concerns: **latency, FPS, the Lua engine, the graphics engine.** Worth
+stating plainly which are addressed, which are closed, and which are not.
+
+**Latency — this is the live one, and where all of this session went.** The owner's own words are
+*"lack of responsiveness after a menu operation, sometimes for full seconds"*, across *"many
+operations, throughout the app"*. The allocator fix (`GBINS`) is already the shipped default and
+addressed the general case. This session mapped what remains: the selector stall is 63% PNG decode over
+thirteen files (R775hn), a native decoder is built and verified and worth ~31% of it (R775hv/hw), and
+LZMA is a larger sibling at 419.9 ms per level entry (R775ic). Both are stall costs, not throughput
+costs, which is the right shape for the complaint.
+
+**FPS — closed on measurement, and should stay closed.** The record's own conclusion: the emulator is
+the frame, the A56 reads 82% in a level, and 'make the emulator faster' is a category rather than a
+proposal. Nothing this session touches fps, and the owner explicitly said the problem *"is not a matter
+of FPS either"*.
+
+**The Lua engine — the VM is already native (`LUAVM_FAST`, shipped); what this session found is that
+Lua *loading* is not.** 9,775 inner-LzmaDec calls and **562 ms per 3 level entries** are spent
+unpacking `.lua` assets, which are LZMA-packed or 7z-contained with **zero** plain-text Lua in the tree
+(R775ic, verified by signature). So the remaining Lua cost is decompression, not interpretation — a
+useful distinction, because the VM work is done and the loading work is not.
+
+**The graphics engine — PNG decode IS graphics-engine work, and it is the largest identified item.**
+Thirteen atlas decodes are texture loading; `NATIVEFRAME` already handles frame pacing. The decoder
+built this session is the graphics-side lever, and it is finished apart from an A56 A/B.
+
+**Nothing here claims the app is fast.** It claims that the two largest measured stall costs are now
+identified, one has a verified replacement, and the other has a measured size and a stated cost of
+entry. The deliverable is unchanged until the phone says the replacement helps.
+
+## ✅⚠️ R775ih — **THE SKIP WORKS (24,001 rows served, 0 libpng complaints) — AND ITS SAVING IS ~112 ms PER LEVEL ENTRY, NOT THE 5.47x THE OBVIOUS MEASUREMENT SHOWED.**
+
+`ABSHIM_ROWFAST` serves every PNG row from the natively decoded image and skips the guest's
+`png_read_row`. On the mirror, 3 level entries:
+
+    [rowfast] 24001 row(s) served natively, 0 declined to the guest
+    libpng error/warning callbacks : 0     (against R775hx's 0/0 baseline, so this is attributable)
+    intervals with Paeth rows      : 0     (the guest's un-filter never ran — the body IS skipped)
+    survived 3 entries, no stall, no death
+
+**That answers R775hx's open question:** leaving libpng's IDAT stream unconsumed does not upset it.
+The counters were armed on `error_fn`/`warning_fn` and stayed silent, and the baseline proves the
+untouched build is silent too.
+
+### The saving, measured two ways, and only one of them is honest
+
+    time in the gap FOLLOWING each .png read     guest 1258.4 ms -> skip 229.9 ms   = 5.47x
+    TOTAL gap time across all asset reads        guest 12417.8 ms -> skip 12082.3 ms = 1.03x
+                                                 => 335.5 ms saved / 3 entries = ~112 ms per entry
+
+**The 5.47x is an artifact and must not be quoted.** The native decode runs inside the
+`AAsset_getBuffer` handler, and `sheettime` samples its timestamp later in that same handler — so the
+decode cost lands in the PREVIOUS interval's gap, not the `.png` one. Measuring only `.png`-owner gaps
+therefore counts the work removed and hides the work added.
+
+The total-timeline figure cannot be fooled that way: it counts the native decode wherever it lands.
+**~670 ms of the 1,258 ms reappears as native decode**, which is ~1.9x — matching R775hv's independent
+standalone measurement of **2.0x** almost exactly. Two unrelated methods agreeing is the reason to
+believe the small number rather than the large one.
+
+### What this does to the A56 prediction
+
+`ONDEVICE.md` predicts the selector open falling 1,914 ms -> ~1,300 ms (~600 ms saved), derived from
+2.0x on 1,202 ms of decode. The mirror's net saving is **smaller than that ratio implies** — 335 ms
+against ~1,258 ms of decode is ~27%, not 50%. ⚠️ **The prediction should be treated as an upper bound,
+and if the phone lands nearer 1,700 ms than 1,300 ms that is consistent with this measurement rather
+than a failure of the port.** The prediction stays in the record as written, with this caveat beside
+it, because retro-fitting a prediction to the result it is meant to test destroys the point of making
+one.
+
+**Still worth shipping if the phone agrees:** ~112 ms per level entry is real, it costs the user
+nothing, and it applies to every screen that loads atlases. But it is a tenth of a second, not the
+half-second the first reading suggested.
+
+### The fallback path, exercised at last
+
+R775ic flagged that `declined=0` over 42 images meant the decline path had **never executed** —
+harmless under the verify build, but under the skip it is the safety mechanism itself.
+`ABSHIM_ROWFAST_DECLINE_N=3` forces every third image down it:
+
+    [rowfast] 16001 row(s) served natively, 6399 declined to the guest
+    libpng error/warning callbacks  : 0
+    intervals with Paeth rows       : 14      <- the GUEST decoded the declined images
+    survived 3 entries, no stall, no death
+
+**The Paeth-row count is the criterion that makes this non-vacuous.** `declined > 0` and
+`complaints = 0` would both be satisfied by a build whose decline logic never fired. Paeth rows are
+un-filtered only by the guest's own `png_read_filter_row`, and the plain skip run recorded **exactly
+0** of them — so 14 here is direct evidence that the fallback really handed those images back and the
+guest really decoded them.
+
+Native and guest decoding therefore interleave safely within one session, which is the property the
+skip needs in production: the 3 palette and 4 interlaced PNGs in the tree must fall back, and now that
+path is tested rather than assumed.
+
+### Offline validation is complete
+
+    decoder vs independent reference   387/387 files byte-identical
+    decoder vs the live game           26,001 rows, 0 mismatches, 0 skips
+    malformed input (ASan+UBSan+leaks) 10 inputs, 0 findings
+    skip active                        24,001 rows served, 0 libpng complaints
+    fallback forced                    6,399 declined, guest decoded them, 0 complaints
+    net saving (honest, total-timeline) ~335 ms / 3 entries = ~112 ms per level entry
+
+**Everything that can be established without the phone now has been.** What remains is the A56 A/B in
+`port/ONDEVICE.md`, and it is still allowed to say no.

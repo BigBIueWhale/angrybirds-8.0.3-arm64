@@ -995,6 +995,25 @@ fi
 # and this is the instrument that says whether that is LZMA. Unmeasurable on the phone until now.
 if [ "${ABSHIM_LZMATIME:-0}" = 1 ]; then AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LZMATIME"
     OUT_APK="${OUT_APK%.apk}-lzmatime.apk"; fi
+# ABSHIM_ROWVERIFY / ABSHIM_PNGERRCNT / ABSHIM_ROWFAST — R775ht/hx/ia. The native PNG decoder
+# (port/shim/src/pngdec.c) and its guards, so the A56 A/B in port/ONDEVICE.md is actually buildable.
+# MODS_EXTRA is appended to MODS before SRCS is built, so this is the correct place: adding the module
+# later compiles nothing and the link then fails on an undefined abshim_png_decode (R775hu hit exactly
+# that on the x86 side). -lz is added ONLY under these flags — an unconditional -lz would put a
+# DT_NEEDED on libz into the DELIVERABLE and change its bytes for nothing.
+if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ] || [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then
+    MODS_EXTRA="$MODS_EXTRA pngdec"; PNGDEC_LZ="-lz"
+fi
+if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWVERIFY"; OUT_APK="${OUT_APK%.apk}-rowverify.apk"
+fi
+if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PNGERRCNT"; OUT_APK="${OUT_APK%.apk}-pngerrcnt.apk"
+fi
+if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWFAST -DABSHIM_ROWVERIFY -DABSHIM_PNGERRCNT"
+    OUT_APK="${OUT_APK%.apk}-rowfast.apk"
+fi
 if [ "${ABSHIM_ZFAST:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ZFAST"; MODS_EXTRA="$MODS_EXTRA zfast"
     # The cap is a VALUE, so it must appear in the artifact name: a cap=200 build and a cap=20000
@@ -1227,6 +1246,7 @@ MODS="cpu loader syncode dispatch sched jni_passthrough jni_entry jni_thunks.gen
 # abshim_mix_block — or, worse, linked without the native path while claiming to have it.
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-1}" = 1 ] && MODS="$MODS mixblock"
+PNGDEC_LZ=""
 MODS="$MODS $MODS_EXTRA"
 [ "${ABSHIM_NFVERIFY:-0}" = 1 ]    && MODS="$MODS mixblock"
 [ "${ABSHIM_HALFRATE:-0}" = 1 ] && MODS="$MODS resample2"
@@ -1237,7 +1257,7 @@ SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # NDK r26d defaults to 4 KB; NDK r27+ made 16 KB the default. Same class of modern-Android launch
 # fix as -lm. (The 32-bit engine payload is data the shim maps itself, so only the shim needs this.)
 $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/include -I"$S" $SRCS \
-  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl \
+  -Wl,--start-group $UNI -Wl,--end-group -llog -landroid -lGLESv2 -lEGL -lm -ldl $PNGDEC_LZ \
   -Wl,--no-undefined -Wl,-z,max-page-size=16384 -o /tmp/shim.so
 
 # R733aa: ASSERT EVERY REQUESTED FLAG ACTUALLY REACHED THE BINARY. Ported from

@@ -94,6 +94,7 @@ fi
 # which is how the first attempt at this fix failed.)
 ROWVERIFY_LZ=""
 [ "${ABSHIM_ROWVERIFY:-0}" = 1 ] && { MODS="$MODS pngdec"; ROWVERIFY_LZ="-lz"; }
+[ "${ABSHIM_ROWFAST:-0}" = 1 ] && { MODS="$MODS pngdec"; ROWVERIFY_LZ="-lz"; }
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -537,6 +538,18 @@ fi
 # ABSHIM_PNGERRCNT=1 — R775hx. Counts libpng's own error/warning callbacks. Armed independently so a
 # BASELINE can be taken with no skip in the build: if the untouched game already warns, a skip build
 # that warns proves nothing.
+# ABSHIM_ROWFAST=1 — R775ia. Serves PNG rows from a natively decoded image and skips the guest's
+# libpng row driver. Implies ROWVERIFY's decode side (it needs the decoded image) and PNGERRCNT (a
+# skip that upsets libpng must be detected, not assumed absent). NOT for the deliverable until the
+# A56 A/B in port/ONDEVICE.md says so.
+if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWFAST -DABSHIM_ROWVERIFY -DABSHIM_PNGERRCNT"
+  # ABSHIM_ROWFAST_DECLINE_N=<n> declines every nth image, so the FALLBACK path is exercised rather
+  # than assumed. R775hw saw declined=0 over 42 images: the path has never run (R775ic).
+  if [ -n "${ABSHIM_ROWFAST_DECLINE_N:-}" ]; then
+      CUTFLAG="$CUTFLAG -DABSHIM_ROWFAST_DECLINE_N=$ABSHIM_ROWFAST_DECLINE_N"
+
+  fi
+fi
 if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGERRCNT"; fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWVERIFY"; fi
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PNGSTRUCT"; fi
@@ -810,7 +823,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt ROWFAST:rowfast LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1324,6 +1337,11 @@ if [ "${ABSHIM_PNGCALLER:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngcaller.a
 if [ "${ABSHIM_PNGSTRUCT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngstruct.apk"; fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowverify.apk"; fi
 if [ "${ABSHIM_PNGERRCNT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-pngerrcnt.apk"; fi
+# The decline RATE is a VALUE, so it must appear in the artifact name and must be referenced HERE,
+# in the X86R_APK assignment itself — test_buildnames.sh looks for the flag in this line, and reaching
+# it through a helper variable hides it. Two decline rates are two experiments (R454's bisect produced
+# four identically-named APKs before this check refused them).
+if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowfast${ABSHIM_ROWFAST_DECLINE_N:+-decline$ABSHIM_ROWFAST_DECLINE_N}.apk"; fi
 if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi
