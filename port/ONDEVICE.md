@@ -2482,9 +2482,19 @@ decode changed.
 
 **What decides it, in order:**
 
-* `[pngerrcnt] libpng errors=0 warnings=0` — if this is not zero, STOP and restore. A skip that
-  upsets libpng can still render correct-looking menus for a while; the counter is the only honest
-  signal (R775hx).
+* **libpng must not complain — and the check is two-part, because there is NO summary line
+  (R775jw).** `ABSHIM_PNGERRCNT` logs *only when a callback fires*
+  (`if (g_pngerr <= 4) LOG("[pngerrcnt] libpng ERROR callback fired (#N)")`). A run with zero
+  complaints therefore prints **nothing** — which is indistinguishable from a probe that never armed,
+  the exact ambiguity this record exists to avoid. So check both:
+
+      adb logcat -d -s abshim | grep '\[pngerrcnt\] armed'          # MUST be present -> probe is live
+      adb logcat -d -s abshim | grep 'callback fired'                # MUST be empty  -> zero complaints
+
+  If the `armed` line is missing, the capture proves nothing about libpng and the run must be redone.
+  Only with `armed` present does an empty `callback fired` mean what it looks like. A skip that upsets
+  libpng can still render correct-looking menus for a while; this is the only honest signal (R775hx).
+  Verified on the mirror with the exact flag combination the phone will run (R775jw).
 * `gap=` on the atlas reads should fall by roughly half. If it does not move, the mirror's 2.0x did
   not transfer and the change should not ship, however good the offline numbers look.
 * Anything visually wrong — wrong colours, shifted pixels, garbled atlases — means the row offset or

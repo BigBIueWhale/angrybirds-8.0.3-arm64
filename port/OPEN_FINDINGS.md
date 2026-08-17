@@ -51366,3 +51366,46 @@ past captures (`audfresh_abshim.txt`, `belyield30_abshim.txt`).
 **The check that distinguished defect from false alarm was comparing against a build known to work.**
 Without that control, "0 occurrences in the binary" reads as a finding. It is the same discipline as
 every negative control in this repo, applied to a grep.
+
+
+---
+
+## 🎭 R775jw — **rehearsing the phone capture on the mirror found the A/B's stop condition describes a line that does not exist.**
+
+R775jv fixed the A/B so it can produce timing. The obvious next question is whether the *whole capture*
+works — so the exact flag combination the phone will run was built for x86 and put through a real
+2-entry capture. Two results, one reassuring and one not.
+
+### Reassuring: the skip does not suppress the timing
+
+    [sheettime]: 1147 line(s)      [pngerrcnt]: 3 line(s)      [rowfast]: 9 line(s)
+    [sheettime] #1 gap=0.5ms lr=0x406d062c owner='data/shaders/gles2/2d-sprite-alpha-masked.fx' …
+
+A real risk was that `ROWFAST` skipping the guest's row loop would stop `sheettime` firing, leaving the
+same silent hole R775jv had just closed. It does not: all three probes coexist and produce output.
+
+### Not reassuring: the documented stop condition cannot be met
+
+`ONDEVICE.md` said the first decision criterion was
+
+    [pngerrcnt] libpng errors=0 warnings=0 — if this is not zero, STOP and restore
+
+**No such line is ever printed.** `ABSHIM_PNGERRCNT` logs *only when a callback fires*:
+
+    jni_entry.c:8037   if (g_pngerr  <= 4ul) LOG("[pngerrcnt] libpng ERROR callback fired (#%lu)", …)
+    jni_entry.c:8041   if (g_pngwarn <= 4ul) LOG("[pngerrcnt] libpng WARNING callback fired (#%lu)", …)
+
+A clean run prints **nothing at all** — and the three `[pngerrcnt]` lines in the capture are the
+*arming* message plus two `[rowfast]` lines that merely quote the tag. An operator greping for
+`errors=0 warnings=0` finds nothing and cannot tell **zero complaints** from **probe never armed**.
+That is precisely the absence-of-evidence ambiguity this record was built to prevent, sitting in the
+one procedure that decides whether a change touches the owner's phone.
+
+### Fixed as a two-part check
+
+    grep '\[pngerrcnt\] armed'   # MUST be present -> the probe is live
+    grep 'callback fired'        # MUST be empty  -> zero complaints
+
+Only with the first present does the second mean what it looks like. **Found by rehearsing rather than
+reading**: the wording had survived many readings, including several of mine this session, and failed
+the moment an actual capture was compared against it.
