@@ -50181,3 +50181,38 @@ anything, but it must be run at that size or not at all.
 
 **Do not run another 200-entry bug #5 A/B.** It cannot answer the question, and it produces a clean
 result that looks like an answer.
+
+
+---
+
+## 🔧 R775iw — **the write-bit gate blocked every commit for the duration of a soak. Fixed by distinguishing an ACTIVE capture from a STALE leftover — and the new masking is itself made defeatable.**
+
+R775im's write-bit check had an unintended cost, discovered by living with it: while an emulator
+container runs it is creating root-owned files in `reports/` **as it goes**, so the gate failed
+continuously for the hours a soak takes. R775iu hit this and had to defer a commit until the run
+finished — and the deferral was the *right* call for a different reason (`reown_reports.sh` unlinks and
+replaces, which would have left the live containers writing to an orphaned inode and silently lost the
+output), but the gate should not have been the thing forcing it.
+
+**The hazard R775im describes is a file left behind by a container that is GONE.** A file being written
+right now by a container that is UP is not that. So the check now asks whether an emulator is running:
+
+* emulator up + non-writable captures → **INFO**, with the remedy named, and the gate continues
+* no emulator + non-writable captures → **FAIL**, exactly as before
+
+It is deliberately coarse — "is any capture running", not "is *this* file open by a live process" —
+because the precise test needs `/proc/<pid>/fd` of a **root** process, which the gate user cannot read.
+
+### The masking is a way for the check to go quiet, so it is defeatable on demand
+
+That is the part worth stating. A conditional that suppresses a failure is itself a place where "no
+FAIL" and "not looking" become indistinguishable — and it would do so *precisely when a soak is
+running*, which is most of the time this file matters. So `ABSHIM_TREEREADABLE_NO_EMU_MASK=1` forces
+the stale path, and both branches were verified **with the soak actually running**:
+
+    ABSHIM_TREEREADABLE_NO_EMU_MASK=1 → [FAIL] 5 capture(s) ... not writable   → test_treereadable: FAIL
+    (default, emulator up)            → [INFO] 5 capture(s) ... capture is live → test_treereadable: PASS
+
+This is the same discipline as every negative control in this repo, applied to a suppression rather
+than to a detector: **if a check can be silenced, silencing it must be reversible in one command, and
+the reversal must be shown to work.**

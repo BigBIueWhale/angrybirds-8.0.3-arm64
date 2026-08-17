@@ -84,6 +84,28 @@ unwritable_in(){   # $1 = root; echoes one path per problem
 }
 if [ -d reports ]; then
     BADW=$(unwritable_in reports | head -20)
+    # R775iw: an ACTIVE capture is not the hazard. While an emulator container is running it is
+    # creating root-owned files in reports/ AS IT GOES, and those become writable-by-nobody only until
+    # the run ends and `reown_reports.sh` is run. Failing on them blocks every commit for the hours a
+    # soak takes — which is friction this check introduced and which cost a deferred commit in R775iu.
+    # The hazard R775im describes is a STALE root-owned file left behind by a container that is gone.
+    # So: if an emulator container is up, report and continue; if none is, it is stale and it fails.
+    # Deliberately coarse — "is a capture running at all" — because the precise test (is THIS file open
+    # by a live process) needs /proc/<pid>/fd of a ROOT process, which the gate user cannot read.
+    EMU_UP=0
+    command -v docker >/dev/null 2>&1 && \
+        [ "$(docker ps --filter ancestor=ab-emu-34 -q 2>/dev/null | wc -l)" -gt 0 ] && EMU_UP=1
+    # The masking above is itself a way for this check to go quiet, so it must be defeatable on demand
+    # — otherwise "no FAIL" and "masked" are indistinguishable exactly when a soak is running, which is
+    # most of the time this file matters. This override exists so the FAIL path stays exercisable.
+    [ "${ABSHIM_TREEREADABLE_NO_EMU_MASK:-0}" = 1 ] && EMU_UP=0
+    if [ -n "$BADW" ] && [ "$EMU_UP" = 1 ]; then
+        say "  [INFO] $(unwritable_in reports | wc -l) capture(s) under reports/ are not writable, but an"
+        say "         emulator container is RUNNING — these are an in-progress capture, not the stale"
+        say "         leftovers R775im is about. Re-check after it finishes:"
+        say "           bash port/tools/reown_reports.sh"
+        BADW=""
+    fi
     if [ -z "$BADW" ]; then
         say "  [ OK ] every capture under reports/ is writable by $(id -un)"
     else
