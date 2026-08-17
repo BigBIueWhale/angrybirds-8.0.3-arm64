@@ -52720,3 +52720,40 @@ Not "hook higher" (R775hp closed that; see R775kx's correction). It must **serve
 ⚠️ Still not started. But the open question is no longer "is it worth it" — the split says yes — it is
 **"what acceptance test replaces `NEITHER=0` for a build the row-compare cannot validate."** That is the
 thing to design first, before any code.
+
+
+---
+
+## 🛡️ R775la — **the acceptance test R775km lacked now exists, and it is calibrated on the two builds this repo actually shipped broken.**
+
+R775kz ended by naming the open question: *"what acceptance test replaces `NEITHER=0` for a build the
+row-compare cannot validate."* This answers it.
+
+**Why no row-level test could ever have worked.** ROWFAST's rows were CORRECT — `NEITHER=0` over 38,001
+rows on the owner's phone proved it. The damage was to libpng/engine state AFTER the rows. A stronger row
+checksum, a wider sample, a second reference decoder: all would have passed. **The failure was invisible
+at row granularity by construction**, so the test has to be end-to-end.
+
+`port/validation/screen_equiv.sh` compares a candidate frame against a reference capture of the SAME
+screen with a 16x16 perceptual hash (Hamming distance over 256 bits). The threshold is derived, not
+chosen:
+
+    play-build menu   vs aspectfix-only menu   (both CORRECT, different builds)      5
+    correct           vs faithful "no buttons"                                   36-37
+    correct           vs ROWFAST "no textures"                                   82-83
+    a frame           vs itself                                                      0
+
+**5 versus 36 is a 7x margin**, so 16 sits far from both populations, and **both regressions this repo
+has shipped would have been caught** — at 36 and 82. The suite's fixtures ARE those regressions, so its
+failure path is exercised against real damage rather than synthetic images. It also carries the control
+that matters for a comparator: two genuinely different BUILDS must be called the same screen, or the tool
+would "catch" everything and be switched off.
+
+**Complementary to `test_screencontent.sh`, not a replacement:** screencontent asks *does this picture
+contain what this screen must contain* (catches an empty frame with no reference); screen_equiv asks
+*did this build change the picture* (catches a regression against a known-good build). R775kn needed the
+first — nobody had a correct reference for a menu with buttons. R775km needed the second.
+
+⚠️ **Stated in the tool:** a pass means the picture did not CHANGE. It does not mean the reference was
+right. Both of tonight's failures had a correct reference available; the earlier faithful-build one did
+not, which is why both tools exist.
