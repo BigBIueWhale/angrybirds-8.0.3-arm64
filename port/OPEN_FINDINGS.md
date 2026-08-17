@@ -51838,6 +51838,25 @@ excluded half.
   large stall being body are the same statement from two instruments. The remaining lever class is
   reducing GUEST WORK — which is precisely what the queued PNG decoder A/B does.
 
+### Addendum — which call, and a correction to the count above
+
+Attributing the same 86 large stalls by JNI entry:
+
+    nativeUpdate    82 stalls    266.7 s body    min 901   p50 2900   max 14313 ms
+    nativeInit       4 stalls     16.1 s body    (LAUNCH, not a menu freeze)
+
+**So the owner-facing figure is 82, not 86** — the sentence above should not have swept `nativeInit` in
+with the freezes the owner complains about, since launch cost is a separate (and expected) thing.
+
+What remains is sharp: **a "freeze" is ONE `nativeUpdate` call doing 0.9-14.3 seconds of compute, median
+2.9 s.** `nativeUpdate` is the per-frame game update, so a single frame is taking ~2.9 seconds — which is
+why the owner reads it as unresponsiveness rather than low fps, and why `ABSHIM_FRAMEHIST`'s ≥128 ms
+bucket could never show it. Consistent with R775gd's LARGE median (3058 baseline / 2622 GBINS) and its
+identical 14313 ms max, from a different slice of the same captures.
+
+This is also why the queued PNG decoder A/B is aimed correctly: the work it removes happens INSIDE these
+`nativeUpdate` calls, which is where 94% of the owner's stalled time is.
+
 Reproduce with no device, from the committed captures:
 
 ```bash
