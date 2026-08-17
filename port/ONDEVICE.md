@@ -308,7 +308,7 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 13762 → 13762, growth 0) while `0dea7b51` has none — it was built after the phone was disconnected.
 **Removing code beats bounding it when the code buys nothing.**
 
-## 📌 NEXT DEVICE SESSION — **three things, in this order**
+## 📌 NEXT DEVICE SESSION — **four things, in this order** (the fourth is free)
 
 1. **Restore audio** (I left a diagnostic build on the phone; see the hygiene entry below):
    `bash port/validation/restore_clean.sh`
@@ -318,6 +318,19 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    is gone. Aborts ⇒ paste the `Abort message:` line; it named the last one precisely.
 3. **Apply the staged `nseen` OOB fix (R775hc)** in the same window, since the deliverable has to move
    for it anyway and this is the session where the new bytes can be device-verified before they ship.
+4. **Re-capture the phone-side network evidence — costs one command, no extra app time.** The
+   de-phone-home claim has three independent legs (R136ap file-level, `test_nophonehome.sh`
+   permission-level, `net_attempt_audit.sh` runtime). Off-device the runtime leg is strong: **483
+   attempts across 154 captures, every one refused, 0 exceptions**, and the audit *requires* the
+   attempts to exist so it cannot pass by the engine simply never trying. But the **A56** leg is
+   `PROOF_PHONE_abshim.txt` from **2026-07-30**, which is evidence for whatever shipped then, not for
+   `6a8ee34306be86c5`. Any session where the app runs at all can refresh it:
+
+       adb logcat -d -s abshim | grep '\[net\]' > reports/shots/a56_net_6a8ee34306be86c5.txt
+
+   Do it AFTER steps 1-3 have the app running; it needs no separate launch. Expect attempts, and
+   expect every one refused — attempts present is the point, since zero attempts would mean the
+   evidence proves nothing.
 
 ## 🐛 BUG #5 — **a fixed candidate is waiting; the ONE observation needed is "does it reach the menu"**
 
