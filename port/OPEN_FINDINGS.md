@@ -54138,6 +54138,10 @@ boundaries refined per R775lz:
     engine+0x7554f8     36 B   (init-ish)         6 call sites / 5 caller fns (0 in libpng)
     engine+0x755334    148 B   (reset/init-ish)   3 libpng callers
     engine+0x75568c     36 B   (reset/init-ish)   3 libpng callers  (same three)
+
+⛔ **THE FOUR SIZES ABOVE ARE WRONG — corrected by R775me from Ghidra.** They came from R775lz's
+prelude-based boundary "recovery", which over-split these functions: `0x7554f8` is **396 B**, not 36.
+The CALLER SETS and the enumeration's conclusion are unaffected; only the size column was.
     engine+0x754854    284 B   (?)                1 libpng caller
 
 **Seven functions. Every call site accounted for.** `inflate_fast` having exactly ONE caller —
@@ -54169,3 +54173,68 @@ done before any hook binds to them.
 * ⛔ **Still not a green light.** This closes a prerequisite; it does not price anything. `emu` remains a
   residual (R775lt), `inflate()`'s share remains boundary-concentrated (R775lx), and the verify build
   (`ABSHIM_INFVERIFY`) remains step 1. Nothing was built and the deliverable is unchanged.
+
+---
+
+## 🔬⛔ R775me — **GHIDRA NAMED THE ANCHORS AND REFUTED MY OWN BOUNDARY FIX. `refined_starts()` is RETIRED: it was wrong in both directions, and raw `.ARM.exidx` was right all along.**
+
+R775md refused to name the seven zlib functions and said naming them "costs one Ghidra pass and should be
+done before any hook binds to them." Done — `port/tools/ghidra_name_zlib.py`, project bound to a scratch
+dir with **the repo mounted read-only**, so no container could write into the tree.
+
+### What Ghidra confirmed
+
+    engine+0x75586c   inflate()      CONFIRMED — 18 strings, zlib's inflate error set VERBATIM
+                                     ('invalid distance too far back', 'header crc mismatch', ...)
+                                     calls adler32 (0x7506bc), 0x750ec4, 0x758050, inflate_fast
+    engine+0x75b40c   inflate_fast   CONFIRMED — 'invalid literal/length code'
+
+### What it could NOT name, and that is the honest result
+
+`0x757824`, `0x7554f8`, `0x755334`, `0x75568c`, `0x754854` reference **zero strings and call zero
+functions**. They are leaves. The evidence method that named `inflate()` has nothing to work with here,
+so **the five lifecycle functions remain unnamed** — the zlib-source ordering argument from R775md is
+still only an argument, and a hook must not bind on it.
+
+### 🔴 AND IT REFUTED R775lz's FIX, in both directions at once
+
+R775lz "recovered" exidx-omitted functions by treating `push {..., lr}` as an entry. Ghidra's sizes say
+that was wrong, badly:
+
+    function     R775lz said   Ghidra    raw exidx (no recovery)
+    0x7554f8         36 B       396 B         404 B   (+8 padding)
+    0x75568c         36 B       352 B         360 B   (+8)
+    0x757824         36 B       104 B         104 B   (EXACT)
+    inflate()      8120 B      8024 B        8120 B   (+96)
+
+**Raw exidx matched Ghidra within padding on every one. The "recovery" is what broke them** — a 10x
+error on `0x7554f8`, published in R775md's table (now corrected in place).
+
+Adding a terminator guard (a real entry follows a `bx lr` / `pop {pc}` / `b`) fixed the false splits and
+immediately created false MISSES:
+
+* `0x755334` is a real 160-byte function that **starts with `cmp r0,#0`, not a push** — no prelude rule
+  can ever see it.
+* `0x8de0dc` — the case that motivated the whole thing — **is preceded by a LITERAL POOL**
+  (`0x0020f61c`), not an instruction, so the terminator guard suppressed the warning for exactly the
+  function it was written for.
+
+⇒ **Not a tuning problem.** Correct boundaries need flow analysis. `refined_starts()` is now a
+documented no-op; the tool reports exidx extents and HINTS, and `_is_terminator` is kept unused with a
+note saying why. **A boundary needs PRECISION; a warning needs RECALL** — so the hint deliberately keeps
+its false positives, because under-warning is how a merged extent gets published as one function.
+
+### What survives, and what this cost
+
+* **R775md's enumeration stands.** Caller sets, call-site counts and the "seven functions, bounded
+  surface" conclusion came from BL scanning, not from the bad boundaries. Only the size column was wrong.
+* **R775lr/lw stand.** Their four PNG functions are exidx-clean and resolve identically before and after
+  the retirement; the suite asserts that.
+* **R775lz's headline was wrong.** "fn_extents now RECOVERS the functions exidx omits" — it did not; it
+  broke four to fix one. `test_fnextents.sh` now checks the five zlib sizes against Ghidra and asserts
+  the LIMITATION (0x8de1e4 must resolve to the merged extent, and must be hinted) rather than pretending
+  it is fixed.
+
+⇒ Two iterations ago I flagged this class of error in a comment and it fired anyway; one iteration ago I
+"fixed" it and made it worse. **The thing that actually settled it was running the independent tool and
+believing it over my own.**

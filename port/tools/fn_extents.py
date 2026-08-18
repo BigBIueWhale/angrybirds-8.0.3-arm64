@@ -65,43 +65,71 @@ def starts_from_exidx(data):
     return out
 
 
+def _is_terminator(w):
+    """Does this word END a function? bx lr / pop{...,pc} / unconditional b / mov pc,lr.
+
+    Kept, unused by merged_hint(): R775me showed a terminator guard makes the hint PRECISE and thereby
+    silent on 0x8de0dc, whose predecessor is a literal pool. Retained because a future boundary-finder
+    (one that also handles literal pools and non-push prologues) will need it.
+    """
+    if w == 0xE12FFF1E or (w & 0x0FFFFFFF) == 0x012FFF1E:      # bx lr (incl. conditional)
+        return True
+    if (w & 0xFFFF8000) == 0xE8BD8000:                          # pop {..., pc}
+        return True
+    if (w >> 24) == 0xEA:                                       # b (unconditional)
+        return True
+    if w == 0xE1A0F00E:                                         # mov pc, lr
+        return True
+    return False
+
+
 def merged_hint(data, s, e):
-    """Extra ARM `push {..., lr}` preludes inside [s,e) -> the extent probably MERGES functions.
+    """Extra function entries inside [s,e) that .ARM.exidx omitted.
 
-    R775ly: exidx only lists functions WITH unwind info. `engine+0x8de0dc` has none, so it was absorbed
-    into the entry at 0x8ddc9c and this tool reported one 1732-byte function where Ghidra sees two —
-    which inflated a "29.5% of the capture" attribution across at least two functions. The docstring
-    warned about this; nothing CHECKED it, so the warning did not fire when it mattered.
+    R775ly: exidx lists only functions WITH unwind info. `engine+0x8de0dc` has none, so it was absorbed
+    into 0x8ddc9c and a 59,092 ms hotspot carried the wrong function's name.
 
-    Offsets under 16 bytes are skipped: a two-instruction prologue (`push {r4-r11,lr}` then a second
-    push for VFP/locals) is normal and is NOT a merge. zlib's inflate() has exactly that shape at +4 and
-    would otherwise be flagged forever.
+    R775me: an ARM `push {..., lr}` is NOT sufficient. Four of the seven zlib functions contain a
+    mid-body push and were split into 36-byte fragments, disagreeing with Ghidra by up to 10x
+    (0x7554f8: 36 vs 396). A real entry is preceded by a TERMINATOR — the previous instruction ends the
+    previous function. `l_alloc` at 0x7c2ca4 is preceded by an unconditional `b`; every false split was
+    preceded by `cmp` or `ldr`. That one condition separates all known cases.
+
+    Offsets under 16 bytes are still skipped: a two-instruction prologue is normal, and zlib's inflate()
+    has exactly that shape at +4.
     """
     out = []
     for a in range(s + 16, e, 4):
         if a + 4 > len(data):
             break
         w = struct.unpack_from("<I", data, a)[0]
-        if (w & 0xFFFF0000) == 0xE92D0000 and (w & 0x4000):   # push {...} including LR
+        if (w & 0xFFFF0000) == 0xE92D0000 and (w & 0x4000):     # push {...} including LR
+            # NO terminator guard here, deliberately. As a BOUNDARY the guard was needed for
+            # precision; as a HINT the dangerous direction is the other one. 0x8de0dc is a real
+            # function preceded by a LITERAL POOL, so the guard suppressed the warning for the very
+            # case that motivated it (R775me). A hint needs RECALL; over-warning costs a Ghidra check,
+            # under-warning is how a merged extent gets published as one function.
             out.append(a)
     return out
 
 
 def refined_starts(data, starts):
-    """exidx starts PLUS every `push {..., lr}` prelude that exidx omitted.
+    """RETIRED (R775me). Returns `starts` unchanged -- exidx is the only boundary source used.
 
-    R775lz: warning about merged extents is not enough — the ATTRIBUTION itself must be right. exidx
-    omits functions without unwind info, so `l_alloc` was reported as `engine+0x7c2c90` (44 B) when its
-    real entry is `engine+0x7c2ca4`, and a 59,092 ms hotspot was labelled `0x8ddc9c` when its PC lives in
-    `0x8de0dc`. Adding the detected preludes as boundaries fixes both, and is conservative: a spurious
-    boundary can only SPLIT an extent, never merge two real functions together.
+    R775lz tried to recover exidx-omitted functions by treating `push {..., lr}` as an entry, guarded by
+    a preceding terminator. Ghidra refuted it in BOTH directions on the seven zlib functions:
+
+      FALSE SPLITS  four functions contain a mid-body push; 0x7554f8 was reported as 36 bytes against
+                    Ghidra's 396 -- a 10x error, in a table this record published.
+      FALSE MISSES  0x755334 is a real function that starts with `cmp r0,#0`, not a push, so no prelude
+                    rule can see it; and 0x8de0dc IS a push-entry but is preceded by a LITERAL POOL
+                    (0x0020f61c), so the terminator guard cannot apply.
+
+    Neither is a tuning problem. Correct boundaries need flow analysis -- which is what Ghidra does and
+    this tool deliberately does not. So this tool now reports exidx extents and WARNS; when the answer
+    matters, run Ghidra (port/tools/ghidra_name_zlib.py is the worked example).
     """
-    extra = []
-    for s, e in zip(starts, starts[1:]):
-        extra.extend(merged_hint(data, s, e))
-    if not extra:
-        return starts
-    return sorted(set(starts) | set(extra))
+    return starts
 
 
 def enclosing(starts, a):
@@ -135,14 +163,14 @@ def main():
             s = enclosing(starts, pc)[0]
             byfn[s] = byfn.get(s, 0) + ms
         print("%d distinct PC(s) in the capture -> %d function(s)" % (len(best), len(byfn)))
-        print("boundaries: %d from .ARM.exidx + %d recovered preludes (R775lz)" % (raw_n, len(starts) - raw_n))
+        print("boundaries: %d from .ARM.exidx (heuristic recovery RETIRED — R775me)" % raw_n)
         print("⚠️ PCPROF dumps print only a TOP-N; a function spread thinly across many PCs can be absent")
         print("   from this table without its time being small. Absence is a floor, not a zero.\n")
         for s, ms in sorted(byfn.items(), key=lambda kv: -kv[1]):
             e = enclosing(starts, s)[1]
             warn = ""
             if e and merged_hint(data, s, e):
-                warn = "   <-- MERGED EXTENT: time spans >1 function, do not attribute to one"
+                warn = "   <-- may span >1 function (hint only, R775me) — confirm with Ghidra"
             print("  fn engine+0x%06x  size %6s  %8d ms%s" % (s, (e - s) if e else "?", ms, warn))
         return
 
@@ -163,10 +191,13 @@ def main():
         if e:
             m = merged_hint(data, s, e)
             if m:
-                print("      WARNING: %d extra function prelude(s) inside this extent (e.g. 0x%06x) —"
+                print("      HINT: %d possible extra function entr(y/ies) inside this extent (e.g. 0x%06x)."
                       % (len(m), m[0]))
-                print("               exidx MERGES functions that lack unwind info. Do not attribute"
-                      " this extent's time to one function.")
+                print("            exidx omits functions without unwind info, so an extent CAN span"
+                      " several.")
+                print("            R775me: this hint has false positives AND false negatives — confirm"
+                      " with Ghidra before")
+                print("            attributing this extent's time to one function.")
 
 
 if __name__ == "__main__":
