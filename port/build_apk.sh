@@ -239,7 +239,7 @@ fi
 # ABSHIM_BELYIELD=1, which names it.
 # R775dx: ABSHIM_BELYIELD_MAX=N bounds how many times ONE BEL hold may hand the lock over.
 # Unset/0 = unbounded = exactly the previous behaviour, and byte-identical artifacts (verified: the
-# deliverable stays 6a8ee34306be86c5). Set it to investigate bug #5 -- the owner's nondeterministic
+# deliverable stays 1ce6ef4b9140549e). Set it to investigate bug #5 -- the owner's nondeterministic
 # crash at level entry -- where ~200 yields per level load each let the mixer re-enter the engine
 # while the loader is suspended mid-structure (R775dw).
 if [ -n "${ABSHIM_BELYIELD_MAX:-}" ] && [ "${ABSHIM_BELYIELD_MAX}" != 0 ]; then
@@ -397,11 +397,13 @@ fi
 # deliverable can be BOTH authentic (originals bit-identical, verify_apk counts MODIFICATIONS only)
 # and playable. Compiles the redirect into the shim; the shadow tree is written by the ASPECTFIX
 # loop below under data/_aspect/. Costs ~6.87 MB on a 98.4 MB APK.
-if [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
+# ⭐ PROMOTED (R775lm). Default ON: the deliverable is BOTH authentic and correctly framed.
+if [ "${ABSHIM_ASPECTSUB:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ASPECTSUB"
+else
     case "$OUT_APK" in
-        *aspectsub*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-aspectsub.apk" ;;
+        *noaspectsub*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-noaspectsub.apk" ;;
     esac
 fi
 # R729b: own name, trailing suffix -- the rule this session had to learn four times.
@@ -622,7 +624,7 @@ fi
 #
 # OPT-IN, and the naming below is not decoration. The deliverable carries LUAVM_FAST, so this code
 # sits in a family that IS shipped; the flag is the only thing keeping the shipped bytes at
-# 6a8ee34306be86c5. An unnamed variant would overwrite the deliverable's own filename (R336).
+# 1ce6ef4b9140549e. An unnamed variant would overwrite the deliverable's own filename (R336).
 if [ "${ABSHIM_LUAINSB:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAINSB"
     case "$OUT_APK" in
@@ -1506,7 +1508,7 @@ fi
 # Bounds (left/right/top/bottom/px/py) are deliberately untouched: this changes zoom only.
 # TRADE, stated in the artifact name and the record: everything renders 38.5% smaller.
 # ABSHIM_ASPECT_W / ABSHIM_ASPECT_H override the target screen (default = the A56).
-if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ] || [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ] || [ "${ABSHIM_ASPECTSUB:-1}" = 1 ]; then
   AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
   echo "   R768: aspect camera fix — scaling ipad sx/sy for a ${AW}x${AH} screen, every level"
   _n=0; _skip=0; _ref=0; _part=0; : > /tmp/aspect_refused.txt; : > /tmp/aspect_partial.txt
@@ -1517,7 +1519,7 @@ if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ] || [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
       # excluded by design (its line 284 says so; every build already adds script_paths.json) -- so the
       # plain deliverable name can keep asserting "assets bit-identical to the original 8.0.3" while the
       # shim serves the corrected copy at AAsset_open. ASPECTFIX (in-place) remains for the A/B arm.
-      if [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
+      if [ "${ABSHIM_ASPECTSUB:-1}" = 1 ] && [ "${ABSHIM_ASPECTFIX:-0}" != 1 ]; then
         _dst="$WORK/assets/data/_aspect/levels/${_lv#$WORK/assets/data/levels/}"
         mkdir -p "$(dirname "$_dst")"; mv -f "$_lv.new" "$_dst"; _n=$((_n+1))
       else

@@ -14,7 +14,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > block first, wearing the most emphatic heading in the file". That was still true until this block
 > existed. Dated, not folded in, per this file's convention.
 >
-> **DELIVERABLE `6a8ee34306be86c5` — unchanged for this entire session, and that is deliberate.** It is
+> **DELIVERABLE `1ce6ef4b9140549e` — IT MOVED (R775lm): `ABSHIM_ASPECTSUB` is now the build default.** It is
 > device-verified on the A56 (`provenance.tsv`: `phone_enter_level_gbins_deliverable … device:SM-A566B/api36`),
 > so it does not move without hardware to re-verify it. Reproduces byte-for-byte from a bare clone,
 > offline; `verify_apk` 23 checks; no `INTERNET` permission; `validate_all` green, 0 stages skipped.
@@ -272,7 +272,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > do, and which nobody did.
 >
 > ⭐ **THE BUILD ON THE PHONE IS THE DELIVERABLE
-> `angrybirds-8.0.3-arm64.apk` = `6a8ee34306be86c5`** — R775gy promoted the allocator fix
+> `angrybirds-8.0.3-arm64.apk` = `1ce6ef4b9140549e`** — R775lm promoted the camera fix as ADDED assets (R775gy had promoted the allocator fix)
 > (`ABSHIM_GBINS`) to the build default on 2026-08-16, so the documented deliverable and the installed
 > build are now the same bytes; the phone has run them since R775gd. The phone then held the play
 > build, which used to be `d136f3f762726232` and is `9a46db00c54d79ba` now

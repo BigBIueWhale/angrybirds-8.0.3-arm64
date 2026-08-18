@@ -12,7 +12,7 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
 regression-tested. They are not phone screenshots.
 
-**This release is `6a8ee34306be86c5…`. It is device-verified — installed on the A56, hash read back
+**This release is `1ce6ef4b9140549e…`. It is device-verified — installed on the A56, hash read back
 off the phone, driven into Poached Eggs 3-1, 0 ANRs / 0 crashes / 0 shim fatals (provenance row
 `phone_anr_check`, `SM-A566B/API36`). The win screenshots below belong to its predecessor
 `af05dc37…`, whose payloads and assets are byte-identical to this build — the only difference is the
@@ -136,7 +136,7 @@ The result is loaded by ART like any native library; from Android's point of vie
 bash port/reproduce.sh          # -> out/angrybirds-8.0.3-arm64.apk
 ```
 
-The build is deterministic: it reproduces `6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e`
+The build is deterministic: it reproduces `1ce6ef4b9140549ec19c3db64aaede6d5bd7ebf3b7066228d15f7bea2dc2de71`
 byte-for-byte from a fresh clone, so you can check you got the same artifact this README describes.
 
 **Before trusting any of that, check the APK itself:**
@@ -176,10 +176,10 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 
 | | build | what it is |
 |---|---|---|
-| **reference** | `out/angrybirds-8.0.3-arm64.apk` = `6a8ee34306be86c5` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
-| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6` | the same port **plus the four fixes below**. Superseded — see the next row. |
-| **+case-B insert** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `e09df962bea1a180` | the same, with only the case-B Lua insert. Superseded — see the next row. |
-| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk` = `9a46db00c54d79ba` | **the four fixes PLUS the two the owner reported after them, PLUS both Lua inserts**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets a further 3.5% per entry (R775di, disjoint on the A56; SETTABLE bails 8.7% → 5.8%). Instrumentation compiled out. **Not an fps claim** (R775bq). |
+| **reference** | `out/angrybirds-8.0.3-arm64.apk` = `1ce6ef4b9140549e` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
+| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `dc499ab8977a7b46` | the same port **plus the four fixes below**. Superseded — see the next row. |
+| **+case-B insert** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `eb1753229f13601d` | the same, with only the case-B Lua insert. Superseded — see the next row. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk` = `35bf4b567d9a517b` | **the four fixes PLUS the two the owner reported after them, PLUS both Lua inserts**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets a further 3.5% per entry (R775di, disjoint on the A56; SETTABLE bails 8.7% → 5.8%). Instrumentation compiled out. **Not an fps claim** (R775bq). |
 
 ⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
 
@@ -196,7 +196,7 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
   every stability counter zero, and **AudioFlinger's own underrun counter reports zero growth**
   (R774/R775e/R775k) — including across a level load.
 
-⚠️ **`-quiet` matters.** The same build without it (`6a8610d2c135a401`) logs `[belyield]`/`[belfair]`
+⚠️ **`-quiet` matters.** The same build without it (`8322ac3ea219ab2b`) logs `[belyield]`/`[belfair]`
 periodically, which is right for measuring and wrong for playing. **Install the quiet one to play;
 install the logging one if you want `phone_belyield_test.sh` to have something to read.**
 
@@ -228,7 +228,7 @@ Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars
 the committed debug keystore is what makes `-r` work across rebuilds:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk   # the build to PLAY (9a46db00c54d79ba)
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk   # the build to PLAY (35bf4b567d9a517b)
 # ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)

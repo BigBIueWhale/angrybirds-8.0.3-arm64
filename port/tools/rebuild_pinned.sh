@@ -139,7 +139,7 @@ done <<< "$PINNED"
 # installed on the owner's phone. Named so a moved hash cannot scroll past as one row among six.
 echo
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
-[ "$DEL" = "6a8ee34306be86c5" ] && echo "  OK   deliverable  6a8ee34306be86c5" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 6a8ee34306be86c5)"
+[ "$DEL" = "1ce6ef4b9140549e" ] && echo "  OK   deliverable  1ce6ef4b9140549e" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 1ce6ef4b9140549e)"
 # R775ae: the owner build moved twice on 2026-08-13 and this assertion tracked neither. It is now
 # the QUIET combined build — what the owner actually plays and what README/RELEASE_NOTES/ONDEVICE/
 # REPRODUCE all recommend (play_recommendation_check.sh keeps those four in agreement). The old
@@ -155,7 +155,7 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # entry (R775di: disjoint 1.035x on the A56, both arms reproducing to two decimals in both rounds;
 # SETTABLE's share of bails 8.7% -> 5.8%). Its predecessor 0dea7b517e20b691 is still built and still
 # pinned one row above — superseded, not retired. NOT an fps claim in either direction (R775bq).
-OWN_WANT=9a46db00c54d79ba
+OWN_WANT=35bf4b567d9a517b
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 

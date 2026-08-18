@@ -73,6 +73,7 @@ if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
     # measurement silently runs the old first-fit allocator — which is exactly the drift R614's
     # comment above describes and test_mirrorparity.sh exists to catch. It caught this one.
     : "${ABSHIM_GBINS:=1}"
+    : "${ABSHIM_ASPECTSUB:=1}"
 fi
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
@@ -550,6 +551,7 @@ if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ROWFAST -DABS
 
   fi
 fi
+if [ "${ABSHIM_ASPECTSUB:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ASPECTSUB"; fi
 # ABSHIM_LZMACALLER=1 — R775ik. Logs distinct guest LRs at both LZMA entries, to locate the 7z
 # integration point R775ij named as the missing piece. Observation only.
 if [ "${ABSHIM_LZMACALLER:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_LZMACALLER"; fi
@@ -1464,13 +1466,18 @@ if [ "${ABSHIM_ZOOMFIX:-0}" = 1 ]; then
 fi
 # R768: ABSHIM_ASPECTFIX — mirrored so the fix can be VERIFIED IN THE EMULATOR without the phone.
 # Same tool, same semantics as the arm64 path; the fix is an ASSET change so it applies identically.
-if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ] || [ "${ABSHIM_ASPECTSUB:-1}" = 1 ]; then
   AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
   echo "   R768: aspect camera fix (mirror) — ipad sx/sy for ${AW}x${AH}"
   _n=0; _ref=0
   while IFS= read -r _lv; do
     if python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" >/dev/null 2>&1; then
-      mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+      if [ "${ABSHIM_ASPECTSUB:-1}" = 1 ] && [ "${ABSHIM_ASPECTFIX:-0}" != 1 ]; then
+        _dst="$WORK/assets/data/_aspect/levels/${_lv#$WORK/assets/data/levels/}"
+        mkdir -p "$(dirname "$_dst")"; mv -f "$_lv.new" "$_dst"; _n=$((_n+1))
+      else
+        mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+      fi
     else
       [ "$?" = 1 ] && _ref=$((_ref+1)); rm -f "$_lv.new"
     fi

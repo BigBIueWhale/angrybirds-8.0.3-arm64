@@ -12,8 +12,8 @@
 # audit is not merely stale-looking, it is mechanically absent.
 #
 # artifact	sha256_audited	verdict	date
-angrybirds-8.0.3-arm64.apk	af05dc37da3fdd59b1c5392a65704cf84d64c90f9f9b31eb0c7fe2f4a7f025f6	APK_VERIFY_OK_zero_asset_changes	2026-08-12
-angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk	ffab566c084575ec8326d3a0e93707937ffbe95b627f8ce7127f95020148ad7e	1_intended_5_userfix_assets	2026-08-12
-angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk	6a8610d2c135a401ff95720ceb9ced2582c654e1f72e32dc55913d360b7df787	1_intended_1071_assets	2026-08-12
-angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk	a6c0ff66c612ad312a9504be77afb27603f2985ed3d76709fdb70a12241efe7c	1_intended_5_userfix_assets	2026-08-12
-angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk	9d7a055cedb859b2a381710415a0e2a5a3a4cb93f29b8131a54ee264275776dd	1_intended_1071_assets	2026-08-12
+angrybirds-8.0.3-arm64.apk	1ce6ef4b9140549ec19c3db64aaede6d5bd7ebf3b7066228d15f7bea2dc2de71	APK_VERIFY_OK_zero_asset_changes	2026-08-18
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield30ms.apk	eacda46f53242ffc061866c6e0747924754200a4a4c112af18dd5528cd0d0f35	APK_VERIFY_OK_declared_asset_changes	2026-08-18
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms.apk	8322ac3ea219ab2b5b5c1ebb6327b40e66db1b0cbc6fa9c61909c80e52511fb4	APK_VERIFY_OK_declared_asset_changes	2026-08-18
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-belyield100ms.apk	00d89b8eb775d74f26e2b72ce29b51787ad0f59675b68709d5ab09586edd4adb	APK_VERIFY_OK_declared_asset_changes	2026-08-18
+angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield100ms.apk	288a645ae403d72f9c616b8d71ea5933e8d0275b524074e7ebb9ad1472bb1929	APK_VERIFY_OK_declared_asset_changes	2026-08-18
