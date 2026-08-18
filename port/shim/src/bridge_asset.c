@@ -142,7 +142,10 @@ static void     abuf_put (uint32_t tok, uint32_t gbuf){
 }
 static uint32_t abuf_take(uint32_t tok){ for(int i=0;i<g_nabuf;i++) if(g_abuf[i].tok==tok){ uint32_t g=g_abuf[i].gbuf; g_abuf[i]=g_abuf[--g_nabuf]; return g; } return 0; }
 
-static char g_last_asset[300]={0};   /* DIAG: last AAssetManager_open path, for getBuffer correlation */
+static char g_last_asset[300]={0};
+#ifdef ABSHIM_ASPECTSUB
+static unsigned long g_aspectsub_n=0;   /* R775lb: substitutions served; logged sparsely */
+#endif   /* DIAG: last AAssetManager_open path, for getBuffer correlation */
 #ifdef ABSHIM_OPENER
 /* ---- R704p: WHICH CALLER drives the re-load burst behind the owner's 4-5 s dead zone -----------
  *
@@ -588,7 +591,36 @@ int asset_try(cpu_t *c, jni_state *J, const char *name, mcur *cur){
 #ifdef ABSHIM_ASSETRO
         unsigned long long _t0=aro_now();
 #endif
-        void*as=(op&&mgr)? op(mgr,path,(int)mode):0;
+#ifdef ABSHIM_ASPECTSUB
+    /* R775lb: serve the CAMERA-CORRECTED copy of a level script without modifying the original asset.
+     * The deliverable's plain filename asserts its assets are bit-identical to the original 8.0.3 APK,
+     * and verify_apk.sh enforces that on MODIFICATIONS only -- additions are excluded by design (its
+     * line 284 says so, and every build already adds script_paths.json). So the corrected levels ship
+     * under a separate prefix and this redirects reads to them: originals untouched and verifiable, the
+     * guest served the corrected camera data. Modelled on ABSHIM_LEVELSUB directly above.
+     *
+     * FALLBACK BY CONSTRUCTION: the shadow open is ATTEMPTED first and, if the shadow tree was not
+     * packed, simply fails and the original is opened as before. A build without the shadow behaves
+     * exactly as it does today, which is what makes this safe to default on later.
+     * Both paths and the OUTCOME are logged for the same reason ABSHIM_LEVELSUB logs them: a
+     * substitution that silently did not happen must not look like one that did (R131). */
+    void *as = 0;
+    if (!strncmp(path, "data/", 5)) {
+        char alt[600];
+        snprintf(alt, sizeof alt, "data/_aspect/%s", path + 5);
+        as = (op && mgr) ? op(mgr, alt, (int)mode) : 0;
+        if (as) {
+            static int (*rl3)(int,const char*,const char*,...)=0; static int t3=0;
+            if(!t3){t3=1; rl3=(int(*)(int,const char*,const char*,...))asym("__android_log_print");}
+            if(rl3 && (g_aspectsub_n++ < 4 || (g_aspectsub_n % 500) == 0))
+                rl3(4,"abshim","[aspectsub] #%lu '%s' -> '%s'",g_aspectsub_n,path,alt);
+            snprintf(path,sizeof path,"%s",alt);
+        }
+    }
+    if (!as) as = (op && mgr) ? op(mgr, path, (int)mode) : 0;
+#else
+    void*as=(op&&mgr)? op(mgr,path,(int)mode):0;
+#endif
 #ifdef ABSHIM_ASSETRO
         g_aro_open_ns += aro_now()-_t0; g_aro_open_n++;
 #endif

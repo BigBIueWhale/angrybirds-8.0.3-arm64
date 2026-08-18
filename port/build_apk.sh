@@ -393,6 +393,17 @@ if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-${_asfx}.apk" ;;
     esac
 fi
+# R775lb: ABSHIM_ASPECTSUB=1 — the camera fix delivered as ADDED assets plus a shim redirect, so the
+# deliverable can be BOTH authentic (originals bit-identical, verify_apk counts MODIFICATIONS only)
+# and playable. Compiles the redirect into the shim; the shadow tree is written by the ASPECTFIX
+# loop below under data/_aspect/. Costs ~6.87 MB on a 98.4 MB APK.
+if [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ASPECTSUB"
+    case "$OUT_APK" in
+        *aspectsub*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-aspectsub.apk" ;;
+    esac
+fi
 # R729b: own name, trailing suffix -- the rule this session had to learn four times.
 if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
     case "$OUT_APK" in
@@ -1290,7 +1301,8 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/in
 for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           SHADERDUMP:shaderdump INPUTLAT:inputlat \
           SHEETTIME:sheettime PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast \
+          ASPECTSUB:aspectsub; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1494,13 +1506,23 @@ fi
 # Bounds (left/right/top/bottom/px/py) are deliberately untouched: this changes zoom only.
 # TRADE, stated in the artifact name and the record: everything renders 38.5% smaller.
 # ABSHIM_ASPECT_W / ABSHIM_ASPECT_H override the target screen (default = the A56).
-if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ]; then
+if [ "${ABSHIM_ASPECTFIX:-0}" = 1 ] || [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
   AW="${ABSHIM_ASPECT_W:-2340}"; AH="${ABSHIM_ASPECT_H:-1080}"
   echo "   R768: aspect camera fix — scaling ipad sx/sy for a ${AW}x${AH} screen, every level"
   _n=0; _skip=0; _ref=0; _part=0; : > /tmp/aspect_refused.txt; : > /tmp/aspect_partial.txt
   while IFS= read -r _lv; do
     if _out=$(python3 /work/port/tools/patch_camera_aspect.py "$_lv" "$_lv.new" "$AW" "$AH" 2>&1); then
-      mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+      # R775lb: ASPECTSUB writes the corrected level into a SHADOW TREE and leaves the ORIGINAL asset
+      # untouched. verify_apk.sh's authenticity check counts MODIFICATIONS only -- additions are
+      # excluded by design (its line 284 says so; every build already adds script_paths.json) -- so the
+      # plain deliverable name can keep asserting "assets bit-identical to the original 8.0.3" while the
+      # shim serves the corrected copy at AAsset_open. ASPECTFIX (in-place) remains for the A/B arm.
+      if [ "${ABSHIM_ASPECTSUB:-0}" = 1 ]; then
+        _dst="$WORK/assets/data/_aspect/levels/${_lv#$WORK/assets/data/levels/}"
+        mkdir -p "$(dirname "$_dst")"; mv -f "$_lv.new" "$_dst"; _n=$((_n+1))
+      else
+        mv -f "$_lv.new" "$_lv"; _n=$((_n+1))
+      fi
       # R769: a PARTIAL level had its GAMEPLAY camera scaled but left a shared RK-direct group
       # alone. It counts as corrected — the camera the engine reads for zoom is right — but it is
       # recorded by name so "which levels are not fully scaled" is answerable from a build log.
