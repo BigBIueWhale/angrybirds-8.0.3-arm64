@@ -99,6 +99,7 @@ ROWVERIFY_LZ=""
 # R775mi: MUST sit AFTER the `ROWVERIFY_LZ=""` reset above — placed before it, the -lz was silently
 # cleared and the link failed on undefined inflate/inflateInit2_/inflateEnd.
 [ "${ABSHIM_INFVERIFY:-0}" = 1 ] && { MODS="$MODS infverify"; ROWVERIFY_LZ="-lz"; }
+[ "${ABSHIM_INFFAST:-0}" = 1 ] && { MODS="$MODS infverify"; ROWVERIFY_LZ="-lz"; }
 SRCS=""; for m in $MODS; do SRCS="$SRCS $S/$m.c"; done
 # ABSHIM_NO_CUTOUT_FIX=1 builds the control arm of the display-cutout differential: the same code with
 # the one nativeResume->abshim_cutout_fix call compiled out. Never set for a normal build.
@@ -535,6 +536,7 @@ if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFCHAR"; fi
 # ABSHIM_INFVERIFY=1 — R775mi. Host-zlib shadow of inflate(), compared and discarded. Adds the module
 # and -lz, exactly as the arm64 script does under the same flag.
 if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFVERIFY"; fi
+if [ "${ABSHIM_INFFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFFAST"; fi
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PCPROF -DABSHIM_PERF"; fi
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
 # emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
@@ -849,7 +851,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt INFCHAR:infchar INFVERIFY:infverify LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt INFCHAR:infchar INFVERIFY:infverify INFFAST:inffast LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1249,6 +1251,7 @@ fi
 [ "${ABSHIM_PCPROF:-0}" = 1 ] && case "$X86R_APK" in *pcprof*) ;; *) X86R_APK="${X86R_APK%.apk}-pcprof.apk";; esac
 [ "${ABSHIM_INFCHAR:-0}" = 1 ] && case "$X86R_APK" in *infchar*) ;; *) X86R_APK="${X86R_APK%.apk}-infchar.apk";; esac
 [ "${ABSHIM_INFVERIFY:-0}" = 1 ] && case "$X86R_APK" in *infverify*) ;; *) X86R_APK="${X86R_APK%.apk}-infverify.apk";; esac
+[ "${ABSHIM_INFFAST:-0}" = 1 ] && case "$X86R_APK" in *inffast*) ;; *) X86R_APK="${X86R_APK%.apk}-inffast.apk";; esac
 [ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
 # Carries the THRESHOLD in the name: two dials are different programs and must not share a file.
 [ "${ABSHIM_BELYIELD:-0}" = 1 ] && case "$X86R_APK" in *belyield*) ;; *) X86R_APK="${X86R_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac

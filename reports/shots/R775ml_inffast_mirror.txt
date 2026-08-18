@@ -1,0 +1,10 @@
+08-18 18:29:48.256  2313  2313 I abshim  : [inffast] armed at engine+0x75586c (zlib inflate, NATIVE SUBSTITUTION)
+08-18 18:29:49.457  2313  2355 I abshim  : [inffast] armed at engine+0x75586c — zlib inflate() SERVED NATIVELY, guest body skipped. Declines fall through to the guest.
+08-18 18:29:49.457  2313  2355 I abshim  : [inffast] 1 call(s) served natively, 0 declined to the guest
+08-18 18:29:53.315  2313  2355 I abshim  : [inffast] 4001 call(s) served natively, 0 declined to the guest
+08-18 18:29:53.419  2313  2355 I abshim  : [inffast] 8001 call(s) served natively, 0 declined to the guest
+08-18 18:29:53.511  2313  2355 I abshim  : [inffast] 12001 call(s) served natively, 0 declined to the guest
+08-18 18:29:53.672  2313  2355 I abshim  : [inffast] 16001 call(s) served natively, 0 declined to the guest
+08-18 18:29:58.522  2313  2355 I abshim  : [inffast] 20001 call(s) served natively, 0 declined to the guest
+08-18 18:29:58.825  2313  2355 I abshim  : [inffast] 24001 call(s) served natively, 0 declined to the guest
+08-18 18:29:59.001  2313  2355 I abshim  : [inffast] 28001 call(s) served natively, 0 declined to the guest

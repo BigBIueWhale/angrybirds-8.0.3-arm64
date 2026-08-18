@@ -54596,3 +54596,53 @@ offsets R775mf verified and pass the end-to-end screenshot gate — and on the A
 milliseconds.
 
 ⇒ Nothing shipped. Evidence: `reports/shots/R775mk_infverify_net.txt`.
+
+---
+
+## 🎉🎉 R775ml — **THE SUBSTITUTION WORKS. 28,001 `inflate()` calls served from host zlib, 0 declined, and the screens are IDENTICAL to the unmodified build.** The test ROWFAST failed, passed.
+
+`ABSHIM_INFFAST` serves `inflate()` natively and returns without running the guest body. This is the
+build ROWFAST's failure is about, so it is the one that had to be proven end-to-end rather than by bytes.
+
+    [inffast] 28001 call(s) served natively, 0 declined to the guest
+    frame[11401] GL draws=329751     (the verify build: 330103 — the game ran identically)
+
+### The acceptance test, which is a PICTURE and not a checksum
+
+`screen_equiv.sh`, substitution vs verify build, same harness, same taps, 21 screens:
+
+    max distance 10, and 0 of 21 over the threshold of 16
+    (for scale, on this same comparator: ROWFAST scored 82, the no-buttons build 36)
+
+`test_screencontent.sh` holds too. **A byte compare would have passed ROWFAST as well** — that is the
+entire lesson of R775km — so the gate here is the one built afterwards for exactly this moment.
+
+### Why this is not ROWFAST
+
+ROWFAST wrote correct rows, advanced `row_number`, and left the IDAT stream **unconsumed** for libpng —
+code it did not replace — to trip over. `INFFAST` owns the whole call and writes back every field the
+guest's own `inflate()` would have, at the offsets INFCHAR verified against the live engine over 28,001
+calls:
+
+    +0x00 next_in += consumed   +0x04 avail_in -= consumed   +0x08 total_in  += consumed
+    +0x0c next_out += produced  +0x10 avail_out -= produced  +0x14 total_out += produced
+    +0x30 adler = shadow's      r0 = return code             PC = LR
+
+**0 declined** matters as much as the screens: every call went down the native path, so the clean render
+is not a build that quietly fell back to the guest.
+
+### ⛔ WHAT THIS IS NOT
+
+* **NOT promoted, NOT on the owner's phone.** `ABSHIM_INFFAST` is off by default; the deliverable is
+  untouched at `1ce6ef4b9140549e`.
+* **NOT an A56 result.** Mirror only. R775mb: transfer is median 0.9x with tails 0.1x-8.0x and
+  `inflate()` is a tail. The 4.91x of R775mk is a mirror ratio; the phone's number is unmeasured.
+* **NOT full coverage.** `emu_levelselect.sh` reaches the tutorial and the menus. Other episodes, the
+  audio path and long sessions are untested, and `windowBits` is still auto-detected rather than read
+  from the init sites R775md enumerated — R775mi flagged that and it remains true.
+* **NOT a latency measurement.** Nothing here says what it does to the owner's selector stall. That
+  needs the A56 and `[slowcall]`, not a mirror frame count.
+
+⇒ The honest status: **a native `inflate()` substitution is correct, complete, and renders — on the
+mirror.** Every remaining question is a device question. Evidence:
+`reports/shots/R775ml_inffast_mirror.txt`, `R775ml_inffast_selector.png`, `R775ml_verify_selector.png`.

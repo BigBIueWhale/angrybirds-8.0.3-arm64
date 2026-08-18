@@ -8301,6 +8301,73 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
             (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))%100ull : 0ull);
 }
 #endif /* ABSHIM_INFVERIFY */
+
+#ifdef ABSHIM_INFFAST
+/* R775ml: THE SUBSTITUTION. Serves inflate() from host zlib and returns without running the guest body.
+ *
+ * This is the build ROWFAST's failure is about, so the differences from ROWFAST are deliberate:
+ *   ROWFAST wrote rows and advanced row_number, and left the IDAT stream UNCONSUMED for libpng — code
+ *   it did not replace — to trip over. Its bytes were perfect and the screen was blank.
+ *   This OWNS the whole call: every z_stream field the guest's own inflate() would have updated is
+ *   written back here, at the offsets R775mf verified against the live engine over 28,001 calls.
+ *
+ * Writes back, in the layout confirmed by INFCHAR:
+ *   +0x00 next_in  += consumed     +0x04 avail_in  -= consumed   +0x08 total_in  += consumed
+ *   +0x0c next_out += produced     +0x10 avail_out -= produced   +0x14 total_out += produced
+ *   +0x30 adler     = shadow's     r0 = the shadow's return code, PC = LR
+ *
+ * DECLINES ARE SAFE AND SILENT-FREE: if the shadow cannot serve a call (unknown stream, table full,
+ * desynced, oversized input) it returns without touching PC and THE GUEST RUNS NORMALLY. A decline
+ * costs speed, never correctness — and the count is logged, because a build that declined everything
+ * would otherwise look identical to one that worked. */
+#include "infverify.h"
+static uc_hook g_iff_hook;
+static unsigned long g_iff_served, g_iff_declined;
+static unsigned char g_iff_in[262144];
+
+static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr;(void)size;(void)ud;
+    static int announced = 0;
+    if (!announced) { announced = 1;
+        LOG("[inffast] armed at engine+0x75586c — zlib inflate() SERVED NATIVELY, guest body skipped. "
+            "Declines fall through to the guest."); }
+    uint32_t strm = 0, flush = 0, f[13];
+    uc_reg_read(uc, UC_ARM_REG_R0, &strm);
+    uc_reg_read(uc, UC_ARM_REG_R1, &flush);
+    if (!strm) { g_iff_declined++; return; }
+    { unsigned i; for (i = 0; i < 13; i++)
+        if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) { g_iff_declined++; return; } }
+    if (f[7] < 0x40000000u || f[7] >= 0x80000000u) { g_iff_declined++; return; }
+    if (f[1] > sizeof g_iff_in) { g_iff_declined++; return; }
+    if (f[1] && uc_mem_read(uc, f[0], g_iff_in, f[1]) != UC_ERR_OK) { g_iff_declined++; return; }
+
+    unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
+    if (!abshim_iv_run(strm, f[7], (int)flush, g_iff_in, f[1], f[4], &ob, &ol, &zr)) {
+        g_iff_declined++; return; }
+    uint32_t consumed = 0, produced = 0, adler = 0; int ret = 0;
+    if (!abshim_iv_last(strm, &consumed, &produced, &adler, &ret)) { g_iff_declined++; return; }
+    if (produced && uc_mem_write(uc, f[3], ob, produced) != UC_ERR_OK) { g_iff_declined++; return; }
+
+    uint32_t v;
+    v = f[0] + consumed;  uc_mem_write(uc, strm + 0x00u, &v, 4);   /* next_in   */
+    v = f[1] - consumed;  uc_mem_write(uc, strm + 0x04u, &v, 4);   /* avail_in  */
+    v = f[2] + consumed;  uc_mem_write(uc, strm + 0x08u, &v, 4);   /* total_in  */
+    v = f[3] + produced;  uc_mem_write(uc, strm + 0x0cu, &v, 4);   /* next_out  */
+    v = f[4] - produced;  uc_mem_write(uc, strm + 0x10u, &v, 4);   /* avail_out */
+    v = f[5] + produced;  uc_mem_write(uc, strm + 0x14u, &v, 4);   /* total_out */
+    uc_mem_write(uc, strm + 0x30u, &adler, 4);                     /* adler     */
+
+    uint32_t r0 = (uint32_t)ret, lr = 0;
+    uc_reg_write(uc, UC_ARM_REG_R0, &r0);
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);        /* return without running the guest body */
+    g_iff_served++;
+    if ((g_iff_served % 4000ul) == 1ul)
+        LOG("[inffast] %lu call(s) served natively, %lu declined to the guest",
+            g_iff_served, g_iff_declined);
+}
+#endif /* ABSHIM_INFFAST */
 #ifdef ABSHIM_LZMACALLER
 /* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
  * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
@@ -8431,6 +8498,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
         else
             LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
+    }
+#endif
+#ifdef ABSHIM_INFFAST
+    {   uint64_t fa = (uint64_t)(RG_ENGINE + 0x75586cu);
+        if(uc_hook_add(G.cpu.uc,&g_iff_hook,UC_HOOK_CODE,(void*)inffast_cb,0,fa,fa))
+            LOGE("[inffast] uc_hook_add FAILED — inflate() stays emulated");
+        else
+            LOG("[inffast] armed at engine+0x75586c (zlib inflate, NATIVE SUBSTITUTION)");
     }
 #endif
 #ifdef ABSHIM_INFVERIFY

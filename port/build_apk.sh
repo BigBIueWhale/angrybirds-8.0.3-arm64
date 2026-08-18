@@ -1032,6 +1032,12 @@ if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFVERIFY"
     case "$OUT_APK" in *infverify*) ;; *) OUT_APK="${OUT_APK%.apk}-infverify.apk" ;; esac
 fi
+# ABSHIM_INFFAST=1 — R775ml. The SUBSTITUTION: inflate() served from host zlib, guest body skipped.
+if [ "${ABSHIM_INFFAST:-0}" = 1 ]; then
+    MODS_EXTRA="$MODS_EXTRA infverify"; PNGDEC_LZ="-lz"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFFAST"
+    case "$OUT_APK" in *inffast*) ;; *) OUT_APK="${OUT_APK%.apk}-inffast.apk" ;; esac
+fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWVERIFY"; OUT_APK="${OUT_APK%.apk}-rowverify.apk"
 fi

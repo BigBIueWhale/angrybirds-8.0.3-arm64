@@ -50,6 +50,7 @@ typedef struct {
     unsigned char *out;       /* shadow output buffer */
     size_t   out_cap;
     uint32_t produced;        /* bytes the shadow produced on the pending call */
+    uint32_t last_in;         /* avail_in the shadow was handed, to derive `consumed` */
     int      zret;            /* the shadow's return code for the pending call */
     int      pending;
 } iv_slot;
@@ -106,6 +107,7 @@ int abshim_iv_run(uint32_t strm, uint32_t state, int flush,
         if (!n) { g_declined++; return 0; }
         s->out = n; s->out_cap = out_cap ? out_cap : 1u;
     }
+    s->last_in      = in_len;
     s->zs.next_in   = (Bytef *)in;
     s->zs.avail_in  = in_len;
     s->zs.next_out  = s->out;
@@ -145,6 +147,24 @@ int abshim_iv_check(uint32_t strm, int guest_ret,
             return -1;                          /* caller logs the detail it can see */
         }
         g_agree++;
+        return 1;
+    }
+    return 0;
+}
+
+/* R775ml: what a SKIP build must write back into the guest's z_stream. The verify build never needed
+ * these — it only compared bytes — but a substitution has to leave the stream exactly as the guest's own
+ * inflate() would have. Returning them from here keeps the zlib knowledge in one file. */
+int abshim_iv_last(uint32_t strm, uint32_t *consumed, uint32_t *produced,
+                   uint32_t *adler, int *zret)
+{
+    unsigned i;
+    for (i = 0; i < IV_MAX; i++) {
+        if (g_iv[i].strm != strm || !g_iv[i].pending) continue;
+        if (consumed) *consumed = g_iv[i].last_in - g_iv[i].zs.avail_in;
+        if (produced) *produced = g_iv[i].produced;
+        if (adler)    *adler    = (uint32_t)g_iv[i].zs.adler;
+        if (zret)     *zret     = g_iv[i].zret;
         return 1;
     }
     return 0;

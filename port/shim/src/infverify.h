@@ -15,6 +15,10 @@ int  abshim_iv_run(uint32_t strm, uint32_t state, int flush,
 int  abshim_iv_check(uint32_t strm, int guest_ret,
                      const unsigned char *guest_out, uint32_t guest_len);
 
+/* For a SKIP build: what to write back into the guest z_stream for the pending call. 1 = available. */
+int  abshim_iv_last(uint32_t strm, uint32_t *consumed, uint32_t *produced,
+                    uint32_t *adler, int *zret);
+
 void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *mismatch,
                      unsigned long *declined, unsigned long *desync, unsigned long *reinit,
                      unsigned long *rawstreams);
