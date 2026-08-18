@@ -54813,3 +54813,59 @@ says p<0.05 would take **≈2,500 entries per arm** — which is why that entry 
 ⚠️ Not promoted, not left on the phone. The A56 was returned to `1ce6ef4b9140549e` — exactly what it had
 at session start — verified by reading the installed sha256, then relaunched and confirmed running.
 Evidence: `reports/shots/R775mp_a56_bug5cand_selector.png`, `R775mp_a56_bug5cand_level43.png`.
+
+---
+
+## 🎯🎯🎯 R775mq — **THE OWNER'S SELECTOR STALL IS NOT DECOMPRESSION. Its largest item is a UI LAYOUT-ANCHOR STRING PARSER — `engine+0x5d1b7c`, 23.5% — and it has never appeared in this record before.**
+
+With `inflate()` closed by R775mo, the phone was still attached, so the capture R775lu called the blocker
+for three threads finally ran **on the A56**: an arm64 `PCPROF`+`SHEETTIME` build, one selector open via
+R775gf's verified route, differenced across the captured dumps.
+
+    engine+0x5d1b7c   1883 ms   23.5%   <-- LARGEST, and never named in this record
+    engine+0x88cb9c    916 ms   11.4%   std::string::compare
+    engine+0x642324    902 ms   11.3%   nativeMixData (audio)
+    engine+0x75586c    694 ms    8.7%   zlib inflate() OUTER
+    engine+0x7d2ac8    604 ms    7.5%   (96 B, 35 callers — Lua VM helper)
+    engine+0x1dd36c    474 ms    5.9%   nativeUpdate
+    engine+0x85a610    331 ms    4.1%   operator new
+
+### Ghidra named the top item from its OWN strings
+
+    engine+0x5d1b7c, 552 bytes, 4 callers
+      'VCENTER' 'BOTTOM' 'BASELINE' 'VPIVOT' 'HCENTER' 'RIGHT' 'HPIVOT'
+      'Invalid anchor: {0}'
+
+**It is a UI layout-anchor parser.** It takes an anchor written as TEXT and resolves it, erroring with
+*"Invalid anchor: {0}"*. Disassembly shows **9 calls to one PLT slot (`engine+0x037044`)** inside 552
+bytes — compare-the-input-against-each-keyword, exactly the shape those strings imply.
+
+⇒ And that explains **#2**: `std::string::compare` at 11.4% is the work this parser generates.
+**Together the anchor path is ~35% of the window** — four times `inflate()`.
+
+### 🔑 WHY THIS IS A BETTER TARGET THAN ANYTHING BEFORE IT
+
+R775gs's lesson was that `ABSHIM_STRCMPFAST` replaced `std::string::compare` natively and bought ZERO,
+because *"deleting a call site deletes its BOUNDARIES, not the work"*. **This is the other half of that
+lesson.** The record's own conclusion was: *"the category that PAYS is not 'hot functions' but 'work done
+every frame whether needed or not'."*
+
+Parsing the string `"VCENTER"` into an enum, **for every UI element, every time the selector opens**, is
+precisely that category — and unlike a leaf substitution, the work can be **removed** rather than
+migrated: parse once and cache, or hash instead of comparing nine times. That is a change at the CALLER,
+which is what R775gs says is required.
+
+### ⚠️ CAVEATS, stated before anyone builds on this
+
+* **The window is 8,007 ms, not the 2,014 ms open.** The capture covers the tap plus ~6 s of settle, so
+  23.5% is a share OF THAT WINDOW. It is the largest item in the interval containing the stall — not yet
+  proven to be 23.5% *of the stall itself*.
+* **PCPROF over-represents bridge-callers** (R775lx). A parser making 9 PLT calls per invocation is
+  exactly that shape, so its share is boundary-concentrated and should be treated as an upper-ish bound.
+* **Nothing is priced.** This is an attribution, and this record's standing rule is that attributions do
+  not survive contact with a stopwatch. ⛔ **Do not build on this number — price it with an experiment**,
+  as R775mj/mk did for `inflate()` (which then measured null on the phone anyway).
+
+⇒ Status: the best-supported NEW lead this project has, and the first per-function profile of the owner's
+actual complaint taken on the owner's actual phone. Phone returned to `1ce6ef4b9140549e` and relaunched.
+Evidence: `reports/shots/R775mq_a56_selector_pcprof.txt`, `R775mq_ghidra_anchor.txt`.

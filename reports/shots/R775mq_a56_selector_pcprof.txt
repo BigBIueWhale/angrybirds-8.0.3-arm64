@@ -1,0 +1,371 @@
+--------- beginning of main
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER that owns the interval.
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] 206578 ms accounted over 695 distinct PCs (lost 0 ms; 87112 boundaries resolved via LR)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #01 engine+0x0088cba8    27231 ms (13.18%) = bridge-body   3014 ms + OVERHEAD  24216 ms (89% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #02 engine+0x00642324    22858 ms (11.07%) = bridge-body  22308 ms + OVERHEAD    550 ms (2% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #03 engine+0x001dd36c    16519 ms ( 8.00%) = bridge-body   1489 ms + OVERHEAD  15030 ms (91% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #04 engine+0x007d2ae8    15223 ms ( 7.37%) = bridge-body   1025 ms + OVERHEAD  14198 ms (93% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #05 engine+0x007c2cb4    13361 ms ( 6.47%) = bridge-body   1474 ms + OVERHEAD  11886 ms (89% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #06 engine+0x0085a620    10539 ms ( 5.10%) = bridge-body    774 ms + OVERHEAD   9765 ms (93% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #07 engine+0x008de1e4     7643 ms ( 3.70%) = bridge-body    832 ms + OVERHEAD   6810 ms (89% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #08 engine+0x0088e29c     6938 ms ( 3.36%) = bridge-body    494 ms + OVERHEAD   6443 ms (93% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #09 engine+0x0088df58     6018 ms ( 2.91%) = bridge-body    444 ms + OVERHEAD   5573 ms (93% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #10 engine+0x000d0a78     4750 ms ( 2.30%) = bridge-body    391 ms + OVERHEAD   4358 ms (92% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #11 engine+0x000d0a68     4703 ms ( 2.28%) = bridge-body    393 ms + OVERHEAD   4310 ms (92% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #12 engine+0x008c1270     3720 ms ( 1.80%) = bridge-body    231 ms + OVERHEAD   3489 ms (94% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #13 engine+0x007c4d44     2929 ms ( 1.42%) = bridge-body    291 ms + OVERHEAD   2637 ms (90% of it)
+08-19 01:11:49.748 28940 29221 I abshim  : [pcprof] #14 engine+0x00755d1c     2687 ms ( 1.30%) = bridge-body     45 ms + OVERHEAD   2641 ms (98% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #15 engine+0x007c5e78     2278 ms ( 1.10%) = bridge-body    191 ms + OVERHEAD   2086 ms (92% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #16 engine+0x005d1bc4     1844 ms ( 0.89%) = bridge-body    174 ms + OVERHEAD   1669 ms (91% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #17 engine+0x005cb0bc     1793 ms ( 0.87%) = bridge-body    193 ms + OVERHEAD   1600 ms (89% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #18 engine+0x005cb19c     1779 ms ( 0.86%) = bridge-body    199 ms + OVERHEAD   1579 ms (89% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #19 engine+0x005cb2a8     1773 ms ( 0.86%) = bridge-body    164 ms + OVERHEAD   1609 ms (91% of it)
+08-19 01:11:49.749 28940 29221 I abshim  : [pcprof] #20 engine+0x007d9408     1728 ms ( 0.84%) = bridge-body    116 ms + OVERHEAD   1612 ms (93% of it)
+08-19 01:11:49.878 28940 28993 I abshim  : [hot-stub] slot=28 name=strlen calls=7340032
+08-19 01:11:50.081 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.081 28940 28993 I abshim  : [sheettime] #1065 gap=57153.1ms lr=0x406d062c owner='data/images/1024x768/BUTTONS.compo.json' next='data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json'
+08-19 01:11:50.081 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.083 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' -> ok
+08-19 01:11:50.083 28940 28993 I abshim  : [sheettime] #1066 gap=2.0ms lr=0x406d062c owner='data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' next='data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json'
+08-19 01:11:50.083 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.084 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.085 28940 28993 I abshim  : [sheettime] #1067 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' next='data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json'
+08-19 01:11:50.085 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.086 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.086 28940 28993 I abshim  : [sheettime] #1068 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' next='data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json'
+08-19 01:11:50.086 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' len=224 buf=ok g=0x999763d0
+08-19 01:11:50.088 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' -> ok
+08-19 01:11:50.088 28940 28993 I abshim  : [sheettime] #1069 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' next='data/images/base/GROUNDS_TERRAIN_1_1.sheet.json'
+08-19 01:11:50.088 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.089 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.089 28940 28993 I abshim  : [sheettime] #1070 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json'
+08-19 01:11:50.090 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.091 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.091 28940 28993 I abshim  : [sheettime] #1071 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json'
+08-19 01:11:50.091 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.093 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.093 28940 28993 I abshim  : [sheettime] #1072 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json'
+08-19 01:11:50.093 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.094 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' -> ok
+08-19 01:11:50.094 28940 28993 I abshim  : [sheettime] #1073 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json'
+08-19 01:11:50.094 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.096 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.096 28940 28993 I abshim  : [sheettime] #1074 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json'
+08-19 01:11:50.096 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.098 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.098 28940 28993 I abshim  : [sheettime] #1075 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json'
+08-19 01:11:50.098 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.099 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.099 28940 28993 I abshim  : [sheettime] #1076 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json'
+08-19 01:11:50.099 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.101 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.101 28940 28993 I abshim  : [sheettime] #1077 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json'
+08-19 01:11:50.101 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.103 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.103 28940 28993 I abshim  : [sheettime] #1078 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json'
+08-19 01:11:50.103 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.104 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' -> ok
+08-19 01:11:50.104 28940 28993 I abshim  : [sheettime] #1079 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json'
+08-19 01:11:50.104 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.106 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' -> ok
+08-19 01:11:50.106 28940 28993 I abshim  : [sheettime] #1080 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json'
+08-19 01:11:50.106 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.107 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' -> ok
+08-19 01:11:50.108 28940 28993 I abshim  : [sheettime] #1081 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json'
+08-19 01:11:50.108 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.109 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' -> ok
+08-19 01:11:50.109 28940 28993 I abshim  : [sheettime] #1082 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json'
+08-19 01:11:50.109 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' len=224 buf=ok g=0x999763d0
+08-19 01:11:50.111 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' -> ok
+08-19 01:11:50.111 28940 28993 I abshim  : [sheettime] #1083 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json'
+08-19 01:11:50.111 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.112 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' -> ok
+08-19 01:11:50.112 28940 28993 I abshim  : [sheettime] #1084 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json'
+08-19 01:11:50.112 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.114 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' -> ok
+08-19 01:11:50.114 28940 28993 I abshim  : [sheettime] #1085 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json'
+08-19 01:11:50.114 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.116 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' -> ok
+08-19 01:11:50.116 28940 28993 I abshim  : [sheettime] #1086 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json'
+08-19 01:11:50.116 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.123 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' -> ok
+08-19 01:11:50.123 28940 28993 I abshim  : [sheettime] #1087 gap=6.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json'
+08-19 01:11:50.123 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.124 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' -> ok
+08-19 01:11:50.124 28940 28993 I abshim  : [sheettime] #1088 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json'
+08-19 01:11:50.124 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.126 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' -> ok
+08-19 01:11:50.126 28940 28993 I abshim  : [sheettime] #1089 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json'
+08-19 01:11:50.126 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.128 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' -> ok
+08-19 01:11:50.128 28940 28993 I abshim  : [sheettime] #1090 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json'
+08-19 01:11:50.128 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.129 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' -> ok
+08-19 01:11:50.129 28940 28993 I abshim  : [sheettime] #1091 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json'
+08-19 01:11:50.129 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.131 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' -> ok
+08-19 01:11:50.131 28940 28993 I abshim  : [sheettime] #1092 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json'
+08-19 01:11:50.131 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.133 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' -> ok
+08-19 01:11:50.133 28940 28993 I abshim  : [sheettime] #1093 gap=1.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json'
+08-19 01:11:50.133 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.136 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' -> ok
+08-19 01:11:50.136 28940 28993 I abshim  : [sheettime] #1094 gap=3.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json'
+08-19 01:11:50.136 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.138 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' -> ok
+08-19 01:11:50.138 28940 28993 I abshim  : [sheettime] #1095 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' next='data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json'
+08-19 01:11:50.138 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' len=256 buf=ok g=0x999763d0
+08-19 01:11:50.140 28940 28993 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' -> ok
+08-19 01:11:50.140 28940 28993 I abshim  : [sheettime] #1096 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json'
+08-19 01:11:50.140 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:50.194 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' -> ok
+08-19 01:11:50.194 28940 28993 I abshim  : [sheettime] #1097 gap=54.5ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' next='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json'
+08-19 01:11:50.194 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' len=544 buf=ok g=0x999763d0
+08-19 01:11:50.198 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' -> ok
+08-19 01:11:50.199 28940 28993 I abshim  : [sheettime] #1098 gap=4.5ms lr=0x406d062c owner='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' next='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png'
+08-19 01:11:50.199 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' len=125215 buf=ok g=0x999763d0
+08-19 01:11:50.199 28940 28993 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-19 01:11:50.218 28940 28993 I abshim  : [sched-sample] q=500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.229 28940 28993 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS_1.sheet.json' -> ok
+08-19 01:11:50.229 28940 28993 I abshim  : [sheettime] #1099 gap=29.9ms lr=0x406d062c owner='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' next='data/images/base/INGAME_BIRDS_1.sheet.json'
+08-19 01:11:50.229 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS_1.sheet.json' len=3216 buf=ok g=0x999763d0
+08-19 01:11:50.273 28940 28993 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS_1.stream.7z' -> ok
+08-19 01:11:50.273 28940 28993 I abshim  : [sheettime] #1100 gap=44.2ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS_1.sheet.json' next='data/images/base/INGAME_BIRDS_1.stream.7z'
+08-19 01:11:50.273 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS_1.stream.7z' len=201607 buf=ok g=0x999763d0
+08-19 01:11:50.597 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' -> ok
+08-19 01:11:50.597 28940 28993 I abshim  : [sheettime] #1101 gap=324.4ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS_1.stream.7z' next='data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json'
+08-19 01:11:50.597 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' len=1520 buf=ok g=0x999763d0
+08-19 01:11:50.609 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_1_1.png' -> ok
+08-19 01:11:50.612 28940 28993 I abshim  : [sheettime] #1102 gap=14.8ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' next='data/images/1024x768/MENU_ELEMENTS_1_1.png'
+08-19 01:11:50.612 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_1_1.png' len=654323 buf=ok g=0x999763d0
+08-19 01:11:50.612 28940 28993 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-19 01:11:50.616 28940 28993 I abshim  : [sched-sample] q=1000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:50.643 28940 28993 I abshim  : [sched-sample] q=1500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.679 28940 28993 I abshim  : [sched-sample] q=2000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.713 28940 28993 I abshim  : [sched-sample] q=2500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:50.743 28940 28993 I abshim  : [pngfast] 24000 rows un-filtered natively, 0 handed back to the emulator
+08-19 01:11:50.749 28940 28993 I abshim  : [sched-sample] q=3000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:50.773 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' -> ok
+08-19 01:11:50.773 28940 28993 I abshim  : [sheettime] #1103 gap=161.0ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_1_1.png' next='data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json'
+08-19 01:11:50.773 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' len=528 buf=ok g=0x999763d0
+08-19 01:11:50.777 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_2_1.png' -> ok
+08-19 01:11:50.778 28940 28993 I abshim  : [sheettime] #1104 gap=5.1ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' next='data/images/1024x768/MENU_ELEMENTS_2_1.png'
+08-19 01:11:50.778 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_2_1.png' len=275155 buf=ok g=0x999763d0
+08-19 01:11:50.778 28940 28993 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-19 01:11:50.796 28940 28993 I abshim  : [sched-sample] q=3500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.834 28940 28993 I abshim  : [sched-sample] q=4000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.868 28940 28993 I abshim  : [sched-sample] q=4500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.886 28940 28993 I abshim  : [zfast] 45001 call(s) native, 124147876 byte(s) decoded, 912 declined
+08-19 01:11:50.895 28940 28993 I abshim  : [sched-sample] q=5000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:50.900 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_GRADIENTS_1.sheet.json' -> ok
+08-19 01:11:50.900 28940 28993 I abshim  : [sheettime] #1105 gap=121.9ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_2_1.png' next='data/images/1024x768/MENU_GRADIENTS_1.sheet.json'
+08-19 01:11:50.900 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_GRADIENTS_1.sheet.json' len=512 buf=ok g=0x999763d0
+08-19 01:11:50.903 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_GRADIENTS_1.png' -> ok
+08-19 01:11:50.905 28940 28993 I abshim  : [sheettime] #1106 gap=4.5ms lr=0x406d062c owner='data/images/1024x768/MENU_GRADIENTS_1.sheet.json' next='data/images/1024x768/MENU_GRADIENTS_1.png'
+08-19 01:11:50.905 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_GRADIENTS_1.png' len=268995 buf=ok g=0x999763d0
+08-19 01:11:50.905 28940 28993 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-19 01:11:50.939 28940 28993 I abshim  : [sched-sample] q=5500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:50.982 28940 28993 I abshim  : [sched-sample] q=6000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.008 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' -> ok
+08-19 01:11:51.008 28940 28993 I abshim  : [sheettime] #1107 gap=103.6ms lr=0x406d062c owner='data/images/1024x768/MENU_GRADIENTS_1.png' next='data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json'
+08-19 01:11:51.008 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-19 01:11:51.010 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/BACKGROUNDS_GE_1_1.png' -> ok
+08-19 01:11:51.010 28940 28993 I abshim  : [sheettime] #1108 gap=2.4ms lr=0x406d062c owner='data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' next='data/images/1024x768/BACKGROUNDS_GE_1_1.png'
+08-19 01:11:51.011 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BACKGROUNDS_GE_1_1.png' len=139964 buf=ok g=0x999763d0
+08-19 01:11:51.013 28940 28993 I abshim  : [sched-sample] q=6500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.035 28940 28993 I abshim  : [sched-sample] q=7000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.051 28940 28993 I abshim  : [sched-sample] q=7500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.071 28940 28993 I abshim  : [sched-sample] q=8000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.075 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' -> ok
+08-19 01:11:51.075 28940 28993 I abshim  : [sheettime] #1109 gap=64.8ms lr=0x406d062c owner='data/images/1024x768/BACKGROUNDS_GE_1_1.png' next='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json'
+08-19 01:11:51.075 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' len=464 buf=ok g=0x999763d0
+08-19 01:11:51.084 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' -> ok
+08-19 01:11:51.086 28940 28993 I abshim  : [sheettime] #1110 gap=11.2ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr'
+08-19 01:11:51.087 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' len=2230252 buf=ok g=0x999763d0
+08-19 01:11:51.091 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' -> ok
+08-19 01:11:51.091 28940 28993 I abshim  : [sheettime] #1111 gap=4.4ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' next='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json'
+08-19 01:11:51.091 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' len=464 buf=ok g=0x999763d0
+08-19 01:11:51.094 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' -> ok
+08-19 01:11:51.095 28940 28993 I abshim  : [sheettime] #1112 gap=3.8ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png'
+08-19 01:11:51.095 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' len=304314 buf=ok g=0x999763d0
+08-19 01:11:51.119 28940 28993 I abshim  : [sched-sample] q=8500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.141 28940 28993 I abshim  : [sched-sample] q=9000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.171 28940 28993 I abshim  : [sched-sample] q=9500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.188 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' -> ok
+08-19 01:11:51.188 28940 28993 I abshim  : [sheettime] #1113 gap=93.1ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json'
+08-19 01:11:51.188 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' len=1168 buf=ok g=0x999763d0
+08-19 01:11:51.197 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' -> ok
+08-19 01:11:51.199 28940 28993 I abshim  : [sheettime] #1114 gap=11.6ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr'
+08-19 01:11:51.199 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' len=1801222 buf=ok g=0x999763d0
+08-19 01:11:51.207 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' -> ok
+08-19 01:11:51.207 28940 28993 I abshim  : [sheettime] #1115 gap=8.0ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' next='data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json'
+08-19 01:11:51.207 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' len=1248 buf=ok g=0x999763d0
+08-19 01:11:51.217 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' -> ok
+08-19 01:11:51.220 28940 28993 I abshim  : [sheettime] #1116 gap=12.1ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_2_1.png'
+08-19 01:11:51.220 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' len=545069 buf=ok g=0x999763d0
+08-19 01:11:51.241 28940 28993 I abshim  : [sched-sample] q=10000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.263 28940 28993 I abshim  : [sched-sample] q=10500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.290 28940 28993 I abshim  : [sched-sample] q=11000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.314 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' -> ok
+08-19 01:11:51.314 28940 28993 I abshim  : [sheettime] #1117 gap=94.5ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json'
+08-19 01:11:51.314 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' len=1120 buf=ok g=0x999763d0
+08-19 01:11:51.328 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' -> ok
+08-19 01:11:51.329 28940 28993 I abshim  : [sheettime] #1118 gap=15.2ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_3_1.png'
+08-19 01:11:51.329 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' len=315457 buf=ok g=0x999763d0
+08-19 01:11:51.333 28940 28993 I abshim  : [sched-sample] q=11500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.351 28940 28993 I abshim  : [sched-sample] q=12000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.369 28940 28993 I abshim  : [sched-sample] q=12500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.388 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' -> ok
+08-19 01:11:51.388 28940 28993 I abshim  : [sheettime] #1119 gap=58.3ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json'
+08-19 01:11:51.388 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' len=512 buf=ok g=0x999763d0
+08-19 01:11:51.391 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' -> ok
+08-19 01:11:51.392 28940 28993 I abshim  : [sheettime] #1120 gap=4.0ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_4_1.png'
+08-19 01:11:51.392 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' len=308843 buf=ok g=0x999763d0
+08-19 01:11:51.402 28940 28993 I abshim  : [sched-sample] q=13000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.421 28940 28993 I abshim  : [sched-sample] q=13500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.434 28940 28993 I abshim  : [sched-sample] q=14000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.447 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' -> ok
+08-19 01:11:51.447 28940 28993 I abshim  : [sheettime] #1121 gap=55.0ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json'
+08-19 01:11:51.447 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' len=688 buf=ok g=0x999763d0
+08-19 01:11:51.458 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' -> ok
+08-19 01:11:51.459 28940 28993 I abshim  : [sheettime] #1122 gap=12.7ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png'
+08-19 01:11:51.459 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' len=621129 buf=ok g=0x999763d0
+08-19 01:11:51.475 28940 28993 I abshim  : [sched-sample] q=14500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.478 28940 28993 I abshim  : [zfast] 50001 call(s) native, 136531030 byte(s) decoded, 1012 declined
+08-19 01:11:51.513 28940 28993 I abshim  : [sched-sample] q=15000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.544 28940 28993 I abshim  : [sched-sample] q=15500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.545 28940 28993 I abshim  : [pngfast] 28000 rows un-filtered natively, 0 handed back to the emulator
+08-19 01:11:51.578 28940 28993 I abshim  : [sched-sample] q=16000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.612 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' -> ok
+08-19 01:11:51.612 28940 28993 I abshim  : [sheettime] #1123 gap=153.1ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json'
+08-19 01:11:51.612 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' len=448 buf=ok g=0x999763d0
+08-19 01:11:51.615 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' -> ok
+08-19 01:11:51.616 28940 28993 I abshim  : [sheettime] #1124 gap=3.5ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png'
+08-19 01:11:51.616 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' len=209868 buf=ok g=0x999763d0
+08-19 01:11:51.620 28940 28993 I abshim  : [sched-sample] q=16500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.645 28940 28993 I abshim  : [sched-sample] q=17000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.664 28940 28993 I abshim  : [sched-sample] q=17500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.674 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' -> ok
+08-19 01:11:51.674 28940 28993 I abshim  : [sheettime] #1125 gap=58.5ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json'
+08-19 01:11:51.674 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' len=752 buf=ok g=0x999763d0
+08-19 01:11:51.680 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' -> ok
+08-19 01:11:51.682 28940 28993 I abshim  : [sheettime] #1126 gap=7.1ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png'
+08-19 01:11:51.682 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' len=301287 buf=ok g=0x999763d0
+08-19 01:11:51.709 28940 28993 I abshim  : [sched-sample] q=18000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.740 28940 28993 I abshim  : [sched-sample] q=18500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER that owns the interval.
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] 208578 ms accounted over 706 distinct PCs (lost 0 ms; 87460 boundaries resolved via LR)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #01 engine+0x0088cba8    27325 ms (13.10%) = bridge-body   3024 ms + OVERHEAD  24301 ms (89% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #02 engine+0x00642324    23066 ms (11.06%) = bridge-body  22495 ms + OVERHEAD    570 ms (2% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #03 engine+0x001dd36c    16544 ms ( 7.93%) = bridge-body   1491 ms + OVERHEAD  15053 ms (91% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #04 engine+0x007d2ae8    15252 ms ( 7.31%) = bridge-body   1028 ms + OVERHEAD  14223 ms (93% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #05 engine+0x007c2cb4    13371 ms ( 6.41%) = bridge-body   1475 ms + OVERHEAD  11895 ms (89% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #06 engine+0x0085a620    10662 ms ( 5.11%) = bridge-body    803 ms + OVERHEAD   9858 ms (92% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #07 engine+0x008de1e4     7653 ms ( 3.67%) = bridge-body    833 ms + OVERHEAD   6819 ms (89% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #08 engine+0x0088e29c     6970 ms ( 3.34%) = bridge-body    499 ms + OVERHEAD   6471 ms (93% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #09 engine+0x0088df58     6045 ms ( 2.90%) = bridge-body    448 ms + OVERHEAD   5597 ms (93% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #10 engine+0x000d0a78     4758 ms ( 2.28%) = bridge-body    392 ms + OVERHEAD   4365 ms (92% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #11 engine+0x000d0a68     4713 ms ( 2.26%) = bridge-body    394 ms + OVERHEAD   4319 ms (92% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #12 engine+0x008c1270     3720 ms ( 1.78%) = bridge-body    231 ms + OVERHEAD   3489 ms (94% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #13 engine+0x00755d1c     3288 ms ( 1.58%) = bridge-body     55 ms + OVERHEAD   3232 ms (98% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #14 engine+0x007c4d44     2929 ms ( 1.40%) = bridge-body    291 ms + OVERHEAD   2637 ms (90% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #15 engine+0x007c5e78     2278 ms ( 1.09%) = bridge-body    191 ms + OVERHEAD   2086 ms (92% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #16 engine+0x005d1bc4     1849 ms ( 0.89%) = bridge-body    175 ms + OVERHEAD   1674 ms (91% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #17 engine+0x005cb0bc     1800 ms ( 0.86%) = bridge-body    194 ms + OVERHEAD   1606 ms (89% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #18 engine+0x005cb19c     1787 ms ( 0.86%) = bridge-body    200 ms + OVERHEAD   1586 ms (89% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #19 engine+0x005cb2a8     1779 ms ( 0.85%) = bridge-body    164 ms + OVERHEAD   1614 ms (91% of it)
+08-19 01:11:51.748 28940 28993 I abshim  : [pcprof] #20 engine+0x007d9408     1728 ms ( 0.83%) = bridge-body    116 ms + OVERHEAD   1612 ms (93% of it)
+08-19 01:11:51.764 28940 28993 I abshim  : [sched-sample] q=19000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.792 28940 28993 I abshim  : [sched-sample] q=19500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.800 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' -> ok
+08-19 01:11:51.800 28940 28993 I abshim  : [sheettime] #1127 gap=118.7ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' next='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json'
+08-19 01:11:51.800 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' len=672 buf=ok g=0x999763d0
+08-19 01:11:51.805 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' -> ok
+08-19 01:11:51.807 28940 28993 I abshim  : [sheettime] #1128 gap=6.5ms lr=0x406d062c owner='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' next='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png'
+08-19 01:11:51.807 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' len=409156 buf=ok g=0x999763d0
+08-19 01:11:51.830 28940 28993 I abshim  : [sched-sample] q=20000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.855 28940 28993 I abshim  : [sched-sample] q=20500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.878 28940 28993 I abshim  : [sched-sample] q=21000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-19 01:11:51.895 28940 28993 I abshim  : [sched-sample] q=21500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-19 01:11:51.909 28940 28993 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS.compo.json' -> ok
+08-19 01:11:51.909 28940 28993 I abshim  : [sheettime] #1129 gap=102.2ms lr=0x406d062c owner='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' next='data/images/base/INGAME_BIRDS.compo.json'
+08-19 01:11:51.909 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS.compo.json' len=880 buf=ok g=0x999763d0
+08-19 01:11:51.937 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/MENU.compo.json' -> ok
+08-19 01:11:51.937 28940 28993 I abshim  : [sheettime] #1130 gap=28.2ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS.compo.json' next='data/images/1024x768/MENU.compo.json'
+08-19 01:11:51.937 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU.compo.json' len=304 buf=ok g=0x999763d0
+08-19 01:11:51.945 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION.compo.json' -> ok
+08-19 01:11:51.945 28940 28993 I abshim  : [sheettime] #1131 gap=8.4ms lr=0x406d062c owner='data/images/1024x768/MENU.compo.json' next='data/images/1024x768/LEVELSELECTION.compo.json'
+08-19 01:11:51.945 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION.compo.json' len=1808 buf=ok g=0x999763d0
+08-19 01:11:52.000 28940 28993 I abshim  : [AAsset_open] 'data/images/themes_android/THEME_03.compo.json' -> ok
+08-19 01:11:52.000 28940 28993 I abshim  : [sheettime] #1132 gap=55.1ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION.compo.json' next='data/images/themes_android/THEME_03.compo.json'
+08-19 01:11:52.001 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/themes_android/THEME_03.compo.json' len=352 buf=ok g=0x999763d0
+08-19 01:11:52.009 28940 28993 I abshim  : [AAsset_open] 'data/images/1024x768/BUTTONS.compo.json' -> ok
+08-19 01:11:52.009 28940 28993 I abshim  : [sheettime] #1133 gap=8.8ms lr=0x406d062c owner='data/images/themes_android/THEME_03.compo.json' next='data/images/1024x768/BUTTONS.compo.json'
+08-19 01:11:52.009 28940 28993 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BUTTONS.compo.json' len=608 buf=ok g=0x999763d0
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER that owns the interval.
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] 210583 ms accounted over 707 distinct PCs (lost 0 ms; 88410 boundaries resolved via LR)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #01 engine+0x0088cba8    27540 ms (13.08%) = bridge-body   3045 ms + OVERHEAD  24494 ms (89% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #02 engine+0x00642324    23291 ms (11.06%) = bridge-body  22714 ms + OVERHEAD    577 ms (2% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #03 engine+0x001dd36c    16682 ms ( 7.92%) = bridge-body   1495 ms + OVERHEAD  15186 ms (91% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #04 engine+0x007d2ae8    15387 ms ( 7.31%) = bridge-body   1040 ms + OVERHEAD  14346 ms (93% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #05 engine+0x007c2cb4    13458 ms ( 6.39%) = bridge-body   1484 ms + OVERHEAD  11973 ms (89% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #06 engine+0x0085a620    10793 ms ( 5.13%) = bridge-body    816 ms + OVERHEAD   9977 ms (92% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #07 engine+0x008de1e4     7717 ms ( 3.66%) = bridge-body    836 ms + OVERHEAD   6880 ms (89% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #08 engine+0x0088e29c     7044 ms ( 3.35%) = bridge-body    505 ms + OVERHEAD   6539 ms (93% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #09 engine+0x0088df58     6097 ms ( 2.90%) = bridge-body    452 ms + OVERHEAD   5645 ms (93% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #10 engine+0x000d0a78     4787 ms ( 2.27%) = bridge-body    394 ms + OVERHEAD   4392 ms (92% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #11 engine+0x000d0a68     4737 ms ( 2.25%) = bridge-body    396 ms + OVERHEAD   4340 ms (92% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #12 engine+0x008c1270     3794 ms ( 1.80%) = bridge-body    233 ms + OVERHEAD   3561 ms (94% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #13 engine+0x00755d1c     3381 ms ( 1.61%) = bridge-body     57 ms + OVERHEAD   3324 ms (98% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #14 engine+0x007c4d44     2941 ms ( 1.40%) = bridge-body    293 ms + OVERHEAD   2648 ms (90% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #15 engine+0x007c5e78     2300 ms ( 1.09%) = bridge-body    193 ms + OVERHEAD   2107 ms (92% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #16 engine+0x005d1bc4     1888 ms ( 0.90%) = bridge-body    179 ms + OVERHEAD   1709 ms (91% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #17 engine+0x005cb0bc     1833 ms ( 0.87%) = bridge-body    197 ms + OVERHEAD   1636 ms (89% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #18 engine+0x005cb19c     1793 ms ( 0.85%) = bridge-body    202 ms + OVERHEAD   1591 ms (89% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #19 engine+0x005cb2a8     1791 ms ( 0.85%) = bridge-body    165 ms + OVERHEAD   1625 ms (91% of it)
+08-19 01:11:53.753 28940 28993 I abshim  : [pcprof] #20 engine+0x007d9408     1728 ms ( 0.82%) = bridge-body    116 ms + OVERHEAD   1612 ms (93% of it)
+08-19 01:11:55.753 28940 28993 I abshim  : [pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER that owns the interval.
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] 212584 ms accounted over 707 distinct PCs (lost 0 ms; 89407 boundaries resolved via LR)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #01 engine+0x0088cba8    27845 ms (13.10%) = bridge-body   3075 ms + OVERHEAD  24769 ms (89% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #02 engine+0x00642324    23535 ms (11.07%) = bridge-body  22957 ms + OVERHEAD    577 ms (2% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #03 engine+0x001dd36c    16832 ms ( 7.92%) = bridge-body   1502 ms + OVERHEAD  15330 ms (91% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #04 engine+0x007d2ae8    15600 ms ( 7.34%) = bridge-body   1058 ms + OVERHEAD  14541 ms (93% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #05 engine+0x007c2cb4    13564 ms ( 6.38%) = bridge-body   1494 ms + OVERHEAD  12070 ms (89% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #06 engine+0x0085a620    10831 ms ( 5.10%) = bridge-body    819 ms + OVERHEAD  10012 ms (92% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #07 engine+0x008de1e4     7780 ms ( 3.66%) = bridge-body    840 ms + OVERHEAD   6939 ms (89% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #08 engine+0x0088e29c     7084 ms ( 3.33%) = bridge-body    508 ms + OVERHEAD   6576 ms (93% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #09 engine+0x0088df58     6133 ms ( 2.89%) = bridge-body    455 ms + OVERHEAD   5677 ms (93% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #10 engine+0x000d0a78     4810 ms ( 2.26%) = bridge-body    396 ms + OVERHEAD   4413 ms (92% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #11 engine+0x000d0a68     4757 ms ( 2.24%) = bridge-body    397 ms + OVERHEAD   4359 ms (92% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #12 engine+0x008c1270     3872 ms ( 1.82%) = bridge-body    234 ms + OVERHEAD   3637 ms (94% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #13 engine+0x00755d1c     3381 ms ( 1.59%) = bridge-body     57 ms + OVERHEAD   3324 ms (98% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #14 engine+0x007c4d44     2974 ms ( 1.40%) = bridge-body    295 ms + OVERHEAD   2679 ms (90% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #15 engine+0x007c5e78     2334 ms ( 1.10%) = bridge-body    196 ms + OVERHEAD   2137 ms (92% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #16 engine+0x005d1bc4     1925 ms ( 0.91%) = bridge-body    182 ms + OVERHEAD   1743 ms (91% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #17 engine+0x005cb0bc     1848 ms ( 0.87%) = bridge-body    198 ms + OVERHEAD   1649 ms (89% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #18 engine+0x005cb2a8     1806 ms ( 0.85%) = bridge-body    167 ms + OVERHEAD   1639 ms (91% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #19 engine+0x005cb19c     1803 ms ( 0.85%) = bridge-body    203 ms + OVERHEAD   1600 ms (89% of it)
+08-19 01:11:55.754 28940 28993 I abshim  : [pcprof] #20 engine+0x005d1be0     1747 ms ( 0.82%) = bridge-body    169 ms + OVERHEAD   1577 ms (90% of it)
+08-19 01:11:55.885 28940 28993 I abshim  : [hot-stub] slot=7 name=free calls=6815744
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] EXHAUSTIVE interval accounting (R775gp): every ns between run_loop boundaries is charged to the code that ran in it. This IS a time profile. Entries via LR are the CALLER that owns the interval.
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] 214585 ms accounted over 707 distinct PCs (lost 0 ms; 90445 boundaries resolved via LR)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #01 engine+0x0088cba8    28147 ms (13.12%) = bridge-body   3103 ms + OVERHEAD  25044 ms (89% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #02 engine+0x00642324    23760 ms (11.07%) = bridge-body  23176 ms + OVERHEAD    583 ms (2% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #03 engine+0x001dd36c    16993 ms ( 7.92%) = bridge-body   1508 ms + OVERHEAD  15484 ms (91% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #04 engine+0x007d2ae8    15827 ms ( 7.38%) = bridge-body   1076 ms + OVERHEAD  14750 ms (93% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #05 engine+0x007c2cb4    13627 ms ( 6.35%) = bridge-body   1498 ms + OVERHEAD  12128 ms (89% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #06 engine+0x0085a620    10870 ms ( 5.07%) = bridge-body    822 ms + OVERHEAD  10047 ms (92% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #07 engine+0x008de1e4     7845 ms ( 3.66%) = bridge-body    845 ms + OVERHEAD   7000 ms (89% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #08 engine+0x0088e29c     7138 ms ( 3.33%) = bridge-body    513 ms + OVERHEAD   6625 ms (93% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #09 engine+0x0088df58     6177 ms ( 2.88%) = bridge-body    459 ms + OVERHEAD   5717 ms (93% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #10 engine+0x000d0a78     4835 ms ( 2.25%) = bridge-body    398 ms + OVERHEAD   4436 ms (92% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #11 engine+0x000d0a68     4776 ms ( 2.23%) = bridge-body    399 ms + OVERHEAD   4377 ms (92% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #12 engine+0x008c1270     3932 ms ( 1.83%) = bridge-body    236 ms + OVERHEAD   3696 ms (94% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #13 engine+0x00755d1c     3381 ms ( 1.58%) = bridge-body     57 ms + OVERHEAD   3324 ms (98% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #14 engine+0x007c4d44     3047 ms ( 1.42%) = bridge-body    302 ms + OVERHEAD   2744 ms (90% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #15 engine+0x007c5e78     2351 ms ( 1.10%) = bridge-body    197 ms + OVERHEAD   2153 ms (92% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #16 engine+0x005d1bc4     1953 ms ( 0.91%) = bridge-body    185 ms + OVERHEAD   1767 ms (91% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #17 engine+0x005cb0bc     1874 ms ( 0.87%) = bridge-body    201 ms + OVERHEAD   1673 ms (89% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #18 engine+0x005cb19c     1831 ms ( 0.85%) = bridge-body    205 ms + OVERHEAD   1625 ms (89% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #19 engine+0x005cb2a8     1818 ms ( 0.85%) = bridge-body    167 ms + OVERHEAD   1650 ms (91% of it)
+08-19 01:11:57.755 28940 28993 I abshim  : [pcprof] #20 engine+0x005d1be0     1774 ms ( 0.83%) = bridge-body    172 ms + OVERHEAD   1602 ms (90% of it)
