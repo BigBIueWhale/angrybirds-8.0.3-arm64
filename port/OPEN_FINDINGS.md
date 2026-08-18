@@ -54646,3 +54646,56 @@ is not a build that quietly fell back to the guest.
 ⇒ The honest status: **a native `inflate()` substitution is correct, complete, and renders — on the
 mirror.** Every remaining question is a device question. Evidence:
 `reports/shots/R775ml_inffast_mirror.txt`, `R775ml_inffast_selector.png`, `R775ml_verify_selector.png`.
+
+
+---
+
+## 🧪 R775mm — **A 25-ENTRY SOAK ON THE SUBSTITUTION: no stall, no death, 0 declines.** One of R775ml's three named gaps closed; the other two are device gaps.
+
+R775ml proved the substitution renders correctly but listed *"NOT full coverage — `emu_levelselect.sh`
+reaches the tutorial and the menus."* A level-entry soak exercises the part that harness does not: repeated
+level loads, each re-running the asset pipeline that `inflate()` sits under.
+
+`emu_hangwatch.sh 25` on `angrybirds-8.0.3-x86shim-mirror-inffast-gbins.apk`:
+
+    entry 25/25: alive (frames 12601)
+    survived 25 entries with no stall and no death
+    DONE (FAIL=0)
+    [inffast] 28001 call(s) served natively, 0 declined to the guest
+    0 lines matching h_fatal | MISMATCH | SIGSEGV | abort
+
+**0 declined across a second, different workload.** Every call took the native path in both the
+level-select run and the soak, so neither clean result is a build quietly falling back to the guest.
+
+⚠️ **The harness flagged its own weakness and it is carried, not dropped:** *"watchdog: <no trace — it
+may never have started, which is not a clean result>"*. So "no stall" here rests on the frames-advancing
+and CPU checks, **not** on the watchdog. That is weaker evidence than a soak with a live watchdog, and
+`emu_hangwatch`'s own header is what says so.
+
+⚠️ Also honest about the counter: `[inffast]` prints every 4,000 calls, so "28001" means *at least*
+28,001 — the same bucket both runs happened to end in, not an identical total.
+
+### What is now closed, and what is not
+
+    closed here   coverage beyond the menu path — 25 level entries, no stall, no death, 0 declines
+    still open    the A56. Mirror only, and inflate() is one of R775mb's worst-transferring tails.
+    still open    windowBits is AUTO-DETECTED, not read from the init sites R775md enumerated.
+                  0 raw-deflate streams observed twice, so the guess has never been wrong here —
+                  but "never observed" is not "cannot happen", and a ship build should read it.
+    still open    what it does to the owner's LATENCY. Frames and declines say nothing about the
+                  selector stall; that needs the phone and [slowcall].
+
+### ⚠️ Two gates fired on the EVIDENCE, not the result, and both were right
+
+`emu_hangwatch`'s capture is built from repeated `logcat -d` dumps, so committing it as a log tripped
+*"a committed log is built from appended captures, so its counts are inflated — 3 backward time jump(s)
+> 2.0s (worst 239.6s)"*. Correct: the counts in such a file cannot be summed. **The file is therefore NOT
+committed**; the lines quoted above are the evidence, and they are single readings rather than sums.
+
+More seriously, `test_treereadable` caught that the soak container had written
+`reports/shots/emu_hangwatch.txt` into the tree **as root**. That is the exact failure this project
+records as having made `mutation_modules.sh` skip all 20 mutation cases — a root-owned file the host user
+cannot rewrite. Removed. ⚠️ **`emu_hangwatch.sh` writes to `reports/` as root when run in a container**,
+unlike `emu_levelselect.sh`, whose `lib_runlock` trap chowns the tree back on exit.
+
+⇒ Nothing shipped; deliverable unchanged (`1ce6ef4b9140549e`).
