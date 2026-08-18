@@ -53161,3 +53161,72 @@ POINTERS stale.
 ⇒ **Three times tonight a fix landed in the record and not in the thing that points at it** (R775ke's
 recovery hint, the play-build hash here, this retracted claim). The index is not a summary of the record;
 it is a separate artifact that can disagree with it.
+
+
+---
+
+## 🔑🔑 R775lo — **THE GUEST CALL FROM INSIDE A HOOK IS NO LONGER AN UNKNOWN. It is executed, with two negative controls.** R775it's "single remaining unknown" is closed — as a CAPABILITY, not as a saving.
+
+R775it left the 7z/LZMA lever gated on one thing: *"nothing in the shim performs a guest call from
+inside a `UC_HOOK_CODE` hook today. That capability … is the single remaining unknown."* It then argued
+the composition was safe because its parts were each in service. **Arguing is the failure mode this
+record keeps paying for** — "untested composition of known-good parts" is the phrase that preceded
+several retractions here. So it is now RUN, against the vendored unicorn the shim actually ships:
+`port/shim/test/gcall_test.c`, gated by `port/validation/test_gcall.sh` (@stage1, suite #100).
+
+### What executes
+
+    section 1  redirect at a hooked site   r0=0xBB, fired=1   -> REDIRECTED
+               control, hook never fires   r0=0xAA, fired=0   -> the un-redirected value is distinguishable
+    section 2  call fired=1  returned-to-trampoline=1  callee result=42 (7+35)
+               after resume: r0=0x11 restored, r4=0x77 untouched, r5=0x99 -> the caller's LATER code ran
+               negative control: LR pointed away from the trampoline -> NO result collected
+    suite      negative control: callee mutated add->sub -> DETECTED (returns -28, suite FAILS)
+
+So R775it's recipe holds exactly as written: set `r0/r1`, set `LR` to a hooked trampoline, set `PC` to
+the callee; on the trampoline hook read the result, restore the caller's registers, resume.
+
+### 🔴 THE CONSTRAINT IS THE OTHER HALF OF THE FINDING: THIS CALL IS CONTINUATION-PASSING
+
+The hook **cannot** receive the result inline — control must return to the emulator for the callee to run
+at all. Everything that needs the result must execute in the TRAMPOLINE callback. This does not exist:
+
+    int r = guest_call(f, a, b);      <- WRONG: cannot work from a hook
+
+A synchronous call would need a nested `uc_emu_start`, which this port has never done from a hook
+(`clrex_on_switch` nests from the SCHEDULER, outside the run loop — R775it flagged that distinction
+itself). **Any lever built on this must be written in CPS from the start**, which is a real constraint on
+the PNG drain: the drain must call the guest's IDAT consumer and only then write its row, so the row
+write moves into the trampoline.
+
+### Why this matters more for PNG than for 7z
+
+`ABSHIM_ROWFAST` is 2.0x and renders a blank screen. Its own diagnosis (R775km): skipping `png_read_row`
+leaves the IDAT stream unconsumed, `[pngerrcnt]` reads **0** because libpng never complains, and the
+record's conclusion was that a shippable version *"means leaving libpng's stream in the state the guest
+would have left it in"*. That is a guest call. It was blocked; it is now unblocked.
+
+### ⚠️ A CONTRADICTION IN THE TREE, MEASURED RATHER THAN ADJUDICATED
+
+Two claims disagree about the mechanism section 1 tests:
+
+    jni_entry.c:6243  nativemix_cb  "a UC_HOOK_CODE callback cannot redirect that way, and uc_emu_stop
+                                     makes the callback re-fire at the same address"
+    jni_entry.c:8095  rf_entry      writes PC directly; R775it cites 24,001 rows served that way
+
+Section 1 says the redirect works. **That does NOT make the nativemix comment wrong when written**, and
+the entry deliberately does not say so: registering a `UC_HOOK_CODE` forces per-instruction translation
+breaks, so the test measures the shim's configuration and cannot speak to un-hooked mid-block redirects,
+a different unicorn build, or a redirect target inside the same block. **NATIVEMIX is left exactly as it
+is** — it works, and rewriting a shipped audio path to satisfy a comment would be the tail wagging the
+dog. `jni_entry.c` is not touched at all, so no pinned artifact hash moves.
+
+### ⛔ WHAT THIS IS NOT
+
+* **Not a saving.** ~153 ms/entry remains an UPPER BOUND (R775gs); `pngdec` landed at 2.0x where its
+  emulated share implied 4x. A capability is not a number.
+* **Not a promotion.** Nothing shipped changed; the deliverable is still `1ce6ef4b9140549e`.
+* **Not the PNG fix.** The drain still has to be written, and it still has to prove the z_stream is left
+  as the guest would have left it — which `[pngerrcnt]` provably CANNOT check (it read 0 on the blank
+  build). The acceptance test is the end-to-end one: `screen_equiv.sh` + `test_screencontent.sh` on a
+  settled capture, which is why those were built first.
