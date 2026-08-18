@@ -54400,3 +54400,51 @@ and full-repro freshness. Every one fired for a real reason, and the sequence is
 ⇒ Neither changed a result — the rebuild is idempotent and was simply re-run — but the first cost 46
 minutes of watching a number that meant nothing, which is the same failure mode as every instrument
 error in this record: **a signal that looks like progress and is actually self-reference.**
+
+---
+
+## ✅🗺️ R775mh — **EVERY PREREQUISITE FOR THE `inflate()` VERIFY BUILD IS NOW MEASURED. `inflate()` has exactly ONE exit, and the method that found it reproduces an address the shim already ships.**
+
+R775mc set the verify build as step 1 and listed what had to be true first. All of it is now measured
+rather than assumed, so the build is a one-pass job instead of a discovery exercise — which matters,
+because R775mf/mg established that **each shim edit costs five gates and about an hour**.
+
+    1. the function is CONFIRMED       engine+0x75586c — 18 zlib error strings, verbatim      (R775me)
+    2. the z_stream LAYOUT is verified 28,001 calls, layout-mismatch 0, against the running
+                                       engine rather than a header                            (R775mf)
+    3. the DRIVE MODE is known         Z_NO_FLUSH on 28,001 of 28,001 — incremental, never
+                                       one-shot, so the shadow must stream                    (R775mf)
+    4. the KEYING is sound             43 distinct streams, 0 pointer-reuse events            (R775mg)
+    5. the RETURN POINT is singular    engine+0x755cf8, `pop {r4-r11,pc}`, and it is the ONLY
+                                       exit in all 8,024 bytes                                (here)
+
+### Why #5 is worth its own check, and why this one can be trusted
+
+A verify build compares the guest's result against a shadow, which needs an EXIT hook to read the return
+code and the updated `z_stream`. If `inflate()` had several returns, each would need hooking and a missed
+one would silently skip verification for whatever paths reached it.
+
+The first scan looked only for UNCONDITIONAL returns and found one — which is exactly the shape of a
+result that is right by luck. Re-scanned across **all 16 condition codes** for `pop {…,pc}`, `bx lr` and
+`mov pc,lr`: still exactly one. That matches zlib's source, where every path `goto inf_leave` and there
+is a single epilogue.
+
+🔑 **And the method is validated against a known answer, not just self-consistent:** the same scan over
+`inflate_fast` returns `engine+0x75b900` — **the exact address `ABSHIM_ZFVERIFY` already hooks in shipped
+code** (`jni_entry.c`, `uc_hook_add(… RG_ENGINE + 0x75b900u …)`). A method that reproduces an address the
+project has been running for months is not guessing at this one.
+
+### What the verify build now looks like, fully specified
+
+    entry  engine+0x75586c   capture strm, flush, and the input bytes at next_in[0..avail_in)
+    exit   engine+0x755cf8   read r0 (return code) and the written-back z_stream fields;
+                             compare against a host-zlib shadow keyed by the guest strm pointer,
+                             which also re-checks `state` and RESETS on change (R775mg: reuse
+                             read 0, so the guard stays precisely because it is unproven)
+    verdict OBSERVATION ONLY — both run, native result discarded, mismatches counted and logged.
+            This is ZFVERIFY's shape, one function up.
+
+⛔ **Not built here, deliberately.** A shim edit costs the five-gate cycle
+(`rebuild_pinned.sh` -> `shim_sources.sha256` -> `clean_clone_repro.sh --full` -> commit), and the right
+time to spend it is once, on a build with every unknown already closed. Nothing shipped; deliverable
+unchanged (`1ce6ef4b9140549e`).
