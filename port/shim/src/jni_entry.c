@@ -8220,6 +8220,29 @@ static unsigned long long g_iv_marshal_ns; static unsigned long long g_iv_marsha
 static unsigned long long iv_now_ns(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
     return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
 static unsigned char g_iv_inbuf[262144];
+/* R775mn: replace the windowBits GUESS with a READ. R775mi/ml both flagged that the shadow AUTO-DETECTS
+ * the stream format (47 zlib+gzip, falling back to -15 raw) because it does not hook inflateInit2 and so
+ * never sees `windowBits`. But the guest's own `inflate_state` carries it, and the shim already has a
+ * verified pointer to that struct — `z_stream+0x1c`, asserted over 28,001 calls by INFCHAR.
+ *
+ * zlib 1.2.8, 32-bit, struct inflate_state:  +0x0c wrap   +0x2c wbits
+ *
+ * ⚠️ THOSE OFFSETS ARE A HYPOTHESIS, and this logs them rather than acting on them. A layout guess that
+ * silently drives a decoder is the failure pngdec.c's header calls worse than a slow menu. The check is
+ * that the values are in zlib's own legal ranges across every call — wrap in {0,1,2,4,5}, wbits in 8..15
+ * — and that they AGREE with what the auto-detect independently concluded (0 raw streams => zlib-wrapped).
+ * Two methods, one answer, or the hypothesis is wrong and the log says so.
+ *
+ * ⛔ RESULT (R775mn): THE HYPOTHESIS IS REFUTED, and the checks are what refuted it. Measured over
+ * 28,001 calls: `+0x0c` read 0 on EVERY call (which would mean raw deflate) while the independent
+ * auto-detect found ZERO raw streams — a flat contradiction — and `+0x2c` was OUT OF RANGE 27,958
+ * times. So these are NOT `wrap` and `wbits`; the struct is laid out differently in this build, or the
+ * pointer at z_stream+0x1c is not the base this assumes.
+ *
+ * The code is KEPT, logging only, as the disproof: the next attempt must not re-try these offsets. The
+ * windowBits gap therefore stays OPEN and the shadow keeps auto-detecting. Closing it properly means
+ * hooking the init sites R775md enumerated and reading the argument, not guessing at a struct. */
+static unsigned long g_wr_seen[8], g_wb_seen[16], g_wr_bad, g_wb_bad;
 
 static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -8240,6 +8263,13 @@ static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void
       if (f[1] && uc_mem_read(uc, f[0], g_iv_inbuf, f[1]) != UC_ERR_OK) return;
       g_iv_marshal_ns += (iv_now_ns() - m0); g_iv_marshal_bytes += f[1]; }
 
+    {   uint32_t wrap = 0, wbits = 0;
+        if (uc_mem_read(uc, f[7] + 0x0cu, &wrap,  4) == UC_ERR_OK &&
+            uc_mem_read(uc, f[7] + 0x2cu, &wbits, 4) == UC_ERR_OK) {
+            if (wrap < 8u) g_wr_seen[wrap]++; else g_wr_bad++;
+            if (wbits < 16u) g_wb_seen[wbits]++; else g_wb_bad++;
+        }
+    }
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
     unsigned long long t0 = iv_now_ns();
     int ran = abshim_iv_run(strm, f[7], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr);
@@ -8291,14 +8321,19 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
         LOG("[infverify] %lu shadowed call(s): %lu AGREE, %lu mismatch, %lu declined, %lu desynced, "
             "%lu re-init, %lu raw-deflate stream(s), %lu no-pending, %lu ctx-overflow | "
             "TIME guest(emulated) %llu ms vs shadow(host zlib) %llu ms = %llux | "
-            "MARSHAL %llu ms for %llu MB -> NET native %llu ms, real speedup %llu.%02llux",
+            "MARSHAL %llu ms for %llu MB -> NET native %llu ms, real speedup %llu.%02llux | "
+            "STATE wrap[0]=%lu wrap[1]=%lu wrap[2]=%lu wrap[4]=%lu wrap[5]=%lu out-of-range=%lu, "
+            "wbits[15]=%lu wbits[14]=%lu wbits[8..13]=%lu out-of-range=%lu",
             c, a, m, d, ds, ri, rs, g_ivx_nopending, g_ivx_overflow,
             g_iv_guest_ns/1000000ull, g_iv_shadow_ns/1000000ull,
             g_iv_shadow_ns ? (g_iv_guest_ns / g_iv_shadow_ns) : 0ull,
             g_iv_marshal_ns/1000000ull, g_iv_marshal_bytes/1048576ull,
             (g_iv_shadow_ns + g_iv_marshal_ns)/1000000ull,
             (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))/100ull : 0ull,
-            (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))%100ull : 0ull);
+            (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))%100ull : 0ull,
+            g_wr_seen[0], g_wr_seen[1], g_wr_seen[2], g_wr_seen[4], g_wr_seen[5], g_wr_bad,
+            g_wb_seen[15], g_wb_seen[14],
+            g_wb_seen[8]+g_wb_seen[9]+g_wb_seen[10]+g_wb_seen[11]+g_wb_seen[12]+g_wb_seen[13], g_wb_bad);
 }
 #endif /* ABSHIM_INFVERIFY */
 

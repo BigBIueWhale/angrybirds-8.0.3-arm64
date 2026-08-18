@@ -51326,7 +51326,9 @@ would think to check for until the phone was gone.
 
 ### Fixed: three arms, instrumented identically, differing only by the fix
 
-    out/angrybirds-8.0.3-arm64-sheettime.apk                   34841d09570bb963  BASELINE
+    out/angrybirds-8.0.3-arm64-sheettime-preaspectsub.apk    34841d09570bb963   BASELINE
+  (renamed from -sheettime.apk by R775mo: it predates the ASPECTSUB promotion — 4,397 files
+   vs 5,464 now — so it can no longer serve as a matched baseline. Bytes preserved unchanged.)
     out/angrybirds-8.0.3-arm64-sheettime-rowfast.apk           a2f28a895d55eb19  SKIP
     out/angrybirds-8.0.3-arm64-sheettime-rowfast-decline3.apk  eb6e3904c9268480  forced-decline
 
@@ -54699,3 +54701,65 @@ cannot rewrite. Removed. ⚠️ **`emu_hangwatch.sh` writes to `reports/` as roo
 unlike `emu_levelselect.sh`, whose `lib_runlock` trap chowns the tree back on exit.
 
 ⇒ Nothing shipped; deliverable unchanged (`1ce6ef4b9140549e`).
+
+---
+
+## 🛑🛑 R775mo — **THE A56 A/B: THE NATIVE `inflate()` SUBSTITUTION SHOWS NO DEMONSTRATED EFFECT ON THE OWNER'S SELECTOR STALL.** 4.91x on the mirror, ranges OVERLAP on the phone.
+
+The phone came back, so the question this whole chain existed to answer got asked. Two arms built from
+the same tree, **differing only in `ABSHIM_INFFAST`**:
+
+    baseline  angrybirds-8.0.3-arm64-sheettime.apk          b27694eba6a1235a   5,464 files
+    skip      angrybirds-8.0.3-arm64-sheettime-inffast.apk  4f771ea553b2ad75   5,464 files
+
+Four selector opens per arm, alternating, each a fresh install + level entry + `BACK` + the list icon at
+(234,477) — R775gf's verified route. The window is the capture minus its single idle gap, because
+`[sheettime]`'s `gap=` is an inter-arrival time.
+
+    baseline  2024, 2471, 2358, 2430 ms      mean 2321   spread 446
+    INFFAST   2108, 2074, 2354, 2337 ms      mean 2218   spread 281
+    delta     -102 ms (-4.4%)                RANGES OVERLAP
+
+⇒ **By this project's own accept rule, overlapping ranges are noise, not a win.** The within-arm spread
+(446 ms on the baseline) is over four times the difference being tested, so this measurement cannot
+resolve a 4% effect even if one exists.
+
+### The substitution WAS running — the null is about the effect, not the setup
+
+    [inffast] armed at engine+0x75586c — zlib inflate() SERVED NATIVELY, guest body skipped
+    [inffast] 32001 call(s) served natively, 0 declined to the guest
+
+**0 declined on the A56**, exactly as on the mirror. And the baseline's 2,024 ms first reading reproduces
+R775gf's independently measured 2,014 ms selector open, which is what says the capture window is right.
+
+### 🔗 THE THIRD TIME THIS EXACT SHAPE HAS APPEARED
+
+    ABSHIM_GBINS       1.47x on the mirror              -> multi-second freezes UNCHANGED on the A56
+    ABSHIM_STRCMPFAST  12.4% of a capture, 5M verified  -> CPU 2106->2114 jiffies, selector 2014->2037
+    ABSHIM_INFFAST     4.91x compute, 28k calls AGREE   -> ranges overlap on the A56
+
+Every one was correct, verified at scale, and worth nothing measurable to the owner. **R775mb predicted
+this specific case**: mirror-to-phone transfer is median 0.9x with tails 0.1x-8.0x, and `inflate()` is a
+tail — the mirror UNDERSTATES it 5x as a share, which is exactly the regime where a mirror ratio should
+not have been expected to carry.
+
+### What survives, and what is now closed
+
+* **The engineering survives and is correct**: `ABSHIM_INFVERIFY` (28,001 AGREE, twice), `ABSHIM_INFFAST`
+  (0 declined, renders identically, 25-entry soak clean). Nothing about the substitution is wrong.
+* **The LEVER is closed.** Not because it is broken — because it does not move the number the owner
+  complained about. ⛔ **Do not re-open `inflate()` on the strength of a mirror ratio.**
+* ⚠️ **What this does NOT say:** it does not say the selector stall has no cause worth fixing. It says
+  the emulated cost of zlib's outer `inflate()` is not it, on this hardware, at a resolution of ±446 ms.
+
+### 🔴 A SAFETY DEFECT, CAUGHT AT THE WORST MOMENT
+
+`restore_clean.sh` **refused to restore** — its `CLEAN_SHA` was still `9a46db00c54d79ba`, invalidated by
+the ASPECTSUB promotion — and it refused while the phone was sitting on a **diagnostic build at the end
+of a session**. The refusal is correct behaviour (never install an artifact it cannot vouch for); the
+stale pin is the defect, and it is the same class as R775ln's play-build hash. Pin refreshed to
+`35bf4b567d9a517b`.
+
+⚠️ Also: **`restore_clean.sh` has no `--dry-run`** and silently ignores unknown arguments, so a probe of
+that shape INSTALLS. The phone was then put back to `1ce6ef4b9140549e` — exactly what it had at the start
+of the session — and verified by reading the installed sha256, not by trusting the message.

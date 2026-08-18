@@ -39,7 +39,12 @@ cd "$(dirname "$0")/../.." 2>/dev/null || exit 1
 # the shim instead of patching 1067 assets), the deliverable becomes both authentic AND playable, and
 # this should point back at it. Until then, pointing at the deliverable is pointing at a brick.
 CLEAN="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk"
-CLEAN_SHA="9a46db00c54d79ba"
+# R775mo: was 9a46db00c54d79ba, which the ASPECTSUB promotion (R775lm) invalidated — a shim-flag
+# promotion moves all 21 pinned artifacts. The script then REFUSED to restore, and refused at the
+# worst possible moment: the phone was sitting on a diagnostic build at the end of a session. The
+# refusal is the right behaviour (never install an artifact it cannot vouch for); the STALE PIN is
+# the defect. Same class as R775ln's play-build hash — a promotion leaves no retraction.
+CLEAN_SHA="35bf4b567d9a517b"
 
 say(){ printf '%s\n' "$*"; }
 

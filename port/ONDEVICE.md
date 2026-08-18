@@ -2503,7 +2503,9 @@ Neither of those is the A56, which is the whole point of running it here.
 **BOTH A/B APKs ARE ALREADY BUILT — do not spend device time compiling** (R775iq):
 
 ```
-out/angrybirds-8.0.3-arm64-sheettime.apk                   34841d09570bb963   BASELINE arm
+out/angrybirds-8.0.3-arm64-sheettime-preaspectsub.apk    34841d09570bb963   BASELINE arm
+  (renamed from -sheettime.apk by R775mo: it predates the ASPECTSUB promotion — 4,397 files
+   vs 5,464 now — so it can no longer serve as a matched baseline. Bytes preserved unchanged.)
 out/angrybirds-8.0.3-arm64-sheettime-rowfast.apk           a2f28a895d55eb19   SKIP arm
 out/angrybirds-8.0.3-arm64-sheettime-rowfast-decline3.apk  eb6e3904c9268480   forced-decline variant
 ```

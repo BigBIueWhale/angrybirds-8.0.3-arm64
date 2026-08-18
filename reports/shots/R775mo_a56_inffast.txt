@@ -1,0 +1,255 @@
+--------- beginning of main
+08-18 23:54:07.589 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.589 17278 17316 I abshim  : [sheettime] #1065 gap=36007.1ms lr=0x406d062c owner='data/images/1024x768/BUTTONS.compo.json' next='data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json'
+08-18 23:54:07.589 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.591 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' -> ok
+08-18 23:54:07.591 17278 17316 I abshim  : [sheettime] #1066 gap=2.1ms lr=0x406d062c owner='data/images/base/GROUNDS_MOON_FEST_GROUND_1.sheet.json' next='data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json'
+08-18 23:54:07.591 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.593 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.593 17278 17316 I abshim  : [sheettime] #1067 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_MOVIE_THEME_GROUND2_1.sheet.json' next='data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json'
+08-18 23:54:07.593 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.595 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.595 17278 17316 I abshim  : [sheettime] #1068 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_MOVIE_THEME_GROUND_1.sheet.json' next='data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json'
+08-18 23:54:07.595 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' len=224 buf=ok g=0x999763d0
+08-18 23:54:07.597 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' -> ok
+08-18 23:54:07.597 17278 17316 I abshim  : [sheettime] #1069 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_PU_SCHOOL_GROUND_1.sheet.json' next='data/images/base/GROUNDS_TERRAIN_1_1.sheet.json'
+08-18 23:54:07.597 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.598 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.598 17278 17316 I abshim  : [sheettime] #1070 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_TERRAIN_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json'
+08-18 23:54:07.599 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.600 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.600 17278 17316 I abshim  : [sheettime] #1071 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_16_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json'
+08-18 23:54:07.600 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.602 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.602 17278 17316 I abshim  : [sheettime] #1072 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_17_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json'
+08-18 23:54:07.602 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.604 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' -> ok
+08-18 23:54:07.604 17278 17316 I abshim  : [sheettime] #1073 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_18_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json'
+08-18 23:54:07.604 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.611 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.611 17278 17316 I abshim  : [sheettime] #1074 gap=7.0ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_20_GROUND_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json'
+08-18 23:54:07.611 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.612 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.612 17278 17316 I abshim  : [sheettime] #1075 gap=1.9ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_21_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json'
+08-18 23:54:07.612 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.614 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.614 17278 17316 I abshim  : [sheettime] #1076 gap=1.9ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_BD7_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json'
+08-18 23:54:07.614 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.616 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.616 17278 17316 I abshim  : [sheettime] #1077 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_BD7_MID_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json'
+08-18 23:54:07.616 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.618 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.618 17278 17316 I abshim  : [sheettime] #1078 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_DINO_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json'
+08-18 23:54:07.618 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.620 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' -> ok
+08-18 23:54:07.620 17278 17316 I abshim  : [sheettime] #1079 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_FARM_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json'
+08-18 23:54:07.620 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.622 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' -> ok
+08-18 23:54:07.622 17278 17316 I abshim  : [sheettime] #1080 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_12_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json'
+08-18 23:54:07.622 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.623 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' -> ok
+08-18 23:54:07.623 17278 17316 I abshim  : [sheettime] #1081 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_13_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json'
+08-18 23:54:07.623 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.625 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' -> ok
+08-18 23:54:07.625 17278 17316 I abshim  : [sheettime] #1082 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_15_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json'
+08-18 23:54:07.625 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' len=224 buf=ok g=0x999763d0
+08-18 23:54:07.627 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' -> ok
+08-18 23:54:07.627 17278 17316 I abshim  : [sheettime] #1083 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json'
+08-18 23:54:07.627 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.629 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' -> ok
+08-18 23:54:07.629 17278 17316 I abshim  : [sheettime] #1084 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_2_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json'
+08-18 23:54:07.629 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.631 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' -> ok
+08-18 23:54:07.631 17278 17316 I abshim  : [sheettime] #1085 gap=1.9ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_3_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json'
+08-18 23:54:07.631 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.632 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' -> ok
+08-18 23:54:07.632 17278 17316 I abshim  : [sheettime] #1086 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_4_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json'
+08-18 23:54:07.632 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.634 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' -> ok
+08-18 23:54:07.634 17278 17316 I abshim  : [sheettime] #1087 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_5_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json'
+08-18 23:54:07.634 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.636 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' -> ok
+08-18 23:54:07.636 17278 17316 I abshim  : [sheettime] #1088 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_6_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json'
+08-18 23:54:07.636 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.638 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' -> ok
+08-18 23:54:07.638 17278 17316 I abshim  : [sheettime] #1089 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_7_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json'
+08-18 23:54:07.638 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.639 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' -> ok
+08-18 23:54:07.639 17278 17316 I abshim  : [sheettime] #1090 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_8_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json'
+08-18 23:54:07.639 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.641 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' -> ok
+08-18 23:54:07.641 17278 17316 I abshim  : [sheettime] #1091 gap=1.7ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_9_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json'
+08-18 23:54:07.641 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.649 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' -> ok
+08-18 23:54:07.650 17278 17316 I abshim  : [sheettime] #1092 gap=8.6ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_BIRTHDAY_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json'
+08-18 23:54:07.650 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.652 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' -> ok
+08-18 23:54:07.652 17278 17316 I abshim  : [sheettime] #1093 gap=2.0ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_CAVE_1.sheet.json' next='data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json'
+08-18 23:54:07.652 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.653 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' -> ok
+08-18 23:54:07.653 17278 17316 I abshim  : [sheettime] #1094 gap=1.9ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_GROUND_TALKWEB_1_1.sheet.json' next='data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json'
+08-18 23:54:07.653 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.655 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' -> ok
+08-18 23:54:07.655 17278 17316 I abshim  : [sheettime] #1095 gap=1.9ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_MIDDLEWALL_TEXTURE_22_1.sheet.json' next='data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json'
+08-18 23:54:07.655 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' len=256 buf=ok g=0x999763d0
+08-18 23:54:07.657 17278 17316 I abshim  : [AAsset_open] 'data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' -> ok
+08-18 23:54:07.657 17278 17316 I abshim  : [sheettime] #1096 gap=1.8ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_MIGHTYLEAGUE_EXTRA_GROUND_1.sheet.json' next='data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json'
+08-18 23:54:07.657 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:07.714 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' -> ok
+08-18 23:54:07.714 17278 17316 I abshim  : [sheettime] #1097 gap=56.5ms lr=0x406d062c owner='data/images/base/GROUNDS_THEME_WALL_22_1.sheet.json' next='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json'
+08-18 23:54:07.714 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' len=544 buf=ok g=0x999763d0
+08-18 23:54:07.718 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' -> ok
+08-18 23:54:07.719 17278 17316 I abshim  : [sheettime] #1098 gap=4.9ms lr=0x406d062c owner='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.sheet.json' next='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png'
+08-18 23:54:07.719 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' len=125215 buf=ok g=0x999763d0
+08-18 23:54:07.719 17278 17316 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-18 23:54:07.735 17278 17316 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS_1.sheet.json' -> ok
+08-18 23:54:07.735 17278 17316 I abshim  : [sheettime] #1099 gap=16.7ms lr=0x406d062c owner='data/images/1024x768/POWERUP_SCHOOL_SHEET_0_1.png' next='data/images/base/INGAME_BIRDS_1.sheet.json'
+08-18 23:54:07.735 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS_1.sheet.json' len=3216 buf=ok g=0x999763d0
+08-18 23:54:07.781 17278 17316 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS_1.stream.7z' -> ok
+08-18 23:54:07.781 17278 17316 I abshim  : [sheettime] #1100 gap=46.1ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS_1.sheet.json' next='data/images/base/INGAME_BIRDS_1.stream.7z'
+08-18 23:54:07.781 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS_1.stream.7z' len=201607 buf=ok g=0x999763d0
+08-18 23:54:08.147 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' -> ok
+08-18 23:54:08.147 17278 17316 I abshim  : [sheettime] #1101 gap=365.3ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS_1.stream.7z' next='data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json'
+08-18 23:54:08.147 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' len=1520 buf=ok g=0x999763d0
+08-18 23:54:08.161 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_1_1.png' -> ok
+08-18 23:54:08.164 17278 17316 I abshim  : [sheettime] #1102 gap=16.9ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_1_1.sheet.json' next='data/images/1024x768/MENU_ELEMENTS_1_1.png'
+08-18 23:54:08.164 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_1_1.png' len=654323 buf=ok g=0x999763d0
+08-18 23:54:08.164 17278 17316 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-18 23:54:08.213 17278 17316 I abshim  : [pngfast] 24000 rows un-filtered natively, 0 handed back to the emulator
+08-18 23:54:08.238 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' -> ok
+08-18 23:54:08.238 17278 17316 I abshim  : [sheettime] #1103 gap=74.7ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_1_1.png' next='data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json'
+08-18 23:54:08.238 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' len=528 buf=ok g=0x999763d0
+08-18 23:54:08.242 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_ELEMENTS_2_1.png' -> ok
+08-18 23:54:08.244 17278 17316 I abshim  : [sheettime] #1104 gap=5.4ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_2_1.sheet.json' next='data/images/1024x768/MENU_ELEMENTS_2_1.png'
+08-18 23:54:08.244 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_ELEMENTS_2_1.png' len=275155 buf=ok g=0x999763d0
+08-18 23:54:08.244 17278 17316 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-18 23:54:08.247 17278 17316 I abshim  : [zfast] 1 call(s) native, 2582 byte(s) decoded, 0 declined
+08-18 23:54:08.247 17278 17316 I abshim  : [adlerfast] 1 call(s), 2761 byte(s) native, 1 declined
+08-18 23:54:08.259 17278 17316 I abshim  : [zfast] DECLINED 1 (native 114, 266136 byte(s)) - last: decoder declined
+08-18 23:54:08.285 17278 17316 I abshim  : [sched-sample] q=500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.324 17278 17316 I abshim  : [sched-sample] q=1000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.360 17278 17316 I abshim  : [sched-sample] q=1500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.387 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_GRADIENTS_1.sheet.json' -> ok
+08-18 23:54:08.387 17278 17316 I abshim  : [sheettime] #1105 gap=143.0ms lr=0x406d062c owner='data/images/1024x768/MENU_ELEMENTS_2_1.png' next='data/images/1024x768/MENU_GRADIENTS_1.sheet.json'
+08-18 23:54:08.387 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_GRADIENTS_1.sheet.json' len=512 buf=ok g=0x999763d0
+08-18 23:54:08.391 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU_GRADIENTS_1.png' -> ok
+08-18 23:54:08.392 17278 17316 I abshim  : [sheettime] #1106 gap=5.1ms lr=0x406d062c owner='data/images/1024x768/MENU_GRADIENTS_1.sheet.json' next='data/images/1024x768/MENU_GRADIENTS_1.png'
+08-18 23:54:08.392 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU_GRADIENTS_1.png' len=268995 buf=ok g=0x999763d0
+08-18 23:54:08.392 17278 17316 I abshim  : setjmp jb=0x8f7fcdb4 resume=eng+0x6dd75c
+08-18 23:54:08.400 17278 17316 I abshim  : [sched-sample] q=2000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.456 17278 17316 I abshim  : [sched-sample] q=2500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.492 17278 17316 I abshim  : [sched-sample] q=3000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.507 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' -> ok
+08-18 23:54:08.507 17278 17316 I abshim  : [sheettime] #1107 gap=115.6ms lr=0x406d062c owner='data/images/1024x768/MENU_GRADIENTS_1.png' next='data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json'
+08-18 23:54:08.507 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' len=240 buf=ok g=0x999763d0
+08-18 23:54:08.509 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/BACKGROUNDS_GE_1_1.png' -> ok
+08-18 23:54:08.510 17278 17316 I abshim  : [sheettime] #1108 gap=2.3ms lr=0x406d062c owner='data/images/1024x768/BACKGROUNDS_GE_1_1.sheet.json' next='data/images/1024x768/BACKGROUNDS_GE_1_1.png'
+08-18 23:54:08.510 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BACKGROUNDS_GE_1_1.png' len=139964 buf=ok g=0x999763d0
+08-18 23:54:08.525 17278 17316 I abshim  : [sched-sample] q=3500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.545 17278 17316 I abshim  : [sched-sample] q=4000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.572 17278 17316 I abshim  : [sched-sample] q=4500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.605 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' -> ok
+08-18 23:54:08.605 17278 17316 I abshim  : [sheettime] #1109 gap=95.2ms lr=0x406d062c owner='data/images/1024x768/BACKGROUNDS_GE_1_1.png' next='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json'
+08-18 23:54:08.605 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' len=464 buf=ok g=0x999763d0
+08-18 23:54:08.609 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' -> ok
+08-18 23:54:08.613 17278 17316 I abshim  : [sheettime] #1110 gap=7.9ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr'
+08-18 23:54:08.613 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' len=2230252 buf=ok g=0x999763d0
+08-18 23:54:08.618 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' -> ok
+08-18 23:54:08.618 17278 17316 I abshim  : [sheettime] #1111 gap=5.1ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_EPISODE_CARDS_1.pvr' next='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json'
+08-18 23:54:08.618 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' len=464 buf=ok g=0x999763d0
+08-18 23:54:08.621 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' -> ok
+08-18 23:54:08.622 17278 17316 I abshim  : [sheettime] #1112 gap=4.0ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png'
+08-18 23:54:08.622 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' len=304314 buf=ok g=0x999763d0
+08-18 23:54:08.638 17278 17316 I abshim  : [sched-sample] q=5000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.670 17278 17316 I abshim  : [sched-sample] q=5500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.704 17278 17316 I abshim  : [sched-sample] q=6000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.744 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' -> ok
+08-18 23:54:08.744 17278 17316 I abshim  : [sheettime] #1113 gap=122.2ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_GRADIENTS_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json'
+08-18 23:54:08.744 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' len=1168 buf=ok g=0x999763d0
+08-18 23:54:08.755 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' -> ok
+08-18 23:54:08.758 17278 17316 I abshim  : [sheettime] #1114 gap=13.7ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_1_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr'
+08-18 23:54:08.758 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' len=1801222 buf=ok g=0x999763d0
+08-18 23:54:08.766 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' -> ok
+08-18 23:54:08.766 17278 17316 I abshim  : [sheettime] #1115 gap=8.2ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_1_1.pvr' next='data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json'
+08-18 23:54:08.766 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' len=1248 buf=ok g=0x999763d0
+08-18 23:54:08.784 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' -> ok
+08-18 23:54:08.786 17278 17316 I abshim  : [sheettime] #1116 gap=20.5ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_2_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_2_1.png'
+08-18 23:54:08.787 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' len=545069 buf=ok g=0x999763d0
+08-18 23:54:08.793 17278 17316 I abshim  : [sched-sample] q=6500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.822 17278 17316 I abshim  : [sched-sample] q=7000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.848 17278 17316 I abshim  : [sched-sample] q=7500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.878 17278 17316 I abshim  : [sched-sample] q=8000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:08.896 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' -> ok
+08-18 23:54:08.896 17278 17316 I abshim  : [sheettime] #1117 gap=109.6ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_2_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json'
+08-18 23:54:08.896 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' len=1120 buf=ok g=0x999763d0
+08-18 23:54:08.911 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' -> ok
+08-18 23:54:08.913 17278 17316 I abshim  : [sheettime] #1118 gap=16.6ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_3_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_3_1.png'
+08-18 23:54:08.913 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' len=315457 buf=ok g=0x999763d0
+08-18 23:54:08.926 17278 17316 I abshim  : [sched-sample] q=8500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.950 17278 17316 I abshim  : [sched-sample] q=9000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.970 17278 17316 I abshim  : [sched-sample] q=9500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:08.984 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' -> ok
+08-18 23:54:08.984 17278 17316 I abshim  : [sheettime] #1119 gap=71.5ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_3_1.png' next='data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json'
+08-18 23:54:08.984 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' len=512 buf=ok g=0x999763d0
+08-18 23:54:08.988 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' -> ok
+08-18 23:54:08.989 17278 17316 I abshim  : [sheettime] #1120 gap=4.4ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_4_1.sheet.json' next='data/images/1024x768/LEVELSELECTION_SHEET_4_1.png'
+08-18 23:54:08.989 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' len=308843 buf=ok g=0x999763d0
+08-18 23:54:09.004 17278 17316 I abshim  : [zfast] 5001 call(s) native, 12419950 byte(s) decoded, 94 declined
+08-18 23:54:09.012 17278 17316 I abshim  : [sched-sample] q=10000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.027 17278 17316 I abshim  : [sched-sample] q=10500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.048 17278 17316 I abshim  : [sched-sample] q=11000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.058 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' -> ok
+08-18 23:54:09.058 17278 17316 I abshim  : [sheettime] #1121 gap=69.4ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION_SHEET_4_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json'
+08-18 23:54:09.058 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' len=688 buf=ok g=0x999763d0
+08-18 23:54:09.064 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' -> ok
+08-18 23:54:09.066 17278 17316 I abshim  : [sheettime] #1122 gap=7.9ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png'
+08-18 23:54:09.066 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' len=621129 buf=ok g=0x999763d0
+08-18 23:54:09.102 17278 17316 I abshim  : [sched-sample] q=11500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.149 17278 17316 I abshim  : [sched-sample] q=12000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.168 17278 17316 I abshim  : [pngfast] 28000 rows un-filtered natively, 0 handed back to the emulator
+08-18 23:54:09.190 17278 17316 I abshim  : [sched-sample] q=12500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.218 17278 17316 I abshim  : [sched-sample] q=13000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.242 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' -> ok
+08-18 23:54:09.242 17278 17316 I abshim  : [sheettime] #1123 gap=176.6ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_EGG_REWARDS_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json'
+08-18 23:54:09.242 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' len=448 buf=ok g=0x999763d0
+08-18 23:54:09.245 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' -> ok
+08-18 23:54:09.246 17278 17316 I abshim  : [sheettime] #1124 gap=3.6ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png'
+08-18 23:54:09.246 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' len=209868 buf=ok g=0x999763d0
+08-18 23:54:09.264 17278 17316 I abshim  : [sched-sample] q=13500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.289 17278 17316 I abshim  : [sched-sample] q=14000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.312 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' -> ok
+08-18 23:54:09.312 17278 17316 I abshim  : [sheettime] #1125 gap=65.7ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_MAIN_MENU_1.png' next='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json'
+08-18 23:54:09.312 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' len=752 buf=ok g=0x999763d0
+08-18 23:54:09.318 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' -> ok
+08-18 23:54:09.319 17278 17316 I abshim  : [sheettime] #1126 gap=7.5ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.sheet.json' next='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png'
+08-18 23:54:09.319 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' len=301287 buf=ok g=0x999763d0
+08-18 23:54:09.332 17278 17316 I abshim  : [sched-sample] q=14500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.372 17278 17316 I abshim  : [sched-sample] q=15000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.399 17278 17316 I abshim  : [sched-sample] q=15500 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.431 17278 17316 I abshim  : [sched-sample] q=16000 cur=2 begin=+0x755d1c wk=0 runq=n nthreads=20
+08-18 23:54:09.452 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' -> ok
+08-18 23:54:09.452 17278 17316 I abshim  : [sheettime] #1127 gap=132.7ms lr=0x406d062c owner='data/images/1024x768/ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png' next='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json'
+08-18 23:54:09.452 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' len=672 buf=ok g=0x999763d0
+08-18 23:54:09.457 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' -> ok
+08-18 23:54:09.459 17278 17316 I abshim  : [sheettime] #1128 gap=7.0ms lr=0x406d062c owner='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.sheet.json' next='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png'
+08-18 23:54:09.459 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' len=409156 buf=ok g=0x999763d0
+08-18 23:54:09.478 17278 17316 I abshim  : [sched-sample] q=16500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.511 17278 17316 I abshim  : [sched-sample] q=17000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.536 17278 17316 I abshim  : [sched-sample] q=17500 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.566 17278 17316 I abshim  : [sched-sample] q=18000 cur=2 begin=+0x756f78 wk=0 runq=n nthreads=20
+08-18 23:54:09.593 17278 17316 I abshim  : [AAsset_open] 'data/images/base/INGAME_BIRDS.compo.json' -> ok
+08-18 23:54:09.593 17278 17316 I abshim  : [sheettime] #1129 gap=134.6ms lr=0x406d062c owner='data/images/1024x768/DAILY_CHALLENGE_SHEET_1_1.png' next='data/images/base/INGAME_BIRDS.compo.json'
+08-18 23:54:09.594 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/base/INGAME_BIRDS.compo.json' len=880 buf=ok g=0x999763d0
+08-18 23:54:09.619 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/MENU.compo.json' -> ok
+08-18 23:54:09.619 17278 17316 I abshim  : [sheettime] #1130 gap=25.2ms lr=0x406d062c owner='data/images/base/INGAME_BIRDS.compo.json' next='data/images/1024x768/MENU.compo.json'
+08-18 23:54:09.619 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/MENU.compo.json' len=304 buf=ok g=0x999763d0
+08-18 23:54:09.627 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/LEVELSELECTION.compo.json' -> ok
+08-18 23:54:09.628 17278 17316 I abshim  : [sheettime] #1131 gap=8.8ms lr=0x406d062c owner='data/images/1024x768/MENU.compo.json' next='data/images/1024x768/LEVELSELECTION.compo.json'
+08-18 23:54:09.628 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/LEVELSELECTION.compo.json' len=1808 buf=ok g=0x999763d0
+08-18 23:54:09.682 17278 17316 I abshim  : [AAsset_open] 'data/images/themes_android/THEME_03.compo.json' -> ok
+08-18 23:54:09.682 17278 17316 I abshim  : [sheettime] #1132 gap=54.1ms lr=0x406d062c owner='data/images/1024x768/LEVELSELECTION.compo.json' next='data/images/themes_android/THEME_03.compo.json'
+08-18 23:54:09.682 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/themes_android/THEME_03.compo.json' len=352 buf=ok g=0x999763d0
+08-18 23:54:09.697 17278 17316 I abshim  : [AAsset_open] 'data/images/1024x768/BUTTONS.compo.json' -> ok
+08-18 23:54:09.697 17278 17316 I abshim  : [sheettime] #1133 gap=15.8ms lr=0x406d062c owner='data/images/themes_android/THEME_03.compo.json' next='data/images/1024x768/BUTTONS.compo.json'
+08-18 23:54:09.697 17278 17316 I abshim  : [AAsset_getBuffer] 'data/images/1024x768/BUTTONS.compo.json' len=608 buf=ok g=0x999763d0
+08-18 23:54:11.092 17278 17551 I abshim  : [nativeframe] fired 4201 of 4200 loop(s), 8605381 frame(s) native, 0 declined, 3966 entries
