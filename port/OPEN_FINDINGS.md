@@ -53981,3 +53981,60 @@ cause, the phone's number is the one that counts.
 ⇒ **Closing it as identified and small.** It is not the owner's bug (that is input->response LATENCY;
 this is steady per-frame work) and at ~3.7% it is not a large fps lever either. Recorded so nobody
 re-opens a 592-byte function on the strength of a mirror percentage.
+
+---
+
+## 📏 R775mb — **MIRROR-TO-PHONE TRANSFER, QUANTIFIED: median 0.9x, but 10 of 22 functions are off by more than 2x, with tails at 0.1x and 8.0x.** The rule "mirror ratios don't transfer" now has a number.
+
+R775ma found one function 8x over-represented on the mirror. One anecdote is not a calibration, so here
+is every function that appears in BOTH the 200 s mirror level-select capture and the 210 s A56 gameplay
+capture, as a share of each capture's accounted time (boundaries refined per R775lz):
+
+    function                            A56 %   mirror %   ratio
+    std::string::compare  0x88cb9c      12.45     11.65     0.9x
+    nativeMixData         0x642324      11.04      3.20     0.3x
+    nativeUpdate          0x1dd36c       9.16      9.79     1.1x
+                          0x7d2ac8       7.12      5.77     0.8x
+    Lua l_alloc           0x7c2ca4       6.44      5.47     0.8x
+    operator new          0x85a610       4.96      5.00     1.0x
+                          0x0d09cc       4.33      2.13     0.5x
+    JNI env/callback      0x8de0dc       3.69     29.53     8.0x   <-- R775ma
+                          0x88e288       3.11      4.13     1.3x
+                          0x88dee4       2.84      4.09     1.4x
+    zlib inflate()        0x75586c       2.33      0.55     0.2x   <-- see below
+                          0x5cafc0       1.54      2.26     1.5x
+                          0x7c5d78       1.32      0.09     0.1x
+                          0x7d93b4       0.78      0.37     0.5x
+                          0x7d12d8       0.22      1.01     4.5x
+
+    22 functions in both.  ratio: min 0.1x, MEDIAN 0.9x, max 8.0x.
+    Within 2x of the phone: 12 of 22.
+
+### What it says
+
+* **The median transfers well (0.9x).** The mirror is not systematically wrong, which is why it has been
+  useful for years of this project.
+* **The TAILS are terrible.** Nearly half the functions (10 of 22) are off by more than 2x, and the
+  extremes are 0.1x and 8.0x. **So a single mirror share must never be quoted as a phone share** — the
+  existing rule, now with a magnitude behind it. "Median-accurate with a heavy tail" is the honest
+  summary, and a heavy tail is exactly what a lever hunt selects for: you go looking at the biggest
+  number, which is where the divergence lives.
+
+### 🔑 And the direction matters for R775lw
+
+**The mirror UNDER-represents `inflate()` by 5x** (0.55% vs 2.33%). R775lw used the mirror to establish
+that within PNG decode the time is in `inflate()` and not the row path. That conclusion is therefore
+**conservative**: on the phone `inflate()` is more prominent than the mirror showed, not less. The bias
+runs in the safe direction for that specific finding.
+
+### ⚠️ THE CONFOUND, and it is large
+
+These are different WORKLOADS, not just different platforms: the mirror ran `emu_levelselect.sh` (menus,
+one tutorial level, long idle stretches) while the A56 capture is gameplay. `nativeMixData` at 0.3x may
+simply mean less audio was playing, not that the mirror is fast at audio. **Every ratio here conflates
+platform with workload**, and nothing separates them without running the same script on both.
+
+⇒ So this is a bound on how much to trust a mirror share, not a per-function correction factor. Do not
+divide a mirror number by 8 and call it a phone number. The usable conclusion is the one R775lw already
+applied: **use the mirror for STRUCTURE (which code runs, in what order, with what state), and take
+MAGNITUDES only from the A56.**
