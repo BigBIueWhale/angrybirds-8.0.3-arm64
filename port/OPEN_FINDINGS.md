@@ -53449,3 +53449,40 @@ saving is nil" is a floor.**
   exactly where R775kw pointed ("the clearest performance target this port has had in weeks") and which
   ROWFAST/drain work has been walking past. ⚠️ It is 8,120 bytes and stateful, so it is a target, not a
   plan, and `inflate_replay_test` is its precedent.
+
+
+### R775lr addendum — **corroborated in a SECOND A56 capture, 210 s and a different phase. And the obvious inference is the wrong one.**
+
+Caveat 1 above (startup ≠ selector) is now partly answered, from another capture already on disk:
+`reports/shots/R775gq_a56_pcprof_time.txt` — 210,379 ms, 682 distinct PCs, `lost 0 ms`, gameplay and
+menus rather than launch. Same tool, same attribution, print floor 16 ms:
+
+    engine+0x75586c  zlib inflate() OUTER      4911 ms  (2.33%)   present, 12th largest function
+    engine+0x6ed240  png_read_row              — never above the floor
+    engine+0x6f9fcc  png_read_filter_row       — never above the floor
+    engine+0x6fa070  libpng IDAT reader        — never above the floor
+
+**Two independent A56 captures, 32 s and 210 s, different phases, identical pattern:** the drain's bill
+registers; the drain's saving never does. Neither is a selector open with `[sheettime]` beside it, so
+caveat 1 is reduced, not eliminated — but "startup was unrepresentative" is no longer available as an
+explanation.
+
+### ⛔ THE INFERENCE TO **NOT** DRAW — and this capture contains its own warning
+
+The tempting next line is *"so build a native `inflate()`"*. Look at what tops this very capture:
+
+    engine+0x88cb9c   std::string::compare   26,185 ms   12.4%   <- #1
+
+That is **the function R775gs built natively, verified over 5,000,000 comparisons with 0 mismatches,
+served 9.2 M calls with 0 fallbacks — and measured at exactly ZERO** (CPU 2106 → 2114 jiffies, selector
+2014 → 2037 ms). The #1 entry in the table being used to price a lever is the record's own proof that
+**a large share is not a saving**. `ABSHIM_STRCMPFAST` is correct and worthless and stays off.
+
+⇒ So this entry claims exactly one thing and refuses the adjacent one:
+
+* **CLAIMED:** the drain's premise is unsupported — it keeps a function that measures large and removes
+  functions that do not measure at all. Do not build it on this evidence.
+* **NOT CLAIMED:** that replacing `inflate()` would pay. It is a CANDIDATE, and this project has now
+  twice shown (SYNMEMCMP, STRCMPFAST) that a hot leaf's share does not transfer to the clock. It gets
+  priced by an EXPERIMENT — a stall-duration or frame-throughput A/B, never CPU% (R775gt) and never an
+  attribution.
