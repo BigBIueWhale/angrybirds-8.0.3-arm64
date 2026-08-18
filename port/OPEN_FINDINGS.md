@@ -52888,3 +52888,85 @@ before the screenshot was taken.
 
 ⚠️ **It cannot settle a screen that never stops moving** (an animated menu, a live level). For those the
 answer is not a longer timeout but a different comparison, and the script says so rather than looping.
+
+
+---
+
+## 🧱 R775lf — **ASPECTSUB works and was NOT promoted: a shim-flag promotion moves all 21 pinned artifacts and INVALIDATES `apk_audit.tsv`. That cost was not in the record.**
+
+The promotion was attempted end to end and reverted. Everything about the change itself passed:
+
+    deliverable built      1ce6ef4b9140549e (105 MB, +6.6)
+    verify_apk             APK VERIFY OK — no "assets differ" line; originals bit-identical
+    on the owner's A56     installed, level at distance 0 from the verified reference,
+                           [aspectsub] redirect firing, phone_verify_all PASS=8 FAIL=0
+    device provenance      recorded for 1ce6ef4b
+    mirror parity          x86 given the same shadow-write + flag BEFORE the default flipped; parity held
+
+**What stopped it was not correctness. It was the audit trail.** `rebuild_pinned.sh` reported
+**19 of 21 artifacts MOVED**, including the owner's play build (`9a46db00…` → `35bf4b56…`), and
+`test_docinstall` then said the thing that decides it:
+
+> *"an audited build has CHANGED since its audit — the verdict no longer applies"*
+
+Nineteen builds carry recorded audit verdicts in `apk_audit.tsv`. A shim change moves every one of them,
+so promoting it silently invalidates nineteen audits. **Re-auditing nineteen builds is real work, not
+bookkeeping**, and doing it at 05:40 to make a gate quiet is exactly what `rebuild_pinned.sh`'s own header
+forbids: *"Do NOT regenerate shim_sources.sha256 to make the gate quiet."*
+
+### The cost model this establishes, which the record did not have
+
+* **An ASSET-only flag** (ASPECTFIX) touches ONE artifact. Cheap to promote.
+* **A SHIM flag** (GBINS, ROWFAST, ASPECTSUB) touches ALL 21 and drags the audit trail with it.
+  **Promoting one is a 21-artifact re-audit, not a one-line default change.**
+
+That asymmetry explains something the record never stated: why shim promotions are rare here and why
+R775gy's GBINS promotion was a whole session's work. It should be planned for, not discovered at the end.
+
+### A precedence bug the same attempt exposed, caught by measurement
+
+Defaulting ASPECTSUB on silently turned every EXPLICIT `ABSHIM_ASPECTFIX=1` build into a shadow-only one
+— its in-place patching never ran and four pinned artifacts failed their coverage assertion. Fixed
+(`ASPECTFIX=1` still means in-place, since it is the A/B arm whose assertion reads the originals), and
+the fix is in the committed opt-in code. **`rebuild_pinned.sh` caught it, not review** — its header is
+exactly right: *"an #ifdef proven inert for ONE configuration is not thereby inert for six."*
+
+### ⛔ CORRECTION to this entry, within the hour, and it was wrong TWICE
+
+**"Re-auditing nineteen builds is real work, not bookkeeping" is wrong on both counts.**
+
+1. **It is five, not nineteen.** `apk_audit.tsv` is 19 LINES, of which **14 are its explanatory header**.
+   It has **5 data rows**. I counted lines and reported artifacts — the same class of error as counting
+   `[luavmbail]` log lines as bailout events earlier tonight, and the fourth counting mistake of the
+   session. The tool that fixed it printed the true number on its first run.
+2. **It is mechanical.** An "audit" in this ledger is exactly: run `verify_apk.sh` against the artifact,
+   record its verdict and the sha256 it ran against. That is a script, not a judgement — and
+   `port/tools/reaudit_apks.sh` now is that script. Measured on the current tree: **3 rows re-audited,
+   2 unchanged, 0 failed**, in under a minute.
+
+**So the promotion blocker I recorded was largely my own arithmetic.** What remains genuinely
+time-consuming is the rest of the bookkeeping — install digests, the full-repro stamp, and a 40-minute
+`validate_all` — not the audit.
+
+⚠️ **The promotion is still NOT being attempted tonight**, and the reason is now honest: it is ~1.5 hours
+of sequenced work at the end of a very long session that has already produced several corrections, and a
+half-finished promotion leaves the repo worse than a clean un-promoted one. **That is a judgement about
+my own error rate at this hour, not a claim that the work is large.** With `reaudit_apks.sh` in place a
+fresh session should finish it comfortably.
+
+`reaudit_apks.sh` deliberately does NOT add artifacts to the ledger — deciding a build is worth auditing
+is a judgement, re-confirming an existing one against new bytes is not, and a promotion must not be able
+to quietly widen the audited set. It also records a FAILED verdict rather than hiding it, because the
+point of the ledger is that the verdict and the bytes travel together (R773y).
+
+### State
+
+`ABSHIM_ASPECTSUB` stays **default 0, committed, gate-green, and proven on hardware**. The deliverable is
+`6a8ee34306be86c5` and all 21 pinned artifacts are back at their committed hashes (verified by a second
+`rebuild_pinned` run: `OK deliverable`, `OK owner build`). The owner's phone runs `1ce6ef4b9140549e`,
+which is what `ABSHIM_ASPECTSUB=1` produces on demand — playable and authentic.
+
+⏭️ **To finish the promotion later:** flip both defaults, re-run `rebuild_pinned` with
+`ABSHIM_OVERWRITE_DIFFERENT=1`, then **re-audit the 19 moved artifacts** and update
+`apk_audit.tsv`, the install digests, and the full-repro stamp. The engineering is done; what remains is
+that audit pass.
