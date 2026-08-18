@@ -54763,3 +54763,53 @@ stale pin is the defect, and it is the same class as R775ln's play-build hash. P
 ⚠️ Also: **`restore_clean.sh` has no `--dry-run`** and silently ignores unknown arguments, so a probe of
 that shape INSTALLS. The phone was then put back to `1ce6ef4b9140549e` — exactly what it had at the start
 of the session — and verified by reading the installed sha256, not by trusting the message.
+
+---
+
+## ✅🐛 R775mp — **BUG #5's FIX CANDIDATE IS UNBLOCKED ON THE A56: it starts, it renders, it plays.** The startup regression that forced the retraction is CLOSED. The fix itself is still unproven, and that distinction is the entry.
+
+The record's standing status was: *"Bug #5's fix (`JNITLS`+`GECFRAME`) IS RETRACTED — it ABORTS the A56 at
+startup"*, with a newer candidate *"blocked ONLY on one A56 install + level entry."* The phone came back,
+so that one thing got done.
+
+⚠️ **First, the stored candidate could not be used.** `angrybirds-8.0.3-arm64-gecframe-jnitls.apk`
+(`d73930a01e985f45`) is from 08-17 and has **4,397 files** — it predates the ASPECTSUB promotion, so
+installing it would have reverted the camera fix and confounded the test with a second change. Rebuilt
+from the current tree: **`a3f3927259e61e92`, 5,464 files**, matching the deliverable's asset set so it
+differs from it only by the fix.
+
+### What the A56 says
+
+    startup   pid 26184 — NO abort. Zero lines matching
+              'Attempt to delete global reference' | CheckJNI | abort message | SIGABRT
+    probes    [gecframe] armed: one JNI local-ref frame stack per guest execution context
+              [jnitls]   armed: guest-visible locals are GLOBAL refs, released on slot free
+    render    the level selector draws correctly, with the owner's own save intact —
+              levels 1-19 with their star ratings, 148/189 stars
+    play      data/levels/1_PoachedEggs/Level43.lua loaded and PLAYABLE — slingshot, birds,
+              structures, pigs, TNT, and the owner's highscore of 62,070
+    crash     0 lines matching SIGABRT | use of invalid jobject | DecodeJObject
+
+⇒ **The regression that caused the retraction is closed on real hardware.** The previous build died at
+startup; this one starts, renders and plays.
+
+### ⛔ WHAT THIS DOES NOT SAY — and it is the more important half
+
+**It does not say bug #5 is fixed.** Bug #5 reproduces at **0.201%/entry** (R775ee, measured: 2 deaths in
+997 entries). **One level entry has a ~99.8% chance of surviving even with NO fix at all.** A single
+clean entry is therefore worth exactly nothing as evidence about the crash — it is evidence about the
+BLOCKER, which was "does this build run on the A56 at all".
+
+Proving the fix needs the pre-registered soak the record already specifies, and R775ee's own arithmetic
+says p<0.05 would take **≈2,500 entries per arm** — which is why that entry also says **never run another
+200-entry bug #5 A/B**: it returns a clean result that looks like an answer.
+
+### Status change
+
+    was   blocked on one A56 install + level entry — could not be run at all
+    now   UNBLOCKED: the candidate starts, renders and plays on the A56 (a3f3927259e61e92)
+    next  a long soak, or nothing. Not a short A/B.
+
+⚠️ Not promoted, not left on the phone. The A56 was returned to `1ce6ef4b9140549e` — exactly what it had
+at session start — verified by reading the installed sha256, then relaunched and confirmed running.
+Evidence: `reports/shots/R775mp_a56_bug5cand_selector.png`, `R775mp_a56_bug5cand_level43.png`.
