@@ -53913,7 +53913,71 @@ now asserts that explicitly rather than leaving it implied:
 to `0x8de0dc` — **the function Ghidra independently names** — and `0x7c2cb4` to `0x7c2ca4`, with a
 liveness check that the recovery actually restored something (408) so the two cannot pass by accident.
 
-⇒ **R775lr and R775lw stand, now re-verified rather than merely unchallenged.** And the largest
-unexplained item in any capture this project holds has a correct name at last: **`engine+0x8de0dc`,
-592 bytes** — still unidentified, still most likely the render loop (mirror captures are largely idle and
+⇒ **R775lr and R775lw stand, now re-verified rather than merely unchallenged.** And the item R775lx called the largest
+unexplained one has a correct name at last: **`engine+0x8de0dc`, 592 bytes** (⚠️ **"largest" was
+MIRROR-ONLY — on the A56 it is 3.2-3.7%; see R775ma**) — still unidentified, still most likely the render loop (mirror captures are largely idle and
 `RENDERMODE_CONTINUOUSLY` spins regardless, R775gt), and still a hypothesis rather than a finding.
+
+
+---
+
+## 🔎 R775ma — **`engine+0x8de0dc` IDENTIFIED: it is a JNI env-acquisition + Java-callback helper. And it is 29.5% on the mirror but 3.7% on the PHONE — an 8x divergence that corrects my own framing.**
+
+### The identification, from JNI constants rather than inference
+
+Ghidra's decompilation of `FUN_008ee0dc` (already on disk from R775kw) contains three constants that
+name it outright:
+
+    iVar5 = (**(code **)(*piVar1 + 0x18))(piVar1, &local_2c, 0x10006);
+    bVar7 = iVar5 == -2;
+    if (bVar7) { ... (**(code **)(**(int **)(...) + 0x10))(..., &local_2c, 0); }
+    ... (**(code **)(*local_2c + 0x88))(local_2c, ...)
+
+    0x10006  = JNI_VERSION_1_6
+    -2       = JNI_EDETACHED
+    JavaVM vtable +0x18 = index 6  = GetEnv
+    JavaVM vtable +0x10 = index 4  = AttachCurrentThread
+    JNIEnv vtable +0x88 = index 34 = CallObjectMethod
+
+⇒ It is the textbook idiom: **acquire the `JNIEnv` for this thread, attach it if detached, then call a
+Java method.** A native-to-Java callback helper. `piVar1` is the JavaVM, `local_2c` the JNIEnv.
+
+### It is CONTINUOUS work, not a stall
+
+From the windowed mirror data (99 usable 2 s windows):
+
+    per-window ms   min 0   median 617   mean 596   max 1460   sd 149
+    coefficient of variation 0.25        windows at 0 ms: 1 of 99
+
+Steady ~600 ms of every 2,000 ms, with the only outliers at the front (startup transients). A stall would
+be bursty; this is a fixed per-frame cost — the **"work done every frame whether needed or not"**
+category this record already names as the one that pays. But see the correction below before anyone
+prices it.
+
+### ⛔ THE CORRECTION, AND IT IS MINE
+
+R775lx/lz called this *"the largest unexplained entry in any capture this project holds."* Literally
+true — 59,092 ms is the biggest single number anywhere — and **misleading, because that is the MIRROR**:
+
+    mirror level-select    59,092 ms of 200,111 = 29.53%
+    A56 gameplay            7,761 ms of 210,379 =  3.69%
+    A56 startup             1,009 ms of  32,022 =  3.15%
+
+**An 8x divergence between the x86 mirror and the owner's phone, for the same function.** On the
+hardware that matters it is a steady ~3.2-3.7% — real, identified, and modest. Not a headline.
+
+### 🔗 Why this is worth more than the function itself
+
+It is a **live, quantified demonstration that mirror SHARES do not transfer** — in the very session that
+leaned on the mirror for R775lw. That is exactly why R775lw was restricted to a STRUCTURAL claim (*which*
+code holds the time inside PNG decode) and explicitly refused magnitudes. **This 8x is what that
+restriction was protecting against**, and it turned up one entry later, on a different function, in the
+same capture. The caution was not boilerplate.
+
+⚠️ A plausible mechanism for the divergence, not verified: every `GetEnv`/`CallObjectMethod` here is a
+bridge crossing into the host JVM, and the mirror's bridge and JVM are not the phone's. Whatever the
+cause, the phone's number is the one that counts.
+
+⇒ **Closing it as identified and small.** It is not the owner's bug (that is input->response LATENCY;
+this is steady per-frame work) and at ~3.7% it is not a large fps lever either. Recorded so nobody
+re-opens a 592-byte function on the strength of a mirror percentage.
