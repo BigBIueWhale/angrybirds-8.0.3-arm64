@@ -52970,3 +52970,46 @@ which is what `ABSHIM_ASPECTSUB=1` produces on demand — playable and authentic
 `ABSHIM_OVERWRITE_DIFFERENT=1`, then **re-audit the 19 moved artifacts** and update
 `apk_audit.tsv`, the install digests, and the full-repro stamp. The engineering is done; what remains is
 that audit pass.
+
+
+---
+
+## 🔒 R775li — **the ASPECTSUB promotion is blocked by a genuine ORDERING CIRCLE, and naming it is the result.** Attempt 2 got everything green except one step.
+
+Attempt 2 (after R775lf's cost model) completed every requirement except the last:
+
+    mirror parity        HOLDS — x86 given the same shadow-write, -D flag and MIRROR entry
+    deliverable          1ce6ef4b9140549e — byte-identical to the artifact verified on the phone
+    verify_apk           APK VERIFY OK, no "assets differ" line
+    apk_audit.tsv        5 rows re-audited by reaudit_apks.sh, 0 FAILED,
+                         deliverable recorded APK_VERIFY_OK_zero_asset_changes
+    rebuild_pinned       21 of 21 built, 0 BUILD FAILED
+    doc gates            docinstall, docdigest, readmehash, devclaim — ALL 0 FAIL
+
+### The circle
+
+    clean_clone_repro --full   clones COMMITTED content -> needs the promotion committed
+    the commit gate            runs test_fullrepro_fresh -> needs the stamp to describe out/
+    the stamp                  only updates on a SUCCESSFUL repro
+
+So the repro produced the OLD deliverable and reported the 1,067 shadow files as *"only in local"* —
+correct behaviour, correctly refusing to certify an artifact the committed tree cannot build.
+
+**There IS a way through, and it is not `--no-verify`:** revert `out/` to the previous deliverable so the
+stamp and the artifact agree, commit the CODE only (docs still citing the old hash), rebuild, run the
+repro against the now-committed tree, then bump the hashes and commit the stamp. **Two commits, in that
+order.** That sequence is unremarkable with a clear head and is exactly the kind of thing a tired session
+gets wrong, so it is written down rather than attempted at 06:40 after two prior self-corrections.
+
+⚠️ **The ordering is not an accident of this change** — any promotion that alters the DELIVERABLE'S BYTES
+hits it: GBINS (R775gy) and any future one. The record did not contain it. Now it does.
+
+### Reverted, and the two edit failures worth remembering
+
+`ABSHIM_ASPECTSUB` is back to default 0; the tree is at HEAD; `out/` is being rebuilt to match. **Twice
+during this attempt a `python .replace()` silently did nothing** because I had reverted the file earlier
+and re-applied an edit whose anchor no longer existed. The first left the x86 mirror without its `-D`
+(caught by parity); the second left the arm64 precedence check reading `:-0`, so the build took the
+IN-PLACE branch and produced `3f15d98c8ffd8cc9`, which failed authenticity with 1067 modified assets —
+the exact outcome the design exists to prevent. **A string replace without an assertion is a silent
+no-op.** Every edit in the fix asserts; every edit after this one should.
