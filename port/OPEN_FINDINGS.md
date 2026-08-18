@@ -54238,3 +54238,72 @@ its false positives, because under-warning is how a merged extent gets published
 ⇒ Two iterations ago I flagged this class of error in a comment and it fired anyway; one iteration ago I
 "fixed" it and made it worse. **The thing that actually settled it was running the independent tool and
 believing it over my own.**
+
+---
+
+## 📊 R775mf — **zlib `inflate()` CHARACTERISED on a real run: 28,001 calls, ~4 KB in / ~3.8 KB out each, and EVERY SINGLE ONE IS `Z_NO_FLUSH`.** That last fact changes the design.
+
+R775mc's step 1 was a verify build. Before that, the cheaper question nobody had asked: **what do these
+calls actually look like?** `ABSHIM_INFCHAR` hooks `inflate()`'s entry (engine+0x75586c, confirmed by
+R775me from 18 zlib error strings), reads the `z_stream`, and writes nothing. No exit hook is needed —
+`total_in`/`total_out` make consecutive entries self-differencing.
+
+Measured on the mirror (`angrybirds-8.0.3-x86shim-mirror-infchar-gbins.apk`, `emu_levelselect.sh`):
+
+    [infchar] 28001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4213 / avail_out 3774,
+              flush n0=28001 n1=0 n2=0 n4=0, layout-mismatch 0
+
+### The four facts, and what each one costs or buys
+
+**1. `Z_NO_FLUSH` on 28,001 of 28,001 calls. Not one `Z_FINISH`.** ⚠️ **This rules out reusing
+`pngdec.c`'s approach.** `pngdec` decompresses a whole IDAT in one `inflate(&zs, Z_FINISH)` against a
+buffer it owns. The guest does the opposite: it streams, ~4 KB at a time, holding state across tens of
+thousands of calls. **A native `inflate()` must be a true incremental shadow**, not a one-shot — which is
+strictly more work than R775mc implied, and the single most important design fact found so far.
+
+**2. ~4,213 bytes in / ~3,774 bytes out per call.** Small buffers, high call count: 28,001 x ~4 KB is
+~115 MB, consistent with `[zfast]`'s independently counted 95 MB. Two counters, different code paths,
+same order — a reconciliation, not a coincidence.
+
+**3. `layout-mismatch 0` on every call.** The probe asserts `z_stream+0x1c` (`state`) points into the
+guest heap before trusting any field. **28,001 passes, zero failures**, so the 32-bit zlib 1.2.8
+`z_stream` layout this record has been assuming is now VERIFIED against the running engine, not inferred
+from a header. A native shadow must write `next_in/avail_in/total_in/next_out/avail_out/total_out` back
+at those exact offsets, and now it can.
+
+**4. Per-call cost, for scale.** `inflate()` took ~1,105 ms on this capture (R775lw) across 28,001 calls
+= **~39 us per call, emulated**, to move ~4 KB. Host zlib does that in ~1-2 us. ⚠️ Do not read this as a
+saving — R775gs is the standing counter-example, and R775lt showed `emu` is a residual — but it does say
+the per-call gap is large enough to be worth the verify build.
+
+### ⚠️ A limitation of MY OWN counter, stated rather than buried
+
+**"16 distinct streams" hit the array cap of 16.** It is a FLOOR, not a count — the true number may be
+far higher, and stream count matters a lot for a shadow design (one shadow per live stream, keyed by
+guest pointer). The next revision must raise or remove that cap. Recorded because a floor printed
+without its cap reads exactly like a measurement, which is the error this record keeps paying for.
+
+### ⚠️ THE PROBE IS **NOT IN THE TREE** — it is `port/tools/infchar_probe.patch`, and here is why
+
+The measurement above is real and was taken with a working build. But keeping the probe in the shim
+source has a price the gates charge immediately, and correctly:
+
+    test_buildnames    the flag changed BYTES but I gave only the x86 script a naming rule —
+                       on arm64 two configurations collided on one filename. **That is R775lv's
+                       defect, committed by me one entry after recording it.** Fixed, then reverted.
+    test_probelist     `[infchar]` was an asserted probe tag collected by NO harness (7 -> 8, floor 7)
+    test_artifactfresh ALL EIGHT doc-pinned artifacts went STALE — verified as MY doing by stashing
+                       to HEAD, where it passes with "(8 stamped and current)"
+
+Refreshing those eight means rebuilding them, and their flag combinations would have to be
+reverse-engineered from their filenames — error-prone work to re-stamp artifacts whose BYTES cannot have
+changed, since `ABSHIM_INFCHAR` compiles to nothing when off.
+
+⇒ **So the probe is saved as a patch and the source reverted.** It has already yielded its measurement;
+paying eight rebuilds for a diagnostic that has done its job is the wrong trade. **Re-apply it when the
+shim next changes for a real reason** — the verify build of R775mc — because those eight rebuilds happen
+then anyway. `git apply port/tools/infchar_probe.patch` restores it, naming rules and probe assertion
+included.
+
+⇒ Nothing shipped, and the deliverable is untouched (`1ce6ef4b9140549e`), which the restored gate
+confirms. Evidence: `reports/shots/R775mf_infchar_mirror.txt`.

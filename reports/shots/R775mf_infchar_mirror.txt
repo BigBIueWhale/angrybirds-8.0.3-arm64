@@ -1,0 +1,26 @@
+08-18 12:11:14.584  2326  2326 I abshim  : [infchar] armed at engine+0x75586c (zlib inflate)
+08-18 12:11:14.584  2326  2326 I abshim  : [zfast] armed at engine+0x75b40c (zlib inflate_fast)
+08-18 12:11:15.834  2326  2367 I abshim  : [infchar] armed at engine+0x75586c (zlib inflate(), confirmed R775me). OBSERVATION ONLY — counts calls, buffer sizes, flush modes and distinct streams. Writes nothing.
+08-18 12:11:15.834  2326  2367 I abshim  : [infchar] 1 call(s), 1 distinct stream(s) (cap 16), mean avail_in 8192 / avail_out 4097, flush n0=1 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:15.835  2326  2367 I abshim  : [zfast] 1 call(s) native, 3872 byte(s) decoded, 0 declined
+08-18 12:11:15.840  2326  2367 I abshim  : [zfast] DECLINED 1 (native 181, 675428 byte(s)) - last: decoder declined
+08-18 12:11:15.940  2326  2367 I abshim  : [infchar] 2001 call(s), 5 distinct stream(s) (cap 16), mean avail_in 4157 / avail_out 3806, flush n0=2001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:19.792  2326  2367 I abshim  : [infchar] 4001 call(s), 8 distinct stream(s) (cap 16), mean avail_in 4250 / avail_out 3482, flush n0=4001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:19.831  2326  2367 I abshim  : [zfast] 5001 call(s) native, 14423567 byte(s) decoded, 92 declined
+08-18 12:11:19.877  2326  2367 I abshim  : [infchar] 6001 call(s), 11 distinct stream(s) (cap 16), mean avail_in 4238 / avail_out 3246, flush n0=6001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:19.963  2326  2367 I abshim  : [infchar] 8001 call(s), 14 distinct stream(s) (cap 16), mean avail_in 4259 / avail_out 3185, flush n0=8001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:20.028  2326  2367 I abshim  : [zfast] 10001 call(s) native, 26719565 byte(s) decoded, 200 declined
+08-18 12:11:20.046  2326  2367 I abshim  : [infchar] 10001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4249 / avail_out 3181, flush n0=10001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:20.112  2326  2367 I abshim  : [infchar] 12001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4252 / avail_out 3104, flush n0=12001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:20.218  2326  2367 I abshim  : [infchar] 14001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4260 / avail_out 3307, flush n0=14001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:20.230  2326  2367 I abshim  : [zfast] 15001 call(s) native, 42139204 byte(s) decoded, 284 declined
+08-18 12:11:20.356  2326  2367 I abshim  : [infchar] 16001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4251 / avail_out 3387, flush n0=16001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.101  2326  2367 I abshim  : [infchar] 18001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4267 / avail_out 3714, flush n0=18001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.138  2326  2367 I abshim  : [zfast] 20001 call(s) native, 65776505 byte(s) decoded, 407 declined
+08-18 12:11:25.199  2326  2367 I abshim  : [infchar] 20001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4217 / avail_out 3941, flush n0=20001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.487  2326  2367 I abshim  : [infchar] 22001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4224 / avail_out 3874, flush n0=22001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.556  2326  2367 I abshim  : [zfast] 25001 call(s) native, 77596560 byte(s) decoded, 467 declined
+08-18 12:11:25.563  2326  2367 I abshim  : [infchar] 24001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4205 / avail_out 3686, flush n0=24001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.667  2326  2367 I abshim  : [infchar] 26001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4214 / avail_out 3761, flush n0=26001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.804  2326  2367 I abshim  : [infchar] 28001 call(s), 16 distinct stream(s) (cap 16), mean avail_in 4213 / avail_out 3774, flush n0=28001 n1=0 n2=0 n4=0, layout-mismatch 0
+08-18 12:11:25.826  2326  2367 I abshim  : [zfast] 30001 call(s) native, 95565279 byte(s) decoded, 590 declined
