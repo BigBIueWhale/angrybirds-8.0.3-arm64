@@ -53013,3 +53013,42 @@ and re-applied an edit whose anchor no longer existed. The first left the x86 mi
 IN-PLACE branch and produced `3f15d98c8ffd8cc9`, which failed authenticity with 1067 modified assets —
 the exact outcome the design exists to prevent. **A string replace without an assertion is a silent
 no-op.** Every edit in the fix asserts; every edit after this one should.
+
+
+---
+
+## 🪞 R775lj — **my own settle check was fooled by the splash, twice, and `screen_equiv` caught it both times. Stability is not readiness.**
+
+`phone_capture_settled.sh` (R775ld) was built so a mid-load screenshot could never again be reported as a
+result. Used on the owner's build it returned "settled after 3s" — and the frame said **`LOADING...`**.
+`screen_equiv.sh` scored it **123** against the known-good menu and refused it.
+
+**Fix attempt 1** — require CHANGED-THEN-STOPPED, so a static splash cannot qualify. Result: "settled
+after 12s", still the splash. Its `LOADING...` text animates and pauses, which satisfies both "two
+identical frames" and "it changed first".
+
+**Fix attempt 2, and the honest one** — a `min_seconds` floor. With 40 s it settled at **129 s** and
+scored **3**: the real menu. **The floor is doing the work; stability only confirms the frame is not
+mid-transition.**
+
+### What this actually establishes
+
+* **A content check would not have helped either.** The splash is a rich, detailed image — it passes any
+  "does this screen contain content" test comfortably. `test_screencontent.sh` would have accepted it.
+* **129 s to two identical frames** says the menu itself ANIMATES, so genuinely static frames are rare.
+  A settle check on an animated screen is close to a coin flip.
+* ⇒ **The script refines a wait; it does not replace one.** The caller must know roughly when its screen
+  is due — `port/ONDEVICE.md`'s procedures already wait ~30 s past the `main_menu` marker for exactly
+  this reason — and pass that as the floor. That is now in the script's header rather than in my head.
+
+### The part worth keeping
+
+**Three tools, three different failures, and the one that mattered caught the other two.** R775km's
+regression was invisible to a row check and visible to a screenshot; R775kn's was invisible to a
+screenshot taken too early; this one was invisible to a stability check and visible to an equivalence
+check against a known-good reference. **No single check would have caught all three.** The value is in
+their disagreement — when `capture_settled` says "ready" and `screen_equiv` says "distance 123", the
+disagreement IS the finding.
+
+⚠️ Recorded as a limitation of a tool I wrote **hours** ago and had already cited as the fix for an
+earlier mistake. A gate is not trustworthy because it is new.

@@ -61,29 +61,50 @@ PY
     exit "$fails"
 fi
 
-OUT="$1"; MAXS="${2:-90}"; NEED="${3:-2}"
+OUT="$1"; MAXS="${2:-90}"; NEED="${3:-2}"; MINS="${4:-0}"
+# R775lj: MINS is a floor, and it exists because STABILITY IS NOT ENOUGH. This app's SPLASH is a rich
+# image whose "LOADING..." text animates and pauses, so it satisfies both "two identical frames" AND
+# "changed then stopped" while the game has not drawn anything real. Two successive versions of this
+# script were fooled by it; screen_equiv caught both at distance 123. A content check does not help
+# either -- the splash is full of detail, so it passes any "is there content" test.
+# THE HONEST POSITION: this script refines a wait, it does not replace one. The caller must know roughly
+# when its screen is due (port/ONDEVICE.md's procedures wait ~30 s after the main_menu marker for exactly
+# this reason) and pass it here. Stability then confirms the frame is not mid-transition.
 . port/validation/lib_adb.sh 2>/dev/null
 ADB="$(resolve_adb 2>/dev/null)"; [ -n "$ADB" ] || ADB="$(command -v adb)"
 [ -x "$ADB" ] || { echo "  [FAIL] no adb"; exit 1; }
 "$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -q . || { echo "  [FAIL] no device attached"; exit 1; }
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-prev=""; same=0; t=0
+# R775lj: "settled" must mean CHANGED-THEN-STOPPED, not merely "two identical frames". The SPLASH
+# screen is static while the app loads, so the first version of this accepted it after 3 s and handed
+# back a frame reading "LOADING..." — the same mid-load error this script exists to prevent, wearing a
+# different hat (screen_equiv caught it at distance 123). So a change must be OBSERVED before any
+# stability counts.
+prev=""; same=0; t=0; seen_change=0
 while [ "$t" -lt "$MAXS" ]; do
     "$ADB" shell screencap -p /sdcard/_settle.png >/dev/null 2>&1
     "$ADB" pull /sdcard/_settle.png "$T/s.png" >/dev/null 2>&1
     "$ADB" shell rm -f /sdcard/_settle.png >/dev/null 2>&1
     [ -s "$T/s.png" ] || { sleep 3; t=$((t+3)); continue; }
     h=$(phash_hex "$T/s.png")
-    if [ "$h" = "$prev" ]; then same=$((same+1)); else same=0; fi
+    if [ "$h" = "$prev" ]; then same=$((same+1)); else
+        [ -n "$prev" ] && seen_change=1      # the screen moved at least once => rendering progressed
+        same=0
+    fi
     prev="$h"
-    if [ "$same" -ge "$((NEED-1))" ] && [ "$same" -gt 0 ]; then
+    if [ "$t" -ge "$MINS" ] && [ "$seen_change" = 1 ] && [ "$same" -ge "$((NEED-1))" ] && [ "$same" -gt 0 ]; then
         cp "$T/s.png" "$OUT"
         echo "  [ OK ] settled after ${t}s ($NEED identical consecutive frames) -> $OUT"
         exit 0
     fi
     sleep 3; t=$((t+3))
 done
+if [ "$seen_change" = 0 ]; then
+    echo "  [FAIL] the screen NEVER CHANGED in ${MAXS}s — that is a static splash or a frozen app, not a"
+    echo "         settled result. R775lj: accepting it is how a 'LOADING...' frame got captured."
+    exit 1
+fi
 echo "  [FAIL] NOT SETTLED after ${MAXS}s — refusing to write a frame."
 echo "         A mid-load capture is what produced R775kn's false 'the menu has no buttons'."
 echo "         Raise the timeout, or the screen genuinely never stops changing (an animated one)."
