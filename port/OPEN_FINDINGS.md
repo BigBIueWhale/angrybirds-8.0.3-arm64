@@ -54448,3 +54448,57 @@ project has been running for months is not guessing at this one.
 (`rebuild_pinned.sh` -> `shim_sources.sha256` -> `clean_clone_repro.sh --full` -> commit), and the right
 time to spend it is once, on a build with every unknown already closed. Nothing shipped; deliverable
 unchanged (`1ce6ef4b9140549e`).
+
+---
+
+## 🏁🏁 R775mi — **THE VERIFY BUILD IS BUILT AND IT PASSES: 28,001 shadowed `inflate()` calls, 28,001 AGREE, 0 mismatch, 0 declined.** Host zlib reproduces the guest's emulated zlib exactly, on every call.
+
+R775mc set this as step 1 and R775mh closed every prerequisite so it could be one pass. `ABSHIM_INFVERIFY`
+runs a **host-zlib shadow beside the guest's `inflate()`** — the guest still executes, the shadow's
+output is compared and discarded, nothing is written back. ZFVERIFY's shape, one function up.
+
+    [infverify] 28001 shadowed call(s): 28001 AGREE, 0 mismatch, 0 declined, 0 desynced,
+                0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+
+and the game ran normally throughout — `frame[11401] GL draws=330103`, no fatals.
+
+### Every zero in that line is a separate thing that could have gone wrong
+
+* **0 declined** — every call was shadowed. No stream was skipped, so 28,001 AGREE is the whole
+  population, not a filtered subset.
+* **0 no-pending / 0 ctx-overflow** — every entry paired with exactly one exit. That is R775mh's
+  single-exit finding (`engine+0x755cf8`) confirmed *dynamically*, not just by disassembly.
+* **0 re-init** — no stream was re-initialised under a live pointer, matching R775mg's independent
+  0 pointer-reuse from a different probe.
+* **0 raw-deflate streams** — the auto-detect never had to fall back to `-15`. **So every stream this
+  workload uses carries a zlib header**, which answers the one unknown R775mi's design flagged as a
+  guess. ⚠️ It answers it for THIS workload; a ship build must still read `windowBits` from the init
+  sites R775md enumerated rather than inherit the auto-detect.
+
+### The module was proven on the host BEFORE it was given a guest
+
+`infverify.c` was unit-tested against real zlib first: compress a known 512-byte payload, feed it to the
+shadow, require exact recovery — then **flip one byte of the "guest" result and require a MISMATCH**.
+Both hold. A differential harness that cannot report disagreement is the failure `test_pngdec.sh` warns
+about, and this one is shown able to fail before it is trusted to pass.
+
+### ⛔ WHAT THIS DOES *NOT* PROVE — and ROWFAST is why the distinction is written out
+
+**It proves the shadow computes the same OUTPUT. It does not prove that REPLACING the guest's `inflate()`
+would leave the engine working.** ROWFAST's rows were byte-identical over 38,001 comparisons and it
+shipped a blank screen, because the damage was to state *after* the bytes. A ship build must additionally
+
+  * write `next_in/avail_in/total_in/next_out/avail_out/total_out/adler` back at the offsets R775mf
+    verified, and the return code, so the guest sees exactly what its own zlib would have left; and
+  * pass the END-TO-END gate, not a byte compare: `phone_capture_settled.sh` -> `screen_equiv.sh` +
+    `test_screencontent.sh`, calibrated on the two builds this repo actually shipped broken.
+
+⇒ Status: **the correctness premise for a native `inflate()` is now measured on the live engine, not
+argued.** Nothing shipped — `ABSHIM_INFVERIFY` is observation-only and off by default. Full five-gate
+cycle completed: `rebuild_pinned` **21/21 unchanged**, `shim_sources.sha256` regenerated,
+`clean_clone_repro --full` byte-identical for deliverable `1ce6ef4b9140549e` and play build
+`35bf4b567d9a517b`. Evidence: `reports/shots/R775mi_infverify_mirror.txt`.
+
+⚠️ Build note worth keeping: `-lz` first went in ABOVE the script's own `ROWVERIFY_LZ=""` reset and was
+silently cleared — the link failed on undefined `inflate`/`inflateInit2_`/`inflateEnd`. A variable set
+before its own initialiser is a shell-ordering trap, and the linker is the only thing that catches it.

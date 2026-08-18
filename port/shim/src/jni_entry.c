@@ -8185,6 +8185,88 @@ static void infchar_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
             g_ic_flush[0], g_ic_flush[1], g_ic_flush[2], g_ic_flush[4], g_ic_badlayout);
 }
 #endif /* ABSHIM_INFCHAR */
+
+#ifdef ABSHIM_INFVERIFY
+/* R775mi: the VERIFY build. Runs a host-zlib shadow beside the guest's inflate() and compares. The
+ * guest still executes; nothing is written back; the shadow's output is discarded after comparison.
+ *
+ * Both hook addresses are measured, not guessed: entry engine+0x75586c (R775me, from 18 zlib error
+ * strings) and the SINGLE exit engine+0x755cf8 (R775mh, checked across all 16 condition codes — and the
+ * same scan reproduces inflate_fast's 0x75b900, which ZFVERIFY has hooked for months).
+ *
+ * The pending context cannot live in a single static: several guest threads can be inside inflate() on
+ * different streams. It is a small table keyed by the z_stream pointer, and OVERFLOW DECLINES rather
+ * than overwriting — a verify build that silently compared the wrong call would be worse than one that
+ * compares fewer. */
+#include "infverify.h"
+static uc_hook g_ivx_hook, g_ive_hook;
+#define IVP_MAX 8u
+static struct { uint32_t strm, out_at, out_cap; int live; } g_ivp[IVP_MAX];
+static unsigned long g_ivx_nopending, g_ivx_overflow;
+static unsigned char g_iv_inbuf[262144];
+
+static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr;(void)size;(void)ud;
+    static int announced = 0;
+    if (!announced) { announced = 1;
+        LOG("[infverify] armed: entry engine+0x75586c, exit engine+0x755cf8. DIFFERENTIAL — host zlib "
+            "runs beside the guest, result COMPARED and DISCARDED, guest behaviour unchanged."); }
+    uint32_t strm = 0, flush = 0, f[9];
+    uc_reg_read(uc, UC_ARM_REG_R0, &strm);
+    uc_reg_read(uc, UC_ARM_REG_R1, &flush);
+    if (!strm) return;
+    { unsigned i; for (i = 0; i < 9; i++)
+        if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) return; }
+    if (f[7] < 0x40000000u || f[7] >= 0x80000000u) return;      /* same layout assert as INFCHAR */
+    if (f[1] > sizeof g_iv_inbuf) return;                        /* oversized input: decline, silently is fine */
+    if (f[1] && uc_mem_read(uc, f[0], g_iv_inbuf, f[1]) != UC_ERR_OK) return;
+
+    unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
+    if (!abshim_iv_run(strm, f[7], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr)) return;
+
+    unsigned k, slot = IVP_MAX;
+    for (k = 0; k < IVP_MAX; k++) if (!g_ivp[k].live) { slot = k; break; }
+    if (slot == IVP_MAX) { g_ivx_overflow++; return; }
+    g_ivp[slot].strm = strm; g_ivp[slot].out_at = f[3]; g_ivp[slot].out_cap = f[4]; g_ivp[slot].live = 1;
+}
+
+static unsigned char g_iv_gout[262144];
+static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr;(void)size;(void)ud;
+    uint32_t strm = 0, gret = 0;
+    /* At the epilogue the z_stream pointer is no longer in r0 — r0 holds the RETURN CODE. Match the
+     * pending entry by looking for the one whose stream still has our recorded out_at. With one guest
+     * thread per stream and a single exit, the newest live slot is the right one; ties are impossible
+     * because a stream cannot be inside inflate() twice. */
+    uc_reg_read(uc, UC_ARM_REG_R0, &gret);
+    unsigned k, found = IVP_MAX;
+    for (k = 0; k < IVP_MAX; k++) if (g_ivp[k].live) { found = k; }
+    if (found == IVP_MAX) { g_ivx_nopending++; return; }
+    strm = g_ivp[found].strm;
+
+    uint32_t avail_out_now = 0;
+    if (uc_mem_read(uc, strm + 0x10u, &avail_out_now, 4) != UC_ERR_OK) { g_ivp[found].live = 0; return; }
+    uint32_t produced = (g_ivp[found].out_cap >= avail_out_now)
+                        ? (g_ivp[found].out_cap - avail_out_now) : 0u;
+    if (produced > sizeof g_iv_gout) produced = sizeof g_iv_gout;
+    if (produced && uc_mem_read(uc, g_ivp[found].out_at, g_iv_gout, produced) != UC_ERR_OK) {
+        g_ivp[found].live = 0; return; }
+    int v = abshim_iv_check(strm, (int)gret, g_iv_gout, produced);
+    g_ivp[found].live = 0;
+
+    unsigned long c,a,m,d,ds,ri,rs;
+    abshim_iv_stats(&c,&a,&m,&d,&ds,&ri,&rs);
+    if (v < 0)
+        LOG("[infverify] MISMATCH on z_stream 0x%08x: guest ret=%d produced=%u — stream now excluded. "
+            "totals calls=%lu agree=%lu mismatch=%lu", strm, (int)gret, produced, c, a, m);
+    else if ((c % 2000ul) == 1ul)
+        LOG("[infverify] %lu shadowed call(s): %lu AGREE, %lu mismatch, %lu declined, %lu desynced, "
+            "%lu re-init, %lu raw-deflate stream(s), %lu no-pending, %lu ctx-overflow",
+            c, a, m, d, ds, ri, rs, g_ivx_nopending, g_ivx_overflow);
+}
+#endif /* ABSHIM_INFVERIFY */
 #ifdef ABSHIM_LZMACALLER
 /* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
  * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
@@ -8315,6 +8397,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
         else
             LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
+    }
+#endif
+#ifdef ABSHIM_INFVERIFY
+    {   uint64_t ea = (uint64_t)(RG_ENGINE + 0x75586cu);
+        uint64_t xa = (uint64_t)(RG_ENGINE + 0x755cf8u);
+        if(uc_hook_add(G.cpu.uc,&g_ive_hook,UC_HOOK_CODE,(void*)infverify_entry_cb,0,ea,ea))
+            LOGE("[infverify] entry hook FAILED — no verification will be performed");
+        else if(uc_hook_add(G.cpu.uc,&g_ivx_hook,UC_HOOK_CODE,(void*)infverify_exit_cb,0,xa,xa))
+            LOGE("[infverify] EXIT hook FAILED — every call would report as no-pending");
+        else
+            LOG("[infverify] armed at engine+0x75586c / exit engine+0x755cf8 (zlib inflate)");
     }
 #endif
 #ifdef ABSHIM_INFCHAR

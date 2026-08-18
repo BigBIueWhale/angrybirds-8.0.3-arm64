@@ -1,0 +1,21 @@
+/* infverify.h — see infverify.c. Differential shadow of the guest's zlib inflate(), OBSERVATION ONLY. */
+#ifndef ABSHIM_INFVERIFY_H
+#define ABSHIM_INFVERIFY_H
+#include <stdint.h>
+
+/* Run the shadow for one guest inflate() call. Returns 1 if a comparison is now pending for `strm`,
+ * 0 if declined (unknown stream, table full, desynced, or allocation failure — never a silent pass). */
+int  abshim_iv_run(uint32_t strm, uint32_t state, int flush,
+                   const unsigned char *in, uint32_t in_len,
+                   uint32_t out_cap, unsigned char **out_buf,
+                   uint32_t *out_len, int *zret);
+
+/* Compare the guest's result against the pending shadow. 1 = agree, -1 = MISMATCH (stream is marked
+ * desynced and no longer compared), 0 = nothing pending for this stream. */
+int  abshim_iv_check(uint32_t strm, int guest_ret,
+                     const unsigned char *guest_out, uint32_t guest_len);
+
+void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *mismatch,
+                     unsigned long *declined, unsigned long *desync, unsigned long *reinit,
+                     unsigned long *rawstreams);
+#endif

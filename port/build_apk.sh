@@ -1024,6 +1024,14 @@ PNGDEC_LZ=""
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ] || [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then
     MODS_EXTRA="$MODS_EXTRA pngdec"; PNGDEC_LZ="-lz"
 fi
+# ABSHIM_INFVERIFY=1 — R775mi. Differential shadow of zlib inflate() against HOST zlib: both run, the
+# native result is compared and DISCARDED. Needs -lz for the same reason pngdec does, and adds it under
+# the same rule — an unconditional -lz would put a DT_NEEDED on libz into the DELIVERABLE for nothing.
+if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then
+    MODS_EXTRA="$MODS_EXTRA infverify"; PNGDEC_LZ="-lz"
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFVERIFY"
+    case "$OUT_APK" in *infverify*) ;; *) OUT_APK="${OUT_APK%.apk}-infverify.apk" ;; esac
+fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWVERIFY"; OUT_APK="${OUT_APK%.apk}-rowverify.apk"
 fi

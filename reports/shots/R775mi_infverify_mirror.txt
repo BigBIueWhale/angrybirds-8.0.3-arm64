@@ -1,0 +1,17 @@
+08-18 16:00:07.524  2318  2318 I abshim  : [infverify] armed at engine+0x75586c / exit engine+0x755cf8 (zlib inflate)
+08-18 16:00:08.763  2318  2359 I abshim  : [infverify] armed: entry engine+0x75586c, exit engine+0x755cf8. DIFFERENTIAL — host zlib runs beside the guest, result COMPARED and DISCARDED, guest behaviour unchanged.
+08-18 16:00:08.765  2318  2359 I abshim  : [infverify] 1 shadowed call(s): 1 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:08.872  2318  2359 I abshim  : [infverify] 2001 shadowed call(s): 2001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:12.741  2318  2359 I abshim  : [infverify] 4001 shadowed call(s): 4001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:12.837  2318  2359 I abshim  : [infverify] 6001 shadowed call(s): 6001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:12.936  2318  2359 I abshim  : [infverify] 8001 shadowed call(s): 8001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:13.028  2318  2359 I abshim  : [infverify] 10001 shadowed call(s): 10001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:13.105  2318  2359 I abshim  : [infverify] 12001 shadowed call(s): 12001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:13.228  2318  2359 I abshim  : [infverify] 14001 shadowed call(s): 14001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:13.379  2318  2359 I abshim  : [infverify] 16001 shadowed call(s): 16001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:18.294  2318  2359 I abshim  : [infverify] 18001 shadowed call(s): 18001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:18.407  2318  2359 I abshim  : [infverify] 20001 shadowed call(s): 20001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:18.706  2318  2359 I abshim  : [infverify] 22001 shadowed call(s): 22001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:18.789  2318  2359 I abshim  : [infverify] 24001 shadowed call(s): 24001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:18.907  2318  2359 I abshim  : [infverify] 26001 shadowed call(s): 26001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
+08-18 16:00:19.055  2318  2359 I abshim  : [infverify] 28001 shadowed call(s): 28001 AGREE, 0 mismatch, 0 declined, 0 desynced, 0 re-init, 0 raw-deflate stream(s), 0 no-pending, 0 ctx-overflow
