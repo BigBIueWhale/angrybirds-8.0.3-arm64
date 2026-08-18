@@ -53755,3 +53755,73 @@ assets were correlated to their decode windows directly.
 `inflate()` — and the row path does not appear in any of three captures, at any phase, at any floor
 between 14 and 18 ms, including the exact windows where the owner's atlases decode. R775kz's *"strongly
 net-positive"* is now contradicted by a measurement taken on the screen it was about.
+
+---
+
+## 🔍 R775lx — **AUDITING MY OWN RESULT: the two hot PCs "inside `inflate()`" are RETURN ADDRESSES from functions that are already NATIVE. The drain conclusion survives; "`inflate()` is the target" is weaker than R775lr implied.**
+
+R775lr/lw rest on PCPROF attributing time to `engine+0x755d1c` and `engine+0x756f78`. Disassembling what
+precedes each — because a boundary PC is a return address, and I had not checked what it returns FROM:
+
+    0x755d18   ebffea67   BL -> engine+0x7506bc   zlib adler32     (ADLERFAST replaces this NATIVELY)
+    0x755d1c   e5850018   <== the hot PC
+
+    0x756f74   eb001124   BL -> engine+0x75b40c   zlib inflate_fast (ZFAST replaces this NATIVELY)
+    0x756f78   e598300c   <== the hot PC
+
+**Both hot PCs are the instruction after a call into a native hook.** That raised a question that would
+have invalidated the whole line: if PCPROF only samples at bridge boundaries, then code making NO native
+calls generates no boundaries, accumulates no time, and the row path's absence would be an ARTIFACT.
+
+### The instrument answers it, in its own source, and the answer holds
+
+`sched.c:311` states the bias and its counterweight:
+
+> *"Sampling at bridge boundaries over-represents code that calls bridges. The slice deadline is the
+> counterweight: any stretch of pure guest code still gets sampled when the slice expires, so PCPROF
+> lowers SCHED_SLICE_NS to 1 ms and **every millisecond of guest execution yields at least one sample
+> either way**."*
+
+And that is not just a claim in a comment — it is visible in the data. Of the top 18 PCs in the mirror
+capture, **zero** are return addresses from a known native hook, and the top two have **no preceding
+`BL` at all** — they are pure-guest slice-expiry samples. The single largest entry in the entire
+capture is one of them (`engine+0x8de1e4`, **59,092 ms = 29.5%**).
+
+⇒ **Pure guest code demonstrably accumulates the LARGEST attributions in this instrument.** The row
+path's absence across three captures is therefore **not** explained by "it makes no bridge calls".
+R775lr and R775lw stand.
+
+### But the qualification they lack, and it is material
+
+`inflate()`'s intervals are **98–99% OVERHEAD**, not bridge body:
+
+    A56 startup   0x755d1c  2245 ms = body   37 ms + OVERHEAD 2208 ms (98%)
+                  0x756f78  1019 ms = body   11 ms + OVERHEAD 1007 ms (99%)
+    mirror        0x755d1c   749 ms = body   17 ms + OVERHEAD  732 ms (98%)
+
+`body` is time inside the native implementation; `OVERHEAD` is **dispatch + return + emulated guest
+instructions**, which R775gr deliberately does not separate. So two readings are possible, and the
+arithmetic picks one: with ~30,001 `inflate_fast` calls in the mirror capture, even a generous 6 µs
+round trip is ~180 ms — it cannot account for 749 ms, still less the A56's 3,264 ms. **So the bulk is
+`inflate()`'s own emulated instructions**, which is the reading R775lr assumed. It is now derived rather
+than assumed.
+
+⚠️ **Still, `inflate()` is exactly the shape the instrument over-represents** — it calls two native
+helpers per block, so its samples CONCENTRATE at two boundary PCs, while pure-guest code's samples
+SCATTER across many PCs and are more easily cut by the top-20 print. Concentration beats scattering under
+truncation. So:
+
+* **"the row path is not where the time is"** — well supported (three captures, and pure-guest code is
+  provably visible to this instrument).
+* **"`inflate()` holds N ms"** — supported but **boundary-concentrated**, so treat N as an upper-ish
+  estimate against scattered competitors, not a like-for-like ranking.
+
+### ⏭️ And the thing this audit turned up that nobody has named
+
+`engine+0x8de1e4`, in `fn [0x8ddc9c, +1732 B)`, is **29.5% of the entire mirror capture** — pure guest,
+99% overhead, the largest single item by a factor of 2.5 over anything else, and **it appears in the A56
+gameplay capture too** (8,102 ms). It has never been named in this record. ⚠️ On the mirror much of a
+200 s capture is IDLE (the harness taps and waits, and `RENDERMODE_CONTINUOUSLY` means the render thread
+spins regardless — R775gt), so the leading hypothesis is the frame/render loop, i.e. **not recoverable
+work**. That is a hypothesis, not a finding: it is one `fn_extents` + Ghidra lookup away from an answer,
+and it is now the largest unexplained entry in any capture this project holds.
