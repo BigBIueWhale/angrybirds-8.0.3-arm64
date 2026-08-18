@@ -53486,3 +53486,95 @@ served 9.2 M calls with 0 fallbacks — and measured at exactly ZERO** (CPU 2106
   twice shown (SYNMEMCMP, STRCMPFAST) that a hot leaf's share does not transfer to the clock. It gets
   priced by an EXPERIMENT — a stall-duration or frame-throughput A/B, never CPU% (R775gt) and never an
   attribution.
+
+---
+
+## 🧪 R775ls — **a negative result worth writing down: you cannot find a static library's code by scanning for its string ADDRESSES in a PIC binary. Plus one solid number — Lua's `l_alloc` is 6.44% of a 210 s A56 capture.**
+
+With `fn_extents.py` able to attribute PCPROF captures by function (R775lr), the obvious next question was
+how much of the app is the **Lua engine** — which the owner's standing request names explicitly. The
+method tried, and the reason it is recorded as failed rather than reported as a result:
+
+### The method, and its disproof
+
+Lua 5.1 is confirmed present from its own strings (`'Lua 5.1'` @ `0xa3665c`, `luaP_opnames`' `GETGLOBAL`
+/`SETGLOBAL`/`NEWTABLE`/`SETLIST` @ `0xa36c80..`, `'for' initial value must be a number` @ `0xa36930`).
+Scanning `.text` for 4-byte words pointing into that string cluster, then mapping each hit to its
+enclosing function via exidx, "found" 9 functions spanning `0x06eed4 .. 0x082e10`.
+
+**That answer is refutable against ground truth, which is why it is not published as one.** The Lua
+interpreter loop is at `engine+0x7d1604` — `ABSHIM_LUAVMFAST` is armed on its head at `engine+0x7d1680`,
+executes there, writes guest state and ships. `0x7d1604` is nowhere near `0x06eed4..0x082e10`, and
+neither is `l_alloc` at `0x7c2c90`. So the span is noise.
+
+**Cause:** this is a **PIC** shared object. String references are not absolute words in literal pools;
+they are computed PC-relative (`ldr` an offset, then `add rX, pc`) or via the GOT. The absolute address
+appears nowhere in `.text`, so an absolute scan matches only coincidence. Finding them properly means
+decoding those `ldr`/`add pc` pairs, which is real disassembly work, not a grep.
+
+⇒ **Recorded so the next reader does not spend the same hour.** The check that caught it cost nothing:
+run the method against an address you already know the answer for. `[[unread-branch-target-is-an-assumption]]`
+in a different costume — a derived region is an assumption until it reproduces a known anchor.
+
+### The one solid number that came out of it
+
+`engine+0x7c2cb4` was identified as **Lua's `l_alloc`** at R754h and confirmed on the A56 at R755 (its
+free-site signature matched exactly). `fn_extents` now gives its extent: **`[0x7c2c90, 0x7c2cbc)`, 44
+bytes**, so the function entry is `engine+0x7c2c90`. In the 210 s A56 capture it is:
+
+    #05  engine+0x7c2cb4   13,555 ms   6.44%   = body 1,488 ms + OVERHEAD 11,825 ms (89%)
+
+**A 44-byte allocator wrapper is the 5th largest cost in three and a half minutes of real gameplay.**
+
+⚠️ **And it is almost certainly not recoverable, by this record's own evidence.** 89% overhead is the
+exact signature R775gs priced and refuted: `std::string::compare` (40 bytes, 89-93% overhead) was
+replaced by a verified native implementation and bought **zero**, because deleting a call site deletes
+its BOUNDARIES, not its work. `l_alloc` is 44 bytes with 89% overhead — the same shape, one row down the
+same table. It is logged as a measured fact, **not proposed as a lever**, and anyone who proposes it
+later owes an experiment first (stall duration or frame throughput; never CPU%, R775gt).
+
+⇒ Consistent with R775av, which already closed the Lua work list: 89.0% of remaining interpreter bails
+are structurally blocked. Nothing here reopens it.
+
+---
+
+## 🔬 R775lt — **R775lr's strongest confirmation, and the reconciliation with R775ho: the row path DID run — 16,000 rows and 83.8 MB inflated — and still never registered. R775ho's "75% emu" was a SUBTRACTION RESIDUAL, never a measurement of the row loop.**
+
+The obvious objection to R775lr is that the row-driver functions are invisible because little PNG work
+happened in those captures. **Both captures carry the counters that refute it**, on their own log lines:
+
+    R775kw  32 s startup      [pngfast] >=16,000 rows un-filtered natively, 0 handed back
+                              [zfast]   >=30,001 native calls, >=83,791,699 bytes decoded, 600 declined
+    R775gq  210 s gameplay    [pngfast] >=28,000 rows un-filtered natively, 0 handed back
+                              [zfast]   >=50,001 native calls, >=136,462,372 bytes decoded, 1,012 declined
+
+(Both counters print PERIODICALLY — every 4,000 rows and every 5,000 calls — so the last line in a
+capture is a FLOOR on the total, not the total. That direction is the safe one here: it can only make the
+workload larger, never smaller.)
+
+So in the 32-second startup the engine drove **at least sixteen thousand PNG rows and inflated at
+least 84 MB** — and
+across every dump `png_read_row`, `png_read_filter_row` and the IDAT reader never cleared **18 ms**,
+while `inflate()` took **3,264 ms**. The row path is not absent from the workload. It is absent from the
+time.
+
+### The reconciliation with R775ho, which matters more than the confirmation
+
+R775ho's split is `emu = pngspan − pf − zf`, where `pf` is PNGFAST's native un-filter and `zf` is ZFAST's
+native `inflate_fast`. **Those are the only two things subtracted.** The emulated OUTER `inflate()` is
+not subtracted — nothing hooks it — so it falls into `emu` **by construction**.
+
+⇒ **`emu` = 75% was a residual with a label on it.** It was read throughout this record as "libpng's
+per-row driver" (R775ho's own subtitle calls it "the ceiling for a native decode", and R775hr's rows
+correlation appeared to confirm it), but the instrument could not distinguish the row driver from the
+decompression underneath, because it only ever subtracted the two things that were already native.
+R775lr's per-function attribution is the first measurement that *can* separate them, and it puts the
+weight on decompression.
+
+**Neither instrument was wrong.** `emu` really is 75% of the decode window; `pngspan` and `zf` are sound.
+The error was reading a residual as an attribution — the same shape as ⛔ *attribution is not
+removability*, one level earlier: **a subtraction tells you what is left, not what it is made of.**
+
+⚠️ Still not a selector-window measurement (R775lr caveat 1 stands, reduced by two phases agreeing).
+And still not a proposal to replace `inflate()` — see R775lr's addendum for why the #1 entry in these
+tables is the record's own counter-example.
