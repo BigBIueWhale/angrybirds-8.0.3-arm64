@@ -53367,3 +53367,85 @@ way.** Where they do not, they are not verdicts; they are folklore with a checks
 ⚠️ Deliberately NOT re-derived tonight. Building it would produce a number correct until the next shim
 promotion moves it again, which is the same trap one turn later. The durable fix is the one applied: say
 what the prediction depends on, so the next reader re-derives it against the base they actually have.
+
+
+---
+
+## 🛑🛑 R775lr — **THE DRAIN'S BILL IS THE LARGEST FUNCTION IN THE OWNER'S STARTUP, AND EVERYTHING IT WOULD REMOVE IS INVISIBLE.** Priced from an A56 capture already on disk — no build, no device.
+
+R775lp said the drain was unpriced and named the experiment. The experiment turned out to be
+unnecessary: **the data already existed** in `reports/shots/R775kw_a56_startup_pcprof.txt`, a real A56
+capture from `ABSHIM_PCPROF` v2 (exhaustive interval accounting, `lost 0 ms`). What was missing was not a
+measurement but the ability to turn PCs into FUNCTIONS without Ghidra.
+
+### The enabling tool: `.ARM.exidx`, not Ghidra
+
+`port/tools/fn_extents.py` decodes `.ARM.exidx` — the compiler's own unwind table, 18,269 sorted
+function starts in this image — so a function's extent is `[start_i, start_{i+1})`. ~50 ms, no analysis
+pass, and **no base confusion**, which matters because R775lp nearly published a Ghidra address as an
+`engine+` offset. Gated by `port/validation/test_fnextents.sh` (@stage1), which RECONCILES it against
+sizes this record already published from Ghidra rather than trusting it:
+
+    engine+0x88cb9c  std::string::compare   R775gn "40 bytes"    exidx   40   exact
+    engine+0x7d2ac8  (no strings)           R775kw "96 BYTES"    exidx   96   exact
+    engine+0x7d93b4  (calls memcpy)         R775kw "220 bytes"   exidx  224   +4 padding
+    engine+0x75586c  zlib inflate()         R775kw "8,024-byte"  exidx 8120   +96 padding
+
+⇒ **zlib's outer `inflate()` is `engine+0x75586c`** — the runtime address R775lp flagged as written down
+nowhere. Ghidra's `FUN_0076586c` is **exactly 0x10000** above it, and the suite pins that delta.
+
+### The pricing, from the A56 capture
+
+Every function that ever appeared in the startup profile, attributed by extent (print floor **18 ms**):
+
+    fn engine+0x75586c   3264 ms   zlib inflate() OUTER      <-- #1 IN THE WHOLE STARTUP
+    fn engine+0x7d2ac8   3020 ms
+    fn engine+0x642324   2899 ms   nativeMixData (audio)
+    fn engine+0x7c2c90   2387 ms
+    fn engine+0x85a610   2250 ms   operator new
+    ...
+
+    THE ENTIRE libpng ROW PATH:
+    engine+0x6ed240  png_read_row          — never above the 18 ms floor
+    engine+0x6f9fcc  png_read_filter_row   — never above the 18 ms floor
+    engine+0x6fa070  libpng IDAT reader    — never above the 18 ms floor
+    engine+0x6f538c  paeth filter          — never (NATIVE via PNGFAST, expected)
+    engine+0x75b40c  inflate_fast          — never (NATIVE via ZFAST, expected)
+
+**The drain keeps `inflate()` and removes the row path.** On this capture that is: keep the single
+largest function in the owner's startup, remove things that never clear 18 ms.
+
+### 🔑 This also dissolves the evidence the drain was resting on
+
+R775hr found the decode cost tracks ROWS, not pixels (r=0.849 vs 0.726), and that was read as evidence
+for **libpng's per-row driver**. But `png_read_row` calls `inflate()` **once per row** — so per-row
+inflate scales with row count identically. **R775hr's correlation never distinguished the row driver
+from the decompression underneath it**, and the whole "75% is the row loop" reading inherited that
+ambiguity. This capture separates them for the first time, and it lands on decompression.
+
+### ⚠️ THREE CAVEATS, and the first is serious
+
+1. **This is the STARTUP, not the selector open.** R775ho's 75% `emu` is the selector decode window, and
+   the selector is the owner's actual complaint. The phases share code but not necessarily proportions.
+2. **Top-N truncation, floor 18 ms.** Only 39 distinct PCs were ever printed of 443 tracked. A function
+   spread thinly over many PCs is invisible here — `png_read_row` is 908 bytes and could carry several
+   sub-18 ms boundaries. **Absence is a floor, not a zero**, and the tool prints that warning itself.
+3. **PCPROF attributes to run_loop BOUNDARIES.** Work between boundaries is charged to the boundary that
+   opened the interval, so a function that makes few bridge crossings can be under-attributed. This
+   weakens the ABSENCE evidence. It does **not** weaken the PRESENCE evidence: `inflate()`'s 3,264 ms is
+   time charged to two PCs inside `inflate()`.
+
+⇒ Asymmetric confidence, deliberately: **"the drain's bill is large" is well supported; "the drain's
+saving is nil" is a floor.**
+
+### What this changes
+
+* **Do NOT build the drain on current evidence.** R775kz's *"strongly net-positive"* is now contradicted
+  by the only per-function measurement that exists. R775lo made it buildable; that is not a reason.
+* **The selector-window measurement is now the deciding experiment**, not a formality — caveat 1 is the
+  only thing standing between this capture and a decision. `--profile` mode + a PCPROF capture over a
+  selector open answers it with no new instrument.
+* **If this holds in the selector, the target is `inflate()` itself, not the row loop** — which is
+  exactly where R775kw pointed ("the clearest performance target this port has had in weeks") and which
+  ROWFAST/drain work has been walking past. ⚠️ It is 8,120 bytes and stateful, so it is a target, not a
+  plan, and `inflate_replay_test` is its precedent.
