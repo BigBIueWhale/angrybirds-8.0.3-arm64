@@ -55,7 +55,7 @@ if [ ! -f "$IDX" ]; then
 fi
 
 python3 - "$IDX" "$MEMDIR" <<'PY'
-import sys, os, re, hashlib
+import sys, os, re, hashlib, glob
 idx, memdir = sys.argv[1], sys.argv[2]
 s = open(idx, encoding='utf-8').read()
 bad = 0
@@ -119,6 +119,27 @@ else:
             fail(f"the index advertises the WRONG deliverable: it claims {claimed[:16]}… for\n"
                  f"{path}, which actually hashes {h[:16]}…\n"
                  "the next session would build on, quote, and ship a hash that is not the artifact")
+
+# 3a2. the PLAY BUILD hash, for the same reason the deliverable's is checked --------------------
+# R775ln. The index names TWO artifacts and only one was verified. The R775lm promotion moved the play
+# build (9a46db00c54d79ba -> 35bf4b567d9a517b) because a shim flag rebuilds all 21 pinned artifacts, and
+# the index went on advertising the old hash -- the exact defect check 3 exists to prevent, one line
+# further down the same sentence. A reader told to install the play build would verify against a digest
+# no artifact has.
+pm = re.search(r'play build\s*=\s*`([0-9a-f]{16,64})`', s)
+if pm:
+    pclaim = pm.group(1)
+    ppath = None
+    for cand in glob.glob('out/angrybirds-8.0.3-arm64-userfix*quiet.apk'):
+        if hashlib.sha256(open(cand,'rb').read()).hexdigest().startswith(pclaim):
+            ppath = cand; break
+    if ppath:
+        ok(f"play-build hash matches an artifact on disk: {pclaim[:16]}…")
+    elif not glob.glob('out/angrybirds-8.0.3-arm64-userfix*quiet.apk'):
+        print("  [INFO] index claims a play build but none is built here — NOT VERIFIED (a skip, not a pass)")
+    else:
+        fail(f"the index advertises a play build of {pclaim[:16]}… and NO artifact on disk has that hash\n"
+             "a shim-flag promotion moves all 21 pinned artifacts (R775lm); the index must move with them")
 
 # 3b. the RECORD's own frontmatter description ----------------------------------------------------
 # R625. That `description:` field is what the memory system reads to decide whether this record is

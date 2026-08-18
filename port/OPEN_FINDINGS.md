@@ -53123,3 +53123,41 @@ A shim-flag promotion moves **all 21** pinned artifacts (owner build `9a46db00c5
 command; the rest is the sequence above. Budget an hour, and do it with a clear head — this one took
 three attempts, and the two failures were both a `.replace()` silently no-opping against an anchor a
 revert had already removed.
+
+
+---
+
+## 🧷 R775ln — **the memory index carried a RETRACTED claim and a superseded play-build hash. One is now gated; the other is why an index needs reading, not just checking.**
+
+Auditing the index after the R775lm promotion found two defects in the file a fresh session loads FIRST:
+
+**1. A retracted claim, still stated as fact.** The index said the pre-promotion deliverable's *"main
+menu has NO BUTTONS"* — R775kn's claim, **retracted by R775lc** hours earlier when the same build scored
+0 and 6 against the reference. The finding was corrected in `OPEN_FINDINGS.md`; the index was not.
+Corrected to what survives: that build rendered LEVELS wrong (structures off the right edge, no pigs) and
+the menu was always fine.
+
+**2. A superseded play-build hash.** The index advertised `9a46db00c54d79ba` after R775lm moved it to
+`35bf4b567d9a517b` — because a shim flag rebuilds all 21 pinned artifacts, **which is the cost R775lm
+itself documented and I then failed to apply to my own index.** A reader told to install the play build
+would have verified against a digest no artifact has.
+
+### Defect 2 is now gated; defect 1 cannot be
+
+`memory_index_check.sh` already verified the DELIVERABLE hash against the artifact. It now does the same
+for the play build — the second artifact named in the same sentence, previously unchecked:
+
+    [ OK ] play-build hash matches an artifact on disk: 35bf4b567d9a517b…
+
+Proven able to fail: perturbing the hash yields *"the index advertises a play build of deadbeefcafe1234…
+and NO artifact on disk has that hash"*, and the index restores byte-identically afterwards.
+
+**Defect 1 is not mechanically checkable** — no cheap predicate distinguishes "a claim the record
+retracted" from ordinary prose. The only defence is the one that caught it: **after correcting a finding,
+grep the index for the claim you just withdrew.** That is the same shape as
+[[promotion-leaves-no-retraction]], one level up — a correction leaves the record consistent and the
+POINTERS stale.
+
+⇒ **Three times tonight a fix landed in the record and not in the thing that points at it** (R775ke's
+recovery hint, the play-build hash here, this retracted claim). The index is not a summary of the record;
+it is a separate artifact that can disagree with it.
