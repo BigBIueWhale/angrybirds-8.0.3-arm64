@@ -54502,3 +54502,49 @@ cycle completed: `rebuild_pinned` **21/21 unchanged**, `shim_sources.sha256` reg
 ⚠️ Build note worth keeping: `-lz` first went in ABOVE the script's own `ROWVERIFY_LZ=""` reset and was
 silently cleared — the link failed on undefined `inflate`/`inflateInit2_`/`inflateEnd`. A variable set
 before its own initialiser is a shell-ordering trap, and the linker is the only thing that catches it.
+
+---
+
+## 💰 R775mj — **THE LEVER IS PRICED BY EXPERIMENT, NOT ATTRIBUTION: emulated `inflate()` 625 ms vs host zlib 122 ms on the SAME inputs in the SAME run — 5x.** And the one cost that is still unmeasured is named.
+
+Every previous number for this lever was an attribution — a share of a profile. R775gs's standing rule is
+that those do not survive contact with a stopwatch (`std::string::compare` was 12.4% of a capture and
+bought exactly zero). The verify build already runs both implementations on identical input, so pricing
+it properly needed **two clock reads, not a new instrument**:
+
+    [infverify] 28001 shadowed call(s): 28001 AGREE, 0 mismatch, 0 declined, ...
+                | TIME guest(emulated) 625 ms vs shadow(host zlib) 122 ms = 5x
+
+The two spans are separated deliberately. `shadow_ns` wraps `abshim_iv_run()` inside the entry hook;
+`guest_ns` runs from the END of that call to the exit hook. A naive entry→exit span would have charged
+host zlib's own time to the guest and inflated the ratio.
+
+⇒ **On identical input, in one run, the emulated implementation costs 5x what the native one does** —
+~503 ms of 625 ms is recoverable *from this function's compute*. That is a measurement of the two
+implementations, not a share of a profile.
+
+### ⚠️ THE COST THIS DOES **NOT** INCLUDE, and it could be most of the win
+
+The input bytes are copied out of guest memory (`uc_mem_read`) **before** the shadow's clock starts, so
+that cost is in neither span. **A ship build cannot skip it**: it must read `avail_in` bytes in and write
+`produced` bytes back. At ~4.2 KB in and ~3.8 KB out over 28,001 calls that is **~220 MB of guest-memory
+marshalling** the 122 ms does not contain. If `uc_mem_read`/`uc_mem_write` run anywhere near 1 GB/s, the
+marshalling alone is the same order as the entire native decode.
+
+**So the honest statement is: the COMPUTE is 5x, and the NET is unmeasured.** Naming it now rather than
+discovering it after a build is exactly what R775mc's process is for — and it is one more clock pair in
+the same hooks to settle, since the entry hook already performs the read.
+
+### And the correctness result got stronger, not weaker
+
+This run repeats the R775mi result independently on a rebuilt binary: **28,001 AGREE, 0 mismatch,
+0 declined, 0 desynced, 0 re-init, 0 raw-deflate, 0 no-pending, 0 ctx-overflow.** Two runs, two builds,
+same verdict.
+
+⚠️ **Mirror figures. Do not carry the milliseconds to the phone.** R775mb measured mirror-to-phone
+transfer at median 0.9x with tails from 0.1x to 8.0x, and `inflate()` is one of the tails — the mirror
+UNDERSTATES it 5x (0.55% vs 2.33% of a capture). The *ratio* between two implementations on identical
+input is far more portable than a share, but the absolute 503 ms is not the phone's number.
+
+⇒ Nothing shipped; `ABSHIM_INFVERIFY` stays observation-only and off by default.
+Evidence: `reports/shots/R775mj_infverify_timed.txt`.

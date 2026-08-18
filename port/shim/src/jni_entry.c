@@ -8203,6 +8203,16 @@ static uc_hook g_ivx_hook, g_ive_hook;
 #define IVP_MAX 8u
 static struct { uint32_t strm, out_at, out_cap; int live; } g_ivp[IVP_MAX];
 static unsigned long g_ivx_nopending, g_ivx_overflow;
+/* R775mj: THE PRICE, measured instead of attributed. The verify build already runs both implementations
+ * on identical input, so the only thing missing was a clock. Two spans, cleanly separated:
+ *   shadow_ns  around abshim_iv_run() inside the entry hook  = HOST zlib on this input
+ *   guest_ns   from the end of that call to the exit hook    = EMULATED zlib on the same input
+ * The subtraction matters: the shadow runs INSIDE the entry hook, so a naive entry->exit span would
+ * charge host zlib's time to the guest and understate the ratio. R775gs's rule is that a lever is
+ * priced by an EXPERIMENT; this is the experiment, on the real workload, with no attribution step. */
+static unsigned long long g_iv_shadow_ns, g_iv_guest_ns, g_iv_t_mark;
+static unsigned long long iv_now_ns(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
 static unsigned char g_iv_inbuf[262144];
 
 static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
@@ -8223,7 +8233,12 @@ static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void
     if (f[1] && uc_mem_read(uc, f[0], g_iv_inbuf, f[1]) != UC_ERR_OK) return;
 
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
-    if (!abshim_iv_run(strm, f[7], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr)) return;
+    unsigned long long t0 = iv_now_ns();
+    int ran = abshim_iv_run(strm, f[7], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr);
+    unsigned long long t1 = iv_now_ns();
+    if (!ran) return;
+    g_iv_shadow_ns += (t1 - t0);
+    g_iv_t_mark = t1;                       /* the guest's span starts where the shadow's ends */
 
     unsigned k, slot = IVP_MAX;
     for (k = 0; k < IVP_MAX; k++) if (!g_ivp[k].live) { slot = k; break; }
@@ -8253,6 +8268,7 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
     if (produced > sizeof g_iv_gout) produced = sizeof g_iv_gout;
     if (produced && uc_mem_read(uc, g_ivp[found].out_at, g_iv_gout, produced) != UC_ERR_OK) {
         g_ivp[found].live = 0; return; }
+    if (g_iv_t_mark) { g_iv_guest_ns += (iv_now_ns() - g_iv_t_mark); g_iv_t_mark = 0; }
     int v = abshim_iv_check(strm, (int)gret, g_iv_gout, produced);
     g_ivp[found].live = 0;
 
@@ -8263,8 +8279,11 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
             "totals calls=%lu agree=%lu mismatch=%lu", strm, (int)gret, produced, c, a, m);
     else if ((c % 2000ul) == 1ul)
         LOG("[infverify] %lu shadowed call(s): %lu AGREE, %lu mismatch, %lu declined, %lu desynced, "
-            "%lu re-init, %lu raw-deflate stream(s), %lu no-pending, %lu ctx-overflow",
-            c, a, m, d, ds, ri, rs, g_ivx_nopending, g_ivx_overflow);
+            "%lu re-init, %lu raw-deflate stream(s), %lu no-pending, %lu ctx-overflow | "
+            "TIME guest(emulated) %llu ms vs shadow(host zlib) %llu ms = %llux",
+            c, a, m, d, ds, ri, rs, g_ivx_nopending, g_ivx_overflow,
+            g_iv_guest_ns/1000000ull, g_iv_shadow_ns/1000000ull,
+            g_iv_shadow_ns ? (g_iv_guest_ns / g_iv_shadow_ns) : 0ull);
 }
 #endif /* ABSHIM_INFVERIFY */
 #ifdef ABSHIM_LZMACALLER
