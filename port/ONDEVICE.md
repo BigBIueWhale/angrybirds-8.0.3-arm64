@@ -349,9 +349,15 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    one observation is what none of that can substitute for.**
 3. **Apply the staged `nseen` OOB fix (R775hc)** in the same window, since the deliverable has to move
    for it anyway and this is the session where the new bytes can be device-verified before they ship.
-   **Pre-flighted 2026-08-17 (R775ir): the patch anchor still matches verbatim, it builds clean, and it
-   produces EXACTLY the predicted hash `6a5729ceb3bd2bd8`.** So after applying it the deliverable must
-   build to that — anything else means something other than this fix also changed.
+   ⛔ **THE PINNED HASH HAS EXPIRED — do NOT expect `6a5729ceb3bd2bd8` (R775lq, 2026-08-18).** R775ir's
+   pre-flight was real, but it was measured against the THEN-deliverable `6a8ee34306be86c5`. The
+   ASPECTSUB promotion (R775lm) moved the base to **`1ce6ef4b9140549e`**, and a predicted output hash is
+   only valid for the base it was derived from. **A prediction is base-scoped and expires on every shim
+   promotion**, exactly as `apk_audit.tsv` rows do — the difference is that the audit rows self-invalidate
+   by recording their base, and this number did not.
+   ⇒ What survives from R775ir: the patch ANCHOR still matches and it BUILDS CLEAN. What does not: the
+   expected hash. **Re-derive it from the current base before applying**, and treat a mismatch against
+   `6a5729ceb3bd2bd8` as expected, not as evidence that something else changed.
 4. **Re-capture the phone-side network evidence — costs one command, no extra app time.** The
    de-phone-home claim has three independent legs (R136ap file-level, `test_nophonehome.sh`
    permission-level, `net_attempt_audit.sh` runtime). Off-device the runtime leg is strong: **483

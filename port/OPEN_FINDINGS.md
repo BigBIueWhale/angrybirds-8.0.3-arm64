@@ -51352,7 +51352,7 @@ against every remaining queue item:
 | 0. rowverify | `[rowverify] … NEITHER=0` | ✅ `[rowverify]` present in the shipped `.so` (3 hits) |
 | 1. `restore_clean.sh` | the app running again | ✅ installs, launches, waits 30 s, checks `pidof` (R775jr) |
 | 2. bug #5 candidate | the `menus/main_menu.lua` marker | ✅ **checked, see below** |
-| 3. `nseen` fix | deliverable builds to `6a5729ceb3bd2bd8` | ✅ pre-verified (R775ir) |
+| 3. `nseen` fix | deliverable builds to `6a5729ceb3bd2bd8` | ⛔ **EXPIRED — that hash was derived against base `6a8ee34306be86c5`; ASPECTSUB moved the base to `1ce6ef4b9140549e` (R775lq). Anchor + clean build survive; the number does not.** |
 | 4. net re-capture | `[net]` lines from the deliverable | ✅ the deliverable carries the `[net]` format string |
 | A/B | `[sheettime]` timing | ❌ **was broken — R775jv** |
 
@@ -53326,3 +53326,44 @@ before believing the size.
 
 `ABSHIM_ROWFAST`'s successor is **not** "ready to build once the capability exists" (R775lo supplied the
 capability today). It is **unpriced**, and pricing it is one instrument, not one guess.
+
+
+---
+
+## 🧭 R775lq — **a PREDICTED hash is base-scoped and expires on every promotion. Three of tonight's four defects are the same defect.**
+
+The queue table said:
+
+    | 3. `nseen` fix | deliverable builds to `6a5729ceb3bd2bd8` | ✅ pre-verified (R775ir) |
+
+R775ir's pre-flight was real and careful — it applied the patch, built, and got exactly the hash R775hc
+predicted. **But it measured against the then-deliverable `6a8ee34306be86c5`, and the ASPECTSUB promotion
+(R775lm) moved the base to `1ce6ef4b9140549e`.** A predicted OUTPUT hash is only meaningful for the base
+it was derived from. A future session would apply the patch, get some third hash, and read the record's
+own instruction — *"anything else means something other than this fix also changed"* — as evidence of a
+real problem. It would be chasing an expiry.
+
+**What survives:** the patch anchor still matches verbatim and it builds clean. **What does not:** the
+number. Corrected in `port/ONDEVICE.md` and in the queue table, with the reason rather than a new
+constant, because a new constant would expire at the next shim promotion too.
+
+### The pattern, now at four instances in one session
+
+    R775ke  a recovery hint named an artifact a promotion had deleted
+    R775ln  the memory index carried a RETRACTED claim, and a superseded play-build hash
+    R775lp  the drain's pricing quoted a NATIVE cost for an EMULATED bill
+    R775lq  a predicted hash outlived the base it was predicted from
+
+Three of the four (ke, ln, lq) are one failure: **a fact was corrected in the record and not in the
+thing that POINTS at it.** [[promotion-leaves-no-retraction]] named this for artifacts; it is not limited
+to artifacts. Pointers include recovery hints, index lines, queue tables, and predictions.
+
+⇒ **The rule that would have caught all three: after anything moves the deliverable, grep the tree for
+the OLD hash and for every claim derived from it.** `apk_audit.tsv` already does this correctly and is
+the model — it records the sha256 its verdict was computed against, so a rebuilt artifact makes the
+verdict *mechanically absent* rather than quietly wrong. **Predictions should carry their base the same
+way.** Where they do not, they are not verdicts; they are folklore with a checksum.
+
+⚠️ Deliberately NOT re-derived tonight. Building it would produce a number correct until the next shim
+promotion moves it again, which is the same trap one turn later. The durable fix is the one applied: say
+what the prediction depends on, so the next reader re-derives it against the base they actually have.
