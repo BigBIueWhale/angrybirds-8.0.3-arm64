@@ -53230,3 +53230,99 @@ dog. `jni_entry.c` is not touched at all, so no pinned artifact hash moves.
   as the guest would have left it — which `[pngerrcnt]` provably CANNOT check (it read 0 on the blank
   build). The acceptance test is the end-to-end one: `screen_equiv.sh` + `test_screencontent.sh` on a
   settled capture, which is why those were built first.
+
+---
+
+## ⛔📐 R775lp — **THE PNG DRAIN IS NOT PRICED. R775kz says "the split says yes"; that sentence conflates a NATIVE cost with an EMULATED one and counts the drain's own bill as its saving.**
+
+R775kz closed the ROWFAST post-mortem by declaring the remaining question settled:
+
+> **Drain** — pump the guest's `inflate()` over the IDAT purely for state. Correct by construction; costs
+> back the inflate share (16.8% of the selector window, ~10.2% of the launch by R775kw) while saving the
+> 75% row driver. **On those numbers it is still strongly net-positive — which R775kx doubted only
+> because it had not found this split.**
+
+⚠️ **Both halves of that sentence are wrong, in the optimistic direction, and R775lo's capability result
+makes the drain buildable — so this would have been the next thing built.**
+
+### 1. The 16.8% is a NATIVE cost. The drain pays an EMULATED one.
+
+R775ho's split is exhaustive over the decode window by construction (`emu = pngspan - pf - zf`), and both
+subtracted terms are **native hooks**:
+
+    native un-filter pf   PNGFAST   83.9 ms    8.1%
+    native inflate   zf   ZFAST    173.6 ms   16.8%
+    EMULATED        emu           773.6 ms   75.0%
+
+`zf` is the time ZFAST's **native** `inflate_fast` took. It is not the price of running the guest's
+inflate path; it is the price of *not* running it. Quoting it as what the drain "costs back" prices the
+drain at the cost of the thing it cannot use.
+
+### 2. The two figures in that parenthetical are different quantities with different denominators
+
+    16.8%   NATIVE inflate_fast,  share of the SELECTOR DECODE WINDOW     (R775ho)
+    10.2%   EMULATED outer inflate(), share of the COLD LAUNCH            (R775kw)
+
+They are joined by "i.e."-style parentheses as though they corroborate each other. They measure
+different code, in different phases, against different totals. R775kw's own entry says so — the 10.2% is
+the **outer** `inflate()`, *"which `ABSHIM_ZFAST` does not touch."*
+
+### 3. The 75% is not the drain's saving, because the drain's bill is INSIDE it
+
+`ABSHIM_ZFAST` is armed at `engine+0x75b40c` — `inflate_fast`, the **inner** loop (`jni_entry.c:8240`).
+Everything above it stays emulated and therefore lands in `emu`:
+
+    engine+0x6fa070   libpng IDAT reader  ('Too much image data', 'Not enough image data')   EMULATED
+    engine+0x755d1c   zlib outer inflate()  ] two measured sample points inside ONE 8,024-byte  EMULATED
+    engine+0x756f78   zlib outer inflate()  ] function, identified from zlib's error-string set
+    engine+0x75b40c   zlib inflate_fast                                           NATIVE via ZFAST -> zf
+
+⚠️ **Do not write `engine+0x76586c` for inflate()'s entry.** R775kw names the function `FUN_0076586c`,
+which is a **Ghidra** address; Ghidra's base sits ~0x10000 above the runtime `engine+` base in that same
+entry (`engine+0x7d2ae8` is inside `FUN_007e2ac8`). The two sample points above are runtime offsets and
+are what was actually measured; inflate()'s runtime ENTRY has not been written down anywhere and should
+be re-derived, not assumed, before anything hooks it.
+
+A drain must call the IDAT reader so the `z_stream` advances exactly as the guest would have advanced it.
+That reader, and the outer `inflate()` beneath it, are **both counted in the 75% `emu`** — so:
+
+    drain saving  =  emu  -  (emulated IDAT-reader + outer-inflate time)
+                  =  75%  -  (a quantity NOBODY HAS MEASURED)
+
+⇒ **The drain's saving has never been bounded.** It could be most of the 75%, or very little of it —
+`emu` contains no decomposition that separates the row driver from the decompression beneath it.
+
+### Why this is the same error the record has already named twice
+
+⛔ *"an emulated share is not a saving"* (R775gs) and ⛔ *"ATTRIBUTION IS NOT REMOVABILITY"* are the same
+lesson, and this is a third instance: a share was attributed to code the fix does not remove. `pngdec.c`
+itself carries the scar — its header had to retract "39%" for exactly this reason, because *"an emulated
+share is only the prize if the replacement is free."* **Here the replacement is explicitly not free: the
+drain's whole purpose is to keep running the guest's decompression.**
+
+### The hook target is a real function entry, checked in the binary rather than trusted
+
+`engine+0x6fa070` is not merely a Ghidra label — its first word in
+`work803/libv7/libAngryBirdsClassic.so` is `0xe92d4ff0`, `push {r4-r11, lr}`. So is `engine+0x6ed240`
+(`png_read_row`, `0xe92d40f0`) and `engine+0x75b40c` (`inflate_fast`, `0xe92d4ff0`). All three are ARM
+function entries, so a drain has a concrete, verified place to call and this entry's addresses are not
+resting on a decompiler's word.
+
+### The experiment that would price it
+
+Extend `ABSHIM_ROWSPLIT` with a fourth stopwatch on `engine+0x6fa070` (entry → its return address), and
+print `id=` beside `pf=`/`zf=`/`emu=` on the `[sheettime]` line. Then:
+
+    drain ceiling = emu - id
+
+with the same self-accusing invariant the instrument already carries (`pf+zf+id <= pngspan`). That is a
+number to build against; **75% is not.**
+
+⚠️ **Mirror-only until the phone is back, and mirror ratios have been wrong before** — GBINS was 1.47x on
+the mirror and did not transfer. Price it on the mirror to decide whether to build; confirm on the A56
+before believing the size.
+
+### Status change
+
+`ABSHIM_ROWFAST`'s successor is **not** "ready to build once the capability exists" (R775lo supplied the
+capability today). It is **unpriced**, and pricing it is one instrument, not one guess.
