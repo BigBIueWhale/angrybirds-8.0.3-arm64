@@ -383,6 +383,37 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    If time runs out, **stop after STEP 0 and restore** — the verify result alone is worth having,
    because it is the only evidence that the native decode matches the guest on the A56's real data.
 
+## 📸 ANY CHANGE THAT CAN AFFECT WHAT IS DRAWN — the four-step check (R775km/kn/lc/lj)
+
+**A row-level or unit-level pass does NOT validate a rendering change.** `ABSHIM_ROWFAST` shipped on
+`[rowverify] NEITHER=0` over 38,001 rows — a true statement about a program in which the guest still
+decodes — and drew a flat yellow menu on this phone. Do all four of these, in order:
+
+```bash
+# 1. capture a SETTLED frame. The 4th arg is a MINIMUM-SECONDS FLOOR and is not optional:
+#    the splash is a rich ANIMATED image that pauses, and it defeated both "two identical frames"
+#    and "changed-then-stopped", returning a frame reading "LOADING..." twice (R775lj).
+bash port/validation/phone_capture_settled.sh /tmp/shot.png 150 2 40      # 40 s floor for the menu
+
+# 2. does the screen CONTAIN what that screen must contain? (catches missing textures / missing UI)
+bash port/validation/test_screencontent.sh                                # fixtures + profiles
+
+# 3. does the build still DRAW THE SAME SCREEN as a known-good reference?
+bash port/validation/screen_equiv.sh reports/shots/<known-good>.png /tmp/shot.png
+#    the two real regressions score 36 and 82; two CORRECT builds score 5; threshold is 16
+
+# 4. LOOK AT THE IMAGE. Twice I described what was PRESENT and missed what was ABSENT.
+```
+
+⚠️ **Step 3 is the one that has actually caught things**, including a failure of step 1 (it scored the
+splash at 123 while `capture_settled` called it ready). **No single check found all three of this
+session's regressions — their DISAGREEMENT is the signal.** If step 1 says "settled" and step 3 says
+"different screen", believe step 3.
+
+⚠️ **`test_screencontent.sh` cannot see wrong CAMERA FRAMING** — the faithful build's level, with every
+pig off-screen, measures 2.97% against a correct 3.67% and those populations overlap. Only step 3 or a
+human catches that.
+
 ## 🐛 BUG #5 — **a fixed candidate is waiting; the ONE observation needed is "does it reach the menu"**
 
 `ABSHIM_JNITLS` aborted this phone before its menu (R775ge). The cause was one line of the shim's own
