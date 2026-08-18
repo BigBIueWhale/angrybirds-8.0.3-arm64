@@ -53519,8 +53519,9 @@ in a different costume — a derived region is an assumption until it reproduces
 ### The one solid number that came out of it
 
 `engine+0x7c2cb4` was identified as **Lua's `l_alloc`** at R754h and confirmed on the A56 at R755 (its
-free-site signature matched exactly). `fn_extents` now gives its extent: **`[0x7c2c90, 0x7c2cbc)`, 44
-bytes**, so the function entry is `engine+0x7c2c90`. In the 210 s A56 capture it is:
+free-site signature matched exactly). `fn_extents` gave its extent as **`[0x7c2c90, 0x7c2cbc)`, 44 bytes** — ⛔ **WRONG, corrected by R775lz: the real
+entry is `engine+0x7c2ca4` and it is 24 bytes.** The 13,555 ms is unaffected (it comes from a single PC,
+`0x7c2cb4`, which lies inside the corrected function); only the LABEL was wrong. In the 210 s A56 capture it is:
 
     #05  engine+0x7c2cb4   13,555 ms   6.44%   = body 1,488 ms + OVERHEAD 11,825 ms (89%)
 
@@ -53872,3 +53873,47 @@ silence means nothing) and the four PNG extents MUST NOT be. **R775lr and R775lw
 ⇒ Three iterations, three self-audits, three different failure modes — R775lp (a residual read as an
 attribution), R775lx (boundary PCs read as function bodies), R775ly (a merged extent read as one
 function). **Every one of them was found by checking my own last answer instead of building on it.**
+
+
+---
+
+## 🔧✅ R775lz — **the merge warning was not enough: `fn_extents` now RECOVERS the functions exidx omits. Two published labels were wrong; both are corrected, and the PNG conclusion is re-verified against the fix.**
+
+R775ly added a WARNING for merged extents. Warning is the wrong verb — the attribution itself was wrong,
+so it is now fixed at the source. `refined_starts()` adds every detected `push {…, lr}` prelude to the
+boundary list. **408 functions in this image have no `.ARM.exidx` entry** (of 18,269 that do — a 2.2%
+omission rate), and until now every one of them was silently attributed to its neighbour.
+
+The correction is conservative in the direction that matters: **a spurious boundary can only SPLIT an
+extent, never merge two real functions together.**
+
+### Two labels I published were wrong. Both magnitudes survive; both names change.
+
+**1. Lua's `l_alloc` is `engine+0x7c2ca4` (24 B), not `engine+0x7c2c90` (44 B).** The 44-byte extent is
+two functions: the first ends in a tail branch at +16, and a new entry begins at +20 (`push {r4, lr}`).
+R754h named `l_alloc` from `engine+0x7c2cb4`, which is +16 into the SECOND one. R775ls's 13,555 ms is
+unaffected — it comes from that single PC, inside the corrected function.
+
+**2. The big unexplained hotspot is `engine+0x8de0dc`, not `engine+0x8ddc9c`.** Ghidra named it at
+R775kw and I did not check: `FUN_008ee0dc`, **592 bytes**, 0 strings, calls `FUN_008f62cc` and
+`__stack_chk_fail`, called only by `engine+0x8dfe24`. The mirror's **59,092 ms comes from ONE PC**
+(`0x8de1e4`) inside it, so that magnitude stands under the right name. ⛔ **But R775lx's A56 gameplay
+figure of "8,102 ms" was a genuine over-merge** — it summed `0x8dddec` (341 ms, the FIRST function) with
+`0x8de1e4` (7,761 ms, the second). **The correct figure for `0x8de0dc` there is 7,761 ms.**
+
+### ✅ The PNG conclusion is re-verified against the fix, not merely assumed to survive
+
+All four functions R775lr/lw depend on resolve **identically** before and after refinement, and the suite
+now asserts that explicitly rather than leaving it implied:
+
+    png_read_row  [0x6ed240,+908)   png_read_filter_row [0x6f9fcc,+164)
+    IDAT reader   [0x6fa070,+940)   zlib inflate()      [0x75586c,+8120)
+
+`test_fnextents.sh` now checks the strong property instead of "a warning fires": `0x8de1e4` must resolve
+to `0x8de0dc` — **the function Ghidra independently names** — and `0x7c2cb4` to `0x7c2ca4`, with a
+liveness check that the recovery actually restored something (408) so the two cannot pass by accident.
+
+⇒ **R775lr and R775lw stand, now re-verified rather than merely unchallenged.** And the largest
+unexplained item in any capture this project holds has a correct name at last: **`engine+0x8de0dc`,
+592 bytes** — still unidentified, still most likely the render loop (mirror captures are largely idle and
+`RENDERMODE_CONTINUOUSLY` spins regardless, R775gt), and still a hypothesis rather than a finding.

@@ -78,22 +78,33 @@ else
     bad "0x755d1c resolved to 0x$st, not 0x75586c — the inflate() identification does not line up"
 fi
 
-echo "=== merged extents are DETECTED, and clean ones are not falsely flagged (R775ly) ==="
-# exidx lists only functions WITH unwind info, so one entry can span several functions. That is not
-# hypothetical: engine+0x8de0dc (a real function, push {r4-r11,lr}) has no entry and is absorbed into
-# 0x8ddc9c, which made a "29.5% of the capture" attribution span at least two functions. The PNG
-# conclusions of R775lr/lw depend on the opposite being true for the row path, so both directions are
-# asserted here rather than assumed.
-merged_flag(){ python3 "$TOOL" "$1" 2>/dev/null | grep -c 'WARNING: .* extra function prelude'; }
-if [ "$(merged_flag 0x8de1e4)" -ge 1 ]; then
-    ok "the KNOWN merged extent (0x8ddc9c, hiding 0x8de0dc) is flagged"
-else
-    bad "the known merged extent was NOT flagged — the detector cannot fire, so its silence means nothing"
-fi
-for pair in "0x6ed240:png_read_row" "0x6f9fcc:png_read_filter_row" "0x6fa070:libpng IDAT reader" "0x75586c:zlib inflate()"; do
-    a=${pair%%:*}; lbl=${pair#*:}
-    if [ "$(merged_flag "$a")" = 0 ]; then ok "$lbl is a CLEAN single-function extent (R775lr/lw rest on this)"
-    else bad "$lbl is a MERGED extent — its per-function attribution in R775lr/lw is not sound"; fi
+echo "=== functions exidx OMITS are recovered, and agree with Ghidra (R775ly/R775lz) ==="
+# .ARM.exidx lists only functions WITH unwind info. Two live cases proved that is not academic:
+#   engine+0x8de0dc  a real function (push {r4-r11,lr}) with no exidx entry, absorbed into 0x8ddc9c —
+#                    Ghidra calls it FUN_008ee0dc, 592 bytes (R775kw). A 59,092 ms hotspot was labelled
+#                    with the WRONG function until this was fixed.
+#   engine+0x7c2ca4  Lua's l_alloc. R754h named it from engine+0x7c2cb4; exidx put that inside a
+#                    44-byte extent starting at 0x7c2c90, whose first half ends in a tail branch at +16.
+# refined_starts() adds the missing preludes as boundaries. A spurious boundary can only SPLIT, never
+# merge, so the correction is conservative.
+resolves_to(){ python3 "$TOOL" "$1" 2>/dev/null | sed -n 's/.*fn \[0x\([0-9a-f]*\),.*/\1/p'; }
+r=$(resolves_to 0x8de1e4)
+if [ "$r" = "8de0dc" ]; then ok "0x8de1e4 resolves to 0x8de0dc — the function GHIDRA names (FUN_008ee0dc)"
+else bad "0x8de1e4 resolved to 0x$r, not 0x8de0dc — exidx's omitted function is not being recovered"; fi
+r=$(resolves_to 0x7c2cb4)
+if [ "$r" = "7c2ca4" ]; then ok "0x7c2cb4 (l_alloc, R754h) resolves to its real entry 0x7c2ca4, not 0x7c2c90"
+else bad "0x7c2cb4 resolved to 0x$r — expected 0x7c2ca4"; fi
+# the recovery must actually be doing work, or the two checks above could pass by accident
+n=$(python3 "$TOOL" --profile reports/shots/R775gq_a56_pcprof_time.txt 2>/dev/null \
+      | sed -n 's/.*+ \([0-9]*\) recovered preludes.*/\1/p')
+if [ -n "$n" ] && [ "$n" -gt 0 ]; then ok "recovery is active: $n function(s) missing from exidx were restored"
+else bad "no preludes recovered — refined_starts() is inert, so the two checks above prove nothing"; fi
+# and the PNG extents R775lr/lw rest on must be UNAFFECTED by the refinement
+for pair in "0x6ed240:png_read_row:6ed240" "0x6f9fcc:png_read_filter_row:6f9fcc" "0x6fa070:IDAT reader:6fa070" "0x75586c:zlib inflate():75586c"; do
+    a=$(echo "$pair"|cut -d: -f1); lbl=$(echo "$pair"|cut -d: -f2); want=$(echo "$pair"|cut -d: -f3)
+    r=$(resolves_to "$a")
+    if [ "$r" = "$want" ]; then ok "$lbl still resolves to itself after refinement (R775lr/lw rest on this)"
+    else bad "$lbl moved to 0x$r under refinement — the PNG attribution would need re-checking"; fi
 done
 
 echo "=== negative control: a mid-function address must NOT resolve to itself ==="

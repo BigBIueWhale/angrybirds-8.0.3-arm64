@@ -87,6 +87,23 @@ def merged_hint(data, s, e):
     return out
 
 
+def refined_starts(data, starts):
+    """exidx starts PLUS every `push {..., lr}` prelude that exidx omitted.
+
+    R775lz: warning about merged extents is not enough — the ATTRIBUTION itself must be right. exidx
+    omits functions without unwind info, so `l_alloc` was reported as `engine+0x7c2c90` (44 B) when its
+    real entry is `engine+0x7c2ca4`, and a 59,092 ms hotspot was labelled `0x8ddc9c` when its PC lives in
+    `0x8de0dc`. Adding the detected preludes as boundaries fixes both, and is conservative: a spurious
+    boundary can only SPLIT an extent, never merge two real functions together.
+    """
+    extra = []
+    for s, e in zip(starts, starts[1:]):
+        extra.extend(merged_hint(data, s, e))
+    if not extra:
+        return starts
+    return sorted(set(starts) | set(extra))
+
+
 def enclosing(starts, a):
     i = bisect.bisect_right(starts, a) - 1
     if i < 0:
@@ -101,6 +118,8 @@ def main():
         raise SystemExit("engine not found: %s (set ABSHIM_ENGINE_SO)" % eng)
     data = open(eng, "rb").read()
     starts = starts_from_exidx(data)
+    raw_n = len(starts)
+    starts = refined_starts(data, starts)
 
     if args and args[0] == "--profile":
         if len(args) < 2:
@@ -116,6 +135,7 @@ def main():
             s = enclosing(starts, pc)[0]
             byfn[s] = byfn.get(s, 0) + ms
         print("%d distinct PC(s) in the capture -> %d function(s)" % (len(best), len(byfn)))
+        print("boundaries: %d from .ARM.exidx + %d recovered preludes (R775lz)" % (raw_n, len(starts) - raw_n))
         print("⚠️ PCPROF dumps print only a TOP-N; a function spread thinly across many PCs can be absent")
         print("   from this table without its time being small. Absence is a floor, not a zero.\n")
         for s, ms in sorted(byfn.items(), key=lambda kv: -kv[1]):
