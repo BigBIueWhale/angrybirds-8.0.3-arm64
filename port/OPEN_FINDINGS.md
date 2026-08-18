@@ -54324,3 +54324,79 @@ re-applying to a different base.
 
 ⇒ Nothing shipped, the deliverable is untouched (`1ce6ef4b9140549e`), and the gates that caught all this
 are green. Evidence: `reports/shots/R775mf_infchar_mirror.txt`.
+
+---
+
+## ✅ R775mg — **THE STREAM COUNT IS 43, NOT "16", AND POINTER REUSE NEVER HAPPENS. A pointer-keyed shadow is sound — and the check that proves it stays in the design.**
+
+R775mf reported *"16 distinct stream(s) (cap 16)"* and flagged, as its own defect, that the cap had been
+HIT — so 16 was a **floor printed as though it were a count**. Closed here, along with the design
+question that actually depended on it.
+
+    [infchar] 28001 call(s), 43 distinct stream(s) of 256 slots [cap not reached — a true count],
+              0 pointer-reuse event(s), mean avail_in 4213 / avail_out 3774,
+              flush n0=28001 n1=0 n2=0 n4=0, layout-mismatch 0
+
+**43 streams, and the cap is now reported either way** — the dump prints `[cap not reached — a true
+count]` or `[CAP HIT — the count is a FLOOR]`, so the distinction can never again be invisible in a
+number that looks finished.
+
+### 🔑 The question that mattered: can a shadow be keyed by the guest `z_stream` POINTER?
+
+A native `inflate()` must hold one host stream per guest stream. Keying by pointer is the obvious
+design and it is only sound if a pointer identifies ONE stream for its whole life. If the guest frees a
+`z_stream` and allocates another at the same address, a pointer-keyed shadow silently continues a dead
+stream into a new one — the exact class of silent corruption `pngdec.c`'s header calls worse than a slow
+menu.
+
+`state` (+0x1c) is allocated by `inflateInit` and freed by `inflateEnd`, so **a changed `state` for a
+known pointer IS that event.** Measured across 28,001 calls and 43 streams:
+
+    0 pointer-reuse event(s)
+
+⇒ **A pointer-keyed shadow is sound on this evidence.** That is one fewer unknown in R775mc's design,
+answered with a number rather than an assumption.
+
+### ⚠️ And the check stays in the shipped design, precisely BECAUSE it read zero
+
+Zero reuse in one run of one workload does not prove reuse can never happen — a longer session, a
+different screen, or an allocator with different reuse behaviour could produce it. **So the shadow must
+keep detecting the state change and reset (or decline) rather than trusting this measurement.** A probe
+result of zero is a reason to keep the guard, not to delete it: `[pngerrcnt]` also read 0 while ROWFAST
+was silently producing unusable images, and that zero was true and useless.
+
+⇒ Nothing shipped. `ABSHIM_INFCHAR` remains observation-only and off by default; `rebuild_pinned.sh`
+re-confirmed the documented set and `shim_sources.sha256` was regenerated in the same commit, per the
+procedure R775mf learned. Deliverable unchanged: `1ce6ef4b9140549e`.
+Evidence: `reports/shots/R775mg_infchar_streams.txt`.
+
+### 🧰 Two process-handling errors on the way, both mine, both cheap to avoid
+
+**1. `pgrep -f rebuild_pinned` matched MY OWN polling shells.** Each wait loop runs as
+`bash -c '… rebuild_pinned …'`, so its own command line contains the pattern: the loop reported "7
+running" for 46 minutes while nothing was building. [[pgrep-self-match-waits]] is in the index and says
+exactly this — *"the polling shell matches its own pattern; wait on a marker in the log"* — and I used
+`pgrep -f` anyway. What actually diagnosed it: `docker ps` showed **no `ab-port` container**, and
+`ps -eo cmd | grep 'tools/rebuild_pinned.sh'` (the script PATH, which a polling shell does not contain)
+showed nothing alive.
+
+**2. A `nohup … &` launched inside a tool call DIED when that call timed out.** The first rebuild reached
+10 of 21 and stopped mid-line — the foreground wait had hit its limit (exit 143) and the process group
+went with it. `nohup` handles SIGHUP, not a group kill. **Fix: `setsid nohup … < /dev/null &`**, which
+puts the job in its own session so no foreground timeout can reach it. Verified alive afterwards by
+script path, not by `pgrep -f`.
+
+**3. A FIFTH gate fired: `test_fullrepro_fresh.sh`** — *"the build path changed AFTER the recorded
+user-facing run"*. Editing `port/build_apk.sh` invalidates the stamp from `clean_clone_repro.sh --full`,
+because the owner's headline claim is about THAT script. Re-run, and it holds against the new path:
+
+    deliverable  expected 1ce6ef4b9140549e…  clone 1ce6ef4b9140549e…  BYTE-IDENTICAL
+    play build   expected 35bf4b567d9a517b…  clone 35bf4b567d9a517b…  BYTE-IDENTICAL
+
+⇒ **Five gates now guard a shim edit** — buildnames, probelist, artifactfresh, the source-drift tripwire,
+and full-repro freshness. Every one fired for a real reason, and the sequence is now known end to end:
+`rebuild_pinned.sh` -> regenerate `shim_sources.sha256` -> `clean_clone_repro.sh --full` -> commit.
+
+⇒ Neither changed a result — the rebuild is idempotent and was simply re-run — but the first cost 46
+minutes of watching a number that meant nothing, which is the same failure mode as every instrument
+error in this record: **a signal that looks like progress and is actually self-reference.**

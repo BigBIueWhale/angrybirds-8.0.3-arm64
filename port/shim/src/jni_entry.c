@@ -8123,7 +8123,20 @@ static void rf_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
 static uc_hook g_infchar_hook;
 static unsigned long g_ic_calls, g_ic_badlayout;
 static unsigned long long g_ic_in_total, g_ic_out_total;
-static uint32_t g_ic_seen[16]; static unsigned g_ic_nseen;
+/* R775mg: the cap was 16 and the first run HIT it, so "16 distinct streams" was a FLOOR printed as if
+ * it were a count — my own defect, flagged in R775mf and closed here. 256 slots, and the cap being
+ * reached is now reported explicitly instead of being invisible.
+ *
+ * The second field is the one that matters for the DESIGN. A native inflate() shadow would be keyed by
+ * the guest z_stream POINTER. That is only sound if a pointer identifies a stream for its whole life —
+ * if the guest frees a z_stream and allocates another at the same address, a pointer-keyed shadow
+ * silently continues a dead stream into a new one, which is precisely the class of silent corruption
+ * pngdec.c's header calls worse than a slow menu. `state` (+0x1c) is allocated by inflateInit and freed
+ * by inflateEnd, so a CHANGED state for a KNOWN pointer is exactly that event. Counting it answers
+ * "can a shadow be keyed by pointer alone?" with a number instead of an assumption. */
+#define IC_SLOTS 256u
+static uint32_t g_ic_seen[IC_SLOTS], g_ic_state[IC_SLOTS];
+static unsigned g_ic_nseen; static unsigned long g_ic_reinit, g_ic_capped;
 static unsigned long g_ic_flush[8];
 static void infchar_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -8148,12 +8161,25 @@ static void infchar_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     g_ic_flush[flush & 7u]++;
     g_ic_in_total  += f[1];
     g_ic_out_total += f[4];
-    { unsigned k; for (k = 0; k < g_ic_nseen; k++) if (g_ic_seen[k] == strm) break;
-      if (k == g_ic_nseen && g_ic_nseen < 16u) g_ic_seen[g_ic_nseen++] = strm; }
+    {   unsigned k; for (k = 0; k < g_ic_nseen; k++) if (g_ic_seen[k] == strm) break;
+        if (k < g_ic_nseen) {
+            if (g_ic_state[k] != f[7]) {          /* same z_stream, DIFFERENT state -> re-initialised */
+                if (g_ic_reinit < 4ul)
+                    LOG("[infchar] POINTER REUSE: z_stream 0x%08x state 0x%08x -> 0x%08x. A shadow keyed "
+                        "by pointer alone would continue a DEAD stream into a new one.",
+                        strm, g_ic_state[k], f[7]);
+                g_ic_state[k] = f[7]; g_ic_reinit++;
+            }
+        } else if (g_ic_nseen < IC_SLOTS) {
+            g_ic_seen[g_ic_nseen] = strm; g_ic_state[g_ic_nseen] = f[7]; g_ic_nseen++;
+        } else g_ic_capped++;                     /* never silently: a hit cap is reported below */
+    }
     if ((g_ic_calls % 2000ul) == 1ul)
-        LOG("[infchar] %lu call(s), %u distinct stream(s) (cap 16), mean avail_in %llu / avail_out %llu, "
-            "flush n0=%lu n1=%lu n2=%lu n4=%lu, layout-mismatch %lu",
-            g_ic_calls, g_ic_nseen,
+        LOG("[infchar] %lu call(s), %u distinct stream(s) of %u slots%s, %lu pointer-reuse event(s), "
+            "mean avail_in %llu / avail_out %llu, flush n0=%lu n1=%lu n2=%lu n4=%lu, layout-mismatch %lu",
+            g_ic_calls, g_ic_nseen, IC_SLOTS,
+            g_ic_capped ? " [CAP HIT — the count is a FLOOR]" : " [cap not reached — a true count]",
+            g_ic_reinit,
             (unsigned long long)(g_ic_in_total / (g_ic_calls?g_ic_calls:1ul)),
             (unsigned long long)(g_ic_out_total / (g_ic_calls?g_ic_calls:1ul)),
             g_ic_flush[0], g_ic_flush[1], g_ic_flush[2], g_ic_flush[4], g_ic_badlayout);
