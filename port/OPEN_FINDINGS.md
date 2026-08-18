@@ -53578,3 +53578,56 @@ removability*, one level earlier: **a subtraction tells you what is left, not wh
 ⚠️ Still not a selector-window measurement (R775lr caveat 1 stands, reduced by two phases agreeing).
 And still not a proposal to replace `inflate()` — see R775lr's addendum for why the #1 entry in these
 tables is the record's own counter-example.
+
+---
+
+## 🧩🎯 R775lu — **THE THREADS CONVERGE: the owner's selector stall, the startup's #1 function, and the drain's bill are the same code.** Plus a fourth index defect, on the highest-priority lead in it.
+
+### The convergence
+
+Four entries written weeks apart, none of which states this:
+
+    R775gf/gj  selector open = 2,014 ms, +-1%, 94% guest CPU (A56, attributed to the gesture)
+               ~1,915 ms of it is asset loading across 68 assets
+    R775gj     concentrated in MENU ATLAS PNG DECODE -- MENU_ELEMENTS_1_1.png alone is 322 ms,
+               the top 7 assets ~1,073 ms. The .sheet.json is a 240-byte DESCRIPTOR naming a PNG;
+               the cost is decoding that PNG. All 69 assets share ONE caller, engine+0x6d062c.
+    R775ho     inside a decode window: 8.1% native un-filter, 16.8% native inflate_fast, 75% EMULATED
+    R775lr     the emulated weight that registers per-function is zlib's OUTER inflate()
+               (engine+0x75586c) -- 3,264 ms and the #1 function of the whole startup -- while
+               png_read_row / png_read_filter_row / the IDAT reader never clear 18 ms
+
+⇒ **The owner's "extremely slow. Embarrasing" selector, the largest single function in their startup,
+and the bill that kills the PNG drain are one target: zlib decompression of menu atlases.**
+
+⚠️ **The join is an extrapolation and is labelled as one.** R775lr's captures are STARTUP and GAMEPLAY;
+neither is a selector open with `[sheettime]` beside it. R775gj establishes the selector's cost is PNG
+decode; R775lr establishes that PNG decode's emulated weight is `inflate()` **in two other phases**. The
+step from "PNG decode" to "`inflate()` specifically, in the selector" is the missing measurement — and it
+is now the SAME missing measurement for three separate threads, which is what makes it worth the phone
+time. `fn_extents.py --profile` reads it with no new instrument.
+
+⛔ **It is still not a proposal to replace `inflate()`.** R775lr's addendum stands: the #1 entry in that
+same table is `std::string::compare`, which R775gs replaced natively for exactly zero. A convergence of
+attributions is still an attribution.
+
+### The fourth index defect, and it was the worst one
+
+`MEMORY.md` — the file a fresh session loads first — carried this as its top performance lead:
+
+    Opening it = 48 *.sheet.json opens (~240 bytes each) at ~42 ms of emulated guest work per file
+
+**That mechanism was refuted on 2026-08-16.** R775gf's own header says so — *"the '42 ms per
+sheet.json' in this entry is WRONG"* — because 42 ms was `2014 ÷ 48`, arithmetic presented as a per-item
+cost. Measured directly, a sheet read is **1.5–1.9 ms**, so all 48 are **~82 ms = 4% of the stall**. The
+repo was correct and carried its own correction; **the index kept the dead version for two days**, under
+a bullet reading *"this is the owner's literal complaint and it outranks every other perf lead."*
+
+A session starting from that index would have gone looking for 48 expensive small-file reads — a thing
+that does not exist — instead of at the atlas decode that is 96% of the stall. Corrected in place, with
+what SURVIVES (2,014 ms, ±1%, 94% REST, not I/O) kept and the mechanism replaced.
+
+⇒ **Fourth instance in one session** (R775ke recovery hint, R775ln retracted claim + play-build hash,
+R775lq expired prediction, this). Same failure every time: **a correction landed in the record and not in
+the thing that points at it.** [[promotion-leaves-no-retraction]] now carries the general form.
+**The record self-corrects; the index does not. Grep it after every retraction.**
