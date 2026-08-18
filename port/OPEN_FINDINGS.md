@@ -53631,3 +53631,127 @@ what SURVIVES (2,014 ms, ±1%, 94% REST, not I/O) kept and the mechanism replace
 R775lq expired prediction, this). Same failure every time: **a correction landed in the record and not in
 the thing that points at it.** [[promotion-leaves-no-retraction]] now carries the general form.
 **The record self-corrects; the index does not. Grep it after every retraction.**
+
+---
+
+## 🔧 R775lv — **`ABSHIM_PCPROF` COULD NOT BE BUILT FOR THE MIRROR AT ALL.** Two independent wiring defects, both caught by guards this repo already had, and both blocking the one measurement three threads need.
+
+R775lu established that the same missing measurement — a per-function profile of a **selector open** —
+blocks three separate threads. The phone has been absent all session, so the mirror is the only route,
+and the mirror runs the SAME ARM guest engine, which means its PCPROF PCs are directly comparable with
+`fn_extents.py`. Attempting it found the instrument was not buildable there.
+
+### Defect 1 — the flag was asserted but never applied
+
+`ABSHIM_PCPROF` appeared in `build_apk_x86_release.sh` in exactly ONE place: the probe-presence
+assertion list at the bottom. **No line anywhere in that file ever added `-DABSHIM_PCPROF`.** Requesting
+it built a shim without it:
+
+    [FAIL] ABSHIM_PCPROF was requested but [pcprof] is NOT in the built .so
+           diag: unbracketed 'pcprof' present? 0
+           diag: grep positive control 'abshim' present? 25
+
+**This is byte-for-byte the SHEETTIME defect of R775gi, still live two probes later** — that entry's own
+comment, eleven lines above where the fix now goes, says *"the flag was listed in the probe-presence
+assertion at the bottom and honoured by the arm64 build_apk.sh, but no line here ever added
+-DABSHIM_SHEETTIME, so every sheettime capture to date came from the phone and the mirror could not
+reproduce one."* Same sentence, different probe.
+
+Fixed by mirroring arm64's pairing (`build_apk.sh:167`), **including `-DABSHIM_PERF`**: PCPROF v2 splits
+each interval into bridge BODY vs OVERHEAD and the body figure comes from `stub_bridge_ns()`, which PERF
+supplies. Without PERF the split would silently read as all-overhead — a wrong number, not a missing one.
+
+### Defect 2 — PCPROF changed the bytes but not the artifact NAME
+
+With the `-D` wired, the build then hit:
+
+    [FAIL] angrybirds-8.0.3-x86shim-mirror-gbins.apk already exists and was built from DIFFERENT flags.
+
+PCPROF was absent from the x86 naming rules, so a PCPROF build wanted to occupy the plain
+`-mirror-gbins` name. That is the class the file's own OPENLEVELS note describes — *"only ONE naming rule
+mentioned it; every other combination silently reused the name of the build WITHOUT it"* — and it is
+**this project's defining defect: a number attributed to the wrong binary.** Fixed with the standard
+`case` guard; the artifact is now `-mirror-pcprof-gbins.apk`.
+
+### 🛡️ THE POINT WORTH KEEPING: both defects were caught by guards, not by luck
+
+Neither was found by reading code. The **probe-presence assertion** refused to ship a silent instrument,
+and the **overwrite guard** refused to reuse a name across different flags. Without them this run would
+have produced a capture from a binary with no profiler in it, under the name of a different build —
+i.e. a confident, empty, mis-attributed result, which is the exact shape of the failures this record is
+mostly made of. Two guards, two catches, in one build attempt.
+
+⚠️ **And note what the first failure looked like:** a build that FAILED. That is the good outcome. The
+same defect with no assertion produces a build that SUCCEEDS and a capture that says nothing, and
+"[pcprof] printed no lines" reads identically to "the code is not hot".
+
+---
+
+## 🎯🎯🎯 R775lw — **THE MISSING MEASUREMENT, TAKEN. In the very window where the owner's menu atlases decode, ALL of the PNG time is zlib's outer `inflate()` and NONE is libpng's row path.**
+
+R775lu named one measurement as the blocker for three threads: a **windowed, asset-correlated** profile of
+the screen the owner complains about. R775lv made it buildable on the mirror. This is it.
+
+### Method — and why cumulative dumps became a windowed profile
+
+`ABSHIM_PCPROF` dumps are CUMULATIVE, which is why every previous reading was a whole-session total.
+**Differencing consecutive dumps turns them into 2-second windows** at no cost and with no new
+instrument. 100 dumps over 200 s; each window's per-PC delta attributed by `fn_extents.py`; PNG opens
+timestamped from `[AAsset_open]` in the same log, so a window can be tied to the exact asset decoding in
+it. Build: `angrybirds-8.0.3-x86shim-mirror-pcprof-gbins.apk`, `3c1447455d9f…`, provenance row written
+by `emu_levelselect.sh`.
+
+### The result
+
+Every menu atlas R775gj named as the selector's cost, and the window it decodes in:
+
+    asset                                   window end        inflate()    ROW PATH
+    MENU_ELEMENTS_1_1.png                   09:48:44.063         +518ms        +0ms
+    MENU_ELEMENTS_2_1.png                   09:48:44.063         +518ms        +0ms
+    MENU_GRADIENTS_1.png                    09:48:44.063         +518ms        +0ms
+    MENU_TOONS_ELEMENTS_1_1.png             09:48:44.063         +518ms        +0ms
+    ML_MAIN_MENU_ML_MAIN_MENU_1.png         09:48:44.063         +518ms        +0ms
+    ML_MAIN_MENU_ML_EGG_REWARDS_1.png       09:48:44.063         +518ms        +0ms
+    ML_MAIN_MENU_ML_STICKERBOOK_BASE_1.png  09:48:44.063         +518ms        +0ms
+    DAILY_CHALLENGE_SHEET_1_1.png           09:48:44.063         +518ms        +0ms
+    HUD_INGAME_1_PNG_1.png                  09:48:50.066         +455ms        +0ms
+    HUD_INGAME_TILED_1.png                  09:48:50.066         +455ms        +0ms
+
+    ROW PATH = png_read_row + png_read_filter_row + libpng IDAT reader, summed.
+
+Across the **whole** capture (100 dumps, print floor **14 ms**, 36 distinct PCs ever printed):
+
+    zlib inflate() OUTER    1,105 ms
+    png_read_row            NEVER appears in any dump
+    png_read_filter_row     NEVER appears in any dump
+    libpng IDAT reader      NEVER appears in any dump
+    inflate_fast            NEVER appears  (NATIVE via ZFAST — expected)
+    paeth filter            NEVER appears  (NATIVE via PNGFAST — expected)
+
+And the decode demonstrably ran: `[zfast] 30001 call(s) native, 95,565,279 byte(s) decoded, 590 declined`.
+
+⇒ **`MENU_ELEMENTS_1_1.png` is the single most expensive asset in the owner's 2,014 ms selector stall
+(322 ms, R775gj). The window in which it decodes spends its PNG time entirely in `inflate()`.**
+
+### Three captures, three phases, one answer
+
+    A56 startup    32 s     inflate 3,264 ms (#1 function overall)   row path never > 18 ms
+    A56 gameplay   210 s    inflate 4,911 ms                         row path never > 16 ms
+    mirror lvlsel  200 s    inflate 1,105 ms, WINDOWED + asset-correlated   row path never > 14 ms
+
+R775lr's caveat 1 — *"this is startup, not the selector"* — **is now answered.** The named selector
+assets were correlated to their decode windows directly.
+
+### ⚠️ What is still NOT established, stated as plainly as the result
+
+* **Magnitudes do not transfer.** This is the x86 mirror; GBINS was 1.47x there and nothing on the A56.
+  The claim is STRUCTURAL — *which code holds the time inside PNG decode* — not how much a fix saves.
+* **`+0ms` means "below the top-20 cut", not zero.** The floor is 14 ms per PC per dump.
+* **All eight atlases share ONE window**, so this is window-resolution, not per-asset.
+* **Still not a proposal to replace `inflate()`.** R775gs's `std::string::compare` sits in these same
+  tables and bought exactly zero. Three agreeing attributions are still attributions.
+
+⇒ What it DOES settle: **the PNG "drain" is dead.** It was designed to remove the row path and keep
+`inflate()` — and the row path does not appear in any of three captures, at any phase, at any floor
+between 14 and 18 ms, including the exact windows where the owner's atlases decode. R775kz's *"strongly
+net-positive"* is now contradicted by a measurement taken on the screen it was about.

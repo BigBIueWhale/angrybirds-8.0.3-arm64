@@ -518,6 +518,15 @@ if [ "${ABSHIM_NO_PNGFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NO_PNGFAST
 # the probe assertion refused that build rather than shipping a silent instrument, which is the only
 # reason this was a failed build and not another vacuous result (R775hm).
 if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHEETTIME"; fi
+# ABSHIM_PCPROF=1 — R775lv. EXACTLY THE SAME DEFECT AS THE SHEETTIME LINE ABOVE, still present two
+# probes later: PCPROF was listed in the probe-presence assertion at the bottom and honoured by the
+# arm64 build_apk.sh, but no line here ever added -DABSHIM_PCPROF, so the mirror could not build the
+# instrument at all. Requesting it produced a .so without it and the assertion refused the build —
+# which is the ONLY reason this surfaced as a failed build instead of an empty capture read as a null.
+# -DABSHIM_PERF comes with it because PCPROF v2 splits each interval into bridge BODY vs OVERHEAD and
+# the body figure comes from stub_bridge_ns(), which PERF supplies; arm64 pairs them the same way
+# (build_apk.sh:167). Without PERF the split silently reads as all-overhead.
+if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PCPROF -DABSHIM_PERF"; fi
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
 # emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
 # i.e. the price tag R775gs demands before building one. Needs ABSHIM_PNGSPAN (it prints on its line).
@@ -1222,6 +1231,13 @@ fi
 # person who had just read the R336 warning. A suffix composes instead of colliding, which is why
 # R754r made the aspect dial work this way.
 [ "${ABSHIM_DECCOST:-0}" = 1 ] && case "$X86R_APK" in *deccost*) ;; *) X86R_APK="${X86R_APK%.apk}-deccost.apk";; esac
+# R775lv: PCPROF changes the shipped bytes, so it MUST change the artifact name. Without this the
+# build collides with -mirror-gbins.apk and the overwrite guard refuses it — which is the guard doing
+# its job, and exactly the class the OPENLEVELS note below describes ("only ONE naming rule mentioned
+# it; every other combination silently reused the name of the build WITHOUT it"). A silent reuse would
+# have put a PCPROF binary under a non-PCPROF name, which is this project's defining defect: a number
+# attributed to the wrong binary.
+[ "${ABSHIM_PCPROF:-0}" = 1 ] && case "$X86R_APK" in *pcprof*) ;; *) X86R_APK="${X86R_APK%.apk}-pcprof.apk";; esac
 [ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
 # Carries the THRESHOLD in the name: two dials are different programs and must not share a file.
 [ "${ABSHIM_BELYIELD:-0}" = 1 ] && case "$X86R_APK" in *belyield*) ;; *) X86R_APK="${X86R_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac
