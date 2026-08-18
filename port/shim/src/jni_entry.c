@@ -8211,6 +8211,12 @@ static unsigned long g_ivx_nopending, g_ivx_overflow;
  * charge host zlib's time to the guest and understate the ratio. R775gs's rule is that a lever is
  * priced by an EXPERIMENT; this is the experiment, on the real workload, with no attribution step. */
 static unsigned long long g_iv_shadow_ns, g_iv_guest_ns, g_iv_t_mark;
+/* R775mk: the cost R775mj named and did not measure. The 5x compute win is only real if moving the
+ * bytes across the guest/host boundary does not eat it. A ship build must read avail_in bytes IN and
+ * write produced bytes OUT; the verify build reads in (entry) and reads out (exit, to compare), and
+ * read/write costs are the same order, so this is a fair proxy. Timed separately from both other spans
+ * so the three add up to something that can be checked rather than assumed. */
+static unsigned long long g_iv_marshal_ns; static unsigned long long g_iv_marshal_bytes;
 static unsigned long long iv_now_ns(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
     return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
 static unsigned char g_iv_inbuf[262144];
@@ -8230,7 +8236,9 @@ static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void
         if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) return; }
     if (f[7] < 0x40000000u || f[7] >= 0x80000000u) return;      /* same layout assert as INFCHAR */
     if (f[1] > sizeof g_iv_inbuf) return;                        /* oversized input: decline, silently is fine */
-    if (f[1] && uc_mem_read(uc, f[0], g_iv_inbuf, f[1]) != UC_ERR_OK) return;
+    { unsigned long long m0 = iv_now_ns();
+      if (f[1] && uc_mem_read(uc, f[0], g_iv_inbuf, f[1]) != UC_ERR_OK) return;
+      g_iv_marshal_ns += (iv_now_ns() - m0); g_iv_marshal_bytes += f[1]; }
 
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
     unsigned long long t0 = iv_now_ns();
@@ -8266,8 +8274,10 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
     uint32_t produced = (g_ivp[found].out_cap >= avail_out_now)
                         ? (g_ivp[found].out_cap - avail_out_now) : 0u;
     if (produced > sizeof g_iv_gout) produced = sizeof g_iv_gout;
-    if (produced && uc_mem_read(uc, g_ivp[found].out_at, g_iv_gout, produced) != UC_ERR_OK) {
-        g_ivp[found].live = 0; return; }
+    { unsigned long long m0 = iv_now_ns();
+      if (produced && uc_mem_read(uc, g_ivp[found].out_at, g_iv_gout, produced) != UC_ERR_OK) {
+          g_ivp[found].live = 0; return; }
+      g_iv_marshal_ns += (iv_now_ns() - m0); g_iv_marshal_bytes += produced; }
     if (g_iv_t_mark) { g_iv_guest_ns += (iv_now_ns() - g_iv_t_mark); g_iv_t_mark = 0; }
     int v = abshim_iv_check(strm, (int)gret, g_iv_gout, produced);
     g_ivp[found].live = 0;
@@ -8280,10 +8290,15 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
     else if ((c % 2000ul) == 1ul)
         LOG("[infverify] %lu shadowed call(s): %lu AGREE, %lu mismatch, %lu declined, %lu desynced, "
             "%lu re-init, %lu raw-deflate stream(s), %lu no-pending, %lu ctx-overflow | "
-            "TIME guest(emulated) %llu ms vs shadow(host zlib) %llu ms = %llux",
+            "TIME guest(emulated) %llu ms vs shadow(host zlib) %llu ms = %llux | "
+            "MARSHAL %llu ms for %llu MB -> NET native %llu ms, real speedup %llu.%02llux",
             c, a, m, d, ds, ri, rs, g_ivx_nopending, g_ivx_overflow,
             g_iv_guest_ns/1000000ull, g_iv_shadow_ns/1000000ull,
-            g_iv_shadow_ns ? (g_iv_guest_ns / g_iv_shadow_ns) : 0ull);
+            g_iv_shadow_ns ? (g_iv_guest_ns / g_iv_shadow_ns) : 0ull,
+            g_iv_marshal_ns/1000000ull, g_iv_marshal_bytes/1048576ull,
+            (g_iv_shadow_ns + g_iv_marshal_ns)/1000000ull,
+            (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))/100ull : 0ull,
+            (g_iv_shadow_ns+g_iv_marshal_ns) ? (g_iv_guest_ns*100ull/(g_iv_shadow_ns+g_iv_marshal_ns))%100ull : 0ull);
 }
 #endif /* ABSHIM_INFVERIFY */
 #ifdef ABSHIM_LZMACALLER

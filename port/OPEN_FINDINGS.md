@@ -54548,3 +54548,51 @@ input is far more portable than a share, but the absolute 503 ms is not the phon
 
 ⇒ Nothing shipped; `ABSHIM_INFVERIFY` stays observation-only and off by default.
 Evidence: `reports/shots/R775mj_infverify_timed.txt`.
+
+---
+
+## 💵 R775mk — **MY OWN OBJECTION, MEASURED AND REFUTED: marshalling costs 5 ms against a 503 ms saving. NET speedup 4.91x, not "possibly nothing".**
+
+R775mj priced the compute at 5x and then named the cost it had NOT measured, warning that guest-memory
+marshalling *"could be most of the win"* — reasoning that ~220 MB of `uc_mem_read`/`uc_mem_write` at
+"anywhere near 1 GB/s" would be the same order as the entire native decode. **That estimate was wrong by
+a large factor, and the way to find out was a clock, not more arithmetic.**
+
+    TIME guest(emulated) 630 ms vs shadow(host zlib) 122 ms = 5x
+    MARSHAL 5 ms for 210 MB -> NET native 128 ms, real speedup 4.91x
+
+**5 ms. Against 503 ms of saving.** The 5x compute ratio survives its own cost accounting almost intact.
+
+### Why the estimate was so far off, and why 5 ms is nonetheless plausible
+
+210 MB in 5 ms is ~42 GB/s, which is far above a cold-memory `memcpy` and would be suspicious as a raw
+throughput claim. It is not one: the copies are **~4.2 KB in and ~3.8 KB out per call, into the same two
+reusable buffers**, so both source and destination stay resident in cache. Small hot copies at L1/L2
+speed put ~8 KB per call at a fraction of a microsecond, and 28,001 of those land in single-digit
+milliseconds. The number is consistent with what it actually measures — small cache-friendly copies —
+and would NOT survive being restated as "guest memory moves at 42 GB/s".
+
+### ⚠️ What is still proxied rather than measured
+
+* **The verify build READS the output to compare; a ship build WRITES it.** `uc_mem_write` is the same
+  shape of operation but is not the same call, and this has not been timed. Same order is likely, not
+  proven.
+* **Mirror figures.** R775mb: transfer is median 0.9x with tails 0.1x-8.0x and `inflate()` is a tail. A
+  RATIO of two implementations on identical input ports far better than a share, but 503 ms is not the
+  A56's number.
+* This is the SELECTOR workload. Other screens may marshal different volumes.
+
+### Where the lever now stands
+
+    correctness   28,001 AGREE, 0 mismatch — twice, on two builds          R775mi / R775mj
+    compute       emulated 630 ms vs native 122 ms                          R775mj
+    marshalling   5 ms for 210 MB                                           here
+    NET           4.91x on this function, ~500 ms of 630 ms recoverable     here
+
+⛔ **Still not a ship build, and the reason is unchanged.** Every number above is about producing the
+same BYTES faster. ROWFAST produced byte-identical rows over 38,001 comparisons and shipped a blank
+screen because the damage was to state AFTER the bytes. A ship build must write `z_stream` back at the
+offsets R775mf verified and pass the end-to-end screenshot gate — and on the A56, since these are mirror
+milliseconds.
+
+⇒ Nothing shipped. Evidence: `reports/shots/R775mk_infverify_net.txt`.
