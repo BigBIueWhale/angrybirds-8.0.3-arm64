@@ -54038,3 +54038,87 @@ platform with workload**, and nothing separates them without running the same sc
 divide a mirror number by 8 and call it a phone number. The usable conclusion is the one R775lw already
 applied: **use the mirror for STRUCTURE (which code runs, in what order, with what state), and take
 MAGNITUDES only from the A56.**
+
+---
+
+## 🗺️ R775mc — **THE `inflate()` LEVER, PRICED AND DE-RISKED BEFORE ANY CODE. Its correctness premise is ALREADY PROVEN, and its state risk is structurally unlike ROWFAST's.** Not built; this is the case for building it.
+
+R775lr/lw/lx/ly/lz/ma/mb converged on one target and then repeatedly refused to endorse it, because
+"three agreeing attributions are still attributions". This entry does the thing the record demands
+INSTEAD of another attribution: assemble the price, the precedent, the risk and the acceptance test, so
+the decision to build (or not) is made on evidence rather than on momentum.
+
+### 1. The precedent says this CATEGORY pays here
+
+`ABSHIM_ZFAST` replaced zlib's `inflate_fast` natively and was **worth 17-24% of load time** (R446/R456),
+on by default ever since. That is the same library, the same decode path, one function lower. ⚠️ The
+counter-example is real and must be carried: `ABSHIM_STRCMPFAST` replaced `std::string::compare`,
+verified over 5,000,000 comparisons, and bought **exactly zero** (R775gs). The distinction the record
+already drew is the one that applies: **a tight loop doing real computation pays; a tiny leaf whose work
+migrates does not.** `inflate()` is an 8,120-byte state machine, not a leaf.
+
+### 2. 🔑 THE CORRECTNESS PREMISE IS ALREADY PROVEN — by code that ships
+
+The hard question for any native zlib substitution is *does host zlib produce byte-identical output to
+this engine's zlib 1.2.8?* **That is answered, and by an artifact already in the deliverable.**
+`pngdec.c` decompresses atlases with the **system zlib** — `#include <zlib.h>`, `inflateInit`,
+`inflate(&zs, Z_FINISH)`, `inflateEnd` (`pngdec.c:43,116-125`) — and was verified
+
+    387/387 files byte-identical to an INDEPENDENT reference decoder
+    26,001 live mirror rows, 0 mismatches
+    38,001 A56 rows at NEITHER=0
+
+⇒ **Host zlib already reproduces this engine's decompression, on the owner's own assets, at scale.** The
+usual first milestone of such a project is done, and it was done for another purpose.
+
+### 3. The state risk is REAL but structurally DIFFERENT from ROWFAST's — and smaller
+
+ROWFAST died because it **skipped a consumer and left the stream to code it did not replace**: rows were
+written, `row_number` advanced, IDAT never consumed, and libpng — which still ran — silently produced
+unusable images (`[pngerrcnt]` read 0; libpng never complains). The fix has to leave the stream as the
+guest would have left it.
+
+A native `inflate()` is the opposite arrangement: **it OWNS the stream.** Intercept every entry point for
+a given `z_stream` —
+
+    inflateInit / inflateInit2   create the shadow
+    inflate                      run host zlib, write back next_in/avail_in/total_in,
+                                 next_out/avail_out/total_out, adler, and the return code
+    inflateEnd / inflateReset    destroy or reset the shadow
+
+— and the guest's internal `state` allocation is **never read by anything we did not replace**. The
+observable `z_stream` fields are plain struct members at known offsets, writable exactly as `rf_entry`
+already writes `row_number`. ⚠️ **The risk that remains, named:** any zlib entry point NOT intercepted
+(`inflateGetHeader`, `inflateSync`, `inflateCopy`, direct `state` inspection) reintroduces ROWFAST's
+failure exactly. **The build must enumerate the engine's zlib call sites and decline unknown ones**, the
+way ZFAST already declines shapes it has not proven.
+
+### 4. The price, with its uncertainty stated
+
+    A56 startup      inflate() = 3,264 ms = 10.2% of the launch          (R775kw, per-function)
+    A56 gameplay     inflate() = 2.33% of a 210 s capture                (R775mb)
+    PNG decode       the ONLY PNG-family function that registers, in 3
+                     captures incl. the owner's menu atlases' own window (R775lr/lw)
+    decode window    75% is emulated; pf and zf (the two natives) are 8.1% and 16.8% (R775ho)
+
+⚠️ **`emu` is a residual, not an attribution** (R775lt) — 75% is an upper bound on what a native decode
+could recover, not a forecast. And **the mirror UNDERSTATES `inflate()` 5x** (R775mb), so the phone's
+number is the larger one, which is the safe direction for a decision to build.
+
+### 5. The acceptance test already exists, and a row/byte compare is NOT it
+
+R775km's lesson: `NEITHER=0` over 38,001 rows was true and irrelevant, because verify and skip are
+different programs. A stream-owning build cannot be validated by comparing decompressed bytes either —
+the bytes will match; the question is whether the ENGINE still works. The end-to-end gate built for this
+is what applies: `phone_capture_settled.sh` -> `screen_equiv.sh` + `test_screencontent.sh`, calibrated on
+the two builds this repo actually shipped broken (distances 36 and 82 against a threshold of 16).
+
+### ⇒ Status: NOT BUILT, and the first step is a VERIFY build, not a ship build
+
+`inflate_replay_test.c` states the rule this project earned: *"writing one first and testing it
+afterwards is how a wrong index gets believed."* So step 1 is `ABSHIM_INFVERIFY` — shadow the stream,
+run BOTH, compare output and every written-back field, ship nothing. Only if that is clean does a skip
+build become discussable, and only then with the screenshot gate above.
+
+**This entry is a plan with a price, not a result. Nothing here changes the deliverable
+(`1ce6ef4b9140549e`), and no flag was added.**
