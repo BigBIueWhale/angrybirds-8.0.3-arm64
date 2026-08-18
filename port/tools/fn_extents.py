@@ -65,6 +65,28 @@ def starts_from_exidx(data):
     return out
 
 
+def merged_hint(data, s, e):
+    """Extra ARM `push {..., lr}` preludes inside [s,e) -> the extent probably MERGES functions.
+
+    R775ly: exidx only lists functions WITH unwind info. `engine+0x8de0dc` has none, so it was absorbed
+    into the entry at 0x8ddc9c and this tool reported one 1732-byte function where Ghidra sees two —
+    which inflated a "29.5% of the capture" attribution across at least two functions. The docstring
+    warned about this; nothing CHECKED it, so the warning did not fire when it mattered.
+
+    Offsets under 16 bytes are skipped: a two-instruction prologue (`push {r4-r11,lr}` then a second
+    push for VFP/locals) is normal and is NOT a merge. zlib's inflate() has exactly that shape at +4 and
+    would otherwise be flagged forever.
+    """
+    out = []
+    for a in range(s + 16, e, 4):
+        if a + 4 > len(data):
+            break
+        w = struct.unpack_from("<I", data, a)[0]
+        if (w & 0xFFFF0000) == 0xE92D0000 and (w & 0x4000):   # push {...} including LR
+            out.append(a)
+    return out
+
+
 def enclosing(starts, a):
     i = bisect.bisect_right(starts, a) - 1
     if i < 0:
@@ -98,7 +120,10 @@ def main():
         print("   from this table without its time being small. Absence is a floor, not a zero.\n")
         for s, ms in sorted(byfn.items(), key=lambda kv: -kv[1]):
             e = enclosing(starts, s)[1]
-            print("  fn engine+0x%06x  size %6s  %8d ms" % (s, (e - s) if e else "?", ms))
+            warn = ""
+            if e and merged_hint(data, s, e):
+                warn = "   <-- MERGED EXTENT: time spans >1 function, do not attribute to one"
+            print("  fn engine+0x%06x  size %6s  %8d ms%s" % (s, (e - s) if e else "?", ms, warn))
         return
 
     if not args:
@@ -115,6 +140,13 @@ def main():
         s, e = r
         print("  engine+0x%06x  ->  fn [0x%06x, 0x%06x)  size %d  offset +%d"
               % (addr, s, e or 0, (e - s) if e else -1, addr - s))
+        if e:
+            m = merged_hint(data, s, e)
+            if m:
+                print("      WARNING: %d extra function prelude(s) inside this extent (e.g. 0x%06x) —"
+                      % (len(m), m[0]))
+                print("               exidx MERGES functions that lack unwind info. Do not attribute"
+                      " this extent's time to one function.")
 
 
 if __name__ == "__main__":

@@ -78,6 +78,24 @@ else
     bad "0x755d1c resolved to 0x$st, not 0x75586c — the inflate() identification does not line up"
 fi
 
+echo "=== merged extents are DETECTED, and clean ones are not falsely flagged (R775ly) ==="
+# exidx lists only functions WITH unwind info, so one entry can span several functions. That is not
+# hypothetical: engine+0x8de0dc (a real function, push {r4-r11,lr}) has no entry and is absorbed into
+# 0x8ddc9c, which made a "29.5% of the capture" attribution span at least two functions. The PNG
+# conclusions of R775lr/lw depend on the opposite being true for the row path, so both directions are
+# asserted here rather than assumed.
+merged_flag(){ python3 "$TOOL" "$1" 2>/dev/null | grep -c 'WARNING: .* extra function prelude'; }
+if [ "$(merged_flag 0x8de1e4)" -ge 1 ]; then
+    ok "the KNOWN merged extent (0x8ddc9c, hiding 0x8de0dc) is flagged"
+else
+    bad "the known merged extent was NOT flagged — the detector cannot fire, so its silence means nothing"
+fi
+for pair in "0x6ed240:png_read_row" "0x6f9fcc:png_read_filter_row" "0x6fa070:libpng IDAT reader" "0x75586c:zlib inflate()"; do
+    a=${pair%%:*}; lbl=${pair#*:}
+    if [ "$(merged_flag "$a")" = 0 ]; then ok "$lbl is a CLEAN single-function extent (R775lr/lw rest on this)"
+    else bad "$lbl is a MERGED extent — its per-function attribution in R775lr/lw is not sound"; fi
+done
+
 echo "=== negative control: a mid-function address must NOT resolve to itself ==="
 read -r st sz <<< "$(extent 0x756f78)"
 if [ "0x$st" = "0x756f78" ]; then

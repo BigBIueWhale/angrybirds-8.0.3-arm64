@@ -53818,10 +53818,57 @@ truncation. So:
 
 ### ⏭️ And the thing this audit turned up that nobody has named
 
-`engine+0x8de1e4`, in `fn [0x8ddc9c, +1732 B)`, is **29.5% of the entire mirror capture** — pure guest,
+`engine+0x8de1e4` is **29.5% of the entire mirror capture** (⛔ **its extent as printed above is WRONG — see R775ly**) — pure guest,
 99% overhead, the largest single item by a factor of 2.5 over anything else, and **it appears in the A56
 gameplay capture too** (8,102 ms). It has never been named in this record. ⚠️ On the mirror much of a
 200 s capture is IDLE (the harness taps and waits, and `RENDERMODE_CONTINUOUSLY` means the render thread
 spins regardless — R775gt), so the leading hypothesis is the frame/render loop, i.e. **not recoverable
 work**. That is a hypothesis, not a finding: it is one `fn_extents` + Ghidra lookup away from an answer,
 and it is now the largest unexplained entry in any capture this project holds.
+
+
+---
+
+## ⛔🔁 R775ly — **MY OWN TOOL'S CAVEAT, FIRING ON MY OWN RESULT. `fn_extents` merged two functions and I published the merged extent one entry earlier.**
+
+R775lx's closing item said `engine+0x8de1e4` sits "in `fn [0x8ddc9c, +1732 B)`" and called that one
+function taking 29.5% of the capture. **Ghidra had already answered this at R775kw and disagrees:**
+
+    Ghidra (R775kw)   function FUN_008ee0dc, entry engine+0x8de0dc, size 592  -> [0x8de0dc, 0x8de32c)
+    fn_extents        fn [0x8ddc9c, 0x8de360), size 1732
+
+Both are right about what they measure. `.ARM.exidx` lists only functions **with unwind info**;
+`engine+0x8de0dc` has none, so it is absorbed into the preceding entry. And it is unambiguously a real
+function — its first word is `0xe92d4ff0`, `push {r4-r11, lr}`, exactly like `0x8ddc9c`'s.
+
+⇒ **The 29.5% spans at least TWO functions.** It is not one 1,732-byte hotspot.
+
+### The part that stings: the tool already carried this warning
+
+`fn_extents.py`'s docstring says *"a function with no unwind info has no exidx entry, so its code is
+attributed to the preceding entry… treat an extent that looks implausibly large as 'possibly two
+functions', not as fact."* I wrote that, and then read a 1,732-byte extent as one function — because
+1,732 bytes does not *look* implausible. **A caveat that depends on a human noticing is not a check**,
+which is this record's oldest lesson wearing yet another hat.
+
+Now it is a check: `merged_hint()` scans an extent for additional `push {…, lr}` preludes and both
+output modes print a WARNING. Offsets under 16 bytes are skipped — a two-instruction prologue is normal
+and zlib's `inflate()` has exactly that shape at +4, which would otherwise flag it forever.
+
+### ✅ AND IT EXONERATES R775lr / R775lw, which is why this was worth chasing immediately
+
+The PNG conclusion depends on those functions being cleanly bounded. Checked, and now gated in
+`test_fnextents.sh`:
+
+    png_read_row          [0x6ed240,0x6ed5cc)   908 B   CLEAN — one function
+    png_read_filter_row   [0x6f9fcc,0x6fa070)   164 B   CLEAN — one function
+    libpng IDAT reader    [0x6fa070,0x6fa41c)   940 B   CLEAN — one function
+    zlib inflate() OUTER  [0x75586c,0x757824)  8120 B   CLEAN (its +4 flag is its own prologue)
+    the 29.5% entry       [0x8ddc9c,0x8de360)  1732 B   MERGED — hides 0x8de0dc
+
+The suite asserts **both directions** — the known merged extent MUST be flagged (or the detector's
+silence means nothing) and the four PNG extents MUST NOT be. **R775lr and R775lw stand unchanged.**
+
+⇒ Three iterations, three self-audits, three different failure modes — R775lp (a residual read as an
+attribution), R775lx (boundary PCs read as function bodies), R775ly (a merged extent read as one
+function). **Every one of them was found by checking my own last answer instead of building on it.**
