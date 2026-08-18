@@ -54122,3 +54122,50 @@ build become discussable, and only then with the screenshot gate above.
 
 **This entry is a plan with a price, not a result. Nothing here changes the deliverable
 (`1ce6ef4b9140549e`), and no flag was added.**
+
+---
+
+## 🗂️ R775md — **R775mc's PREREQUISITE, EXECUTED: the engine's entire zlib-inflate surface is SEVEN functions and it is fully enumerated.** The gap R775mc flagged is closed — libpng's init path is found, not missing.
+
+R775mc named the condition for a native `inflate()` being safe: *"the build must enumerate the engine's
+zlib call sites and decline unknown ones."* An open-ended surface would make the ROWFAST failure mode
+unavoidable. It is not open-ended. Scanning every `BL` in `.text` (9.2 MB, all 2.4 M instructions), with
+boundaries refined per R775lz:
+
+    engine+0x75586c   8120 B   inflate()          9 call sites / 6 caller fns  (3 in libpng)
+    engine+0x75b40c   3004 B   inflate_fast       1 call site  / 1 caller  = inflate() ITSELF
+    engine+0x757824     36 B   (inflateEnd?)      9 call sites / 9 caller fns (1 in libpng)
+    engine+0x7554f8     36 B   (init-ish)         6 call sites / 5 caller fns (0 in libpng)
+    engine+0x755334    148 B   (reset/init-ish)   3 libpng callers
+    engine+0x75568c     36 B   (reset/init-ish)   3 libpng callers  (same three)
+    engine+0x754854    284 B   (?)                1 libpng caller
+
+**Seven functions. Every call site accounted for.** `inflate_fast` having exactly ONE caller —
+`inflate()` itself — independently confirms the structure ZFAST was built on.
+
+### The gap R775mc flagged is CLOSED
+
+R775mc worried that libpng's stream INITIALISATION was unlocated: libpng calls `0x757824` (end) but
+never `0x7554f8` (the init-ish function the other five callers use). The reason is now visible — **libpng
+uses a different pair**, `0x755334` and `0x75568c`, both called from the same three libpng functions
+(`0x6f55e0`, `0x6f6d64`, `0x6fa81c`). So there is no unlocated path; there are two init/reset routes,
+one for libpng and one for everything else, and both are enumerated.
+
+### ⚠️ Naming is a HYPOTHESIS; the structure is a FACT
+
+The address, size, call-site count and caller set above are measured from the binary. The *names* are
+not. zlib 1.2.8's `inflate.c` defines `inflateResetKeep`, `inflateReset`, `inflateReset2`,
+`inflateInit2_`, `inflateInit_` in that order immediately before `inflate`, and the observed sizes and
+adjacency fit — but **this record has been burned by exactly this inference before** ([[single-valued-is-not-specific]]),
+so no name above is asserted. Naming them costs one Ghidra pass against the kept project and should be
+done before any hook binds to them.
+
+### What it changes for R775mc
+
+* **The interception surface is BOUNDED and SMALL** — seven functions, ~29 call sites total. A hook set
+  that covers them, and declines anything reaching zlib by a route not in this list, is writable.
+* **The libpng path is 3 call sites into `inflate()` plus 2 init/reset functions** — that is the whole of
+  what the atlas decode touches, and it is the part that matters for the owner's selector stall.
+* ⛔ **Still not a green light.** This closes a prerequisite; it does not price anything. `emu` remains a
+  residual (R775lt), `inflate()`'s share remains boundary-concentrated (R775lx), and the verify build
+  (`ABSHIM_INFVERIFY`) remains step 1. Nothing was built and the deliverable is unchanged.
