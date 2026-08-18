@@ -1,0 +1,12 @@
+08-19 01:42:02.038 31266 31307 I abshim  : [anchortime] 370001 call(s), 1619 ms total, 4 us/call
+08-19 01:42:03.102 31266 31307 I abshim  : [anchortime] 372001 call(s), 1644 ms total, 4 us/call
+08-19 01:42:05.751 31266 31307 I abshim  : [anchortime] 374001 call(s), 1650 ms total, 4 us/call
+08-19 01:42:06.348 31266 31307 I abshim  : [anchortime] 376001 call(s), 1669 ms total, 4 us/call
+08-19 01:42:06.938 31266 31307 I abshim  : [anchortime] 378001 call(s), 1675 ms total, 4 us/call
+08-19 01:42:07.534 31266 31307 I abshim  : [anchortime] 380001 call(s), 1688 ms total, 4 us/call
+08-19 01:42:08.128 31266 31307 I abshim  : [anchortime] 382001 call(s), 1713 ms total, 4 us/call
+08-19 01:42:08.728 31266 31307 I abshim  : [anchortime] 384001 call(s), 1745 ms total, 4 us/call
+08-19 01:42:09.306 31266 31307 I abshim  : [anchortime] 386001 call(s), 1769 ms total, 4 us/call
+08-19 01:42:09.919 31266 31307 I abshim  : [anchortime] 388001 call(s), 1794 ms total, 4 us/call
+08-19 01:42:10.521 31266 31307 I abshim  : [anchortime] 390001 call(s), 1806 ms total, 4 us/call
+08-19 01:42:11.133 31266 31307 I abshim  : [anchortime] 392001 call(s), 1820 ms total, 4 us/call

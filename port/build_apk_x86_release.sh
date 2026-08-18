@@ -537,6 +537,7 @@ if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFCHAR"; fi
 # and -lz, exactly as the arm64 script does under the same flag.
 if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFVERIFY"; fi
 if [ "${ABSHIM_INFFAST:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFFAST"; fi
+if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ANCHORTIME"; fi
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PCPROF -DABSHIM_PERF"; fi
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
 # emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
@@ -851,7 +852,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt INFCHAR:infchar INFVERIFY:infverify INFFAST:inffast LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt INFCHAR:infchar INFVERIFY:infverify INFFAST:inffast ANCHORTIME:anchortime LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1252,6 +1253,7 @@ fi
 [ "${ABSHIM_INFCHAR:-0}" = 1 ] && case "$X86R_APK" in *infchar*) ;; *) X86R_APK="${X86R_APK%.apk}-infchar.apk";; esac
 [ "${ABSHIM_INFVERIFY:-0}" = 1 ] && case "$X86R_APK" in *infverify*) ;; *) X86R_APK="${X86R_APK%.apk}-infverify.apk";; esac
 [ "${ABSHIM_INFFAST:-0}" = 1 ] && case "$X86R_APK" in *inffast*) ;; *) X86R_APK="${X86R_APK%.apk}-inffast.apk";; esac
+[ "${ABSHIM_ANCHORTIME:-0}" = 1 ] && case "$X86R_APK" in *anchortime*) ;; *) X86R_APK="${X86R_APK%.apk}-anchortime.apk";; esac
 [ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
 # Carries the THRESHOLD in the name: two dials are different programs and must not share a file.
 [ "${ABSHIM_BELYIELD:-0}" = 1 ] && case "$X86R_APK" in *belyield*) ;; *) X86R_APK="${X86R_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac

@@ -54866,6 +54866,60 @@ which is what R775gs says is required.
   not survive contact with a stopwatch. ⛔ **Do not build on this number — price it with an experiment**,
   as R775mj/mk did for `inflate()` (which then measured null on the phone anyway).
 
-⇒ Status: the best-supported NEW lead this project has, and the first per-function profile of the owner's
-actual complaint taken on the owner's actual phone. Phone returned to `1ce6ef4b9140549e` and relaunched.
+⇒ Status: ⛔ **THE 23.5% HEADLINE IS REFUTED BY R775mr — a direct stopwatch measures 201 ms, a 9x
+overstatement, exactly as this entry's own third caveat warned.** What survives is the first per-function
+profile of the owner's complaint taken on the owner's actual phone. Phone returned to `1ce6ef4b9140549e` and relaunched.
 Evidence: `reports/shots/R775mq_a56_selector_pcprof.txt`, `R775mq_ghidra_anchor.txt`.
+
+---
+
+## ⛔📏 R775mr — **I PRICED MY OWN FINDING AND IT SHRANK 9x. The anchor parser is 201 ms, not 1,883 ms.** R775mq's headline is refuted by a stopwatch — by the exact caveat R775mq wrote.
+
+R775mq attributed **23.5% (1,883 ms)** of the A56 selector window to the UI layout-anchor parser and
+closed with: *"⛔ Do not build on this number — price it with an experiment."* `ABSHIM_ANCHORTIME` is that
+experiment: entry `engine+0x5d1b7c`, single exit `engine+0x5d1ce0` (checked across all 16 condition
+codes), nesting-aware, wall clock only.
+
+Measured on the A56, same route, same window:
+
+    [anchortime] 370001 calls, 1619 ms   <- at the tap
+    [anchortime] 392001 calls, 1820 ms   <- 8 s later
+
+    DELTA IN THE WINDOW:  22,000 calls, 201 ms  (9.1 us/call)
+    PCPROF said:          1,883 ms
+    ⇒ a 9x OVERSTATEMENT
+
+### The caveat that predicted it was already written down
+
+R775mq's own third caveat: *"PCPROF over-represents bridge-callers (R775lx). A parser making 9 PLT calls
+per invocation is exactly that shape, so its share is boundary-concentrated and should be treated as an
+upper-ish bound."* **It was, by 9x.** Writing the caveat is what made this cheap to catch; acting on the
+headline instead would have bought a caching scheme for a 10% item believed to be 24%.
+
+### 🔁 THE FOURTH TIME AN ATTRIBUTION FAILED A STOPWATCH HERE
+
+    SLOWPROF   LZMA range coder 44% of bytes    -> 0.86% of wall time      (24x, R773f)
+    PCPROF v1  string::compare 17.06%           -> 60x overstated vs brtime (R775go)
+    PCPROF v2  inflate() 4.91x on the mirror    -> NULL on the phone        (R775mo)
+    PCPROF v2  anchor parser 23.5%              -> 201 ms, 9x over          (here)
+
+⇒ **Every profiler this project owns has now overstated something by ≥9x at least once.** The rule that
+keeps surviving is the one in the trust order: an inter-call WALL CLOCK beats every share.
+
+### ✅ What the stopwatch DOES support — and it is not nothing
+
+    22,000 calls to parse layout anchors, for ONE selector open
+    201 ms = ~10% of a ~2,000 ms stall
+    9.1 us per call
+
+**22,000 string-parses to draw one screen of 21 tiles is repeated work by any standard**, and unlike a
+leaf substitution it is removable at the caller (parse once, cache the enum). But it is a **10% item, not
+a 24% one**, and this record's own history says a 10% attribution has a poor record of surviving into a
+measured win — `inflate()` was 8.7% here and measured null.
+
+⇒ Status: **the anchor parser is a real, cacheable inefficiency of ~200 ms, and NOT the explanation of
+the owner's stall.** The selector stall remains substantially unexplained, and the honest position is
+that no single item found so far accounts for it.
+
+⚠️ Phone returned to `1ce6ef4b9140549e` and relaunched; verified by reading the installed sha256.
+Evidence: `reports/shots/R775mr_a56_anchortime.txt`.

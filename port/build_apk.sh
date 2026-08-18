@@ -1032,6 +1032,11 @@ if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFVERIFY"
     case "$OUT_APK" in *infverify*) ;; *) OUT_APK="${OUT_APK%.apk}-infverify.apk" ;; esac
 fi
+# ABSHIM_ANCHORTIME=1 — R775mr. Times the UI layout-anchor parser (engine+0x5d1b7c). OBSERVATION ONLY.
+if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ANCHORTIME"
+    case "$OUT_APK" in *anchortime*) ;; *) OUT_APK="${OUT_APK%.apk}-anchortime.apk" ;; esac
+fi
 # ABSHIM_INFFAST=1 — R775ml. The SUBSTITUTION: inflate() served from host zlib, guest body skipped.
 if [ "${ABSHIM_INFFAST:-0}" = 1 ]; then
     MODS_EXTRA="$MODS_EXTRA infverify"; PNGDEC_LZ="-lz"

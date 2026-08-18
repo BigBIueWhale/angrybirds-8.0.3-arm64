@@ -8403,6 +8403,50 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
             g_iff_served, g_iff_declined);
 }
 #endif /* ABSHIM_INFFAST */
+
+#ifdef ABSHIM_ANCHORTIME
+/* R775mr: PRICE the UI layout-anchor parser with a stopwatch, because R775mq is an ATTRIBUTION and this
+ * record's standing rule is that attributions do not survive contact with one. `inflate()` is the fresh
+ * proof: 4.91x on the mirror by attribution, and a NULL on the phone when measured (R775mo).
+ *
+ * The target is engine+0x5d1b7c, named by Ghidra from its own strings — 'VCENTER', 'BOTTOM', 'BASELINE',
+ * 'VPIVOT', 'HCENTER', 'RIGHT', 'HPIVOT', 'Invalid anchor: {0}' — i.e. it resolves an anchor written as
+ * TEXT, with 9 calls to one PLT slot inside 552 bytes (compare against each keyword). Single exit at
+ * engine+0x5d1ce0, checked across all 16 condition codes.
+ *
+ * Two numbers, and the SECOND is the one that decides whether this is worth fixing:
+ *   how much WALL TIME the parser costs   -> is it actually expensive?
+ *   how many times it is CALLED           -> is it repeated work that could be cached?
+ * A parser costing 300 ms over 40 calls is a slow parser; the same 300 ms over 20,000 calls is the
+ * "work done every frame whether needed or not" category this record says is the one that pays. */
+static uc_hook g_at_e, g_at_x;
+static unsigned long g_at_calls, g_at_nest;
+static unsigned long long g_at_ns, g_at_t0;
+static void at_entry_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)uc;(void)a;(void)z;(void)u;
+    static int ann = 0;
+    if (!ann) { ann = 1; LOG("[anchortime] armed: entry engine+0x5d1b7c, exit engine+0x5d1ce0 "
+                            "(UI layout-anchor parser). OBSERVATION ONLY."); }
+    if (!g_at_nest) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+        g_at_t0 = (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+    g_at_nest++; g_at_calls++;
+}
+static void at_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
+{
+    (void)uc;(void)a;(void)z;(void)u;
+    if (!g_at_nest) return;
+    g_at_nest--;
+    if (!g_at_nest && g_at_t0) {
+        struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+        g_at_ns += ((unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec) - g_at_t0;
+        g_at_t0 = 0;
+    }
+    if ((g_at_calls % 2000ul) == 1ul)
+        LOG("[anchortime] %lu call(s), %llu ms total, %llu us/call",
+            g_at_calls, g_at_ns/1000000ull, g_at_calls ? (g_at_ns/1000ull)/g_at_calls : 0ull);
+}
+#endif /* ABSHIM_ANCHORTIME */
 #ifdef ABSHIM_LZMACALLER
 /* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
  * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
@@ -8533,6 +8577,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
         else
             LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
+    }
+#endif
+#ifdef ABSHIM_ANCHORTIME
+    {   uint64_t ae = (uint64_t)(RG_ENGINE + 0x5d1b7cu), ax = (uint64_t)(RG_ENGINE + 0x5d1ce0u);
+        if(uc_hook_add(G.cpu.uc,&g_at_e,UC_HOOK_CODE,(void*)at_entry_cb,0,ae,ae))
+            LOGE("[anchortime] entry hook FAILED");
+        else if(uc_hook_add(G.cpu.uc,&g_at_x,UC_HOOK_CODE,(void*)at_exit_cb,0,ax,ax))
+            LOGE("[anchortime] exit hook FAILED — timing would be meaningless");
+        else LOG("[anchortime] armed at engine+0x5d1b7c / exit 0x5d1ce0 (UI anchor parser)");
     }
 #endif
 #ifdef ABSHIM_INFFAST
