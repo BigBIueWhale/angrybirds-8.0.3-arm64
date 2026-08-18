@@ -53001,6 +53001,25 @@ repro against the now-committed tree, then bump the hashes and commit the stamp.
 order.** That sequence is unremarkable with a clear head and is exactly the kind of thing a tired session
 gets wrong, so it is written down rather than attempted at 06:40 after two prior self-corrections.
 
+### ⚠️ CAVEAT ON THE "WAY THROUGH" ABOVE — it is UNVERIFIED and probably incomplete
+
+R775li presents a two-commit sequence (revert `out/` → commit CODE only → rebuild → repro → bump →
+commit stamp) as the escape from the ordering circle. **It was never executed, and reasoning it through
+afterwards it likely fails at step 2:** the moment the build scripts change, `test_artifactfresh` reports
+every doc-pinned artifact as built from different sources than the tree has, and `out/` cannot hold an
+artifact matching BOTH the old stamp and the new code — with `ABSHIM_ASPECTSUB` defaulting on, the plain
+filename no longer produces `6a8ee34306be86c5` at all.
+
+**So the escape route is a hypothesis, not a recipe.** A likelier shape is a scratch branch: commit the
+promotion there, run `clean_clone_repro --full` against that committed content to earn the stamp, then
+bring branch + stamp onto the main line as one gate-passing commit. That is also untested.
+
+**Recorded because an untested procedure written down as "the way through" is exactly the trap this file
+keeps documenting** — a plausible-sounding instruction that nobody has run, indistinguishable from a
+verified one once it is in the record. R775ke's dead recovery path and the six "cited but never run"
+checks are the same defect. The next session should treat the sequence above as a starting hypothesis
+and expect to debug it, not follow it.
+
 ⚠️ **The ordering is not an accident of this change** — any promotion that alters the DELIVERABLE'S BYTES
 hits it: GBINS (R775gy) and any future one. The record did not contain it. Now it does.
 
