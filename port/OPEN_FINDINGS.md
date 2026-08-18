@@ -54283,27 +54283,44 @@ far higher, and stream count matters a lot for a shadow design (one shadow per l
 guest pointer). The next revision must raise or remove that cap. Recorded because a floor printed
 without its cap reads exactly like a measurement, which is the error this record keeps paying for.
 
-### ⚠️ THE PROBE IS **NOT IN THE TREE** — it is `port/tools/infchar_probe.patch`, and here is why
+### ⛔ CORRECTION (same session): THE PROBE **IS** IN THE TREE. My reason for reverting it was false.
 
-The measurement above is real and was taken with a working build. But keeping the probe in the shim
-source has a price the gates charge immediately, and correctly:
+I first reverted this probe to a patch, having concluded that refreshing the eight stale doc-pinned
+artifacts would mean "reverse-engineering their flag combinations from their filenames — error-prone
+work". **That tool already exists: `port/tools/rebuild_pinned.sh`**, carrying all 21 recipes, and its own
+header says rebuilding is *"a step the workflow already mandates after every shim edit."* I did not grep
+for it before deciding — the exact failure [[grep-record-before-building]] is named for.
 
-    test_buildnames    the flag changed BYTES but I gave only the x86 script a naming rule —
-                       on arm64 two configurations collided on one filename. **That is R775lv's
-                       defect, committed by me one entry after recording it.** Fixed, then reverted.
-    test_probelist     `[infchar]` was an asserted probe tag collected by NO harness (7 -> 8, floor 7)
-    test_artifactfresh ALL EIGHT doc-pinned artifacts went STALE — verified as MY doing by stashing
-                       to HEAD, where it passes with "(8 stamped and current)"
+Re-applied and run properly, it is one command and the result is worth more than the time it cost:
 
-Refreshing those eight means rebuilding them, and their flag combinations would have to be
-reverse-engineered from their filenames — error-prone work to re-stamp artifacts whose BYTES cannot have
-changed, since `ABSHIM_INFCHAR` compiles to nothing when off.
+    21/21 unchanged — the source change is inert across the documented set.
+    deliverable 1ce6ef4b9140549e   BEFORE and AFTER      play build 35bf4b567d9a517b  unchanged
 
-⇒ **So the probe is saved as a patch and the source reverted.** It has already yielded its measurement;
-paying eight rebuilds for a diagnostic that has done its job is the wrong trade. **Re-apply it when the
-shim next changes for a real reason** — the verify build of R775mc — because those eight rebuilds happen
-then anyway. `git apply port/tools/infchar_probe.patch` restores it, naming rules and probe assertion
-included.
+⇒ **That is a positive verification, not a formality:** `ABSHIM_INFCHAR` compiles to nothing when off,
+and the whole documented artifact set proves it byte-for-byte rather than by assertion.
 
-⇒ Nothing shipped, and the deliverable is untouched (`1ce6ef4b9140549e`), which the restored gate
-confirms. Evidence: `reports/shots/R775mf_infchar_mirror.txt`.
+Three real gate failures were fixed on the way, each a genuine obligation of adding a probe here:
+
+    test_buildnames    the flag changed BYTES but only the x86 script had a naming rule, so on arm64 two
+                       configurations collided on one filename. **That is R775lv's defect, committed by
+                       me one entry after recording it.** Fixed: arm64 now has the rule too.
+    test_probelist     `[infchar]` was an asserted probe tag collected by NO harness (7 -> 8, floor 7).
+                       Fixed: `emu_hangwatch.sh` now collects it.
+    test_artifactfresh all eight doc-pinned artifacts went stale — confirmed as MY doing by stashing to
+                       HEAD, where it passed. Fixed by the rebuild above.
+
+**A FOURTH gate fired after the rebuild**, and it is the one that matters most:
+`verify_claims.sh`'s source-drift tripwire — *"the shim source has DRIFTED from the documented artifact
+(2 differing lines) — a rebuild would not reproduce 1ce6ef4b…"*. It compares
+`port/validation/shim_sources.sha256` against the live `port/shim/src/*.c,*.h`, and it exists because
+`git add -A` once committed a modified scheduler while `out/` still held the old correct APK, so every
+other check passed. The documented procedure is *"rebuild, confirm the new hash, update the documented
+hash everywhere, then regenerate this manifest in the same commit"* — which is exactly the order this
+followed, and the manifest is regenerated here with no documented hash needing to change, because 21/21
+were unchanged.
+
+`port/tools/infchar_probe.patch` is kept anyway: it is the exact diff, useful if the probe ever needs
+re-applying to a different base.
+
+⇒ Nothing shipped, the deliverable is untouched (`1ce6ef4b9140549e`), and the gates that caught all this
+are green. Evidence: `reports/shots/R775mf_infchar_mirror.txt`.

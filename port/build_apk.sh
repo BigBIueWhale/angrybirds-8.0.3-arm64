@@ -163,6 +163,12 @@ fi
 # natively rather than hand-finding them one at a time.
 # ⚠️ It lowers the scheduler slice 16 ms -> 1 ms so bridge-free guest code is not under-sampled, so
 # ABSOLUTE times under this build are not shipping times. The DISTRIBUTION is what transfers.
+# ABSHIM_INFCHAR=1 — R775mf. Characterises zlib inflate() (engine+0x75586c, confirmed R775me):
+# call count, buffer sizes, flush modes, distinct streams. OBSERVATION ONLY, writes nothing.
+if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFCHAR"; fi
+# R775mf: INFCHAR changes the shipped bytes, so it MUST change the artifact name — the exact defect
+# R775lv recorded for PCPROF, which I then repeated here one entry later. test_buildnames caught it.
+[ "${ABSHIM_INFCHAR:-0}" = 1 ] && case "$OUT_APK" in *infchar*) ;; *) OUT_APK="${OUT_APK%.apk}-infchar.apk" ;; esac
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PCPROF -DABSHIM_PERF"   # PERF supplies stub_bridge_ns()
     case "$OUT_APK" in

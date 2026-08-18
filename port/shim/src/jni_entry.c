@@ -8100,6 +8100,65 @@ static void rf_entry(uc_engine *uc, uint64_t a, uint32_t z, void *u){
         LOG("[rowfast] %lu row(s) served natively, %lu declined to the guest", rf_served, rf_declined);
 }
 #endif
+#ifdef ABSHIM_INFCHAR
+/* R775mf: CHARACTERISE zlib inflate() before proposing to replace it.
+ *
+ * R775mc priced a native inflate(); R775md/me bounded and partly named its surface. The next step is
+ * NOT a replacement — it is finding out what the calls actually look like, because every design
+ * question depends on facts nobody has measured: how many calls per screen, how big the buffers are,
+ * whether streams are reused, and whether the guest drives it incrementally or with Z_FINISH.
+ *
+ * OBSERVATION ONLY. Hooks the ENTRY of inflate() (engine+0x75586c, CONFIRMED from 18 zlib error strings
+ * by R775me) and writes nothing. No exit hook is needed: z_stream carries total_in/total_out, so the
+ * DELTA between consecutive calls on the same stream is exactly what the previous call consumed and
+ * produced — the whole characterisation, for one hook and no state machine.
+ *
+ * z_stream layout (32-bit, zlib 1.2.8):
+ *   +0x00 next_in  +0x04 avail_in  +0x08 total_in
+ *   +0x0c next_out +0x10 avail_out +0x14 total_out
+ *   +0x18 msg      +0x1c state     +0x20 zalloc  +0x24 zfree
+ * The layout is ASSERTED, not assumed: `state` (+0x1c) must be a plausible guest heap pointer. A layout
+ * mismatch would otherwise produce confident nonsense — the failure this file keeps recording — so
+ * mismatches are counted and the first few logged with their raw words. */
+static uc_hook g_infchar_hook;
+static unsigned long g_ic_calls, g_ic_badlayout;
+static unsigned long long g_ic_in_total, g_ic_out_total;
+static uint32_t g_ic_seen[16]; static unsigned g_ic_nseen;
+static unsigned long g_ic_flush[8];
+static void infchar_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr;(void)size;(void)ud;
+    static int announced = 0;
+    if (!announced) { announced = 1;
+        LOG("[infchar] armed at engine+0x75586c (zlib inflate(), confirmed R775me). OBSERVATION ONLY — "
+            "counts calls, buffer sizes, flush modes and distinct streams. Writes nothing."); }
+    uint32_t strm = 0, flush = 0, f[9];
+    uc_reg_read(uc, UC_ARM_REG_R0, &strm);
+    uc_reg_read(uc, UC_ARM_REG_R1, &flush);
+    if (!strm) { g_ic_badlayout++; return; }
+    { unsigned i; for (i = 0; i < 9; i++)
+        if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) { g_ic_badlayout++; return; } }
+    if (f[7] < 0x40000000u || f[7] >= 0x80000000u) {      /* state must live in the guest heap */
+        if (g_ic_badlayout < 4ul)
+            LOG("[infchar] LAYOUT MISMATCH: strm=0x%08x state=0x%08x (expected guest heap) "
+                "words=%08x %08x %08x %08x", strm, f[7], f[0], f[1], f[3], f[4]);
+        g_ic_badlayout++; return;
+    }
+    g_ic_calls++;
+    g_ic_flush[flush & 7u]++;
+    g_ic_in_total  += f[1];
+    g_ic_out_total += f[4];
+    { unsigned k; for (k = 0; k < g_ic_nseen; k++) if (g_ic_seen[k] == strm) break;
+      if (k == g_ic_nseen && g_ic_nseen < 16u) g_ic_seen[g_ic_nseen++] = strm; }
+    if ((g_ic_calls % 2000ul) == 1ul)
+        LOG("[infchar] %lu call(s), %u distinct stream(s) (cap 16), mean avail_in %llu / avail_out %llu, "
+            "flush n0=%lu n1=%lu n2=%lu n4=%lu, layout-mismatch %lu",
+            g_ic_calls, g_ic_nseen,
+            (unsigned long long)(g_ic_in_total / (g_ic_calls?g_ic_calls:1ul)),
+            (unsigned long long)(g_ic_out_total / (g_ic_calls?g_ic_calls:1ul)),
+            g_ic_flush[0], g_ic_flush[1], g_ic_flush[2], g_ic_flush[4], g_ic_badlayout);
+}
+#endif /* ABSHIM_INFCHAR */
 #ifdef ABSHIM_LZMACALLER
 /* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
  * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
@@ -8230,6 +8289,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
         else
             LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
+    }
+#endif
+#ifdef ABSHIM_INFCHAR
+    {   uint64_t ia = (uint64_t)(RG_ENGINE + 0x75586cu);
+        if(uc_hook_add(G.cpu.uc,&g_infchar_hook,UC_HOOK_CODE,(void*)infchar_cb,0,ia,ia))
+            LOGE("[infchar] uc_hook_add FAILED — no inflate() characterisation will be produced");
+        else
+            LOG("[infchar] armed at engine+0x75586c (zlib inflate)");
     }
 #endif
 #if defined(ABSHIM_ZFAST) || defined(ABSHIM_ZFVERIFY)

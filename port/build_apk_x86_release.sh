@@ -526,6 +526,9 @@ if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_SHEETTIME";
 # -DABSHIM_PERF comes with it because PCPROF v2 splits each interval into bridge BODY vs OVERHEAD and
 # the body figure comes from stub_bridge_ns(), which PERF supplies; arm64 pairs them the same way
 # (build_apk.sh:167). Without PERF the split silently reads as all-overhead.
+# ABSHIM_INFCHAR=1 — R775mf. Characterises zlib inflate() (engine+0x75586c, confirmed R775me):
+# call count, buffer sizes, flush modes, distinct streams. OBSERVATION ONLY, writes nothing.
+if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFCHAR"; fi
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PCPROF -DABSHIM_PERF"; fi
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
 # emulated remainder. The remainder is the ceiling on what a native decode substitution could recover,
@@ -840,7 +843,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $CUTFLAG ${SANFLAG:-} -Wno-unused -I/opt/
 # not, and each entry below is a tag this repo has actually shipped.
 for _p in ASSETRO:assetro CALLCOST:callcost LUAWHO:luawho OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           BRTIME:brtime GWALK:gwalk GBINSCK:gbinsck SLOWPROF:slowprof PCPROF:pcprof MIXIDLE:mixidle SHEETTIME:sheettime \
-          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
+          STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast PNGSPAN:pngspan ROWSPLIT:rowsplit PNGCALLER:pngcaller PNGSTRUCT:pngstruct ROWVERIFY:rowverify PNGERRCNT:pngerrcnt INFCHAR:infchar LZMACALLER:lzmacaller ROWFAST:rowfast LZMASINK:lzmasink LZMASPAN:lzmaspan; do
     _f=${_p%%:*}; _s=${_p##*:}
     eval "_on=\${ABSHIM_$_f:-0}"
     [ "$_on" = 1 ] || continue
@@ -1238,6 +1241,7 @@ fi
 # have put a PCPROF binary under a non-PCPROF name, which is this project's defining defect: a number
 # attributed to the wrong binary.
 [ "${ABSHIM_PCPROF:-0}" = 1 ] && case "$X86R_APK" in *pcprof*) ;; *) X86R_APK="${X86R_APK%.apk}-pcprof.apk";; esac
+[ "${ABSHIM_INFCHAR:-0}" = 1 ] && case "$X86R_APK" in *infchar*) ;; *) X86R_APK="${X86R_APK%.apk}-infchar.apk";; esac
 [ "${ABSHIM_BELFAIR:-0}" = 1 ] && case "$X86R_APK" in *belfair*) ;; *) X86R_APK="${X86R_APK%.apk}-belfair.apk";; esac
 # Carries the THRESHOLD in the name: two dials are different programs and must not share a file.
 [ "${ABSHIM_BELYIELD:-0}" = 1 ] && case "$X86R_APK" in *belyield*) ;; *) X86R_APK="${X86R_APK%.apk}-belyield${ABSHIM_BELYIELD_MS:-100}ms.apk";; esac
