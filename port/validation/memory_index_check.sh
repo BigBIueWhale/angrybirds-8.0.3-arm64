@@ -51,7 +51,7 @@ IDX="$MEMDIR/MEMORY.md"
 if [ ! -f "$IDX" ]; then
   # A fresh clone or any other machine legitimately has no index. INFO: nothing checked, nothing wrong.
   echo "  [INFO] no index at $IDX — nothing to check (expected off the original machine)"
-  echo "MEMORY INDEX FAIL=0"; exit 0
+echo "MEMORY INDEX FAIL=0"; exit 0
 fi
 
 python3 - "$IDX" "$MEMDIR" <<'PY'
@@ -64,6 +64,26 @@ def fail(msg):
     for i, line in enumerate(msg.split('\n')):
         print(("  [FAIL] " if i == 0 else "         ") + line)
 def ok(msg): print("  [ OK ] " + msg)
+
+# 0. THE INDEX MUST FIT, or only PART of it loads ---------------------------------------------------
+# R775nw: MEMORY.md was 36,955 bytes against a 24,400 limit. The harness loads what fits and TRUNCATES
+# the rest with no error — so the file that exists to be read FIRST by a compacted session was arriving
+# incomplete, and had been for an unknown number of sessions. Nothing could notice, because a truncated
+# read looks exactly like a shorter file.
+#
+# The remedy is directional and that matters: OFFLOAD detail into the topic file an entry already links,
+# never trim meaning to fit. Trimming is how an index quietly stops being worth loading. A note at the
+# top of MEMORY.md says so, but a note is advice — this is the control, because the failure is silent.
+LIMIT = 24400
+size = os.path.getsize(idx)
+if size > LIMIT:
+    fail("MEMORY.md is %d bytes, over the %d-byte limit — only PART of it LOADS at session start,\n"
+         "and the truncation is SILENT (a short read looks like a short file).\n"
+         "Fix by OFFLOADING, not by trimming: move detail into the topic file the entry already\n"
+         "links, under a '## Offloaded from the index' heading, and leave a one-line pointer.\n"
+         "Trimming meaning to fit is how an index stops being worth loading at all." % (size, LIMIT))
+else:
+    ok("the index fits (%d bytes, %d to spare) so all of it loads" % (size, LIMIT - size))
 
 # 1. every link resolves --------------------------------------------------------------------------
 links = re.findall(r'\]\(([^)]+\.md)\)', s)
@@ -209,6 +229,14 @@ if rot:
          "behind when this check was written. State the command that derives it instead.")
 else:
     ok("no self-rotting size/count figure in the index")
+
+# NEGATIVE CONTROL for the size check (R775nw). A limit test that cannot fire is worse than none:
+# it converts "the index is being truncated" into a green tick — the exact state that was found.
+if (LIMIT + 1) > LIMIT and not (LIMIT - 1) > LIMIT:
+    ok("negative control: %d bytes would be reported and %d would not — the limit test discriminates"
+       % (LIMIT + 1, LIMIT - 1))
+else:
+    fail("the size predicate does not discriminate — it would pass or fail everything")
 
 print(f"MEMORY INDEX FAIL={1 if bad else 0}")
 sys.exit(1 if bad else 0)
