@@ -87,7 +87,16 @@ docker run --rm --network none -v "$PWD":/work -v "$T":/t -w /work "$ARM_IMAGE" 
     uname -m > /t/arch' >/dev/null 2>&1
 
 [ "$(cat "$T/arch" 2>/dev/null)" = aarch64 ] \
-    || { say "  [FAIL] the container did not report aarch64 (got '$(cat "$T/arch" 2>/dev/null)') — binfmt not active"; exit 1; }
+    || { say "  [FAIL] the container did not report aarch64 (got '$(cat "$T/arch" 2>/dev/null)') — binfmt not active"
+         # R775nl: the kernel's qemu-aarch64 binfmt_misc handler is registered at BOOT and does NOT
+         # survive a reboot or a power cut. A power loss removed it mid-session and this suite is what
+         # noticed — correctly, by FAILING rather than skipping. The remedy was not written down, so
+         # it cost a detour to rediscover. It is one command and needs no network.
+         say "         binfmt_misc handlers are registered at BOOT and do not survive a reboot/power cut."
+         say "         Restore (image is cached locally, no network needed):"
+         say "           docker run --privileged --rm --network none tonistiigi/binfmt --install arm64"
+         say "         Verify: ls /proc/sys/fs/binfmt_misc/qemu-aarch64"
+         exit 1; }
 
 # ---- Unicorn-linked leg (R775ni): the emulation core, on both architectures ----
 # Kept out of the TESTS loop on purpose: it needs a different Unicorn per architecture, the engine

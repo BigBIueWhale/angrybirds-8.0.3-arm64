@@ -296,6 +296,32 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ⛔ **R775nk — THE ASSET RE-OPEN CACHE IS NOT A LEVER. Killed before building it.**
+> The lead was memory's own framing: opening the selector re-reads a fixed set of files, so it is
+> *"fixed repeated work that could be avoided, not just optimised"*. Built a mirror with
+> `ABSHIM_SHEETTIME` and captured every asset open through one launch + selector + a played level:
+>
+>     998 opens, 754 distinct  ->  244 of them (24%) are re-opens of a file already read
+>
+> A 3.7x redundancy on `.sheet.json` alone, which looks like an obvious win. It is not, and the
+> reason is the whole finding: **a re-open is CHEAPER than a first open — mean 1.54 ms vs 2.47 ms.**
+> The engine already caches the expensive part (the decoded texture); a repeat pays only the
+> 240-byte descriptor read. Eliminating every re-open in the session would save **~361 ms spread
+> across the entire run**, not per selector open, against a ~2,000 ms selector stall.
+>
+> ⚠️ **AND THE NAIVE READING SAID THE OPPOSITE — 6,114 ms, "59% of all load time", which is an
+> ARTIFACT.** `[sheettime]`'s `gap=` is INTER-CALL WALL CLOCK: it captures everything that happened
+> between two opens, not the cost of the file. Three outliers carried it — 3,166 ms attributed to
+> `TEXTS_DAILY_CHALLENGE.dat`, 2,208 ms to a shader include `varyings.sh`, 1,233 ms to `audio.lua`.
+> A localization .dat does not take 3.2 seconds to read; the app was doing something else and the
+> gap swallowed it. The top 8 gaps alone are 69% of the total. **The median and the total told
+> opposite stories, and the median was right** — repeats are cheap. Trimming gaps above 20 ms turns
+> 6,114 ms into 361 ms. Same trap as every profiler in this record: an attribution is not a cost.
+>
+> This transfers off the mirror because the conclusion is a MECHANISM (the engine caches decoded
+> textures, so a re-open is a descriptor read) and a WITHIN-RUN comparison, not an absolute timing
+> (R775kg). What does not transfer, and was not claimed, is any millisecond figure for the A56.
+>
 > **DELIVERABLE CHAIN, 2026-08-19 (three promotions in one session, all correctness):**
 > `774f48f6a8c53e0f` (R775my, INFFAST promoted — and the build the phone still holds)
 > → `f5de6de9e7cb3a9f` (R775nd, window-format retry guarded by *consumed* nothing, not *produced* nothing)
