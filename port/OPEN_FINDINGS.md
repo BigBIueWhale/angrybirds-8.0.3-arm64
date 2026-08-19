@@ -296,6 +296,31 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 👁️ **R775nu — I LOOKED AT THE SCREEN. Four builds changed the texture path and nobody had.**
+> The loudest rule in this record is that a rendering-path change is NOT validated by a row or unit
+> check, because `ABSHIM_ROWFAST` shipped byte-perfect rows over 38,001 comparisons and drew a FLAT
+> YELLOW MENU. R775nd/ne/nf all changed the inflate path, which is what PRODUCES textures, and every
+> check I ran on them was a counter or a checksum. That is precisely the shape the rule forbids.
+>
+> Looked at two SETTLED frames from the mirror running today's hardened shim:
+>   • tutorial card — sky gradient, textured terrain, slingshot with trajectory dots, red bird,
+>     stone, yellow-bordered card, orange confirm button, SCORE 0, queued birds at left
+>   • LEVEL CLEARED end card — glowing gold stars, score 42840, all THREE action buttons present
+>     (list / replay / next), bird, HUD counters, dimmed level behind
+> Full texture detail, gradients, glows and glyphs. Nothing flat, nothing blank, no missing art.
+>
+> ⚠️ **WHAT THIS IS NOT.** `screen_equiv.sh` could NOT be run for today's build, and the reason is
+> worth writing down rather than quietly skipping: every stored reference is a 2340x1080 A56
+> capture and these frames are 640x320 from the mirror. Comparing them would conflate a BUILD
+> difference with a DEVICE difference and produce a number that means nothing. `test_screencontent`
+> passes, but it validates the CHECKER against its fixtures — it does not look at today's frames.
+> So: the eyes-check is done and positive; the quantitative same-device comparison is device-gated
+> and lands in `device_accept.sh`.
+>
+> ⚠️ And the rule's second half applies to me twice over: *"I described what was PRESENT and missed
+> what was ABSENT — the owner caught both."* I checked for absence deliberately (buttons, logo,
+> sky, hills, HUD) and found none missing. That is a report of what I looked for, not a guarantee.
+>
 > ⛔ **R775nr — THE LUA-VM ARM64 REFACTOR IS ANSWERED: IT BUYS NOTHING. Do not start it.**
 > `run_decisions.sh`'s luareach experiment exists to decide one thing before a large refactor is
 > begun: *would extracting the native Lua VM out of `jni_entry.c` into its own translation unit let
