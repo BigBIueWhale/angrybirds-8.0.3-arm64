@@ -38,6 +38,7 @@ APK="${1:-out/angrybirds-8.0.3-arm64.apk}"
 [ -f "$APK" ] || { bad "no such APK: $APK"; exit 1; }
 WANT=$(sha256sum "$APK" | cut -c1-16)
 
+T_EL=$(mktemp); trap 'rm -f "$T_EL"' EXIT      # replaced by the restore trap below
 ADB=$(resolve_adb 2>/dev/null) || ADB=adb
 DEV=$("$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}')
 if [ -z "$DEV" ]; then
@@ -64,7 +65,11 @@ restore(){
         return
     fi
     echo "== restoring the play build (runs even on failure — that is the point) =="
+    # Rehearsed R775np: this correctly REFUSES with INSTALL_FAILED_NO_MATCHING_ABIS when the attached
+    # device is not arm64 (an x86 emulator). That is right — it will not install a build it cannot
+    # vouch for — and it is why this file is for the A56, not for emulator rehearsal of the full chain.
     bash port/validation/restore_clean.sh 2>&1 | tail -4 | sed 's/^/    /'
+    rm -f "$T_EL"
 }
 trap restore EXIT
 
@@ -83,14 +88,27 @@ fi
 
 echo "== 3/5 it launches, renders, and does not die =="
 bash port/validation/phone_anr_check.sh 2>&1 | tail -6 | sed 's/^/    /'
-bash port/validation/phone_enter_level.sh 2>&1 | tail -8 | sed 's/^/    /'
+bash port/validation/phone_enter_level.sh > "$T_EL" 2>&1; EL=$?
+tail -8 "$T_EL" | sed 's/^/    /'
+[ "$EL" -eq 0 ] && ok "reached gameplay" \
+                || bad "did NOT reach gameplay (exit $EL) — see above"
 
 echo "== 4/5 the inflate substitution behaves ON ARM64 (the gap the mirror cannot close) =="
+# R775np: THIS LEG IS ONLY MEANINGFUL IF THE APP ACTUALLY RAN. Rehearsing on an emulator, level entry
+# refused (its taps are pinned to 2340x1080) so the game never decoded anything — and this leg then
+# announced "the substitution may be declining everything", which is a frightening claim about a build
+# that was never exercised. An absent measurement must never be reported as a bad measurement; that is
+# the same vacuity rule this repo applies to skips, pointed the other way.
 LOG=$("$ADB" logcat -d -s abshim 2>/dev/null | grep -a 'inffast' | tail -3)
 printf '%s\n' "$LOG" | sed 's/^/    /'
 SERVED=$(printf '%s' "$LOG" | sed -nE 's/.*\[inffast\] ([0-9]+) call\(s\) served.*/\1/p' | tail -1)
 if [ -n "$SERVED" ] && [ "$SERVED" -gt 0 ]; then ok "$SERVED call(s) served natively"
-else bad "no inffast serving observed — the substitution may be declining everything"; fi
+elif [ "$EL" -ne 0 ]; then
+    bad "NOT MEASURED: the app never reached gameplay, so inflate() was never exercised."
+    printf '         This says nothing about the substitution — fix leg 3 first.\n'
+else
+    bad "the app ran but inffast served nothing — the substitution is declining everything"
+fi
 for k in 'joined-mid-stream' 'missed-call' 'total_in-drift'; do
     v=$(printf '%s' "$LOG" | sed -nE "s/.*$k ([0-9]+).*/\1/p" | tail -1)
     [ -z "$v" ] && { note "$k not reported (older build?)"; continue; }
