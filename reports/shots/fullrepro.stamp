@@ -1,7 +1,7 @@
-commit	d3068873e18bcfc60c120b462831fde483dd03ad
-apk	f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40
-play_apk	e6b6af2b21dbec489f9dd727219ce305735d0d0a103eb271965ab00d21aecbca
+commit	6fc006f17893327b064fb317447cd2b8fea578cb
+apk	fd2edac197ad5a425d8652834c205c9ecaf9c75af96479e28b712ae11b191b1b
+play_apk	909d5a9d645aa297968d0a563f814224f5c0d7d620f6e437b73c251a8a79f773
 play_name	angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk
 entrypoint	port/reproduce.sh
-image	sha256:35ac63f53522
+image	sha256:870f6d9c9d20
 toolchain	apksigner=31.0.2-1 zipalign=1:10.0.0+r36-1 zip=3.0-12build2 python3=3.10.6-1~22.04.1 jdk=17.0.19+10-1~22.04.2 ndk=android-ndk-r26d
