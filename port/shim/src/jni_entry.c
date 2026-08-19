@@ -8466,6 +8466,13 @@ static void at_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
  * cannot double-count; a span is closed only when its depth returns to zero. */
 static uc_hook g_rt_re, g_rt_rx, g_rt_ie, g_rt_ix;
 static unsigned long g_rt_rows, g_rt_idats, g_rt_rdepth, g_rt_idepth;
+/* R775mu: one level deeper. R775mt left the IDAT reader at 71.6% of the row path without saying how much
+ * of THAT is inflate() versus the reader's own byte-pumping. Same nested-span technique, same known
+ * addresses (inflate entry 0x75586c / single exit 0x755cf8, R775mh). idat_own = idat_incl - inf_incl,
+ * and that difference is what a native IDAT reader would remove that INFFAST could not. */
+static uc_hook g_rt_fe, g_rt_fx;
+static unsigned long g_rt_infs, g_rt_fdepth;
+static unsigned long long g_rt_inf_ns, g_rt_f0;
 static unsigned long long g_rt_row_ns, g_rt_idat_ns, g_rt_r0, g_rt_i0;
 static unsigned long long rt_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
     return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
@@ -8477,9 +8484,17 @@ static void rt_row_x(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)
     if(!g_rt_rdepth) return; g_rt_rdepth--;
     if(!g_rt_rdepth && g_rt_r0){ g_rt_row_ns += rt_now()-g_rt_r0; g_rt_r0=0; }
     if((g_rt_rows % 4000ul)==1ul)
-        LOG("[rowtime] rows=%lu row_incl=%llums | idat=%lu idat_incl=%llums | ROW-DRIVER OWN=%llums",
+        LOG("[rowtime] rows=%lu row_incl=%llums | idat=%lu idat_incl=%llums | inflate=%lu inf_incl=%llums "
+            "|| ROW-DRIVER OWN=%llums  IDAT OWN=%llums",
             g_rt_rows, g_rt_row_ns/1000000ull, g_rt_idats, g_rt_idat_ns/1000000ull,
-            (g_rt_row_ns>g_rt_idat_ns?(g_rt_row_ns-g_rt_idat_ns):0ull)/1000000ull); }
+            g_rt_infs, g_rt_inf_ns/1000000ull,
+            (g_rt_row_ns>g_rt_idat_ns?(g_rt_row_ns-g_rt_idat_ns):0ull)/1000000ull,
+            (g_rt_idat_ns>g_rt_inf_ns?(g_rt_idat_ns-g_rt_inf_ns):0ull)/1000000ull); }
+static void rt_inf_e(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    if(!g_rt_fdepth) g_rt_f0=rt_now(); g_rt_fdepth++; g_rt_infs++; }
+static void rt_inf_x(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    if(!g_rt_fdepth) return; g_rt_fdepth--;
+    if(!g_rt_fdepth && g_rt_f0){ g_rt_inf_ns += rt_now()-g_rt_f0; g_rt_f0=0; } }
 static void rt_idat_e(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
     if(!g_rt_idepth) g_rt_i0=rt_now(); g_rt_idepth++; g_rt_idats++; }
 static void rt_idat_x(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
@@ -8621,7 +8636,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
 #ifdef ABSHIM_ROWTIME
     {   uint64_t re=(uint64_t)(RG_ENGINE+0x6ed240u), rx=(uint64_t)(RG_ENGINE+0x6ed3dcu);
         uint64_t ie=(uint64_t)(RG_ENGINE+0x6fa070u), ix=(uint64_t)(RG_ENGINE+0x6fa2bcu);
-        if(uc_hook_add(G.cpu.uc,&g_rt_re,UC_HOOK_CODE,(void*)rt_row_e,0,re,re) ||
+        uint64_t fe=(uint64_t)(RG_ENGINE+0x75586cu), fx=(uint64_t)(RG_ENGINE+0x755cf8u);
+        if(uc_hook_add(G.cpu.uc,&g_rt_fe,UC_HOOK_CODE,(void*)rt_inf_e,0,fe,fe) ||
+           uc_hook_add(G.cpu.uc,&g_rt_fx,UC_HOOK_CODE,(void*)rt_inf_x,0,fx,fx) ||
+           uc_hook_add(G.cpu.uc,&g_rt_re,UC_HOOK_CODE,(void*)rt_row_e,0,re,re) ||
            uc_hook_add(G.cpu.uc,&g_rt_rx,UC_HOOK_CODE,(void*)rt_row_x,0,rx,rx) ||
            uc_hook_add(G.cpu.uc,&g_rt_ie,UC_HOOK_CODE,(void*)rt_idat_e,0,ie,ie) ||
            uc_hook_add(G.cpu.uc,&g_rt_ix,UC_HOOK_CODE,(void*)rt_idat_x,0,ix,ix))

@@ -55025,6 +55025,53 @@ cost is not the decompressor — it is the emulated code that drives it**, which
 * It does **not** identify a fix. A 940-byte emulated byte-pump is not obviously replaceable, and this
   record's four consecutive attribution failures say the next step is a price, not a build.
 
-⇒ Status: for the first time the PNG cost is split by a trusted instrument on the target hardware, and
-the answer is **the emulated IDAT driver, not the decompressor and not the filters.** Phone returned to
+⇒ Status: ⛔ **REVERSED BY R775mu — measuring one level deeper puts `inflate()` at 65.6% and the IDAT
+reader's OWN work at 5.1%. The subtraction here was right; the interpretation of what filled the span was
+not.** Phone returned to
 `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mt_a56_rowtime.txt`.
+
+---
+
+## 🔄🔴 R775mu — **ONE LEVEL DEEPER REVERSES R775mt: `inflate()` IS 65.6% of the row path, and the IDAT reader's own work is only 5%.** Which means R775mo's null was probably a POWER problem, not an absent effect.
+
+R775mt measured the IDAT reader at 71.6% of the row path and concluded *"the cost is not the
+decompressor — it is the emulated code that drives it."* **That conclusion did not survive measuring one
+level further down.** Same technique, same known addresses (`inflate` entry `0x75586c`, single exit
+`0x755cf8`, R775mh), on the A56:
+
+    png_read_row INCLUSIVE            6522 ms   100.0%
+      libpng IDAT reader (nested)     4616 ms    70.8%
+        zlib inflate() (nested)       4280 ms    65.6%   <-- THE COST
+      IDAT reader's OWN work           335 ms     5.1%
+      row driver's OWN work           1906 ms    29.2%
+    48,001 rows / 50,582 inflate calls
+
+**`inflate()` dominates after all.** R775mt's "byte-pump" was 335 ms, not 3,984 ms — its subtraction was
+right, its *interpretation* of what filled the span was wrong, because it had not measured the next
+level. Three entries, three different answers, each from measuring rather than reasoning: R775lr said
+inflate (PCPROF), R775mt said the driver (one wall clock), R775mu says inflate (two wall clocks).
+
+### 🔑 SO WHY DID REPLACING `inflate()` MEASURE NOTHING (R775mo)?
+
+Almost certainly **because the A/B could not have seen it.**
+
+    emulated inflate on the A56   84.6 us/call   (50,582 calls, 4,280 ms cumulative)
+    the same thing on the mirror  22.5 us/call   -> the PHONE is 3.8x slower per call
+
+The phone should therefore benefit MORE from the substitution, not less. But R775mo measured **one
+selector open**, while 4,280 ms is cumulative across a session. If a single open carries even a quarter
+of that decode, a 5x win is **~214-428 ms — at or below the baseline arm's own 446 ms spread.**
+
+⇒ **R775mo's "no demonstrated effect" stands as written** — it demonstrated nothing — **but it should not
+be read as "inflate() substitution does not help".** It is an underpowered test, and this record already
+carries that exact warning for bug #5: *"never run another 200-entry A/B — it returns a clean result that
+looks like an answer."* I ran the selector equivalent and got exactly that.
+
+### What would actually settle it
+
+Not more selector opens — the spread is the problem, not the count. **Measure the same nested spans with
+and without `ABSHIM_INFFAST`**: `inf_incl` should collapse if the substitution works, and that is a
+direct reading of the thing being changed rather than a noisy end-to-end proxy. Both builds exist.
+
+⚠️ Still cumulative-over-session, still inclusive spans, and still no fix demonstrated. Phone returned to
+`1ce6ef4b9140549e`. Evidence: `reports/shots/R775mu_a56_rowtime_nested.txt`.

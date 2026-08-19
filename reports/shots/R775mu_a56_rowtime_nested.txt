@@ -1,0 +1,3 @@
+08-19 05:02:10.018 16568 16619 I abshim  : [rowtime] rows=40001 row_incl=5454ms | idat=40001 idat_incl=3869ms | inflate=42154 inf_incl=3593ms || ROW-DRIVER OWN=1585ms  IDAT OWN=275ms
+08-19 05:02:10.681 16568 16619 I abshim  : [rowtime] rows=44001 row_incl=5981ms | idat=44001 idat_incl=4232ms | inflate=46354 inf_incl=3928ms || ROW-DRIVER OWN=1749ms  IDAT OWN=303ms
+08-19 05:02:11.302 16568 16619 I abshim  : [rowtime] rows=48001 row_incl=6522ms | idat=48001 idat_incl=4616ms | inflate=50582 inf_incl=4280ms || ROW-DRIVER OWN=1906ms  IDAT OWN=335ms
