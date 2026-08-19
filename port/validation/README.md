@@ -798,6 +798,14 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 - `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
+- `port/validation/test_deliverablefeatures.sh` — the SHIPPED arm64 shim must actually CONTAIN the features the
+  docs claim (R775nj). Everything else validates source: the host suites and the mirror run x86, and
+  `test_archparity` compiles its own copy for aarch64. Nothing read the artifact the owner installs. A build
+  variable that quietly stops taking effect (this repo has had two) leaves every document still claiming the
+  feature with no test to notice. Three negative controls, one of them the real `-noinffast` artifact, which
+  must lack INFFAST's markers while keeping `zfast`. The two features with no marker are excluded by an
+  ASSERTION that fails if they ever gain one — because R775ni found a stated limitation that had been false
+  for weeks.
 - `port/validation/test_infsafety.sh` — the SHIPPED inflate substitution must never serve a wrong decode (R775nd).
   `ABSHIM_INFFAST` guesses each stream's window format because nothing hooks `inflateInit2`; the retry guard
   said `total_out == 0` ("produced nothing") but was used as "first call". A stream fed a byte at a time
