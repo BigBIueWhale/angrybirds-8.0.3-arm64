@@ -92,6 +92,23 @@ echo "=== frames that must be ACCEPTED (real, verified good) ==="
 check "play build main menu"        reports/shots/R775kn_a56_playbuild_menu_OK.png            pass menu
 check "play build in-level"         reports/shots/R775kn_a56_playbuild_level_OK.png           pass level
 check "play build selector"         reports/shots/R775kn_a56_playbuild_selector_OK.png        pass selector
+# R775nv: MIRROR-RESOLUTION references, and the reason they exist is a gap R775nu had to report rather
+# than close. Every fixture above is a 2340x1080 A56 capture, so `screen_equiv.sh` could not check a
+# mirror build against anything — comparing 640x320 to 2340x1080 conflates a BUILD difference with a
+# DEVICE one. Without a same-resolution reference, an offline rendering regression is invisible until
+# the phone is available, which for ROWFAST would have meant shipping a blank menu again.
+#
+# These two are from the mirror running the R775nd/ne/nf hardened shim
+# (x86shim-slowcall-openlevels-gbins-sheettime.apk = f1d96f232fec1efe), inspected frame by frame in
+# R775nu. Listing them HERE is deliberate: the fixture list is re-checked every commit, so a reference
+# that rots, gets truncated, or is overwritten by the next emulator run fails loudly instead of
+# silently becoming a bad baseline. They also had to be COPIED out of lvlsel_*.png, which the next
+# emu_levelselect run overwrites.
+#
+# ⚠️ These are references for "does the mirror still DRAW this", not for device fidelity. The A56 runs
+# ASPECTSUB assets at a different aspect ratio; only the phone can answer that question.
+check "mirror tutorial card"        reports/shots/R775nv_mirror_tutorialcard_OK.png           pass level
+check "mirror end card"             reports/shots/R775nv_mirror_endcard_OK.png                pass menu
 
 # A checker that cannot fail proves nothing: a synthesised flat frame must be rejected too, and it
 # exercises the same measure()/check() path as everything above.

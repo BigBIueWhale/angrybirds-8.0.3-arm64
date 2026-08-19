@@ -296,6 +296,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775nv — THE OFFLINE RENDERING BLIND SPOT IS CLOSED FOR THE NEXT CHANGE.**
+> R775nu had to REPORT a gap instead of closing it: `screen_equiv.sh` could not check a mirror
+> build because every stored reference is a 2340x1080 A56 capture. First confirmed the tool is
+> sound at mirror resolution — self vs self **0**, two different frames **142**, threshold 16 — so
+> the obstacle really was the missing reference and not the comparator.
+>
+> Two frames from the hardened shim (`…-sheettime.apk` = `f1d96f232fec1efe`), inspected in R775nu,
+> are now stored as `R775nv_mirror_tutorialcard_OK.png` / `R775nv_mirror_endcard_OK.png` and listed
+> in `test_screencontent.sh`'s ACCEPTED set. They pass it on their own numbers — centre 6.00% and
+> 5.79%, against 1.21%/0.54% for the two real regressions and 0.00% for a flat frame — so they are
+> measured baselines, not merely eyeballed ones.
+>
+> Listing them in the fixture list is the point: it is re-checked every commit, so a reference that
+> rots or is truncated fails loudly instead of quietly becoming a bad baseline. They also had to be
+> COPIED out of `lvlsel_*.png`, which the next `emu_levelselect` run overwrites — `preserve_evidence`
+> keeps .txt logs, not frames.
+>
+> ⇒ A future rendering-path change can now be regression-checked OFFLINE:
+>     `bash port/validation/screen_equiv.sh reports/shots/R775nv_mirror_endcard_OK.png <new>.png`
+> ⚠️ It answers "does the mirror still draw this", NOT device fidelity — the A56 runs ASPECTSUB
+> assets at a different aspect ratio, and only the phone can answer that.
+>
 > 👁️ **R775nu — I LOOKED AT THE SCREEN. Four builds changed the texture path and nobody had.**
 > The loudest rule in this record is that a rendering-path change is NOT validated by a row or unit
 > check, because `ABSHIM_ROWFAST` shipped byte-perfect rows over 38,001 comparisons and drew a FLAT
