@@ -271,6 +271,15 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > then `sha256sum` settles it in one command — which is what the note under this line already says to
 > do, and which nobody did.
 >
+> **DELIVERABLE CHAIN, 2026-08-19 (three promotions in one session, all correctness):**
+> `774f48f6a8c53e0f` (R775my, INFFAST promoted — and the build the phone still holds)
+> → `f5de6de9e7cb3a9f` (R775nd, window-format retry guarded by *consumed* nothing, not *produced* nothing)
+> → `fd2edac197ad5a42` (R775ne, a decline is now FINAL for its stream; mid-stream joins refused)
+> → `0491a6aca0bc381d` (R775nf, guest/shadow `total_in` cross-checked on every call).
+> Each supersedes the one before for correctness only — no measured behaviour changed, and none
+> of the three has been on hardware. Kept here because a replaced deliverable that is cited
+> nowhere makes the chain untraceable (`test_hashhistory` enforces exactly that).
+>
 > ⭐ **THE BUILD ON THE PHONE IS `774f48f6a8c53e0f` — WHICH IS NO LONGER THE DELIVERABLE.**
 > R775nd rebuilt the shim (inflate format-guess fix), moving the deliverable to `f5de6de9e7cb3a9f`. The
 > phone still holds `774f48f6a8c53e0f`, the previous deliverable; nothing has been installed since. These

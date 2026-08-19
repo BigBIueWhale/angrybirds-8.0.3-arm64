@@ -1147,7 +1147,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
 | `…-arm64-luavmverify.apk` | `e13e50cd69e827e0…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
-| `…-arm64-audiotime-audiofmt.apk` | `076f62365d5687e6…` | installed BY `phone_audio_check.sh`. **Renamed, not rebuilt (R773w)** — `ABSHIM_AUDIOTIME` gained its own suffix, so the old `-audiofmt.apk` name became unproducible; same digest, same program. |
+| `…-arm64-audiotime-audiofmt.apk` | `4ab27eeb72531989…` | installed BY `phone_audio_check.sh`. **Renamed, not rebuilt (R773w)** — `ABSHIM_AUDIOTIME` gained its own suffix, so the old `-audiofmt` name became unproducible; same digest, same program. |
 | `…-arm64-inputlat.apk` | `8695991cd0ed242d…` | the shim-clock latency probe (see the latency row above) |
 
 > **`…-arm64-luavmfast.apk` was removed from this table (R285).** It was listed as "the optional
