@@ -55212,3 +55212,38 @@ which has not changed: the component win is measured, the perceptual win is not.
 about whether a 44% cut in PNG decode is worth changing what the owner runs — not a gap in evidence.
 
 Phone returned to `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mx_a56_soak.txt`.
+
+---
+
+## 🧹 R775mz — **THE PROMOTION'S OWN POINTER AUDIT. My index still said "DO NOT BUILD" about the thing I had just shipped.**
+
+R775my promoted `ABSHIM_INFFAST`. This record's most-repeated lesson — four instances in one session
+(R775ke, R775ln, R775lq, R775lu) — is that **a promotion leaves no retraction**, so the first thing after
+one should be a pointer audit. Doing it found the index carrying, as current guidance:
+
+> 🛑 **DO NOT BUILD ITS SUCCESSOR (the 'drain') — R775lr PRICED IT AND THE PREMISE IS WRONG.**
+
+with the whole entry resting on PCPROF conclusions that R775mt/mu later corrected with wall clocks. **A
+fresh session would have read the inflate work as a closed dead end — hours after it shipped and bought
+44%.** That is the exact failure, committed against my own work, inside one session of writing about it.
+
+Rewritten to the settled state: what shipped, what it bought (`png_read_row` 6,522 → 3,628 ms on the
+A56), why the end-to-end A/B was null and why that is not a refutation, what stays dead (`ROWFAST`
+renders blank) and what is moot (the drain — `INFFAST` owns the whole call instead of skipping a
+consumer).
+
+### And the audit caught a second-order break it caused
+
+The rewrite dropped a `[[png-decode-is-the-selector-stall]]` link, orphaning that memory file —
+`memory_index_check` flagged it immediately: *"memory files are not auto-loaded — an unindexed memory is
+invisible, however good it is."* The file was then read rather than just re-linked, and it needed the
+same treatment: its 63%-of-the-stall figure **stands** (a `sheettime` wall clock), but the lever it
+pointed at has now shipped, so it carries a RESOLVED section saying so.
+
+⇒ The pattern, stated once more because it keeps recurring: **the record self-corrects; the things that
+POINT at it do not.** Index lines, memory files, recovery hints, queue tables and predictions all rot
+silently, and the only defence is to audit them as PART of the change rather than after it.
+
+⚠️ Phone disconnected mid-session by the owner (stated at the time). It last held `774f48f6a8c53e0f` —
+the promoted deliverable, installed, network-audited and level-verified in that state — so it is on the
+current clean build, not a diagnostic one.
