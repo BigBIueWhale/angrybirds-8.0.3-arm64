@@ -21,9 +21,21 @@
 # "the architectures agree", which is the whole failure mode this repo keeps relearning (R775ix made
 # that a counted offence at the suite level). The remedy is printed and is one command.
 #
-# NOT COVERED, deliberately: anything that links Unicorn. The vendored libunicorn.a is pinned x86-64,
-# so adler32_test/inflate_replay_test cannot build for aarch64 (`file in wrong format`, EM: 62). This
-# validates self-contained units only, and says so.
+# ⛔ THAT EXCLUSION WAS WRONG, AND IT STOOD FOR A WHILE (corrected R775ni). This said:
+#
+#     "NOT COVERED, deliberately: anything that links Unicorn. The vendored libunicorn.a is pinned
+#      x86-64, so adler32_test/inflate_replay_test cannot build for aarch64 (`file in wrong format`,
+#      EM: 62). This validates self-contained units only, and says so."
+#
+# The premise is false. `port/shim/vendor/unicorn/lib/libunicorn.a` is indeed x86-64 — but the tree
+# also carries `port/shim/vendor/unicorn-arm64/b/libunicorn.a`, an AArch64 glibc build (Ubuntu GCC
+# 11.4). The exclusion generalised from the one library the x86 tests happen to link to "Unicorn
+# cannot be built for aarch64", and nobody re-checked, because a stated limitation reads like a
+# finding. It is the same shape as R775mf's layout summary being broader than its predicate.
+#
+# So the Unicorn-linked half IS reachable, and `inflate_replay_test` now runs on both architectures
+# below. What remains genuinely out of reach here is the APK's own Unicorn, which is an NDK/bionic
+# build; this validates arm64 CODEGEN OF THE SHIM, not that exact binary.
 #
 # # @negcontrol: the comparator is re-run with one checksum deliberately perturbed and MUST report a
 # #              mismatch; a comparator that always says "identical" would pass this forever.
@@ -76,6 +88,62 @@ docker run --rm --network none -v "$PWD":/work -v "$T":/t -w /work "$ARM_IMAGE" 
 
 [ "$(cat "$T/arch" 2>/dev/null)" = aarch64 ] \
     || { say "  [FAIL] the container did not report aarch64 (got '$(cat "$T/arch" 2>/dev/null)') — binfmt not active"; exit 1; }
+
+# ---- Unicorn-linked leg (R775ni): the emulation core, on both architectures ----
+# Kept out of the TESTS loop on purpose: it needs a different Unicorn per architecture, the engine
+# payload, and a captured fixture. The assertion is the one the harness already makes — the native
+# inflate_fast must reproduce the emulated guest's output EXACTLY — required to hold on aarch64 as
+# well as x86, with the same byte counts.
+UNI_X=port/shim/vendor/unicorn/lib/libunicorn.a
+UNI_A=port/shim/vendor/unicorn-arm64/b/libunicorn.a
+UNI_AI=port/shim/vendor/unicorn-arm64/include
+FIX=port/shim/test/fixtures/inflate_entry.snap
+ENG=work803/libv7/libAngryBirdsClassic.so
+if [ -f "$UNI_A" ] && [ -f "$FIX" ] && [ -f "$ENG" ]; then
+    verdict(){ grep -oE 'produced [0-9]+ vs [0-9]+ byte\(s\); [0-9]+ of [0-9]+ compared byte\(s\) differ' "$1" | tail -1; }
+    # The x86 side is REQUIRED, not opportunistic. The first version treated an empty x86 verdict as
+    # "nothing to compare against" and printed [ OK ] on the aarch64 result alone — a cross-ARCH check
+    # that silently degrades to a one-arch check is the exact vacuous shape this file keeps catching
+    # elsewhere. If the reference side cannot be produced, that is a failure of the comparison.
+    if [ -f "$UNI_X" ]; then
+        if gcc -O2 -I port/shim/vendor/unicorn/include -o "$T/rx" port/shim/test/inflate_replay_test.c \
+               port/shim/src/zfast.c "$UNI_X" -lpthread -lm 2>"$T/rep_x_cc.log"; then
+            ABSHIM_ZSNAP_FILE="$FIX" ABSHIM_ENGINE_SO="$ENG" timeout 300 "$T/rx" > "$T/rep_x.log" 2>&1
+        else
+            say "  [FAIL] inflate_replay: the x86 REFERENCE side did not build:"
+            head -3 "$T/rep_x_cc.log" | sed 's/^/         /'; FAIL=1
+        fi
+    else
+        say "  [FAIL] inflate_replay: $UNI_X absent — no x86 reference to compare aarch64 against"; FAIL=1
+    fi
+    docker run --rm --network none -v "$PWD":/work:ro -v "$T":/t -w /work "$ARM_IMAGE" sh -c "
+        gcc -O2 -I $UNI_AI -o /t/ra port/shim/test/inflate_replay_test.c port/shim/src/zfast.c \
+            $UNI_A -lpthread -lm 2>/dev/null &&
+        ABSHIM_ZSNAP_FILE=$FIX ABSHIM_ENGINE_SO=$ENG timeout 300 /t/ra > /t/rep_a.log 2>&1" >/dev/null 2>&1
+    VX=$(verdict "$T/rep_x.log"); VA=$(verdict "$T/rep_a.log")
+    if [ -z "$VA" ]; then
+        say "  [FAIL] inflate_replay: the aarch64 run produced no verdict — the comparison did not happen"
+        FAIL=1
+    elif ! printf '%s' "$VA" | grep -q '^produced \([0-9]*\) vs \1 byte'; then
+        say "  [FAIL] inflate_replay on aarch64: native and guest DISAGREE — $VA"; FAIL=1
+    elif ! printf '%s' "$VA" | grep -qE '; 0 of [0-9]+ compared byte\(s\) differ'; then
+        say "  [FAIL] inflate_replay on aarch64: bytes differ — $VA"; FAIL=1
+    elif [ -z "$VX" ]; then
+        say "  [FAIL] inflate_replay: the x86 reference produced NO verdict, so nothing was compared."
+        say "         aarch64 said: $VA"
+        [ -s "$T/rep_x.log" ] && tail -3 "$T/rep_x.log" | sed 's/^/         x86 log: /'
+        FAIL=1
+    elif [ "$VX" != "$VA" ]; then
+        say "  [FAIL] inflate_replay: x86 and aarch64 decoded DIFFERENT amounts"
+        say "         x86=$VX"; say "         aarch64=$VA"; FAIL=1
+    else
+        say "  [ OK ] inflate_replay (Unicorn-linked): identical on x86_64 and aarch64 — $VA"
+    fi
+else
+    say "  [FAIL] inflate_replay leg needs $UNI_A + fixture + engine; one is absent."
+    say "         Not a skip: 'the Unicorn half is unreachable' is the claim this leg exists to disprove."
+    FAIL=1
+fi
 
 # ---- compare, as a function so the negative control exercises the SAME code ----
 cmp_sums(){   # $1 = suffix for the aarch64 file set; echoes "same|differ" per test
