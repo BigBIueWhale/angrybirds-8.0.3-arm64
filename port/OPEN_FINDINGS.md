@@ -271,6 +271,31 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > then `sha256sum` settles it in one command — which is what the note under this line already says to
 > do, and which nobody did.
 >
+> ✅ **R775ng — THE HARDENED SHIM HAS NOW BEEN EXECUTED, AND THE OFFSET IS NO LONGER AN ASSUMPTION.**
+> Three correctness rounds (R775nd/ne/nf) had shipped without the code ever running. The arm64
+> emulator cannot host an arm64 image on this box (`emu_arm64_real_artifact.sh` says so itself), but
+> the x86 mirror builds INFFAST too — and the GUEST is the same ARM32 engine payload, so anything
+> about the guest's `z_stream` transfers exactly. Built the mirror from current source and ran
+> `emu_levelselect.sh`:
+>
+>     [inffast] 8001 call(s) served natively, 0 declined to the guest
+>               (ambiguous-format 0, joined-mid-stream 0, missed-call 0, total_in-drift 0)
+>     h_fatal: 0, frames advancing to 11401, level files opening
+>
+> **1. The hardening costs nothing.** 8,001 served / 0 declined — all four new refusal paths sat at
+> zero on the real workload, exactly as R775nf predicted from the A56's 0-decline run. The −44.4%
+> `png_read_row` win is not silently reverted, and the `STOPPED SUBSTITUTING` alarm never fired.
+>
+> **2. `total_in` really is at +0x08 — MEASURED, 8,001 agreeing observations.** R775nf had to rest
+> on a bracketing argument because R775mf's much-quoted "layout confirmed" never tested `f[2]`.
+> The cross-check compares the guest's field against the shadow's own `zs.total_in` on every call;
+> 0 drift over 8,001 calls is a direct measurement of that field, not an inference about it.
+>
+> ⚠️ **WHAT THIS DOES NOT SHOW.** It does not exercise the ARM64 hook wiring — the mirror runs the
+> same shim source compiled for x86_64, so `DECL()` and the register/PC manipulation are the x86
+> build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
+> what is closed is "does this code run, and does it still substitute".
+>
 > **DELIVERABLE CHAIN, 2026-08-19 (three promotions in one session, all correctness):**
 > `774f48f6a8c53e0f` (R775my, INFFAST promoted — and the build the phone still holds)
 > → `f5de6de9e7cb3a9f` (R775nd, window-format retry guarded by *consumed* nothing, not *produced* nothing)
