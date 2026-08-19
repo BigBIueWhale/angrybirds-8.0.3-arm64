@@ -296,6 +296,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775nq — THE OWNER'S SAVES SURVIVE THE UPGRADE TO THIS SESSION'S SHIM. Measured, not assumed.**
+> Four shim rebuilds landed today (R775nd/ne/nf and the gates around them). The owner will install
+> the result OVER their existing game, and the standing rule that we never `adb uninstall` exists
+> precisely because their stars live in that private directory. Nothing had checked that the new
+> shim still reads them.
+>
+> `emu_update_install.sh`, A = the 08-16 mirror build (pre-today's shim), B = today's shim with all
+> the inflate hardening compiled in:
+>
+>     install A, play until saves are written   46 private files, digests captured
+>     pm install -r B over it (NO uninstall)    Success
+>     saves after the update                    BYTE-IDENTICAL (settings + highscores)
+>     the updated build runs and re-reads them  alive, 2 reads of its own files
+>     round trip, A back over B                 works, saves still there
+>
+> Transfers as a MECHANISM: the save path is the shim's own file I/O from the same source, and the
+> replace-in-place behaviour is Android's package manager. Absolute timings would not transfer
+> (R775kg) and none are claimed. What is NOT covered: arm64-specific file handling, which needs the
+> A56 — `device_accept.sh` is where that lands.
+>
 > ✅ **R775nn — THE `audio.lua` GAP IS RESOLVED, AND IT IS REAL WORK: 465 OGG->WAV DECODES.**
 > R775nm left it UNRESOLVED rather than calling it an artifact. That was right. The 1,233 ms window
 > after `data/scripts/audio.lua` contains **465 `[wavsub]` lines and nothing else** — and 465 is
