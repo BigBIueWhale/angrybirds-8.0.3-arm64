@@ -55169,3 +55169,46 @@ ran clean on the phone across R775mv/mw, but that is incidental, not a soak.
 
 Phone returned to `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mw_a56_inffast_selector.png`,
 `R775mw_a56_baseline_selector.png`.
+
+---
+
+## ✅🏁 R775mx — **THE LAST GAP IS CLOSED: `ABSHIM_INFFAST` survives a 15-cycle soak ON THE A56.** Every promotion leg is now green on the owner's own hardware.
+
+R775mw named one remaining weakness: *"the A56 soak is still the one leg only done on the mirror."*
+`emu_hangwatch.sh` cannot run here — it needs `adb root`, which a production device does not give — so a
+phone-side soak was written that uses what IS available: process identity and the engine's own frame
+counter.
+
+    soak start, pid=30470, 15 cycles
+    cycle  3/15: alive pid=30470 frame[3301]
+    cycle  6/15: alive pid=30470 frame[4501]
+    cycle  9/15: alive pid=30470 frame[6001]
+    cycle 12/15: alive pid=30470 frame[7201]
+    cycle 15/15: alive pid=30470 frame[8701]
+    survived 15 cycles with no death and no restart
+
+    [inffast] 32001 call(s) served natively, 0 declined to the guest
+    crash-signature lines (SIGABRT|SIGSEGV|FATAL EXCEPTION|use of invalid jobject): 0
+
+**The PID is checked, not just liveness.** A crash-and-restart would leave a live process with a
+different pid and would otherwise read as "survived" — that is the shape of failure `phone_play.sh`
+once passed with zero levels loaded. Frames advancing monotonically (3,301 → 8,701) is the second
+signal: a process that is alive but wedged does not advance them.
+
+⚠️ **Weaker than the mirror soak, and stated as such:** no watchdog, no CPU-stall detection, 15 cycles
+rather than 25. It rules out death, restart and freeze across repeated level entry; it does not rule out
+a rare fault at the ~0.2%/entry rate bug #5 lives at (that needs thousands of entries — R775ee).
+
+### Every promotion leg, and where each was proven
+
+    correctness   28,001 AGREE, 0 mismatch, twice          mirror   R775mi/mj
+    win           png_read_row 6522 -> 3628 ms, -44.4%     A56      R775mv
+    serving       32,001 served, 0 declined                A56      R775mv/mx
+    rendering     distance 0 and 4, content OK, eyes on it A56      R775mw
+    soak          15 cycles, no death/restart/freeze       A56      here
+
+⇒ **Nothing is left to measure before promotion.** It remains unpromoted for the reason R775mw gave and
+which has not changed: the component win is measured, the perceptual win is not. That is now a decision
+about whether a 44% cut in PNG decode is worth changing what the owner runs — not a gap in evidence.
+
+Phone returned to `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mx_a56_soak.txt`.

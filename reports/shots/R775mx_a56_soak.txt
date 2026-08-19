@@ -1,0 +1,7 @@
+  soak start, pid=30470, 15 cycles
+  cycle 3/15: alive pid=30470 frame[3301]
+  cycle 6/15: alive pid=30470 frame[4501]
+  cycle 9/15: alive pid=30470 frame[6001]
+  cycle 12/15: alive pid=30470 frame[7201]
+  cycle 15/15: alive pid=30470 frame[8701]
+  survived 15 cycles with no death and no restart

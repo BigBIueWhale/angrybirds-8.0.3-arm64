@@ -797,6 +797,7 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_audio_underrun.sh` | do the mixer's deadline misses actually become DROPOUTS?. |
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
+- `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
 | `port/validation/phone_halfrate_check.sh` | settle ABSHIM_HALFRATE in one command, WITHOUT letting fps stand in for pitch. |
 | `port/validation/phone_mem_soak.sh` | does resident memory grow without bound on the PHYSICAL A56? @needs-device. |
 | `port/validation/phone_luainsb_ab.sh` | the case-B Lua insert on the A56, alternating arms, measured in EXACT COUNTERS (mean run length, SETTABLE bail share) — deliberately NOT fps, which cannot resolve 8% (R775u/R775aj). @needs-device. |
