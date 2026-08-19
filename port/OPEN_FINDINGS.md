@@ -55122,3 +55122,50 @@ the noise.** Two lessons this record already held, both confirmed the hard way:
 ⇒ Status: the first measured, phone-side WIN in this chain — and the honest framing is that it is a win
 in a component, not yet a win the owner can feel. Evidence:
 `reports/shots/R775mv_a56_inffast_rowtime.txt`.
+
+---
+
+## 🚦 R775mw — **THE RENDERING GATE PASSES ON THE A56. Every promotion prerequisite for `ABSHIM_INFFAST` is now met on the owner's own hardware — and it is deliberately NOT promoted, for a reason worth stating.**
+
+R775mv ended with: *"Promotion would need the rendering gate on the A56 … which R775ml ran only on the
+mirror."* Run, on the phone, against a candidate that differs from the deliverable **only** by the flag:
+
+    deliverable  1ce6ef4b9140549e
+    candidate    774f48f6a8c53e0f   (= deliverable + ABSHIM_INFFAST, nothing else)
+
+    screen_equiv   level     distance 0    PASS   (threshold 16; ROWFAST scored 82)
+    screen_equiv   selector  distance 4    PASS
+    screencontent  level     centre 1.06%  full 3.67%   OK   (level centre is legitimately sky)
+    screencontent  selector  centre 4.32%  full 4.25%   OK   (ROWFAST's blank menu was 1.09%)
+
+And the selector was **looked at**, not just scored: every tile, the owner's own 148/189 stars, the
+background art, the ground and the UI buttons all present. R775km shipped a blank screen past a
+row-level check; the picture is the gate that catches that, and it was inspected.
+
+### The full evidence chain, all of it now on real hardware except the soak
+
+    correctness   28,001 shadowed calls, 28,001 AGREE, 0 mismatch — twice, two builds   R775mi/mj
+    coverage      25-entry soak, no stall, no death, 0 declines (MIRROR)                R775mm
+    the win       png_read_row 6522 -> 3628 ms, -44.4%, ON THE A56                      R775mv
+    serving       [inffast] 32,001 served, 0 declined, ON THE A56                       R775mv
+    rendering     distance 0 and 4 on the A56, content OK, eyes on the picture          here
+
+### ⛔ AND IT IS NOT PROMOTED. The reason is the honest one.
+
+**The component win is measured; the user-visible win is not.** R775mo's selector A/B could not resolve
+any end-to-end change, and R775mv explained why (the effect sits inside a 446 ms spread) — but
+"explained why we couldn't see it" is not "the owner will feel it". Promotion moves all 21 pinned
+artifacts, invalidates every `apk_audit.tsv` row, and changes what the owner runs — a real cost paid
+against an unproven perceptual benefit.
+
+⇒ **It is READY, not shipped.** What promotion would take, in order, all of it already rehearsed this
+session: `ABSHIM_INFFAST=1` becomes the default in `build_apk.sh` → `rebuild_pinned.sh` (21 artifacts
+move) → `reaudit_apks.sh` → regenerate `shim_sources.sha256` → `clean_clone_repro.sh --full` → update the
+deliverable hash in the record, `ONDEVICE.md`, `restore_clean.sh` and the memory index → install and
+verify on the phone. Budget an hour.
+
+⚠️ The A56 soak is still the one leg only done on the mirror. Several level entries and selector opens
+ran clean on the phone across R775mv/mw, but that is incidental, not a soak.
+
+Phone returned to `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mw_a56_inffast_selector.png`,
+`R775mw_a56_baseline_selector.png`.
