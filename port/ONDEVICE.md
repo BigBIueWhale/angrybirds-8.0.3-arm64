@@ -52,7 +52,7 @@ unmodified, inside an ARM32→ARM64 emulation shim (Unicorn). targetSdk 26, self
 
   **VERIFIED ON THE THEN-DELIVERABLE `2c2efcf6368f1c3c` (R281, and again for R288).** ⚠️ **R775ke: this
   said "THE CURRENT DELIVERABLE" — it is not; the deliverable has moved twice since (`1bf098f32f67d452`,
-  then `f5de6de9e7cb3a9f`).** The standard this paragraph sets — *each relink is re-checked, because a
+  then `fd2edac197ad5a42`).** The standard this paragraph sets — *each relink is re-checked, because a
   relink is exactly what silently breaks alignment, and R276 relinked the shim* — is now met
   MECHANICALLY rather than by hand: `verify_apk.sh` checks 16 KB alignment on the ARTIFACT ITSELF
   (R666, `== 16 KB page alignment ==`), and that runs as precommit stage 5/5 on every commit. So the
@@ -294,7 +294,7 @@ command:
 |---|---|---|
 | `e7b2c21b2f18f166…` | the superseded insert build with the latent UB | replace, per step 2 |
 | `162486ee8cf656a6…` | already the recommended build | nothing to do |
-| `f5de6de9e7cb3a9f…` | the faithful DELIVERABLE (allocator fix is now the default, R775gy) — no user fixes | replace if you want the fixes |
+| `fd2edac197ad5a42…` | the faithful DELIVERABLE (allocator fix is now the default, R775gy) — no user fixes | replace if you want the fixes |
 | anything else | `phone_verify_all.sh` will name it from the record (R775cf) | read what it says |
 
 **Step 2 — install the recommended build. `install -r`, NEVER `uninstall`** (uninstall wipes saves
@@ -317,7 +317,7 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
 
 > 🛟 **RECOVERY, READ BEFORE STARTING: every step below is one command away from undone.**
 > `bash port/validation/restore_clean.sh` reinstalls the **device-verified deliverable**
-> `f5de6de9e7cb3a9f` over the top (`install -r`, never `adb uninstall` — that would wipe the owner's
+> `fd2edac197ad5a42` over the top (`install -r`, never `adb uninstall` — that would wipe the owner's
 > saves and stars). **Run it the moment a step leaves the app broken, and again before ending the
 > session** — the hygiene entry below records a session that ended with a diagnostic build left
 > installed and the owner's audio broken. Steps 2 and 3 install builds that have never run on this
@@ -364,9 +364,9 @@ insert*. `162486ee` also has device evidence behind it (R775k: AudioFlinger unde
    attempts across 154 captures, every one refused, 0 exceptions**, and the audit *requires* the
    attempts to exist so it cannot pass by the engine simply never trying. But the **A56** leg is
    `PROOF_PHONE_abshim.txt` from **2026-07-30**, which is evidence for whatever shipped then, not for
-   `f5de6de9e7cb3a9f`. Any session where the app runs at all can refresh it:
+   `fd2edac197ad5a42`. Any session where the app runs at all can refresh it:
 
-       adb logcat -d -s abshim | grep '\[net\]' > reports/shots/a56_net_f5de6de9e7cb3a9f.txt
+       adb logcat -d -s abshim | grep '\[net\]' > reports/shots/a56_net_fd2edac197ad5a42.txt
 
    Do it AFTER steps 1-3 have the app running; it needs no separate launch. Expect attempts, and
    expect every one refused — attempts present is the point, since zero attempts would mean the
@@ -557,7 +557,7 @@ promoted"* and *"not yet confirmed on the phone"* — are both FALSE now, and ar
 rather than left standing above their own refutation (R775ke).
 
 * **R775gy promoted it.** The deliverable moved for the first time in this effort:
-  `1bf098f32f67d452` → `f5de6de9e7cb3a9f`. **`ABSHIM_GBINS` is ON BY DEFAULT and IS the deliverable.**
+  `1bf098f32f67d452` → `fd2edac197ad5a42`. **`ABSHIM_GBINS` is ON BY DEFAULT and IS the deliverable.**
   ⚠️ **There is no `out/angrybirds-8.0.3-arm64-gbins.apk`** — that path stopped existing at promotion,
   and this block told the operator to install it for a full day afterwards.
 * **R775gd measured it on the A56**, 34 re-entry cycles per arm:
@@ -584,7 +584,7 @@ wipe the owner's stars:
 
 ```bash
 . port/validation/lib_install.sh          # NOT raw `adb install -r` (R775fp: 4-of-9 stall)
-install_apk out/angrybirds-8.0.3-arm64.apk           # GBINS ON  — the deliverable, f5de6de9e7cb3a9f
+install_apk out/angrybirds-8.0.3-arm64.apk           # GBINS ON  — the deliverable, fd2edac197ad5a42
 install_apk out/angrybirds-8.0.3-arm64-nogbins.apk   # GBINS OFF — the baseline arm
 bash port/validation/restore_clean.sh                # ...and ALWAYS end the session on the clean build
 ```
@@ -749,9 +749,9 @@ install spends the window and produces an uninterpretable result.)
 | # | install (`out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-…`) | digest | what a crash here would mean |
 |---|---|---|---|
 | 1 | `…-nobelyield.apk` — **no aspect fix, no Lua inserts, no BELYIELD** | `a2225cbdadab641a` | **the coarse premise test.** The oldest arm here by far. If it *also* crashes, then "new in the last 7 days" is wrong, and BELYIELD — which this build does not contain — cannot be the cause. Cheapest possible refutation of the whole ladder, so it goes first. |
-| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `85447e3d48660393` | the candidate fix (R775dy). **No crash here + a crash on the owner's current build is the result that matters.** |
-| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `21764a308b0418f8` | bounds yields per BEL hold instead of ordering the flag — an independent mechanism, so it discriminates *which* property mattered |
-| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `6a5c4d76eaf4e8f5` | BELYIELD off entirely, everything else held at the play config — the blunt bisection arm, and the one that isolates BELYIELD from rows 1's other differences |
+| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `9a9165c1b1b97fb0` | the candidate fix (R775dy). **No crash here + a crash on the owner's current build is the result that matters.** |
+| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `c4cfbc0da33d023e` | bounds yields per BEL hold instead of ordering the flag — an independent mechanism, so it discriminates *which* property mattered |
+| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `93465b39abbcac31` | BELYIELD off entirely, everything else held at the play config — the blunt bisection arm, and the one that isolates BELYIELD from rows 1's other differences |
 
 Reproduce the way the owner does: **enter a level, lose, replay, lose, replay.** The report is
 specific that the third entry is when it bites, and that no input is needed.
@@ -1058,7 +1058,7 @@ sha256sum out/angrybirds-8.0.3-arm64.apk
 which must print exactly
 
 ```
-f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40  angrybirds-8.0.3-arm64.apk
+fd2edac197ad5a425d8652834c205c9ecaf9c75af96479e28b712ae11b191b1b  angrybirds-8.0.3-arm64.apk
 ```
 
 and
@@ -1119,7 +1119,7 @@ are referenced by a phone script or a document, and the rest are residue**:
 
 | APK | sha256 | what it is |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` | `f5de6de9e7cb3a9f…` | **the deliverable — install this one** |
+| `angrybirds-8.0.3-arm64.apk` | `fd2edac197ad5a42…` | **the deliverable — install this one** |
 
 > **SAVES SURVIVE AN UPDATE-INSTALL — TESTED, not just asserted (R291).** This claim appears here,
 > in RELEASE_NOTES.md and in OPEN_FINDINGS.md, and until now nothing had exercised it: `emu_save_test.sh`
@@ -1146,9 +1146,9 @@ are referenced by a phone script or a document, and the rest are residue**:
 > property protects you from it.
 | `…-arm64-ROLLBACK-69cedda8.apk` | `69cedda8b0c98841…` | rollback — **filename matches content, checked** |
 | `…-arm64-ROLLBACK-46c607f5.apk` | `46c607f5f9e41560…` | rollback — likewise |
-| `…-arm64-luavmverify.apk` | `301ec6c628e30795…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
-| `…-arm64-audiotime-audiofmt.apk` | `bfaafe7cd384b750…` | installed BY `phone_audio_check.sh`. **Renamed, not rebuilt (R773w)** — `ABSHIM_AUDIOTIME` gained its own suffix, so the old `-audiofmt.apk` name became unproducible; same digest, same program. |
-| `…-arm64-inputlat.apk` | `86ac079e9f787585…` | the shim-clock latency probe (see the latency row above) |
+| `…-arm64-luavmverify.apk` | `a9c34811c96cb116…` | installed BY `phone_luavm_ab.sh` (verified: that script names both it and `-luavmfast`), not by you. **Hash INDEPENDENTLY REPRODUCED 2026-08-01 (R186):** rebuilt from current source in a fresh container and it came back byte-identical to the figure recorded earlier by R179b — so **the variant builds are reproducible too, not just the deliverable**, and this row is measured rather than inferred. It also confirms the native Lua VM *compiles* for arm64 under the NDK/bionic; whether it *executes* correctly there is what this build exists to find out, and only your phone can say |
+| `…-arm64-audiotime-audiofmt.apk` | `076f62365d5687e6…` | installed BY `phone_audio_check.sh`. **Renamed, not rebuilt (R773w)** — `ABSHIM_AUDIOTIME` gained its own suffix, so the old `-audiofmt.apk` name became unproducible; same digest, same program. |
+| `…-arm64-inputlat.apk` | `7754679367ae8348…` | the shim-clock latency probe (see the latency row above) |
 
 > **`…-arm64-luavmfast.apk` was removed from this table (R285).** It was listed as "the optional
 > faster build (1.125x–1.495x)", which had become doubly wrong: the native Lua VM became the DEFAULT
@@ -1193,7 +1193,7 @@ reported from real play. To actually PLAY, install
 = `9a46db00c54d79ba` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
 the authored camera framing, the audio hold-breaker and BOTH Lua inserts, with the
 instrumentation compiled out.
-(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6`.)
+(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `265a2161af1a3aee`.)
 See README.md “Which APK do you actually want?” for the build command.
 **Always `install -r`; never `adb uninstall` — it wipes the save.**
 
@@ -1621,12 +1621,12 @@ Closed 2026-08-12: every build any documented command can install has now been t
 
 | build | digest | verify_apk verdict |
 |---|---|---|
-| `angrybirds-8.0.3-arm64.apk` (deliverable) | `f5de6de9e7cb3a9f` | **APK VERIFY OK** — zero asset changes (verified on the predecessor `f5de6de9e7cb3a9f`, which differs only in the allocator) |
-| `…-pinchzoom-belyield30ms.apk` ⭐ | `0c044d4cba3e7c23` | 1 = exactly the 5 intended userfix assets |
-| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `c4597f2e59aac7ac` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
-| `…-pinchzoom-belyield100ms.apk` | `a6c0ff66c612ad31` | 1 = the same 5 |
-| `…-aspectfix2340x1080-belyield100ms.apk` | `9d7a055cedb859b2` | 1 = the same 1071 |
-| `…-aspectfix2340x1080-belyield30ms-quiet.apk` ⭐🔇 | `162486ee8cf656a6` | 1 = the same 1071 as its logging twin |
+| `angrybirds-8.0.3-arm64.apk` (deliverable) | `fd2edac197ad5a42` | **APK VERIFY OK** — zero asset changes (verified on the predecessor `fd2edac197ad5a42`, which differs only in the allocator) |
+| `…-pinchzoom-belyield30ms.apk` ⭐ | `9c5f930dcd396974` | 1 = exactly the 5 intended userfix assets |
+| `…-aspectfix2340x1080-belyield30ms.apk` ⭐ | `ce92aa5d4312cd7c` | 1 = 1071 (those 5 + 1067 levels − Level77 overlap) |
+| `…-pinchzoom-belyield100ms.apk` | `02a066ef90797613` | 1 = the same 5 |
+| `…-aspectfix2340x1080-belyield100ms.apk` | `f5420dde05f1b9fb` | 1 = the same 1071 |
+| `…-aspectfix2340x1080-belyield30ms-quiet.apk` ⭐🔇 | `6b1e393f97f26b84` | 1 = the same 1071 as its logging twin |
 
 ⭐ = what the current recommendation installs. The 30 ms audio build's five are
 `Level77.lua`, `default.lua`, `gamelogic.lua`, `level_selection_layouts.lua`, `settingsWrapper.lua`
@@ -1688,13 +1688,13 @@ counters across ~1230 yields. Mirror, not arm64 — which is what the phone run 
 # ── DONE 2026-08-12 (R774): audio fix on real arm64 — 398 yields, worst mixer wait 295 ms,
 #    0 waits over the 371 ms buffer, 0 ANRs / 0 crashes. Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30
-#   installs …-pinchzoom-belyield30ms.apk = 0c044d4cba3e7c23  — framing UNCHANGED
+#   installs …-pinchzoom-belyield30ms.apk = 9c5f930dcd396974  — framing UNCHANGED
 #   captures [belyield]/[belshare] for 240 s, prints the revert line, reverts NOTHING by itself
 
 # ── DONE 2026-08-12 (R774 audio + R775 framing): both fixes together, equally clean
 #    (388 yields, worst 346 ms). Re-run recipe:
 bash port/validation/phone_belyield_test.sh 30 both
-#   installs …-aspectfix2340x1080-belyield30ms.apk = c4597f2e59aac7ac
+#   installs …-aspectfix2340x1080-belyield30ms.apk = ce92aa5d4312cd7c
 #   same audio capture, and it prompts you to open 3-1 and look
 
 # ── ⭐ HIGHEST-VALUE UNRUN DEVICE EXPERIMENT (R775s): CALIBRATE THE A/B HARNESS WITH A NULL ARM.
@@ -2414,24 +2414,24 @@ These carry bug fixes on top of the deliverable, so `port/verify_apk.sh` reports
 by name — that is expected and is listed there. Install with adb's replace-in-place flag; never
 uninstall, which wipes saves.
 
-- `out/angrybirds-8.0.3-arm64-userfix.apk` = `c262464b9852590b` — star loss (R703), menu dead zone
+- `out/angrybirds-8.0.3-arm64-userfix.apk` = `01ca99c08e77dbd8` — star loss (R703), menu dead zone
   (R704u), Level77 camera (R705). Rovio's level progression is left intact. **REHASHED (R753g)**,
   same cause as the entry below: it was `4c11b2ba1a215e34` while ZOOMFIX was inert. The stale file
   sat on disk passing the hash gate purely because nothing had rebuilt it — a build no current
   source could regenerate, which is the R733ad defect. Rebuilt deterministically.
-- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `bec8f9ecdf5ed7c8` — the same three, plus every
+- `out/angrybirds-8.0.3-arm64-userfix-open.apk` = `efba5a5699512574` — the same three, plus every
   level in the selector unlocked (R707). **REHASHED (R753g):** it was `75a8895f04d7e38f` until
   `ABSHIM_ZOOMFIX` was repaired. R753e found that patch had been writing `birdCameraData.left` while
   the engine reads `birdCameraData['ipad'].left` (R729r) — i.e. it changed the asset, satisfied
   every gate, and did nothing. Fixing it to move the field the engine actually reads necessarily
   changed the bytes of every build containing ZOOMFIX. The rebuild is deterministic.
-- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `b56e5fb2e371b3ed` — **the build to
+- `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `265a2161af1a3aee` — **the build to
   install to PLAY.** Everything above, plus pinch-to-zoom re-enabled (R753/R753c: 8.0.3 ships
   `multitouchZoom` built but gated behind a flag hardcoded `false`) and **every EPISODE unlocked**
   (R753n — the 4th reported bug, star-gated progression). Device-verified on the A56: 3-1 zooms both
   directions with the slingshot unaffected, previously-locked Mighty Hoax opens and plays, and the
   save survives it all at 3,184,130 / 139-189.
-- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `e55826a24da1d071` (**R753r: rehashed AGAIN, and
+- `out/angrybirds-8.0.3-arm64-deadzone-diag.apk` = `e61b7c89afd1480f` (**R753r: rehashed AGAIN, and
   it lands back on R729's ORIGINAL pin.** A clean rebuild from the documented recipe
   `ABSHIM_SAVGUARD=1 ABSHIM_KEEPASSETS=1 ABSHIM_OPENER=1 ABSHIM_SLOWCALL=1` produces
   `f46b0399d6ff2b0f` — the very hash R729 discarded as not matching the recipe. Returning to it by

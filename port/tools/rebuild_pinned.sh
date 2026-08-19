@@ -143,7 +143,7 @@ echo
 # leaving this one reading 1ce6ef4b9140549e, the PRE-promotion hash. test_pinnedhash.sh, written
 # the day before to catch exactly this, scanned only `NAME=<hash>` assignments and never saw it.
 # It is an assignment now so the gate can see it; the gate also learned to read comparisons.
-DEL_WANT=f5de6de9e7cb3a9f
+DEL_WANT=fd2edac197ad5a42
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 [ "$DEL" = "$DEL_WANT" ] && echo "  OK   deliverable  $DEL_WANT" || echo "  !!   DELIVERABLE MOVED: ${DEL:-<absent>} (expected $DEL_WANT)"
 # R775ae: the owner build moved twice on 2026-08-13 and this assertion tracked neither. It is now
@@ -165,7 +165,7 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # artifact, so clean_clone_repro downgrades the play-build leg to '[note] not present' and the owner's
 # recommended build goes UNVERIFIED while the run still reports success. Same class as R775ln's
 # play-build hash and R775mo's restore_clean pin: a promotion leaves no retraction.
-OWN_WANT=e6b6af2b21dbec48
+OWN_WANT=909d5a9d645aa297
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 

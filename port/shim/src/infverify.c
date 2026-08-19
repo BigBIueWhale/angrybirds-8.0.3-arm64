@@ -72,10 +72,13 @@ typedef struct {
 static iv_slot g_iv[IV_MAX];
 static unsigned long g_calls, g_mismatch, g_declined, g_desync, g_reinit, g_rawstreams, g_agree;
 static unsigned long g_ambig;   /* R775nd: declined because the format guess could not be retried safely */
+static unsigned long g_joinmid; /* R775ne: refused because the shadow would be joining mid-stream */
+static unsigned long g_gap;     /* R775ne: killed because the caller let the guest run a call we missed */
 
-static iv_slot *slot_for(uint32_t strm, uint32_t state)
+static iv_slot *slot_for(uint32_t strm, uint32_t state, int *fresh)
 {
     unsigned i, free_i = IV_MAX;
+    if (fresh) *fresh = 0;
     for (i = 0; i < IV_MAX; i++) {
         if (g_iv[i].strm == strm) {
             if (g_iv[i].state != state) {       /* re-initialised under the same address */
@@ -89,6 +92,7 @@ static iv_slot *slot_for(uint32_t strm, uint32_t state)
         if (!g_iv[i].strm && free_i == IV_MAX) free_i = i;
     }
     if (free_i == IV_MAX) return 0;             /* table full — decline, never overwrite */
+    if (fresh) *fresh = 1;
     memset(&g_iv[free_i], 0, sizeof g_iv[free_i]);
     g_iv[free_i].strm = strm; g_iv[free_i].state = state;
     return &g_iv[free_i];
@@ -105,16 +109,25 @@ static int ensure_init(iv_slot *s, int raw)
     return 1;
 }
 
-int abshim_iv_run(uint32_t strm, uint32_t state, int flush,
+int abshim_iv_run(uint32_t strm, uint32_t state, uint32_t guest_total_in, int flush,
                   const unsigned char *in, uint32_t in_len,
                   uint32_t out_cap, unsigned char **out_buf,
                   uint32_t *out_len, int *zret)
 {
-    iv_slot *s;
+    iv_slot *s; int fresh = 0;
     *out_buf = 0; *out_len = 0; *zret = 0;
     if (!strm) { g_declined++; return 0; }
-    s = slot_for(strm, state);
+    s = slot_for(strm, state, &fresh);
     if (!s || s->desynced) { g_declined++; return 0; }
+    /* R775ne: THE SHADOW MAY ONLY SERVE A STREAM IT FOLLOWED FROM BYTE 0. A shadow is a second zlib
+     * stream fed the same bytes; its huffman tables and window are built from everything that came
+     * before. Joining at call 5 means inflating from a position it has no state for — and the result
+     * is not an error, it is plausible-looking wrong bytes. The guest's own z_stream carries the
+     * answer at +0x08: total_in is 0 on the first call after inflateInit and never again. */
+    if (fresh && guest_total_in != 0) {
+        s->desynced = 1; g_joinmid++; g_declined++;
+        return 0;
+    }
     if (!ensure_init(s, 0)) { g_declined++; return 0; }
 
     if (out_cap > s->out_cap) {
@@ -222,7 +235,29 @@ void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *
     if (rawstreams) *rawstreams = g_rawstreams;
 }
 
+/* R775ne: the caller could not serve this call, so the GUEST will run it and the shadow will never see
+ * those bytes. Every later call for this stream would then decode from a stale position — silently, in
+ * a substitution build, because nothing compares anything. Kill the stream instead: declining forever
+ * costs speed, and the guest is always there and is the reference.
+ *
+ * This is the same lesson as the format guess one function up, and it is the reason a substitution
+ * needs a DIFFERENT discipline from a shadow: under ABSHIM_INFVERIFY a missed call shows up as a
+ * mismatch on the next comparison, so the defect announces itself. Under ABSHIM_INFFAST there is no
+ * comparison, so the invariant has to be maintained rather than checked. */
+void abshim_iv_gap(uint32_t strm)
+{
+    unsigned i;
+    if (!strm) return;
+    for (i = 0; i < IV_MAX; i++)
+        if (g_iv[i].strm == strm && !g_iv[i].desynced) {
+            g_iv[i].desynced = 1; g_gap++; g_desync++;
+            return;
+        }
+}
+
 /* R775nd: how many streams were declined because the raw/zlib guess could not be retried safely.
  * Reported separately from `declined` so a build that silently stopped serving cannot be mistaken
  * for one that worked — this record's standing rule about vacuous passes. */
 unsigned long abshim_iv_ambiguous(void) { return g_ambig; }
+unsigned long abshim_iv_joinmid(void)   { return g_joinmid; }
+unsigned long abshim_iv_gaps(void)      { return g_gap; }

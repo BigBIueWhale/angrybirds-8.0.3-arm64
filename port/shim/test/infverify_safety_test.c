@@ -87,28 +87,40 @@ static int make_reference(void)
 }
 
 /* Drive the shadow over g_raw in `chunk`-byte calls; accumulate whatever it SERVES. */
-static void drive(uint32_t strm, uint32_t chunk,
-                  unsigned char *acc, unsigned long *acclen, unsigned long *served)
+/* `skip_at` emulates a caller DECLINE: the guest runs that call, so the shadow never sees its bytes
+ * but the stream still advances. -1 = never skip. `gap_kills` mirrors what the real hook now does on a
+ * decline; setting it 0 reproduces the pre-R775ne behaviour for the negative control. */
+static void drive_ex(uint32_t strm, uint32_t chunk, long skip_at, int gap_kills,
+                     unsigned char *acc, unsigned long *acclen, unsigned long *served)
 {
-    unsigned long off = 0;
+    unsigned long off = 0, gtot = 0; long call = 0;
     *acclen = 0; *served = 0;
     while (off < g_rawlen) {
         uint32_t n = (uint32_t)(g_rawlen - off < chunk ? g_rawlen - off : chunk);
         unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
-        if (abshim_iv_run(strm, 0x40001000u, Z_NO_FLUSH, g_raw + off, n, CAP, &ob, &ol, &zr)) {
+        if (call++ == skip_at) {                 /* the guest runs this one */
+            if (gap_kills) abshim_iv_gap(strm);
+            off += n; gtot += n;
+            continue;
+        }
+        if (abshim_iv_run(strm, 0x40001000u, (uint32_t)gtot, Z_NO_FLUSH, g_raw + off, n, CAP, &ob, &ol, &zr)) {
             uint32_t consumed = 0, produced = 0, adler = 0; int ret = 0;
             (*served)++;
             if (abshim_iv_last(strm, &consumed, &produced, &adler, &ret) && produced) {
                 if (*acclen + produced <= 8192u) { memcpy(acc + *acclen, ob, produced); *acclen += produced; }
             }
             /* the fast path consumes what the shadow consumed; mirror that */
-            off += consumed ? consumed : n;
+            off += consumed ? consumed : n; gtot += consumed ? consumed : n;
             abshim_iv_check(strm, ret, ob, produced);   /* clear `pending` as the real caller does */
         } else {
-            off += n;                                   /* declined: the GUEST would run this call */
+            off += n; gtot += n;                        /* declined: the GUEST would run this call */
         }
     }
 }
+
+static void drive(uint32_t strm, uint32_t chunk,
+                  unsigned char *acc, unsigned long *acclen, unsigned long *served)
+{ drive_ex(strm, chunk, -1, 1, acc, acclen, served); }
 
 int main(void)
 {
@@ -181,6 +193,45 @@ int main(void)
             else
                 bad("a byte-at-a-time zlib stream was served WRONG bytes");
         }
+    }
+
+    /* restore the RAW fixture — case 4 overwrote g_raw with the zlib stream */
+    if (!make_raw_stream() || !make_reference()) { printf("  [FAIL] fixture rebuild\n"); return 1; }
+
+    printf("\n=== case 5: a call the shadow MISSED must stop it serving that stream (R775ne) ===\n");
+    /* The invariant is NEVER SERVE A WRONG BYTE, not "serve all or nothing". Whatever was served
+     * before the gap was served correctly, so the accumulated output must be a PREFIX of the
+     * reference — the stream then dies and the guest decodes the rest. An all-or-nothing assertion
+     * here would have failed the correct implementation (it did, on the first run). */
+    drive_ex(0x50000006u, 64, 1, 1, acc, &acclen, &served);
+    if (acclen <= g_reflen && memcmp(acc, g_ref, acclen) == 0) {
+        ok("every byte served is a correct prefix; the stream dies at the gap and the guest takes over");
+        printf("         (%lu of %lu byte(s) served before the missed call, then declined)\n",
+               acclen, g_reflen);
+    } else {
+        bad("SERVED WRONG BYTES after a missed call");
+        printf("         served %lu byte(s), reference is %lu — the shadow resumed one call stale.\n",
+               acclen, g_reflen);
+    }
+
+    printf("\n=== case 6 (proves case 5 is not vacuous): the same run WITHOUT the kill ===\n");
+    drive_ex(0x50000007u, 64, 1, 0, acc, &acclen, &served);
+    if (acclen > g_reflen || memcmp(acc, g_ref, acclen < g_reflen ? acclen : g_reflen) != 0)
+        ok("without the kill the SAME input serves bytes that are NOT a correct prefix — load-bearing");
+    else
+        bad("the unguarded run was harmless too, so case 5 proves nothing about this defect");
+
+    printf("\n=== case 7: joining a stream MID-WAY must never serve (R775ne) ===\n");
+    {
+        unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
+        /* guest_total_in != 0 on the shadow's first sight of this stream = calls were missed before */
+        int r = abshim_iv_run(0x50000008u, 0x40001000u, 128u, Z_NO_FLUSH,
+                              g_raw + 128, 32, CAP, &ob, &ol, &zr);
+        if (!r) ok("a stream first seen with guest total_in != 0 is refused outright");
+        else    bad("the shadow began inflating from the middle of a stream it has no state for");
+        r = abshim_iv_run(0x50000009u, 0x40001000u, 0u, Z_NO_FLUSH, g_raw, 32, CAP, &ob, &ol, &zr);
+        if (r) ok("...and a stream first seen at total_in == 0 is still accepted (not a blanket refusal)");
+        else   bad("a legitimate first call was refused — the guard rejects everything");
     }
 
     printf("\n");

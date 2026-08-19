@@ -21,13 +21,33 @@
 # condition under which re-feeding the current input really is the stream's start. Anything undecidable
 # is declined to the guest, which is always present and is the reference.
 #
-# @negcontrol: TWO, because a fix that simply disables raw support would pass a one-sided check.
+# R775ne — TWO MORE HOLES OF THE SAME SHAPE, found by asking the question systematically instead of
+# stumbling on it. A shadow is a SECOND zlib stream fed the same bytes; its huffman tables and window
+# are built from everything before. So it is only valid if it saw ALL of the stream, from byte 0:
+#
+#   MISSED CALL   every `g_iff_declined++; return;` in the hook hands that call to the GUEST. The
+#                 shadow never sees those bytes, and on the NEXT call resumes one call stale. The
+#                 header called declines "safe and correctness-free" — true only if a decline is also
+#                 FINAL for that stream, which it was not. Measured: 194 correct bytes, then wrong.
+#   MID-STREAM    a stream first seen after its start (earlier calls declined) inits a fresh shadow at
+#     JOIN        an arbitrary offset. The guest's own z_stream answers this at +0x08: total_in is 0
+#                 on the first call after inflateInit and never again.
+#
+# Both now decline permanently. And note WHY this class lives in this one file: of the default-on
+# substitutions, zfast.c and mixblock.c have ZERO file-scope state — they are pure functions of their
+# arguments and cannot desync. infverify.c is the only one that shadows guest state.
+#
+# @negcontrol: FOUR, because a fix that simply disables raw support would pass a one-sided check.
 #   * the harness is rebuilt with the ORIGINAL guard and MUST fail case 1 — otherwise this suite is
 #     asserting something that was never in danger, and the record's rule is that a checker which has
 #     not been shown to fail has not been shown to work.
 #   * case 3 (inside the harness) feeds the same raw stream WHOLE, where the retry is legitimate, and
 #     requires a perfect decode — so "declines the dangerous shape" cannot be met by declining
 #     everything.
+#   * case 6 replays case 5's exact input with the stream-kill DISABLED and requires it to serve wrong
+#     bytes. Without that, case 5 passing would not show the guard does anything.
+#   * case 7 requires a legitimate first call (total_in == 0) to still be ACCEPTED, so the mid-stream
+#     guard cannot be satisfied by refusing every stream.
 set +e
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/../.." || exit 1
 fails=0

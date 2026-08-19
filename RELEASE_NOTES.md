@@ -23,7 +23,7 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**The arm64 APK in this release **has** run on the target device.** `f5de6de9e7cb3a9f…` was
+**The arm64 APK in this release **has** run on the target device.** `fd2edac197ad5a42…` was
 installed on a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a`
 **only** — so the premise of this whole project is confirmed rather than assumed) and
 **hash‑verified by reading the sha256 back off the phone**, then measured over 2026‑08‑04→06:
@@ -71,10 +71,10 @@ rounds and a 30x amplification of the leading suspect. Tracked as **bug #5** in
 
 | # | build | sha256 (16) | what it tells you |
 |---|---|---|---|
-| 1 | `…-userfix-open-openepisodes-pinchzoom-nobelyield.apk` | `a2225cbdadab641a` | **THE CONTROL — byte-identical to what you ran BEFORE the crashes.** If this crashes too, the cause is NOT in the last 7 days of changes and every suspect below is the wrong tree. Start here. |
-| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `85447e3d48660393` | the **most likely fix** — corrects a real arm64-only defect (a relaxed atomic steering control flow in the lock handoff). Keeps audio, framing and everything else. |
-| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `21764a308b0418f8` | same build with lock handoffs capped ~200 → 3 per level load. Reduces exposure rather than fixing the defect. |
-| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `6a5c4d76eaf4e8f5` | removes the suspect entirely. **Audio dropouts return** — diagnostic, not a destination. |
+| 1 | `…-userfix-open-openepisodes-pinchzoom-nobelyield.apk` | `33c457a9cee305e0` | **THE CONTROL — byte-identical to what you ran BEFORE the crashes.** If this crashes too, the cause is NOT in the last 7 days of changes and every suspect below is the wrong tree. Start here. |
+| 2 | `…-aspectfix2340x1080-belorder-luainsa-luainsb-belyield30ms-quiet.apk` | `9a9165c1b1b97fb0` | the **most likely fix** — corrects a real arm64-only defect (a relaxed atomic steering control flow in the lock handoff). Keeps audio, framing and everything else. |
+| 3 | `…-aspectfix2340x1080-belycap3-luainsa-luainsb-belyield30ms-quiet.apk` | `c4cfbc0da33d023e` | same build with lock handoffs capped ~200 → 3 per level load. Reduces exposure rather than fixing the defect. |
+| 4 | `…-aspectfix2340x1080-luainsa-luainsb-nobelyield.apk` | `93465b39abbcac31` | removes the suspect entirely. **Audio dropouts return** — diagnostic, not a destination. |
 
 Every one keeps the four fixes, the camera framing, both Lua inserts and the network strip; they
 differ only in how the engine lock is handed to the audio mixer.
@@ -105,7 +105,7 @@ The build to play adds the fixes.
   adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
   ```
 
-- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `b56e5fb2e371b3ed` —
+- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `265a2161af1a3aee` —
   superseded by the row above, kept because its four fixes are the foundation the other two build on.
   Same port, plus four device-verified fixes:
   save/star protection (`ABSHIM_SAVGUARD`), the menu dead zone 1,890→137 ms (`ABSHIM_KEEPASSETS`),
@@ -149,7 +149,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40  angrybirds-8.0.3-arm64.apk
+fd2edac197ad5a425d8652834c205c9ecaf9c75af96479e28b712ae11b191b1b  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

@@ -8272,7 +8272,7 @@ static void infverify_entry_cb(uc_engine *uc, uint64_t addr, uint32_t size, void
     }
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
     unsigned long long t0 = iv_now_ns();
-    int ran = abshim_iv_run(strm, f[7], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr);
+    int ran = abshim_iv_run(strm, f[7], f[2], (int)flush, g_iv_inbuf, f[1], f[4], &ob, &ol, &zr);
     unsigned long long t1 = iv_now_ns();
     if (!ran) return;
     g_iv_shadow_ns += (t1 - t0);
@@ -8370,19 +8370,28 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     uint32_t strm = 0, flush = 0, f[13];
     uc_reg_read(uc, UC_ARM_REG_R0, &strm);
     uc_reg_read(uc, UC_ARM_REG_R1, &flush);
+    /* R775ne: EVERY decline below hands this call to the guest, so the shadow will never see its
+     * input. `DECL()` kills the stream on the way out. Without that, the shadow silently resumes on
+     * the NEXT call from a position that is one call stale — and a substitution has nothing to
+     * compare against, so it would serve plausible-looking wrong bytes forever after. A decline is
+     * only "safe and correctness-free" (the comment above) if it is also FINAL for that stream. */
+#define DECL() do { abshim_iv_gap(strm); g_iff_declined++; return; } while (0)
     if (!strm) { g_iff_declined++; return; }
     { unsigned i; for (i = 0; i < 13; i++)
-        if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) { g_iff_declined++; return; } }
-    if (f[7] < 0x40000000u || f[7] >= 0x80000000u) { g_iff_declined++; return; }
-    if (f[1] > sizeof g_iff_in) { g_iff_declined++; return; }
-    if (f[1] && uc_mem_read(uc, f[0], g_iff_in, f[1]) != UC_ERR_OK) { g_iff_declined++; return; }
+        if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) DECL(); }
+    if (f[7] < 0x40000000u || f[7] >= 0x80000000u) DECL();
+    if (f[1] > sizeof g_iff_in) DECL();
+    if (f[1] && uc_mem_read(uc, f[0], g_iff_in, f[1]) != UC_ERR_OK) DECL();
 
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
-    if (!abshim_iv_run(strm, f[7], (int)flush, g_iff_in, f[1], f[4], &ob, &ol, &zr)) {
-        g_iff_declined++; return; }
+    /* f[2] = z_stream.total_in: 0 only on a stream's first call, which is the one moment the shadow
+     * may start following it. */
+    if (!abshim_iv_run(strm, f[7], f[2], (int)flush, g_iff_in, f[1], f[4], &ob, &ol, &zr)) {
+        g_iff_declined++; return; }   /* iv_run already recorded its own reason and killed if needed */
     uint32_t consumed = 0, produced = 0, adler = 0; int ret = 0;
-    if (!abshim_iv_last(strm, &consumed, &produced, &adler, &ret)) { g_iff_declined++; return; }
-    if (produced && uc_mem_write(uc, f[3], ob, produced) != UC_ERR_OK) { g_iff_declined++; return; }
+    if (!abshim_iv_last(strm, &consumed, &produced, &adler, &ret)) DECL();
+    if (produced && uc_mem_write(uc, f[3], ob, produced) != UC_ERR_OK) DECL();
+#undef DECL
 
     uint32_t v;
     v = f[0] + consumed;  uc_mem_write(uc, strm + 0x00u, &v, 4);   /* next_in   */
@@ -8403,8 +8412,10 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
          * because the window-format guess could not be retried safely. Folded into the total it would
          * be invisible, and a build that quietly stopped serving would read the same as one that
          * worked — the vacuous-pass shape this record keeps paying for. Expected to be 0. */
-        LOG("[inffast] %lu call(s) served natively, %lu declined to the guest (%lu of them "
-            "format-ambiguous)", g_iff_served, g_iff_declined, abshim_iv_ambiguous());
+        LOG("[inffast] %lu call(s) served natively, %lu declined to the guest "
+            "(ambiguous-format %lu, joined-mid-stream %lu, missed-call %lu)",
+            g_iff_served, g_iff_declined, abshim_iv_ambiguous(),
+            abshim_iv_joinmid(), abshim_iv_gaps());
 }
 #endif /* ABSHIM_INFFAST */
 

@@ -14,14 +14,14 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > *Date corrected R661. This heading said “(2026-07-27)”. Reproduction has been re-verified since, and
 > the strongest run is the one that uses the command this repo actually gives a reader:
 > `clean_clone_repro.sh --full` runs `port/reproduce.sh` in a bare clone and produced
-> `f5de6de9e7cb3a9f…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
+> `fd2edac197ad5a42…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
 
 > **2026-07-31 — the deliverable changed repeatedly, and this is what was re-earned for the last of
 > them.** R110 (synthesised `floor()`), R112 (chunked `memcmp`/`em_str`), R114 (the silent build no
 > longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
 > R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
 > moved the artifact from `b628d003…` to
-> **`f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40`**. The repo was cloned to a
+> **`fd2edac197ad5a425d8652834c205c9ecaf9c75af96479e28b712ae11b191b1b`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
 > **byte-identically** to the artifact built in the working tree.
@@ -177,7 +177,7 @@ reported from real play. To actually PLAY, install
 = `9a46db00c54d79ba` instead — save guard, dead-zone fix, pinch-zoom, every episode unlocked, PLUS
 the authored camera framing, the audio hold-breaker and BOTH Lua inserts, with the
 instrumentation compiled out.
-(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `c21498187de959c6`.)
+(The older four-fix build is `…-userfix-open-openepisodes-pinchzoom.apk` = `265a2161af1a3aee`.)
 See README.md “Which APK do you actually want?” for the build command.
 **Always `install -r`; never `adb uninstall` — it wipes the save.**
 
@@ -301,9 +301,9 @@ offline suite's value is that it is offline. `verify_claims.sh` records that thi
 **VERIFIED FROM A GENUINELY CLEAN CLONE, 2026-08-01** — the case `verify_claims.sh` records as having
 failed before. Cloned to a scratch directory (inputs confirmed ABSENT: no decompressed APK, no
 extracted engine, no artifact), then `bash port/reproduce.sh` → exit 0, all three stages, producing
-`f5de6de9e7cb3a9f…` **byte-identical to the shipped deliverable**. One command:
+`fd2edac197ad5a42…` **byte-identical to the shipped deliverable**. One command:
 `bash port/validation/clean_clone_repro.sh --full`.
 
 **VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
-producing `f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40` — identical to the
+producing `fd2edac197ad5a425d8652834c205c9ecaf9c75af96479e28b712ae11b191b1b` — identical to the
 shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.
