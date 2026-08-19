@@ -12,11 +12,24 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
 regression-tested. They are not phone screenshots.
 
-**This release is `0491a6aca0bc381d…`. IT HAS **not been run** ON HARDWARE — that leg is still outstanding** — it is the inflate format-guess
-correction (R775nd) on top of `774f48f6a8c53e0f…`, which IS device-verified: installed on the A56, hash
-read back off the phone, driven into Poached Eggs 3-1, 0 ANRs / 0 crashes / 0 shim fatals
-(provenance row `phone_anr_check`, `SM-A566B/API36`). The change is confined to the shim's zlib
-shadow and is covered offline by `test_infsafety.sh`; the device leg is still outstanding. The win screenshots below belong to its predecessor
+**This release is `0491a6aca0bc381d…`, and it has *not been run* on hardware — that leg is still
+outstanding.** It is three correctness fixes to the shim's zlib shadow, on top of
+`774f48f6a8c53e0f…`, which IS device-verified: installed on the A56, hash read back off the phone,
+driven into Poached Eggs 3-1, 0 ANRs / 0 crashes / 0 shim fatals (provenance row
+`phone_anr_check`, `SM-A566B/API36`). The three, all one shape — a shadow decoder is only valid if
+it followed the stream from its first byte:
+
+* the raw/zlib format retry was guarded by *produced nothing* and used as *first call*; it is now
+  guarded by *consumed nothing* (R775nd),
+* a declined call was handed to the guest while the shadow silently carried on one call stale;
+  a decline is now final for that stream (R775ne),
+* and the guest's and shadow's `total_in` are now cross-checked on **every** call, so a missed call
+  is caught whatever caused it (R775nf).
+
+Covered offline by `test_infsafety.sh` (12 cases, three negative controls), by `test_archparity.sh`
+on aarch64 codegen, and exercised on the x86 mirror — 8,001 inflate calls served, 0 declined, 0
+drift. Saves survive the update-install from the previous build, byte-identically. The device leg
+is still outstanding and is one command: `bash port/validation/device_accept.sh`. The win screenshots below belong to its predecessor
 `af05dc37…`, whose payloads and assets are byte-identical to this build — the only difference is the
 BEL hold-breaker in the shim (R775aa) — and they are labelled with that hash for exactly that reason.**
 On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→06, the exact
