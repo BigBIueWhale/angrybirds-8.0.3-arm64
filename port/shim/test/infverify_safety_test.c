@@ -54,6 +54,21 @@ static unsigned char g_raw[8192];
 static unsigned char g_ref[8192];
 static unsigned long g_rawlen, g_reflen;
 
+/* R775nh: a CHECKSUM over what the code actually DID, so test_archparity can compare arm64 codegen
+ * against x86 codegen. Pass/fail alone would be too weak — two architectures could both report "all
+ * cases hold" while serving different byte counts from the same input, and that difference is exactly
+ * what a codegen divergence would look like. This folds in every observable: how many bytes each case
+ * served, over how many calls, and the bytes themselves. */
+static unsigned int g_sum = 2166136261u;
+static void obs(const char *tag, const unsigned char *buf, unsigned long n, unsigned long extra)
+{
+    const unsigned char *p;
+    for (p = (const unsigned char *)tag; *p; p++) { g_sum ^= *p; g_sum *= 16777619u; }
+    { unsigned long v = n;     unsigned i; for (i = 0; i < 8; i++) { g_sum ^= (unsigned)(v & 0xff); g_sum *= 16777619u; v >>= 8; } }
+    { unsigned long v = extra; unsigned i; for (i = 0; i < 8; i++) { g_sum ^= (unsigned)(v & 0xff); g_sum *= 16777619u; v >>= 8; } }
+    if (buf) { unsigned long i; for (i = 0; i < n; i++) { g_sum ^= buf[i]; g_sum *= 16777619u; } }
+}
+
 static int fails;
 static void ok(const char *m)  { printf("  [ OK ] %s\n", m); }
 static void bad(const char *m) { printf("  [FAIL] %s\n", m); fails++; }
@@ -145,7 +160,7 @@ int main(void)
     }
 
     printf("\n=== case 1: a raw stream fed ONE BYTE PER CALL must never be served WRONG bytes ===\n");
-    drive(0x50000001u, 1, acc, &acclen, &served);
+    drive(0x50000001u, 1, acc, &acclen, &served);  obs("c1", acc, acclen, served);
     if (acclen == 0) {
         ok("nothing was served for the byte-starved stream — declining is safe, the guest decodes it");
     } else if (acclen == g_reflen && memcmp(acc, g_ref, acclen) == 0) {
@@ -159,14 +174,14 @@ int main(void)
     }
 
     printf("\n=== case 2: the same stream in 3-byte calls (header split across calls) ===\n");
-    drive(0x50000002u, 3, acc, &acclen, &served);
+    drive(0x50000002u, 3, acc, &acclen, &served);  obs("c2", acc, acclen, served);
     if (acclen == 0 || (acclen == g_reflen && memcmp(acc, g_ref, acclen) == 0))
         ok("either declined or byte-exact — never wrong");
     else
         bad("SERVED WRONG BYTES with 3-byte calls (served %lu, reference %lu)");
 
     printf("\n=== case 3 (negative control): fed WHOLE, the retry is legitimate and must WORK ===\n");
-    drive(0x50000003u, 0xffffffffu, acc, &acclen, &served);
+    drive(0x50000003u, 0xffffffffu, acc, &acclen, &served);  obs("c3", acc, acclen, served);
     if (acclen == g_reflen && memcmp(acc, g_ref, acclen) == 0)
         ok("a one-shot raw stream still decodes perfectly — the auto-detect's real purpose survives");
     else if (acclen == 0)
@@ -187,12 +202,12 @@ int main(void)
             zlen = sizeof zbuf - d.avail_out;
             deflateEnd(&d);
             memcpy(g_raw, zbuf, zlen); g_rawlen = zlen;   /* drive() reads g_raw */
-            drive(0x50000004u, 0xffffffffu, acc, &acclen, &served);
+            drive(0x50000004u, 0xffffffffu, acc, &acclen, &served);  obs("c4a", acc, acclen, served);
             if (acclen == sizeof g_src && memcmp(acc, g_src, acclen) == 0)
                 ok("a whole zlib stream decodes exactly (the overwhelmingly common case)");
             else
                 bad("a whole zlib stream did not decode correctly");
-            drive(0x50000005u, 1, acc, &acclen, &served);
+            drive(0x50000005u, 1, acc, &acclen, &served);  obs("c4b", acc, acclen, served);
             if (acclen == 0 || (acclen == sizeof g_src && memcmp(acc, g_src, acclen) == 0))
                 ok("a byte-at-a-time zlib stream is either exact or declined — never wrong");
             else
@@ -208,7 +223,7 @@ int main(void)
      * before the gap was served correctly, so the accumulated output must be a PREFIX of the
      * reference — the stream then dies and the guest decodes the rest. An all-or-nothing assertion
      * here would have failed the correct implementation (it did, on the first run). */
-    drive_ex(0x50000006u, 64, 1, 1, 1, acc, &acclen, &served);
+    drive_ex(0x50000006u, 64, 1, 1, 1, acc, &acclen, &served);  obs("c5", acc, acclen, served);
     if (acclen <= g_reflen && memcmp(acc, g_ref, acclen) == 0) {
         ok("every byte served is a correct prefix; the stream dies at the gap and the guest takes over");
         printf("         (%lu of %lu byte(s) served before the missed call, then declined)\n",
@@ -220,7 +235,7 @@ int main(void)
     }
 
     printf("\n=== case 6 (proves case 5 is not vacuous): the same run as the PRE-fix shim ===\n");
-    drive_ex(0x50000007u, 64, 1, 0, 0, acc, &acclen, &served);
+    drive_ex(0x50000007u, 64, 1, 0, 0, acc, &acclen, &served);  obs("c6", acc, acclen, served);
     if (acclen > g_reflen || memcmp(acc, g_ref, acclen < g_reflen ? acclen : g_reflen) != 0)
         ok("without the kill the SAME input serves bytes that are NOT a correct prefix — load-bearing");
     else
@@ -231,7 +246,7 @@ int main(void)
      * is the arithmetic: guest total_in vs shadow total_in. This is the case that matters most,
      * because it does not depend on every decline path in the hook having been wired by hand — and
      * "I enumerated all of them" is the claim this record keeps finding false. */
-    drive_ex(0x5000000au, 64, 1, 0, 1, acc, &acclen, &served);
+    drive_ex(0x5000000au, 64, 1, 0, 1, acc, &acclen, &served);  obs("c8", acc, acclen, served);
     if (acclen <= g_reflen && memcmp(acc, g_ref, acclen) == 0) {
         ok("a missed call is caught by total_in drift alone — no hand-wired decline list needed");
         printf("         (%lu of %lu byte(s) served, then the drift check declined)\n", acclen, g_reflen);
@@ -252,7 +267,10 @@ int main(void)
         else   bad("a legitimate first call was refused — the guard rejects everything");
     }
 
-    printf("\n");
+    obs("fixture", g_raw, g_rawlen, g_reflen);
+    obs("counters", 0, abshim_iv_ambiguous() + abshim_iv_joinmid() * 131u,
+        abshim_iv_gaps() + abshim_iv_drift() * 131u);
+    printf("\nCHECKSUM %08x\n", g_sum);
     if (fails == 0) printf("ALL INFVERIFY SAFETY CASES HOLD\n");
     else            printf("INFVERIFY SAFETY FAILURES: %d\n", fails);
     return fails;

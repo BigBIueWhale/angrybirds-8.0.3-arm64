@@ -33,7 +33,17 @@ FAIL=0
 say(){ echo "$@"; }
 
 ARM_IMAGE="${ABSHIM_ARM64_IMAGE:-arm64v8/gcc:12}"
-TESTS="int_semantics float_semantics"
+TESTS="int_semantics float_semantics infverify_safety_test"
+# R775nh: per-test EXTRA sources and libs. int/float_semantics are single self-contained files;
+# infverify_safety exercises port/shim/src/infverify.c, which is the code that now decides whether the
+# SHIPPED deliverable's native inflate() may serve a call at all. It links zlib and nothing else — no
+# Unicorn — so it is inside this suite's charter (see the NOT COVERED note above) and it belongs here:
+# every one of its correctness claims was produced by x86 codegen, and the APK the owner installs is
+# arm64. The checksum it prints is over what the code DID (bytes served per case, call counts, refusal
+# counters), not merely whether it passed — two architectures could both report "all cases hold" while
+# serving different byte counts, which is precisely what a codegen divergence would look like.
+extra_src(){ case "$1" in infverify_safety_test) echo "port/shim/src/infverify.c" ;; *) echo "" ;; esac; }
+extra_lib(){ case "$1" in infverify_safety_test) echo "-lz" ;; *) echo "" ;; esac; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 command -v gcc >/dev/null 2>&1 || { say "  [FAIL] no gcc — cannot build the x86 side"; exit 1; }
@@ -49,7 +59,7 @@ fi
 for t in $TESTS; do
     src="port/shim/test/$t.c"
     [ -f "$src" ] || { say "  [FAIL] $src missing"; FAIL=1; continue; }
-    if gcc -O2 -I port/shim/src -o "$T/x_$t" "$src" -lm 2>"$T/cc_x_$t.log"; then
+    if gcc -O2 -I port/shim/src -o "$T/x_$t" "$src" $(extra_src "$t") -lm $(extra_lib "$t") 2>"$T/cc_x_$t.log"; then
         timeout 120 "$T/x_$t" 2>&1 | grep -oE 'CHECKSUM [0-9a-f]+' | tail -1 > "$T/sum_x_$t"
     else
         say "  [FAIL] x86 build of $t failed:"; head -2 "$T/cc_x_$t.log" | sed 's/^/         /'; FAIL=1
@@ -59,7 +69,7 @@ done
 # ---- aarch64 side, under qemu-aarch64 binfmt ----
 docker run --rm --network none -v "$PWD":/work -v "$T":/t -w /work "$ARM_IMAGE" bash -c '
     for t in '"$TESTS"'; do
-        gcc -O2 -I port/shim/src -o /t/a_$t port/shim/test/$t.c -lm 2>/dev/null && \
+        gcc -O2 -I port/shim/src -o /t/a_$t port/shim/test/$t.c $(case $t in infverify_safety_test) echo port/shim/src/infverify.c;; esac) -lm $(case $t in infverify_safety_test) echo -lz;; esac) 2>/dev/null && \
             timeout 120 /t/a_$t 2>&1 | grep -oE "CHECKSUM [0-9a-f]+" | tail -1 > /t/sum_a_$t
     done
     uname -m > /t/arch' >/dev/null 2>&1
