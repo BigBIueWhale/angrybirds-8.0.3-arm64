@@ -55247,3 +55247,39 @@ silently, and the only defence is to audit them as PART of the change rather tha
 ⚠️ Phone disconnected mid-session by the owner (stated at the time). It last held `774f48f6a8c53e0f` —
 the promoted deliverable, installed, network-audited and level-verified in that state — so it is on the
 current clean build, not a diagnostic one.
+
+---
+
+## 🔍✅ R775na — **THE PROMOTION IS BISECTED: turning the flag OFF reproduces the PRE-promotion deliverable BYTE-FOR-BYTE.** The entire delta is one flag, proven rather than asserted.
+
+R775my inverted the naming so the DEFAULT build keeps the plain name and the OFF build becomes
+`-noinffast`. That was asserted and gated by `test_buildnames`, but **never built** — and a flag that
+silently does nothing is this project's most-repeated failure (SHEETTIME, NO_PNGFAST, PCPROF, PNGSPAN on
+arm64: four instances, all "wired in one script, ignored by the other").
+
+Built:
+
+    deliverable (ON)    774f48f6a8c53e0f   angrybirds-8.0.3-arm64.apk             [inffast] strings: 6
+    control     (OFF)   1ce6ef4b9140549e   angrybirds-8.0.3-arm64-noinffast.apk   [inffast] strings: 0
+
+    pre-promotion deliverable was 1ce6ef4b9140549e  ->  EXACT MATCH
+
+### Why the exact match is the strongest statement available
+
+`ABSHIM_INFFAST=0` reproduces **the bytes that shipped before the promotion**, from the current tree. So
+the whole difference between the old and new deliverable is that one flag: not an incidental asset
+change, not a toolchain drift, not a second edit that rode along. **A promotion that cannot be bisected
+is a promotion nobody can debug**, and this one bisects perfectly.
+
+Three independent confirmations in one command:
+* the **name** inverts correctly (`-noinffast`, not `-inffast` on the default);
+* the **probe is absent** from the OFF binary (6 strings → 0), so the flag genuinely compiles out;
+* the **bytes** equal the previous deliverable, isolating the change.
+
+⇒ Practical consequence: `out/angrybirds-8.0.3-arm64-noinffast.apk` is now a legitimate **control arm**
+for any future A/B of this substitution — matched to the deliverable in every respect but the flag, which
+is what R775mo's arms had to be built by hand to achieve.
+
+⚠️ It does NOT re-open the perceptual question. R775mo's null stands; R775mv explains it (the effect sits
+inside a 446 ms spread) and R775mw/mx cleared the safety legs. This entry is about the promotion being
+*auditable*, not about what the owner feels.
