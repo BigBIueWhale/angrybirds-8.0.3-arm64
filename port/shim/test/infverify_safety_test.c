@@ -90,7 +90,7 @@ static int make_reference(void)
 /* `skip_at` emulates a caller DECLINE: the guest runs that call, so the shadow never sees its bytes
  * but the stream still advances. -1 = never skip. `gap_kills` mirrors what the real hook now does on a
  * decline; setting it 0 reproduces the pre-R775ne behaviour for the negative control. */
-static void drive_ex(uint32_t strm, uint32_t chunk, long skip_at, int gap_kills,
+static void drive_ex(uint32_t strm, uint32_t chunk, long skip_at, int gap_kills, int honest_total,
                      unsigned char *acc, unsigned long *acclen, unsigned long *served)
 {
     unsigned long off = 0, gtot = 0; long call = 0;
@@ -100,7 +100,12 @@ static void drive_ex(uint32_t strm, uint32_t chunk, long skip_at, int gap_kills,
         unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;
         if (call++ == skip_at) {                 /* the guest runs this one */
             if (gap_kills) abshim_iv_gap(strm);
-            off += n; gtot += n;
+            off += n;
+            /* honest_total=0 reproduces the PRE-R775nf shim faithfully: back then the shadow had no
+             * way to learn it had missed anything, so the only truthful way to model it is to hand it
+             * a total_in consistent with its own view. Feeding the real one would be testing today's
+             * code while claiming to test yesterday's. */
+            if (honest_total) gtot += n;
             continue;
         }
         if (abshim_iv_run(strm, 0x40001000u, (uint32_t)gtot, Z_NO_FLUSH, g_raw + off, n, CAP, &ob, &ol, &zr)) {
@@ -120,7 +125,7 @@ static void drive_ex(uint32_t strm, uint32_t chunk, long skip_at, int gap_kills,
 
 static void drive(uint32_t strm, uint32_t chunk,
                   unsigned char *acc, unsigned long *acclen, unsigned long *served)
-{ drive_ex(strm, chunk, -1, 1, acc, acclen, served); }
+{ drive_ex(strm, chunk, -1, 1, 1, acc, acclen, served); }
 
 int main(void)
 {
@@ -203,7 +208,7 @@ int main(void)
      * before the gap was served correctly, so the accumulated output must be a PREFIX of the
      * reference — the stream then dies and the guest decodes the rest. An all-or-nothing assertion
      * here would have failed the correct implementation (it did, on the first run). */
-    drive_ex(0x50000006u, 64, 1, 1, acc, &acclen, &served);
+    drive_ex(0x50000006u, 64, 1, 1, 1, acc, &acclen, &served);
     if (acclen <= g_reflen && memcmp(acc, g_ref, acclen) == 0) {
         ok("every byte served is a correct prefix; the stream dies at the gap and the guest takes over");
         printf("         (%lu of %lu byte(s) served before the missed call, then declined)\n",
@@ -214,12 +219,25 @@ int main(void)
                acclen, g_reflen);
     }
 
-    printf("\n=== case 6 (proves case 5 is not vacuous): the same run WITHOUT the kill ===\n");
-    drive_ex(0x50000007u, 64, 1, 0, acc, &acclen, &served);
+    printf("\n=== case 6 (proves case 5 is not vacuous): the same run as the PRE-fix shim ===\n");
+    drive_ex(0x50000007u, 64, 1, 0, 0, acc, &acclen, &served);
     if (acclen > g_reflen || memcmp(acc, g_ref, acclen < g_reflen ? acclen : g_reflen) != 0)
         ok("without the kill the SAME input serves bytes that are NOT a correct prefix — load-bearing");
     else
         bad("the unguarded run was harmless too, so case 5 proves nothing about this defect");
+
+    printf("\n=== case 8: the total_in cross-check ALONE must catch a missed call (R775nf) ===\n");
+    /* The gap-kill is switched off, so the only thing standing between the shadow and a wrong decode
+     * is the arithmetic: guest total_in vs shadow total_in. This is the case that matters most,
+     * because it does not depend on every decline path in the hook having been wired by hand — and
+     * "I enumerated all of them" is the claim this record keeps finding false. */
+    drive_ex(0x5000000au, 64, 1, 0, 1, acc, &acclen, &served);
+    if (acclen <= g_reflen && memcmp(acc, g_ref, acclen) == 0) {
+        ok("a missed call is caught by total_in drift alone — no hand-wired decline list needed");
+        printf("         (%lu of %lu byte(s) served, then the drift check declined)\n", acclen, g_reflen);
+    } else {
+        bad("the drift check did not catch an unkilled gap — the defence depends on hand-wiring");
+    }
 
     printf("\n=== case 7: joining a stream MID-WAY must never serve (R775ne) ===\n");
     {

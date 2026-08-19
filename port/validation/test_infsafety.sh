@@ -79,10 +79,22 @@ else
 fi
 
 echo
-echo "=== negative control: restore the ORIGINAL guard and the harness MUST catch it ==="
-# Re-introduce exactly the defect that shipped: retry whenever nothing has been PRODUCED, rather than
-# whenever nothing has been CONSUMED. One token, and it is the whole bug.
-sed 's/if (pre_in != 0) {/if (0) {/' "$IMP" > "$T/broken.c"
+echo "=== negative control: restore the PRE-R775nd state and the harness MUST catch it ==="
+# Re-introduce the defect that shipped: retry whenever nothing has been PRODUCED, rather than whenever
+# nothing has been CONSUMED.
+#
+# ⚠️ BOTH guards have to come out, and finding that out was informative. Disabling only the format
+# guard left the suite PASSING, because R775nf's total_in cross-check independently catches the
+# desync the bad retry causes: the raw re-init resets the shadow's total_in while the guest's keeps
+# climbing, so the very next call disagrees and declines. The two defences overlap, which is a real
+# property of the code and not a flaw in either — but a control that disables one of two overlapping
+# guards proves nothing about the defect, only that the OTHER one works. The pre-R775nd build had
+# neither, so neither is what this control must remove.
+#
+# The format guard is kept even though drift subsumes it: it fires one call EARLIER and names the
+# actual cause, which is the difference between a diagnosable decline and a mysterious one.
+sed -e 's/if (pre_in != 0) {/if (0) {/' \
+    -e 's/if (!fresh \&\& (uLong)guest_total_in != s->zs.total_in) {/if (0) {/' "$IMP" > "$T/broken.c"
 if ! cmp -s "$IMP" "$T/broken.c"; then
     if cc -O2 -I port/shim/src -o "$T/ivs_bad" "$SRC" "$T/broken.c" -lz 2>"$T/cc2.log"; then
         if "$T/ivs_bad" >"$T/bad.log" 2>&1; then
@@ -99,6 +111,37 @@ else
     bad "the negative-control edit changed nothing — the guard it targets is no longer there"
 fi
 
+echo
+echo "=== negative control 2: disable the total_in cross-check and case 8 MUST fail (R775nf) ==="
+# The drift check is the defence that does NOT depend on every decline path having been wired by hand,
+# so it gets its own control. Neutralise just that comparison; case 8 (a missed call with the explicit
+# gap-kill switched off) must then serve wrong bytes.
+sed 's/if (!fresh \&\& (uLong)guest_total_in != s->zs.total_in) {/if (0) {/' "$IMP" > "$T/nodrift.c"
+if ! cmp -s "$IMP" "$T/nodrift.c"; then
+    if cc -O2 -I port/shim/src -o "$T/ivs_nd" "$SRC" "$T/nodrift.c" -lz 2>"$T/cc3.log"; then
+        if "$T/ivs_nd" >"$T/nd.log" 2>&1; then
+            bad "with the drift check disabled everything still passed — it is not load-bearing"
+        else
+            if grep -q 'drift check did not catch' "$T/nd.log"; then
+                ok "disabling the cross-check makes case 8 fail — the invariant is doing the work"
+            else
+                ok "disabling the cross-check breaks the suite ($(grep -c '\[FAIL\]' "$T/nd.log") case(s))"
+            fi
+        fi
+    else
+        bad "could not build the drift negative control:"; sed 's/^/         /' "$T/cc3.log" | head -4
+    fi
+else
+    bad "the drift-control edit changed nothing — the comparison it targets is gone"
+fi
+
+echo
+echo "=== a silent performance regression must be able to SHOUT ==="
+if grep -q 'STOPPED SUBSTITUTING' port/shim/src/jni_entry.c; then
+    ok "[inffast] raises LOGE if the invariant rejects more than it serves (perf loss has no symptom)"
+else
+    bad "a build that stopped substituting would be silent — correct, slow, and invisible"
+fi
 echo
 echo "=== the ambiguity count is REPORTED, not folded into the total ==="
 if grep -q 'abshim_iv_ambiguous' port/shim/src/jni_entry.c; then

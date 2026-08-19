@@ -74,6 +74,7 @@ static unsigned long g_calls, g_mismatch, g_declined, g_desync, g_reinit, g_raws
 static unsigned long g_ambig;   /* R775nd: declined because the format guess could not be retried safely */
 static unsigned long g_joinmid; /* R775ne: refused because the shadow would be joining mid-stream */
 static unsigned long g_gap;     /* R775ne: killed because the caller let the guest run a call we missed */
+static unsigned long g_drift;   /* R775nf: killed because guest total_in != shadow total_in */
 
 static iv_slot *slot_for(uint32_t strm, uint32_t state, int *fresh)
 {
@@ -86,6 +87,10 @@ static iv_slot *slot_for(uint32_t strm, uint32_t state, int *fresh)
                 memset(&g_iv[i].zs, 0, sizeof g_iv[i].zs);
                 g_iv[i].inited = 0; g_iv[i].raw = 0; g_iv[i].desynced = 0;
                 g_iv[i].state = state; g_reinit++;
+                /* R775nf: a reset slot is following a NEW stream from its start, so it must face the
+                 * same first-call test as a newly minted one. Without this the re-init path was the
+                 * one way into the table that skipped the mid-stream guard. */
+                if (fresh) *fresh = 1;
             }
             return &g_iv[i];
         }
@@ -126,6 +131,37 @@ int abshim_iv_run(uint32_t strm, uint32_t state, uint32_t guest_total_in, int fl
      * answer at +0x08: total_in is 0 on the first call after inflateInit and never again. */
     if (fresh && guest_total_in != 0) {
         s->desynced = 1; g_joinmid++; g_declined++;
+        return 0;
+    }
+    /* R775nf: AND THEN KEEP CHECKING IT, every call, instead of trusting the first one.
+     *
+     * The shadow knows exactly how much of this stream it has consumed — that is `zs.total_in`. The
+     * guest tracks the same quantity in its own z_stream. If the two ever disagree, the guest has
+     * consumed bytes the shadow never saw, and every byte the shadow produces from here is decoded
+     * from the wrong position. Declining is then the only safe move.
+     *
+     * This is strictly stronger than the explicit gap-kill wired into the hook, and it is stronger in
+     * the way that matters: the gap-kill depends on ME having wired abshim_iv_gap() into every decline
+     * path, and "I enumerated all of them" is exactly the kind of claim this record keeps finding
+     * false. This needs no enumeration — a missed call shows up as an arithmetic disagreement on the
+     * NEXT call whatever caused it, including a path added later by someone who never read this file.
+     *
+     * It also VALIDATES THE OFFSET rather than assuming it, and the offset needed validating: R775mf is
+     * quoted throughout this record as "z_stream layout is as assumed — 28,001 calls, layout-mismatch
+     * 0", but INFCHAR's predicate tests f[0] f[1] f[3] f[4] f[7] and NEVER TOUCHES f[2]. The summary
+     * is broader than the check underneath it. [[single-valued-is-not-specific]], again.
+     *
+     * What does hold is a bracketing argument, which is tighter than the summary was. The measured
+     * offsets are next_in@0, avail_in@4, next_out@12, avail_out@16, state@28 — exactly the standard
+     * 32-bit z_stream, and they pin +0x08 from BOTH SIDES: the struct declares total_in between
+     * avail_in and next_out, every member is 4 bytes, and there is no room for anything else at 8.
+     * A confirmed neighbour on each side is worth more than an unconfirmed claim about the field.
+     *
+     * And if that reasoning is nonetheless wrong, this comparison fails on the first call it applies
+     * to and the stream declines to the guest — a performance loss that announces itself in the
+     * counters, never a wrong decode. An assumption that checks itself is not an assumption. */
+    if (!fresh && (uLong)guest_total_in != s->zs.total_in) {
+        s->desynced = 1; g_drift++; g_declined++;
         return 0;
     }
     if (!ensure_init(s, 0)) { g_declined++; return 0; }
@@ -261,3 +297,4 @@ void abshim_iv_gap(uint32_t strm)
 unsigned long abshim_iv_ambiguous(void) { return g_ambig; }
 unsigned long abshim_iv_joinmid(void)   { return g_joinmid; }
 unsigned long abshim_iv_gaps(void)      { return g_gap; }
+unsigned long abshim_iv_drift(void)     { return g_drift; }

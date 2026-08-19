@@ -8413,9 +8413,25 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
          * be invisible, and a build that quietly stopped serving would read the same as one that
          * worked — the vacuous-pass shape this record keeps paying for. Expected to be 0. */
         LOG("[inffast] %lu call(s) served natively, %lu declined to the guest "
-            "(ambiguous-format %lu, joined-mid-stream %lu, missed-call %lu)",
+            "(ambiguous-format %lu, joined-mid-stream %lu, missed-call %lu, total_in-drift %lu)",
             g_iff_served, g_iff_declined, abshim_iv_ambiguous(),
-            abshim_iv_joinmid(), abshim_iv_gaps());
+            abshim_iv_joinmid(), abshim_iv_gaps(), abshim_iv_drift());
+    /* R775nf: a substitution that stops substituting is a PERFORMANCE regression with no symptom —
+     * the game still works, because declining means the guest decodes it correctly, just slowly. The
+     * counters above would show it, but only to someone who reads them. If the guard that runs on
+     * EVERY call is rejecting more streams than it accepts, say so at error level once, with the
+     * likeliest cause named: the +0x08 = total_in offset this build depends on. */
+    {   static int shouted = 0;
+        unsigned long bad = abshim_iv_joinmid() + abshim_iv_drift();
+        if (!shouted && bad >= 8ul && bad > g_iff_served) {
+            shouted = 1;
+            LOGE("[inffast] STOPPED SUBSTITUTING: %lu stream(s) rejected by the total_in invariant vs "
+                 "%lu call(s) served. Correctness is unaffected (the guest decodes everything that is "
+                 "declined) but the native inflate() win is GONE. First thing to check: whether "
+                 "z_stream.total_in really is at +0x08 on this engine — R775mf's layout check never "
+                 "covered that field.", bad, g_iff_served);
+        }
+    }
 }
 #endif /* ABSHIM_INFFAST */
 

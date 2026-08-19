@@ -27,6 +27,7 @@ void abshim_iv_gap(uint32_t strm);
 unsigned long abshim_iv_ambiguous(void);
 unsigned long abshim_iv_joinmid(void);
 unsigned long abshim_iv_gaps(void);
+unsigned long abshim_iv_drift(void);
 
 void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *mismatch,
                      unsigned long *declined, unsigned long *desync, unsigned long *reinit,
