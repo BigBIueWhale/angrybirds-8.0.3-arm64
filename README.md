@@ -177,9 +177,9 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
 | | build | what it is |
 |---|---|---|
 | **reference** | `out/angrybirds-8.0.3-arm64.apk` = `774f48f6a8c53e0f` | the faithful port. Rovio's behaviour, bugs included. This is what `reproduce.sh` and `verify_apk.sh` are about. |
-| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `dc499ab8977a7b46` | the same port **plus the four fixes below**. Superseded — see the next row. |
-| **+case-B insert** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `eb1753229f13601d` | the same, with only the case-B Lua insert. Superseded — see the next row. |
-| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk` = `35bf4b567d9a517b` | **the four fixes PLUS the two the owner reported after them, PLUS both Lua inserts**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets a further 3.5% per entry (R775di, disjoint on the A56; SETTABLE bails 8.7% → 5.8%). Instrumentation compiled out. **Not an fps claim** (R775bq). |
+| **four fixes** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk` = `6ec1644634d3cc49` | the same port **plus the four fixes below**. Superseded — see the next row. |
+| **+case-B insert** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsb-belyield30ms-quiet.apk` = `6be9600d4badf7fd` | the same, with only the case-B Lua insert. Superseded — see the next row. |
+| ⭐ **to PLAY** | `out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk` = `2e1a707d835037d9` | **the four fixes PLUS the two the owner reported after them, PLUS both Lua inserts**, and the build actually on their phone. Nothing visible changed against the row it supersedes — the native Lua VM just gets a further 3.5% per entry (R775di, disjoint on the A56; SETTABLE bails 8.7% → 5.8%). Instrumentation compiled out. **Not an fps claim** (R775bq). |
 
 ⭐ **THE TWO LATER FIXES, and why the row above is no longer the one to install:**
 
@@ -196,7 +196,7 @@ to be the reference artifact: byte-reproducible, nothing changed that did not ha
   every stability counter zero, and **AudioFlinger's own underrun counter reports zero growth**
   (R774/R775e/R775k) — including across a level load.
 
-⚠️ **`-quiet` matters.** The same build without it (`8322ac3ea219ab2b`) logs `[belyield]`/`[belfair]`
+⚠️ **`-quiet` matters.** The same build without it (`7bd3685f0044917f`) logs `[belyield]`/`[belfair]`
 periodically, which is right for measuring and wrong for playing. **Install the quiet one to play;
 install the logging one if you want `phone_belyield_test.sh` to have something to read.**
 
@@ -228,7 +228,7 @@ Then sideload it — **use `install -r`, never `uninstall`**, or the save (stars
 the committed debug keystore is what makes `-r` work across rebuilds:
 
 ```bash
-adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk   # the build to PLAY (35bf4b567d9a517b)
+adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk   # the build to PLAY (2e1a707d835037d9)
 # ...or the reference port, if that is what you want:
 adb install -r out/angrybirds-8.0.3-arm64.apk        # or copy to the phone and install via the Files app
 adb logcat -c && adb logcat -s abshim            # watch the shim boot (see port/ONDEVICE.md)

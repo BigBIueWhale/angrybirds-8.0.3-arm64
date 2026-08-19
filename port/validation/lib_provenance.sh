@@ -97,7 +97,12 @@ record_build() {
         local _m _a
         _m=$("$_adb" shell getprop ro.product.model 2>/dev/null | tr -d '\r\n')
         _a=$("$_adb" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r\n')
-        [ -n "$_m" ] && avd="${_m}/API${_a:-?}"
+        # R775my: prefix a PHYSICAL device with `device:`. test_devclaim.sh accepts a hardware claim only when
+        # the row's environment field starts with `device:` — so without this, every row this library wrote
+        # for a real phone was invisible AS DEVICE EVIDENCE, and a doc saying "verified on the A56" failed
+        # its own gate even though the run had happened. Emulator rows keep the bare AVD name, which is
+        # what distinguishes them.
+        [ -n "$_m" ] && avd="device:${_m}/api${_a:-?}"
     fi
     local row
       # SOURCE-STATE ID (6th column). R85: the gate can prove a documented HASH is true but not that a

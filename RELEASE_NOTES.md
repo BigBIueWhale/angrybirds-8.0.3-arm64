@@ -105,7 +105,7 @@ The build to play adds the fixes.
   adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
   ```
 
-- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `dc499ab8977a7b46` —
+- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `6ec1644634d3cc49` —
   superseded by the row above, kept because its four fixes are the foundation the other two build on.
   Same port, plus four device-verified fixes:
   save/star protection (`ABSHIM_SAVGUARD`), the menu dead zone 1,890→137 ms (`ABSHIM_KEEPASSETS`),

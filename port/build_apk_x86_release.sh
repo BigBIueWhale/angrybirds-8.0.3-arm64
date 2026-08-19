@@ -74,6 +74,10 @@ if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
     # comment above describes and test_mirrorparity.sh exists to catch. It caught this one.
     : "${ABSHIM_GBINS:=1}"
     : "${ABSHIM_ASPECTSUB:=1}"
+    # R775my: INFFAST became a PRODUCT DEFAULT (native inflate()). The mirror must carry it or every
+    # ABSHIM_MIRROR=1 measurement silently runs the EMULATED decompressor — the same drift GBINS caused
+    # above, and test_mirrorparity.sh caught this one too, on the promotion commit itself.
+    : "${ABSHIM_INFFAST:=1}"
 fi
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"

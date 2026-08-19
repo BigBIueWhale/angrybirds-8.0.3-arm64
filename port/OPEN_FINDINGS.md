@@ -272,7 +272,7 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > do, and which nobody did.
 >
 > ⭐ **THE BUILD ON THE PHONE IS THE DELIVERABLE
-> `angrybirds-8.0.3-arm64.apk` = `1ce6ef4b9140549e`** — R775lm promoted the camera fix as ADDED assets (R775gy had promoted the allocator fix)
+> `angrybirds-8.0.3-arm64.apk` = `774f48f6a8c53e0f`** — R775my promoted the native `inflate()` substitution (`ABSHIM_INFFAST`); R775lm promoted the camera fix as ADDED assets (R775gy had promoted the allocator fix)
 > (`ABSHIM_GBINS`) to the build default on 2026-08-16, so the documented deliverable and the installed
 > build are now the same bytes; the phone has run them since R775gd. The phone then held the play
 > build, which used to be `d136f3f762726232` and is `9a46db00c54d79ba` now
