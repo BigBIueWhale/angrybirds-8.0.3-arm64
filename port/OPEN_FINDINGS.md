@@ -55075,3 +55075,50 @@ direct reading of the thing being changed rather than a noisy end-to-end proxy. 
 
 ⚠️ Still cumulative-over-session, still inclusive spans, and still no fix demonstrated. Phone returned to
 `1ce6ef4b9140549e`. Evidence: `reports/shots/R775mu_a56_rowtime_nested.txt`.
+
+---
+
+## 🏆🏆 R775mv — **THE SUBSTITUTION WORKS ON THE PHONE: the PNG row path drops 6,522 ms → 3,628 ms, a 44% cut, measured directly.** R775mo's null was a power problem, exactly as R775mu suspected.
+
+R775mu ended by naming the test: *"measure the same nested spans with and without `ABSHIM_INFFAST` —
+`inf_incl` should collapse if the substitution works, and that is a direct reading of the thing being
+changed rather than a noisy end-to-end proxy."* Done, on the A56, **at the same row and call counts**:
+
+    WITHOUT INFFAST   rows=48001  row_incl=6522ms  idat_incl=4616ms  inf_incl=4280ms
+    WITH    INFFAST   rows=48001  row_incl=3628ms  idat_incl=1386ms  inf_incl=   0ms
+                      inflate calls 50,582 in BOTH arms
+
+    png_read_row INCLUSIVE   6522 -> 3628 ms      -2894 ms   -44.4%
+    IDAT reader  INCLUSIVE   4616 -> 1386 ms      -3230 ms   -70.0%
+
+`inf_incl = 0` is not a measurement failure: `INFFAST` redirects `PC` to `LR`, so the guest body never
+reaches the exit hook at `0x755cf8` and the span never closes. **It is direct proof the emulated body was
+skipped** — with `[inffast] 32001 call(s) served natively, 0 declined` confirming every call took the
+native path.
+
+### 🔑 R775mo's NULL IS EXPLAINED, NOT OVERTURNED
+
+R775mo measured one selector open per arm and found ranges overlapping at a 446 ms baseline spread. It
+demonstrated nothing, and it was right to say so. **This measurement shows why: the effect is real and
+large in the PNG path, but a single selector open carries only a slice of it, and that slice sits inside
+the noise.** Two lessons this record already held, both confirmed the hard way:
+
+* *"never run an underpowered A/B — it returns a clean result that looks like an answer"* (the bug #5
+  warning, applied to the selector and violated by me).
+* **Measure the thing you changed, not a proxy downstream of it.** Same substitution, same phone: the
+  end-to-end proxy said nothing; the direct span says -44%.
+
+### ⚠️ WHAT IS AND IS NOT CLAIMED
+
+* **CLAIMED:** the native `inflate()` substitution removes ~2.9 s of emulated work per session's PNG
+  decoding on the owner's hardware, at 48,001 rows and 50,582 calls, with 0 declines.
+* **NOT CLAIMED: that the owner will perceive it.** The selector A/B could not resolve it, and nothing
+  here measures input→response latency. A 44% cut in a path that is a fraction of a 2 s stall may or may
+  not be felt.
+* **NOT PROMOTED.** `ABSHIM_INFFAST` stays off by default; the deliverable is untouched at
+  `1ce6ef4b9140549e`. Promotion would need the rendering gate on the A56 (`screen_equiv` +
+  `test_screencontent` on settled captures), which R775ml ran only on the mirror.
+
+⇒ Status: the first measured, phone-side WIN in this chain — and the honest framing is that it is a win
+in a component, not yet a win the owner can feel. Evidence:
+`reports/shots/R775mv_a56_inffast_rowtime.txt`.

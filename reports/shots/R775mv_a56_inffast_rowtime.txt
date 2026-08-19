@@ -1,0 +1,21 @@
+08-19 05:48:41.594 22376 22376 I abshim  : [rowtime] armed on png_read_row and the libpng IDAT reader
+08-19 05:48:41.594 22376 22376 I abshim  : [inffast] armed at engine+0x75586c (zlib inflate, NATIVE SUBSTITUTION)
+08-19 05:48:44.658 22376 22416 I abshim  : [rowtime] armed: png_read_row 0x6ed240/0x6ed3dc, IDAT reader 0x6fa070/0x6fa2bc. OBSERVATION ONLY — row-inclusive minus IDAT-inclusive is the row driver's own work.
+08-19 05:48:44.658 22376 22416 I abshim  : [inffast] armed at engine+0x75586c — zlib inflate() SERVED NATIVELY, guest body skipped. Declines fall through to the guest.
+08-19 05:48:44.658 22376 22416 I abshim  : [inffast] 1 call(s) served natively, 0 declined to the guest
+08-19 05:48:44.658 22376 22416 I abshim  : [rowtime] rows=1 row_incl=0ms | idat=1 idat_incl=0ms | inflate=1 inf_incl=0ms || ROW-DRIVER OWN=0ms  IDAT OWN=0ms
+08-19 05:48:50.045 22376 22416 I abshim  : [inffast] 4001 call(s) served natively, 0 declined to the guest
+08-19 05:48:50.086 22376 22416 I abshim  : [rowtime] rows=4001 row_incl=166ms | idat=4001 idat_incl=52ms | inflate=4209 inf_incl=0ms || ROW-DRIVER OWN=113ms  IDAT OWN=52ms
+08-19 05:48:50.481 22376 22416 I abshim  : [inffast] 8001 call(s) served natively, 0 declined to the guest
+08-19 05:48:50.522 22376 22416 I abshim  : [rowtime] rows=8001 row_incl=477ms | idat=8001 idat_incl=105ms | inflate=8403 inf_incl=0ms || ROW-DRIVER OWN=371ms  IDAT OWN=105ms
+08-19 05:48:50.826 22376 22416 I abshim  : [inffast] 12001 call(s) served natively, 0 declined to the guest
+08-19 05:48:50.885 22376 22416 I abshim  : [rowtime] rows=12001 row_incl=718ms | idat=12001 idat_incl=152ms | inflate=12567 inf_incl=0ms || ROW-DRIVER OWN=565ms  IDAT OWN=152ms
+08-19 05:48:51.400 22376 22416 I abshim  : [inffast] 16001 call(s) served natively, 0 declined to the guest
+08-19 05:48:51.471 22376 22416 I abshim  : [rowtime] rows=16001 row_incl=1000ms | idat=16001 idat_incl=227ms | inflate=16875 inf_incl=0ms || ROW-DRIVER OWN=772ms  IDAT OWN=227ms
+08-19 05:49:06.629 22376 22416 I abshim  : [inffast] 20001 call(s) served natively, 0 declined to the guest
+08-19 05:49:06.726 22376 22416 I abshim  : [rowtime] rows=20001 row_incl=1316ms | idat=20001 idat_incl=291ms | inflate=21121 inf_incl=0ms || ROW-DRIVER OWN=1024ms  IDAT OWN=291ms
+08-19 05:49:07.020 22376 22416 I abshim  : [inffast] 24001 call(s) served natively, 0 declined to the guest
+08-19 05:49:07.116 22376 22416 I abshim  : [rowtime] rows=24001 row_incl=1568ms | idat=24001 idat_incl=344ms | inflate=25309 inf_incl=0ms || ROW-DRIVER OWN=1223ms  IDAT OWN=344ms
+08-19 05:49:07.297 22376 22416 I abshim  : [inffast] 28001 call(s) served natively, 0 declined to the guest
+08-19 05:49:07.480 22376 22416 I abshim  : [rowtime] rows=28001 row_incl=1796ms | idat=28001 idat_incl=396ms | inflate=29498 inf_incl=0ms || ROW-DRIVER OWN=1400ms  IDAT OWN=396ms
+08-19 05:49:07.858 22376 22416 I abshim  : [inffast] 32001 call(s) served natively, 0 declined to the guest
