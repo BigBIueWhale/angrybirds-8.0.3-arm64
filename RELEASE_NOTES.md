@@ -23,7 +23,7 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**The arm64 APK in this release **has** run on the target device.** `1ce6ef4b9140549e…` was
+**The arm64 APK in this release **has** run on the target device.** `774f48f6a8c53e0f…` was
 installed on a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a`
 **only** — so the premise of this whole project is confirmed rather than assumed) and
 **hash‑verified by reading the sha256 back off the phone**, then measured over 2026‑08‑04→06:
@@ -149,7 +149,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-1ce6ef4b9140549ec19c3db64aaede6d5bd7ebf3b7066228d15f7bea2dc2de71  angrybirds-8.0.3-arm64.apk
+774f48f6a8c53e0fa2b932536f8167a1668f1141042e59b9aaf3c93b07474749  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

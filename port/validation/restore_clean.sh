@@ -44,7 +44,8 @@ CLEAN="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2
 # worst possible moment: the phone was sitting on a diagnostic build at the end of a session. The
 # refusal is the right behaviour (never install an artifact it cannot vouch for); the STALE PIN is
 # the defect. Same class as R775ln's play-build hash — a promotion leaves no retraction.
-CLEAN_SHA="35bf4b567d9a517b"
+# R775my: moved again by the INFFAST promotion — a shim-flag default moves all 21 pinned artifacts.
+CLEAN_SHA="2e1a707d835037d9"
 
 say(){ printf '%s\n' "$*"; }
 

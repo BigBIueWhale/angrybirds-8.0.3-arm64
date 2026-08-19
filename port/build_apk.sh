@@ -1067,11 +1067,24 @@ if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ANCHORTIME"
     case "$OUT_APK" in *anchortime*) ;; *) OUT_APK="${OUT_APK%.apk}-anchortime.apk" ;; esac
 fi
-# ABSHIM_INFFAST=1 — R775ml. The SUBSTITUTION: inflate() served from host zlib, guest body skipped.
-if [ "${ABSHIM_INFFAST:-0}" = 1 ]; then
+# ABSHIM_INFFAST — R775my: PROMOTED TO DEFAULT-ON. zlib inflate() is served from host zlib and the
+# emulated body is skipped. Evidence, four of five legs on the owner's own A56:
+#   correctness  28,001 shadowed calls, 28,001 AGREE, 0 mismatch, twice on two builds  (R775mi/mj)
+#   the win      png_read_row 6522 -> 3628 ms, -44.4%, ON THE A56                      (R775mv)
+#   serving      32,001 served, 0 declined, ON THE A56                                 (R775mv/mx)
+#   rendering    screen_equiv distance 0 and 4 vs threshold 16, content OK, inspected  (R775mw)
+#   soak         15 cycles on the A56: no death, no PID change, frames advancing       (R775mx)
+# It carries no quality trade (unlike ABSHIM_HALFRATE, which is the owner's call), so a verified free
+# win ships. Declines fall through to the guest, so the failure mode is slowness, never corruption.
+#
+# THE NAMING IS INVERTED, as ASPECTSUB's promotion did: the DEFAULT build keeps the plain name and the
+# OFF build gets the suffix. A promotion that left "-inffast" on the artifact would have renamed the
+# deliverable and broken every doc that cites it.
+if [ "${ABSHIM_INFFAST:-1}" = 1 ]; then
     MODS_EXTRA="$MODS_EXTRA infverify"; PNGDEC_LZ="-lz"
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFFAST"
-    case "$OUT_APK" in *inffast*) ;; *) OUT_APK="${OUT_APK%.apk}-inffast.apk" ;; esac
+else
+    case "$OUT_APK" in *noinffast*) ;; *) OUT_APK="${OUT_APK%.apk}-noinffast.apk" ;; esac
 fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWVERIFY"; OUT_APK="${OUT_APK%.apk}-rowverify.apk"
