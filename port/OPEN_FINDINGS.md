@@ -296,6 +296,24 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🧠 **R775nw — THE MEMORY INDEX WAS OVER ITS LIMIT AND ONLY PARTLY LOADING. Fixed.**
+> `MEMORY.md` is the index loaded at the START of every session — the thing meant to be read before
+> anything else. It was **36,955 bytes against a 24,400 limit**, so only PART of it loaded, and the
+> truncation is silent. The owner's standing instruction is that continuity across compaction
+> matters; an index that does not fully load is exactly that instruction failing quietly. I had
+> spent this whole session APPENDING to it, making it worse each time.
+>
+> Now **23,515 bytes** with headroom. Nothing was deleted: ~12.5 KB of detail moved VERBATIM into
+> the topic files those entries already linked (`## Offloaded from the index`) — the PNG/zlib thread
+> alone was 5,085 chars in one line and is now 6.6 KB in
+> `png-decode-is-the-selector-stall.md`. Verified after: the gated patterns survive (`DELIVERABLE
+> <path> = <hash>`, `play build = <hash>`), the device-check/uninstall/device_accept rules survive,
+> no line is truncated mid-sentence, and `memory_index_check.sh` reports FAIL=0.
+>
+> ⇒ **The index is POINTERS. When it exceeds the limit, OFFLOAD to a topic file — never trim
+> meaning to fit.** A note at the top of the file now says so, because the failure mode is silent
+> and the next session would not otherwise know it is reading a truncated index.
+>
 > ✅ **R775nv — THE OFFLINE RENDERING BLIND SPOT IS CLOSED FOR THE NEXT CHANGE.**
 > R775nu had to REPORT a gap instead of closing it: `screen_equiv.sh` could not check a mirror
 > build because every stored reference is a 2340x1080 A56 capture. First confirmed the tool is
