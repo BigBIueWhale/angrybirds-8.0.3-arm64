@@ -296,6 +296,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ⛔ **R775nr — THE LUA-VM ARM64 REFACTOR IS ANSWERED: IT BUYS NOTHING. Do not start it.**
+> `run_decisions.sh`'s luareach experiment exists to decide one thing before a large refactor is
+> begun: *would extracting the native Lua VM out of `jni_entry.c` into its own translation unit let
+> the arm64 cross suite cover it?* R121 is the precedent for that size of change going wrong
+> silently (four scripts shipped shims with undefined symbols behind green logs), so the test was
+> written to be run FIRST. Ran it:
+>
+>     ctors 125/125 clean; JNI_OnLoad -> 0x10006 OK; nativeInit drives, 8 JNI env slots exercised,
+>     dispatch unimpl 0; halts at the fake-env boundary (abort stub, expected)
+>     LUA LOOP-HEAD HITS: 0
+>     VERDICT: NO Lua executed — extracting the VM buys nothing for arm64
+>
+> The cross-suite path stops before any Lua bytecode runs, so moving the VM would not put it under
+> arm64 test. **The arm64 Lua-VM gate stays phone-only, and a six-script refactor is now correctly
+> NOT on the list.** A negative that saves work is worth as much as a lever.
+>
+> Context from today: R775nh/ni closed the arm64 gap for `infverify.c` and for the Unicorn-linked
+> emulation core, by disproving a stated limitation. This one was tested the same way and the
+> limitation held — which is why it was tested rather than assumed in either direction.
+> `arm64_unicorn_test.sh` separately confirms the arm64 emulation core against today's tree:
+> 125/125 ctors clean, 0 unimplemented bridge calls, heap valid, exidx unwind OK.
+>
 > ✅ **R775nq — THE OWNER'S SAVES SURVIVE THE UPGRADE TO THIS SESSION'S SHIM. Measured, not assumed.**
 > Four shim rebuilds landed today (R775nd/ne/nf and the gates around them). The owner will install
 > the result OVER their existing game, and the standing rule that we never `adb uninstall` exists
