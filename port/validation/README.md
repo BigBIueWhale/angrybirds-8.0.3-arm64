@@ -798,6 +798,14 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 - `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
+- `port/validation/device_accept.sh` — **the whole device leg for a new deliverable, in one command** (R775no).
+  27 `phone_*.sh` scripts existed and nothing chained them, so "the device leg is owed" meant remembering
+  which subset counts — with four new deliverables outstanding. Composes already-tested scripts rather than
+  reimplementing adb. Enforces three hard rules by construction: never `adb uninstall` (all installs go via
+  `install_apk`, `install -r` only); the play build is restored from a **trap**, so it happens even when a leg
+  fails or the run is killed; and no screen-state command appears in the file. Asserts the INFFAST counters
+  explicitly, because that is the one thing the x86 mirror cannot exercise (the arm64 hook wiring). With no
+  phone attached it refuses before touching anything — the only path testable offline, and it is tested.
 - `port/validation/test_deliverablefeatures.sh` — the SHIPPED arm64 shim must actually CONTAIN the features the
   docs claim (R775nj). Everything else validates source: the host suites and the mirror run x86, and
   `test_archparity` compiles its own copy for aarch64. Nothing read the artifact the owner installs. A build
