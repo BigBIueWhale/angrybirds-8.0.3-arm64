@@ -55283,3 +55283,41 @@ is what R775mo's arms had to be built by hand to achieve.
 ⚠️ It does NOT re-open the perceptual question. R775mo's null stands; R775mv explains it (the effect sits
 inside a 446 ms spread) and R775mw/mx cleared the safety legs. This entry is about the promotion being
 *auditable*, not about what the owner feels.
+
+---
+
+## 🔕➡️🔔 R775nb — **A STALE PIN TURNED THE PLAY BUILD'S REPRODUCTION CHECK INTO A SILENT NO-OP.** The run reported success with the leg never executed.
+
+R775na closed the promotion by bisecting it. Reading the stamp it produced — rather than grepping it —
+showed the leg that had NOT run:
+
+    commit    5289760b322088df…
+    apk       774f48f6a8c53e0f…
+    play_apk  <not checked in this run>      <-- the artifact the docs RECOMMEND
+
+`clean_clone_repro.sh` locates the play build by a **pinned 16-hex hash**, `OWN_WANT` in
+`rebuild_pinned.sh`. The INFFAST promotion moved the play build `35bf4b567d9a517b -> 2e1a707d835037d9`,
+so `OWN_WANT` matched **no artifact on disk**, `PLAY_NAME` stayed empty, and the check degraded to
+`[note] the play build is not present here` — **a note, not a failure.** The overall run still printed
+`[ OK ] BYTE-IDENTICAL` for the deliverable and stamped success.
+
+⇒ **A stale pin here does not fail; it silently removes a check.** That is strictly worse than a red
+gate, and it is the third instance of the same root cause in this session alone: R775ln's play-build hash
+in the memory index, R775mo's `restore_clean.sh` `CLEAN_SHA` (which refused to restore while the phone sat
+on a diagnostic build), and now this.
+
+Pinned and re-run — both legs now verified against the promoted tree:
+
+    deliverable  expected 774f48f6a8c53e0f…  clone 774f48f6a8c53e0f…  BYTE-IDENTICAL
+    play build   expected 2e1a707d835037d9…  clone 2e1a707d835037d9…  BYTE-IDENTICAL
+
+### The generalisable point
+
+Every one of these three was a **hash pinned in a tool**, not in prose — and prose rot is what this
+project already watches for. **A pinned constant inside a script is a pointer too**, and the ones that
+degrade to "skip" instead of "fail" are the dangerous shape: `restore_clean.sh` at least REFUSED loudly,
+while this one just stopped checking. When promoting, grep the old hash across `port/tools/` and
+`port/validation/` as well as the docs.
+
+⚠️ Not a new failure of the deliverable: the deliverable's own reproduction was verified at every step.
+What went unverified was the RECOMMENDED build, for one promotion's duration.

@@ -155,7 +155,11 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # entry (R775di: disjoint 1.035x on the A56, both arms reproducing to two decimals in both rounds;
 # SETTABLE's share of bails 8.7% -> 5.8%). Its predecessor 0dea7b517e20b691 is still built and still
 # pinned one row above — superseded, not retired. NOT an fps claim in either direction (R775bq).
-OWN_WANT=35bf4b567d9a517b
+# R775nb: moved by the INFFAST promotion. A STALE OWN_WANT does not fail — it silently matches no
+# artifact, so clean_clone_repro downgrades the play-build leg to '[note] not present' and the owner's
+# recommended build goes UNVERIFIED while the run still reports success. Same class as R775ln's
+# play-build hash and R775mo's restore_clean pin: a promotion leaves no retraction.
+OWN_WANT=2e1a707d835037d9
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 
