@@ -296,6 +296,32 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 📊 **R775nm — WHERE ASSET-OPEN TIME ACTUALLY GOES, and it does NOT name a new lever.**
+> Same capture as R775nk (launch + selector + one level, mirror). Split by extension, small gaps
+> (≤20 ms) and large gaps reported separately because they answer different questions:
+>
+>     small gaps (2,158 ms)        large gaps (8,169 ms, 37 of them)
+>       .lua        579  1,261 ms    .dat          1  3,166 ms  <- artifact
+>       .sheet.json 166    338 ms    .sh           1  2,208 ms  <- artifact
+>       .png         43    241 ms    .lua         10  1,623 ms  (1,233 of it audio.lua)
+>       .stream.7z    8     73 ms    .png         13    468 ms
+>       .sh          88     47 ms    .stream.7z    3    224 ms
+>
+> **`.lua` dominates by count and by aggregate** — 579 of 998 opens, ~1.65 s of ~4.3 s all-in. That
+> is mostly STARTUP (the engine loads its script tree), not the selector, so it is not the owner's
+> complaint. The highest per-open cost is `.stream.7z` at ~27 ms/open (75 ms in the large bucket),
+> which is consistent with the known LZMA funnel — but only 11 opens here, ~300 ms total, so it
+> prices small in this workload rather than large.
+>
+> ⚠️ **A CORRECTION TO R775nk.** That entry called three gaps attribution artifacts. Two are beyond
+> doubt — a localization `.dat` and a shader include do not take 3.2 s and 2.2 s to read. The
+> third, `data/scripts/audio.lua` at 1,233 ms, I should NOT have lumped in: audio subsystem init is
+> real work this record already knows about (the mixer, BELYIELD), and a gap after opening
+> `audio.lua` could be exactly that. It is UNRESOLVED, not dismissed. The R775nk conclusion does
+> not depend on it (audio.lua is a FIRST open, not a repeat).
+>
+> ⇒ No new lever. Recorded so the next session does not re-run this capture to rediscover it.
+>
 > ⛔ **R775nk — THE ASSET RE-OPEN CACHE IS NOT A LEVER. Killed before building it.**
 > The lead was memory's own framing: opening the selector re-reads a fixed set of files, so it is
 > *"fixed repeated work that could be avoided, not just optimised"*. Built a mirror with
