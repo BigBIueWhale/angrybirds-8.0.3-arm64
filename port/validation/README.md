@@ -798,6 +798,15 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 - `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
+- `port/validation/test_releaseprose.sh` — when the deliverable moves, its DESCRIPTION must be re-read (R775nt).
+  R775ns shipped a README paragraph telling the owner the release "is the inflate format-guess correction
+  (R775nd)" — the first of THREE fixes in it. Four deliverables moved that day and `bump_deliverable_hash.sh`
+  correctly moved every current-state hash; it does not move prose, and no gate checks whether the sentence
+  AROUND a hash still describes the artifact. This does not ask "is the prose true" — nothing automatic can.
+  It asks "was it re-read after the artifact last changed", binding the deliverable's hash to the exact bytes
+  of the delimited region. Remedy is `port/tools/attest_release_prose.sh`, which is deliberately a separate
+  human act. Three negative controls, because an attestation check that cannot fail turns "nobody looked"
+  into a green tick.
 - `port/validation/device_accept.sh` — **the whole device leg for a new deliverable, in one command** (R775no).
   27 `phone_*.sh` scripts existed and nothing chained them, so "the device leg is owed" meant remembering
   which subset counts — with four new deliverables outstanding. Composes already-tested scripts rather than

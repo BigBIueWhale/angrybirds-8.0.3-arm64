@@ -12,6 +12,7 @@ signed for sideload, and installs on modern Android including 16 KB‑page devic
 source compiled for x86_64*, in x86_64 Android emulators, which is where changes are developed and
 regression-tested. They are not phone screenshots.
 
+<!-- release-prose:begin — gated by test_releaseprose.sh: if the deliverable moves, this text must be re-read and re-attested -->
 **This release is `0491a6aca0bc381d…`, and it has *not been run* on hardware — that leg is still
 outstanding.** It is three correctness fixes to the shim's zlib shadow, on top of
 `774f48f6a8c53e0f…`, which IS device-verified: installed on the A56, hash read back off the phone,
@@ -29,7 +30,9 @@ it followed the stream from its first byte:
 Covered offline by `test_infsafety.sh` (12 cases, three negative controls), by `test_archparity.sh`
 on aarch64 codegen, and exercised on the x86 mirror — 8,001 inflate calls served, 0 declined, 0
 drift. Saves survive the update-install from the previous build, byte-identically. The device leg
-is still outstanding and is one command: `bash port/validation/device_accept.sh`. The win screenshots below belong to its predecessor
+is still outstanding and is one command: `bash port/validation/device_accept.sh`.
+<!-- release-prose:end -->
+The win screenshots below belong to its predecessor
 `af05dc37…`, whose payloads and assets are byte-identical to this build — the only difference is the
 BEL hold-breaker in the shim (R775aa) — and they are labelled with that hash for exactly that reason.**
 On the Samsung Galaxy A56 (SM-A566B, arm64-v8a only, Android 16 / API 36), 2026-08-04→06, the exact
