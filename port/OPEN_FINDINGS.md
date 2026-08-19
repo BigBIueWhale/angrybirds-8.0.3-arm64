@@ -54923,3 +54923,59 @@ that no single item found so far accounts for it.
 
 ⚠️ Phone returned to `1ce6ef4b9140549e` and relaunched; verified by reading the installed sha256.
 Evidence: `reports/shots/R775mr_a56_anchortime.txt`.
+
+---
+
+## 📐🔴 R775ms — **THE A56's OWN PNG DECODE SPLIT, MEASURED WITH A WALL CLOCK FOR THE FIRST TIME: 86.5% is emulated remainder.** And `PNGSPAN`/`ROWSPLIT` were never wired for arm64 at all, so this could not have been run before today.
+
+### The wiring defect that hid this
+
+`ABSHIM_PNGSPAN` and `ABSHIM_ROWSPLIT` have been in `build_apk_x86_release.sh` since R775hm/ho — **11
+references. `build_apk.sh` had ZERO.** So R775ho's decode split was mirror-only **by construction**: the
+flags were accepted on the arm64 command line and silently did nothing. That is the R775lv defect class
+in its most expensive form, because `PNGSPAN` is an inter-call WALL CLOCK and this record's trust order
+puts that **above every profiler** — and by R775mr every profiler here has now overstated something by
+≥9x. Wired for arm64, with the same `PNGSPAN`-requires-`SHEETTIME` and `ROWSPLIT`-requires-`PNGSPAN`
+dependency checks, plus both tags added to the probe-presence assertion.
+
+### The measurement, on the owner's phone
+
+    rows un-filtered          17,979
+    pngspan  (total)          3465.9 ms
+    pf   native un-filter      140.1 ms    4.0%
+    zf   native inflate        327.0 ms    9.4%
+    emu  EMULATED remainder   2998.8 ms   86.5%
+    invariant pf+zf<=span violations: 0     (the instrument's own self-check, clean)
+
+    the MIRROR said (R775ho):  pf 8.1%   zf 16.8%   emu 75.0%
+
+**The emulated remainder is LARGER on the phone than on the mirror** — 86.5% vs 75.0% — which is the
+opposite direction from the usual "the mirror exaggerates" worry.
+
+### 🔴 THIS CONTRADICTS R775lr/lw, AND THE TRUST ORDER SAYS THE WALL CLOCK WINS
+
+R775lr/lw concluded, from `PCPROF`, that *"the row path is not where the time is"* — `png_read_row`,
+`png_read_filter_row` and the IDAT reader never cleared the print floor in three captures, while
+`inflate()` registered. This measurement says something different: **86.5% of the decode window is
+emulated code that neither native hook covers.**
+
+Both can be reconciled only one way, and R775mo supplies the missing piece: **removing `inflate()`
+entirely measured NULL on this phone.** So the emulated remainder is largely *not* `inflate()` — which
+leaves the row driver and the transforms, i.e. exactly what R775lr's PCPROF analysis argued against.
+
+⇒ **The trust order is explicit and it is not close:** `SHEETTIME`/`PNGSPAN` inter-call wall clock →
+`PCPROF` → byte profilers. R775lr/lw rest on the instrument that has since failed twice (R775mo, R775mr).
+**Their dismissal of the row path is hereby downgraded from "measured" to "contradicted by a better
+instrument."**
+
+### ⚠️ What this does NOT establish
+
+* **`emu` is a RESIDUAL, not an attribution** — R775lt's own lesson, and it applies here too. 86.5% is
+  what is left after subtracting two native hooks; it is not proof that any particular function holds it.
+* It is **cumulative over the session**, not one selector open.
+* It does **not** revive `ABSHIM_ROWFAST`, which renders a blank screen (R775km) and is not made correct
+  by being fast.
+
+⇒ Status: the largest *trusted* number this project has about the owner's stall now points back at the
+emulated PNG row path — the thing R775lr talked itself out of. Phone returned to `1ce6ef4b9140549e`.
+Evidence: `reports/shots/R775ms_a56_rowsplit.txt`.

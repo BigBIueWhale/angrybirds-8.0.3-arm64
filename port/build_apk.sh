@@ -179,6 +179,12 @@ fi
 # ABSHIM_SHEETTIME=1 — R775gi, on arm64. Times the GAP between consecutive *.sheet.json reads, which
 # IS the guest's processing of the previous one (no other bridge call occurs between them), and logs
 # the guest LR so the caller can be named. Wall clock, so unlike SLOWPROF it is immune to R773f.
+# R775ms: these implications MUST precede the SHEETTIME block below — setting ABSHIM_SHEETTIME=1 after
+# that block has already run adds no -D and yields a build whose sheettime line never prints, i.e. the
+# inert-probe failure this repo keeps relearning.
+if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then ABSHIM_PNGSPAN=1; fi     # ROWSPLIT prints inside PNGSPAN's window
+if [ "${ABSHIM_PNGSPAN:-0}"  = 1 ]; then ABSHIM_SHEETTIME=1; fi   # PNGSPAN prints on SHEETTIME's line
+
 if [ "${ABSHIM_SHEETTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_SHEETTIME"
     case "$OUT_APK" in
@@ -1032,6 +1038,24 @@ if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFVERIFY"
     case "$OUT_APK" in *infverify*) ;; *) OUT_APK="${OUT_APK%.apk}-infverify.apk" ;; esac
 fi
+# ABSHIM_PNGSPAN / ABSHIM_ROWSPLIT — R775ms. THESE WERE NEVER WIRED FOR arm64 AT ALL: the x86 script has
+# had them since R775hm/ho (11 references), this one had ZERO, so the decode split that R775ho published
+# was mirror-only BY CONSTRUCTION — it could not have been run on the A56 even when the phone was
+# attached. That is the R775lv defect class (a flag honoured by one build script and silently ignored by
+# the other) in its most expensive form, because PNGSPAN is an inter-call WALL CLOCK and this record's
+# trust order puts that ABOVE every profiler — and every profiler has now overstated something by >=9x.
+# Dependencies are IMPLIED, not fatal — the house pattern (ABSHIM_SLOWPROF "implies both"). A FATAL
+# here made `PNGSPAN alone` and `play + PNGSPAN` produce the SAME output (the error), so test_buildnames
+# could not tell the two configurations apart and failed with "2 flag(s) collide with the play set".
+# Implication also means an operator cannot request a wall clock and silently get a build without one.
+if [ "${ABSHIM_PNGSPAN:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_PNGSPAN"
+    case "$OUT_APK" in *pngspan*) ;; *) OUT_APK="${OUT_APK%.apk}-pngspan.apk" ;; esac
+fi
+if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWSPLIT"
+    case "$OUT_APK" in *rowsplit*) ;; *) OUT_APK="${OUT_APK%.apk}-rowsplit.apk" ;; esac
+fi
 # ABSHIM_ANCHORTIME=1 — R775mr. Times the UI layout-anchor parser (engine+0x5d1b7c). OBSERVATION ONLY.
 if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ANCHORTIME"
@@ -1327,7 +1351,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/in
 # probe in it (caught by hand, not by this loop).
 for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           SHADERDUMP:shaderdump INPUTLAT:inputlat \
-          SHEETTIME:sheettime PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
+          SHEETTIME:sheettime PNGSPAN:pngspan ROWSPLIT:rowsplit PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
           STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast \
           ASPECTSUB:aspectsub; do
     _f=${_p%%:*}; _s=${_p##*:}
