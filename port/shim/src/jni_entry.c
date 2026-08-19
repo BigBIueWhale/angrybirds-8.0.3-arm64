@@ -8447,6 +8447,45 @@ static void at_exit_cb(uc_engine *uc, uint64_t a, uint32_t z, void *u)
             g_at_calls, g_at_ns/1000000ull, g_at_calls ? (g_at_ns/1000ull)/g_at_calls : 0ull);
 }
 #endif /* ABSHIM_ANCHORTIME */
+
+#ifdef ABSHIM_ROWTIME
+/* R775mt: DECOMPOSE the 86.5% emulated remainder R775ms measured on the A56, with the same wall clock
+ * that produced it — because `emu` is a RESIDUAL (R775lt) and a residual names nothing.
+ *
+ * Two nested spans, both single-exit (checked across all 16 condition codes):
+ *   png_read_row        entry 0x6ed240  exit 0x6ed3dc   the row driver, INCLUSIVE
+ *   libpng IDAT reader  entry 0x6fa070  exit 0x6fa2bc   nested inside it (it is what pumps zlib)
+ *
+ * So `row_inclusive - idat_inclusive` is the row driver's OWN work: filter dispatch, transforms, the
+ * copy out. That is the quantity every PNG lever in this record has argued about without measuring:
+ * R775ho called it "the ceiling for a native decode", R775hr inferred it from a rows correlation, and
+ * R775lr talked itself out of it using PCPROF — the instrument that has since failed twice (R775mo,
+ * R775mr). This measures it instead.
+ *
+ * OBSERVATION ONLY. Depth counters, not timestamps per call, so recursion or an unexpected re-entry
+ * cannot double-count; a span is closed only when its depth returns to zero. */
+static uc_hook g_rt_re, g_rt_rx, g_rt_ie, g_rt_ix;
+static unsigned long g_rt_rows, g_rt_idats, g_rt_rdepth, g_rt_idepth;
+static unsigned long long g_rt_row_ns, g_rt_idat_ns, g_rt_r0, g_rt_i0;
+static unsigned long long rt_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (unsigned long long)t.tv_sec*1000000000ull + (unsigned long long)t.tv_nsec; }
+static void rt_row_e(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    static int ann=0; if(!ann){ann=1;LOG("[rowtime] armed: png_read_row 0x6ed240/0x6ed3dc, IDAT reader "
+        "0x6fa070/0x6fa2bc. OBSERVATION ONLY — row-inclusive minus IDAT-inclusive is the row driver's own work.");}
+    if(!g_rt_rdepth) g_rt_r0=rt_now(); g_rt_rdepth++; g_rt_rows++; }
+static void rt_row_x(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    if(!g_rt_rdepth) return; g_rt_rdepth--;
+    if(!g_rt_rdepth && g_rt_r0){ g_rt_row_ns += rt_now()-g_rt_r0; g_rt_r0=0; }
+    if((g_rt_rows % 4000ul)==1ul)
+        LOG("[rowtime] rows=%lu row_incl=%llums | idat=%lu idat_incl=%llums | ROW-DRIVER OWN=%llums",
+            g_rt_rows, g_rt_row_ns/1000000ull, g_rt_idats, g_rt_idat_ns/1000000ull,
+            (g_rt_row_ns>g_rt_idat_ns?(g_rt_row_ns-g_rt_idat_ns):0ull)/1000000ull); }
+static void rt_idat_e(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    if(!g_rt_idepth) g_rt_i0=rt_now(); g_rt_idepth++; g_rt_idats++; }
+static void rt_idat_x(uc_engine *u,uint64_t a,uint32_t z,void *d){ (void)u;(void)a;(void)z;(void)d;
+    if(!g_rt_idepth) return; g_rt_idepth--;
+    if(!g_rt_idepth && g_rt_i0){ g_rt_idat_ns += rt_now()-g_rt_i0; g_rt_i0=0; } }
+#endif /* ABSHIM_ROWTIME */
 #ifdef ABSHIM_LZMACALLER
 /* R775ik: WHO calls LZMA, and from where? R775ij priced a native 7z decode at ~153 ms per level entry
  * — larger than the PNG skip already shipped — but flagged that the INTEGRATION POINT is unknown:
@@ -8577,6 +8616,17 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
             LOGE("[opener] uc_hook_add FAILED — every open will report as UNATTRIBUTED");
         else
             LOG("[opener] armed at engine+0x6d0f70 (asset-open API; prologue-verified, 22 call sites)");
+    }
+#endif
+#ifdef ABSHIM_ROWTIME
+    {   uint64_t re=(uint64_t)(RG_ENGINE+0x6ed240u), rx=(uint64_t)(RG_ENGINE+0x6ed3dcu);
+        uint64_t ie=(uint64_t)(RG_ENGINE+0x6fa070u), ix=(uint64_t)(RG_ENGINE+0x6fa2bcu);
+        if(uc_hook_add(G.cpu.uc,&g_rt_re,UC_HOOK_CODE,(void*)rt_row_e,0,re,re) ||
+           uc_hook_add(G.cpu.uc,&g_rt_rx,UC_HOOK_CODE,(void*)rt_row_x,0,rx,rx) ||
+           uc_hook_add(G.cpu.uc,&g_rt_ie,UC_HOOK_CODE,(void*)rt_idat_e,0,ie,ie) ||
+           uc_hook_add(G.cpu.uc,&g_rt_ix,UC_HOOK_CODE,(void*)rt_idat_x,0,ix,ix))
+            LOGE("[rowtime] a hook FAILED — the decomposition would be incomplete");
+        else LOG("[rowtime] armed on png_read_row and the libpng IDAT reader");
     }
 #endif
 #ifdef ABSHIM_ANCHORTIME

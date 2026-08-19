@@ -54976,6 +54976,55 @@ instrument."**
 * It does **not** revive `ABSHIM_ROWFAST`, which renders a blank screen (R775km) and is not made correct
   by being fast.
 
-⇒ Status: the largest *trusted* number this project has about the owner's stall now points back at the
-emulated PNG row path — the thing R775lr talked itself out of. Phone returned to `1ce6ef4b9140549e`.
+⇒ Status: the largest *trusted* number this project has about the owner's stall points at the emulated
+PNG path. ⛔ **But the inference below it — 'which leaves the row driver' — is CORRECTED by R775mt: the
+row driver's own work is only 28.4%; 71.6% is the IDAT reader.** Phone returned to `1ce6ef4b9140549e`.
 Evidence: `reports/shots/R775ms_a56_rowsplit.txt`.
+
+---
+
+## 🔬📐 R775mt — **THE EMULATED REMAINDER, DECOMPOSED BY WALL CLOCK: the IDAT reader is 71.6% and the row driver's own work is 28.4%.** This CORRECTS R775ms's inference — and explains why removing `inflate()` bought nothing.
+
+R775ms measured 86.5% of the A56's PNG decode as "emulated remainder" and then inferred: *"removing
+`inflate()` measured NULL, so the remainder is largely not inflate — which leaves the row driver."*
+**`emu` is a RESIDUAL, and that inference is exactly what R775lt says a residual cannot support.** So it
+was measured instead, with the same wall clock, on the phone:
+
+    png_read_row INCLUSIVE          5567 ms  100.0%     entry 0x6ed240  exit 0x6ed3dc
+      libpng IDAT reader (nested)   3984 ms   71.6%     entry 0x6fa070  exit 0x6fa2bc
+      row driver's OWN work         1583 ms   28.4%     the subtraction
+    48,001 rows
+
+Both spans are single-exit (checked across all 16 condition codes) and use depth counters, so a span
+closes only when its depth returns to zero — recursion or an unexpected re-entry cannot double-count.
+
+### ⛔ R775ms's inference was wrong, and this is the correction
+
+R775ms concluded the remainder "leaves the row driver and the transforms". **It does not: the row
+driver's own work is 28.4%, and 71.6% is the IDAT reader** — the function that pumps zlib. The wall clock
+put the weight back where R775lr's PCPROF had it, which means R775ms's *downgrade* of R775lr was itself
+too strong. R775lr's DATA was right about direction; only its confidence was over-stated.
+
+### 🔑 AND IT EXPLAINS THE INFFAST NULL
+
+R775mo replaced `inflate()` natively and measured **nothing** on the phone. That looked paradoxical
+against "decompression dominates". It is not:
+
+    the IDAT reader is 3984 ms of EMULATED code that CALLS inflate()
+    INFFAST replaced only inflate() ITSELF, not its emulated caller
+
+So the substitution removed a slice of a span whose bulk is the caller's own byte-pumping loop. **The
+cost is not the decompressor — it is the emulated code that drives it**, which no native substitution of
+`inflate()` can touch. That reconciles R775mo, R775lr and R775ms in one measurement.
+
+### ⚠️ Limits
+
+* **Cumulative over the session**, not one selector open — the same scope caveat as R775ms. These are
+  proportions, and the proportions are what the argument needs.
+* **Inclusive spans**: the IDAT reader's 3,984 ms contains `inflate()` and everything else it calls.
+* It does **not** identify a fix. A 940-byte emulated byte-pump is not obviously replaceable, and this
+  record's four consecutive attribution failures say the next step is a price, not a build.
+
+⇒ Status: for the first time the PNG cost is split by a trusted instrument on the target hardware, and
+the answer is **the emulated IDAT driver, not the decompressor and not the filters.** Phone returned to
+`1ce6ef4b9140549e`. Evidence: `reports/shots/R775mt_a56_rowtime.txt`.

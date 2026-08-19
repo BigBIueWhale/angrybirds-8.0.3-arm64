@@ -1,0 +1,3 @@
+08-19 04:15:59.556 12680 12724 I abshim  : [rowtime] rows=40001 row_incl=4641ms | idat=40001 idat_incl=3333ms | ROW-DRIVER OWN=1307ms
+08-19 04:16:00.132 12680 12724 I abshim  : [rowtime] rows=44001 row_incl=5110ms | idat=44001 idat_incl=3659ms | ROW-DRIVER OWN=1450ms
+08-19 04:16:00.660 12680 12724 I abshim  : [rowtime] rows=48001 row_incl=5567ms | idat=48001 idat_incl=3984ms | ROW-DRIVER OWN=1582ms

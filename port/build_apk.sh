@@ -1056,6 +1056,12 @@ if [ "${ABSHIM_ROWSPLIT:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWSPLIT"
     case "$OUT_APK" in *rowsplit*) ;; *) OUT_APK="${OUT_APK%.apk}-rowsplit.apk" ;; esac
 fi
+# ABSHIM_ROWTIME=1 — R775mt. Wall clock on png_read_row and the libpng IDAT reader, to decompose the
+# 86.5% emulated remainder R775ms measured. OBSERVATION ONLY.
+if [ "${ABSHIM_ROWTIME:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWTIME"
+    case "$OUT_APK" in *rowtime*) ;; *) OUT_APK="${OUT_APK%.apk}-rowtime.apk" ;; esac
+fi
 # ABSHIM_ANCHORTIME=1 — R775mr. Times the UI layout-anchor parser (engine+0x5d1b7c). OBSERVATION ONLY.
 if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ANCHORTIME"
@@ -1351,7 +1357,7 @@ $CC -shared -fPIC -O2 -DABSHIM_RELEASE $AUDIO_FLAG -Wno-unused -I/opt/unicorn/in
 # probe in it (caught by hand, not by this loop).
 for _p in OPENER:opener SLOWCALL:slowcall GPROF:gprofd LVMPRED:lvmpred LVMFAST:lvmfast \
           SHADERDUMP:shaderdump INPUTLAT:inputlat \
-          SHEETTIME:sheettime PNGSPAN:pngspan ROWSPLIT:rowsplit PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
+          SHEETTIME:sheettime PNGSPAN:pngspan ROWSPLIT:rowsplit ROWTIME:rowtime PCPROF:pcprof SLOWPROF:slowprof GWALK:gwalk SLOWSPLIT:slowsplit \
           STRCMPVERIFY:strcmpverify STRCMPFAST:strcmpfast \
           ASPECTSUB:aspectsub; do
     _f=${_p%%:*}; _s=${_p##*:}
