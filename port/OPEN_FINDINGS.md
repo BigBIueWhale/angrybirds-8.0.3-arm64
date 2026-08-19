@@ -296,6 +296,29 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775nn — THE `audio.lua` GAP IS RESOLVED, AND IT IS REAL WORK: 465 OGG->WAV DECODES.**
+> R775nm left it UNRESOLVED rather than calling it an artifact. That was right. The 1,233 ms window
+> after `data/scripts/audio.lua` contains **465 `[wavsub]` lines and nothing else** — and 465 is
+> every wavsub operation in the entire run. The game decodes its WHOLE sound-effect library in one
+> burst at startup, e.g. `'bird 01 collision a1.ogg' ogg=6811 -> WAV ch=1 rate=44100 wav=48480`.
+>
+> ⚠️ **AND IT IS OUR OWN SHIM DOING IT.** `ABSHIM_WAVSUB` is part of `AUDIO_ON` in build_apk.sh
+> (`-DABSHIM_AUDIO -DABSHIM_WAVSUB -DABSHIM_REALAUDIO`) and **ships in the deliverable** — verified
+> in the shipped arm64 binary, not assumed. I first hypothesised it was mirror-only because
+> `test_mirrorparity` lists WAVSUB under the MIRROR set; the shipped ELF says otherwise. Checking
+> beat reasoning again.
+>
+> WHAT THIS IS AND IS NOT: it is a STARTUP cost (~1.2 s on the mirror; the COUNT 465 transfers to
+> the A56, the milliseconds do not — R775kg), not the selector stall the owner complains about.
+> ~465 x ~48 KB is also ~22 MB of decoded WAV, which is worth remembering next to the allocator.
+>
+> ⏭️ **A LAZY-DECODE IDEA EXISTS AND IS DELIBERATELY NOT PRICED.** Decoding on first play instead of
+> eagerly would move the cost off startup — IF most of the 465 go unplayed in a session, which is
+> unmeasured. This record's standing rule is that a lever is priced by an EXPERIMENT, never by an
+> attribution (R775gs: a substitution with a perfect 9.2 M-call record bought exactly zero). And
+> audio is a burned area: `halfmix` reached the owner's phone and broke their sound. Do not ship a
+> change here without a device A/B and a listen.
+>
 > 📊 **R775nm — WHERE ASSET-OPEN TIME ACTUALLY GOES, and it does NOT name a new lever.**
 > Same capture as R775nk (launch + selector + one level, mirror). Split by extension, small gaps
 > (≤20 ms) and large gaps reported separately because they answer different questions:
