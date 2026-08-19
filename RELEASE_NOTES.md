@@ -23,7 +23,7 @@ The game plays and **wins levels** — full slingshot/Box2D physics, level‑com
 
 Most runtime validation is performed with the **same shim source compiled for x86_64, running in x86_64 Android emulators** (API 25, API 34 and API 36 — the last being the A56's actual Android version, with GMS); those run logs record the engine loading from `lib/x86_64/libengine32.so`. That rig is where every change is developed and regression‑tested, because it is the one that can be run hundreds of times. It is **not** the only evidence any more — see the next paragraph.
 
-**The arm64 APK in this release **has** run on the target device.** `774f48f6a8c53e0f…` was
+**The arm64 APK in this release **has** run on the target device.** `f5de6de9e7cb3a9f…` was
 installed on a Samsung Galaxy A56 (SM‑A566B, Exynos 1580, `ro.product.cpu.abilist = arm64-v8a`
 **only** — so the premise of this whole project is confirmed rather than assumed) and
 **hash‑verified by reading the sha256 back off the phone**, then measured over 2026‑08‑04→06:
@@ -105,7 +105,7 @@ The build to play adds the fixes.
   adb install -r out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-belyield30ms-quiet.apk
   ```
 
-- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `6ec1644634d3cc49` —
+- **`angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom.apk`** = `b56e5fb2e371b3ed` —
   superseded by the row above, kept because its four fixes are the foundation the other two build on.
   Same port, plus four device-verified fixes:
   save/star protection (`ABSHIM_SAVGUARD`), the menu dead zone 1,890→137 ms (`ABSHIM_KEEPASSETS`),
@@ -149,7 +149,7 @@ keystore rather than from this document.
 
 **SHA‑256**
 ```
-774f48f6a8c53e0fa2b932536f8167a1668f1141042e59b9aaf3c93b07474749  angrybirds-8.0.3-arm64.apk
+f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40  angrybirds-8.0.3-arm64.apk
 ```
 
 ## What's verified

@@ -138,8 +138,14 @@ done <<< "$PINNED"
 # The two whose movement is never routine: the published deliverable, and the build actually
 # installed on the owner's phone. Named so a moved hash cannot scroll past as one row among six.
 echo
+# R775nd: this expectation was an INLINE LITERAL in the comparison, and it was stale by a whole
+# promotion — INFFAST (R775mz) moved the deliverable and updated OWN_WANT one block down while
+# leaving this one reading 1ce6ef4b9140549e, the PRE-promotion hash. test_pinnedhash.sh, written
+# the day before to catch exactly this, scanned only `NAME=<hash>` assignments and never saw it.
+# It is an assignment now so the gate can see it; the gate also learned to read comparisons.
+DEL_WANT=f5de6de9e7cb3a9f
 DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
-[ "$DEL" = "1ce6ef4b9140549e" ] && echo "  OK   deliverable  1ce6ef4b9140549e" || echo "  !!   DELIVERABLE MOVED: $DEL (expected 1ce6ef4b9140549e)"
+[ "$DEL" = "$DEL_WANT" ] && echo "  OK   deliverable  $DEL_WANT" || echo "  !!   DELIVERABLE MOVED: ${DEL:-<absent>} (expected $DEL_WANT)"
 # R775ae: the owner build moved twice on 2026-08-13 and this assertion tracked neither. It is now
 # the QUIET combined build — what the owner actually plays and what README/RELEASE_NOTES/ONDEVICE/
 # REPRODUCE all recommend (play_recommendation_check.sh keeps those four in agreement). The old
@@ -159,7 +165,7 @@ DEL=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
 # artifact, so clean_clone_repro downgrades the play-build leg to '[note] not present' and the owner's
 # recommended build goes UNVERIFIED while the run still reports success. Same class as R775ln's
 # play-build hash and R775mo's restore_clean pin: a promotion leaves no retraction.
-OWN_WANT=2e1a707d835037d9
+OWN_WANT=e6b6af2b21dbec48
 OWN=$(sha256sum out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk 2>/dev/null | cut -c1-16)
 [ "$OWN" = "$OWN_WANT" ] && echo "  OK   owner build  $OWN_WANT" || echo "  !!   OWNER BUILD MOVED: ${OWN:-<absent>} (expected $OWN_WANT)"
 

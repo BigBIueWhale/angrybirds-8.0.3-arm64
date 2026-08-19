@@ -21,10 +21,24 @@
  * ⚠️ THE ONE THING NOTHING HAS MEASURED: the window format. `inflateInit2`'s windowBits decides whether
  * a stream carries a zlib header, a gzip header, or none (raw deflate). This does not hook the init
  * path, so it cannot read that argument. It AUTO-DETECTS instead — 47 (zlib+gzip auto) first, and on a
- * first-call Z_DATA_ERROR it re-initialises raw (-15) and retries the same input — and it REPORTS which
- * format each stream needed. A ship build must not inherit this guess: it must hook the init sites
- * enumerated in R775md and read windowBits for real. The auto-detect exists to FIND OUT what the guest
- * uses, which is exactly what a verify build is for.
+ * Z_DATA_ERROR *before any input has been consumed* it re-initialises raw (-15) and retries the same
+ * input — and it REPORTS which format each stream needed.
+ *
+ * 🔴 THE SHIP BUILD DID INHERIT THAT GUESS (R775nd). This paragraph used to end "a ship build must not
+ * inherit this guess: it must hook the init sites enumerated in R775md and read windowBits for real."
+ * ABSHIM_INFFAST was then promoted to the default at R775mz and the sentence was left standing —
+ * [[promotion-leaves-no-retraction]] again, this time moving a caveat INTO the build it excluded.
+ * What actually differs between the two builds is the safety net, not the guess:
+ *
+ *   INFVERIFY compares shadow against guest, so a wrong guess surfaces as a MISMATCH.
+ *   INFFAST   *replaces* the guest, so nothing compares anything and a wrong guess is served SILENTLY.
+ *
+ * So the guess is now made SAFE rather than merely flagged, and `infverify_safety_test.c` holds it to
+ * that: the retry fires only when the shadow has consumed nothing of the stream (the one situation in
+ * which re-feeding the current input really is the stream's start), and any case that cannot be
+ * decided is DECLINED to the guest — which is always present and is the reference. Hooking
+ * inflateInit2 for a real windowBits is still the better answer and is still not done; the difference
+ * is that being wrong is now caught by construction instead of shipped.
  *
  * ⚠️ DESYNC IS EXPECTED AND MUST NOT BE READ AS CORRUPTION. The shadow is fed avail_in bytes per call.
  * If shadow and guest ever consume different amounts, every later call for that stream compares
@@ -57,6 +71,7 @@ typedef struct {
 
 static iv_slot g_iv[IV_MAX];
 static unsigned long g_calls, g_mismatch, g_declined, g_desync, g_reinit, g_rawstreams, g_agree;
+static unsigned long g_ambig;   /* R775nd: declined because the format guess could not be retried safely */
 
 static iv_slot *slot_for(uint32_t strm, uint32_t state)
 {
@@ -112,12 +127,36 @@ int abshim_iv_run(uint32_t strm, uint32_t state, int flush,
     s->zs.avail_in  = in_len;
     s->zs.next_out  = s->out;
     s->zs.avail_out = out_cap;
+    uLong pre_in = s->zs.total_in;      /* MUST be sampled before the call — see below */
     int r = inflate(&s->zs, flush);
 
-    /* Auto-detect raw deflate: a header-format mismatch shows up as Z_DATA_ERROR on the FIRST call,
-     * before anything has been consumed. Re-init raw and retry the identical input. Only once, and
-     * only while total_out is still 0, so this can never "recover" a genuine mid-stream corruption. */
+    /* Auto-detect raw deflate: a header-format mismatch shows up as Z_DATA_ERROR before anything has
+     * been consumed. Re-init raw and retry the identical input.
+     *
+     * ⚠️ R775nd: THE GUARD IS `consumed nothing`, NOT `produced nothing`. It used to be
+     * `total_out == 0`, and those are not the same statement. zlib needs 2 bytes to validate a
+     * header, so a stream fed one byte per call returns Z_OK on call 1 (wanting more input) and only
+     * errors on call 2 — with total_out still 0, but byte 0 already consumed and gone. Re-feeding
+     * `in` then hands the raw re-init the stream's SECOND byte as if it were its first.
+     *
+     * That is not theoretical: infverify_safety_test.c case 1 replays a real raw stream that way and
+     * the old guard served 376 bytes of a 4,096-byte decode, all wrong. Under ABSHIM_INFVERIFY it
+     * would have shown up as a mismatch; ABSHIM_INFFAST was promoted to the default at R775mz, and a
+     * substitution has nothing to compare against, so it would have been served silently.
+     *
+     * Re-feeding `in` is sound exactly when the shadow has consumed NOTHING of this stream, because
+     * only then is the current input really the stream's beginning. Hence total_in, sampled BEFORE
+     * the call that failed (the failing call has already advanced it by the header bytes it read). */
     if (r == Z_DATA_ERROR && !s->raw && s->zs.total_out == 0) {
+        if (pre_in != 0) {
+            /* Ambiguous: bytes consumed, nothing produced, now an error. Cannot tell a mis-detected
+             * raw stream from genuine corruption, and cannot retry without losing the prefix. Decline
+             * permanently and let the GUEST answer — it is the reference, and it is always available.
+             * (A Z_DATA_ERROR with total_out > 0 is NOT ambiguous: producing output proves the format
+             * was right, so that error is genuine and falls through to be served as-is.) */
+            s->desynced = 1; g_desync++; g_ambig++; g_declined++;
+            return 0;
+        }
         inflateEnd(&s->zs); s->inited = 0;
         if (!ensure_init(s, 1)) { g_declined++; return 0; }
         s->zs.next_in = (Bytef *)in; s->zs.avail_in = in_len;
@@ -182,3 +221,8 @@ void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *
     if (reinit)     *reinit     = g_reinit;
     if (rawstreams) *rawstreams = g_rawstreams;
 }
+
+/* R775nd: how many streams were declined because the raw/zlib guess could not be retried safely.
+ * Reported separately from `declined` so a build that silently stopped serving cannot be mistaken
+ * for one that worked — this record's standing rule about vacuous passes. */
+unsigned long abshim_iv_ambiguous(void) { return g_ambig; }

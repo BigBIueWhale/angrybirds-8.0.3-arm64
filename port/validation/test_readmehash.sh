@@ -302,6 +302,20 @@ else
     CUR_PLAY=$(grep -oE '^OWN_WANT=[0-9a-f]{16}' port/tools/rebuild_pinned.sh | head -1 | cut -d= -f2)
     CUR_DELIV=$(sha256sum out/angrybirds-8.0.3-arm64.apk 2>/dev/null | cut -c1-16)
     CLAIM='the build the owner (runs|plays)|is on the phone|phone (now )?(runs|holds)|the play build is( now)?|the build on the phone is'
+    # R775nd: ONE definition, used by the live sweep AND by the history replay below. They were two
+    # copies of the same regex; a marker added to one and not the other would make the replay test a
+    # predicate that is no longer the one running.
+    #
+    # The last alternative is NEW, and it is not cosmetic. Every earlier marker exempts a claim by
+    # making it PAST TENSE ("said", "used to", "then held"). This one exempts a claim that is present
+    # tense and TRUE: from R775gy until R775nd the phone and the deliverable were the same bytes, so
+    # "the build on the phone is X" and "the deliverable is X" could not disagree — and this gate was
+    # written on that assumption. A shim rebuild moves the deliverable and CANNOT move the phone, so
+    # the two now legitimately differ, and the header has to be able to say which is which. A sentence
+    # that names a hash and states in the same breath that it is no longer the deliverable cannot
+    # mislead anyone about what is current; it says the opposite. Locality is what keeps this from
+    # being a blanket bypass — the 3-line window means the denial must sit beside the claim.
+    EXEMPT='said |used to |stopped being|then held|BECAME |no longer the deliverable|is not the deliverable'
     hbad=0
     while IFS= read -r line; do
         printf '%s' "$line" | grep -qiE "$CLAIM" || continue
@@ -310,7 +324,7 @@ else
         # being true)" is the file documenting its own failure mode, not repeating it. Exempt only
         # lines that mark themselves as reporting speech or a past state; anything asserting plainly
         # in the present tense is still caught.
-        printf '%s' "$line" | grep -qiE 'said |used to |stopped being|then held|BECAME ' && continue
+        printf '%s' "$line" | grep -qiE "$EXEMPT" && continue
         # 8..16 hex, compared by PREFIX. The header writes ABBREVIATED hashes (`162486ee`), and a
         # {16}-only predicate scored ZERO against the real 2026-08-14 header — it would have shipped
         # green and caught nothing. This file already had a control for abbreviated hashes ("the real
@@ -347,6 +361,33 @@ HDREOF
     [ "$nc" = 1 ] && ok "negative control: the real 2026-08-14 stale sentence IS caught" \
                   || bad "the predicate misses the sentence it was written for — it guarantees nothing"
 
+    # R775nd CONTROLS for the supersession marker. A new exemption is a new way to be vacuous, so it
+    # is tested in BOTH directions before it is trusted.
+    SUP_OK='⭐ **THE BUILD ON THE PHONE IS `774f48f6a8c53e0f` — WHICH IS NO LONGER THE DELIVERABLE.**'
+    SUP_BAD='⭐ **THE BUILD ON THE PHONE IS `774f48f6a8c53e0f`** — install it and play.'
+    if printf '%s' "$SUP_BAD" | grep -qiE "$CLAIM" && ! printf '%s' "$SUP_BAD" | grep -qiE "$EXEMPT"; then
+        ok "control: the SAME hash claimed as current WITHOUT the marker is still caught"
+    else
+        bad "the marker's absence no longer matters — every phone claim is now exempt, which is a bypass"
+    fi
+    if printf '%s' "$SUP_OK" | grep -qiE "$EXEMPT"; then
+        ok "control: a claim that states in the same breath it is NOT current is exempt"
+    else
+        bad "a correctly-superseded claim is still flagged — the header cannot describe a lagging phone"
+    fi
+    # LOCALITY: the marker must not reach a claim three lines away. This is the failure the 3-line
+    # window was introduced for (one distant 'said' exempted a 7,600-char block containing a live
+    # false claim); a new marker must not reopen it.
+    FAR=$(printf '%s\n%s\n%s\n' 'the deliverable moved and 774f48f6 is no longer the deliverable' \
+                                   'some unrelated prose here' \
+                                   'the build on the phone is `deadbeefcafe1234` today')
+    LAST=$(printf '%s' "$FAR" | tail -1)
+    if printf '%s' "$LAST" | grep -qiE "$CLAIM" && ! printf '%s' "$LAST" | grep -qiE "$EXEMPT"; then
+        ok "control: the marker does NOT reach a claim outside its own window"
+    else
+        bad "a distant supersession marker exempts an unrelated claim — the 7,600-char bug, reopened"
+    fi
+
     # SECOND CONTROL, REPLAYED FROM HISTORY — PINNED TO A FIXED COMMIT, NOT HEAD.
     # It first said `git show HEAD:`, which passed at commit time (the hook runs before the commit
     # exists) and then FAILED for everyone afterwards, because HEAD had become the commit containing
@@ -359,7 +400,7 @@ HDREOF
         wprev=0
         while IFS= read -r w; do
             printf '%s' "$w" | grep -qiE "$CLAIM" || continue
-            printf '%s' "$w" | grep -qiE 'said |used to |stopped being|then held|BECAME ' && continue
+            printf '%s' "$w" | grep -qiE "$EXEMPT" && continue
             for h in $(printf '%s' "$w" | grep -oE '[0-9a-f]{8,16}'); do
                 hh=0
                 case "$CUR_PLAY"  in "$h"*) hh=1 ;; esac

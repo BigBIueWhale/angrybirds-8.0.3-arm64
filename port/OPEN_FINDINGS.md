@@ -271,8 +271,13 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > then `sha256sum` settles it in one command — which is what the note under this line already says to
 > do, and which nobody did.
 >
-> ⭐ **THE BUILD ON THE PHONE IS THE DELIVERABLE
-> `angrybirds-8.0.3-arm64.apk` = `774f48f6a8c53e0f`** — R775my promoted the native `inflate()` substitution (`ABSHIM_INFFAST`); R775lm promoted the camera fix as ADDED assets (R775gy had promoted the allocator fix)
+> ⭐ **THE BUILD ON THE PHONE IS `774f48f6a8c53e0f` — WHICH IS NO LONGER THE DELIVERABLE.**
+> R775nd rebuilt the shim (inflate format-guess fix), moving the deliverable to `f5de6de9e7cb3a9f`. The
+> phone still holds `774f48f6a8c53e0f`, the previous deliverable; nothing has been installed since. These
+> two were the same artifact from R775gy until now, and this sentence said so as one clause —
+> which is why it had to be split rather than rehashed. This line previously said "THE BUILD ON THE
+> PHONE IS THE DELIVERABLE `angrybirds-8.0.3-arm64.apk` = `774f48f6a8c53e0f`", which was true while
+> the two were one artifact and became false the moment the shim was rebuilt. — R775my promoted the native `inflate()` substitution (`ABSHIM_INFFAST`); R775lm promoted the camera fix as ADDED assets (R775gy had promoted the allocator fix)
 > (`ABSHIM_GBINS`) to the build default on 2026-08-16, so the documented deliverable and the installed
 > build are now the same bytes; the phone has run them since R775gd. The phone then held the play
 > build, which used to be `d136f3f762726232` and is `9a46db00c54d79ba` now

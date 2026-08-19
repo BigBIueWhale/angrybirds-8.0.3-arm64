@@ -43,10 +43,29 @@ ls out/*.apk >/dev/null 2>&1 || { skip "no artifacts in out/ (fresh clone) — n
 # every artifact's leading 16 hex, once
 DIGESTS=$(for f in out/*.apk; do sha256sum "$f" 2>/dev/null | cut -c1-16; done | sort -u)
 
-scan_pins(){ # $1 = dir glob root; echoes "file:line:name:hash"
+scan_pins(){ # [root] -> echoes "file:line:name:hash"
+    ( [ -n "$1" ] && cd "$1"
+    # (a) assignments:  NAME=<16hex>  /  NAME="<16hex>"
     grep -rnE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*="?[0-9a-f]{16}"?[[:space:]]*(#.*)?$' \
         port/tools/*.sh port/validation/*.sh 2>/dev/null \
       | sed -E 's/^([^:]+):([0-9]+):[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)="?([0-9a-f]{16})"?.*$/\1:\2:\3:\4/'
+    # (b) R775nd — COMPARISONS against a literal:  [ "$X" = "<16hex>" ]
+    # This form escaped the assignment-only scan above, and the very first pin it hid was stale by a
+    # whole promotion: rebuild_pinned.sh compared the deliverable against an inline 1ce6ef4b9140549e
+    # while OWN_WANT five lines below had been moved. The gate was written for this exact class and
+    # still missed it, because the class was defined by SYNTAX (an assignment) rather than by ROLE
+    # (a hash the script tests against). Both forms are operative; only prose is narrative.
+    #
+    # Anchored to the START of the line, and that anchor is load-bearing. Validation suites BUILD
+    # synthetic tools to test themselves — test_playrec.sh writes `printf '[ "$DEL" = "6a8e…" ]'`
+    # into a temp fixture — and an unanchored match reads that fixture text as a live pin. An
+    # operative test command begins with `[`; a fixture being written begins with printf/echo. That
+    # is the difference between a hash the script TESTS AGAINST and a hash it merely contains, which
+    # is the same assignment-vs-comment distinction this suite is built on, one level down.
+    grep -rnE '^[[:space:]]*\[+[[:space:]]+"?\$[A-Za-z_][A-Za-z0-9_]*"?[[:space:]]*=+[[:space:]]*"[0-9a-f]{16}"' \
+        port/tools/*.sh port/validation/*.sh 2>/dev/null \
+      | sed -E 's/^([^:]+):([0-9]+):.*\[+[[:space:]]+"?\$([A-Za-z_][A-Za-z0-9_]*)"?[[:space:]]*=+[[:space:]]*"([0-9a-f]{16})".*$/\1:\2:cmp $\3:\4/'
+    )
 }
 
 echo "=== every operative pin in port/tools and port/validation resolves to an artifact ==="
@@ -76,6 +95,27 @@ if [ "$HIT" -ge 1 ] && ! printf '%s\n' "$DIGESTS" | grep -qx deadbeefcafe1234; t
     ok "a synthetic tool with a bogus pin IS matched by the scanner and resolves to nothing"
 else
     bad "the scanner did not see the synthetic pin — it cannot detect a stale one either"
+fi
+
+echo "=== negative control: the COMPARISON form must be matched too (R775nd) ==="
+# The form that hid a stale pin for a whole promotion. Asserted against the real scanner, not a
+# copy of its regex, so the two cannot drift apart.
+mkdir -p "$T/real/port/tools" "$T/real/port/validation"
+printf '#!/bin/bash\nD=$(sha256sum x)\n[ "$D" = "deadbeefcafe1234" ] && echo ok\n' > "$T/real/port/tools/cmp_tool.sh"
+: > "$T/real/port/validation/.keep.sh"
+CHIT=$(scan_pins "$T/real" | grep -c 'deadbeefcafe1234')
+if [ "$CHIT" -ge 1 ]; then
+    ok "an inline \`[ \"\$D\" = \"<hash>\" ]\` comparison IS seen — the form that escaped the first version"
+else
+    bad "the comparison form is still invisible; the blind spot that let a stale pin survive is open"
+fi
+# ...and the other direction: a comparison written INTO a fixture must NOT be read as a live pin.
+printf '#!/bin/bash\nmk(){ printf %s > "$1/t.sh"; }\n' \
+       "'[ \"\$DEL\" = \"6a8ee34306be86c5\" ]\\n'" > "$T/real/port/tools/fixture_writer.sh"
+if scan_pins "$T/real" | grep -q '6a8ee34306be86c5'; then
+    bad "fixture text was read as an operative pin — test_playrec.sh's synthetic tool would be flagged"
+else
+    ok "a comparison inside a printf'd fixture is NOT a pin (the line-start anchor holds)"
 fi
 
 echo "=== a hash in a COMMENT is narrative and must NOT be flagged ==="

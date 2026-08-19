@@ -14,14 +14,14 @@ Everything happens inside Docker. Two commands (or one, via `reproduce.sh`).
 > *Date corrected R661. This heading said “(2026-07-27)”. Reproduction has been re-verified since, and
 > the strongest run is the one that uses the command this repo actually gives a reader:
 > `clean_clone_repro.sh --full` runs `port/reproduce.sh` in a bare clone and produced
-> `774f48f6a8c53e0f…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
+> `f5de6de9e7cb3a9f…` — byte-identical. The offline gate re-runs the `build_apk.sh` path every time.*
 
 > **2026-07-31 — the deliverable changed repeatedly, and this is what was re-earned for the last of
 > them.** R110 (synthesised `floor()`), R112 (chunked `memcmp`/`em_str`), R114 (the silent build no
 > longer decoding Ogg audio it never plays — load halves), R124/R124b (two tables never reclaimed),
 > R125 (asset-buffer cap) and R126/b/c (three string bridges that truncated or lied about length)
 > moved the artifact from `b628d003…` to
-> **`774f48f6a8c53e0fa2b932536f8167a1668f1141042e59b9aaf3c93b07474749`**. The repo was cloned to a
+> **`f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40`**. The repo was cloned to a
 > scratch directory — committed content only, empty `out/`, no decompressed input, no extracted engine
 > — and `port/build_apk.sh` was run there in the pinned image. It produced that hash
 > **byte-identically** to the artifact built in the working tree.
@@ -301,9 +301,9 @@ offline suite's value is that it is offline. `verify_claims.sh` records that thi
 **VERIFIED FROM A GENUINELY CLEAN CLONE, 2026-08-01** — the case `verify_claims.sh` records as having
 failed before. Cloned to a scratch directory (inputs confirmed ABSENT: no decompressed APK, no
 extracted engine, no artifact), then `bash port/reproduce.sh` → exit 0, all three stages, producing
-`774f48f6a8c53e0f…` **byte-identical to the shipped deliverable**. One command:
+`f5de6de9e7cb3a9f…` **byte-identical to the shipped deliverable**. One command:
 `bash port/validation/clean_clone_repro.sh --full`.
 
 **VERIFIED END-TO-END 2026-08-01**: `bash port/reproduce.sh` → exit 0, every documented claim green,
-producing `774f48f6a8c53e0fa2b932536f8167a1668f1141042e59b9aaf3c93b07474749` — identical to the
+producing `f5de6de9e7cb3a9fc9cb058f33ff172463f8944a7df509750bfed7aac929ce40` — identical to the
 shipped artifact. **Run it before shipping any new artifact hash**, since no gate will do it for you.

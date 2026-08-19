@@ -8399,8 +8399,12 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     uc_reg_write(uc, UC_ARM_REG_PC, &lr);        /* return without running the guest body */
     g_iff_served++;
     if ((g_iff_served % 4000ul) == 1ul)
-        LOG("[inffast] %lu call(s) served natively, %lu declined to the guest",
-            g_iff_served, g_iff_declined);
+        /* `ambiguous` is broken out of `declined` deliberately (R775nd): it counts streams given up on
+         * because the window-format guess could not be retried safely. Folded into the total it would
+         * be invisible, and a build that quietly stopped serving would read the same as one that
+         * worked — the vacuous-pass shape this record keeps paying for. Expected to be 0. */
+        LOG("[inffast] %lu call(s) served natively, %lu declined to the guest (%lu of them "
+            "format-ambiguous)", g_iff_served, g_iff_declined, abshim_iv_ambiguous());
 }
 #endif /* ABSHIM_INFFAST */
 

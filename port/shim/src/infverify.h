@@ -19,6 +19,9 @@ int  abshim_iv_check(uint32_t strm, int guest_ret,
 int  abshim_iv_last(uint32_t strm, uint32_t *consumed, uint32_t *produced,
                     uint32_t *adler, int *zret);
 
+/* R775nd: streams declined because the window-format guess could not be retried safely. */
+unsigned long abshim_iv_ambiguous(void);
+
 void abshim_iv_stats(unsigned long *calls, unsigned long *agree, unsigned long *mismatch,
                      unsigned long *declined, unsigned long *desync, unsigned long *reinit,
                      unsigned long *rawstreams);

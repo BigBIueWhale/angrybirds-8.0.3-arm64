@@ -45,7 +45,8 @@ CLEAN="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2
 # refusal is the right behaviour (never install an artifact it cannot vouch for); the STALE PIN is
 # the defect. Same class as R775ln's play-build hash — a promotion leaves no retraction.
 # R775my: moved again by the INFFAST promotion — a shim-flag default moves all 21 pinned artifacts.
-CLEAN_SHA="2e1a707d835037d9"
+# R775nd: and again by the inflate format-guess fix (infverify.c), same reason.
+CLEAN_SHA="e6b6af2b21dbec48"
 
 say(){ printf '%s\n' "$*"; }
 
