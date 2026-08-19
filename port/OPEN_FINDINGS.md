@@ -55321,3 +55321,48 @@ while this one just stopped checking. When promoting, grep the old hash across `
 
 ⚠️ Not a new failure of the deliverable: the deliverable's own reproduction was verified at every step.
 What went unverified was the RECOMMENDED build, for one promotion's duration.
+
+
+---
+
+## 🔒 R775nc — **THE STALE-PIN CLASS IS NOW GATED, and the gate is proven against the ACTUAL bug it was written for.**
+
+R775nb found the third instance of one root cause and ended with advice: *"when promoting, grep the old
+hash across `port/tools/` and `port/validation/` as well as the docs."* **Advice that depends on
+remembering is not a control** — this record has four instances of exactly that failure mode in one
+session. So it is now `port/validation/test_pinnedhash.sh` (@stage1).
+
+    [ OK ] rebuild_pinned.sh:162  OWN_WANT=2e1a707d835037d9 → matches an artifact
+    [ OK ] restore_clean.sh:48    CLEAN_SHA=2e1a707d835037d9 → matches an artifact
+
+### The distinction it is built on, which is the whole design
+
+**An ASSIGNMENT is operative; a COMMENT is narrative.** `OWN_WANT=<hash>` is read at runtime and
+therefore asserts CURRENT state. A hash inside a comment — *"the promotion moved it 9a46db00 →
+35bf4b56"* — is a true statement about the past, and R775my proved what happens when that difference is
+ignored: a blanket `sed` rewrote two historical hashes in a memory file into claims about a promotion
+that had not happened yet. **So the scanner matches bare assignments only, and a control asserts that a
+comment hash is NOT flagged** — because a check that forced those to be "fixed" would institutionalise
+rewriting history.
+
+### Proven against the real defect, not a synthetic one
+
+Restoring the pre-promotion pin — the exact R775nb bug — makes it fail:
+
+    [FAIL] rebuild_pinned.sh:162  OWN_WANT=35bf4b567d9a517b names NO artifact in out/
+
+and the file restores byte-identically afterwards (`839c8904e7c475c9` both sides). Two further controls
+run every time: a synthetic tool with a bogus pin must be matched by the scanner, and finding **zero**
+pins is itself a failure — otherwise a scanner that matched nothing would report a clean sweep.
+
+### Why this one matters more than a tidy-up
+
+The three instances had different failure modes and only one was loud:
+
+    restore_clean.sh   REFUSED — at the worst moment, but visibly
+    memory index       WRONG — caught by a check written for that single field
+    rebuild_pinned.sh  SILENTLY SKIPPED a leg, and the run still reported success
+
+**A stale pin that skips is worse than one that fails**, because it removes a check while leaving the
+green tick. That is the shape this gate exists to catch, and the shape no amount of "remember to grep"
+reliably catches.
