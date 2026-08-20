@@ -296,6 +296,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775oq — THE NATIVE LUA VM IS RE-VERIFIED ON CURRENT SOURCE: 154.5 M COMPARISONS, 0 MISMATCH.**
+> `ABSHIM_LUAVM_FAST` is default-on and decides gameplay behaviour, and its last differential run
+> was **08-12** — eight days and roughly fifteen commits before this session. My changes are all in
+> the inflate path and *should* not touch it, which is precisely the inference that has been wrong
+> repeatedly here (R775ny re-proved reproducibility on the same reasoning and found the builder
+> image had moved underneath it).
+>
+>     [luavm] loop-head hits=175,906,660 predicted=154,545,101 MATCH=154,545,101 MISMATCH=0
+>             hook-path skipped=0        h_fatal: 0
+>
+> The native VM's prediction matched the emulated VM's actual execution **154,545,101 times with
+> zero disagreements** — 20x the coverage of the 08-12 run (7.49 M). VERIFY predicts without
+> executing, so this is a true differential rather than a self-check; the build REFUSES to compile
+> with `LUAVM_FAST` also set, and says so (`mutually exclusive: VERIFY predicts and must not
+> execute`), which is why a verify build cannot be a MIRROR build — mirror mode force-sets
+> `LUAVM_FAST=1` to match the product exactly.
+>
+> 🛠️ First real use of `await_marker.sh` (R775op), three times: it caught the mutually-exclusive
+> compile error in 20 s, the successful build at 60 s, and the run at 240 s — each time returning
+> only when the log was actually safe to read. The tool built to stop me reading early was used to
+> avoid reading early on its first outing.
+>
 > 🛠️ **R775op — THE ONE ERROR THAT RECURRED AFTER BEING WRITTEN DOWN IS NOW A COMMAND.**
 > Reading a capture before its run finished is the only mistake this session that repeated AFTER I
 > recorded it: R775nz read a hash comparison mid-build and saw a "match" that was the untouched old
