@@ -305,6 +305,32 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
+> 🌍 **R775pd — THE UNLOCK PAYS: 9 EPISODES, 9 LEVELS, 0 FAILURES. 13 distinct levels executed today
+> against a corpus that had managed ONE since R136aq.**
+> One level from each of nine episodes never before executed, chosen for structural variety
+> rather than convenience:
+>
+>     1_PoachedEggs/Level10           frame 7201    2_MightyHoax/LevelP2_100        frame 6301
+>     3_DangerAbove/LevelP3_134       frame 6001    5_HamEmHigh/LevelFB_1           frame 5101
+>     6_MineAndDine/Level695          frame 3901    16_BadPiggies/Level1079         frame 4801
+>     17_MightyFeathers/EggDefender_10 frame 3901   20_BirdIsland/Level232_Movie    (clean)
+>     22_Dino/Dino1_bigdino           (clean)
+>     LEVEL SWEEP pass=9 fail=0
+>
+> `EggDefender_10` is a DIFFERENT GAME MODE, `Dino1_bigdino` and `Level232_Movie` are late-era
+> content with their own object types. None had ever been constructed by this port. Every one
+> loaded, simulated for thousands of frames, and raised no fatal.
+>
+> ⇒ This is the class of defect R136aq wrote the sweep to find — *"an unimplemented opcode, a
+> missing object type, a physics body the port cannot construct"* — and across nine episodes it
+> found none. That is real evidence for "the whole system is correct", of a kind this project
+> could not gather at all twelve hours ago.
+>
+> ⚠️ Scope, stated: these run with the `filename` validator skipped (R775pc), so they exercise the
+> PORT's handling of the content, not the engine's own level-identity policy. And 9 of 1082 is a
+> sample, not a sweep — but it is a sample of nine INDEPENDENT episodes, which is where structural
+> variety lives.
+>
 > 🏆 **R775pc — THE BLOCKER IS DEFEATED. The special-ability birds have now EXECUTED, for the first
 > time in this project's history.**
 > R775pb located the validator by position; this tests whether it is CAUSAL by skipping it. A
