@@ -296,6 +296,29 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775os — EVERY DEFAULT-ON SUBSTITUTION IS NOW DIFFERENTIALLY VERIFIED ON CURRENT SOURCE.**
+> R775or's gap was a CLASS, so I enumerated it: flags present in `build_apk.sh` and absent from
+> `build_apk_x86_release.sh`. 27 arm64-only. Most are legitimately device-specific (CPU affinity,
+> GPU capture, profilers). One was not: **`ABSHIM_ZFVERIFY`** — the differential for `ZFAST`, which
+> R775oj measured carrying 30,001 calls / 95 MB whenever INFFAST declines. Wired it in and ran it.
+>
+> ⚠️ And it needed `ABSHIM_INFFAST=0` to be meaningful. With INFFAST on, ZFAST gets ZERO calls
+> (R775oj), so the verify build would have reported **0 compared** — which reads as agreement and
+> means *never ran*. Applying an earlier finding stopped a vacuous result here.
+>
+> The complete picture, all on CURRENT source, all offline:
+>
+>     LUAVM_FAST    154,545,101 predictions      MISMATCH 0     (R775oq)
+>     NATIVEFRAME    26,180,090 floats           DIFFER   0     (R775or)
+>     ZFAST          30,001 calls / 95,565,279 B BAD      0     (this entry, hold+bits ok)
+>     INFFAST        28,001 served               declined 0, drift 0
+>     ADLERFAST      1,167 reports               MISMATCH 0     (asserted by test_unimplzero)
+>
+> Every substitution the owner's build relies on now has a differential against the code it
+> replaces, run on the source that ships, without the phone. The `zfverify` byte count matches
+> R775oj's ZFAST figure exactly (95,565,279), confirming the same workload was exercised rather
+> than a coincidentally clean one.
+>
 > ✅ **R775or — THE AUDIO MIXER DIFFERENTIAL NOW RUNS OFFLINE: 26.18 M FLOATS, 0 DIFFER.**
 > `ABSHIM_NATIVEFRAME` is the deliverable's mixer. Audio is the area where this project actually
 > hurt the owner — a diagnostic build with deliberately wrong audio reached their phone — so its

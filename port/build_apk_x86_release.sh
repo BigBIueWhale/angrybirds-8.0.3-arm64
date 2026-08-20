@@ -547,6 +547,10 @@ if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFVERIFY";
 # succeeded, the name looked ordinary, and a run would have shown no [nfverify] output at all —
 # indistinguishable from "the mixer agrees". Wiring it in makes the check reachable offline.
 if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NATIVEFRAME -DABSHIM_NFVERIFY"; MODS="$MODS mixblock"; fi
+# R775os: same gap as NFVERIFY, found by enumerating flags present in build_apk.sh and absent here.
+# ZFAST is default-on AND is the fallback decoder R775oj measured carrying 30,001 calls / 95 MB
+# whenever INFFAST declines — so its differential is worth being able to run without the phone.
+if [ "${ABSHIM_ZFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ZFVERIFY"; fi
 # R775my: promoted default-on, matching build_apk.sh so arch parity holds.
 if [ "${ABSHIM_INFFAST:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFFAST"; fi
 # R775ok: same forced-decline knob as the arm64 builder, so the fallback can be exercised on the
@@ -1407,6 +1411,7 @@ if [ "${ABSHIM_LZMASINK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmasink.apk
 # four identically-named APKs before this check refused them).
 if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowfast${ABSHIM_ROWFAST_DECLINE_N:+-decline$ABSHIM_ROWFAST_DECLINE_N}.apk"; fi
 if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nfverify.apk"; fi
+if [ "${ABSHIM_ZFVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-zfverify.apk"; fi
 # R775ok: the INFFAST forced-decline knob names itself HERE, not beside its CUTFLAG line — the
 # output variable is X86R_APK and naming is centralised in this section. My first attempt assigned
 # to a non-existent $OUT beside the flag; test_buildnames caught it as "value-carrying flag whose
