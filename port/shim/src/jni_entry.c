@@ -8337,6 +8337,32 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
 }
 #endif /* ABSHIM_INFVERIFY */
 
+#ifdef ABSHIM_LEVELSUB
+/* R775pc: LEVELSUB's blocker is a validation function, so a TEST build may skip it.
+ * R775pb established BY POSITION that the throw at engine+0xe2c1c (FUN_000f2b48 + 0xd4) sits on a
+ * branch whose only preceding string refs are 'filename' — the engine objects to WHICH file it got,
+ * not to its contents. Every documented route to the special-ability birds is otherwise blocked:
+ * aiming (the driver cannot), progress-seeding (the save is encrypted, R136ar), substitution (this).
+ *
+ * The function returns void and its visible work is compare-then-throw, so entering and returning
+ * immediately skips the objection without touching level data. If the level then LOADS and SIMULATES,
+ * the check was the blocker and 1082 level scripts open up. If it fails elsewhere, the log says where,
+ * which is already more than "frames reached 1".
+ *
+ * DIAGNOSTIC ONLY. Compiled solely under ABSHIM_LEVELSUB, which is never in the deliverable — skipping
+ * a validation the engine wrote would make any "pass" meaningless in a shipping build. */
+static unsigned long g_lsc_skipped;
+static void lvlcheck_cb(uc_engine *uc, uint64_t a, uint32_t z, void *ud)
+{
+    (void)a;(void)z;(void)ud;
+    uint32_t lr = 0;
+    uc_reg_read(uc, UC_ARM_REG_LR, &lr);
+    uc_reg_write(uc, UC_ARM_REG_PC, &lr);
+    if (++g_lsc_skipped == 1ul)
+        LOG("[lvlcheck] skipping engine+0xe2b48 (the 'filename' validator) — DIAGNOSTIC BUILD ONLY");
+}
+#endif
+
 #ifdef ABSHIM_INFFAST
 /* R775ml: THE SUBSTITUTION. Serves inflate() from host zlib and returns without running the guest body.
  *
@@ -9433,6 +9459,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved){
                                      RG_ENGINE+0x1dd3d0u, RG_ENGINE+0x1dd3d0u); }
     { static uc_hook hw; uc_hook_add(G.cpu.uc,&hw,UC_HOOK_CODE,(void*)diag_updpath,NULL,
                                      RG_ENGINE+0x1dd3f0u, RG_ENGINE+0x1dd3f0u); }
+#endif
+#ifdef ABSHIM_LEVELSUB
+    {   static uc_hook hlc; uint64_t va = (uint64_t)(RG_ENGINE + 0xe2b48u);
+        if (uc_hook_add(G.cpu.uc,&hlc,UC_HOOK_CODE,(void*)lvlcheck_cb,NULL,va,va))
+            LOGE("[lvlcheck] uc_hook_add FAILED — the filename validator still fires");
+        else LOG("[lvlcheck] armed at engine+0xe2b48 (DIAGNOSTIC: level substitution only)");
+    }
 #endif
     sched_init(&G.sch,&G.cpu); G.disp.sch=&G.sch;       /* real guest threading (pthread_* -> GEL) */
     G.sch.fatal_ext=&G.disp.fatal;                      /* M3: abort()/__stack_chk_fail halts the scheduler */

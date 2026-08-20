@@ -305,6 +305,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
+> 🏆 **R775pc — THE BLOCKER IS DEFEATED. The special-ability birds have now EXECUTED, for the first
+> time in this project's history.**
+> R775pb located the validator by position; this tests whether it is CAUSAL by skipping it. A
+> `UC_HOOK_CODE` at `engine+0xe2b48` returns immediately (`PC = LR`) — the function returns void
+> and its visible work is compare-then-throw. **Compiled solely under `ABSHIM_LEVELSUB`, which is
+> never in the deliverable.**
+>
+>     Tutorial_blues_niko.lua   BLUE  (splits in three)  frame 6301, no fatal
+>     Tutorial_chuck_niko.lua   YELLOW (accelerates)     frame 6301, no fatal
+>     Tutorial_mayhem_niko.lua  BLACK (explodes)         frame 3601, no fatal
+>     1_PoachedEggs/Level5.lua  cross-episode            frame 7201, no fatal
+>     LEVEL SWEEP pass=4 fail=0        (was pass=0 fail=5, every run since R136aq)
+>
+> ⇒ **`emu_level_sweep` works now**, and with it the 1082 level scripts R136aq measured as
+> unreachable. The cross-episode pass also kills R775oy's theme hypothesis for good: it was never
+> about assets.
+>
+> ⇒ **And the port handles the special birds.** Their Lua paths spawn new physics bodies, and all
+> three simulated thousands of frames with no fatal. That is the coverage R775ox called
+> owner-gated — reached without the phone after all.
+>
+> ⚠️ **WHAT THIS IS NOT.** Skipping a validation the engine wrote means running it in a state it
+> would normally refuse. Clean simulation is strong evidence the PORT is fine; it is not evidence
+> the check is pointless. It stays diagnostic-only, and `test_deliverablefeatures` would catch it
+> reaching a shipping build.
+>
+> 🔁 **THE MISTAKE, third of its kind:** my first bypass attempt reported the same old failure
+> because the arming block landed inside `#ifdef ABSHIM_SLOWCALL`, which that build did not set —
+> so it was never compiled. I nearly recorded 'bypassing the check does not help'. **`[lvlcheck]
+> lines: 0` caught it**: the hook logs when it arms, so its silence proved the test never ran.
+> `probe_owner.py` exists to answer exactly this and I did not point it at my OWN code.
+>
 > 🎯 **R775pb — SETTLED BY POSITION, NOT BY GUESSING: the throwing branch references `filename`, and
 > `list.json` is not on it.** R775oz inferred from two strings anywhere in a 460-byte function;
 > R775pa correctly refused that but threw away the whole reading. Both were avoidable — the throw
