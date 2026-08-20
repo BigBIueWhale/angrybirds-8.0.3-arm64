@@ -296,6 +296,41 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🔬 **R775oy — WHY `emu_level_sweep` HAS NEVER PASSED: a `lang::Exception` at level parse. Three
+> hypotheses refuted first, and the substitution itself works fine.**
+> R775ox called the special-ability birds "owner-gated". Before accepting that I tested it, because
+> LEVELSUB is a third route the record itself names. Found the tutorial directory already contains
+> `Tutorial_blues_niko.lua` (blue, splits), `Tutorial_chuck_niko.lua` (yellow), and
+> `Tutorial_mayhem_niko.lua` (black) — same directory, same theme as the ONE level that loads.
+>
+> **REFUTED, in order:**
+>   1. *cross-episode assets* — the sweep substitutes Poached Eggs/Mighty Hoax levels into a
+>      Tutorial slot. But the same-directory bird tutorials fail identically.
+>   2. *size mismatch at getLength64* — the R93 lesson warns that intervening at open alone is
+>      insufficient. Read the code: LEVELSUB rewrites `path` BEFORE the real open, so the handle,
+>      length and buffer are all the substitute. Self-consistent.
+>   3. *ASPECTSUB interaction* — it rewrites the path again, right below LEVELSUB. Built with
+>      `ABSHIM_ASPECTSUB=0`: same failure.
+>
+> **WHAT ACTUALLY HAPPENS**, from the per-level capture, and it is nothing like "frames reached 1":
+>
+>     [levelsub] 'Tutorial_red_niko.lua' -> 'Tutorial_blues_niko.lua'
+>     [AAsset_open] '…Tutorial_blues_niko.lua' -> ok
+>     [AAsset_getBuffer] len=5136 buf=ok
+>     THROW #17 type=N4lang9ExceptionE (ti=engine+0xaa5a28) thrower=+0xe2c1c
+>     [AAsset_open] 'subsystems/blackbird/BlackBirdAbility.lua' -> ok
+>     [AAsset_open] 'powerups/Powerup_Shockwave.lua' -> ok
+>     … later: [h_fatal] abort/exit caller=engine+0x1d9050, inside nativeUpdate
+>
+> The substitution is CLEAN — the bytes arrive — and a C++ `lang::Exception` is thrown immediately
+> after the script is read. The engine then keeps loading, including the special-ability scripts,
+> before aborting in `nativeUpdate`. The abort site `engine+0x1d8f94` (276 bytes, abort at +188) is
+> the SAME one `run_decisions` hits at its fake-env boundary.
+>
+> ⏭️ Next step is one command's worth of Ghidra on `engine+0xe2c1c` (the thrower) — the message it
+> constructs should name the precondition a substituted level violates. **NOT claimed yet:** that
+> the exception CAUSES the failure. It is adjacent and precedes it; that is all the log shows.
+>
 > 🎮 **R775ox — THE CURRENT SHIM PLAYS AND WINS: 5 cycles, 1 win, h_fatal 0. And the REAL coverage
 > gap is named, because it is about the Lua engine the owner asked after.**
 > After `emu_level_sweep` proved undiscriminating (R775ow), took the other route to the same goal:
