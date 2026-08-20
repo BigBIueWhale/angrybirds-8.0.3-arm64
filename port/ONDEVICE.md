@@ -610,6 +610,89 @@ the software rasteriser's shader compile, which the phone does not have.
 level selector, episode select, shop, settings — and collect `[slowcall]` lines. The question is
 **which calls exceed 120 ms, how long the worst ones are, and whether the time is BEL-wait or body.**
 
+## 🟠 BUG #7 — **AN UNRECOVERABLE FREEZE + ANR, OBSERVED ONCE. TRIGGER AND CAUSE UNKNOWN.** (2026-08-20, R775pg)
+
+⛔ **THIS ENTRY WAS FIRST PUBLISHED WITH THE WRONG TITLE AND THE WRONG MECHANISM. Both are retracted
+below.** It was written up as *"tapping MIGHTY LEAGUE hangs the game forever because de-phone-home
+makes it retry an HTTP request"*. Neither half survived contact with a second measurement, and the
+way it fell apart is more useful than the original claim.
+
+### What is ESTABLISHED — photographed, and serious
+
+The app entered a state it never left:
+
+  * a LOADING overlay over the episode list, **zero frames presented for minutes**
+  * Android's own **"Angry Birds isn't responding — Close app / Wait"**
+  * choosing "Wait" and leaving it 45 s: still frozen, three more exception throws
+  * only `am force-stop` recovered it
+  * throughout, the process was `S (sleeping)` at ~7% CPU **with its log still advancing**
+
+That last line is the durable lesson whatever the cause turns out to be: **every liveness signal this
+repo owns — "process alive", "log advancing", "no crash", "no ANR in logcat" — read HEALTHY during a
+total freeze.** The only instrument that saw it was presented-frame counting
+(`phone_present_fps.sh`), which reported no frames at all. That is what justifies that harness.
+
+### What is REFUTED
+
+**1. The trigger is not MIGHTY LEAGUE.** From a verified main menu, EPISODES -> MIGHTY LEAGUE opens
+correctly to *FEATHER LEAGUE / "WELCOME! In the Mighty League, you play six levels daily..."* with a
+warm-up panel, no new exceptions, rendering at 13.2 fps.
+
+**2. `HttpRequestException` is not sufficient to cause it.** Counting throws per PID:
+
+    pid 14886 (the hung process)     10 throws
+    pid 18122 (healthy, still up)     2 throws   <- throws, does NOT hang
+
+A healthy process throws the same exception and keeps running. The ~60 s cadence was real and the
+throws were real; **neither implies the other**, and the entire "infinite retry holds the UI" story
+was an inference stacked on that coincidence.
+
+**3. The "Daily Challenge proves a graceful offline path" argument was also wrong** (retracted the
+same hour): the whole log buffer holds exactly two `[net]` attempts, both at process start. The
+Daily Challenge tap made no request at all. "Did not ask" and "asked and coped" are indistinguishable
+from the UI. The Shop likewise renders its full catalogue offline because the catalogue is local.
+
+### The exception chain, as actually traced (still true, just not the cause)
+
+Worth keeping, because it cost real work and will be needed if the freeze is ever pinned:
+
+    THROW #n   N3net20HttpRequestExceptionE  thrower=+0x66ae08
+    THROW #n+1 N3rcs9ExceptionE              thrower=+0x458c8c
+
+`+0x66ae08` is **not** where a request fails. `0x66ae04` is `blx __cxa_throw` inside `0x668efc` =
+`std::call_once<void (std::__future_base::_State_base::*)(...)>` — the **std::future** machinery. So
+the request runs asynchronously and this is where `future::get()` **rethrows** it on the calling
+thread, which matches the `[sched_once]` / `[once-complete]` pair preceding every throw.
+`0x458c88` then wraps it into `rcs::Exception` (Rovio Cloud Services) after a `__do_upcast` and
+string build — a catch-and-rethrow.
+
+⚠️ `reports/eng.dis` has sparse symbols: the nearest preceding symbol to `0x458c8c` is
+`_ZNSs19_M_replace_dispatch...` at `0x439eb4`, ~124 KB earlier, which is NOT the enclosing function.
+**Do not read "nearest preceding symbol" as "enclosing function" in that listing** — walk back to a
+`push {` prologue (the R733t technique).
+
+Related, and genuinely measured: the engine's private **c-ares** resolver is called
+**46.8 times per second, sustained, while the app sits idle** (81,920 calls in 1,751 s, from the
+`[onion-skip]` counter). `bridge_file.c`'s hook stopped the `/etc/hosts` file opens but **not the
+calls**. That is a standing CPU tax in the shipped build, independent of this bug.
+
+### How to pin it — do NOT reason further from the exception log
+
+That is exactly what produced the wrong answer twice.
+
+  1. Re-run the failing sequence against the PLAY build with `screen_probe.py` capturing the screen
+     **after every tap**, so the element actually hit is recorded rather than assumed. The original
+     sequence came from `phone_enter_level.sh`, which is tuned for the DELIVERABLE's layout, run
+     against the PLAY build — whose episode list has every episode unlocked (`openepisodes`) and
+     whose grid fits 21 tiles instead of 19. **Those taps landed on unknown elements.**
+  2. Watch `phone_present_fps.sh` for the transition to zero presented frames — the only signal that
+     fired correctly.
+  3. Only once the trigger reproduces, go after mechanism.
+
+**Severity is unchanged and high**: an unrecoverable freeze needing force-stop, on the owner's phone,
+on the build they run. What is open is the trigger and the cause — not whether it happened.
+
+
 ## 🐛 BUG #5 — the owner's crash. THE HIGHEST-VALUE THING TO DO WITH A CONNECTED PHONE.
 
 Everything below is prepared, built and waiting. ⚠️ **The phrase that used to sit here — "none of it

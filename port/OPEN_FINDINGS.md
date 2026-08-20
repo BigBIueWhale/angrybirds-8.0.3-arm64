@@ -1389,6 +1389,141 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >    hypothesis `FASTCLUSTER`'s 4-core mask did not test.
 > 4. Nothing else offline is outstanding. `validate_all.sh` is the check, not this sentence.
 
+> 🔴 **R775pg — THE OWNER'S COMPLAINT NOW HAS NUMBERS, AND A NEW BUG #7: THE GAME ANRs.**
+> The phone was connected, so the thing no emulator can settle finally got measured: how slow the
+> menus actually are, on the A56, on the build the owner runs.
+>
+> **Frame pacing per screen (play build `8f54707a9148518e`, two samples each):**
+>
+>     main menu     42.3 / 46.1 fps    median frame interval 24 ms
+>     episode list  14.3 / 14.8 fps    median 66 ms
+>     level grid    13.0 / 12.1 fps    median 74-86 ms
+>
+> **`droppedFrames = 0` and `jankyFrames = 0` everywhere.** The compositor and GPU are not the
+> problem and never were: latch-to-present is 6 ms, post-to-acquire 1 ms. The app simply takes ~80 ms
+> to PRODUCE a frame on the screen the owner calls "extremely slow. Embarrasing", against 24 ms on
+> the main menu. That is a 3x collapse, it tracks how much is on screen, and it is entirely app-side.
+>
+> **The selector-open stall, decomposed (`ABSHIM_SLOWCALL`, 8 verified repetitions):**
+>
+>     nativeUpdate    852-907 ms, median 856, belwait=0, body=100%   <- ONE emulated-guest computation
+>     nativeMixData   350-379 ms, of which ~357 ms is belwait        <- the mixer BLOCKED behind it
+>
+> The mixer number is not mixer work (body is 6 ms); it is the audio thread waiting on the BEL, right
+> at the 361 ms ceiling R775kg measured, against a 46.4 ms deadline. Consistent with R775kg rather
+> than a counter-example to it: the big stall is body-dominated, exactly as that entry says.
+>
+> 🟠 **BUG #7 — AN UNRECOVERABLE FREEZE + ANR. TRIGGER AND CAUSE UNKNOWN; MY FIRST TWO ANSWERS WERE
+> BOTH WRONG.**
+> Established and photographed: a LOADING overlay over the episode list, **zero frames presented for
+> minutes**, Android's **"Angry Birds isn't responding — Close app / Wait"**, no recovery from
+> "Wait", only `am force-stop`. Process `S (sleeping)` at ~7% CPU **with its log still advancing**.
+>
+> 🎯 **The durable lesson, independent of cause: every liveness signal this repo owns — "process
+> alive", "log advancing", "no crash" — read HEALTHY throughout a total freeze.** Only
+> presented-frame counting saw it.
+>
+> ⛔ **RETRACTED #1 — the trigger.** Written up as "tapping MIGHTY LEAGUE hangs the game forever".
+> From a verified main menu, MIGHTY LEAGUE **opens fine** (FEATHER LEAGUE welcome, no new
+> exceptions, 13.2 fps). The hang followed a tap sequence borrowed from `phone_enter_level.sh` —
+> tuned for the DELIVERABLE's layout — run against the PLAY build, whose episode list is fully
+> unlocked (`openepisodes`) and whose grid fits 21 tiles not 19. **Those taps hit unknown elements.**
+>
+> ⛔ **RETRACTED #2 — the mechanism.** "de-phone-home makes it retry an HTTP request forever" does
+> not survive counting throws per PID: the hung process threw 10 `HttpRequestException`, and a
+> **healthy** process threw 2 and kept running. The exception is **not sufficient**. The ~60 s
+> cadence was real; so were the throws; neither implies the other.
+>
+> 🔬 **What the chain actually is** (traced, still true): `+0x66ae08` is not a failing request — it
+> is `blx __cxa_throw` inside `0x668efc` = `std::call_once<...__future_base::_State_base...>`, i.e.
+> where **`future::get()` RETHROWS** an async exception; `0x458c88` then wraps it as `rcs::Exception`.
+> Also measured en route: the private **c-ares** resolver runs **46.8 lookups/second at idle**
+> (81,920 in 1,751 s) — `bridge_file.c`'s hook removed the `/etc/hosts` opens but not the calls.
+>
+> ⚠️ **TWO INSTRUMENT DEFECTS WERE FOUND BY DISBELIEVING A CONVENIENT NUMBER, and both would have
+> produced a published falsehood.**
+>   1. *The first version of `phone_menu_stall.sh` measured nothing and said so as "0 gaps".* Its
+>      header asserted "the engine already logs frame[N], so this works on the SHIPPING build with no
+>      instrumentation flag". FALSE — the shipping build logs periodic COUNTERS, not per-frame lines,
+>      and `dumpsys gfxinfo` sees 5 frames because the game draws to a continuous GL surface. A
+>      premise written into a gate's header is not thereby true.
+>   2. *SurfaceFlinger `--timestats` returns STALE DUMPS about one run in four.* Two runs on
+>      different screens returned byte-identical numbers (19 frames, averageFPS 7.749). That artifact
+>      alone made the play build look 2x slower than the deliverable on menus — a headline finding
+>      that was pure measurement error. `totalFrames / averageFPS` is the span the stats really
+>      cover; when it falls short of the sleep window the sample is rejected and retried. With the
+>      guard, five consecutive runs read 13.6 / 11.9 / 11.9 / 12.8 / 13.0.
+>      And the freshness check must parse the SAME layer block as the report: the first attempt had
+>      two parsers, one taking the first `angrybirds` layer and one the last, so a 1.6 s sample
+>      passed a check that was reading a healthy block. One layer, chosen once, or the check is
+>      decorative.
+>
+> 🔭 **NEW, REUSABLE, AND BUILD-INDEPENDENT:**
+>   * `port/validation/phone_present_fps.sh` — presented-frame timing from SurfaceFlinger. Needs NO
+>     shim flag, so it measures the artifact the owner actually runs, at zero instrumentation cost.
+>     This is the instrument the record has wanted since CPU% was banned at R775gt, and it is the
+>     only one that can see an app which has stopped presenting ENTIRELY — which is how BUG #7 was
+>     caught at all.
+>     ⚠️ **It was nearly written OVER `phone_fps.sh` (R611), destroying 209 lines.** `cat >` was run
+>     on a path without looking at it first; the gate caught it only because the file showed as
+>     MODIFIED rather than ADDED. The two are complements, not versions: phone_fps.sh counts the
+>     SHIM's frame markers and validates the SCENE (it already encodes the "DAILY CHALLENGE HAS
+>     ENDED" modal trap that this very session walked into), while this one counts what the
+>     COMPOSITOR presented on an unmodified build. **Look at a path before writing to it; a new
+>     harness earns a new name.**
+>   * `port/tools/screen_probe.py` — classifies the screen from the raw framebuffer (no PNG decoder,
+>     no dependencies). Every tap-based harness can now VERIFY where it is. Run 2 of the stall
+>     harness spent six repetitions tapping an "Are you sure you want to quit?" dialog and reported
+>     six clean zeros; with the probe those reps are DISCARDED, never counted as fast.
+>   * `port/validation/phone_menu_stall.sh` — rewritten around both, and it refuses to print a number
+>     when the instrument is absent instead of printing a reassuring one.
+>
+> 🏁 **R775ph — THE DELIVERABLE RAN ON THE A56 FOR THE FIRST TIME, and the owner was right that the
+> earlier numbers were void.**
+> The owner said: *"I have no idea what you've been doing on the phone but I have a feeling that all
+> your measurements since I've connected the phone are all void."* They were, for two reasons I had
+> not spotted, and both are process failures rather than device problems:
+>
+> **1. THE LABEL WAS ASSERTED, NEVER EVIDENCED.** "MAIN MENU 42.3/46.1 fps" was measured with the
+> game's *"Are you sure you want to quit?"* modal on screen. That dialog renders at **44.5 fps /
+> 24 ms** — indistinguishable from the menu BY THE NUMBERS — and the real menu is **51.7 fps**. A
+> mid-sample stability check would not have caught it either: the dialog was up for the entire
+> window and perfectly stable. The fix is not a better predicate, it is EVIDENCE: every sample now
+> writes `reports/shots/fps_<label>.png` and prints the path. **It caught a second instance on its
+> very first use** — "DELIVERABLE main menu 42.99 fps" turned out to be a *"New Rewards!"* modal;
+> the clean menu is **56.3 fps**.
+>
+> **2. IT WAS THE WRONG ARTIFACT.** Everything measured before this was the PLAY build
+> (`8f54707a…`, md5 58718d01) or a slowcall diagnostic. The DELIVERABLE `018698fcef3313fc` had
+> **never been on hardware** — which the memory index had said all along. It has now been installed,
+> launched, and driven through menu -> episode list -> level grid on the A56.
+>
+> **The only STRICTLY like-for-like comparison is the main menu**, and it favours the deliverable:
+>
+>     main menu    deliverable 56.3 fps (16 ms)   vs   play build 51.7 fps (16 ms)     +9%
+>
+> ⛔ **The other two screens are CONFOUNDED and their numbers must not be quoted as a build
+> comparison.** The play build carries `openepisodes`, so its episode list draws unlocked cards with
+> score/star/feather panels while the deliverable draws PADLOCKS — different content, different
+> cost. And the two level grids are probably not even the same episode: the bottom-right index reads
+> **1** on the deliverable and **3** on the play build (and on the known-good reference), with
+> different themes and different per-level star patterns. Same tap coordinates, different
+> destinations. **A comparison is only like-for-like if the two screens DRAW THE SAME THING**, and
+> a screenshot is what tells you that.
+>
+> 🔎 **OPEN — a reproducible, build-linked tile-colour difference on the selector, NOT established as
+> a regression.** Sampled from the tile body: play build **(249,222,109) YELLOW** in both tonight's
+> capture and the known-good `R775kn_a56_playbuild_selector_OK.png`; deliverable **(177,203,251)
+> BLUE** in both tonight's capture and the older `deliv_grid.png`. `screen_equiv.sh` scores the
+> deliverable **19 against threshold 16** vs that reference — a FAIL. But the reference and the
+> play-build capture have DIFFERENT BACKGROUNDS from each other (desert vs grass) while both are
+> yellow, so background varies legitimately and the episode indices differ, which is the more likely
+> explanation. **ASPECTSUB is ruled out as the cause**: its shadow tree is 1,067 `.lua` level
+> scripts and contains no image, atlas or theme asset at all, so the `data/_aspect/` redirect cannot
+> repaint a tile. **The decisive test is to capture the SAME EPISODE on both builds** — not to argue
+> from these captures.
+
+
 > ### ⚠️ WHAT IS ACTUALLY STILL OPEN (added 2026-08-06, cont. 724)
 >
 > **This section's heading no longer describes its contents.** The file's own preamble defines it as
