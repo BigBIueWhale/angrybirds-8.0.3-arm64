@@ -116,6 +116,18 @@ else
     bad "0x756f78 resolved to 0x$st — expected the enclosing start 0x75586c"
 fi
 
+echo "=== await_marker.sh: a wait that can FAIL (R775op) ==="
+# Housed beside probe_owner for the same reason: both exist because a method I kept hand-rolling kept
+# coming out wrong. This one addresses the ONLY error in this session that recurred after being written
+# down — reading a capture before its run finished (R775nz, R775oo). Its selftest pins both directions,
+# and the second is the load-bearing one: an absent marker must EXIT NON-ZERO rather than fall through
+# to a read, because a partial capture is indistinguishable from a finished one.
+if bash port/tools/await_marker.sh --selftest 2>&1 | grep -q 'absent marker exits NON-ZERO'; then
+    ok "await_marker fails on a marker that never arrives (a wait that cannot fail is not a wait)"
+else
+    bad "await_marker returns success for an absent marker — it would license reading a partial log"
+fi
+
 echo "=== probe_owner.py: which FLAG drives a probe tag (R775oh) ==="
 # Housed here because this suite already owns "a tool that answers a question about the binary must be
 # reconciled before its answer is used". probe_owner exists because I hand-rolled that reconciliation

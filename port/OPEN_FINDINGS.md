@@ -296,6 +296,27 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🛠️ **R775op — THE ONE ERROR THAT RECURRED AFTER BEING WRITTEN DOWN IS NOW A COMMAND.**
+> Reading a capture before its run finished is the only mistake this session that repeated AFTER I
+> recorded it: R775nz read a hash comparison mid-build and saw a "match" that was the untouched old
+> file; R775oo read an alarm log at 0 occurrences and nearly recorded "the alarm does not fire".
+>
+> Both polling loops LOOKED right, and that is the point. The flaw is structural: a loop that exits
+> when the PROCESS disappears cannot tell "finished" from "died", and a loop with a fixed iteration
+> count silently falls through to the read. What comes back then looks exactly like data.
+>
+>     bash port/tools/await_marker.sh <log> '<completion-marker>' [timeout] [poll]
+>
+> **The wait can FAIL.** Either the marker appeared, and reading the log is safe — or it exits
+> non-zero and says the run did not finish. Ignoring that is a visible choice rather than an
+> invisible mistake, which is the whole difference. Its selftest pins both directions and is gated
+> in `test_fnextents.sh`; the load-bearing case is the second, because a wait that cannot fail is
+> not a wait.
+>
+> This is the fourth thing this week that became a TOOL after a note failed to hold —
+> `sync_pinned_hashes`, `probe_owner`, `device_accept`, and now this. The pattern is worth naming:
+> **when a lesson recurs after being recorded, the recording was the wrong artifact.**
+>
 > ✅ **R775oo — THE ALARM FIRES. Verified against a real unsafe decline, not asserted.**
 > R775ol added `LOGE("UNSAFE DECLINE …")` as the mitigation for a defect that cannot be repaired
 > from outside zlib. An alarm nobody has seen fire is the same vacuous shape this record keeps
