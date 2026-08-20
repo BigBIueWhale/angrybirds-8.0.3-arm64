@@ -296,6 +296,31 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ⛔ **R775of — RETRACTION OF R775oe's ADLERFAST READING. I WAS READING THE WRONG PROBE.**
+> R775oe said ADLERFAST "accelerates properly when the guest calls adler32" but "today is not
+> reached", and speculated INFFAST had made it redundant. **All of that is wrong**, and the way it
+> went wrong is worth more than the fact.
+>
+> There are TWO adler paths with confusingly similar names:
+>   • `[adler]` — an older VERIFY probe: `calls / verified-equal / MISMATCH / handed-back /
+>     skipped-natively`. Its skip is behind `#ifdef ABSHIM_ADLERFAST` while its COUNTERS are
+>     outside it, so a build without the fast path still prints plausible-looking totals.
+>   • `[adlerfast]` — the SHIPPED feature, `adlerfast_cb`, armed at `engine+0x7506bc`.
+>
+> The shipped one works, and is not marginal: **80,001 calls, 295,952,432 bytes served natively,
+> 104 declined.** It is armed in today's build too. Every worrying number I quoted last entry —
+> `handed-back=all`, `skipped-natively=0`, `calls=0` — belongs to the OTHER probe.
+>
+> I reached four different answers to one question, and the first three were wrong: *does nothing*
+> → *works sometimes* → *never in default builds* → **works heavily, wrong probe**. Each correction
+> came from looking at a differently-named thing, and each intermediate answer was defensible from
+> the data I had. ⇒ **When two probes share a name stem, the counters do not identify themselves.
+> Trace the emitting line to the feature before believing a single number.**
+>
+> What SURVIVES from R775oe: the `MISMATCH` counter really was asserted nowhere, and asserting it
+> is right — 1,167 reports, all zero. That gate stands; only my interpretation of the sibling
+> counters was wrong.
+>
 > 🔍 **R775oe — SWEPT FOR OTHER UNASSERTED COUNTERS. Found one that matters: substitution MISMATCH.**
 > R775od's lesson generalises, so I swept every `name=N` counter in 158 stored captures against
 > every validation script. 115 distinct counters; 6 of the top 40 asserted nowhere. The one that
