@@ -296,6 +296,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775oc — EVERY SYMBOL THE GUEST IMPORTS IS DISPATCHED. 343 of 343, none uncovered.**
+> R775ob's enumerate-both-sides technique applied to the whole import surface, not just the network
+> slice. An unbridged import is not a security hole here but a latent CRASH: the call falls through
+> to UNIMPL. The engine is 30 MB and nobody re-reads its import table.
+>
+>     guest UND FUNC imports  343
+>     dispatchable names      388
+>     UNCOVERED                 0
+>
+> ⚠️ **AND IT TOOK THREE ATTEMPTS, WHICH IS THE FINDING.** The shim dispatches through THREE shapes,
+> and each scan that knew only some of them reported the rest as gaps:
+>   1. libc table `{"name", nargs, fn}`
+>   2. GL/asset table `{"name", fn}` — a different arity; my first scan required 3 fields and
+>      declared **80 uncovered**, all of them `gl*`
+>   3. `strcmp(name,"…")` chains inside `asset_try`, prefix-routed by `strncmp(name,"AAsset",6)`
+>      in dispatch.c — my second scan still declared **5 uncovered**, the whole `AAsset*` family
+>
+> So R775ob's lesson needed strengthening: it is not enough to ENUMERATE rather than sample. You
+> must enumerate **every FORM the other side takes** — a scan that knows one form reports the
+> others as missing, and "80 uncovered symbols" reads exactly like a real finding.
+>
+> ⇒ **NOT turned into a static gate, deliberately.** Modelling three dispatch shapes plus prefix
+> routing is fragile, and a fragile gate that mis-reports gaps is worse than none. The exact
+> control already exists and is RUNTIME: dispatch counts unimplemented calls, and every run this
+> session reported **unimpl: 0**. A symbol that is never called cannot crash; one that is called
+> and unbridged increments that counter. Static coverage is the confirmation; the counter is the
+> standing check.
+>
 > 🔒 **R775oa — "REMOVE ALL PHONE-HOMES" IS NOW VERIFIED AT RUNTIME, NOT JUST IN THE MANIFEST.**
 > This is the owner's requirement in their own words and it had only ever been checked one way —
 > `verify_apk` confirms 0 INTERNET/NETWORK_STATE/WIFI permissions. That is the manifest layer. The
