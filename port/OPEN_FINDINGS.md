@@ -296,6 +296,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775ou — ALL FOUR DIFFERENTIALS RUN THROUGH THE SCRIPT. ~267.6 M COMPARISONS, 0 DISAGREEMENTS.**
+> R775ot shipped `verify_substitutions.sh` having tested ONE arm end to end. The other three had
+> their traps ENCODED but never exercised through the script — which is the same shape as shipping
+> `device_accept.sh` unrehearsed, and the reason to finish the job rather than call it done:
+>
+>     luavm     148,288,899 compared   0 disagreements
+>     nframe     23,726,090 compared   0 disagreements
+>     zfast      95,565,279 compared   0 disagreements
+>     inffast        28,001 compared   0 disagreements
+>     SUBSTITUTION DIFFERENTIALS: all arms clean
+>
+> **~267.6 million comparisons across the four, zero disagreements**, on the source that ships,
+> without the phone. The script's encoded traps hold: `luavm` built non-MIRROR (VERIFY cannot
+> coexist with LUAVM_FAST) and `zfast` built with `INFFAST=0` (else zero calls, reported as
+> agreement).
+>
+> 🎯 `zfast` reports **95,565,279** — byte-for-byte the figure R775oj measured for ZFAST's fallback
+> load and the figure my hand-run produced. Three independent paths to the same number means the
+> workload is deterministic and the differential covered the real thing, not a lucky quiet run.
+>
 > ✅ **R775os — EVERY DEFAULT-ON SUBSTITUTION IS NOW DIFFERENTIALLY VERIFIED ON CURRENT SOURCE.**
 > R775or's gap was a CLASS, so I enumerated it: flags present in `build_apk.sh` and absent from
 > `build_apk_x86_release.sh`. 27 arm64-only. Most are legitimately device-specific (CPU affinity,
