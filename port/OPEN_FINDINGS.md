@@ -305,6 +305,27 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
+> 🏁 **R775pf — THE DEVICE LEG IS DONE. `DEVICE ACCEPT PASSED for 018698fcef3313fc` on the A56.**
+> The owner reconnected the phone. `device_accept.sh` (R775no, written blind and rehearsed on an
+> emulator at R775np) ran the whole leg in one command, first try, no edits:
+>
+>     1/6 installed (install -r, never uninstall)
+>     2/6 installed hash matches: 018698fcef3313fc      <- read back off the phone
+>     3/6 reached gameplay
+>     4/6 40,001 inflate calls served natively; joined-mid-stream 0, missed-call 0,
+>         total_in-drift 0, no STOPPED SUBSTITUTING alarm
+>     5/6 unimpl=0
+>     6/6 ALL SCREENCONTENT CASES HOLD
+>
+> 🎯 **`total_in-drift = 0` ON REAL ARM64 HARDWARE.** That was the weakest link in R775nd/ne/nf:
+> the `+0x08 = total_in` offset rested on a bracketing argument, then on 8,001 mirror
+> observations. It is now confirmed on the target architecture, on the owner's own device, across
+> 40,001 calls. The mirror could never close that gap — the arm64 hook wiring is x86 code there.
+>
+> The restore trap fired as designed: the phone was left on the current PLAY build
+> `8f54707a9148518e`, not on the deliverable — the rule that exists because a diagnostic build
+> with deliberately wrong audio was once left on this phone.
+>
 > 📊 **R775pe — A 24-LEVEL HUNT: 11 passed, 0 failed, then the HARNESS stalled. Partial by
 > instrumentation, not by finding.**
 > With the sweep working, the point is to hunt defects at scale. Asked for 24 levels — first,
