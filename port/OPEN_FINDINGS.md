@@ -296,6 +296,30 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🎮 **R775ox — THE CURRENT SHIM PLAYS AND WINS: 5 cycles, 1 win, h_fatal 0. And the REAL coverage
+> gap is named, because it is about the Lua engine the owner asked after.**
+> After `emu_level_sweep` proved undiscriminating (R775ow), took the other route to the same goal:
+> `emu_progression.sh`, which plays rather than substitutes. On the current shim:
+>
+>     cycle 1: win=yes   cycles 2-5: win=no   distinct levels: 2   h_fatal: 0  (5,850 log lines)
+>
+> The harness FAILS this ("only 2 distinct level file(s)"), and it is right to — but 2 is ABOVE the
+> documented automated ceiling of ONE (R136aq: "of 1082 level scripts, the automated corpus opens
+> exactly ONE — Tutorial_red_niko.lua"). So this is not a regression; it is the input driver's
+> limit, not the port's. What it DOES establish is real gameplay on this session's shim: five play
+> cycles, an actual win, zero fatals.
+>
+> ⚠️ **THE GAP THAT MATTERS, restated because it bears on "lua engine":** the red bird has no
+> ability. **The blue bird splits into three mid-flight, the yellow accelerates, the black
+> explodes — each a distinct Lua path that also spawns new physics bodies, and NONE has ever
+> executed in any automated test here.** Reaching them needs ~10 won levels with aimed shots,
+> which the driver cannot do and seeding cannot shortcut.
+>
+> ⇒ That coverage is not merely device-gated, it is **owner-gated**: the person playing normally
+> reaches those birds in minutes and every automated attempt here has failed for months. Worth
+> saying plainly rather than filing as a to-do — it is the one class of correctness this project
+> cannot reach on its own.
+>
 > ⛔ **R775ow — `emu_level_sweep` CANNOT VALIDATE ANYTHING RIGHT NOW. Re-confirmed; do not re-run it.**
 > Wanted broader content coverage for the inflate changes — every run this session opens ONE level,
 > and the decoder produces level assets, so a sweep across never-executed level scripts is exactly
