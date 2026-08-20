@@ -27,8 +27,18 @@ it followed the stream from its first byte:
 * and the guest's and shadow's `total_in` are now cross-checked on **every** call, so a missed call
   is caught whatever caused it (R775nf).
 
+…and a fourth change that came from testing the safety net itself. INFFAST's *decline* path — the
+fallback all three fixes above lean on — had never actually run: declines are 0 in every capture.
+Forcing them (`ABSHIM_INFFAST_DECLINE_N`) crashes the app, twice, against a byte-identical build that
+runs clean. The cause is that serving writes back the public `z_stream` fields but not the guest's
+internal inflate state, so a stream handed back mid-way resumes with stale internals. It cannot fire
+today (0 declines across 28,001 calls) and it cannot be repaired from outside zlib, so a served
+stream is now marked and a later decline raises a loud `UNSAFE DECLINE` error rather than failing
+quietly. **"Declining costs speed, never correctness" was the justification under all three fixes
+above, and it is false once a stream has been served.**
+
 Covered offline by `test_infsafety.sh` (12 cases, three negative controls), by `test_archparity.sh`
-on aarch64 codegen, and exercised on the x86 mirror — 8,001 inflate calls served, 0 declined, 0
+on aarch64 codegen, and exercised on the x86 mirror — 28,001 inflate calls served, 0 declined, 0
 drift. Saves survive the update-install from the previous build, byte-identically. The device leg
 is still outstanding and is one command: `bash port/validation/device_accept.sh`.
 <!-- release-prose:end -->
