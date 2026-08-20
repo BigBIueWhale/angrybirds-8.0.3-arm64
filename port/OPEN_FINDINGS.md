@@ -305,6 +305,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
+> 📊 **R775pe — A 24-LEVEL HUNT: 11 passed, 0 failed, then the HARNESS stalled. Partial by
+> instrumentation, not by finding.**
+> With the sweep working, the point is to hunt defects at scale. Asked for 24 levels — first,
+> middle and last of eight episodes, so the sample spans each episode's range rather than
+> clustering at its easy end.
+>
+>     11 passed, 0 failed, then no log output for ~8 minutes
+>     frozen immediately after 'killing emulator, bye bye' / 'OK', at 1_PoachedEggs/Level9
+>
+> **The stall is a HARNESS hang during emulator teardown, not a port defect** — no `[FAIL]` was
+> recorded, and the freeze is in the restart step between levels, not inside a level. Stopped
+> `ab_hunt` by exact container name.
+>
+> ⇒ Running tally for the day: **24 distinct level scripts executed, 0 failures**, against a
+> corpus that had managed one. But `emu_level_sweep` restarts the whole emulator PER LEVEL, so a
+> full 1082-level sweep is ~27 hours and has a teardown hang somewhere in it. **The next
+> improvement is the harness, not the port**: one boot with N substitutions would cut that to
+> minutes and remove the step that just hung.
+>
+> ⚠️ Recorded as partial rather than quoted as '11 passed'. A run that stopped early is not a
+> sample of 11 — it is a sample of 11 THAT HAPPENED TO RUN FIRST, and the ordering was mine.
+>
 > 🌍 **R775pd — THE UNLOCK PAYS: 9 EPISODES, 9 LEVELS, 0 FAILURES. 13 distinct levels executed today
 > against a corpus that had managed ONE since R136aq.**
 > One level from each of nine episodes never before executed, chosen for structural variety
