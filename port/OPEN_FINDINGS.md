@@ -296,6 +296,27 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ⛔ **R775ow — `emu_level_sweep` CANNOT VALIDATE ANYTHING RIGHT NOW. Re-confirmed; do not re-run it.**
+> Wanted broader content coverage for the inflate changes — every run this session opens ONE level,
+> and the decoder produces level assets, so a sweep across never-executed level scripts is exactly
+> the right idea. Ran it on the current shim: **`LEVEL SWEEP pass=0 fail=5`**, every level `frames
+> reached 1 (<700)`.
+>
+> That is the DOCUMENTED BASELINE, not a regression. This record already carries the control:
+>     VARIANT (luainsb+luainsa) : LEVEL SWEEP pass=0 fail=5
+>     CONTROL (plain levelsub)  : LEVEL SWEEP pass=0 fail=5
+> The harness fails identically with and without the change under test, so it has no discriminating
+> power. My run reproduces it exactly on current source — which is worth knowing (no regression)
+> and worth writing down (nobody should spend this again expecting signal).
+>
+> 👍 Two things worked correctly on the way, both the absence-is-not-a-pass discipline:
+>   • my first attempt used a build WITHOUT `ABSHIM_LEVELSUB`, and the harness refused — *"no
+>     [levelsub] line — the redirect did NOT fire, so this run says nothing about …"* — instead of
+>     scoring five silent passes;
+>   • I checked for a historical baseline BEFORE reporting `frames reached 1` as a crash, having
+>     seen that exact symptom mean a genuine crash three entries ago (R775ol). Same symptom,
+>     opposite cause; only the baseline separates them.
+>
 > ✅ **R775ov — THE ARM64 EMULATION CORE STILL PASSES ON CURRENT SOURCE.**
 > `arm64_unicorn_test.sh` last passed BEFORE this session's final shim edits (the `DECL()` macro,
 > `g_iff_touched`, the growable input buffer). Those are all in `jni_entry.c`, which the whole shim
