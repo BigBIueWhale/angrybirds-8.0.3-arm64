@@ -296,6 +296,29 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🔍 **R775oe — SWEPT FOR OTHER UNASSERTED COUNTERS. Found one that matters: substitution MISMATCH.**
+> R775od's lesson generalises, so I swept every `name=N` counter in 158 stored captures against
+> every validation script. 115 distinct counters; 6 of the top 40 asserted nowhere. The one that
+> matters is `ABSHIM_ADLERFAST`'s:
+>
+>     [adler] FINAL: calls=N verified-equal=N MISMATCH=N handed-back=N skipped-natively=N
+>
+> **MISMATCH — a default-on substitution disagreeing with the guest it replaces — was asserted
+> nowhere.** It is now: **1,167 reports, all zero.** That is the ROWFAST failure shape (fast, and
+> wrong), and it was being printed into logs nobody read.
+>
+> ⚠️ My sweep's regex was `[a-z]`-only, so `MISMATCH` was invisible to the very sweep that found it —
+> I only saw it by reading the emitting line. **Third time in three days that a pattern silently
+> defined what could be found** (R775ob's nine hand-written names, R775oc's three dispatch shapes).
+>
+> 📉 **AND A NEAR-MISS WORTH RECORDING.** The captures overwhelmingly read `calls=N handed-back=N
+> skipped-natively=0`, and today's build reads `calls=0`. I was about to conclude ADLERFAST does
+> nothing and is dead weight. **It is not:** 12 captures show `skipped-natively` of 29,213 / 35,380 /
+> 3,098, so it accelerates properly when the guest calls adler32. Today it simply is not reached —
+> most plausibly because INFFAST now serves `inflate()` from HOST zlib, which computes the checksum
+> internally, so the guest's own adler32 is no longer called on that path. One substitution made
+> another redundant on this workload; that is not the same as the second being broken.
+>
 > ⚠️ **R775od — CORRECTION TO R775oc: THE "STANDING CHECK" WASN'T ONE.**
 > R775oc declined to build a static import-coverage gate — right call, the shim's three dispatch
 > shapes had already mis-reported gaps twice — and justified it by saying the runtime `unimpl`

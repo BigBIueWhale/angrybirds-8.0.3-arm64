@@ -1,5 +1,5 @@
 #!/bin/bash
-# test_unimplzero.sh — no run may have hit an UNIMPLEMENTED guest call. @stage1
+# test_unimplzero.sh — counters the shim PRINTS but nothing READ: unimpl, and substitution MISMATCH. @stage1
 #
 # WHY THIS EXISTS (R775od, correcting R775oc)
 # ------------------------------------------
@@ -51,6 +51,23 @@ if [ "$TOTAL" -eq 0 ]; then
     printf '         that confusion before (an absent probe read as a clean result).\n'
 elif [ "$NONZERO" -eq 0 ]; then
     ok "$TOTAL unimpl report(s) across $FILES capture(s), every one of them zero"
+fi
+
+echo "=== and every SUBSTITUTION's mismatch counter must be zero (R775oe) ==="
+# Same class as unimpl, found by the same sweep: ABSHIM_ADLERFAST prints
+#   [adler] FINAL: calls=N verified-equal=N MISMATCH=N handed-back=N skipped-natively=N
+# and MISMATCH — a default-on substitution disagreeing with the guest it replaces — was asserted
+# NOWHERE. It is uppercase, which is why the lowercase counter sweep missed it: a pattern silently
+# defines what can be found, for the third time in three days.
+MM=$(grep -rhoE 'MISMATCH=[0-9]+' reports/shots/*abshim*.txt 2>/dev/null | sort -u)
+if [ -z "$MM" ]; then
+    bad "no MISMATCH counter in any capture — NOT measured, which must not read as agreement"
+elif printf '%s\n' "$MM" | grep -qv 'MISMATCH=0$'; then
+    bad "a substitution DISAGREED with the guest it replaces: $(printf '%s' "$MM" | tr '\n' ' ')"
+    printf '         This is the ROWFAST failure shape — fast, and wrong. Do not ship past it.\n'
+else
+    n=$(grep -rhoE 'MISMATCH=[0-9]+' reports/shots/*abshim*.txt 2>/dev/null | wc -l)
+    ok "$n mismatch report(s), all zero — every verified substitution agreed with the guest"
 fi
 
 echo "=== negative control: a non-zero count MUST be caught ==="
