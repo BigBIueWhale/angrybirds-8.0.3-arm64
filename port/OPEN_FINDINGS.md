@@ -296,6 +296,28 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775oj — I RAN THE EXPERIMENT R775oi NAMED. Subsumption CONFIRMED — and the conclusion flips.**
+> One mirror build with `ABSHIM_INFFAST=0`, everything else identical, same `emu_levelselect`:
+>
+>                    INFFAST ON                    INFFAST OFF
+>     [inffast]      28,001 served, 0 declined     idle
+>     [zfast]        idle                          30,001 calls, 95,565,279 bytes decoded, 590 declined
+>     [adlerfast]    idle                          20,001 calls, 76,457,376 bytes native, 29 declined
+>
+> So INFFAST really does subsume both: it skips the guest's whole `inflate()`, which contained the
+> `inflate_fast` inner loop and the adler32 checksum. R775oi declined to claim this without the
+> experiment — right call — but the historical evidence I cited as DENTING it (`[zfast] 1 call,
+> 3872 bytes` repeated across six dates) was itself misleading: 3872 is the replay fixture's byte
+> count, and those runs simply were not decoding PNGs. **A suspicious-looking constant made me
+> doubt a true hypothesis; the experiment settled in 25 minutes what the archive could not.**
+>
+> ⛔ **AND THE OBVIOUS CONCLUSION IS WRONG. ZFAST AND ADLERFAST ARE NOT DEAD WEIGHT — THEY ARE THE
+> FALLBACK PATH'S ACCELERATORS.** INFFAST can decline (unknown stream, oversized input, the R775nd/
+> ne/nf safety refusals), and every decline runs the GUEST's inflate — which is exactly where
+> `[zfast]`'s 30,001 calls and `[adlerfast]`'s 20,001 live. Today they idle because declines are 0.
+> Removing them would be free until the first decline, and then a silent slowdown on the path
+> chosen for SAFETY. **They stay, and the reason is now recorded so nobody prunes them as unused.**
+>
 > 📊 **R775oi — WHICH DEFAULT-ON FEATURES ARE ACTUALLY FIRING. Observed, deliberately NOT attributed.**
 > Used `probe_owner.py` to get the true flag→probe map first, which is the step whose absence cost
 > R775of four answers. Then read each probe in today's hardened mirror run:
