@@ -296,6 +296,25 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775ov — THE ARM64 EMULATION CORE STILL PASSES ON CURRENT SOURCE.**
+> `arm64_unicorn_test.sh` last passed BEFORE this session's final shim edits (the `DECL()` macro,
+> `g_iff_touched`, the growable input buffer). Those are all in `jni_entry.c`, which the whole shim
+> recompiles from, so "it should be unaffected" was an inference — and this session has punished
+> that inference repeatedly. Re-ran it:
+>
+>     init_array: 125/125 constructors ran CLEAN   (unimpl bridge calls: 0)
+>     heap valid after ctors; in-use bytes=605096
+>     exidx finder OK: count=18269 (C++ throw can unwind)
+>     === ALL PASS ===
+>
+> Byte-for-byte the same figures as before the edits, so the arm64 emulation core is undisturbed.
+>
+> 🧠 Also gave the memory index breathing room while I was in there: 24,141 bytes against a 24,400
+> limit is 259 spare, and R775nw's gate would have blocked the NEXT session mid-work rather than
+> this one. Merged the two entries that both described the phone-vs-deliverable split into one and
+> trimmed two trailing clauses — 23,234 bytes, 1,166 spare. The phone's build hash and the
+> never-call-it-the-deliverable rule both survive; verified rather than assumed.
+>
 > ✅ **R775ou — ALL FOUR DIFFERENTIALS RUN THROUGH THE SCRIPT. ~267.6 M COMPARISONS, 0 DISAGREEMENTS.**
 > R775ot shipped `verify_substitutions.sh` having tested ONE arm end to end. The other three had
 > their traps ENCODED but never exercised through the script — which is the same shape as shipping
