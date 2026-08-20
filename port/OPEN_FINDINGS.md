@@ -296,6 +296,36 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775nz — THE DOCKERFILE REPRODUCES, FROM SCRATCH. R767's caveat is now MEASURED, not open.**
+> `clean_clone_repro.sh` has carried this warning since R767, and it is honest and correct:
+>
+>     "Every tool that determines the output bytes — apksigner, zipalign, zip, python3 and the JVM
+>      — comes from an UNPINNED apt-get install over a MUTABLE ubuntu:22.04 tag. Only the NDK is
+>      pinned. So 'a bare clone reproduces the deliverable' is verified against THE IMAGE THAT
+>      HAPPENS TO BE ON THIS BOX, not against the Dockerfile: a rebuild months later can install
+>      different versions and legitimately produce different bytes."
+>
+> That is a statement about an UNKNOWN, and unknowns are testable. Built the toolchain with
+> `docker build --no-cache` — no layer reuse, fresh apt-get of every unpinned tool, fresh NDK
+> download — then built the deliverable in it offline:
+>
+>     cached-image build   0491a6aca0bc381d452d5cde241b338d…
+>     --no-cache build     0491a6aca0bc381d452d5cde241b338d…   BYTE-IDENTICAL
+>
+> **So as of 2026-08-20 the Dockerfile itself reproduces the deliverable, not merely the image on
+> this box.** That is what "someone else can build this and get the same APK" actually requires,
+> and it was previously assumed-uncertain rather than tested.
+>
+> ⚠️ **This does NOT close the risk, and the distinction matters.** The base tag is still mutable and
+> the tools are still unpinned, so drift remains possible LATER. What changed is that drift is no
+> longer an open question about the present: it has not happened yet. R767's decision not to pin by
+> digest (a digest that later 404s breaks the build outright, which is worse than drift) still
+> stands — this measurement is the cheap half done properly.
+>
+> ⚠️ And a process note on myself: I read the comparison BEFORE the build finished and briefly saw
+> a 'match' that was just the untouched old file at stage 3/5. Caught by reading the build log
+> instead of the hash. That is the same read-too-early error this record already lists twice.
+>
 > 🧠 **R775nw — THE MEMORY INDEX WAS OVER ITS LIMIT AND ONLY PARTLY LOADING. Fixed.**
 > `MEMORY.md` is the index loaded at the START of every session — the thing meant to be read before
 > anything else. It was **36,955 bytes against a 24,400 limit**, so only PART of it loaded, and the
