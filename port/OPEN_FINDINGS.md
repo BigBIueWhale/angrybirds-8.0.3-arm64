@@ -296,6 +296,40 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🔴 **R775ol — THE DECLINE PATH IS NOT SAFE, AND "declines are free" IS FALSE ONCE WE HAVE SERVED.**
+> R775ok added `ABSHIM_INFFAST_DECLINE_N` because INFFAST's fallback had NEVER RUN — declines are 0
+> in every capture, and R775nd/ne/nf each ADDED a refusal condition whose entire justification was
+> *"declining costs speed, never correctness"*. That claim had never been executed. It is wrong.
+>
+>     base build (no knob)        h_fatal 0   frame 11401   1 level opened
+>     -infdecline3, run 1         h_fatal 1   frame 1       0 levels
+>     -infdecline3, run 2         h_fatal 1   frame 1       0 levels
+>
+> Same harness, same environment, byte-identical flags apart from the knob. The fatal is
+> `abort/exit @stub0x100000d8 caller=engine+0x6e4938` inside `nativeInit`.
+>
+> **MECHANISM, and it is simple.** Serving writes back the six public `z_stream` fields and adler —
+> and **nothing to `+0x1c`, the guest's internal inflate state** (mode, window, bit buffer, huffman
+> tables). Verified: 0 writes to that offset anywhere. While we serve, the guest's decoder
+> internals stay frozen where `inflateInit` left them. Hand the stream back and the guest resumes
+> with freshly-initialised internals but `next_in` pointing MID-STREAM — it reads a zlib header out
+> of compressed data. R775ne's `abshim_iv_gap()` stops the SHADOW re-serving; **it cannot repair the
+> GUEST**, and I wrote it believing the guest needed no repair.
+>
+> ⚠️ **THE SHIPPED DELIVERABLE CARRIES THIS LATENT.** It never fires today — 0 declines across
+> 28,001 calls — but every safety refusal I added this week is a path to it. The hardening made the
+> shim decline in more situations *in order to be safe*, and declining is the unsafe act.
+>
+> Mitigation now in place: a stream that has been served is marked, and a later decline raises
+> `LOGE("UNSAFE DECLINE …")`. It cannot be made CORRECT here — repairing zlib's internals from
+> outside is not something to attempt — so the least-bad behaviour is to be impossible to overlook.
+> ⏭️ The real fix is to make declines-after-serve UNREACHABLE (the realistic trigger is the 256 KB
+> input buffer), or to refuse the stream at its FIRST call so it is never half-served.
+>
+> 🎯 **This is what exercising an unrun path buys.** R775hw learned it once (`declined=0 over 42
+> images`) and the lesson was applied to ROWFAST and not to INFFAST. Three commits of hardening
+> rested on an untested sentence.
+>
 > ✅ **R775oj — I RAN THE EXPERIMENT R775oi NAMED. Subsumption CONFIRMED — and the conclusion flips.**
 > One mirror build with `ABSHIM_INFFAST=0`, everything else identical, same `emu_levelselect`:
 >

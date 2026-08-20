@@ -1086,6 +1086,16 @@ if [ "${ABSHIM_INFFAST:-1}" = 1 ]; then
 else
     case "$OUT_APK" in *noinffast*) ;; *) OUT_APK="${OUT_APK%.apk}-noinffast.apk" ;; esac
 fi
+# ABSHIM_INFFAST_DECLINE_N=<n> — decline every nth inflate() call so the FALLBACK is EXERCISED, not
+# assumed (R775ok). The precedent is ABSHIM_ROWFAST_DECLINE_N below, added after "declined=0 over 42
+# images" revealed a fallback that had never run. INFFAST is the sharper case: R775nd/ne/nf each added a
+# refusal condition and the safety argument is "declining is free, the guest decodes it correctly" —
+# untested end to end until this existed. DIAGNOSTIC ONLY; the value goes in the NAME, because R454 is
+# the case where two experiments shared one filename and became indistinguishable.
+if [ -n "${ABSHIM_INFFAST_DECLINE_N:-}" ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_INFFAST_DECLINE_N=$ABSHIM_INFFAST_DECLINE_N"
+    OUT_APK="${OUT_APK%.apk}-infdecline${ABSHIM_INFFAST_DECLINE_N}.apk"
+fi
 if [ "${ABSHIM_ROWVERIFY:-0}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_ROWVERIFY"; OUT_APK="${OUT_APK%.apk}-rowverify.apk"
 fi

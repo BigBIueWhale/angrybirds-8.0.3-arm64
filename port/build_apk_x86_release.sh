@@ -542,6 +542,11 @@ if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFCHAR"; fi
 if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFVERIFY"; fi
 # R775my: promoted default-on, matching build_apk.sh so arch parity holds.
 if [ "${ABSHIM_INFFAST:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFFAST"; fi
+# R775ok: same forced-decline knob as the arm64 builder, so the fallback can be exercised on the
+# mirror (where the emulator can actually run a level). Names itself; never a default.
+if [ -n "${ABSHIM_INFFAST_DECLINE_N:-}" ]; then
+    CUTFLAG="$CUTFLAG -DABSHIM_INFFAST_DECLINE_N=$ABSHIM_INFFAST_DECLINE_N"
+fi
 if [ "${ABSHIM_ANCHORTIME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_ANCHORTIME"; fi
 if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_PCPROF -DABSHIM_PERF"; fi
 # ABSHIM_ROWSPLIT=1 — R775ho. Splits the PNG decode window into native un-filter / native inflate /
@@ -1394,6 +1399,11 @@ if [ "${ABSHIM_LZMASINK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmasink.apk
 # it through a helper variable hides it. Two decline rates are two experiments (R454's bisect produced
 # four identically-named APKs before this check refused them).
 if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowfast${ABSHIM_ROWFAST_DECLINE_N:+-decline$ABSHIM_ROWFAST_DECLINE_N}.apk"; fi
+# R775ok: the INFFAST forced-decline knob names itself HERE, not beside its CUTFLAG line — the
+# output variable is X86R_APK and naming is centralised in this section. My first attempt assigned
+# to a non-existent $OUT beside the flag; test_buildnames caught it as "value-carrying flag whose
+# artifact name does not include the value", which is exactly the R454 collision it exists to stop.
+if [ -n "${ABSHIM_INFFAST_DECLINE_N:-}" ]; then X86R_APK="${X86R_APK%.apk}-infdecline${ABSHIM_INFFAST_DECLINE_N}.apk"; fi
 if [ "${ABSHIM_LZMASPAN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmaspan.apk"; fi
 if [ "${ABSHIM_GBINSCK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gbinsck.apk"; fi
 if [ "${ABSHIM_SLOWPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowprof.apk"; fi

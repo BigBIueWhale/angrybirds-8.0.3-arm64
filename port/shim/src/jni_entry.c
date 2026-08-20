@@ -8358,6 +8358,14 @@ static void infverify_exit_cb(uc_engine *uc, uint64_t addr, uint32_t size, void 
 #include "infverify.h"
 static uc_hook g_iff_hook;
 static unsigned long g_iff_served, g_iff_declined;
+static unsigned char g_iff_touched[64];
+static unsigned g_iff_slot(uint32_t strm){ return (unsigned)((strm >> 4) & 63u); }
+#ifdef ABSHIM_INFFAST_DECLINE_N
+static unsigned long g_iff_forced;
+static unsigned long g_iff_forced_or_zero(void){ return g_iff_forced; }
+#else
+static unsigned long g_iff_forced_or_zero(void){ return 0ul; }
+#endif
 static unsigned char g_iff_in[262144];
 
 static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
@@ -8375,8 +8383,41 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
      * the NEXT call from a position that is one call stale — and a substitution has nothing to
      * compare against, so it would serve plausible-looking wrong bytes forever after. A decline is
      * only "safe and correctness-free" (the comment above) if it is also FINAL for that stream. */
-#define DECL() do { abshim_iv_gap(strm); g_iff_declined++; return; } while (0)
+/* R775ol: A DECLINE AFTER WE HAVE SERVED THIS STREAM IS **NOT SAFE**, and the header above says the
+ * opposite. Measured: forcing declines (ABSHIM_INFFAST_DECLINE_N=3) crashes the app at nativeInit,
+ * h_fatal=1, twice, against a byte-identical base build that reaches frame 11401 with h_fatal=0.
+ *
+ * WHY. Serving writes back the six public z_stream fields and adler — and NOTHING to +0x1c, the guest's
+ * internal inflate state (mode, window, bit buffer, huffman tables). While we serve, that state stays
+ * frozen where inflateInit left it. Hand the stream back and the guest resumes with "freshly
+ * initialised" internals but next_in pointing MID-STREAM: it tries to read a zlib header out of
+ * compressed data. R775ne's abshim_iv_gap() stops the SHADOW re-serving; it cannot repair the GUEST.
+ *
+ * So a decline is free ONLY for a stream never served. `g_iff_touched` records that, and a decline
+ * after a serve is now LOUD instead of silent — it cannot be made correct here (repairing zlib's
+ * internals from outside is not something to attempt), so the least-bad behaviour is to be impossible
+ * to overlook. Today it never fires: declines are 0 across 28,001 calls. */
+#define DECL() do { \
+        if (strm && g_iff_touched[g_iff_slot(strm)]) \
+            LOGE("[inffast] UNSAFE DECLINE: stream 0x%08x was already served natively, so the guest's " \
+                 "inflate state at +0x1c is stale and it cannot resume this stream. R775ol.", strm); \
+        abshim_iv_gap(strm); g_iff_declined++; return; } while (0)
     if (!strm) { g_iff_declined++; return; }
+#ifdef ABSHIM_INFFAST_DECLINE_N
+    /* R775ok: FORCE the decline path so it is EXERCISED rather than assumed. Every decline hands the
+     * call to the guest, and R775oj MEASURED that the guest path is where ZFAST and ADLERFAST do their
+     * work — so this also proves the fallback ACCELERATORS engage, not merely that output stays right.
+     *
+     * Precedent: ABSHIM_ROWFAST_DECLINE_N, added after R775hw found "declined=0 over 42 images" and
+     * realised the fallback had never run once. INFFAST is the sharper case — R775nd/ne/nf each ADDED a
+     * refusal condition, and the entire safety argument is "declining is free because the guest decodes
+     * it correctly". That argument had never been executed end to end.
+     *
+     * DIAGNOSTIC ONLY. It names itself in the artifact and must never be the default. */
+    { static unsigned long forced = 0;
+      if (strm && (++forced % (unsigned long)(ABSHIM_INFFAST_DECLINE_N)) == 0) {
+          g_iff_forced++; DECL(); } }
+#endif
     { unsigned i; for (i = 0; i < 13; i++)
         if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) DECL(); }
     if (f[7] < 0x40000000u || f[7] >= 0x80000000u) DECL();
@@ -8406,6 +8447,7 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     uc_reg_write(uc, UC_ARM_REG_R0, &r0);
     uc_reg_read(uc, UC_ARM_REG_LR, &lr);
     uc_reg_write(uc, UC_ARM_REG_PC, &lr);        /* return without running the guest body */
+    g_iff_touched[g_iff_slot(strm)] = 1;         /* R775ol: from here, handing it back is unsafe */
     g_iff_served++;
     if ((g_iff_served % 4000ul) == 1ul)
         /* `ambiguous` is broken out of `declined` deliberately (R775nd): it counts streams given up on
@@ -8413,9 +8455,9 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
          * be invisible, and a build that quietly stopped serving would read the same as one that
          * worked — the vacuous-pass shape this record keeps paying for. Expected to be 0. */
         LOG("[inffast] %lu call(s) served natively, %lu declined to the guest "
-            "(ambiguous-format %lu, joined-mid-stream %lu, missed-call %lu, total_in-drift %lu)",
+            "(ambiguous-format %lu, joined-mid-stream %lu, missed-call %lu, total_in-drift %lu\n[inffast] FORCED-DECLINES %lu)",
             g_iff_served, g_iff_declined, abshim_iv_ambiguous(),
-            abshim_iv_joinmid(), abshim_iv_gaps(), abshim_iv_drift());
+            abshim_iv_joinmid(), abshim_iv_gaps(), abshim_iv_drift(), g_iff_forced_or_zero());
     /* R775nf: a substitution that stops substituting is a PERFORMANCE regression with no symptom —
      * the game still works, because declining means the guest decodes it correctly, just slowly. The
      * counters above would show it, but only to someone who reads them. If the guard that runs on
