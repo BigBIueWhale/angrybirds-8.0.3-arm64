@@ -296,6 +296,25 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ⚠️ **R775od — CORRECTION TO R775oc: THE "STANDING CHECK" WASN'T ONE.**
+> R775oc declined to build a static import-coverage gate — right call, the shim's three dispatch
+> shapes had already mis-reported gaps twice — and justified it by saying the runtime `unimpl`
+> counter was "the standing check". **It was not.** `unimpl=` was printed into logs and asserted
+> NOWHERE: the only two files mentioning it do so in comments. A number in a log that no test reads
+> is evidence, not a control, and calling it a control is how a gap survives while looking closed.
+>
+> It is a control now. `test_unimplzero.sh` (@stage1) scans every stored abshim capture:
+> **165 reports across 158 captures, every one zero.** An unimplemented call means the guest reached
+> a function the bridge does not provide — a latent crash, and precisely the failure the static
+> audit could bound but never observe.
+>
+> Two controls, opposite directions: a synthetic `unimpl=3` must be caught, and finding NO counter
+> is a **FAILURE**, not a pass — "nobody measured" and "no unimplemented calls" are otherwise
+> indistinguishable, a confusion this repo has shipped before when a probe was absent from a build.
+>
+> Also added to `device_accept.sh` (now 6 stages), because arm64 is where a new unimplemented call
+> would appear and the x86 mirror cannot exercise that wiring.
+>
 > ✅ **R775oc — EVERY SYMBOL THE GUEST IMPORTS IS DISPATCHED. 343 of 343, none uncovered.**
 > R775ob's enumerate-both-sides technique applied to the whole import surface, not just the network
 > slice. An unbridged import is not a security hole here but a latent CRASH: the call falls through
