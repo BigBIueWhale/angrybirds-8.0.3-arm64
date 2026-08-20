@@ -296,6 +296,36 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 📊 **R775oi — WHICH DEFAULT-ON FEATURES ARE ACTUALLY FIRING. Observed, deliberately NOT attributed.**
+> Used `probe_owner.py` to get the true flag→probe map first, which is the step whose absence cost
+> R775of four answers. Then read each probe in today's hardened mirror run:
+>
+>     INFFAST      [inffast]     28,001 calls served, 0 declined, all refusal counters 0
+>     LUAVM_FAST   [luavmrun]    19,045 runs, bucketed 1:11559 2:6070 4:6437 8:127
+>     NATIVEFRAME  [nativeframe] 36 lines, frame loop active
+>     ASPECTSUB    [aspectsub]   armed (an asset redirect; it does not log per use)
+>     ZFAST        [zfast]       ARMED, 0 served
+>     ADLERFAST    [adlerfast]   ARMED, 0 calls
+>     SYNMEMCMP    (no probe emits under this flag at all)
+>
+> **The tempting story — INFFAST skips the guest's whole `inflate()`, so ZFAST (its inner loop) and
+> ADLERFAST (its checksum) are now starved — is NOT recorded as a finding.** It is exactly the
+> attribution shape that produced four wrong answers about adler, and the historical data already
+> dents it: `[zfast]` reads `1 call(s) native, 3872 byte(s) decoded` identically on 08-05, 06, 07,
+> 09, 10 and 12 — all BEFORE INFFAST, all the replay fixture's exact byte count. ZFAST was carrying
+> almost nothing long before INFFAST existed, so "INFFAST starved it" explains a change that had
+> largely already happened.
+>
+> ⏭️ **The experiment that would settle it** is one mirror build with `ABSHIM_INFFAST=0` and one
+> `emu_levelselect` run: if `[zfast]`/`[adlerfast]` come alive there and are dead with INFFAST on,
+> the subsumption is measured rather than argued. ~25 min. Not run yet, and the claim stays unmade
+> until it is — this record's standing rule is that a lever is priced by an experiment, and the
+> same rule applies to a claim that something has become dead weight.
+>
+> ⚠️ Practical note either way: an armed `UC_HOOK_CODE` on a single address is cheap, so even if
+> confirmed the saving from removing them is likely negligible. This is bookkeeping accuracy, not a
+> perf lead — worth knowing, not worth chasing ahead of the device work.
+>
 > 🛠️ **R775oh — THE FIFTH REPEAT BECAME A TOOL: `port/tools/probe_owner.py`.**
 > Five crude-pattern wrong answers in three days shared one cause: the CORRECT method is fiddly
 > enough that it gets hand-rolled badly. Writing the lesson down did not stop the fifth one — I had
