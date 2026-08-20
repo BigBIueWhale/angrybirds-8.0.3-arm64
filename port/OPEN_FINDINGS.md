@@ -296,6 +296,30 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🛠️ **R775oh — THE FIFTH REPEAT BECAME A TOOL: `port/tools/probe_owner.py`.**
+> Five crude-pattern wrong answers in three days shared one cause: the CORRECT method is fiddly
+> enough that it gets hand-rolled badly. Writing the lesson down did not stop the fifth one — I had
+> literally just written it. So the method lives in a tool now:
+>
+>     python3 port/tools/probe_owner.py adlerfast     # which flag guards this tag
+>     python3 port/tools/probe_owner.py --collisions  # tags that prefix other tags
+>     python3 port/tools/probe_owner.py --selftest    # proves it tracks #endif
+>
+> It maintains a real nesting stack (`#if/#ifdef/#elif/#else/#endif`) and prints the full guard
+> chain. **And it immediately explained the thing four answers had missed:**
+>
+>     [adlerfast] jni_entry.c:6024  guards: ifdef ABSHIM_ADLERFAST
+>     [adler]     jni_entry.c:1485  guards: if defined(ABSHIM_ADLERVERIFY) || defined(ABSHIM_ADLERFAST)
+>
+> The legacy `[adler]` probe compiles under **either** flag — which is precisely why it printed
+> convincing counters in builds I was reading as evidence about `ABSHIM_ADLERFAST`. That is not a
+> thing a person infers from a log; it is a thing a tool reads off the source in 50 ms.
+>
+> Its `--selftest` is housed in `test_fnextents.sh`, which already owns the rule *"a tool that
+> answers a question about the binary must be RECONCILED before its answer is used"*. The selftest
+> pins the exact defect that produced the R775og false alarm: a tag after a CLOSED `#ifdef` must be
+> attributed to its OWN guard. An untested tool rots — `test_luareach.c` did exactly that.
+>
 > 📋 **R775og — 14 PROBE-TAG COLLISIONS EXIST. The one that caught me is not special.**
 > R775of's trap generalises, so I enumerated it: 151 distinct probe tags in the shim, **14 cases
 > where one tag is a strict prefix of another**:

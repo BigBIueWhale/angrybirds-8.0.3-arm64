@@ -116,6 +116,23 @@ else
     bad "0x756f78 resolved to 0x$st — expected the enclosing start 0x75586c"
 fi
 
+echo "=== probe_owner.py: which FLAG drives a probe tag (R775oh) ==="
+# Housed here because this suite already owns "a tool that answers a question about the binary must be
+# reconciled before its answer is used". probe_owner exists because I hand-rolled that reconciliation
+# five times in three days and got it wrong five times — most recently an #endif-blind awk that
+# attributed a tag to a CLOSED #ifdef. Its --selftest pins exactly that case.
+if python3 port/tools/probe_owner.py --selftest 2>&1 | grep -q '^  \[ok\]'; then
+    ok "probe_owner tracks #endif — a tag after a closed block gets its OWN guard"
+else
+    bad "probe_owner's tracer is wrong; it would repeat the R775og false alarm"
+fi
+# And the case that cost four answers: the SHIPPED feature's tag must map to its own flag.
+if python3 port/tools/probe_owner.py adlerfast 2>/dev/null | grep -q 'ifdef ABSHIM_ADLERFAST'; then
+    ok "[adlerfast] resolves to ABSHIM_ADLERFAST (the shipped substitution)"
+else
+    bad "[adlerfast] no longer resolves to its flag — the R775of confusion is live again"
+fi
+
 echo
 [ "$fails" -eq 0 ] && echo "ALL FNEXTENTS CASES HOLD" || echo "FNEXTENTS FAILURES: $fails"
 exit "$fails"
