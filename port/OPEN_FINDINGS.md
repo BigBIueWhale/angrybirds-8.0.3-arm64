@@ -305,6 +305,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
+> 🎯 **R775pb — SETTLED BY POSITION, NOT BY GUESSING: the throwing branch references `filename`, and
+> `list.json` is not on it.** R775oz inferred from two strings anywhere in a 460-byte function;
+> R775pa correctly refused that but threw away the whole reading. Both were avoidable — the throw
+> has an ADDRESS, so ask which strings precede it:
+>
+>     throw site engine+0xe2c1c = FUN_000f2b48 + 0xd4   (instruction: cpy r0,r5)
+>     string refs BEFORE it:  000f2b94 'filename'   000f2ba0 'filename'
+>     'list.json' is referenced AFTER the throw site -> a different branch, not reached here
+>
+> ⇒ **The failing path concerns a `filename` field.** That is narrower than R775oz (which coupled
+> it to a manifest that does not exist for levels) and much stronger than R775pa (which retained
+> nothing). Still an inference about SEMANTICS — the code reads a Lua field, `memcmp`s, and throws
+> — but the branch is now established by position rather than by which strings happen to sit in
+> the same function.
+>
+> 📌 The method is the transferable part: **a decompiled function is not a unit of evidence.** Two
+> strings in one function say nothing about one code path; an instruction address does. Walking
+> the instructions to the throw and recording only what precedes it took one `-noanalysis` pass,
+> about a minute, and settled a question two entries had argued over.
+>
 > ⚠️ **THE OBVIOUS READING OF THOSE TWO STRINGS IS NOT SUPPORTED — I over-claimed (corrected in
 > place, R775pa).** I wrote that the engine "validates a loaded level's declared `filename` against
 > `list.json`". Then I looked for that manifest: **the only `list.json` in the entire asset tree is
