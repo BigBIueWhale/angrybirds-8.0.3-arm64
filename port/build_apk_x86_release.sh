@@ -540,6 +540,13 @@ if [ "${ABSHIM_INFCHAR:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFCHAR"; fi
 # ABSHIM_INFVERIFY=1 — R775mi. Host-zlib shadow of inflate(), compared and discarded. Adds the module
 # and -lz, exactly as the arm64 script does under the same flag.
 if [ "${ABSHIM_INFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFVERIFY"; fi
+# R775or: ABSHIM_NFVERIFY had NO wiring here at all — 4 references in build_apk.sh, zero in this
+# script — so the audio-mixer differential could only ever be built for arm64, i.e. only on the
+# phone. That is why it has not been re-run since promotion (R436: 9,820,090 floats, 0 differing).
+# Setting the env var here used to be silently ignored, which is worse than unsupported: the build
+# succeeded, the name looked ordinary, and a run would have shown no [nfverify] output at all —
+# indistinguishable from "the mixer agrees". Wiring it in makes the check reachable offline.
+if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_NATIVEFRAME -DABSHIM_NFVERIFY"; MODS="$MODS mixblock"; fi
 # R775my: promoted default-on, matching build_apk.sh so arch parity holds.
 if [ "${ABSHIM_INFFAST:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_INFFAST"; fi
 # R775ok: same forced-decline knob as the arm64 builder, so the fallback can be exercised on the
@@ -1399,6 +1406,7 @@ if [ "${ABSHIM_LZMASINK:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lzmasink.apk
 # it through a helper variable hides it. Two decline rates are two experiments (R454's bisect produced
 # four identically-named APKs before this check refused them).
 if [ "${ABSHIM_ROWFAST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-rowfast${ABSHIM_ROWFAST_DECLINE_N:+-decline$ABSHIM_ROWFAST_DECLINE_N}.apk"; fi
+if [ "${ABSHIM_NFVERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-nfverify.apk"; fi
 # R775ok: the INFFAST forced-decline knob names itself HERE, not beside its CUTFLAG line — the
 # output variable is X86R_APK and naming is centralised in this section. My first attempt assigned
 # to a non-existent $OUT beside the flag; test_buildnames caught it as "value-carrying flag whose

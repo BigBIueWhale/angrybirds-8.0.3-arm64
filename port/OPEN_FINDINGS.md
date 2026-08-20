@@ -296,6 +296,29 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775or — THE AUDIO MIXER DIFFERENTIAL NOW RUNS OFFLINE: 26.18 M FLOATS, 0 DIFFER.**
+> `ABSHIM_NATIVEFRAME` is the deliverable's mixer. Audio is the area where this project actually
+> hurt the owner — a diagnostic build with deliberately wrong audio reached their phone — so its
+> differential matters more than most. It had **no wiring in the mirror builder at all**: 4
+> references in `build_apk.sh`, ZERO in `build_apk_x86_release.sh`.
+>
+> That is worse than unsupported. Setting `ABSHIM_NFVERIFY=1` for the mirror was SILENTLY IGNORED —
+> the build succeeded, the artifact name looked ordinary, and a run would have produced no
+> `[nfverify]` output whatsoever. **Indistinguishable from "the mixer agrees".** I built exactly
+> that build and was one step from running it as evidence.
+>
+> Wired in (with a naming rule; `test_buildnames` and `test_mirrorparity` both green), and run:
+>
+>     [nfverify] 6401 loop(s): 26,180,090 float(s) compared, 0 DIFFER, 0 bad loop(s)   h_fatal: 0
+>
+> The native mixer is bit-identical to the emulated one over 26.18 M floats — **2.7x the 9,820,090**
+> that justified its promotion (R436), and the first time it has been checked without the phone.
+>
+> ⚠️ Two near-misses on the way, both the same shape: I grepped `NFVERIFY` and matched **INFVERIFY**
+> (substring), concluding the mirror had wiring it did not have; and I read `strings | grep nfverify`
+> on the artifact as proof the flag took effect. Word-boundary grep and `probe_owner.py` settled it.
+> `[adler]`/`[adlerfast]` was tag-vs-flag; this is flag-vs-flag. Same lesson, new surface.
+>
 > ✅ **R775oq — THE NATIVE LUA VM IS RE-VERIFIED ON CURRENT SOURCE: 154.5 M COMPARISONS, 0 MISMATCH.**
 > `ABSHIM_LUAVM_FAST` is default-on and decides gameplay behaviour, and its last differential run
 > was **08-12** — eight days and roughly fifteen commits before this session. My changes are all in
