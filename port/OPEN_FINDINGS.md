@@ -56478,3 +56478,41 @@ reliably catches.
 > were quoted.** The row now goes to stderr.
 > ⚠️ "settled" is a weak upper bound (4.9 s vs 9.5 s for the same 1.0 s first response, because an
 > animating screen may not produce three near-identical frames for a while). **Quote first-response.**
+
+> ⛔🎯 **R775pj — THE "1.01 s" IS RETRACTED: IT WAS THE PROBE PERIOD. And on the owner's build today,
+> NO MULTI-SECOND FREEZE REPRODUCES AT ALL.**
+> R775pi published *"open the level selector: 1.01 s, 5 samples, +/-4%"* from a harness that tapped
+> and then polled `screencap` until the framebuffer changed. Then the probe itself was timed:
+>
+>     adb exec-out screencap + hash                       0.931 s
+>     dumpsys SurfaceFlinger --timestats -dump            0.054 s    (17x faster)
+>
+> **"1.01 s" meant "detected at the FIRST probe"; "2.0 s" meant "the second".** The seductive +/-4%
+> was the consistency of the screencap round trip, not of the app. A sub-second latency cannot be
+> built from a 0.93 s probe. Only the ORDERING survived (some destinations took two probes, others
+> one). **Time your own probe before quoting a number it produced.**
+>
+> Rebuilt on presented-frame data, measured on **the A56** on the owner's build (`8f54707a…`):
+>
+>     open the level selector      200-250 ms frozen     (histogram; counter-poll 0.05-0.11 s)
+>     main menu -> episode list    350-450 ms
+>     BACK (either direction)      250 ms
+>     enter a level                150 ms
+>     CONTROL: tap dead space       40 ms  (i.e. nothing)
+>
+> **These are fractions of a second, and I could not reproduce a multi-second freeze at all today** —
+> cold (force-stop, relaunch, first open of each screen) or warm. One lone 1000 ms histogram reading
+> on level entry did NOT reproduce and the counter said 0.06 s for the same operation; 1000 ms is
+> also the histogram's TOP BUCKET, i.e. a floor, which is why the second instrument exists.
+>
+> ⚠️ **This CONTRADICTS the record's own figures** — R775gu's 2,038 ms selector open and 3,843 ms
+> level tap, and R775pg's own 856 ms `[slowcall]` `nativeUpdate`. Those were measured on INSTRUMENTED
+> builds (`slowsplit-gbins`, `slowcall`), never on the artifact the owner runs. Do not reconcile them
+> by preferring one — **the open question is whether the instrumentation itself carries the cost**,
+> and it is now cheap to test, because the freeze can be measured on ANY build with no flags.
+>
+> 📉 **So the sluggishness that IS real and persistent is not a freeze — it is the frame rate.**
+> The episode list and level grid run at **12-15 fps (66-86 ms per frame)** against the main menu's
+> ~55 fps (16 ms), with 0 dropped and 0 janky frames throughout, i.e. entirely app-side frame
+> production. **That is the thing to attack**, and it is continuous rather than episodic — which also
+> fits "throughout the app" better than a stall that only some screens show.

@@ -476,22 +476,37 @@ impossible — only visible in the log, where an unrestored device can be notice
 last number.
 
 
-### ✅ 2026-08-21 (R775pi): THE COMPLAINT IS NOW A NUMBER — input to visible response
+### 2026-08-21 (R775pj): FREEZE DURATIONS ON THE OWNER'S BUILD — and no multi-second stall
 
-`bash port/validation/phone_tap_latency.sh` measures the owner's actual sentence for the first time:
+⛔ **An earlier version of this block claimed "open the level selector: 1.01 s (5 samples, +/-4%)".
+RETRACTED — that was the PROBE PERIOD.** The harness polled `screencap`, which costs **0.931 s** per
+sample, so 1.01 s meant "seen at the first probe". `dumpsys SurfaceFlinger --timestats -dump` costs
+**0.054 s**, 17x less, and is what the harness uses now.
 
-    tap an episode card (open the level selector)   1.01 s   (5 samples, +/-4%)
-    tap a level tile    (enter a level)             2.01 s
+Measured on **the A56 (SM-A566B, arm64-v8a, API 36)** on the owner's own build (`8f54707a…`), from
+presented-frame data, with a dead-space control:
 
-Measured on **the A56 (SM-A566B, arm64-v8a, API 36)** on the owner's own build (`8f54707a…`),
-with a working negative control — not the x86 mirror and not an emulator. **This is the
-"lack of responsiveness after a menu operation" quantified**, and it is what to A/B against — not
-fps, which the same session showed is identical between builds (menu median 16 ms, grid median 66 ms
-on BOTH the deliverable and the play build).
+    open the level selector      200-250 ms frozen
+    main menu -> episode list    350-450 ms
+    BACK (either direction)      250 ms
+    enter a level                150 ms
+    CONTROL: tap dead space       40 ms   (i.e. nothing)
 
-⚠️ **Switching the owner to the DELIVERABLE does not fix this.** Measured on **the A56**,
-like-for-like on the same screen state, the two builds are indistinguishable (menu: play 57.3/52.8 vs deliverable 56.3; grid:
-play 15.3/15.0 vs deliverable 14.5 — the within-build spread is wider than the between-build gap).
+**No multi-second freeze reproduced — cold (force-stop + relaunch) or warm.** This contradicts
+R775gu's 2,038 ms selector / 3,843 ms level tap and R775pg's 856 ms `[slowcall]`, all of which were
+measured on INSTRUMENTED builds and never on the shipped artifact. **Whether the instrumentation
+carries that cost is now the open question**, and it is cheap to settle because freeze duration needs
+no build flags at all.
+
+📉 **What IS persistently slow is the frame rate, not a stall.** Episode list and level grid run at
+**12-15 fps (66-86 ms/frame)** against the main menu's ~55 fps (16 ms), with **0 dropped and 0 janky**
+frames — so the cost is entirely app-side frame production. A continuous 70 ms input-to-photon floor
+fits "many operations, throughout the app" better than an episodic freeze does, and it is the target.
+
+⚠️ **Switching the owner to the DELIVERABLE does not help.** Measured on **the A56**, like-for-like on
+the same screen state, the two builds are indistinguishable (menu: play 57.3/52.8 vs deliverable 56.3;
+grid: play 15.3/15.0 vs deliverable 14.5) — and their shims carry identical feature markers, so this
+was never a test of INFFAST or ASPECTSUB in the first place.
 
 ## 🔴 BUG #6 — **THE APP IS UNACCEPTABLY SLOW, AND IT IS *NOT* FRAME RATE (owner report, 2026-08-15)**
 
