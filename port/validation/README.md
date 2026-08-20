@@ -798,6 +798,14 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 - `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
+- `port/validation/test_netcoverage.sh` — every network symbol the GUEST imports must be BRIDGED (R775ob).
+  The owner asked for no internet access of any type, enforced in two independent places: no INTERNET
+  permission, and the libc bridge hard-failing network calls. R775oa gated that second half's PRESENCE;
+  presence is not COVERAGE, and one unbridged import in a 30 MB engine is a hole nobody would re-read.
+  Both sides are ENUMERATED — the guest's UND network symbols from its dynamic symbol table, the bridge's
+  dispatch table from source — and the first must be a subset of the second. All 20 are bridged. Proven
+  able to fail by deleting the `recvfrom` entry (caught by name, file restored byte-identically).
+  ⚠️ Its header records WHY it enumerates: a hand-written list of nine symbol names "found" 7 fake gaps.
 - `port/validation/test_releaseprose.sh` — when the deliverable moves, its DESCRIPTION must be re-read (R775nt).
   R775ns shipped a README paragraph telling the owner the release "is the inflate format-guess correction
   (R775nd)" — the first of THREE fixes in it. Four deliverables moved that day and `bump_deliverable_hash.sh`
