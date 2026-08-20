@@ -56516,3 +56516,287 @@ reliably catches.
 > ~55 fps (16 ms), with 0 dropped and 0 janky frames throughout, i.e. entirely app-side frame
 > production. **That is the thing to attack**, and it is continuous rather than episodic — which also
 > fits "throughout the app" better than a stall that only some screens show.
+
+> 🔬 **R775pk — WHERE THE SELECTOR'S EXTRA TIME GOES, measured on the A56 by profile DIFFING.**
+> The grid runs at 12-15 fps (66-86 ms/frame) against the main menu's ~55 fps (16 ms). Listing hot
+> functions on the slow screen alone would have been useless — this record's own rule is that
+> attribution is not removability. So: `ABSHIM_PCPROF` build, **40 s sitting on the MENU and 40 s
+> sitting on the GRID**, each screen's identity confirmed by pixel sample, PCPROF's cumulative dumps
+> differenced within each phase (20 dumps per window, ~38,025 ms accounted in BOTH).
+>
+> ✅ **The profiles are comparable, and there is an internal control that proves it.** The audio
+> mixer `engine+0x642324` (`nativeMixData`, confirmed 96 bytes) is per-SECOND work and should be
+> screen-independent: it reads **111 ms/s on the menu and 116 ms/s on the grid**. A distribution
+> shift that left the audio site alone is a real shift.
+>
+> **Per second of wall clock (38 s windows, so raw ms compare directly):**
+>
+>     engine+0x7c2cb4    menu  56 ms/s  ->  grid 103 ms/s    +82%   <- the grid's cost
+>     engine+0x7d2ae8    menu  52 ms/s  ->  grid  85 ms/s    +63%   <- the grid's cost
+>     engine+0x88cba8    menu 139 ms/s  ->  grid 146 ms/s     +5%   (std::string::compare)
+>     engine+0x642324    menu 111 ms/s  ->  grid 116 ms/s     +4%   (audio - the control)
+>     engine+0x001dd36c  menu 145 ms/s  ->  grid  89 ms/s    -38%   <- the MENU's cost
+>     engine+0x008de1e4  menu  57 ms/s  ->  grid  28 ms/s    -50%   <- the MENU's cost
+>
+> ⚠️ **Do NOT normalise this per FRAME.** The grid renders 3.7x fewer frames, so dividing by frames
+> multiplies every per-second cost by 3.7 and makes the audio mixer look like a grid regression
+> (3.8x) when it is flat. Per-second is the honest unit for anything driven by wall clock.
+>
+> **Extents (`fn_extents.py`, no Ghidra, from `.ARM.exidx`):**
+>
+>     engine+0x7c2cb4  -> fn [0x7c2c90, 0x7c2cbc)   44 bytes   (hint: may span 2 fns)
+>     engine+0x7d2ae8  -> fn [0x7d2ac8, 0x7d2b28)   96 bytes
+>     engine+0x88cba8  -> fn [0x88cb9c, 0x88cbc4)   40 bytes   = std::string::compare, as the record says
+>     engine+0x642324  -> fn [0x642324, 0x642384)   96 bytes   = nativeMixData, as the record says
+>
+> The last two reproduce known identifications, which is the cheapest available check that the
+> attribution chain (PCPROF -> exidx extents) is sound. **The two grid-specific sites are both SMALL
+> functions**, and this record has twice substituted exactly that shape (SYNMEMCMP, STRCMPFAST) for
+> nothing — so naming them is the next step, not replacing them. Ghidra run pending.
+>
+> ⛔ **AND THE LUA ENGINE IS NOT THE SELECTOR'S PROBLEM** — worth stating because the owner named it
+> explicitly. Counter deltas over 25 s on each screen, on the shipped build:
+>
+>     level grid   417,569 Lua opcodes/s   (15 fps)
+>     main menu    488,873 Lua opcodes/s   (55 fps)
+>
+> The FAST screen runs MORE Lua per second, and the bail rate is near-identical (~59k/s on both).
+>
+> 🕳️ **A FALSE LEAD, recorded because it was seductive.** "Dragging the grid makes it 2x faster
+> (28 vs 15 fps)" looked like an idle-throttle discovery. It was not: the drag swipe at (1200,500)
+> landed on a level TILE and entered a level, and a level renders at ~30 fps. Every follow-up
+> (static-after-touch 29.5, idle-decay 26.5/29.1) was measured inside that level, with a hint card
+> up. A pixel sample of the "grid" showed (56,71,77) - dark grey, not a tile. **Third false finding
+> of the session killed by evidencing the screen instead of trusting the label.**
+
+> 🎯🎯 **R775pl — THE SELECTOR'S FRAME COST SCALES WITH THE NUMBER OF LEVEL TILES: ~2.7 ms PER TILE,
+> EVERY FRAME. Measured on the A56, both screens evidenced by screenshot.**
+>
+>     Tutorial grid      15 tiles   ->  22.52 fps   median 42 ms/frame
+>     Poached Eggs grid  21 tiles   ->  15.81 fps   median 58 ms/frame
+>     (0 dropped, 0 janky on both — entirely app-side frame production)
+>
+> **1.40x the tiles gives 1.38x the frame time.** Solving the two points: **~2.67 ms per tile per
+> frame, with only ~2 ms fixed.** Twenty-one tiles is then ~56 ms, which IS the measured 58 ms.
+>
+> This is the category the record says actually pays — **"work done every frame whether needed or
+> not"** — as opposed to the leaf-primitive substitutions (SYNMEMCMP, STRCMPFAST) that measured as
+> noise. The tiles are STATIC: their number, art and star counts do not change while the player looks
+> at them, yet each one costs 2.7 ms of a single saturated thread on every frame.
+>
+> ⚠️ **TWO POINTS ALWAYS FIT A LINE.** This needs a third before the per-tile constant is trusted as
+> anything but a working model. The episode list is NOT that third point: 11 cards at 66 ms implies
+> ~5.8 ms/card, but its cards are far larger and carry score/star/feather panels, so a different
+> per-item cost is expected rather than contradictory. A clean third point would be a grid page with
+> a different tile count, or the same grid with tiles scrolled off-screen.
+>
+> It does, however, agree with the PCPROF diff (R775pk) in shape: the grid's extra time sits in two
+> SMALL functions (44 and 96 bytes) that would be called once per drawn item, not in a big one-off
+> load. And it explains why the grid is slower than actual GAMEPLAY (50 ms/frame with physics and far
+> more sprites): gameplay does not draw 21 of whatever a tile costs.
+
+> 🔥 **R775pm — THE SELECTOR'S EXTRA PER-FRAME TIME IS IN LUA CHUNK LOADING, NAMED FROM THE BINARY.**
+> Ghidra (project cached on a scratch volume, NOT in the tree — a previous run left it root-owned and
+> `rm -rf` failed, which is exactly the hazard the memory warns about) named the PCPROF addresses:
+>
+>     engine+0x1dd36c  -> Java_com_rovio_fusion_NativeApplication_nativeUpdate  (strings: quitRequested)
+>     engine+0x642324  -> Java_com_rovio_fusion_AudioOutput_nativeMixData       <- my control, confirmed
+>     engine+0x88cb9c  -> 40 bytes, 154 callers, calls memcmp+strlen            <- std::string::compare, as the record says
+>     engine+0x7d2ac8  -> FUN_007e2ac8, 96 bytes, 35 callers                    <- THE GRID'S COST
+>     engine+0x7c2c90  -> NO FUNCTION (no unwind info; fn_extents flagged this extent as possibly two)
+>
+> Three of those reproduce identifications the record already had, which is the cheapest available
+> proof that PCPROF -> exidx -> Ghidra is wired up correctly.
+>
+> **What the grid's hot function IS.** Decompiled:
+>
+>     int FUN_007e2ac8(int p1, undefined4 p2, int p3, int p4) {
+>       iVar2 = *(int *)(p1 + 0x10);
+>       iVar1 = (**(code **)(iVar2 + 0xc))(*(undefined4 *)(iVar2 + 0x10));   // indirect call: a READER fn ptr
+>       if (p4 != 0 && iVar1 == 0) FUN_007d7cec(p1, 4);
+>       *(int *)(iVar2 + 0x44) = (p4 + *(int *)(iVar2 + 0x44)) - p3;          // buffer counters
+>       return iVar1; }
+>
+> That is the shape of Lua's **`luaZ_fill`** — call the chunk reader through a function pointer,
+> update the ZIO buffer counters. And the function it calls into carries **verbatim Lua parser
+> strings**:
+>
+>     "chunk has too many syntax levels"          (lparser.c enterlevel)
+>     "cannot use '...' outside a vararg function"
+>
+> plus a 200-level nesting check and recursive token dispatch on 0x2d ('-') and 0x23 ('#'). **This is
+> the Lua LEXER/PARSER, i.e. chunk LOADING — not the VM executing bytecode.**
+>
+> 🎯 **And that reconciles the two measurements that looked contradictory.** The MENU runs MORE Lua
+> OPCODES per second (488,873 vs the grid's 417,569) while the GRID spends more time in Lua CHUNK
+> LOADING. Executing and compiling are different subsystems; the grid is not running more Lua, it is
+> **re-loading Lua**, continuously, while the player just looks at a static screen.
+>
+> **This also fits R775pl exactly**: ~2.67 ms per level tile per frame, in a function with 35 callers
+> that would be entered once per item.
+>
+> ⚠️ **STRUCTURAL EVIDENCE, NOT YET BEHAVIOURAL — do not act on it before the count.** What is proven
+> is *where the time is*; what is inferred is *that chunks are being re-loaded per frame*. `luaZ_fill`
+> also serves `luaU_undump`, so this could be precompiled-bytecode loading rather than source
+> parsing — both are wrong to do every frame, but they have different fixes. **The next step is a
+> COUNT, not more decompilation**: hook the chunk-load entry, print loads/second, and compare grid vs
+> menu. If it is thousands per second, the fix is a compiled-chunk cache and it is worth a lot;
+> if it is near zero, this attribution is measuring something else and the record must say so.
+
+> 🏆🏆 **R775pn — THE SELECTOR'S COST, NAMED AND COUNTED: 16,711 Lua C-API INDEX RESOLUTIONS PER
+> FRAME, ZERO ON THE MAIN MENU.** This is the behavioural count R775pm said to get before acting,
+> and it changes that entry's conclusion.
+>
+> **The count** (`ABSHIM_GPROF`, freshly built to match the current shim; `hits=` is an execution
+> COUNT, not a byte estimate; both screens confirmed by pixel sample; windows differenced from
+> cumulative dumps):
+>
+>     block                menu/frame   grid/frame   vs the audio baseline
+>     engine+0x7cd7e8            0        16,711     GRID-EXCLUSIVE
+>     engine+0x7d0f40          135         6,653     13.7x above baseline
+>     engine+0x7ccaf0        1,340         7,209     1.5x
+>     engine+0x7d2ac8          646         3,528     1.5x
+>     engine+0x646b74        1,833         6,636     1.0x  <- audio: the CONTROL
+>
+> ⚠️ **The audio row is why the others mean anything.** The grid renders 3.6x fewer frames, so ANY
+> per-second work looks 3.6x bigger per frame. Audio is per-second work and lands at exactly that
+> ratio, which calibrates the baseline; 0x7cd7e8 going from ZERO to 16,711 cannot be explained by it.
+>
+> **What they are** (Ghidra, project cached on a scratch volume, `-noanalysis`):
+>
+>     engine+0x7d0f40 -> strings "loop in settable" + "index"     = luaV_settable   (lvm.c)
+>     engine+0x7cd790 -> the pseudo-index switch below            = index2adr       (lapi.c)
+>
+> `index2adr` is unmistakable from its constants — they are Lua 5.1's pseudo-indices:
+>
+>     -10000  LUA_REGISTRYINDEX      -0x2711 (-10001) LUA_ENVIRONINDEX
+>     -0x2712 (-10002) LUA_GLOBALSINDEX     + an upvalue fallback to a shared nil object
+>
+> **`index2adr` is the gateway every `lua_*` C API call passes through to turn a stack index into a
+> TValue*.** So this count is a direct measure of C++ <-> Lua interop traffic: **~16,711 API calls
+> per frame on the selector, none on the menu**, plus 6,653 table WRITES per frame (`luaV_settable`).
+>
+> 🎯 **This closes R775pl's scaling law with a mechanism.** 16,711 / 21 tiles = **~796 Lua C-API
+> calls per tile per frame**, which is what "~2.67 ms per tile per frame" is made of. The tiles are
+> STATIC — number, art and stars do not change while the player looks at them — and the engine
+> re-drives the Lua API for every one of them on every frame.
+>
+> ⛔ **AND IT RETRACTS R775pm's READING.** That entry inferred "the selector is re-LOADING Lua chunks
+> per frame" from `luaZ_fill`'s shape and nearby parser strings. The count says otherwise: the
+> chunk-loader site (0x7d2ac8) is only 1.5x above baseline, i.e. barely elevated, while the
+> C-API/VM sites are the real cost. **Structural evidence pointed at the compiler; the count points
+> at the interop.** The lesson is the one this session keeps re-learning: a function's identity tells
+> you what it IS, never how often it RUNS.
+>
+> **Why this is a promising lever rather than another leaf substitution.** The record's two null
+> results (SYNMEMCMP, STRCMPFAST) replaced primitives whose work simply moved elsewhere. This is not
+> that: it is a fixed per-frame workload that does not depend on anything changing on screen, which
+> is precisely the category the record says PAYS ("work done every frame whether needed or not").
+> Two independent directions are open, and they should be PRICED BY EXPERIMENT, not by attribution:
+>   1. reduce the traffic (cache the per-tile Lua state instead of re-driving it each frame), or
+>   2. make the traffic cheaper (a native `index2adr` substitution, the shape `ABSHIM_PNGFAST` uses).
+
+> 📐 **R775po — THE LEVER IS PRICED BEFORE IT IS BUILT, AND THE OBVIOUS ONE IS TOO SMALL. But the
+> region behind it is HALF the selector's guest code.**
+> R775pn ended with two candidate fixes and the record's rule: price by experiment, not attribution.
+> `ABSHIM_GPROF` already carries the price, because it reports emulated BYTES as well as hits.
+>
+> **`index2adr` costs 2.93% of ALL emulated bytes on the grid** (1.40% on the menu): 26,110 hits and
+> 341 KB per frame out of 11.66 MB. **So a PERFECT native substitution of it buys ~3%** — not worth
+> the struct-offset risk, and a useful reminder that "16,711 calls per frame" sounds enormous while
+> being small in the only unit that matters. **The count told us where to look; the bytes tell us
+> whether to bother.**
+>
+> **The region behind it is a different matter.** Emulated bytes per frame, by coarse address range:
+>
+>                                MENU 2.96 MB/frame      GRID 11.66 MB/frame
+>     Lua core + C API           35.9%  (1.06 MB)        52.99%  (6.18 MB)     <- 5.8x
+>     audio                       7.1%  (0.21 MB)         5.70%  (0.66 MB)
+>     engine (all other ranges)  ~7.6%                   ~3.5%
+>     accounted (top-200 blocks) 58.1%                   63.90%
+>
+> **Over HALF of everything the emulator executes on the selector is Lua**, and the app emulates
+> **11.66 MB of ARM32 per frame** there — 175 MB/s at 15 fps, on one saturated thread. That, not any
+> single function, is why the screen is slow.
+>
+> ⚠️ **Caveats, because this is a byte profile and this record has been burned by one before
+> (SLOWPROF/R773f).** (1) Bytes are not time: tight loops of small blocks emulate faster per byte
+> than average, so a share here is an upper bound on a share of TIME. Reconcile any acted-on figure
+> against PCPROF. (2) Only the top-200 blocks per dump are listed, so 36-42% is unattributed and the
+> "engine hi" row even goes slightly NEGATIVE where blocks entered or left the top-200 between dumps.
+> Treat these as coarse shares, not accounting.
+>
+> 🎯 **Where this points.** Not at a leaf: at the SURFACE. `ABSHIM_LUAVM_FAST` already accelerates the
+> VM's opcode loop, and the record calls that work list spent ("89% of remaining bails are
+> structurally blocked") — but `lapi.c` (the C API the game drives per tile per frame) is a DIFFERENT
+> surface that no substitution covers today. The question worth answering next is how the 6.18 MB
+> splits between `lvm.c` (interpreting) and `lapi.c` (interop), because only the second is
+> substitutable without touching game logic. **Measure that split before writing any code.**
+
+> ⛔📐 **R775pp — AND THE LUA COST IS DIFFUSE, SO NO SINGLE-FUNCTION SUBSTITUTION CAN FIX THE
+> SELECTOR. This closes the substitution avenue rather than opening it.**
+> Ranking the Lua-range blocks on the grid by emulated BYTES (the unit that decides whether a
+> substitution is worth writing):
+>
+>     engine+0x7c84fc  1.49% of all emulated bytes   174 KB/frame
+>     engine+0x7c8348  1.48%                         173 KB/frame
+>     engine+0x7c8038  1.32%    engine+0x7c800c 1.32%
+>     engine+0x7d1b9c  1.26%    engine+0x7d2d8c 1.23%
+>     engine+0x7cc4c4  1.17%    engine+0x7d0c98 1.15%
+>     engine+0x7cd7e8  1.15%  <- index2adr, the 16,711-hits/frame headline
+>     ...top TWELVE blocks together: ~15% of all emulated bytes
+>
+> **The biggest single block is 1.49%.** Lua is 53% of the selector's guest code, but spread across
+> hundreds of blocks of ~1% each. So the shape of fix that works elsewhere in this port — substitute
+> one hot function natively (`ABSHIM_PNGFAST`, `ABSHIM_INFFAST`, `ABSHIM_ZFAST`) — **cannot work
+> here**: there is no hot function, only a hot SUBSYSTEM. This also matches the record's earlier note
+> that the hot guest code is diffuse (top block 2.71%), now confirmed on the exact screen the owner
+> complains about.
+>
+> **What remains, honestly:**
+>   1. **Execute less Lua per frame** — the tiles are static, so the per-tile re-drive is pure waste;
+>      but that is game logic, reachable only by hooking above the Lua boundary, not by substitution.
+>   2. **`ABSHIM_LUAVM_FAST` coverage** — the native VM already retires ~417k opcodes/s on the grid
+>      but BAILS ~59k times/s (7.44 opcodes per bail). Every bail re-enters emulated Lua. The record
+>      calls this work list spent (89% of remaining bails structurally blocked); this measurement says
+>      what the prize would be if that changed, which is most of 6.18 MB/frame.
+>   3. **Accept it.** 11.66 MB of emulated ARM32 per frame on one saturated thread is the cost of
+>      running an ARM32 engine on an ARM64-only phone through an emulator, and the selector is simply
+>      the screen that asks for the most of it.
+>
+> 🧭 **The value of this entry is that it says where NOT to spend effort.** Two plausible-sounding
+> levers were priced and killed in one session without writing a line of shim code: `index2adr`
+> (2.93%) and single-function Lua substitution (best case 1.49%). That is the record's own rule —
+> price a lever with an EXPERIMENT, never with an attribution — applied before the build rather than
+> after a null result.
+
+> 🔒 **R775pq — THE LUA-VM AVENUE IS EVEN MORE CLOSED ON THE PHONE THAN THE MIRROR SAID. Measured on
+> the A56 tonight, on the owner's own build.**
+> R775pp asked what widening `ABSHIM_LUAVM_FAST` would be worth. The record already answered the
+> shape of that question (`[luacall]`: TFORLOOP iterators are **100% C functions**, CALL callees
+> 76-92% C, so "roughly 45% of all Lua bails are structurally unreachable"). Those shares came from
+> the MIRROR. Here is the same breakdown read off the A56 while sitting in the app:
+>
+>     opcode      A56 tonight    mirror (the record)   reachable?
+>     TFORLOOP       39.4%            22.8%            NO  - 100% C iterators (measured)
+>     CALL           35.5%            21.8%            no  - 76-92% C callees
+>     NEWTABLE        8.4%             7.5%            needs allocation
+>     SETTABLE        5.3%            20.0%            the record's best reachable item
+>     LEN             2.2%             2.7% (with SETGLOBAL)
+>     FORPREP         1.5%   SETGLOBAL 1.5%   TAILCALL 1.2%   VARARG 1.2%   LE 1.1%
+>
+> **On the phone the two irreducible opcodes are 75% of all bails, against 44.6% on the mirror** — and
+> `SETTABLE`, the one substantial item the record listed as reachable, is **5.3% here versus 20%
+> there, a 4x over-statement in the direction that matters.** So the reachable remainder on real
+> hardware is roughly 17% of bails, not the ~55% a mirror reading would imply.
+>
+> This is [[the mirror is for STRUCTURE, never MAGNITUDE]] landing exactly where the memory warns it
+> lands: **a lever hunt selects for the tail, because you go looking at the biggest number.** The
+> mirror said "SETTABLE is 20% and reachable"; the device says it is 5.3%. Anyone who had spent a
+> week on SETTABLE would have been working from the mirror's tail.
+>
+> ✅ **Nothing here contradicts the record's conclusion — it strengthens it.** The Lua VM work list is
+> spent, and the device numbers say the unspent part is smaller than believed. Combined with R775pp
+> (no Lua function exceeds 1.49% of emulated bytes, so no substitution target exists) the honest
+> position on the selector is: **the remaining lever is to execute less Lua per frame, which is game
+> logic above the Lua boundary, not anything reachable from inside the VM.**
