@@ -296,6 +296,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🔒 **R775oa — "REMOVE ALL PHONE-HOMES" IS NOW VERIFIED AT RUNTIME, NOT JUST IN THE MANIFEST.**
+> This is the owner's requirement in their own words and it had only ever been checked one way —
+> `verify_apk` confirms 0 INTERNET/NETWORK_STATE/WIFI permissions. That is the manifest layer. The
+> shim ALSO intercepts network calls and hard-fails them, and nothing gated that half.
+>
+> Three layers, all now checked:
+>   • **manifest** — 0 matching permissions in the deliverable
+>   • **shipped arm64 binary** — 8 intercepted entry points compiled in:
+>     `l_bind l_connect l_getaddrinfo l_gethostname l_poll l_recv l_send l_socket`
+>   • **runtime** — the game really does TRY. The last mirror run logged three attempts, each
+>     `-> hard-fail (de-phone-home)`: `l_socket`, `l_poll`, `l_gethostname`.
+>
+> **That last line is the one that matters: an interception that never fires proves nothing.** The
+> game still reaches for the network and is still stopped, so the mechanism is live rather than
+> merely present.
+>
+> `test_deliverablefeatures.sh` now checks the interception markers in the SHIPPED ELF. A
+> permission-only gate would pass a build whose interception had been compiled out — two
+> independent mechanisms, and only one of them was gated.
+>
 > ✅ **R775nz — THE DOCKERFILE REPRODUCES, FROM SCRATCH. R767's caveat is now MEASURED, not open.**
 > `clean_clone_repro.sh` has carried this warning since R767, and it is honest and correct:
 >

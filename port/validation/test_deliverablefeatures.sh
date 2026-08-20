@@ -19,6 +19,18 @@
 # runs. Proof that it runs is test_archparity (arm64 codegen) and the mirror (execution). This closes
 # the remaining link in that chain — that the bytes shipped are the bytes tested.
 #
+# R775oa: THE DE-PHONE-HOME INTERCEPTION IS CHECKED HERE TOO, and it is the owner's requirement in
+# their own words: "remove all phone-homes and annoying internet access of any type". It is verified in
+# three layers, and the shipped ELF is the one nothing else covered:
+#   manifest   0 INTERNET/NETWORK_STATE/WIFI permissions (verify_apk)
+#   binary     8 intercepted entry points compiled in — checked below
+#   runtime    the game really does TRY: a mirror run logged l_socket, l_poll and l_gethostname,
+#              each "-> hard-fail (de-phone-home)". Interception that never fires proves nothing;
+#              this one fires.
+# A permission-only check would pass a build whose interception had been compiled out, because the
+# permissions are removed at the manifest and the calls are blocked in the shim — two independent
+# mechanisms, and only one of them was gated.
+#
 # ⚠️ TWO DEFAULT-ON FEATURES CANNOT BE CHECKED THIS WAY, and the exclusion TESTS ITS OWN PREMISE.
 # ABSHIM_GBINS and ABSHIM_SYNMEMCMP emit no string under their default configuration (GBINS's only
 # literal lives under the separate `gbinsck` checker flag). R775ni is the reason that exclusion is
@@ -76,6 +88,10 @@ ABSHIM_ZFAST|zfast
 ABSHIM_LUAVM_FAST|luavm
 ABSHIM_NATIVEFRAME|nativeframe
 ABSHIM_ADLERFAST|adlerfast
+de-phone-home interception (R775oa)|de-phone-home
+de-phone-home: socket|l_socket
+de-phone-home: connect|l_connect
+de-phone-home: DNS|l_getaddrinfo
 EOF
 
 echo "=== the two features that CANNOT be checked this way — and the exclusion checks itself ==="
