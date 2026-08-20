@@ -798,6 +798,14 @@ Listing them by path moves all 56 inside the net. With the 35 above, the claim
 | `port/validation/phone_belshare_check.sh` | is the render thread WAITING for the lock, or is it SLOW? One command. |
 | `port/validation/phone_enter_level.sh` | drive the phone into ACTUAL GAMEPLAY, and prove it got there. |
 - `port/validation/phone_inffast_soak.sh` — A56 soak for `ABSHIM_INFFAST` (R775mx): repeats selector -> level -> back, and fails on death, PID CHANGE (a crash-and-restart otherwise reads as "survived") or a stalled frame counter. No `adb root` on a production device, so there is no watchdog: weaker than `emu_hangwatch.sh`, and it says so.
+- `port/validation/verify_substitutions.sh` — run EVERY default-on substitution's differential on current
+  source, in one command (R775ot). @slow, not @stage1: four builds plus four emulator runs, ~2 h. Exists
+  because these were run once by hand and left — the Lua VM's was 8 days and ~15 commits stale, and the
+  audio mixer's had NEVER been runnable off-device (no `ABSHIM_NFVERIFY` wiring in the mirror builder).
+  It encodes the two traps that make a hand-run meaningless: ZFVERIFY needs `INFFAST=0` (else ZFAST gets
+  zero calls and reports "0 compared", which reads as agreement), and LUAVM_VERIFY cannot be a MIRROR
+  build (mirror force-sets LUAVM_FAST, which VERIFY refuses to coexist with). **Zero comparisons is a
+  FAILURE**, as is an absent differential line.
 - `port/validation/test_unimplzero.sh` — no run may have hit an UNIMPLEMENTED guest call (R775od). Corrects
   R775oc, which declined a fragile static gate on the grounds that the runtime counter was "the standing
   check" — it was not: `unimpl=` was printed into logs and asserted NOWHERE. A number no test reads is
