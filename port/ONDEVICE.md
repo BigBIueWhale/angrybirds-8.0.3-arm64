@@ -475,6 +475,24 @@ impossible — only visible in the log, where an unrestored device can be notice
 ⚠️ **THE RULE: the LAST install of any session is the clean build.** Not the one that produced the
 last number.
 
+
+### ✅ 2026-08-21 (R775pi): THE COMPLAINT IS NOW A NUMBER — input to visible response
+
+`bash port/validation/phone_tap_latency.sh` measures the owner's actual sentence for the first time:
+
+    tap an episode card (open the level selector)   1.01 s   (5 samples, +/-4%)
+    tap a level tile    (enter a level)             2.01 s
+
+Measured on **the A56 (SM-A566B, arm64-v8a, API 36)** on the owner's own build (`8f54707a…`),
+with a working negative control — not the x86 mirror and not an emulator. **This is the
+"lack of responsiveness after a menu operation" quantified**, and it is what to A/B against — not
+fps, which the same session showed is identical between builds (menu median 16 ms, grid median 66 ms
+on BOTH the deliverable and the play build).
+
+⚠️ **Switching the owner to the DELIVERABLE does not fix this.** Measured on **the A56**,
+like-for-like on the same screen state, the two builds are indistinguishable (menu: play 57.3/52.8 vs deliverable 56.3; grid:
+play 15.3/15.0 vs deliverable 14.5 — the within-build spread is wider than the between-build gap).
+
 ## 🔴 BUG #6 — **THE APP IS UNACCEPTABLY SLOW, AND IT IS *NOT* FRAME RATE (owner report, 2026-08-15)**
 
 **In the owner's own words:**

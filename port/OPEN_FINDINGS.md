@@ -56421,3 +56421,60 @@ The three instances had different failure modes and only one was loud:
 **A stale pin that skips is worse than one that fails**, because it removes a check while leaving the
 green tick. That is the shape this gate exists to catch, and the shape no amount of "remember to grep"
 reliably catches.
+
+> ⛔⛔ **R775pi — BOTH OF R775ph's COMPARATIVE CLAIMS ARE RETRACTED. THE TWO BUILDS PERFORM THE SAME.**
+> R775ph reported (a) the deliverable +9% on the main menu and (b) a reproducible, build-linked
+> BLUE-vs-YELLOW selector tile colour scoring 19 vs threshold 16. **Neither survived a control**, and
+> the control was cheap in both cases — one more capture on the build I had already installed.
+>
+> **The tile colour is STATE, not BUILD.** With the play build reinstalled and driven back to the
+> selector, its tile body sampled **(177,203,251) BLUE** — byte-identical to the deliverable's. The
+> earlier 2-vs-2 split (play=YELLOW twice, deliverable=BLUE twice) looked build-linked only because
+> game state advanced monotonically alongside the build changes. The selector opens on a different
+> episode/page depending on saved state, and the tiles are themed per page. **There is no rendering
+> regression, and `screen_equiv`'s 19 was comparing two different episodes** — which is exactly what
+> its own header warns about ("it compares a candidate against a REFERENCE CAPTURE OF THE SAME
+> SCREEN"). Ruling out ASPECTSUB was correct but irrelevant; nothing needed explaining.
+>
+> **The +9% was noise.** Measured like-for-like on **the A56 (SM-A566B, arm64)**, same screen
+> state, same session — no mirror, no emulator, no proxy:
+>
+>     main menu     play 57.3 / 52.8 fps      deliverable 56.3 fps      median 16 ms BOTH
+>     level grid    play 15.3 / 15.0 fps      deliverable 14.5 fps      median 66 ms BOTH
+>
+> The medians are identical and the fps spread within a single build (52.8-57.3) is wider than the
+> gap between builds. **The deliverable and the play build perform the same within measurement
+> noise**, which also means: switching the owner to the deliverable does NOT address the
+> responsiveness complaint. The apparent episode-list win (24.7 vs 14.5) is likewise void — the play
+> build's `openepisodes` draws unlocked cards with score panels where the deliverable draws padlocks,
+> so that number compares CONTENT, not engine speed.
+>
+> 📏 **The method lesson, and it is the same one twice in one session.** A difference that correlates
+> with the variable you are studying, across a handful of observations, is not caused by it — when
+> something else (here: save state, and before that: which screen was up) moved in step. Both times
+> the refuting control was one capture on hardware I already had in hand. **Take the control BEFORE
+> publishing the comparison, not after someone doubts it.**
+>
+> 🎯 **AND THE COMPLAINT ITSELF IS NOW A NUMBER — `port/validation/phone_tap_latency.sh` (new).**
+> Nothing in this record measured the owner's actual sentence. fps is a RATE, `[slowcall]` is a
+> blocking CALL, FRAMEHIST buckets everything >=128 ms together. None answer *"I tapped; how long
+> until the screen did anything?"* This stamps the clock, taps, and polls the framebuffer until it
+> TRANSITIONS:
+>
+>     tap an episode card (open the level selector)   1.01 s   (5 samples: 1.04 1.00 1.04 1.00 0.96, +/-4%)
+>     tap a level tile    (enter a level)             2.01 s
+>
+> **That is the "lack of responsiveness after a menu operation" in one number**, measured on
+> **the A56** on the owner's own build (`8f54707a…`), and it is remarkably stable.
+>
+> ⚠️ **THE THRESHOLD IS THE INSTRUMENT, and the control proved it twice.** At a sensitivity of 3 of
+> 15 probe points, tapping DEAD SPACE at (0,0) reported a 1.97 s "response" — it was timing the idle
+> menu animation (birds cross the screen constantly). At 8, dead space correctly reports nothing. A
+> transition moves >=8 points; animation moves 1-2. Had the control been skipped, 1.97 s would have
+> been published as input latency and it was pure noise.
+> Then the control failed a SECOND time — against a working detector — because `measure()` printed
+> its human row and echoed its value both to stdout, so the capture was never empty. **The control
+> caught a bug in the harness, which is the good outcome, but only because it ran before the numbers
+> were quoted.** The row now goes to stderr.
+> ⚠️ "settled" is a weak upper bound (4.9 s vs 9.5 s for the same 1.0 s first response, because an
+> animating screen may not produce three near-identical frames for a while). **Quote first-response.**
