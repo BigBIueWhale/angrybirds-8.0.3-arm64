@@ -27,14 +27,15 @@ it followed the stream from its first byte:
 * and the guest's and shadow's `total_in` are now cross-checked on **every** call, so a missed call
   is caught whatever caused it (R775nf).
 
-…and a fourth change that came from testing the safety net itself. INFFAST's *decline* path — the
+…and a fourth and fifth change, both from testing the safety net itself. INFFAST's *decline* path — the
 fallback all three fixes above lean on — had never actually run: declines are 0 in every capture.
 Forcing them (`ABSHIM_INFFAST_DECLINE_N`) crashes the app, twice, against a byte-identical build that
 runs clean. The cause is that serving writes back the public `z_stream` fields but not the guest's
 internal inflate state, so a stream handed back mid-way resumes with stale internals. It cannot fire
 today (0 declines across 28,001 calls) and it cannot be repaired from outside zlib, so a served
 stream is now marked and a later decline raises a loud `UNSAFE DECLINE` error rather than failing
-quietly. **"Declining costs speed, never correctness" was the justification under all three fixes
+quietly — and the one trigger a normal workload could actually reach, a fixed 256 KB input buffer,
+was **removed**: the buffer now grows, so that decline cannot happen at all. **"Declining costs speed, never correctness" was the justification under all three fixes
 above, and it is false once a stream has been served.**
 
 Covered offline by `test_infsafety.sh` (12 cases, three negative controls), by `test_archparity.sh`

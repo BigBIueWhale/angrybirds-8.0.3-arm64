@@ -784,6 +784,12 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > textures, so a re-open is a descriptor read) and a WITHIN-RUN comparison, not an absolute timing
 > (R775kg). What does not transfer, and was not claimed, is any millisecond figure for the A56.
 >
+> **DELIVERABLE CHAIN, 2026-08-20 (the decline-safety round):**
+> `0491a6aca0bc381d` (R775nf, continuous total_in invariant)
+> → `34c5a29a5066dc4d` (R775ol, UNSAFE-DECLINE alarm — a decline after serving corrupts the guest)
+> → `018698fcef3313fc` (R775on, growable input buffer — the one reachable trigger REMOVED).
+> Each supersedes the one before for correctness only; none has been on hardware.
+>
 > **DELIVERABLE CHAIN, 2026-08-19 (three promotions in one session, all correctness):**
 > `774f48f6a8c53e0f` (R775my, INFFAST promoted — and the build the phone still holds)
 > → `f5de6de9e7cb3a9f` (R775nd, window-format retry guarded by *consumed* nothing, not *produced* nothing)
