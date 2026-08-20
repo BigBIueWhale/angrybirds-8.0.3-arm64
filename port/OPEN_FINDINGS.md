@@ -296,6 +296,34 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 🎯 **R775oz — THE SWEEP'S BLOCKER IS NAMED: the engine checks a level's `filename` against
+> `list.json`. LEVELSUB swaps the BYTES but not the IDENTITY.**
+> Ghidra on the thrower R775oy located (`engine+0xe2c1c`, in `FUN_000f2b48` @ `engine+0xe2b48`,
+> 460 bytes). It reads a field from the `lua_State`, converts it to a string, `memcmp`s it against
+> an expected value and throws on mismatch. The only two strings it references:
+>
+>     00a28c8c  'filename'
+>     00a28c80  'list.json'
+>
+> ⇒ The engine validates that a loaded level's declared `filename` matches the entry it asked for.
+> `ABSHIM_LEVELSUB` rewrites the PATH at `AAssetManager_open`, so the engine receives
+> `Tutorial_blues_niko.lua`'s bytes while still believing it asked for `Tutorial_red_niko.lua`. The
+> check is on IDENTITY, not content — which is exactly why every substitution fails identically
+> whatever the episode or theme, and why R775oy's three content-shaped hypotheses all missed.
+>
+> **This is R93's rule violated:** *"one consistent story across every asset call the engine can
+> make"*. The silent-audio substitution obeys it (open succeeds, length 0, empty buffer — all
+> consistent). LEVELSUB tells half a story.
+>
+> ⏭️ **Falsifiable next step:** make the substitution consistent — serve the substituted level AND
+> the matching `filename`/`list.json` identity — then re-run the sweep. If it passes, 1082 level
+> scripts open up, including the blue/yellow/black bird Lua paths R775ox called owner-gated. If it
+> still fails, this diagnosis is wrong and the log will say so.
+>
+> ⚠️ Not yet claimed: that this check is the ONLY blocker. It is the first divergence from the
+> healthy baseline (which throws exactly 16 times, all routine `JSON::BadType`/`io::IOException`;
+> the substituted run's THROW #17 is `lang::Exception`) and it is adjacent to the failure.
+>
 > 🔬 **R775oy — WHY `emu_level_sweep` HAS NEVER PASSED: a `lang::Exception` at level parse. Three
 > hypotheses refuted first, and the substitution itself works fine.**
 > R775ox called the special-ability birds "owner-gated". Before accepting that I tested it, because
