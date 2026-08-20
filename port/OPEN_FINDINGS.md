@@ -296,6 +296,25 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775on — THE REALISTIC TRIGGER FOR AN UNSAFE DECLINE IS REMOVED, not just alarmed on.**
+> R775ol could only make the defect LOUD. Of the seven decline sites, one was reachable by a normal
+> workload mid-stream: `if (f[1] > sizeof g_iff_in) DECL();` — a fixed 256 KB input buffer. A stream
+> that had been served happily for thousands of calls and then presented a larger `avail_in` would
+> be handed back to a guest whose inflate state is stale, i.e. the R775ol crash.
+>
+> The buffer now GROWS (doubling `realloc`), so that decline cannot happen; only allocation failure
+> remains, which is genuinely exceptional and is loud. **A trigger removed beats a trigger
+> documented.** The remaining sites are unmapped guest memory (catastrophic anyway) and the safety
+> refusals, which can only fire after a missed call — and a call can only be missed by declining,
+> so with no first decline the system is stable.
+>
+> Verified on the mirror, and the verification used infrastructure built two days earlier:
+>     h_fatal 0, frame 11401, 1 level opened
+>     [inffast] 28,001 served, 0 declined, all four refusal counters 0
+>     screen_equiv vs R775nv_mirror_endcard_OK.png -> **distance 0** (threshold 16)
+> The R775nv mirror reference existed precisely so a rendering-path change could be checked offline
+> and quantitatively. This is the first change to use it, and it answered in seconds.
+>
 > 🔴 **R775ol — THE DECLINE PATH IS NOT SAFE, AND "declines are free" IS FALSE ONCE WE HAVE SERVED.**
 > R775ok added `ABSHIM_INFFAST_DECLINE_N` because INFFAST's fallback had NEVER RUN — declines are 0
 > in every capture, and R775nd/ne/nf each ADDED a refusal condition whose entire justification was

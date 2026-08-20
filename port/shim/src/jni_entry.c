@@ -8366,7 +8366,23 @@ static unsigned long g_iff_forced_or_zero(void){ return g_iff_forced; }
 #else
 static unsigned long g_iff_forced_or_zero(void){ return 0ul; }
 #endif
-static unsigned char g_iff_in[262144];
+/* R775on: GROWABLE, because a fixed cap made an UNSAFE decline reachable. R775ol proved a decline
+ * after we have served corrupts the guest (its inflate state at +0x1c is never advanced), and
+ * `avail_in > cap` was the one trigger a normal workload could plausibly hit mid-stream. A buffer that
+ * grows removes the trigger instead of documenting it. Only allocation failure declines now, which is
+ * genuinely exceptional and is loud (see DECL). */
+static unsigned char *g_iff_in;
+static size_t g_iff_in_cap;
+static int iff_reserve(uint32_t n)
+{
+    if ((size_t)n <= g_iff_in_cap) return 1;
+    size_t want = g_iff_in_cap ? g_iff_in_cap : 262144u;
+    while (want < (size_t)n) want <<= 1;
+    unsigned char *p = (unsigned char *)realloc(g_iff_in, want);
+    if (!p) return 0;
+    g_iff_in = p; g_iff_in_cap = want;
+    return 1;
+}
 
 static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -8421,7 +8437,7 @@ static void inffast_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
     { unsigned i; for (i = 0; i < 13; i++)
         if (uc_mem_read(uc, strm + i*4u, &f[i], 4) != UC_ERR_OK) DECL(); }
     if (f[7] < 0x40000000u || f[7] >= 0x80000000u) DECL();
-    if (f[1] > sizeof g_iff_in) DECL();
+    if (f[1] && !iff_reserve(f[1])) DECL();   /* R775on: grows; only OOM declines now */
     if (f[1] && uc_mem_read(uc, f[0], g_iff_in, f[1]) != UC_ERR_OK) DECL();
 
     unsigned char *ob = 0; uint32_t ol = 0; int zr = 0;

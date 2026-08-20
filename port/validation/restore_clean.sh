@@ -46,7 +46,7 @@ CLEAN="out/angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2
 # the defect. Same class as R775ln's play-build hash — a promotion leaves no retraction.
 # R775my: moved again by the INFFAST promotion — a shim-flag default moves all 21 pinned artifacts.
 # R775nd: and again by the inflate format-guess fix (infverify.c), same reason.
-CLEAN_SHA="3a95fbcca8cd6c76"
+CLEAN_SHA="8f54707a9148518e"
 
 say(){ printf '%s\n' "$*"; }
 
