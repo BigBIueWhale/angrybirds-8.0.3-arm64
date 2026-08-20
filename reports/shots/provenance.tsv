@@ -180,4 +180,4 @@ phone_verify_userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luai
 phone_net_audit_userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet	d136f3f76272623263c0361368663ef57c939980cec532dab420e2911206d840	angrybirds-8.0.3-arm64-userfix-open-openepisodes-pinchzoom-aspectfix2340x1080-luainsa-luainsb-belyield30ms-quiet.apk	phone_net_audit.sh	SM-A566B/API36	ff21bcb43bd814f8
 phone_net_audit	774f48f6a8c53e0fa2b932536f8167a1668f1141042e59b9aaf3c93b07474749	angrybirds-8.0.3-arm64.apk	phone_net_audit.sh	device:SM-A566B/api36	b17dc88393948c31
 phone_enter_level_gbins_deliverable	6a8ee34306be86c53157884961ea544a964cd51cd267080ed385b89e90009e6e	angrybirds-8.0.3-arm64.apk	phone_enter_level.sh	device:SM-A566B/api36	ff21bcb43bd814f8
-lvlsel	df160a2e9983d373d8f6f4753c2caf68c8294c5d116f778979606ad33f76467b	angrybirds-8.0.3-x86shim-slowcall-openlevels-gbins.apk	emu_levelselect.sh	abtest34	cde700538e0790bb
+lvlsel	a580a5f99d64796d3c5f0e5807500cb521c3b50e5b2a00896af378191d36bf0e	angrybirds-8.0.3-x86shim-slowcall-openlevels-gbins-infdecline3.apk	emu_levelselect.sh	abtest34	a093e6a465d21ace

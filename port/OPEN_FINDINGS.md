@@ -296,6 +296,26 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> ✅ **R775oo — THE ALARM FIRES. Verified against a real unsafe decline, not asserted.**
+> R775ol added `LOGE("UNSAFE DECLINE …")` as the mitigation for a defect that cannot be repaired
+> from outside zlib. An alarm nobody has seen fire is the same vacuous shape this record keeps
+> finding, so it had to be provoked. Rebuilt the forced-decline arm on CURRENT source and ran it:
+>
+>     [inffast] UNSAFE DECLINE: stream 0x52748cd4 was already served natively, so the guest's
+>               inflate state at +0x1c is stale and it cannot resume this stream. R775ol.
+>     h_fatal: 1   (the crash still follows — as it must; forcing a mid-stream decline IS the
+>                   unsafe act, and R775on removed the NATURAL trigger, not the artificial one)
+>
+> So the mitigation is functional: when the unsafe condition occurs it is named, with the stream
+> address and the mechanism, instead of a bare crash in `nativeInit` that would cost a session to
+> diagnose. That is the whole value — it cannot prevent the corruption, it can stop the next person
+> spending a day on it.
+>
+> ⚠️ Process note: my first read said **0 occurrences** and I nearly recorded "the alarm does not
+> fire". The run had not reached that point. Re-checked after completion and it was there. Same
+> read-too-early error as R775nz, and the fix is the same — gate on the completion marker, never on
+> elapsed polling. It is the one mistake in this session that has recurred after being written down.
+>
 > ✅ **R775on — THE REALISTIC TRIGGER FOR AN UNSAFE DECLINE IS REMOVED, not just alarmed on.**
 > R775ol could only make the defect LOUD. Of the seven decline sites, one was reachable by a normal
 > workload mid-stream: `if (f[1] > sizeof g_iff_in) DECL();` — a fixed 256 KB input buffer. A stream
