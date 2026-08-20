@@ -296,6 +296,38 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > build's. And no timing claim transfers from the mirror (R775kg). The device leg is still owed;
 > what is closed is "does this code run, and does it still substitute".
 >
+> 📋 **R775og — 14 PROBE-TAG COLLISIONS EXIST. The one that caught me is not special.**
+> R775of's trap generalises, so I enumerated it: 151 distinct probe tags in the shim, **14 cases
+> where one tag is a strict prefix of another**:
+>
+>     [adler]/[adlerfast]   [audio]/[audiofmt|audiojitter|audiotime]   [gprof]/[gprofd]
+>     [jni]/[jnireflog|jnitls]   [open]/[opendir|opener]
+>     [luavm]/[luavmbail|luavmfast|luavmrate|luavmrun|luavmst]
+>
+> **The hazard is not the tags, it is that A TAG IS NOT A FLAG.** I did not confuse `[adler]` with
+> `[adlerfast]` by grepping — a bracketed grep separates those cleanly. I went looking for what
+> `ABSHIM_ADLERFAST` reports, found a probe whose counters *looked* like a substitution's
+> accounting, and never checked that this probe was the one that flag drives. It was not.
+>
+> ✅ **AND I IMMEDIATELY TESTED THE NEXT CANDIDATE INSTEAD OF WARNING ABOUT IT.** `[luavm]*` looked
+> like the same shape waiting to happen — `ABSHIM_LUAVM_FAST` is default-on with five sibling tags.
+> A quick `awk` for the last-seen `#ifdef` said `[luavmfast]` was under `ABSHIM_LUAINSB` and
+> `[luavmbail]` under `ABSHIM_BRCOST`, which would have been a second, bigger mislabelling.
+> **That was wrong.** The awk ignored `#endif`, so it reported a CLOSED block. A nesting-aware
+> trace gives the true guards: both are inside
+> `#if defined(ABSHIM_LUAVM_VERIFY) || defined(ABSHIM_LUAVM_FAST)` > `#ifdef ABSHIM_LUAVM_FAST`.
+> The Lua tags are correctly named; `[adler]` was a legacy probe, not a systemic pattern.
+>
+> ⚠️ That is the FIFTH crude-pattern wrong answer in three days (nine hand-written symbol names, one
+> of three dispatch shapes, a lowercase-only counter sweep, the wrong adler probe, and now an
+> `#endif`-blind ifdef scan). Every one was plausible and every one was checkable in a minute. The
+> difference this time is only that I had just written the rule down and applied it to my own
+> output within a single step.
+>
+> ⇒ **Before quoting any counter as evidence about a FLAG, trace the emitting `LOG(` line back and
+> confirm which `#ifdef` encloses it.** In the adler case the counters sat OUTSIDE the `#ifdef` and
+> the skip sat inside — so the numbers printed convincingly in builds where the feature was absent.
+>
 > ⛔ **R775of — RETRACTION OF R775oe's ADLERFAST READING. I WAS READING THE WRONG PROBE.**
 > R775oe said ADLERFAST "accelerates properly when the guest calls adler32" but "today is not
 > reached", and speculated INFFAST had made it redundant. **All of that is wrong**, and the way it
