@@ -305,7 +305,17 @@ below, with the evidence, so the same question is not re-investigated from scrat
 >     00a28c8c  'filename'
 >     00a28c80  'list.json'
 >
-> ⇒ The engine validates that a loaded level's declared `filename` matches the entry it asked for.
+> ⚠️ **THE OBVIOUS READING OF THOSE TWO STRINGS IS NOT SUPPORTED — I over-claimed (corrected in
+> place, R775pa).** I wrote that the engine "validates a loaded level's declared `filename` against
+> `list.json`". Then I looked for that manifest: **the only `list.json` in the entire asset tree is
+> `loadlist.json`, and every one lives in an IMAGE directory** (`data/images/base/`,
+> `data/images/themes_android/`, the splash dirs). There is no level manifest by that name.
+> `FUN_000f2b48` is 460 bytes with branches, so two strings in one function need not belong to one
+> code path. Established: it reads a field from the `lua_State`, `memcmp`s a string, throws on
+> mismatch, immediately after the substituted level's bytes arrive with nothing logged between.
+> NOT established: which comparison fires, or against what.
+>
+> ⇒ (superseded) The engine validates that a loaded level's declared `filename` matches the entry it asked for.
 > `ABSHIM_LEVELSUB` rewrites the PATH at `AAssetManager_open`, so the engine receives
 > `Tutorial_blues_niko.lua`'s bytes while still believing it asked for `Tutorial_red_niko.lua`. The
 > check is on IDENTITY, not content — which is exactly why every substitution fails identically
