@@ -23,6 +23,23 @@ echo "== boot emulator (KVM) ==" | tee -a "$LOG"
 # then discovered a missing APK, costing ~2 min per mistaken run; the other 22 already guarded,
 # so this matches the majority convention rather than inventing one.
 [ -f "$APK" ] || { echo "[FAIL] missing $APK — not booting an emulator for a file that is not there"; exit 1; }
+
+# R775qu: REFUSE TO RUN AGAINST A PHYSICAL DEVICE. Every adb call below is bare `adb`, with no -s
+# and no ANDROID_SERIAL, so it targets whatever adb happens to find. With the owner's phone plugged
+# in, `adb wait-for-device` returns the PHONE instantly and the whole script then operates on it:
+# it pushes a ~100 MB APK to /data/local/tmp, installs, and — line 34 — sets airplane_mode_on=1.
+# That is exactly what happened on 2026-08-21: the phone was still attached, an x86_64 mirror APK
+# was pushed and refused only by INSTALL_FAILED_NO_MATCHING_ABIS, and the owner's phone was left in
+# AIRPLANE MODE. An arm64 diagnostic build would have installed cleanly over their play build.
+# The ABI mismatch was luck, not a safeguard, so here is the safeguard.
+_phys=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1}')
+if [ -n "$_phys" ]; then
+    echo "[REFUSE] a NON-EMULATOR device is attached: $_phys"
+    echo "         Every adb call in this script is unqualified and would target it —"
+    echo "         push ~100 MB to /data/local/tmp, install, and force AIRPLANE MODE ON."
+    echo "         Unplug the device (or 'adb -s <emulator> ...' explicitly) and re-run."
+    exit 1
+fi
 emulator -avd abtest -no-window -no-audio -no-boot-anim -no-snapshot -accel on \
          -gpu swiftshader_indirect -partition-size 6144 -wipe-data >/tmp/emu.log 2>&1 &
 adb wait-for-device

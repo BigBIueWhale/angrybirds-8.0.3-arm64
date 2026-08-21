@@ -58018,3 +58018,45 @@ reliably catches.
 > declaration**, caught two commits later by the only gate that diffs the artifact against Rovio's
 > original. **Precommit is not validate_all**, and this is the first case where the difference was a
 > real defect rather than a harness that had rotted.
+
+> 🚨 **R775qu — I RAN AN EMULATOR HARNESS AT THE OWNER'S PHONE AND LEFT IT IN AIRPLANE MODE. The
+> harness is now guarded; the mistake was mine and the safeguard that saved the install was luck.**
+>
+> After the owner said they were disconnecting, I ran `emu_run.sh` to capture `[sched-dump]` on the
+> x86 mirror. **The phone was still attached, and I did not run `adb devices` first** — the single
+> rule at the top of the memory index, failed in the direction that ACTS rather than the direction
+> that blocks.
+>
+> Every adb call in `emu_run.sh` is bare `adb`: no `-s`, no `ANDROID_SERIAL`. So `adb wait-for-device`
+> returned the PHONE instantly and the run operated on it:
+>
+>     adb push "$APK" /data/local/tmp/ab.apk            ~100 MB onto the owner's phone
+>     adb install ...                                   INSTALL_FAILED_NO_MATCHING_ABIS
+>     adb shell settings put global airplane_mode_on 1  LEFT THE PHONE IN AIRPLANE MODE
+>
+> ⚠️ **The install failed ONLY because the mirror is x86_64 and the A56 is arm64-only. An arm64
+> diagnostic build would have installed cleanly over the owner's play build** — the exact outcome the
+> record's "the LAST INSTALL of a session is the CLEAN BUILD" rule exists to prevent. The ABI
+> mismatch is not a safeguard, it is a coincidence.
+>
+> **Recovery, verified rather than assumed:** `airplane_mode_on=0`, `am broadcast AIRPLANE_MODE`,
+> `cmd connectivity airplane-mode disable`; re-read `mVoiceRegState=IN_SERVICE`,
+> `mDataRegState=IN_SERVICE`, `Wi-Fi is enabled`; deleted `/data/local/tmp/ab.apk` (105,570,451 B);
+> confirmed the installed package still hashes to the play build `563c5179818efd2c` and its pid was
+> unchanged.
+>
+> 🛡️ **The guard (in this commit):** `emu_run.sh` refuses when `adb devices` lists any `device` whose
+> serial does not begin with `emulator-`, and says why. Shown to discriminate: it refuses with the
+> phone attached, permits an emulator-only setup, and still flags the MIXED case where both are
+> present. ⚠️ **The other `emu_*` scripts share the unqualified-adb shape and are NOT audited.**
+>
+> 🧹 **Two more hazards found while cleaning up:**
+>   * its 900 s watchdog runs `kill -9 $(cat /tmp/abshim-emu.pid)`, and that pidfile held a **dead**
+>     pid — a recycled pid number would have been killed blind. Removed.
+>   * **`emu_run.sh` returned exit 0 after printing `INSTALL FAILED`.** That is how "0 `[sched-dump]`
+>     lines" arrived looking like a measurement when it was an instrument that never ran. A harness
+>     that exits 0 on failure manufactures false nulls.
+>
+> 📉 **So the `[sched-dump]` experiment did NOT run and R775qr's 9.46 s deadline hypothesis remains
+> exactly as untested as before.** Reporting it as "no dumps found" would have been the third false
+> null of the day.
