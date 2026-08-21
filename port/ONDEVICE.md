@@ -709,6 +709,27 @@ Related, and genuinely measured: the engine's private **c-ares** resolver is cal
 `[onion-skip]` counter). `bridge_file.c`'s hook stopped the `/etc/hosts` file opens but **not the
 calls**. That is a standing CPU tax in the shipped build, independent of this bug.
 
+### 2026-08-21: THE EXACT SEQUENCE WAS REPLAYED AND DID **NOT** REPRODUCE IT
+
+Same build (`8f54707a…`), same taps, with a frame-counter delta and a screenshot after EVERY tap:
+
+    1 episodes        frames  +0*   (*instrumentation: timestats read before it had accumulated)
+    2 tap 439,527     frames +133   -> Poached Eggs grid
+    3 tap 230,187     frames +1141  -> the CUTSCENE played normally (screenshot read)
+    4 skip            frames +309
+    5 skip            frames +400
+    6 dismiss hint    frames +368
+    exceptions during the whole replay: NONE
+
+**So the tap sequence alone is not the trigger.** Whatever produced the original freeze needed
+additional state — the app had been running for a long time and had been driven through many
+screens, including installs and force-stops, before it happened. A single clean replay does not
+disprove the bug (it was photographed), it narrows it: **the sequence is not sufficient.**
+
+⚠️ Do not treat this as "fixed". It reproduced once out of one attempt originally, and zero out of
+one now; both counts are too small to estimate a rate from. What has changed is that the cheapest
+hypothesis — "these taps cause it" — is eliminated.
+
 ### How to pin it — do NOT reason further from the exception log
 
 That is exactly what produced the wrong answer twice.

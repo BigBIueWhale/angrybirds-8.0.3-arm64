@@ -405,6 +405,15 @@ if [ "${ABSHIM_OPENEPISODES:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-openepisodes.apk" ;;
     esac
 fi
+# R775py: ABSHIM_LUAUIFAST -- own name, trailing suffix, same rule. It changes the shipped bytes
+# (an added asset under data/_aspect/), so it MUST change the artifact name; test_buildnames enforces
+# exactly this, and it is the defect R775lv recorded for PCPROF.
+if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+    case "$OUT_APK" in
+        *luauifast*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luauifast.apk" ;;
+    esac
+fi
 # R753: ABSHIM_PINCHZOOM -- own name, trailing suffix, same rule.
 if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
     case "$OUT_APK" in
@@ -1739,6 +1748,32 @@ if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
       "$WORK/assets/data/scripts/dynamicassets.lua" \
       "$WORK/assets/data/scripts/dynamicassets.lua" \
     || { echo "   [FAIL] in-game asset patch refused"; exit 1; }
+fi
+# ABSHIM_LUAUIFAST=1 — R775py. Rewrite ui/Frame.lua's two hot `ipairs` walks as numeric `for`
+# loops. MEASURED on the A56 against the owner's own build, screens read and screen_equiv checked:
+#     episode list  14.5 -> 19.8 fps (66 -> 50 ms)      level grid  15.9 -> 18.5 fps (58 -> 50 ms)
+#     main menu     unchanged at 16 ms                  ranges DISJOINT in both arms
+# `Frame:update` and `Frame:draw` walk the ENTIRE UI widget tree with `ipairs`, once each, every
+# frame — 24% + 5% of all Lua->C calls. `ipairs`'s iterator is a C function, which is also why
+# TFORLOOP is the largest source of native-VM bails (39.4%) and irreducible from inside the VM.
+# A numeric `for` is FORPREP/FORLOOP: no bail, no C iterator.
+#
+# SHADOW TREE, like ASPECTSUB: the corrected script goes to data/_aspect/ and the ORIGINAL asset is
+# left untouched, so verify_apk's authenticity check (which counts MODIFICATIONS, not additions)
+# still passes and the plain deliverable name keeps asserting bit-identical assets.
+#
+# ⚠️ NOT DEFAULT-ON. It changes the deliverable's bytes, so promotion follows R775li's two-commit
+# protocol, and it has had four fps samples and 14 differential cases — not a playthrough.
+if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+  _uisrc="$WORK/assets/data/scripts/ui/Frame.lua"
+  _uidst="$WORK/assets/data/_aspect/scripts/ui/Frame.lua"
+  [ -f "$_uisrc" ] || { echo "   [FAIL] LUAUIFAST: $_uisrc missing"; exit 1; }
+  mkdir -p "$(dirname "$_uidst")"
+  python3 /work/port/tools/patch_frame_ipairs.py "$_uisrc" "$_uidst" \
+    || { echo "   [FAIL] LUAUIFAST: Frame.lua ipairs patch refused"; exit 1; }
+  # A patch that silently produced nothing looks exactly like one that worked, from the outside.
+  [ -s "$_uidst" ] || { echo "   [FAIL] LUAUIFAST: patch wrote no output"; exit 1; }
+  echo "   R775py: ui/Frame.lua ipairs -> numeric for, served from data/_aspect/"
 fi
 mkdir -p assets/data
 python3 /work/port/gen_script_paths.py "$WORK/assets" > assets/data/script_paths.json

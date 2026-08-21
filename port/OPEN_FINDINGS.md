@@ -57169,3 +57169,77 @@ reliably catches.
 > — the same result my duplicate produced, so the shipped writer is now known sound across the whole
 > corpus rather than on the files it happened to touch. **The production patcher will use the
 > EXISTING primitives**, not the scratchpad copy, so there is one writer in the tree and not two.
+
+> 🏭 **R775qb — PRODUCTIONISED: `ABSHIM_LUAUIFAST=1` builds it through the real pipeline, and the
+> pipeline artifact measures the same as the hand-built one.**
+>
+> `port/tools/patch_frame_ipairs.py` uses the EXISTING in-tree primitives (`patch_level_camera.py`'s
+> `Undump`/`Dump`/`encrypt_bytes`) — one writer in the tree, not two — and its output plaintext is
+> **byte-identical to the artifact that was measured on the phone**, so the shipped code is provably
+> the code that was tested. It REFUSES unless it finds exactly the expected function (line +
+> instruction count), because a silently skipped patch looks identical to a working one.
+>
+> **Verified on the pipeline artifact `out/angrybirds-8.0.3-arm64-luauifast.apk`:**
+>
+>     assets/data/scripts/ui/Frame.lua          2704 B   byte-identical to the deliverable's
+>     assets/data/_aspect/scripts/ui/Frame.lua  2752 B   the patched shadow
+>     APK VERIFY OK                                       authenticity gate still passes
+>     [aspectsub] #1 'data/scripts/ui/Frame.lua' -> 'data/_aspect/...'   substitution fires
+>     level grid: 17.82 fps, median 50 ms                 vs the deliverable's 14.5 fps / 66 ms
+>
+> The authenticity claim survives because this is an ADDITION, not a modification — the same reason
+> ASPECTSUB can ship 1,067 corrected level scripts while the deliverable still asserts bit-identical
+> assets.
+>
+> ⚠️ **DEFAULT-OFF, deliberately.** It changes the deliverable's bytes, so promotion follows R775li's
+> two-commit protocol; and the evidence base is four fps samples per arm plus 14 differential cases,
+> which is a good afternoon's work and not a playthrough. **The promotion decision is the owner's**,
+> exactly as HALFRATE was — except that this one has no quality trade attached: the pixels are
+> identical (screen_equiv 3 vs threshold 16) and only the slow screens move.
+
+> 🛑 **R775qc — THE `ipairs` LEVER IS SPENT AFTER `Frame.lua`. The "another ~10% in the same pattern"
+> in R775py's follow-up list is WRONG, and this is the triage that corrects it.**
+> Every remaining LUAWHO caller was disassembled and checked for an actual TFORLOOP:
+>
+>     caller                          share   instrs   TFORLOOP   patchable?
+>     ui_components/Image.lua:100       5%      224       0        NO  - a big hot function, no walk
+>     ui_components/ImageButton:194     3%       69       1        yes
+>     ui_components/SlicedImage:89      1%      398       0        NO
+>     gamelogic.lua:2587                1%       96       0        NO
+>     ui_components/SlicedImage:94      1%      131       0        NO
+>     gamelogic.lua:2062                1%      768       5        yes
+>     ui_components/ImageButton:173     1%       36       0        NO
+>     ui_components/ScrollFrame2:130    0%      131       1        yes
+>     menus/main_menu.lua:205           0%      149       3        yes
+>
+> **Only ~4% of Lua->C calls remain in `ipairs` loops**, against the 29% already captured by
+> `Frame:update` + `Frame:draw`. The single biggest leftover — `Image.lua:100` at 5% — has **zero**
+> TFORLOOP: it is simply a large function (224 instructions, 15 calls) that runs often, so this
+> rewrite does not apply to it at all.
+>
+> 🧭 **The recommendation is therefore to STOP patching loops.** `ImageButton:194` at 3% is the only
+> one worth even considering, and it would cost the same careful hand-assembly plus a differential
+> test as `Frame:draw` did, for roughly a tenth of the benefit. **The category was "one pattern in one
+> file", not "a pattern spread across the UI"** — which is why the measured win came almost entirely
+> from two functions.
+>
+> ⚠️ This entry exists because the previous one invited exactly the wrong follow-up. Listing four
+> filenames under "same pattern, ~10% more" is the kind of plausible-sounding next step that gets
+> worked for a day before anyone disassembles it. **Checking cost one script and five minutes.**
+
+> 🧪 **R775qd — SOAK: three UI cycles across six screens on the patched build, clean.**
+> The patch had 14 differential cases and four fps samples but no sustained run, which is the gap
+> before anyone could promote it. Three cycles of: episodes -> Poached Eggs grid -> back -> Tutorial
+> grid -> back -> main menu -> shop -> back -> Daily Challenge -> dismiss.
+>
+>     process alive at the end (pid 23433)      fatal / ANR lines: 0      real Lua failures: 0
+>
+> ⚠️ **A grep of mine cried wolf, and the correction is the useful part.** `grep -ciE
+> 'lua.*error|PANIC|abort'` returned 3 — all three were `[empty-json-guard] empty JSON parse -> '{}'
+> (prevents the level-end ParseError->Lua-panic exit)`, i.e. **the shim's own guard working, matched
+> on the words inside its own descriptive message.** A health check whose pattern matches the text of
+> healthy log lines reports illness in a healthy system; the precise check is for `stack traceback`,
+> `attempt to index`, `attempt to call`, not for the word "panic" appearing anywhere.
+>
+> This is a soak, not a playthrough: no level was played to completion, no long idle, no
+> memory-pressure. It raises confidence; it does not close the promotion question.

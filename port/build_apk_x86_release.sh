@@ -1343,9 +1343,32 @@ if [ "${ABSHIM_KEEPINGAME:-0}" = 1 ]; then
     || { echo "   [FAIL] in-game asset patch refused"; exit 1; }
 fi
 
+ # R775py: kept in PARITY with build_apk.sh for the same reason KEEPINGAME is — the mirror is only a
+ # proxy if it is the same program (R614), and test_mirrorparity compares the asset-patch surface of
+ # the two scripts precisely so a fix can never exist on one side only.
+ # Rewrites ui/Frame.lua's two hot `ipairs` walks as numeric `for` loops; measured on the A56 at
+ # +16% fps on the level grid and +35% on the episode list, with pixel-identical output.
+ if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+   _uisrc="$WORK/assets/data/scripts/ui/Frame.lua"
+   _uidst="$WORK/assets/data/_aspect/scripts/ui/Frame.lua"
+   [ -f "$_uisrc" ] || { echo "   [FAIL] LUAUIFAST: $_uisrc missing"; exit 1; }
+   mkdir -p "$(dirname "$_uidst")"
+   python3 /work/port/tools/patch_frame_ipairs.py "$_uisrc" "$_uidst" \
+     || { echo "   [FAIL] LUAUIFAST: Frame.lua ipairs patch refused"; exit 1; }
+   [ -s "$_uidst" ] || { echo "   [FAIL] LUAUIFAST: patch wrote no output"; exit 1; }
+   echo "   R775py: ui/Frame.lua ipairs -> numeric for, served from data/_aspect/"
+ fi
+
 # R727: CALLCOST changes the shim binary, so it gets its own name — a trailing suffix, for the same
 # reason LUAGC does (an ordinary assignment loses to later rules and the A/B compares one file).
 if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callcost.apk"; fi
+# R775py: LUAUIFAST adds an asset, so it changes the shipped bytes and MUST change the name.
+if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+    case "$X86R_APK" in
+        *luauifast*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-luauifast.apk" ;;
+    esac
+fi
 if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-assetro.apk"; fi
 if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luawho.apk"; fi
 if [ "${ABSHIM_LVMPRED:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-lvmpred.apk"; fi
