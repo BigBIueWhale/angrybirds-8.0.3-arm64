@@ -57243,3 +57243,35 @@ reliably catches.
 >
 > This is a soak, not a playthrough: no level was played to completion, no long idle, no
 > memory-pressure. It raises confidence; it does not close the promotion question.
+
+> 🐛🟢 **R775qg — BUG #5's STATUS WAS STALE IN MY MEMORY, AND THE ONLY MISSING PIECE IS NOW A SINGLE
+> COMMAND: `port/validation/phone_bug5_ab.sh`.**
+>
+> The memory index carried *"Bug #5's fix (`JNITLS`+`GECFRAME`) IS RETRACTED — it ABORTS the A56 at
+> startup"*. **That was true on 2026-08-16 and has not been true since**, and acting on it would have
+> re-derived a solved problem. The record itself already says otherwise:
+>
+>   * **R775gw** — the A56 abort was ONE LINE of our own code. `case 23` handed `real_of(o)` to
+>     `DeleteLocalRef` while JNITLS backs HK_LOCAL tokens with GLOBAL refs; it was also a DOUBLE
+>     release, because `ht_delete_ref` already fires `jnitls_release` -> `DeleteGlobalRef`. The call
+>     is now `#ifndef ABSHIM_JNITLS`.
+>   * **R775mp** — rebuilt from the current tree (`a3f3927259e61e92`, 5,464 files, matching the
+>     deliverable's asset set so it differs only by the fix): **no abort, both probes armed, the
+>     selector rendering with the owner's 148/189 stars, Level43 playable.**
+>   * **R775jc** — the promotion leak is **0 MB over 150 entries**.
+>
+> **So the fix is not blocked on understanding. It is blocked on STATISTICS**: 0.201% per entry means
+> p<0.05 needs ~2,500 entries PER ARM, which is why the standing instruction is "never run another
+> 200-entry bug #5 A/B" — an underpowered run yields a confident-looking zero either way.
+>
+> `port/validation/phone_bug5_ab.sh` makes that run one command. It counts bug #5's SIGNATURE
+> specifically (`use of invalid jobject` / `JNI DETECTED ERROR`, grepped across the WHOLE buffer,
+> because Rovio's google-breakpad microdump pushes the abort message off any tail), survives and
+> counts crashes rather than stopping at the first, checks freshness before spending ten hours on a
+> possibly-stale binary, installs with `install -r` only, and restores the play build from a TRAP on
+> any exit including Ctrl-C. It also prints the prediction alongside the result — at N entries the
+> unfixed rate predicts N*0.00201 aborts — **because a zero is only meaningful against that number.**
+>
+> ⚠️ **It must run on HARDWARE.** R775gw's regression was invisible to the emulator across 900 entries
+> and aborted the phone on first launch. This is the one remaining task on bug #5 and it is a
+> patience problem, not a thinking problem — roughly ten hours of the owner's phone per arm.
