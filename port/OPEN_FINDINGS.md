@@ -57675,3 +57675,106 @@ reliably catches.
 > (b) is the one to prototype behind a flag. Neither goes in on the strength of this entry — the next
 > artifact is a probe that reports **BEL hold spanning naps** with `bf_waiting[0]` alongside, run on
 > the x86 mirror in the idle-on-a-level state that the original `[idlenap]` probe never reached.
+
+> 🧩 **R775qq — A CORRECTION TO R775qp THAT UNIFIES IT WITH R775kg. BUG #8 IS NOT A RIVAL MECHANISM;
+> IT IS THE PATH BY WHICH R775kg's LONG BEL HOLD BECOMES AN *ANR* INSTEAD OF A MERE FREEZE.**
+>
+> R775qp framed the idle-nap BEL hold as "the owner's *unresponsive for full seconds*". Wrong on two
+> counts, and both corrections came from the record rather than from new work.
+>
+> **1. The dominant BEL holder is compute, not the nap.** `reports/shots/taplat_ctrl2.txt` already
+> recorded it, under a heading that says exactly what it means:
+>
+>     longest BEL holds seen (the thing input queues behind):
+>     body=5854ms   body=2438ms   body=1811ms
+>
+> `body=` is time spent *computing* while holding the BEL — R775kg's `nativeUpdate` stalls (82 of
+> them, p50 2900 ms, max 14313 ms) seen from the lock's side. The mixer parked in `idle_wait_pick`
+> is one way to hold the BEL for seconds; a `nativeUpdate` doing 5.8 s of guest work is the common
+> way. **The owner's ANR trace caught the rarer holder, which is why R775qp generalised from a
+> sample of one.**
+>
+> **2. What is genuinely new is the PROPAGATION, and it is what makes this an ANR.** `nativeInput`
+> acquires the BEL **while the Java input `ArrayList` monitor is held** — ART attributes the
+> `- locked <0x0c47d951>` to `MyInputHandler.handleEvents`, so that is read, not inferred. So:
+>
+>     BEL held for N seconds (by ANY holder — compute or nap)
+>       + an input event arrives during it
+>       => nativeInput blocks on the BEL, still holding the Java monitor
+>       => main thread blocks in onKeyDown -> processInput
+>       => ANR
+>
+> **Without an input arriving, the same N-second hold is only a freeze** — frames stop, the main
+> thread is untouched, Android never complains. The input is what converts it. That is why the record
+> holds 82 multi-second stalls and only one ANR: **the stalls are common, the coincidence is not.**
+>
+> ⚠️ **So the corrected claim is narrower than R775qp's and more useful than "another freeze cause":**
+> the long holds are R775kg's and the fix for them is reducing guest work (already the active
+> programme). BUG #8's own fix would not make the app faster by one millisecond — it would **downgrade
+> ANRs to freezes**, by not letting a Java monitor be held across a BEL acquisition. That is a real
+> severity win (an ANR offers the user a "close app" dialog and can lose their level progress) and it
+> must be sold as exactly that, never as responsiveness.
+>
+> 📉 **Frequency, honestly.** Existing `[belshare]` captures show the `other` bucket (where
+> `nativeInput` is classified) waiting **0-11 ms per interval** — i.e. routinely nothing. One capture
+> even notes "nativeInput calls that reached the shim: 1" across 90 s of tapping, so those runs
+> barely exercised input at all and cannot bound the tail. **The rate is unmeasured, not low.**
+>
+> **Three wrong-scope readings happened inside this one investigation**, and all three were caught by
+> re-reading the record rather than by new measurement: the GEL substituted for the BEL; a boot-only
+> `[idlenap]` probe generalised to every state; and R775kg's per-JNI-name bucket (`sc_bucket` sends
+> `nativeRender`/`nativeUpdate` to "render" and `nativeInput` to "other") read as if it were
+> per-thread. Each was a correct measurement quoted against a question it did not ask.
+> → [[null-on-one-instrument]], [[single-valued-is-not-specific]]
+>
+> 🔓 **THE JAVA SIDE IS NOW DISASSEMBLED — the caveat this entry was going to carry is moot.**
+> `ab-port` has no dex tool, but `port/shim/gen_thunks.py` already parses `classes.dex` for JNI
+> shorties (header, string/type/proto/method tables, `class_data_item`). Extending it to read
+> `code_item` and decode the instruction stream is ~90 lines — `port/tools/dex_method_dump.py`, new,
+> and no download. `MyInputHandler.handleEvents` reads:
+>
+>     0003: monitor-enter                   <- on the MyInputHandler.a ArrayList
+>     0007: ArrayList.size
+>     000f: ArrayList.get                   <- iterate the queued events
+>     002e: nativeKeyInput                  <- native dispatch, INSIDE the monitor
+>     0033: monitor-exit ; 0034: throw      <- the exception path
+>     0046: nativeInput                     <- native dispatch, INSIDE the monitor
+>     0050: nativeInputAxis                 <- native dispatch, INSIDE the monitor
+>     005b: nativeInput                     <- native dispatch, INSIDE the monitor
+>     0061: ArrayList.clear                 <- drain
+>     0064: monitor-exit                    <- normal path
+>     0065: Globals.runAppThreadRunnables
+>
+> **The whole drain-and-dispatch loop is ONE `synchronized` region containing four native calls.** So
+> the monitor is not held across one BEL acquisition but across as many as there are queued events,
+> and the main thread — which needs that same monitor to ENQUEUE — is excluded for the entire batch.
+> No assumption about `doUpdate`'s call order is needed any more: everything that matters happens
+> inside one method whose bytecode is now readable.
+>
+> 🛠️ **The fix shape follows, and it is the textbook one.** `clear()` already sits at `0061`,
+> immediately before the unlock — the queue is drained at the end of the region. Moving the dispatch
+> out (take the monitor, copy, `clear()`, release, *then* call the natives) delivers the guest
+> identical events in identical order while the monitor is held for microseconds instead of a whole
+> batch. **The shim-side alternative** is to make `nativeInput` enqueue and return, flushing at the
+> next guest entry that already holds the BEL: no dex rewriting, but it changes *when* the guest sees
+> the event, trading a faithfulness question for a tooling one. Dex rewriting is real work here
+> (register allocation, try/catch ranges), and **neither should start before the frequency question
+> above is answered** — a fix for an unmeasured rate is how R775gs bought zero.
+>
+> 🪞 **THE OTHER SIDE OF THE MONITOR, ALSO DISASSEMBLED — and it makes this a textbook granularity
+> bug.** `MyInputHandler.processInput`, the path the MAIN thread takes from `onKeyDown`, is **13 code
+> units** in total:
+>
+>     0002: monitor-enter
+>     0005: ArrayList.add        (the overload uses addAll)
+>     0008: monitor-exit
+>
+> The producer holds the lock for a single `add`. The consumer (`handleEvents`, on the GL thread)
+> holds the *same* lock across `size`/`get`/**four native dispatches**/`clear`. A fast producer
+> excluded by a slow consumer over one monitor is the classic shape, and here the consumer's slow
+> part is a BEL acquisition that can take seconds. **The main thread is not doing anything expensive
+> and never was** — it is waiting for a lock whose holder went into the emulator.
+>
+> ✅ **This also confirms the fix is safe rather than merely plausible.** Because the producer only
+> needs the monitor to append, shrinking the consumer's region to copy-and-clear leaves the producer
+> blocked for microseconds. Nothing else in either method touches the list.
