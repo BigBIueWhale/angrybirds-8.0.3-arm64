@@ -1393,7 +1393,8 @@ below, with the evidence, so the same question is not re-investigated from scrat
 > The phone was connected, so the thing no emulator can settle finally got measured: how slow the
 > menus actually are, on the A56, on the build the owner runs.
 >
-> **Frame pacing per screen (play build `8f54707a9148518e`, two samples each):**
+> **Frame pacing per screen (play build `8f54707a9148518e`, which BECAME `563c5179818efd2c` at R775qm;
+> R775qm's promotion moved it to `563c5179818efd2c` — two samples each):**
 >
 >     main menu     42.3 / 46.1 fps    median frame interval 24 ms
 >     episode list  14.3 / 14.8 fps    median 66 ms
@@ -57468,3 +57469,82 @@ reliably catches.
 > a hang — `maxflat=0`), and the fix it bisects toward now ships by default. `sync_pinned_hashes.sh`
 > flagged one of its rows as "matches 2 artifacts — NOT edited"; refusing to script it was right, and
 > refreshing it would have made a dead procedure look maintained.
+
+> 📱✅ **R775qn — THE PROMOTED DELIVERABLE RAN ON THE A56. The "never been on hardware" gap is closed.**
+>
+> `b410896234a6a9e9` installed 2026-08-21 10:42:56 with `install -r`, and driven by hand through the
+> whole path: main menu → episode list → level grid → a level's intro cutscene → gameplay. A bird
+> fired with `input swipe` collapsed the structure and scored **1,760**. Across the entire session:
+> **0 aborts, 0 `JNI DETECTED ERROR`, 0 `Fatal signal`.** The owner's save came through the
+> update-install untouched — Poached Eggs 3,387,100 / 148 of 189 stars / tutorial 28/45.
+>
+> Both promoted features announced themselves at startup, which is the point of promoting them:
+>
+>     [gecframe] armed: one JNI local-ref frame stack per guest execution context
+>     [jnitls]   armed: guest-visible locals are GLOBAL refs, released on slot free
+>     [aspectsub] #1 'data/scripts/ui/Frame.lua' -> 'data/_aspect/scripts/ui/Frame.lua'
+>
+> That third line is `ABSHIM_LUAUIFAST` actually taking effect on hardware — the asset-only default
+> whose asset step I had nearly shipped as a no-op (R775qm gate 1).
+>
+> Presented-frame timing, `phone_present_fps.sh`, each with a screenshot beside it:
+>
+>     episode list   24.85 fps   median 42 ms   p95 42 ms
+>     level grid     15.41 fps   median 66 ms   p95 74 ms   worst 118 ms
+>     gameplay       26.95 fps   median 33 ms   p95 42 ms   worst 50 ms
+>
+> ⚠️ **These are single-arm observations of the shipped build, NOT the fix's effect size.** There is
+> no control arm in them; R775qm's A/B is what measures the delta. Quoting these as "the speedup"
+> would be the attribution-is-not-removability error (R775gs) in a new costume.
+>
+> ⚠️ **A fourth number was nearly published as a fifth: 70.70 fps "in level".** It was the intro
+> CUTSCENE — an animation, not physics. The screenshot is what caught it, and only because the rule
+> is to read the shot rather than the label. A 70 fps "gameplay" figure would have been wrong by 2.6x
+> and would have looked like the best result of the session. **Read the screen, every time.**
+>
+> Provenance: `phone_anr_check.sh` filed the row itself (`b410896234a6…`, `device:SM-A566B/api36`) —
+> `test_devclaim` had correctly refused the commit while README asserted hardware with no row naming
+> it. **The ledger row was earned by running the harness, not written by hand.**
+>
+> The phone was returned to the play build `563c5179818efd2c` before disconnection, verified launched
+> and rendering with every episode unlocked and the save intact. The owner left for two weeks on
+> 2026-08-21, so every device leg is now closed until they return.
+
+> 🔴🔬 **R775qo — BUG #8: THE OWNER'S REAL ANR, AND IT IS A JAVA LOCK HELD ACROSS OUR NATIVE CALL.**
+>
+> Captured from the phone before disconnection: an ANR dated **2026-08-20 22:17:50**, PID 14886 —
+> which **predates** that day's install, so it is the owner's ordinary use of their own build, not a
+> harness artifact. Full trace kept at `reports/anr/owner_anr_2026-08-20_full.txt`.
+>
+> Both halves of the deadlock are in the one trace:
+>
+>     "main"          tid=1   App.onKeyDown -> InputDelegator.onKeyDown(SourceFile:70)
+>                             -> MyInputHandler.processInput(SourceFile:51)
+>                             - waiting to lock <0x0c47d951> (a java.util.ArrayList) held by thread 22
+>
+>     "GraphicsThread" tid=22 MyRenderer.onDrawFrame -> NativeApplication.doUpdate(SourceFile:93)
+>                             -> MyInputHandler.handleEvents(SourceFile:85)
+>                             - locked <0x0c47d951> (a java.util.ArrayList)
+>                             -> MyInputHandler.nativeInput(Native method)
+>                             -> libAngryBirdsClassic.so +0x9bc8c / +0xa8284
+>                             -> MutexLockWithTimeout -> __futex_wait_ex -> BLOCKED
+>
+> The GL thread takes the Java input-queue monitor, then walks into **our shim** and blocks on a
+> futex while still holding it. A key press cannot be delivered until it lets go. That is the owner's
+> complaint verbatim — *"lack of responsiveness after a menu operation, sometimes for full seconds"* —
+> with a named lock, a named holder, and a named blocking site.
+>
+> ⚠️ **This is NOT the mechanism R775kg refuted, and the distinction is the whole finding.** R775kg
+> killed lock-contention by showing all 86 large stalls were BODY-dominated, not BEL-wait-dominated —
+> measured with `ABSHIM_SLOWCALL`, which splits time *inside* a native call. This is a Java monitor
+> held *across* one. Different layer, different lock; that null does not cover this. Ask which
+> instrument said so (`null-on-one-instrument`).
+>
+> ⚠️ `suspend all histogram: Max: 78655us` appears in the same trace. 78 ms is not a multi-second
+> freeze and must not be quoted as the cause — a nearby big number is not the number.
+>
+> **Next, and none of it needs the phone:** resolve `+0x9bc8c` / `+0xa8284` with `fn_extents.py` to
+> name the mutex; then two independent fix directions — stop the shim blocking there, or stop
+> `handleEvents` holding the monitor across `nativeInput` (a `classes.dex` patch, the same class of
+> change as the Lua asset patches). The mirror can reproduce a Java-side monitor just as well as the
+> phone can, because both run the same `classes.dex`.

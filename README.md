@@ -13,35 +13,40 @@ source compiled for x86_64*, in x86_64 Android emulators, which is where changes
 regression-tested. They are not phone screenshots.
 
 <!-- release-prose:begin — gated by test_releaseprose.sh: if the deliverable moves, this text must be re-read and re-attested -->
-**This release is `b410896234a6a9e9…`, and it has *not been run* on hardware — that leg is still
-outstanding.** It is three correctness fixes to the shim's zlib shadow, on top of
-`774f48f6a8c53e0f…`, which IS device-verified: installed on the A56, hash read back off the phone,
-driven into Poached Eggs 3-1, 0 ANRs / 0 crashes / 0 shim fatals (provenance row
-`phone_anr_check`, `SM-A566B/API36`). The three, all one shape — a shadow decoder is only valid if
-it followed the stream from its first byte:
+**This release is `b410896234a6a9e9…`, and on 2026-08-21 it was run on the target phone** — a Samsung
+A56 (`SM-A566B`, arm64-v8a only, API 36), installed with `install -r` over the owner's existing save,
+which survived intact (Poached Eggs, 148/189 stars, 3,387,100 points). It launches to the menu, into
+the episode list, into the level grid, through a level's intro cutscene and into gameplay; a bird
+fired with `input swipe` collapsed the structure and scored 1,760. Zero aborts, zero `JNI DETECTED
+ERROR`, zero shim fatals across the whole session. Screenshots: `reports/shots/promoted_*.png` — read
+them rather than this sentence.
 
-* the raw/zlib format retry was guarded by *produced nothing* and used as *first call*; it is now
-  guarded by *consumed nothing* (R775nd),
-* a declined call was handed to the guest while the shadow silently carried on one call stale;
-  a decline is now final for that stream (R775ne),
-* and the guest's and shadow's `total_in` are now cross-checked on **every** call, so a missed call
-  is caught whatever caused it (R775nf).
+It carries everything the previous release did — the port itself, the aspect-ratio camera fix, the
+de-phone-home interception, and the three zlib-shadow correctness fixes — and adds two changes:
 
-…and a fourth and fifth change, both from testing the safety net itself. INFFAST's *decline* path — the
-fallback all three fixes above lean on — had never actually run: declines are 0 in every capture.
-Forcing them (`ABSHIM_INFFAST_DECLINE_N`) crashes the app, twice, against a byte-identical build that
-runs clean. The cause is that serving writes back the public `z_stream` fields but not the guest's
-internal inflate state, so a stream handed back mid-way resumes with stale internals. It cannot fire
-today (0 declines across 28,001 calls) and it cannot be repaired from outside zlib, so a served
-stream is now marked and a later decline raises a loud `UNSAFE DECLINE` error rather than failing
-quietly — and the one trigger a normal workload could actually reach, a fixed 256 KB input buffer,
-was **removed**: the buffer now grows, so that decline cannot happen at all. **"Declining costs speed, never correctness" was the justification under all three fixes
-above, and it is false once a stream has been served.**
+* **bug #5's crash fix, `ABSHIM_JNITLS` + `ABSHIM_GECFRAME`, promoted as a pair.** Each alone is
+  worse than neither: JNITLS alone removes the `use of invalid jobject` abort but hits ART's 51,200
+  global-ref ceiling at entry 129, and GECFRAME alone does nothing (2 deaths in 409 entries). The
+  pair measured 900 entries with 0 deaths against an expected 6.71, p = 0.00122.
+* **the UI frame-walk fix, `ABSHIM_LUAUIFAST`.** `ui/Frame.lua` walked its child list with `ipairs`
+  twice per frame over tiles that never change; it is now a numeric `for` with the length hoisted.
+  It is an asset-only default — the original `Frame.lua` stays byte-identical in the APK and the
+  patched copy sits beside it under `_aspect/`, so `verify_apk` still passes. Output is
+  pixel-identical: `screen_equiv` scores 3 against a threshold of 16.
+
+**Two honesty notes on the above.** The p-value is from the x86 mirror, and bug #5 fires about once
+per 500 level entries — so one hardware session is nowhere near enough to re-confirm it, and does not
+claim to. What the session *does* settle is the reason this pair was previously held back: promoting
+locals to globals made the A56 abort on `DeleteLocalRef` before the menu, and that abort did not
+occur. The guard is in the shipped source at `jni_entry.c:4295`, not merely described. Separately,
+the frame-rate figures measured on the phone that day — 24.85 fps on the episode list, 15.41 on the
+grid, 26.95 in gameplay, worst frame interval 74 ms — are single-arm observations of this build, not
+the fix's effect size; the controlled A/B is what measures that, and it is reported separately.
 
 Covered offline by `test_infsafety.sh` (12 cases, three negative controls), by `test_archparity.sh`
-on aarch64 codegen, and exercised on the x86 mirror — 28,001 inflate calls served, 0 declined, 0
-drift. Saves survive the update-install from the previous build, byte-identically. The device leg
-is still outstanding and is one command: `bash port/validation/device_accept.sh`.
+on aarch64 codegen, by `test_deliverablefeatures.sh` reading the markers out of the shipped ELF, and
+exercised on the x86 mirror — 28,001 inflate calls served, 0 declined, 0 drift. Saves survive the
+update-install byte-identically. The one-command device leg is `bash port/validation/device_accept.sh`.
 <!-- release-prose:end -->
 The win screenshots below belong to its predecessor
 `af05dc37…`, whose payloads and assets are byte-identical to this build — the only difference is the
