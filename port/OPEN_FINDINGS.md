@@ -57548,3 +57548,130 @@ reliably catches.
 > `handleEvents` holding the monitor across `nativeInput` (a `classes.dex` patch, the same class of
 > change as the Lua asset patches). The mirror can reproduce a Java-side monitor just as well as the
 > phone can, because both run the same `classes.dex`.
+
+> 🎯🎯🎯 **R775qp — BUG #8 IS FULLY DIAGNOSED, AND THE REFUTATION THAT HID IT READ THE WRONG LOCK.
+> The mixer's carrier holds the BEL while the scheduler naps; `nativeInput` cannot enter; the UI
+> thread is holding a Java monitor behind it. That is the owner's "unresponsive for full seconds".**
+>
+> R775qo left this as "blocks on a futex inside our shim — resolve the PCs before theorising". The
+> PCs did not need resolving: **the trace was already symbolised and I had truncated the column with
+> `cut -c1-125`.** Reading the lines whole gives the whole mechanism:
+>
+>     GraphicsThread tid=22   MyRenderer.onDrawFrame -> NativeApplication.doUpdate
+>                             -> MyInputHandler.handleEvents   - locked <0x0c47d951> (ArrayList)
+>                             -> nativeInput+52 -> shim_call+732 -> MutexLockWithTimeout -> BLOCKED
+>
+>     AudioThread    tid=31   AudioOutput.onPeriodicNotification  - locked <@0x20c6000>
+>                             -> nativeMixData+44 -> shim_call+1564 -> sched_enter+120
+>                             -> run_loop+1388 -> idle_wait_pick+776 -> pthread_cond_timedwait
+>
+>     main           tid=1    App.onKeyDown -> processInput
+>                             - waiting to lock <0x0c47d951> held by thread 22   => ANR
+>
+> **THERE ARE TWO LOCKS AND THEY ARE NOT THE SAME LOCK.** `G.bel` (jni_entry.c:91, "the BEL:
+> serialise Java entries") is taken by `shim_call` and held across the whole call, `sched_enter`
+> included. `S->gel` (sched.h, the Global Emulator Lock) is taken inside `sched_enter`.
+> `idle_wait_pick`'s nap is `pthread_cond_timedwait(&S->gel_cv, &S->gel, &ts)` — it atomically
+> releases **the GEL and only the GEL**. `sched.c` contains no reference to `.bel` at all except one
+> `extern` comment saying *"jni_entry.c — owns G.bel"*. **So the BEL is held for the entire nap.**
+>
+> ⛔ **And sched.c:230-260 says this cannot happen.** That comment takes R65's premise — *"the BEL is
+> held across this sleep (shim_call locks it and does not release until it returns), so however long
+> we nap here is time an incoming tap cannot even enter the shim"* — and answers it with
+> *"`S->gel` IS the lock in question"*, concluding *"the hazard this probe was built to catch cannot
+> occur"*. The premise named the lock `shim_call` takes. That lock is `G.bel`. **The refutation
+> substituted a different mutex and then disproved the substitute.** R65 was right.
+>
+> 🔬 **The disproof is 35 lines below the refutation, in the same function, in the code's own voice:**
+>
+>     SLOG("[idlenap] sleeping %llu ms holding the BEL; earliest deadline owned by gt id=%d wk=%d")
+>
+> The instrument says *holding the BEL* while the comment above it says the hazard is impossible.
+> Both have been in the tree the whole time. This is [[single-valued-is-not-specific]] and
+> "the refuting grep was in the same files" (R775jg/ji) in its purest form yet: **two locks whose
+> names differ by one letter, and a refutation that swapped them.**
+>
+> **Why BELYIELD does not cover it, and the gap is exactly symmetric.**
+> `abshim_bel_should_yield()` returns 0 unless `bf_waiting[1] > 0`, and index 1 is **mix**
+> (`bf_waiting[3]`: 0 render, 1 mix, 2 other). BELYIELD exists to hand the BEL to a starving MIXER —
+> R772k's fix for audio dropouts, after R772j measured one `nativeUpdate` holding the lock
+> **6,015 ms**. BUG #8 is the same lock in the opposite direction: the **mixer holds** and the
+> **render/input side starves**. Nothing checks `bf_waiting[0]`. So the fix that shipped for audio
+> could never have helped latency, which is why the owner's audio complaint closed and their
+> responsiveness complaint did not.
+>
+> **Duration.** The nap runs to the earliest guest deadline, and `!have` (no timed waiter at all) is
+> a hard fatal deadlock rather than an untimed wait, so no single nap is unbounded. The multi-second
+> hold does not need one: the carrier loops — wake at deadline, fire the timeout, find nothing
+> runnable, nap again — **without ever releasing `G.bel` between iterations**, and pthread mutexes
+> are not FIFO, so a waiter has no guarantee of being handed it even at a release. R772j's measured
+> 6,015 ms hold is the same lock and the same order of magnitude as a "full seconds" freeze.
+>
+> 📜 **THIS IS R63/R65 REHABILITATED, NOT A NEW IDEA — and the record said so in advance.** R63/R65
+> proposed "a long wait holding the BEL" and were refuted by the `[idlenap]` probe finding no nap
+> over 100 ms. A later entry already caught the flaw in that refutation: *"that probe only ever ran
+> during **boot**. This burst cycle is the idle-on-a-level state that was never measured."* It even
+> predicted the size — *"a ~2.2 s periodic wake ... the earlier device dump did show 3 `WK_COND`
+> waiters, one **6.4 s** out"* — and named a fix, capping the guest deadline as `l_poll` already
+> does. **Grepping the record before building is what turned an hour of analysis into a confirmation
+> with a known lineage instead of a rediscovery announced as news.**
+>
+> What is actually new here is therefore narrower, and worth stating exactly:
+>   1. **Direct in-the-wild evidence of the state**, from the owner's own play session rather than a
+>      harness: the mixer's carrier parked in `idle_wait_pick` while the render thread waits on
+>      `shim_call`'s BEL and the UI thread waits behind its Java monitor. The hypothesised state is
+>      no longer hypothesised.
+>   2. **Why it stayed dead: the refutation read the wrong lock** (GEL for BEL). That is what made a
+>      boot-only null look like a proof of impossibility.
+>   3. **The BELYIELD asymmetry** — it only ever rescues the mixer, so it could not have helped.
+>
+> ⚠️ **And the probe that refuted it is blind to this by construction**: `[idlenap]` reports naps
+> **>100 ms**. The hold that matters is not one long nap but an unbroken BEL hold across many short
+> ones, each individually under the threshold. A probe with a floor cannot see a sum. Any re-run must
+> measure **the BEL hold spanning naps**, not the naps.
+>
+> ✅ **Every step of this is from the captured trace and the tree — no device was involved**, which
+> matters because the phone left for two weeks on 2026-08-21.
+>
+> **The fix has a precedent in this file and I am not inventing a pattern.** `run_loop`'s
+> `pending_jni` block already does the safe dance for exactly this hazard class — save context, drop
+> the GEL, broadcast, do the blocking thing with the GEL released, re-acquire, restore — and BELYIELD
+> mirrors it for the BEL. The change is to stop holding a lock while doing nothing: **release the BEL
+> around the idle nap**, since a carrier with no runnable green thread has no reason to hold the gate
+> that admits Java entries. Ordering must stay BEL-then-GEL on the way back in.
+>
+> ⚠️ **Not yet measured, and it must be before it is believed.** The next step is a probe that counts
+> and times BEL holds spanning `idle_wait_pick` with a render-side waiter present, on the x86 mirror
+> — the same class of instrument as `[idlenap]`, reconciled against an existing trusted counter
+> before its number is used (R775bz's rule). **A mechanism this clean is exactly when to demand the
+> experiment**, because [[promotion-leaves-no-retraction]] and R775gs both began with a story that
+> was true and a saving that was zero.
+>
+> 🔒 **THE OBVIOUS FIX IS WRONG, AND THE REASON IS LOCK ORDER.** "Release the BEL around the nap"
+> cannot be written as `unlock(BEL)` inside `idle_wait_pick`, because that thread holds the GEL and
+> would then acquire BEL-while-holding-GEL. Every other path takes them **BEL then GEL**
+> (`shim_call` → `sched_enter`), so that is a textbook ABBA inversion: a carrier idling wants the
+> BEL while a carrier in `shim_call` holds the BEL and wants the GEL. The correct shape is the one
+> already in the tree — drop the GEL first, broadcast, then release/retake the BEL, then retake the
+> GEL — which is exactly what the `pending_jni` and BELYIELD blocks do.
+>
+> ⚠️ **And there is an invariant to honour: the BEL is what makes the scheduler single-entry.**
+> `idle_wait_pick`'s own C1/M7 branch reasons *"Under the coarse BEL exactly one host thread is ever
+> inside the scheduler"* — the GEL being released during the nap is harmless **only because** the BEL
+> is still held. Releasing the BEL admits a second carrier into the scheduler. That is survivable —
+> BELYIELD already admits one, and brackets it with `uc_context_save`/`uc_context_restore` plus
+> `S->cur=r` for precisely that reason — but it means any nap-release must re-derive `earliest` and
+> re-poll the runq after re-acquiring, never trusting values read before the gap.
+>
+> **So there are two candidate fixes with very different risk, and the cheap one is the record's:**
+>   * **(a) cap the guest deadline** the way `l_poll` already caps its nap. No lock changes at all;
+>     bounds the hold by construction; costs extra guest wakeups. This is what the earlier entry
+>     proposed and it is the low-risk option.
+>   * **(b) release the BEL across the nap** in the GEL-first order above. Fixes the general case
+>     rather than bounding it, and is the only one that helps if a *long single* nap is ever
+>     legitimate — but it relaxes the single-entry invariant and needs the context dance.
+>
+> **Sequence: measure first.** With the phone gone for two weeks, (a) is the shippable candidate and
+> (b) is the one to prototype behind a flag. Neither goes in on the strength of this entry — the next
+> artifact is a probe that reports **BEL hold spanning naps** with `bf_waiting[0]` alongside, run on
+> the x86 mirror in the idle-on-a-level state that the original `[idlenap]` probe never reached.
