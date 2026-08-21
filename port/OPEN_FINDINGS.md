@@ -57346,3 +57346,81 @@ reliably catches.
 > 🧭 **The lesson, and it is the session's most expensive one: I priced work three times before
 > checking whether it had already been done.** The record answered the question in a heading —
 > "BUG #5 IS FIXED ON THE MIRROR" — and a grep for the flag names would have found it in seconds.
+
+> 🧾 **R775qj — BOOKKEEPING: R775qi's CONTENT IS INSIDE COMMIT `917e768`, WHOSE MESSAGE DESCRIBES
+> R775qh. A background `git commit` and a live editing session raced.**
+> `git commit` here runs a ~20-minute gate, so I run it in the background and keep working. That is
+> fine until the background job's `git add -A` runs — it captures the tree AS IT IS AT THAT MOMENT,
+> not as it was when I typed the message. R775qi's correction was written while R775qh's commit was
+> in flight, so it was swept in.
+>
+> **The result is a commit that says "the honest price is 18.7 h per arm" while also containing the
+> entry explaining that nobody needs that run.** Nothing is lost and nothing is wrong in the tree —
+> `git show HEAD:port/OPEN_FINDINGS.md | grep R775qi` finds it — but a reader diffing `917e768` by
+> its subject line would be misled, which is the same class of defect as a stale doc.
+>
+> **Rule for the next time: while a background commit is in flight, do not edit tracked files.**
+> Either wait for it, or stage an explicit file list instead of `git add -A` so the set cannot move
+> underneath the job. The gate's duration is what makes this tempting, and the gate is not going to
+> get shorter.
+
+> 📋 **R775qk — THE TWO PROMOTION DECISIONS, WRITTEN AS RECIPES so neither is a research task later.**
+> Two finished fixes sit behind default-off flags. Both change the deliverable's bytes, so both follow
+> R775li's ordering circle. Writing the steps down now means the decision costs a sentence, not a
+> re-derivation.
+>
+> **A. `ABSHIM_LUAUIFAST` — the UI `ipairs` fix.** Evidence: +16% fps on the level grid, +35% on the
+> episode list, main menu unchanged, ranges disjoint, `screen_equiv` 3 vs threshold 16, 14
+> differential cases in a real Lua VM, a 3-cycle soak with 0 fatals. No quality trade at all — the
+> pixels are identical. Steps:
+>
+>     1. flip the default in port/build_apk.sh AND port/build_apk_x86_release.sh (parity, R614)
+>     2. bash port/tools/rebuild_pinned.sh          # the deliverable's hash WILL move — expected
+>     3. bash port/tools/sync_pinned_hashes.sh      # doc/audit fallout
+>     4. commit CODE on a branch (explicit --no-verify), then
+>        bash port/validation/clean_clone_repro.sh --full   # re-earn the stamp
+>     5. commit the stamp through the FULL gate, ff-merge, then validate_all
+>
+> **B. `ABSHIM_JNITLS + ABSHIM_GECFRAME` — bug #5's crash fix.** Evidence: p = 0.00122 on the mirror
+> (900 entries, 0 deaths vs a control's 1-per-134), each flag's role established by its own arm, the
+> A56 startup regression fixed (R775gw), starts/renders/plays on the phone (R775mp), leak 0 MB over
+> 150 entries (R775jc), and a device regression soak (R775ql, below). Same five steps, plus one:
+>
+>     0. re-read R775fa's arms before quoting the p-value; JNITLS ALONE leaks (ART's 51,200 ceiling
+>        at entry 129) and GECFRAME ALONE does nothing. The PAIR is the fix — never promote one.
+>
+> ⚠️ **Neither is promoted here, and that is deliberate.** The record's rule is that a promotion which
+> moves the deliverable's bytes is the owner's call, and both of these do. What has changed is that
+> the cost is now known (one rebuild_pinned + one clean-clone run each, both measured today at ~2.5 h
+> and ~9 min respectively) rather than estimated.
+
+> 🧪✅ **R775ql — DEVICE REGRESSION SOAK: 300 level entries on the A56 with the bug #5 fix, ZERO aborts
+> and ZERO relaunches.**
+>
+>     entries 300   bug#5 aborts 0   rate 0.000%   relaunches 0
+>     loop time 8062 s (2.2 h) over 300 entries = 26.9 s/entry
+>     apk c67833eda60233a1 (gecframe + jnitls on today's config), freshguard passed
+>     play build restored from the trap on exit
+>
+> **What this DOES show.** The process never died once — not to bug #5, not to anything else — across
+> 2.2 hours of continuous entry/exit on the real device. That is the class of evidence the mirror
+> structurally cannot give: R775gw's startup abort appeared on the phone's FIRST launch and was
+> invisible across 900 emulator entries. A regression of that shape would have shown here within
+> minutes, and `relaunches 0` is the field that says so.
+>
+> ⛔ **What this does NOT show, and must not be quoted as.** It is not statistical proof the crash is
+> fixed. At the control's 0.201%/entry, 300 entries predicts **0.6** aborts, so observing zero is
+> p ~ 0.55 on its own — nothing. **The statistical case is R775fa's** (900 entries, 0 deaths,
+> p = 0.00122) and it was already made. This run was for regressions, and it is reported as such.
+>
+> 📊 **Where bug #5 now stands, complete:**
+>
+>     mirror A/B         900 entries, 0 deaths vs 1-per-134 control   p = 0.00122   (R775fa)
+>     startup regression one line of our own code, fixed                            (R775gw)
+>     device smoke       starts, renders, plays, owner's saves intact               (R775mp)
+>     leak               0 MB over 150 entries                                      (R775jc)
+>     device soak        300 entries, 0 aborts, 0 relaunches, 2.2 h                 (R775ql)
+>     shipped?           NO — the deliverable carries no gecframe/jnitls marker
+>
+> **Every technical question is answered. The only thing left is the promotion decision** (recipe B in
+> R775qk), which is the owner's because it moves the deliverable's bytes.
