@@ -57275,3 +57275,74 @@ reliably catches.
 > ⚠️ **It must run on HARDWARE.** R775gw's regression was invisible to the emulator across 900 entries
 > and aborted the phone on first launch. This is the one remaining task on bug #5 and it is a
 > patience problem, not a thinking problem — roughly ten hours of the owner's phone per arm.
+
+> ⏱️ **R775qh — THE HARNESS RUNS, AND THE HONEST PRICE IS 18.7 HOURS PER ARM (measured, after I got
+> it wrong twice).**
+> `port/validation/phone_bug5_ab.sh` was smoke-tested end to end on the A56:
+>
+>     [ OK ] fresh against the shim source: gecframe-jnitls
+>     install: ok, device verified running c67833ed…
+>     entries 12   bug#5 aborts 0   rate 0.000%
+>     loop time 323 s over 12 entries = 26.9 s/entry  =>  2,500 entries is 18.7 h per arm
+>     restoring the play build …
+>
+> ✅ **Its freshguard fired on its FIRST real use** and refused the stored candidate
+> (`a3f3927259e61e92`, built 08-19) as stale — correctly: that artifact's recorded flags predate the
+> current defaults. The candidate was rebuilt on today's configuration (`c67833eda60233a1`, gecframe +
+> jnitls + INFFAST + aspectsub) and only then accepted. Ten hours of device time spent measuring a
+> superseded binary is exactly the failure that guard exists to prevent.
+>
+> ⚠️ **I published the runtime estimate wrong TWICE before measuring it**, which is worth recording
+> because both errors were arithmetic on a guess rather than a reading:
+>   * "~10 h per arm" — asserted with no measurement at all;
+>   * "35 h per arm" — from the first smoke run's 45 s of fixed per-entry padding (real, and why the
+>     padding was then trimmed to ~26 s);
+>   * "5.6 h per arm" — by subtracting 260 s as OVERHEAD when 260 s was the LOOP.
+> The fix is not a better guess: **the harness now times its own loop and prints s/entry plus the
+> 2,500-entry projection**, so the number is arithmetic on a measured quantity and updates itself if
+> the device or the build gets slower.
+>
+> 🧾 **So the ask is explicit: ~18.7 h per arm, ~37 h for the pair, on the owner's phone.** That is the
+> whole remaining cost of settling bug #5, and it is the owner's call whether to lend the device for
+> it. The harness restores the play build from a TRAP on any exit, so an interrupted run leaves the
+> phone on the owner's own build rather than a diagnostic one.
+
+> ⛔⛔ **R775qi — I FRAMED BUG #5's REMAINING WORK WRONG, TWICE. THE STATISTICAL A/B IS ALREADY DONE
+> AND PASSED. What is left is PROMOTION, not validation.**
+>
+> R775qg/qh described the outstanding task as "~2,500 entries per arm, ~18.7 h per arm, ~37 h for the
+> pair, on the owner's phone", and built a harness for it. **That run already exists — R775fa:**
+>
+>     CONTROL              671 entries   5 deaths   ALL 'use of invalid jobject'   1 per 134
+>     ABSHIM_HTGEN         493 entries   3 deaths   (no effect)
+>     JNITLS alone         558 entries   2 deaths   both 'global-ref overflow'     (crash gone, leaks)
+>     GECFRAME alone       409 entries   2 deaths   (no effect)
+>     ⭐ JNITLS + GECFRAME  900 entries   0 deaths   expected 6.71 -> p = 0.00122
+>
+> Six independent arms of 150, every one clean, **plus a mechanism argument for why each half is
+> necessary**: globals are decodable from any thread (removing the validity fault), per-thread frames
+> release them when the activation ends (removing the growth — JNITLS alone hit ART's 51,200 ceiling
+> at entry 129 in two arms).
+>
+> **How I got it wrong:** I read the memory line "use the mirror to REPRODUCE, never to VALIDATE a
+> fix (p<0.05 needs ~2,500 entries/arm)" as "the mirror cannot settle this", and never checked whether
+> the run had already happened. It had. The parenthetical is about POWER, and R775fa met it. Then I
+> compounded it by pricing a run nobody needs — three times, wrongly, before measuring.
+>
+> ✅ **THE ACTUAL STATE OF BUG #5:**
+>   * fix validated on the mirror at **p = 0.00122**, with each flag's role established (R775fa);
+>   * the A56 startup regression that followed was **one line of our own code** and is fixed (R775gw);
+>   * the fixed pair **starts, renders and plays** on the A56 with the owner's saves intact (R775mp);
+>   * the promotion leak is **0 MB over 150 entries** (R775jc);
+>   * 34 more phone entries today (smoke/timing/rate runs) — **0 aborts**, consistent, though far too
+>     few to add power;
+>   * **it is NOT in the deliverable**: the shipped binary carries no `gecframe`/`jnitls` marker.
+>
+> ⏭️ **So the open question is a PROMOTION decision, not an experiment.** What promotion still wants is
+> device-side REGRESSION confidence — a few hundred entries to catch anything the mirror's six arms
+> could not see (R775gw's abort is exactly that class) — which is hours, not days. `phone_bug5_ab.sh`
+> is the right harness for it and its own output now prints the honest s/entry.
+>
+> 🧭 **The lesson, and it is the session's most expensive one: I priced work three times before
+> checking whether it had already been done.** The record answered the question in a heading —
+> "BUG #5 IS FIXED ON THE MIRROR" — and a grep for the flag names would have found it in seconds.

@@ -56,8 +56,13 @@ alive(){ "$ADB" shell pidof "$PKG" >/dev/null 2>&1; }
 sig(){   # bug #5's signature anywhere in the buffer, not just the tail
   "$ADB" logcat -d 2>/dev/null | grep -cE "use of invalid jobject|JNI DETECTED ERROR IN APPLICATION"; }
 
-launch(){ "$ADB" shell am start -n "$PKG/com.rovio.fusion.App" >/dev/null 2>&1; sleep 35; }
+launch(){ "$ADB" shell am start -n "$PKG/com.rovio.fusion.App" >/dev/null 2>&1; sleep 30; }
 "$ADB" logcat -c >/dev/null 2>&1; launch
+# ⚠️ REPORT THE RATE FROM THE RUN, DO NOT INFER IT. Estimating "hours per arm" by subtracting a
+# guessed overhead from a total is how I produced two wrong figures in a row (35 h, then 5.6 h, for
+# the same harness) — the second by subtracting the LOOP as though it were the overhead. The loop
+# times itself now, so the projection is arithmetic on a measured number.
+LOOP_T0=$(date +%s)
 entries=0; crashes=0; relaunches=0; base=$(sig)
 while [ "$entries" -lt "$N" ]; do
     if ! alive; then
@@ -65,15 +70,25 @@ while [ "$entries" -lt "$N" ]; do
         [ "$crashes_now" -gt "$base" ] && { crashes=$((crashes+1)); base="$crashes_now"; }
         relaunches=$((relaunches+1)); "$ADB" logcat -c >/dev/null 2>&1; base=0; launch
     fi
-    t 760 791 6; t 439 527 8; t 230 187 10        # episodes -> grid -> level
-    t 2258 992 3; t 2258 992 3; t 1437 826 3      # skip cutscene / dismiss hint
-    "$ADB" shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 3
-    t 234 477 6                                   # pause -> selector
-    "$ADB" shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 3
+    # ⚠️ THE SLEEPS ARE THE BUDGET. The first version used 45 s of fixed padding per entry, which at
+    # 2,500 entries is ~35 HOURS per arm — I had told the owner ten. The crash is a JNI reference
+    # lifetime error at level ENTRY, so what has to complete is the entry itself, not a comfortable
+    # pause afterwards; these are trimmed to the minimum that still reaches gameplay, taking the arm
+    # to roughly a third of that. If entries start failing to reach a level, RAISE them again rather
+    # than counting entries that never happened.
+    t 760 791 3; t 439 527 4; t 230 187 6         # episodes -> grid -> level
+    t 2258 992 2; t 2258 992 2; t 1437 826 2      # skip cutscene / dismiss hint
+    "$ADB" shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 2
+    t 234 477 3                                   # pause -> selector
+    "$ADB" shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 2
     entries=$((entries+1))
     if [ $((entries % 25)) -eq 0 ]; then
         c=$(sig); [ "$c" -gt "$base" ] && { crashes=$((crashes+1)); base="$c"; }
-        printf '    %5d entries   %d bug#5 abort(s)   %d relaunch(es)\n' "$entries" "$crashes" "$relaunches"
+        el=$(( $(date +%s) - LOOP_T0 ))
+        printf '    %5d entries   %d bug#5 abort(s)   %d relaunch(es)   %.1f s/entry   proj %.1f h for 2500\n' \
+               "$entries" "$crashes" "$relaunches" \
+               "$(awk -v e="$el" -v n="$entries" 'BEGIN{print n? e/n : 0}')" \
+               "$(awk -v e="$el" -v n="$entries" 'BEGIN{print n? e/n*2500/3600 : 0}')"
     fi
 done
 c=$(sig); [ "$c" -gt "$base" ] && crashes=$((crashes+1))
@@ -84,3 +99,8 @@ printf '   entries %d   bug#5 aborts %d   rate %.3f%%\n' "$entries" "$crashes" \
 echo "   baseline for comparison: 0.201%/entry (mirror-measured). At $entries entries that predicts"
 printf '   about %.1f abort(s) if the fix does NOTHING.\n' "$(awk -v e="$entries" 'BEGIN{print e*0.00201}')"
 echo "   ⚠️ A zero here is only meaningful against that prediction — quote both numbers, never just the zero."
+LOOP_EL=$(( $(date +%s) - LOOP_T0 ))
+printf '   loop time %d s over %d entries = %.1f s/entry  =>  2,500 entries is %.1f h per arm\n' \
+       "$LOOP_EL" "$entries" \
+       "$(awk -v e="$LOOP_EL" -v n="$entries" 'BEGIN{print n? e/n : 0}')" \
+       "$(awk -v e="$LOOP_EL" -v n="$entries" 'BEGIN{print n? e/n*2500/3600 : 0}')"
