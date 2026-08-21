@@ -176,6 +176,26 @@ if [ "${ABSHIM_PCPROF:-0}" = 1 ]; then
         *) OUT_APK="${OUT_APK%.apk}-pcprof.apk" ;;
     esac
 fi
+# ABSHIM_LUAWHO=1 — R775ps. WHICH Lua functions are being called, by name and source line. The probe
+# itself is R728's and has been in jni_entry.c ever since, but it was NEVER WIRED INTO THIS SCRIPT, so
+# `ABSHIM_LUAWHO=1 build_apk.sh` silently built the ORDINARY DELIVERABLE — same bytes, same hash, no
+# probe, no warning. That is a worse failure than a build error: it looks like a successful
+# measurement build. (It also proves the deliverable reproduces byte-identically, which is the only
+# reason the accident was harmless.) Wired here, with its own name, for the same reason INFCHAR was.
+#
+# WHY IT IS THE RIGHT INSTRUMENT NOW (R775pp/pq): the selector's cost is DIFFUSE Lua — no single
+# function exceeds 1.49% of emulated bytes, and 75% of VM bails are structurally irreducible on the
+# A56 — so there is nothing left to substitute natively. The only remaining lever is to execute LESS
+# Lua per frame, which requires knowing WHICH Lua runs. R728's header records the precedent: the last
+# time this probe was pointed at "a large redundant cost hiding inside a plausible-sounding
+# subsystem", the fix was ONE LINE OF LUA, not a native rewrite.
+if [ "${ABSHIM_LUAWHO:-0}" = 1 ]; then
+    AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_LUAWHO"
+    case "$OUT_APK" in
+        *luawho*) ;;
+        *) OUT_APK="${OUT_APK%.apk}-luawho.apk" ;;
+    esac
+fi
 # ABSHIM_SHEETTIME=1 — R775gi, on arm64. Times the GAP between consecutive *.sheet.json reads, which
 # IS the guest's processing of the previous one (no other bridge call occurs between them), and logs
 # the guest LR so the caller can be named. Wall clock, so unlike SLOWPROF it is immune to R773f.

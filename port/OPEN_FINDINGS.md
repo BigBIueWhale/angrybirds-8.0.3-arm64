@@ -56455,6 +56455,11 @@ reliably catches.
 > the refuting control was one capture on hardware I already had in hand. **Take the control BEFORE
 > publishing the comparison, not after someone doubts it.**
 >
+> ⛔ **SUPERSEDED BY R775pj BELOW — THE NUMBERS IN THIS BLOCK ARE THE PROBE PERIOD, NOT THE APP.**
+> Left in place because the reasoning is instructive, but do not cite "1.01 s" or "2.01 s": a
+> `screencap` poll costs 0.931 s, so those are "seen at the first probe" and "at the second". The
+> real freeze durations are 200-450 ms and are measured from presented-frame data.
+>
 > 🎯 **AND THE COMPLAINT ITSELF IS NOW A NUMBER — `port/validation/phone_tap_latency.sh` (new).**
 > Nothing in this record measured the owner's actual sentence. fps is a RATE, `[slowcall]` is a
 > blocking CALL, FRAMEHIST buckets everything >=128 ms together. None answer *"I tapped; how long
@@ -56800,3 +56805,367 @@ reliably catches.
 > (no Lua function exceeds 1.49% of emulated bytes, so no substitution target exists) the honest
 > position on the selector is: **the remaining lever is to execute less Lua per frame, which is game
 > logic above the Lua boundary, not anything reachable from inside the VM.**
+
+> 📊 **R775pr — THE FULL PER-SCREEN PICTURE ON THE OWNER'S BUILD, and GAMEPLAY IS FINE.**
+> Every row measured on **the A56** on `8f54707a…`, each screen confirmed by its own screenshot,
+> 0 dropped / 0 janky throughout:
+>
+>     main menu        16 ms/frame   ~55 fps
+>     GAMEPLAY         33 ms/frame   ~31 fps    <- a real level, slingshot loaded, pig on a structure
+>     level grid       58 ms/frame   ~16 fps
+>     episode list     66 ms/frame   ~14.5 fps
+>
+> **Playing the game is not the problem — the MENUS are, at half the frame rate of live physics.**
+> That is exactly the owner's sentence ("lack of responsiveness after a menu operation") and it bounds
+> the target: the selector screens cost 2x what actually playing costs, while drawing static tiles.
+> ⚠️ In-level fps varies with scene complexity (a Poached Eggs level measured 19.2 fps against this
+> Tutorial level's 30.6) — quote the level, not just "in a level".
+>
+> 🐛 **AND A NON-RESULT WORTH STATING: BUG #5 DID NOT REPRODUCE TONIGHT, WHICH MEANS NOTHING.**
+> Roughly 15 level entries across the session, no SIGABRT. At the mirror-measured 0.201% per entry
+> that is a ~3% chance of having seen it, so tonight's clean runs are **not** evidence the crash is
+> fixed and must not be cited as such. Bug #5 remains diagnosed and unfixed.
+
+> 🏆🏆🏆 **R775ps — THE SELECTOR RE-ITERATES LUA TABLES EVERY FRAME: `ipairs` is 24% and `pairs` 9%
+> of ALL Lua->C calls, and BOTH ARE NAMED FROM THE BINARY.** This is the "execute less Lua" lever,
+> located.
+>
+> **First, a build-system defect worth its own line.** `ABSHIM_LUAWHO` (R728's probe: which Lua
+> functions are being called, by walking Closure->Proto->source) has been in `jni_entry.c` for
+> months **and was never wired into `port/build_apk.sh`**. So `ABSHIM_LUAWHO=1 bash port/build_apk.sh`
+> silently built **the ordinary deliverable** — same flags, same bytes, same hash `018698fcef3313fc`,
+> no probe, no warning. A measurement build that looks successful and contains no instrument is worse
+> than a build error. It is now wired, with its own name suffix, per the INFCHAR precedent.
+> (The accident had one silver lining: it re-proved the deliverable reproduces byte-identically.)
+>
+> **The capture** (A56, owner's build + LUAWHO, 240 s sitting on the level grid, screen confirmed):
+>
+>     [luawho] sampled=240001 of 15,360,001 calls | ok=16219 bad=0 cfunc=223781 notfn=0 tablefull=0
+>     #01 C engine+0x7c95bc   59,517 (24%)
+>     #02 CALLER =?:267/14c   58,170 (24%)
+>     #03 C engine+0x7c9578   23,551  (9%)
+>     #06 C engine+0x7c4d30    8,386  (3%)   <- calls floorf: math.floor
+>
+> ✅ **`bad=0`, so the pointer walk's struct offsets are right — the probe self-validates** (it shouts
+> if `bad > ok/8`). And two independent instruments agree on the rate: 15.36M `luaD_precall` in 240 s
+> = **64,000 Lua calls/second ~ 4,000 per frame**, against GPROF's independently measured 3,595/frame.
+>
+> **93.2% of those calls go into C functions** (223,781 cfunc vs 16,219 Lua closures), which is the
+> same boundary `[luacall]` measured and the reason 75% of VM bails are irreducible.
+>
+> **The two dominant C functions, decompiled and identified verbatim against Lua 5.1 `lbaselib.c`:**
+>
+>     engine+0x7c9578 = luaB_pairs   luaL_checktype(L,1,LUA_TTABLE); lua_pushvalue(L,-10003);
+>                                    lua_pushvalue(L,1); lua_pushnil(L); return 3
+>                                    -- 0xffffd8ed == -10003 == lua_upvalueindex(1). Decisive.
+>     engine+0x7c95bc = ipairsaux    luaL_checkint(L,2); luaL_checktype(L,1,LUA_TTABLE);
+>                                    push i+1; lua_rawgeti(L,1,i+1); return isnil?0:2
+>
+> 🎯 **So a THIRD of all Lua->C traffic on a static screen is `ipairs`/`pairs` TABLE ITERATION**, and
+> it is the same work that generates TFORLOOP's 39.4% of bails — irreducible by the native VM
+> *precisely because* the iterator is a C function. The two measurements are the same phenomenon seen
+> from opposite ends, which is the strongest corroboration this session produced.
+>
+> **And this is reachable.** The tiles are static, so re-iterating their tables every frame is
+> redundant by construction — R728's header records the precedent exactly ("a large redundant cost
+> hiding inside a plausible-sounding subsystem ... the fix there was one line of Lua, not a native
+> substitution"). **The port already has the machinery to ship modified Lua**: `ABSHIM_ASPECTSUB`
+> serves corrected level scripts from `data/_aspect/` through an `AAssetManager_open` redirect, with
+> the originals left bit-identical so `verify_apk` still passes.
+>
+> ⏭️ **NEXT, and it is a MEASUREMENT not a fix:** resolve the Lua-side callers. They print as
+> `=?:267`, `=?:284`, `=?:100` — the chunk source name is unavailable, only the line number. Getting
+> the script identity (or matching those line numbers against the shipped `.lua` assets) names the
+> loop to cache. **Do not patch anything until the caller is identified**; a 24% entry whose source is
+> "=?" is a target, not yet a fix.
+
+> 🏁🏁🏁 **R775pt — THE CALLER IS NAMED: `ui/Frame.lua:267` — THE UI TREE IS WALKED WITH `ipairs`
+> TWICE PER FRAME. Every LUAWHO caller matched a script uniquely.**
+>
+> LUAWHO prints callers as `=?:LINE/NNNc` — the chunk source is unavailable, but **`NNNc` is the
+> function's INSTRUCTION COUNT**, and that plus `linedefined` is a fingerprint. `port/tools/lua_corpus.py`
+> already decrypts the corpus (AES-256-CBC -> LZMA -> Lua 5.1 bytecode; 808/809 scripts, the same
+> single `options.lua` failure the record reports), so every caller was resolved offline:
+>
+>     24%  =?:267 /14c   -> ui/Frame.lua                  <- THE ONE
+>      5%  =?:284 /46c   -> ui/Frame.lua
+>      5%  =?:100 /224c  -> ui_components/Image.lua
+>      3%  =?:194 /69c   -> ui_components/ImageButton.lua
+>      1%  =?:89  /398c  -> ui_components/SlicedImage.lua      1% =?:94 /131c -> SlicedImage.lua
+>      1%  =?:2587/96c   -> gamelogic.lua                      1% =?:2062/768c -> gamelogic.lua
+>      1%  =?:173 /36c   -> ui_components/ImageButton.lua      0% =?:130/131c -> ScrollFrame2.lua
+>      0%  =?:205 /149c  -> menus/main_menu.lua
+>
+> **Every single one resolved to exactly one script.** The selector's Lua cost is the UI FRAMEWORK.
+>
+> **Disassembled, the 24% function is nine lines of Lua:**
+>
+>     function Frame:update(a, b)                  -- Frame.lua:267-275, 14 instructions
+>       for _, child in ipairs(self.children) do
+>         if child.active then child:update(a, b) end
+>       end
+>     end
+>
+>     function Frame:draw(x, y, sx, sy, rot, mode) -- Frame.lua:284-297, 46 instructions
+>       x = x or 0; y = y or 0; sx = sx or 1; sy = sy or 1; rot = rot or 0; mode = mode or 'draw'
+>       for _, child in ipairs(self.children) do
+>         if child.visible then ...
+>
+> 🎯 **The whole measurement chain collapses into this one pattern.** The widget tree is walked
+> RECURSIVELY TWICE PER FRAME — once to update, once to draw — with `ipairs`. That is simultaneously:
+> `ipairsaux` at 24% of Lua->C calls; `TFORLOOP` as the top bail source at 39.4% and **irreducible
+> precisely because `ipairs`'s iterator is a C function**; `index2adr` at 16,711 calls/frame; and the
+> linear ~2.67 ms per TILE, because each tile is a Frame subtree that gets walked.
+>
+> ⏭️ **THE CANDIDATE FIX IS ONE LINE PER LOOP, and it is the textbook one:**
+>
+>     for _, child in ipairs(self.children) do   ->   for i = 1, #self.children do
+>                                                       local child = self.children[i]
+>
+> A numeric `for` compiles to FORPREP/FORLOOP, which the native VM handles WITHOUT bailing, and calls
+> no C iterator at all. R728's precedent for this probe was exactly this shape — "the fix there was
+> one line of Lua, not a native substitution".
+>
+> ⚠️ **DO NOT SHIP IT ON THIS REASONING. Three things must be checked first:**
+>   1. **Semantics.** `ipairs` stops at the first nil; `#t` on a table WITH HOLES is undefined in Lua
+>      5.1. If `children` is ever sparse the rewrite changes behaviour. Verify before, not after.
+>   2. **It must be MEASURED, not assumed.** This record's rule is that a lever is priced by
+>      experiment; two levers were already killed this session at 2.93% and 1.49% after sounding huge.
+>   3. **Delivery.** Modified Lua must be re-encrypted and shipped via the `data/_aspect/` redirect
+>      (`ABSHIM_ASPECTSUB`), so originals stay bit-identical and `verify_apk` still passes.
+>      `lua_corpus.py` already has the encrypt direction.
+
+> ✅ **R775pu — THE SEMANTICS CHECK PASSES, AND THE DELIVERY PROBLEM IS THE REAL OBSTACLE.**
+> R775pt's candidate fix (`ipairs(self.children)` -> numeric `for`) is only safe if `children` is a
+> dense sequence. Read off `ui/Frame.lua`'s own bytecode, not assumed:
+>
+>     line 46   uses table.INSERT on children (with LEN)   -- appends, stays dense
+>     line 85   uses table.REMOVE on children              -- shifts down, stays dense
+>     lines 119, 221, 235, 254  already use #self.children -- the authors treat it AS a sequence
+>
+> **Five existing call sites already rely on `#children`**, which is the strongest available evidence
+> that `#` is valid on it. So the rewrite is semantically sound for the table as maintained.
+>
+> ⚠️ **One residual difference, and it is not hypothetical.** `Frame:update` calls `child:update()`
+> inside the loop, and a child could remove itself. `ipairs` re-reads the table each step; a numeric
+> `for` caches `#c` at FORPREP and would index past a shrunken table. The guard is one token:
+>
+>     local c = self.children
+>     for i = 1, #c do
+>       local child = c[i]
+>       if child and child.active then child:update(a, b) end
+>     end
+>
+> ⛔ **BUT THE SHIPPED SCRIPTS ARE BYTECODE, NOT SOURCE — and that is the actual blocker.** The corpus
+> decrypts to Lua 5.1 bytecode with a **4-byte `lua_Number`** (an unusual build: integers, not
+> doubles). Editing a loop is not a byte patch: `ipairs`+TFORLOOP and FORPREP/FORLOOP differ in
+> instruction count, register allocation and jump offsets. Delivering this fix needs ONE of:
+>   1. a Lua 5.1 compiler built with the SAME `lua_Number` width and endianness, to recompile a
+>      decompiled+edited `Frame.lua` (the record says 808 scripts were already decompiled once, so
+>      the decompiler half exists);
+>   2. or a hand-assembled replacement for just those two functions, re-emitting the proto with
+>      corrected jumps — smaller in scope, but bytecode surgery.
+> Either way it then re-encrypts (AES-256-CBC -> LZMA; `lua_corpus.py` has the encrypt direction) and
+> ships through the `data/_aspect/` redirect so originals stay bit-identical and `verify_apk` passes.
+>
+> 🧭 **So the honest status: the cause is NAMED and the fix is DESIGNED, but it is not one line of
+> work — it is a Lua toolchain.** That is a bigger commitment than R728's precedent implied, and the
+> estimate should say so rather than promise "one line of Lua". **It must still be measured after
+> building, not assumed**: this session already killed two levers that sounded larger than this one.
+
+> ⚠️ **R775pv — [CORRECTED BY R775qa BELOW: THE SERIALISER ALREADY EXISTED IN THE TREE. I DID NOT
+> GREP FIRST.]** A BYTE-EXACT LUA 5.1 SERIALISER, VALIDATED ON ALL 808 SCRIPTS.** R775pu called the toolchain the real obstacle. It is now built, and it needed neither a
+> 32-bit `luac` nor a decompiler.
+>
+> **Why the obvious routes failed, measured not assumed:**
+>   * `luac` must be 32-bit for the dump header to carry `sizeof_size_t = 4`; `gcc -m32` in the
+>     container dies with *"cannot find Scrt1.o"* — no multilib, and installing it needs network in a
+>     build that is deliberately `--network none`.
+>   * stock `unluac`/`luadec` "assume an 8-byte double, so they mis-walk the constant table" — the
+>     record's own words. The corpus is `lua_Number = 4-byte FLOAT`
+>     (header `1b4c7561 51 00 01 04 04 04 04 00`), which is an unusual build.
+>
+> **So the write path was built directly instead** — the mirror of `lua_corpus.py`'s `Undump`.
+> Lua 5.1.5 source was downloaded (sha256 `2640fc56a795f29d28ef15e1…`, the published tarball) and is
+> useful as reference, but the serialiser needs no compiler at all.
+>
+> ✅ **THE ONLY ACCEPTABLE PROOF, and it passes:**
+>
+>     round-trip: 808 byte-exact, 0 differ, 0 errored
+>
+> `dump(undump(x)) == x` for EVERY script in the corpus. A serialiser that merely produced something
+> *loadable* would hide precisely the field-width and ordering errors that matter here — this one
+> reproduces the shipped bytes exactly, including the 4-byte float constants, the `lineinfo`,
+> `locvars` and `upvals` tables that a lossy writer would quietly drop.
+>
+> ⏭️ **The pipeline for the `ipairs` fix is now end-to-end and every stage exists:**
+>
+>     decrypt (lua_corpus.py)  ->  undump  ->  replace the two loop protos in ui/Frame.lua
+>       ->  dump byte-exactly  ->  re-encrypt (lua_corpus.py has the direction)
+>       ->  ship via data/_aspect/ (ABSHIM_ASPECTSUB), originals untouched, verify_apk still passes
+>
+> **What remains is the one genuinely hard step: hand-assembling the replacement loop.** The target is
+> 14 instructions today; a numeric `for` needs FORPREP/FORLOOP, a `#` (LEN), one new constant, and
+> corrected jump offsets. That is bytecode assembly, and it must be verified by loading the result —
+> **round-trip proves the WRITER, not the EDIT.**
+
+> ✅✅ **R775pw — THE `ipairs` -> NUMERIC-`for` EDIT IS ASSEMBLED AND PROVEN BEHAVIOURALLY IDENTICAL,
+> IN A REAL LUA VM. Six cases, including mutation-during-iteration.**
+>
+> **The edit.** `Frame:update` (line 267) rebuilt from 14 instructions to 17, entirely in bytecode:
+>
+>     before: GETGLOBAL ipairs; GETTABLE children; CALL; ... TFORLOOP; JMP        <- C iterator per element
+>     after:  GETTABLE children; LOADK 1; LEN; LOADK 1; FORPREP; ... FORLOOP      <- no C call at all
+>     opcodes now [6,1,20,1,32,6,26,22,6,26,22,11,0,0,28,31,30]
+>     TFORLOOP present? False    FORPREP/FORLOOP present? True    maxstack 12 -> 13
+>
+> The opcode numbering was not guessed: the shim's own bail table names TFORLOOP=33, CALL=28, LEN=20,
+> FORPREP=32, which pins the Lua 5.1 numbering used here.
+>
+> **How it was executed without multilib.** A 32-bit `luac` is impossible in the container
+> (`gcc -m32` -> "cannot find Scrt1.o"), so instead Lua 5.1.5 was built 64-bit **with
+> `LUA_NUMBER float`** (verified: `1/3` prints `0.3333333`, i.e. float precision), and the patched
+> proto was re-emitted through the parameterised dumper with a HOST header (`size_t = 8`) into a
+> minimal wrapper chunk — `CLOSURE; RETURN` — that hands back just the function. That isolates the
+> edit from Frame.lua's module dependencies entirely.
+>
+> **The differential test** ran the ORIGINAL and PATCHED functions against identical fake frames:
+>
+>     empty            ok/ok   (nothing)              == (nothing)              MATCH
+>     all active       ok/ok   1|2|3                  == 1|2|3                  MATCH
+>     some inactive    ok/ok   1|3|5                  == 1|3|5                  MATCH
+>     none active      ok/ok   (nothing)              == (nothing)              MATCH
+>     single           ok/ok   1                      == 1                      MATCH
+>     removes itself   ok/ok   1|3                    == 1|3                    MATCH   <- the hard one
+>     ALL CASES MATCH
+>
+> ⚠️ **The last row is the one that mattered** and it is why the `child and` guard exists: a numeric
+> `for` caches `#c` at FORPREP, so a child removing itself mid-walk could index past the end. It does
+> not — and note the patched version reproduces the ORIGINAL'S QUIRK exactly (both skip the shifted
+> element). **Preserving a quirk is the correct outcome for a performance edit**; "fixing" it here
+> would be a behaviour change smuggled in under a speed change.
+>
+> ⏭️ **Remaining to ship:** apply the same rewrite to `Frame:draw` (line 284, the 5% entry, 46
+> instructions and a more complex body), re-encrypt (`lua_corpus.py` has the direction), deliver via
+> `data/_aspect/` so originals stay bit-identical, and then **MEASURE on the A56** — this session has
+> already killed two levers that sounded bigger than this one, and a behavioural proof is not a
+> performance proof.
+
+> ✅✅✅ **R775px — BOTH HOT LOOPS REWRITTEN AND PROVEN: 14 differential cases, all MATCH.**
+> `Frame:draw` (line 284) is the harder of the two and is now done as well: 46 -> 49 instructions.
+>
+> **The register constraint is the whole difficulty and is worth writing down.** FORPREP/FORLOOP own
+> `R(A)..R(A+3)`, so with the loop base at R8 the children table CANNOT live in R8..R11 — it is parked
+> at R12 (which FORLOOP never touches), `child` moves to R13, and every scratch register in the body
+> shifts up one: `maxstack` 20 -> 21. Getting that wrong would corrupt the loop counter rather than
+> fail loudly, which is why the test below runs the real transform arithmetic.
+>
+>     draw, before: GETGLOBAL ipairs; CALL; ... TFORLOOP A=8; JMP
+>     draw, after:  GETTABLE R12=children; LOADK; LEN; LOADK; FORPREP A=8; ... FORLOOP A=8
+>
+> **Differential results (original vs patched, identical inputs, real Lua 5.1 VM):**
+>
+>     update: empty | all active | some inactive | none active | single | removes-itself   6/6 MATCH
+>     draw:   empty | all visible | some hidden | tag filter | tag nil | mode=paint
+>             | defaults(nils) | removes-itself                                            8/8 MATCH
+>
+> The draw rows check the ARITHMETIC, not just which children are visited: `draw(11,22,8,15,11)` is
+> `1+self.x, 2+self.y, 4*self.scaleX, 5*self.scaleY, 6+self.angle` with self = (10,20,2,3,5), and the
+> nil-defaults row gives `draw(10,20,2,3,5)` — i.e. the six `or` defaults still work. A register-shift
+> error would have shown up here as wrong numbers rather than a crash.
+>
+> **Frame.lua: 6,917 -> 7,210 bytes.** Both loops now compile to FORPREP/FORLOOP, which the native VM
+> runs without bailing and which call NO C iterator — removing, in principle, `ipairsaux` (24% of
+> Lua->C calls) and TFORLOOP (39.4% of VM bails) for the two hottest walks in the UI framework.
+>
+> ⏭️ **Still not a performance claim.** Next: re-encrypt, ship via `data/_aspect/scripts/ui/Frame.lua`
+> (ABSHIM_ASPECTSUB), install, and measure the grid against tonight's evidenced baseline of
+> **15.81 fps / median 58 ms**. Two levers already died this session at 2.93% and 1.49% after sounding
+> larger than this; this one gets the same treatment.
+
+> 🏆🏆🏆 **R775py — IT WORKS ON THE PHONE: +16% fps ON THE LEVEL SELECTOR, DISJOINT ARMS, SAME PIXELS.
+> The first measured performance win of this thread.**
+>
+> The patched `ui/Frame.lua` was shipped into a copy of the OWNER'S OWN play build — the encrypted
+> script added at `assets/data/_aspect/scripts/ui/Frame.lua`, originals untouched, re-signed with the
+> committed debug keystore. **No `build_apk.sh` change was needed to measure**, which is the point:
+> price the lever before paying to productionise it.
+>
+> ✅ **The redirect provably fired** (this is not an assumption that the new script loaded):
+>
+>     [aspectsub] #1 'data/scripts/ui/Frame.lua' -> 'data/_aspect/scripts/ui/Frame.lua'
+>
+> **The measurement — A56, level grid, screen confirmed by pixel sample on every sample:**
+>
+>     unpatched   15.33  15.65  16.64 fps      median frame interval 58 ms  (all three)
+>     PATCHED     18.24  18.26  18.34  19.08   median frame interval 50 ms  (all four)
+>
+> **The ranges are DISJOINT** (baseline max 16.64 < patched min 18.24) and the median interval steps
+> cleanly 58 -> 50 ms in every single sample of each arm. That is +16% fps and -14% frame time, from
+> rewriting two loops. 0 dropped / 0 janky in both arms.
+>
+> 🚨 **AND THE RENDERING GATE PASSES, which is mandatory for a draw-path change.**
+> `screen_equiv.sh` scores the patched grid **3 against a threshold of 16** vs the baseline capture —
+> and the shot was READ, not just scored: all 21 tiles, every star rating identical to baseline, HUD
+> counters, background, back button, 148/189, the animating bird. The record's own rule exists because
+> ROWFAST was byte-perfect over 38,001 rows and drew a flat yellow menu; this one draws the game.
+>
+> **Why it works, restated in one line:** a numeric `for` compiles to FORPREP/FORLOOP, which the
+> native VM executes WITHOUT bailing and which call no C iterator — so `ipairsaux` (24% of Lua->C
+> calls) and TFORLOOP (39.4% of VM bails) both drop out of the two hottest walks in the UI framework.
+>
+> ⏭️ **What is NOT yet done, and should not be claimed:**
+>   1. **Productionising.** This was measured via APK injection. Shipping it properly needs a
+>      `build_apk.sh` step (patch Frame.lua into `_aspect` under its own flag + naming rule), which
+>      invalidates every pinned artifact and costs a full `rebuild_pinned` — the same bill the LUAWHO
+>      wiring is paying right now.
+>   2. **The other UI files.** `Image.lua` (5%), `ImageButton.lua` (3+1%), `SlicedImage.lua` (1+1%),
+>      `ScrollFrame2.lua` — together roughly another 10% of Lua->C calls, all the same `ipairs`
+>      pattern, none touched yet.
+>   3. **Other screens.** Only the level grid was measured. The episode list (14.5 fps) uses the same
+>      framework and should benefit; gameplay (31 fps) may not.
+>   4. **A long soak.** Fourteen differential cases and four fps samples are not a playthrough.
+
+> 📈 **R775pz — THE WIN IS BIGGER ON THE EPISODE LIST THAN ON THE GRID, and it lands exactly where the
+> owner complained.** Same patched APK, same method, screens read not assumed:
+>
+>     screen          before (evidenced)        after (patched)            change
+>     episode list    14.3 / 14.8 fps, 66 ms    19.40 / 19.21 / 20.76 fps, 50 ms   +35% fps, -24% frame time
+>     level grid      15.33 / 15.65 / 16.64,58  18.24 / 18.26 / 18.34 / 19.08, 50  +16% fps, -14%
+>     main menu       ~55 fps, 16 ms            59.33 fps, 16 ms                   unchanged (already fast)
+>
+> **The median frame interval is the cleanest signal**: 66 -> 50 ms and 58 -> 50 ms, identical in
+> every sample of every arm, while the main menu stays at 16 ms. A change that only moves the SLOW
+> screens and leaves the fast one alone is what a real fix looks like; a measurement artifact would
+> not respect that boundary.
+>
+> The episode-list screenshot was READ: every card renders (Mighty League, Tutorial 28/45, Poached
+> Eggs 3,387,100 / 148/189 / 0/63, and the rest), with art, scores, stars and feathers intact.
+>
+> 🎯 **In the owner's own terms:** the two screens they singled out — "the level selector is extremely
+> slow, embarrassing" — now run 16-35% faster with pixel-identical output, from rewriting two loops in
+> one Lua file. Gameplay (31 fps) is untouched by this change, which is consistent: `Frame:update` /
+> `Frame:draw` walk the UI widget tree, and a level is mostly physics and sprites, not widgets.
+
+> ⛔🧭 **R775qa — I REBUILT A SERIALISER THAT WAS ALREADY IN THE TREE. The memory's first rule is
+> "grep the record before building anything", and this is what skipping it costs.**
+> R775pv describes writing a Lua 5.1 bytecode writer from scratch because a 32-bit `luac` was
+> impossible and stock decompilers mis-read the 4-byte-float format. All of that is true. What is
+> also true is that **`port/tools/patch_level_camera.py` has had `Undump`, `Dump`, `unwrap`,
+> `decrypt_bytes`, `wrap` and `encrypt_bytes` all along** — `patch_camera_aspect.py` imports them and
+> the shipped ASPECTSUB level scripts are produced with them. I found it only when I went to
+> productionise, by reading how the camera patcher writes into `_aspect/`.
+>
+> **The cost was an hour of duplicated work**, and the tell was available at the very start: the
+> deliverable already ships 1,067 rewritten `.lua` files, so *something* in this repo could obviously
+> write Lua bytecode. I reasoned from "stock tools can't read this format" straight to "so I must
+> build one", skipping "what does this repo already do about it".
+>
+> ✅ **The one thing worth keeping from the detour is the VALIDATION, and it applies to the existing
+> code.** The in-tree `Dump` had only per-file round-trips at its call sites; run corpus-wide it is
+>
+>     patch_level_camera.py Dump(u).chunk():  808 byte-exact, 0 differ, 0 errored
+>
+> — the same result my duplicate produced, so the shipped writer is now known sound across the whole
+> corpus rather than on the files it happened to touch. **The production patcher will use the
+> EXISTING primitives**, not the scratchpad copy, so there is one writer in the tree and not two.
