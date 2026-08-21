@@ -57778,3 +57778,243 @@ reliably catches.
 > ✅ **This also confirms the fix is safe rather than merely plausible.** Because the producer only
 > needs the monitor to append, shrinking the consumer's region to copy-and-clear leaves the producer
 > blocked for microseconds. Nothing else in either method touches the list.
+
+> 🧷🧷 **R775qr — BUG #7 AND BUG #8 ARE THE SAME EVENT. The freeze recorded as "TRIGGER AND CAUSE
+> UNKNOWN" has a thread dump, and it has had one since the night it happened.**
+>
+> BUG #7 (ONDEVICE.md, R775pg) documents an unrecoverable freeze on the owner's phone: a LOADING
+> overlay, zero frames presented for minutes, Android's not-responding dialog, recoverable only by
+> `am force-stop`. It names the hung process:
+>
+>     pid 14886 (the hung process)     10 throws
+>
+> The ANR captured off the phone on 2026-08-21 before disconnection is **`PID: 14886`,
+> `Timestamp: 2026-08-20 22:17:50`**. Same process, same night. **The dump everyone wanted was sitting
+> in `dropbox` the whole time**, and what was missing was not an instrument but the idea of asking
+> Android for the thread state of a process we already knew the pid of.
+>
+> **It explains every symptom BUG #7 lists, including the two that made it look mysterious:**
+>
+>     zero frames for minutes      GraphicsThread is blocked in shim_call acquiring G.bel, so
+>                                  onDrawFrame never completes — nothing can present
+>     ANR dialog                   main is blocked on the Java input monitor GraphicsThread holds
+>     process S (sleeping), ~7%    both threads are parked on futexes, not spinning
+>     "log still advancing"        other threads (audio callback, binder) are untouched and keep
+>                                  logging — which is exactly why every liveness signal read HEALTHY
+>     only force-stop recovers     nothing in the app can break a mutex someone else holds
+>
+> That fourth line is the resolution of BUG #7's own durable lesson. It concluded *"every liveness
+> signal this repo owns read HEALTHY during a total freeze"* and credited presented-frame counting as
+> the only instrument that saw it. True — and now explained: **the freeze is two threads deep in
+> futexes while the rest of the process is fine.** A per-process liveness check cannot see a
+> two-thread deadlock. A thread dump can, and costs one `dumpsys dropbox` call.
+>
+> ⚠️ **What this does NOT establish, and I am not going to repeat R775qp's mistake.** The trace shows
+> the BEL held by the mixer's carrier parked in `idle_wait_pick`. That is the state at the instant of
+> the dump; it does not prove the carrier would never have released it, nor say why the guest reached
+> a point with no runnable green thread. **The lock chain may be the mechanism by which an underlying
+> guest stall became unrecoverable, rather than the root cause of the stall.** Those are different
+> claims and only the first is evidenced.
+>
+> 🔁 **Also retracted here: the memory index still said "BUG #7: tapping MIGHTY LEAGUE ANRs the game
+> forever".** ONDEVICE.md retracted both halves of that on 2026-08-20 — MIGHTY LEAGUE opens correctly
+> at 13.2 fps, and a healthy process throws the same `HttpRequestException` and keeps running. The
+> index went on advertising the refuted version for a day. → [[promotion-leaves-no-retraction]]
+>
+> **Net: BUG #7 moves from "cause unknown" to "thread state known, root cause open", and its severity
+> argument now carries BUG #8's fix.** An unrecoverable freeze requiring force-stop is a much stronger
+> case for shrinking that monitor than "an ANR you can dismiss" was.
+>
+> 🔦 **THE ROOT-CAUSE INSTRUMENT IS ALREADY SHIPPING, AND NOBODY HAS EVER READ ITS OUTPUT.** The ANR
+> trace cannot answer *why* the guest had no runnable thread, because the guest's green threads live
+> inside our scheduler and ART cannot see them — it dumps host threads only. But `idle_wait_pick`
+> calls `sched_dump_state(S)` every 8 seconds while it is stuck, and that is **not** behind an
+> `#ifdef`:
+>
+>     sched.c:  { static uint64_t s_last=0;
+>                 if(now - s_last > 8000000000ull){ s_last=now; sched_dump_state(S); } }
+>     sched.c:10  #define SLOG(...) __android_log_print(4,"abshim",__VA_ARGS__)   /* unconditional */
+>
+> Verified in the artifact rather than the source — the string is in the **play build the owner
+> actually runs**: `strings` on `lib/arm64-v8a/libAngryBirdsClassic.so` of `563c5179818efd2c` finds
+> `[sched-dump] nthreads=%d cur=%u runq=%s` (and correctly does NOT find `idlenap`, which is
+> SLOWCALL-only). `sched_dump_state` prints, per live green thread, its state, its `wait_kind`
+> (`0 NONE 1 MUTEX 2 COND 3 JOIN 4 RWLOCK_RD 5 RWLOCK_WR 6 ONCE 7 SLEEP`), its wait object and its
+> `resume_pc` RG_ENGINE-relative — i.e. exactly which guest primitive each thread is parked in and
+> where it will resume.
+>
+> **So during BUG #7's minutes-long freeze the phone was logging the answer every 8 seconds, and the
+> capture was never taken.** BUG #7's own write-up says the process was *"`S (sleeping)` at ~7% CPU
+> with its log still advancing"* — that advancing log almost certainly contained `[sched-dump]`. It is
+> gone now: logcat is a ring buffer and the freeze was 2026-08-20.
+>
+> ✅ **Standing instruction for the next occurrence, which costs one command and closes the question:**
+>
+>     adb logcat -d > freeze.txt          # BEFORE force-stopping — force-stop is fine after
+>     grep -A20 'sched-dump' freeze.txt
+>
+> A thread stuck `BLOCKED` with a **stable `resume_pc` across successive dumps** is the guest-side
+> stall, and its `wk` names the primitive it is parked on. That is the root cause BUG #7 is missing,
+> and unlike everything else here it needs no new code — only for someone to be holding a cable when
+> it happens.
+>
+> 📐 **AND HERE IS WHAT HEALTHY LOOKS LIKE, so the next capture is interpretable instead of just
+> alarming.** From `reports/soak_hang_evidence.txt`, an ordinary dump during play:
+>
+>     [sched-dump] nthreads=8 cur=8 runq=n
+>       gt[0] id=1 st=5 wk=0 obj=0x0        resume=+0x1da900 dl=0
+>       gt[1] id=2 st=4 wk=3 obj=0x8        resume=+0x88e625 dl=0              <- JOIN
+>       gt[2] id=3 st=4 wk=7 obj=0x0        resume=+0x8a5f80 dl=15293711617    <- SLEEP, deadline set
+>       gt[3] id=4 st=4 wk=2 obj=0x50220084 resume=+0x72fcb8 dl=0              <- COND
+>       gt[4] id=5 st=4 wk=7 obj=0x0        resume=+0x8a5f80 dl=15294657958    <- SLEEP
+>       gt[5] id=6 st=4 wk=7 obj=0x0        resume=+0x8a5f80 dl=15294674579    <- SLEEP
+>
+> **Two things follow, and the second one matters.** First, `runq=n` with every thread blocked is the
+> NORMAL state — `idle_wait_pick` is entered constantly, so **the BEL is held across a nap all the
+> time**, not just when something is wrong. Second, the three SLEEP deadlines are within ~1 ms of each
+> other, so the nap is ~1 ms and nothing queues behind it. That is precisely why `[belshare]` reports
+> input waits of 0-11 ms in ordinary play (R775qq) — **the mechanism is always armed and is harmless
+> until the deadlines spread out.**
+>
+> So the pathological signature to look for is not the presence of a nap. It is a dump whose blocked
+> threads carry **far-future or absent deadlines** with a `resume_pc` that is **identical across
+> consecutive dumps** — the shape `sched_dump_state`'s own comment describes as "parked on a cond/join
+> that no one will signal". That distinction is what makes the standing instruction above worth
+> issuing: a single dump proves little, and two dumps 8 s apart prove it.
+>
+> 🎯 **AND THE PATHOLOGICAL SHAPE IS ALREADY IN A CAPTURE WE HAVE.** `reports/soak_hang_evidence.txt`,
+> second dump, `nthreads=16 cur=2 runq=n`:
+>
+>     gt[2] id=3  st=4 wk=7 SLEEP                 resume=+0x8a5f80 dl=15495660163
+>     gt[4] id=5  st=4 wk=7 SLEEP                 resume=+0x8a5f80 dl=15496466774
+>     gt[5] id=6  st=4 wk=7 SLEEP                 resume=+0x8a5f80 dl=15497157684
+>     gt[7] id=14 st=4 wk=7 SLEEP                 resume=+0x8a5f80 dl=15637117817
+>     gt[3] id=4  st=4 wk=2 COND  obj=0x50220084  resume=+0x72fcb8 dl=0            <- untimed
+>     gt[6] id=7  st=4 wk=2 COND  obj=0x502478c4  resume=+0x72ffac dl=25094758768  <- 9.46 s OUT
+>
+> Four sleepers bunched within ~1.5 ms of each other at ~15.5 s, one untimed cond waiter, **and one
+> timed cond waiter whose deadline is 9,457,640,951 ns — 9.46 seconds — beyond the last of them.**
+>
+> `idle_wait_pick` naps to the EARLIEST deadline. While the bunched sleepers exist the nap is ~1 ms and
+> nothing queues behind it. **The moment they are gone and `gt[6]` is the earliest, the nap becomes up
+> to 9.46 seconds — with `G.bel` held throughout** (R775qp). An ANR needs five. So the freeze does not
+> require anything exotic to go wrong: it requires the short-deadline sleepers to stop existing while
+> this one waiter is still parked, which is an ordinary scheduling coincidence, not a corruption.
+>
+> This also matches the record's earlier device dump, which showed *"3 `WK_COND` waiters, one 6.4 s
+> out"* — same shape, same order of magnitude, on the phone rather than the mirror.
+>
+> ⚠️ **Still not the root cause, and I am labelling it as what it is:** a candidate mechanism with a
+> concrete instance, not a demonstrated cause of the 2026-08-20 freeze. Nobody has shown these two
+> dumps came from a stalled moment, nor that `gt[6]` was ever actually the earliest. The test is the
+> one already stated — two consecutive `[sched-dump]`s during a freeze — and it is cheap.
+>
+> 🔧 **But it does make the record's own proposed fix concrete and cheap.** `resume=+0x72ffac` is the
+> guest call site that set this wait up (and `gt[3]`'s `+0x72fcb8` is 0x2f4 earlier — the same routine),
+> so the deadline has an identifiable owner in `eng.dis`. **Capping a guest cond deadline the way
+> `l_poll` already caps its nap is a one-value change that bounds the BEL hold directly**, needs no
+> lock-order surgery, and is independent of the `timedlock` fix in R775qs — the two attack the same
+> freeze from opposite ends and could ship separately.
+>
+> 🔬 **What the resume address does and does not buy, checked rather than assumed.** At `+0x72ffac`
+> in `reports/eng.dis`:
+>
+>     72ffa8:  bl   0x37764 <.plt+0x968>
+>     72ffac:  cmp  r0, #110            <- ETIMEDOUT
+>
+> So the guest called a PLT import and immediately tests for **ETIMEDOUT (110)** — a timed wait,
+> independently agreeing with the shim's own `wk=2` (WK_COND) classification. Two instruments, same
+> answer. The PLT target itself resolves through the GOT at runtime, so `eng.dis` cannot name it
+> statically; the ETIMEDOUT test is the identification.
+>
+> ⛔ **`startfn` does NOT identify the subsystem, and a future session should not spend a day on it.**
+> Every thread in the dump — the four sleepers and both cond waiters — carries `startfn=+0x88e679`.
+> That is the `std::thread` trampoline (the nearest symbol in `eng.dis` is
+> `_ZNSt6thread5_ImplISt12_Bind_simpleIFPFvSt8functionIFvvEEE...`), i.e. every worker in the engine
+> enters through it. It discriminates nothing. The only distinguishing field is the **wait object**
+> (`gt[6]` on `obj=0x502478c4/mtx=0x502478c0`, `gt[3]` on `0x50220084/0x50220080`), and those are
+> heap addresses that mean nothing without a live process to resolve them against.
+>
+> **So naming the owner of the 9.46 s deadline requires a live capture, not more archaeology** — which
+> is the same conclusion the standing `adb logcat` instruction already reaches, and a reason not to
+> keep mining this file. This is where the offline thread ends.
+
+> 🛠️ **R775qs — THE BUG #7/#8 FIX DESIGN, AND WHY THE DEX REWRITE IS THE WRONG ONE.** Design only;
+> nothing is implemented, and the frequency question is still unanswered.
+>
+> R775qq named the textbook fix — shrink `handleEvents`'s `synchronized` region to copy-and-clear and
+> dispatch outside it. Correct in the abstract, and the wrong tool here. Costing it honestly against
+> the bytecode actually in front of us:
+>
+>     handleEvents  regs=7 ins=1 outs=5 tries=2 units=118
+>
+> Only six locals, two try ranges, and a `packed-switch` dispatching on `m_eventClass`. Restructuring
+> it means adding a copy reference (a new register — and parameter registers are the HIGH ones, so
+> bumping `registers_size` shifts them), re-forming the loop, and rebuilding both try/catch ranges and
+> the switch payload offsets. **That is a rewrite of a live input path, in a file this project has
+> never written to, with no device left to test it on.** `dex_method_dump.py` can now READ dex; it
+> cannot write it, and "verify and skip are DIFFERENT PROGRAMS" (R775km) applies exactly as it did to
+> ROWFAST.
+>
+> ✅ **The cheaper fix is in code we own, and it is behaviour-preserving by construction.** The block
+> is `shim_call` doing `pthread_mutex_lock(&G.bel)` on a lock somebody holds for seconds. Replace it
+> with `pthread_mutex_timedlock` for the input entries only:
+>
+>     acquired within the timeout   -> proceed EXACTLY as today, bit for bit
+>     timed out                     -> stash the event and return to Java
+>
+> The Java monitor is released either way, so `main` never blocks on `onKeyDown`, so **Android never
+> raises the ANR and the freeze stays a freeze**. The stashed event is delivered at the next entry
+> that gets the BEL, so nothing is dropped.
+>
+> **Why this is low risk in the specific way that matters:** the fast path is unchanged. `[belshare]`
+> shows input BEL waits of 0-11 ms in ordinary play, so a timeout of even a few hundred ms is never
+> reached during normal use — the new branch is dead code except in a state that is already broken.
+> A fix that cannot alter the common path cannot regress it, which is the opposite of the dex rewrite,
+> where every input event takes the new code.
+>
+> ⚠️ **What it does NOT do, stated plainly so nobody sells it as more:** the game is still frozen while
+> the BEL is held. This converts *"Android kills it / the user force-stops it and loses the session"*
+> into *"the app is unresponsive for N seconds and then continues"*. It is a severity fix, not a
+> performance fix, and it does not touch the guest stall underneath — which remains BUG #7's real open
+> question.
+>
+> 📋 **Order of work, unchanged by this design:** measure first. A timeout needs a number, and the
+> only honest source for one is the distribution of real BEL waits on the input entries — which the
+> existing `[belshare]` bucket cannot give, because it aggregates `nativeInput` with everything else
+> in "other" (R775qq). That is one small probe, on the mirror, before any fix.
+
+> 🧾 **R775qt — `validate_all` CAUGHT AN INCOMPLETE PROMOTION THAT FIVE OTHER GATES AND A FULL
+> PRECOMMIT MISSED. This is the entry that justifies running it.**
+>
+> The release close-out ran `validate_all` and it returned **1**, on exactly one check:
+>
+>     [FAIL] unexpected added/absent assets: assets/data/_aspect/scripts/ui/Frame.lua
+>     ARTIFACT AUDIT FAIL=1
+>
+> `artifact_audit.sh` compares the shipped APK's assets against the ORIGINAL APK's and permits exactly
+> one addition (`data/script_paths.json`) plus ASPECTSUB's camera-corrected shadows under
+> **`assets/data/_aspect/levels/`**. R775qm's LUAUIFAST promotion introduced a **second shadow category
+> under the same root** — `assets/data/_aspect/scripts/` — and nothing declared it. Precommit passed
+> (75 suites), `test_mirrorparity` passed, `verify_apk` passed, the bare-clone reproduction passed.
+> **Only the artifact-vs-original diff noticed a new file class had entered the APK undeclared.**
+>
+> ⚠️ **The artifact was never wrong; the DECLARATION was missing.** That distinction matters, because
+> the tempting fix — allow the whole `_aspect/` prefix — is refused by the check's own comment:
+> *"Blanket-allowing the prefix would turn this check into a hole exactly where 1067 new files enter
+> the APK."* So the fix mirrors the existing design instead: `_aspect/scripts/` is its own category
+> with its own **shadow-a-real-input** rule, so a stray or misnamed file under it still fails.
+>
+>     [ OK ] 1067 camera-corrected shadow level(s) ... each shadowing a real input level
+>     [ OK ] 1 patched UI script(s) added under _aspect/scripts/, each shadowing a real input script
+>
+> ✅ **And the new rule was shown to FAIL before being trusted** — a legitimate shadow yields no
+> orphans, while a stray (`ui/NotAThing.lua`) and a misnamed one (`ui/Frame.lua.bak`) are both caught.
+> A rule that accepted everything would have satisfied the passing case identically.
+>
+> 📌 **The lesson is the one this repo keeps relearning, in a new place:** a promotion is not finished
+> when the bytes are right and the tests are green. LUAUIFAST needed a naming rule (caught at R775qm),
+> an asset-step default (caught at R775qm), mirror parity (caught at R775qm) — and now an **asset-class
+> declaration**, caught two commits later by the only gate that diffs the artifact against Rovio's
+> original. **Precommit is not validate_all**, and this is the first case where the difference was a
+> real defect rather than a harness that had rotted.

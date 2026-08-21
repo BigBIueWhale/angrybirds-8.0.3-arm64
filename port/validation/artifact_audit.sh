@@ -99,8 +99,15 @@ added = set(ao) - set(ai)
 # stray or misnamed file under that prefix is still a failure. Blanket-allowing the prefix would turn this
 # check into a hole exactly where 1067 new files enter the APK.
 ASPECT_PREFIX = 'assets/data/_aspect/levels/'
-aspect = {a for a in added if a.startswith(ASPECT_PREFIX)}
-rest   = added - aspect
+# R775qt: ABSHIM_LUAUIFAST added a SECOND shadow category under the same _aspect/ root -- patched UI
+# scripts (data/_aspect/scripts/...) shadowing data/scripts/... . It gets its own category and its own
+# shadow-a-real-input rule, for exactly the reason the comment above gives: allowing the whole _aspect/
+# prefix would open a hole precisely where new files enter the APK. This gate FAILED on the promotion
+# commit because the category was new and undeclared -- the check working, not the artifact being wrong.
+SCRIPT_PREFIX = 'assets/data/_aspect/scripts/'
+aspect  = {a for a in added if a.startswith(ASPECT_PREFIX)}
+ascript = {a for a in added if a.startswith(SCRIPT_PREFIX)}
+rest    = added - aspect - ascript
 if rest == EXPECT_ADDED:
     ok("exactly one asset is ours: data/script_paths.json (the level-script VFS manifest the game "
        "normally runtime-stages)")
@@ -113,6 +120,15 @@ if rest == EXPECT_ADDED:
         else:
             ok("%d camera-corrected shadow level(s) added under _aspect/, each shadowing a real input "
                "level; the originals are untouched (ABSHIM_ASPECTSUB)" % len(aspect))
+    if ascript:
+        sorphan = sorted(a for a in ascript
+                         if a.replace(SCRIPT_PREFIX, 'assets/data/scripts/') not in set(ai))
+        if sorphan:
+            bad("%d patched UI script(s) under _aspect/scripts/ shadow NOTHING in the input, e.g. %s"
+                % (len(sorphan), ", ".join(sorphan[:4])))
+        else:
+            ok("%d patched UI script(s) added under _aspect/scripts/, each shadowing a real input "
+               "script; the originals are untouched (ABSHIM_LUAUIFAST)" % len(ascript))
 else:
     bad("unexpected added/absent assets: %s" % ", ".join(sorted(rest ^ EXPECT_ADDED)[:8]))
 

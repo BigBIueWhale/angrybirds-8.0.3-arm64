@@ -36,7 +36,58 @@ NAMED = {0x1d:"monitor-enter", 0x1e:"monitor-exit", 0x0e:"return-void",
          0x76:"invoke-direct/range", 0x77:"invoke-static/range",
          0x78:"invoke-interface/range"}
 
+
+def selftest(dexpath):
+    """Decode EVERY method and require each to land exactly on insns_size.
+
+    A linear decoder with one wrong width desyncs and then prints confident nonsense for
+    the rest of the method -- the failure mode that matters here, because this tool's
+    output was used to argue about a `synchronized` region's extent (R775qq). Landing
+    exactly, across every method in the file, is the check that the width table and the
+    three *-payload sizings are right. It is also the negative control: corrupt one entry
+    in W and this count collapses."""
+    import struct
+    d=open(dexpath,"rb").read()
+    u32=lambda o: struct.unpack_from("<I",d,o)[0]
+    u16=lambda o: struct.unpack_from("<H",d,o)[0]
+    def uleb(o):
+        r=0;s=0
+        while True:
+            b=d[o];o+=1;r|=(b&0x7f)<<s
+            if not (b&0x80):break
+            s+=7
+        return r,o
+    cds=u32(0x60); cdo_off=u32(0x64); ok=bad=0
+    for i in range(cds):
+        cb=cdo_off+i*32; cdo=u32(cb+24)
+        if not cdo: continue
+        o=cdo; sf,o=uleb(o); inf,o=uleb(o); dm,o=uleb(o); vm,o=uleb(o)
+        for _ in range(sf): _,o=uleb(o); _,o=uleb(o)
+        for _ in range(inf): _,o=uleb(o); _,o=uleb(o)
+        for grp in (dm,vm):
+            for _ in range(grp):
+                _,o=uleb(o); _,o=uleb(o); code_off,o=uleb(o)
+                if not code_off: continue
+                n_units=u32(code_off+12); base=code_off+16; p=0; fail=False
+                while p < n_units:
+                    unit=u16(base+p*2); op=unit&0xff
+                    if unit in (0x0100,0x0200,0x0300):
+                        sz=u16(base+p*2+2)
+                        if unit==0x0100: n=(sz*2)+4
+                        elif unit==0x0200: n=(sz*4)+2
+                        else:
+                            ew=u16(base+p*2+2); cnt=u32(base+p*2+4); n=(ew*cnt+1)//2+4
+                    else: n=W.get(op,1)
+                    if n<=0: fail=True; break
+                    p+=n
+                if not fail and p==n_units: ok+=1
+                else: bad+=1
+    print("  decoded exactly: %d    desynced: %d" % (ok, bad))
+    return 1 if bad else 0
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[2] == '--selftest':
+        return selftest(sys.argv[1])
     dex, cls_pat, meth_pat = sys.argv[1], sys.argv[2], sys.argv[3]
     d = open(dex,"rb").read()
     u32=lambda o: struct.unpack_from("<I",d,o)[0]

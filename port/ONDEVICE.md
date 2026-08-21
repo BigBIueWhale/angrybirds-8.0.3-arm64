@@ -643,7 +643,20 @@ the software rasteriser's shader compile, which the phone does not have.
 level selector, episode select, shop, settings — and collect `[slowcall]` lines. The question is
 **which calls exceed 120 ms, how long the worst ones are, and whether the time is BEL-wait or body.**
 
-## 🟠 BUG #7 — **AN UNRECOVERABLE FREEZE + ANR, OBSERVED ONCE. TRIGGER AND CAUSE UNKNOWN.** (2026-08-20, R775pg)
+## 🟠 BUG #7 — **AN UNRECOVERABLE FREEZE + ANR, OBSERVED ONCE. THREAD STATE NOW KNOWN; ROOT CAUSE STILL OPEN.** (2026-08-20, R775pg; updated 2026-08-21, R775qr)
+
+> 🧷 **UPDATE (R775qr): this freeze has a thread dump, and it is the same event as BUG #8.** The ANR
+> pulled off the phone on 2026-08-21 before disconnection is `PID: 14886` — the very process named
+> below as "the hung process" — at `2026-08-20 22:17:50`. It shows `GraphicsThread` blocked in
+> `shim_call` acquiring the emulator's BEL **while holding the Java input `ArrayList` monitor**, and
+> `main` blocked on that monitor in `onKeyDown` -> `processInput`. That accounts for every symptom
+> listed below, including the two that made this look unexplainable: the process reads `S (sleeping)`
+> at low CPU because both threads are parked on futexes, and the log keeps advancing because the
+> other threads are untouched. **Only `force-stop` recovers because nothing in the app can break a
+> mutex another thread holds.** What is NOT established is why the guest reached a state with no
+> runnable green thread — the lock chain may be how an underlying stall became unrecoverable rather
+> than the stall itself. See R775qo/qp/qq/qr in OPEN_FINDINGS.md; trace at
+> `reports/anr/owner_anr_2026-08-20_full.txt`.
 
 ⛔ **THIS ENTRY WAS FIRST PUBLISHED WITH THE WRONG TITLE AND THE WRONG MECHANISM. Both are retracted
 below.** It was written up as *"tapping MIGHTY LEAGUE hangs the game forever because de-phone-home
