@@ -58196,3 +58196,41 @@ reliably catches.
 > once per 8 s, and a 4-minute passive capture yielded 2. The gap figures are real observations, not a
 > distribution — do not quote 13.5/29.0 as maxima. What is solidly established is the SHAPE: a dense
 > sub-millisecond head with multi-second tails.
+
+> ✂️ **R775qw — CORRECTION TO R775qv's PROPOSED FIX. "Cap the guest deadline" is NOT safe, and
+> "cap the nap" does nothing. The only fix that works is still R775qs's BEL release.**
+>
+> R775qv ended by recommending the record's long-standing idea — cap the guest cond deadline the way
+> `l_poll` caps its nap — and called it cheaper than lock surgery. Reading the two assignment sites
+> shows why that is wrong, and the second half of the error is worse than the first:
+>
+>     sched.c:843  sched_cond_wait(S, c, m, deadline_ns)   line 849: cur->deadline_ns = deadline_ns
+>     sched.c:857  sched_sleep(S, duration_ns)             line 861: cur->deadline_ns = now+duration
+>
+> **1. Capping the DEADLINE changes guest semantics.** `deadline_ns` is what `timeout_fire()` uses to
+> wake the waiter with a timed-out result. Shortening it makes the guest's `pthread_cond_timedwait`
+> return **ETIMEDOUT early** — for `rcs::Configuration::fetch` that means the fetch gives up in 250 ms
+> instead of 10 s and is free to retry immediately. Trading one 10 s stall for a retry loop is not
+> obviously a win, and it is exactly the shape R775pg already refuted as a *cause* ("infinite HTTP
+> retry"): do not reintroduce it as a *fix*.
+>
+> **2. Capping the NAP instead accomplishes nothing at all.** If `idle_wait_pick` woke every 100 ms,
+> re-checked, and napped again, `G.bel` would still be held across the whole loop (R775qp) — the
+> carrier never leaves `shim_call`. Input waits for the entire idle period regardless of how finely it
+> is sliced. **A shorter nap is not a released lock.**
+>
+> ⛔ **So the cheap fix does not exist.** What remains is R775qs's design — drop the GEL, broadcast,
+> release and retake the BEL, retake the GEL, then re-derive `earliest` and re-poll the runq — or the
+> Java-side change that stops the monitor being held across `nativeInput` at all. Both are real work
+> and neither should be attempted without hardware to validate on.
+>
+> 🔎 **One more piece of evidence for the de-phone-home link, in the shim's own words.** `sched_sleep`'s
+> header comment reads: *"Used by poll() with no ready fds: a de-fanged phone-home/heartbeat thread
+> polls a dead socket forever and MUST yield here or it busy-spins and starves the cooperative GEL."*
+> The code already knew that neutered phone-home threads park in this scheduler. R775qv identified
+> WHICH one (`rcs::Configuration::fetch`) and measured its 10 s deadline; this comment shows the class
+> was understood when `sched_sleep` was written and its interaction with the BEL was never revisited.
+>
+> **Net: R775qv's measurement stands unchanged; only its closing recommendation is withdrawn.** The
+> mechanism, the naming, and the quantification were all evidence. The fix suggestion was reasoning,
+> and it did not survive reading the two lines it would have edited.
