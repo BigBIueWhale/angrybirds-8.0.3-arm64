@@ -730,6 +730,26 @@ disprove the bug (it was photographed), it narrows it: **the sequence is not suf
 one now; both counts are too small to estimate a rate from. What has changed is that the cheapest
 hypothesis — "these taps cause it" — is eliminated.
 
+### 2026-08-21: A PURPOSE-BUILT WATCHDOG HUNTED IT FOR 9 MINUTES AND FOUND NOTHING
+
+Since every ordinary liveness signal reads HEALTHY through this freeze, the detector has to be
+presented-frame counting. `port/validation/phone_freezewatch.sh` drives an 18-step varied walk (menu / episodes / grid /
+level / cutscene-skip / shop / daily challenge / back at several depths) while polling the frame
+counter, and the instant frames stop advancing for >6 s it freeze-dries the evidence —
+screenshot, full logcat, abshim log, `/proc/<pid>/status`, `dumpsys window` — BEFORE anything
+recovers. That is the harness the original occurrence lacked.
+
+    540 s of continuous navigation, owner's build (8f54707a…)   freezes caught: 0
+
+**Tally so far: observed ONCE (photographed, with an ANR), then zero in (a) an exact-sequence replay,
+(b) a 3-cycle 6-screen soak, and (c) 9 minutes of watchdog-monitored varied navigation.**
+
+⚠️ **This does not mean it is fixed, and it must not be written up that way.** One-in-N with N
+unknown is exactly the shape of the bug this record has been burned by before — bug #5 sits at
+0.201% per level entry, which would also survive ten minutes of hunting untouched. What HAS changed
+is that a detector now exists and can be left running; the evidence bundle it would capture is the
+thing that was missing when it happened the first time.
+
 ### How to pin it — do NOT reason further from the exception log
 
 That is exactly what produced the wrong answer twice.
