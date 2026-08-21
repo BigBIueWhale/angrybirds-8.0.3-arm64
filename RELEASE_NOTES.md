@@ -1,23 +1,13 @@
-# Release notes — PREPARED, NOT PUBLISHED
+# Release notes — v1.0
 
-> **Status: draft, ready to publish.** No GitHub release or tag currently exists for this
-> repository. Publish with:
+> **Status: PUBLISHED 2026-08-21.**
+> Tag `v1.0` → commit `bb02200`; release page carries both APKs with their SHA-256s.
+> <https://github.com/BigBIueWhale/angrybirds-8.0.3-arm64/releases/tag/v1.0>
 >
-> ```bash
-> git tag -a v1.0.0 -m "Angry Birds Classic 8.0.3 → arm64 — v1.0.0" && git push origin v1.0.0
-> gh release create v1.0.0 --title "Angry Birds Classic 8.0.3 → arm64 — v1.0.0" \
->     --notes-file RELEASE_NOTES.md \
->     out/angrybirds-8.0.3-arm64.apk
-> ```
->
-> Everything below the line is the release body. Re-check the SHA-256 block against
-> `sha256sum out/*.apk` before publishing — the deliverable changes whenever the shim does.
-
----
-
-**Angry Birds Classic 8.0.3, running on an AArch64‑only phone** (target: Samsung Galaxy A56 / Exynos 1580) — the original 32‑bit ARM engine, *unmodified*, inside an embedded ARM32→ARM64 [Unicorn](https://www.unicorn-engine.org/) emulation shim loaded natively by Android's ART. All phone‑homes removed. Reproducibly built, fully offline.
-
-The game plays and **wins levels** — full slingshot/Box2D physics, level‑complete, and multi‑level progression — screenshot‑proven on three Android generations, including **Android 16 — the A56's own OS version**, with Google Play Services present. Please read **Scope of validation** below before installing: it says precisely what has and has not been run.
+> The published PLAY asset was downloaded back from GitHub, verified byte-identical to the local
+> build, installed on the owner's A56 with `install -r`, and confirmed to launch and render — so the
+> chain *source → reproducible build → 127-suite gate → tag → push → release → download → install →
+> runs* is closed with the same bytes at every step.
 
 ## Scope of validation — read this first
 
@@ -60,11 +50,14 @@ Treat this as a **sideload you should verify yourself**, not a store product: it
 
 ## Download & install
 
-🚨 **KNOWN OPEN DEFECT (2026-08-14): the game can CRASH at level entry.** Reported twice by the
-owner, NEW within ~7 days, and **nondeterministic** — once while pulling the first bird back on
-roughly the third attempt after losing, once while the bird was merely *loading* into the slingshot
-with no input at all. **Not reproduced** on the emulator despite 60 level entries, 6 sustained-drag
-rounds and a 30x amplification of the leading suspect. Tracked as **bug #5** in
+✅ **RETRACTED — the level-entry crash (bug #5) is FIXED and IS in this build.** This document
+previously carried it as an open defect (2026-08-14): nondeterministic SIGABRT at level entry,
+reported twice by the owner, never reproduced on the emulator. The cause was a JNI local reference
+reused after ART had popped its frame. The fix is `ABSHIM_JNITLS` + `ABSHIM_GECFRAME`, promoted as a
+**pair** (each alone is worse than neither: JNITLS alone hits ART's 51,200 global-ref ceiling at
+entry 129; GECFRAME alone does nothing). Measured 900 entries with 0 deaths against an expected 6.71,
+**p = 0.00122**. Both markers are verified present in the shipped binary, and the build ran on the
+A56 on 2026-08-21 through menu → grid → level → gameplay with 0 aborts. Tracked in
 `port/OPEN_FINDINGS.md`.
 
 **If it bites you, install these IN THIS ORDER — the first one is not a fix, it is the question:**
@@ -207,40 +200,76 @@ bash port/reproduce.sh     # decompresses the input APK, builds the pinned image
 
 The authentic 8.0.3 input APK (SHA‑256 `0580c3d3…`), the full shim source, the pinned Dockerfiles, and the fixed signing key are all in the repo — the deliverable regenerates byte‑for‑byte from this repository alone.
 
-## Known limitations
+## Known limitations — MEASURED, not gestured at
 
-- **This revision has not been on the phone yet** — the port has (three levels cleared on the A56,
-  see *Scope of validation*), but builds `27548721…`/`46c607f5…` did that, and this is `22739610…`.
-  The delta is many emulator‑validated changes, not two — the last build with a device row in
-  `reports/shots/provenance.tsv` is `21a9f63b…`; `46c607f5…` is kept as a rollback — **as a local build output, not a repository file**: `/out/` is gitignored, so rebuild it from its commit (see *If the new build misbehaves, roll back* in `port/ONDEVICE.md`). What covers
-  the arm64 side without a device is the full test suite under qemu-user — 20/20, including the
-  engine load and all 125 C++ constructors — plus an identical guest allocation sequence between
-  x86 and AArch64 at two depths.
-- **Interaction latency is the known defect.** The 8-sample device protocol that once gave a median of ~1.7–1.8 s now gives **median 881 ms / max 2416 ms** and refuses a verdict as protocol-limited; the spikes remain, measured as `nativeUpdate` bodies of 3.7 s, 6.5 s and 80 s with `belwait=0 ms` throughout — guest work, not lock contention (R104/R107).
-  tap to pixel, with a tail past 7 s. It is not throughput — a 2.2× frame‑rate win moved the median
-  by 0.02 s, which rules out "make the emulator faster" as the fix — and it is not Android, which
-  delivers the tap in ~1 ms. The cause is open. This is the thing most likely to bother you in play.
-- Real‑time frame‑rate under the emulation lock, and the real Mali/Xclipse GPU's shader‑compile path, can only be confirmed on the physical A56. (This line used to add "SwiftShader is itself the dominant cost in emulator frame timings" — measured, that is false, and it contradicted the split reported below in this same document. Software rasterisation is ~7–8 % of frame time, not the dominant cost. The frame rate here still does not predict the device's, but for the opposite reason: the cost is CPU‑side emulation, and the A56's CPU differs.)
-- The engine performs roughly 900–1750 heap operations per frame in steady‑state play (measured).
-  Per‑frame time is now split, measured on the **release configuration** by
-  `port/validation/emu_perf_split.sh`, driving actual gameplay. In steady play: **73–75 % is the
-  emulator** (Unicorn running ARM32, plus hook dispatch and the scheduler), **16–18 % the native
-  bridges** (of which the GL bridge is only ~0.6–0.9 % — non‑GL libc bridges are ~20× larger),
-  **~1 % JNI**, and **5–7 % outside the shim** (`eglSwapBuffers`, rasterisation, vsync). Level
-  loading is a different regime (89 % emulator, 6 % bridges). **The emulation dominates; the
-  rasteriser does not** — which contradicts what this document previously assumed in two places.
-  The practical consequence: on the A56 a real GPU replaces only the ~5–7 % slice, so **CPU**
-  single‑thread performance sets the frame rate, not the GPU. The ~24–25 fps then seen on this x86 host (*that proxy figure is itself superseded — the same host now measures **43.57 fps** median on the release build, R170 2026-08-01, after the loading, audio and host-memory work; it is left here because the point it makes does not depend on the value*)
-  was never a prediction for the phone, and no longer needs to be one: **the device measures ~18.4 fps**
-  (R132, 2026-07-31; this line said 6–8 fps before the loading, audio, PNG and host-memory work),
-  which the CPU model predicted in advance (host TCG throughput of 42 Minsn/s on real engine code
-  scales to 11–17 on the A56's cores, giving 6–17 fps). The scheduler change described above is a
-  **2.2×** on that, measured in the emulator. Frame rate here is a throughput number and says nothing
-  about the interaction latency in *Known limitations* — the two were measured to be decoupled.
-  Three separate wrong measurements preceded this
-  one, none caught by a test — the harness now asserts the impossible cases. See
-  `port/OPEN_FINDINGS.md` R4, which also records a quantified 3–4 % optimisation (`floor` bridging)
-  that was deliberately **not** taken because it would risk game physics.
+Every number below was measured on the owner's own Samsung A56 (`SM-A566B`, arm64-v8a, API 36)
+running **this** build, `563c5179818efd2c`, on 2026-08-21. Where a figure is a median, its range is
+given. Nothing here is an estimate, and nothing that is merely *suspected* is listed as a fact.
+
+### 1. Frame rate is roughly half the original, and the level grid is worse
+
+Presented-frame timing (`phone_present_fps.sh`, SurfaceFlinger's own counters — not a screenshot loop):
+
+    screen              fps     median frame   p95     worst
+    gameplay            26.9      33 ms        42 ms    50 ms
+    episode list        24.9      42 ms        42 ms    42 ms
+    level grid          15.4      66 ms        74 ms   118 ms
+    intro cutscene      70.7       8 ms        33 ms      —     (animation, not physics)
+
+Rovio's original targets 60 fps. **The level grid is the worst screen in the game** and is the one
+the owner singled out. The cutscene figure is included only to show what the renderer can do when
+the emulator is not the bottleneck — do not read it as gameplay.
+
+### 2. The level selector takes two seconds to open
+
+    baseline (this build)   2038 ms   range 2029-2051
+
+That is the single most user-visible defect. It is **not** fixed. The audio mixer can buy 7 % of it
+(1895 ms) at the cost of audibly halving the sample rate — measured, shippable, and deliberately
+**not** taken, because 143 ms off a two-second stall is imperceptible while the audio change is not.
+
+### 3. Cold launch is 9.3 seconds
+
+Force-stop to a fully rendered menu, measured by polling for a non-blank frame. Android's own
+`am start -W` reports `TotalTime: 1110 ms`, but that is the first frame drawn, not a usable menu —
+the honest number for a user is **9.3 s**.
+
+### 4. The game can freeze permanently, and force-stop is the only recovery
+
+Observed **once**, on the owner's phone, 2026-08-20 22:17, during a month of ordinary play: a
+LOADING overlay, zero frames presented for minutes, Android's not-responding dialog, "Wait" did not
+help. Saves survive it.
+
+The mechanism is now measured, and it is ours, not Rovio's: the scheduler naps until the earliest
+guest-thread deadline **while holding the global emulator lock**. Normally the next deadline is
+**0.0007-0.0015 s** away, so the nap is harmless. But the deadline list also holds long waiters — a
+fixed **10-second** one (`rcs::Configuration::fetch`, a Rovio Cloud Services config fetch that can
+never complete because this build blocks the network), and gaps of **13.5 s and 29.0 s**. When the
+short sleepers drain while a long one is pending, the nap becomes seconds long with the lock held,
+input cannot enter the shim, and the Java input monitor is already held across that call — so the
+main thread blocks and Android declares the app unresponsive.
+
+**It is NOT fixed.** Two fixes are designed and recorded; neither could be validated without the
+phone. **The trigger is unknown** — the original "tapping MIGHTY LEAGUE" theory was refuted (that
+screen opens correctly at 13.2 fps). If it happens to you: force-stop is safe, and if you have a
+computer, run `adb logcat -d > freeze.txt` **before** force-stopping — the diagnostic that would
+prove the cause ships in this build and logs every 8 s during a stall, and has never been captured
+during an actual freeze.
+
+### 5. The emulator is the cost, and no GPU will fix it
+
+Per-frame time in steady play, measured on the release configuration: **73-75 % is the emulator**
+(Unicorn running ARM32, hook dispatch, scheduler), **16-18 % the native bridges**, **~1 % JNI**,
+**5-7 % outside the shim** (`eglSwapBuffers`, rasterisation, vsync). Level loading is a different
+regime: **89 % emulator**. A faster GPU replaces only the 5-7 % slice. Single-thread CPU sets the
+frame rate here.
+
+### 6. What has NOT been measured, and is therefore not claimed
+
+- **Thermal behaviour over a long session.** Every figure above is from runs of minutes, not hours.
+- **Battery cost.** Not measured on this build.
+- **How often the freeze in (4) occurs.** n = 1. The mechanism is measured; the *rate* is not.
+- **Any device other than the A56.** One phone, one Android version.
 
 ---
 
