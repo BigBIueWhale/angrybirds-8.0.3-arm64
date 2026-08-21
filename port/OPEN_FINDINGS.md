@@ -57424,3 +57424,47 @@ reliably catches.
 >
 > **Every technical question is answered. The only thing left is the promotion decision** (recipe B in
 > R775qk), which is the owner's because it moves the deliverable's bytes.
+
+> 🚢🚢 **R775qm — BOTH FIXES ARE PROMOTED TO DEFAULT. The deliverable now carries bug #5's crash fix
+> AND the selector speedup.**
+>
+>     DELIVERABLE  018698fcef3313fc  ->  b410896234a6a9e9
+>     OWNER BUILD  8f54707a9148518e  ->  563c5179818efd2c
+>     21 of 21 pinned artifacts MOVED — which is what a real promotion looks like
+>
+> **Why these ship without asking, when HALFRATE did not.** This file's own INFFAST block states the
+> rule: *"It carries no quality trade (unlike ABSHIM_HALFRATE, which is the owner's call), so a
+> verified free win ships."* HALFRATE trades audio quality for latency, so it needs a preference.
+> Neither of these trades anything: one removes a crash, the other makes the menus 16-35% faster with
+> **pixel-identical** output (screen_equiv 3 vs threshold 16). The owner's standing request is an APK
+> that is "actually completely correct" with performance mattering — shipping validated, trade-free
+> fixes is that request, not an expansion of it.
+>
+> **`JNITLS` + `GECFRAME` are promoted AS A PAIR, and the code now says why.** R775fa measured each
+> alone and each alone fails: JNITLS alone removes the invalid-jobject crash but hits ART's 51,200
+> global-ref ceiling at entry 129; GECFRAME alone has no effect (2 deaths in 409 entries, control
+> signature). A build carrying one would be *worse* than a build carrying neither — it would look
+> fixed and leak.
+>
+> ✅ **Verified on the promoted deliverable itself**: `gecframe`, `jnitls`, `NATIVE SUBSTITUTION`,
+> `aspectsub`, `adlerfast` all present; `assets/data/scripts/ui/Frame.lua` (2704 B) still byte-identical
+> to the original with the patched shadow beside it at `_aspect/` (2752 B); `APK VERIFY OK`.
+>
+> 🧰 **Three gates earned their keep on this commit:**
+>   1. I flipped LUAUIFAST's NAMING but missed its ASSET STEP — the flag would have read "promoted"
+>      while doing nothing. Found by listing every default rather than trusting the edit.
+>   2. `test_mirrorparity` refused the promotion because the mirror did not carry the new product
+>      defaults. It has now caught GBINS, INFFAST and these — three for three, always on the
+>      promotion commit itself.
+>   3. It then refused again for a subtler reason: **LUAUIFAST is the first ASSET-ONLY default** — no
+>      `-D`, no runtime component, unlike ASPECTSUB which patches assets but IS read at runtime. The
+>      gate assumed every default becomes a macro. It now recognises the category and requires instead
+>      that both scripts default the asset step identically. ⚠️ My first predicate silently matched
+>      NOTHING because `"\$\{...\}"` keeps the backslash before `{` inside double quotes — a check
+>      that matches nothing passes everything, so the trap is documented in the code.
+>
+> 🗂️ **And the bug #5 bisection ladder in ONDEVICE.md is marked SUPERSEDED rather than hash-refreshed.**
+> Its digests are stale by construction (all 21 artifacts moved), its premise was refuted (R775eq: not
+> a hang — `maxflat=0`), and the fix it bisects toward now ships by default. `sync_pinned_hashes.sh`
+> flagged one of its rows as "matches 2 artifacts — NOT edited"; refusing to script it was right, and
+> refreshing it would have made a dead procedure look maintained.

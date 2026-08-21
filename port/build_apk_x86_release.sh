@@ -78,6 +78,17 @@ if [ "${ABSHIM_MIRROR:-0}" = 1 ]; then
     # ABSHIM_MIRROR=1 measurement silently runs the EMULATED decompressor — the same drift GBINS caused
     # above, and test_mirrorparity.sh caught this one too, on the promotion commit itself.
     : "${ABSHIM_INFFAST:=1}"
+    # R775qm: three more PRODUCT DEFAULTS, and the same rule applies for the same reason — a mirror
+    # that omits a product default is not a proxy, it is a different program. test_mirrorparity caught
+    # GBINS, then INFFAST, and now these on their own promotion commit, which is three for three.
+    #   GECFRAME + JNITLS  bug #5's fix. They MUST move together: R775fa measured each alone and each
+    #                      alone fails (JNITLS alone hits ART's 51,200 ceiling at entry 129; GECFRAME
+    #                      alone has no effect). A mirror carrying one of them would be worse than a
+    #                      mirror carrying neither, because it would look fixed and leak.
+    #   LUAUIFAST          ui/Frame.lua's ipairs walks rewritten as numeric for loops.
+    : "${ABSHIM_GECFRAME:=1}"
+    : "${ABSHIM_JNITLS:=1}"
+    : "${ABSHIM_LUAUIFAST:=1}"
 fi
 [ "${ABSHIM_NATIVEMIX:-0}" = 1 ] && MODS="$MODS mixblock"
 [ "${ABSHIM_NATIVEFRAME:-0}" = 1 ] && MODS="$MODS mixblock"
@@ -482,12 +493,12 @@ if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_HTGEN"; fi
 # other threads overwrite, and back guest-visible LOCAL tokens with GLOBAL refs so they decode on
 # whichever host thread the green scheduler resumes on. Released at the same slot-free points as
 # before, so lifetime and leak behaviour are unchanged.
-if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNITLS"; fi
+if [ "${ABSHIM_JNITLS:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_JNITLS"; fi
 # ABSHIM_GECFRAME=1 — R775ey. One JNI local-ref frame stack PER GUEST EXECUTION CONTEXT, which is
 # what handle_table.h has always specified and the code never had. R775ex traced bug #5 to the
 # single shared stack: one context's pop frees another's live locals (the crash) and interleaved
 # activations leave ranges no pop reaches (the leak). Both reproduced and fixed in test_gecframe.c.
-if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GECFRAME"; fi
+if [ "${ABSHIM_GECFRAME:-1}" = 1 ]; then CUTFLAG="$CUTFLAG -DABSHIM_GECFRAME"; fi
 # ABSHIM_CALLERPROF=1 — R775fj. Attributes the hottest bridge symbol to its GUEST CALLER (LR at
 # bridge entry). R775fi measured memcmp at 37.7 M calls and hypothesised Lua string interning; the
 # hot-stub counter names the symbol, not the caller, so this settles it before anything is built.
@@ -1348,7 +1359,7 @@ fi
  # the two scripts precisely so a fix can never exist on one side only.
  # Rewrites ui/Frame.lua's two hot `ipairs` walks as numeric `for` loops; measured on the A56 at
  # +16% fps on the level grid and +35% on the episode list, with pixel-identical output.
- if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+ if [ "${ABSHIM_LUAUIFAST:-1}" = 1 ]; then
    _uisrc="$WORK/assets/data/scripts/ui/Frame.lua"
    _uidst="$WORK/assets/data/_aspect/scripts/ui/Frame.lua"
    [ -f "$_uisrc" ] || { echo "   [FAIL] LUAUIFAST: $_uisrc missing"; exit 1; }
@@ -1363,10 +1374,10 @@ fi
 # reason LUAGC does (an ordinary assignment loses to later rules and the A/B compares one file).
 if [ "${ABSHIM_CALLCOST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callcost.apk"; fi
 # R775py: LUAUIFAST adds an asset, so it changes the shipped bytes and MUST change the name.
-if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+if [ "${ABSHIM_LUAUIFAST:-1}" != 1 ]; then
     case "$X86R_APK" in
-        *luauifast*) ;;
-        *) X86R_APK="${X86R_APK%.apk}-luauifast.apk" ;;
+        *noluauifast*) ;;
+        *) X86R_APK="${X86R_APK%.apk}-noluauifast.apk" ;;
     esac
 fi
 if [ "${ABSHIM_ASSETRO:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-assetro.apk"; fi
@@ -1404,8 +1415,8 @@ if [ "${ABSHIM_LUAVM_VERIFY:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-luavmver
 if [ "${ABSHIM_FRAMEHIST:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-framehist.apk"; fi
 if [ "${ABSHIM_JNIREFLOG:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnireflog.apk"; fi
 if [ "${ABSHIM_HTGEN:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-htgen.apk"; fi
-if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-jnitls.apk"; fi
-if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-gecframe.apk"; fi
+if [ "${ABSHIM_JNITLS:-1}" != 1 ]; then X86R_APK="${X86R_APK%.apk}-nojnitls.apk"; fi
+if [ "${ABSHIM_GECFRAME:-1}" != 1 ]; then X86R_APK="${X86R_APK%.apk}-nogecframe.apk"; fi
 if [ "${ABSHIM_CALLERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-callerprof.apk"; fi
 if [ "${ABSHIM_SHADERPROF:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-shaderprof.apk"; fi
 if [ "${ABSHIM_SLOWSPLIT:-0}" = 1 ]; then X86R_APK="${X86R_APK%.apk}-slowsplit.apk"; fi

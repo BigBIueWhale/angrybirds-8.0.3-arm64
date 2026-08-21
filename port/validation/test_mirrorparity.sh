@@ -97,10 +97,31 @@ fi
 # rather than trusted from a green build.
 PROMOTED=$(awk '/if \[ "\$\{ABSHIM_MIRROR:-0\}" = 1 \]; then/{f=1} f{print} f&&/^fi$/{f=0}' "$X86" \
            | grep -oE 'ABSHIM_[A-Z0-9_]+:=' | sed 's/:=$//' | sort -u)
-NOFLAG=""
+# R775qm: ASSET-ONLY DEFAULTS ARE A THIRD CATEGORY, and this check predates them.
+# ABSHIM_LUAUIFAST substitutes a patched ui/Frame.lua into data/_aspect/ at BUILD time and has no
+# runtime component at all — no `-D`, nothing in the shim reads it. That is unlike ASPECTSUB, which
+# also patches assets but IS read at runtime and so does carry a macro. Requiring a -D for a flag
+# whose whole effect is an asset would force a macro that means nothing, and dropping it from MIRROR
+# would make the mirror silently skip the patch. So the rule for these is PARITY OF THE ASSET STEP:
+# the product's default and the mirror's default for that flag must match. A flag that neither
+# defines a macro nor drives an asset step in both scripts still fails, as it should.
+asset_only(){         # $1 = feature -> 0 if it drives an asset patch in BOTH scripts and no -D anywhere
+    grep -qE -- "-D$1\b" "$PROD" && return 1
+    grep -qE -- "-D$1\b" "$X86"  && return 1
+    # NB: plain substring, not "\$\{...\}". Inside double quotes the shell keeps the backslash before
+    # `{`, so that ERE silently matches NOTHING and every flag looks non-asset — which is exactly how
+    # this predicate failed the first time it ran.
+    grep -qF -- "$1:-1" "$PROD" || return 1
+    grep -qF -- "$1:-1" "$X86"  || return 1
+    return 0
+}
+NOFLAG=""; ASSETONLY=""
 for feat in $PROMOTED; do
-    grep -qE -- "-D$feat\b" "$X86" || NOFLAG="$NOFLAG ${feat#ABSHIM_}"
+    if grep -qE -- "-D$feat\b" "$X86"; then continue; fi
+    if asset_only "$feat"; then ASSETONLY="$ASSETONLY ${feat#ABSHIM_}"
+    else NOFLAG="$NOFLAG ${feat#ABSHIM_}"; fi
 done
+[ -n "$ASSETONLY" ] && ok "asset-only default(s) carry no macro by design and default the SAME in both scripts:$ASSETONLY"
 if [ -z "$NOFLAG" ]; then
     ok "every MIRROR-promoted variable has a -D that reads it"
 else

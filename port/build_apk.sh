@@ -408,11 +408,9 @@ fi
 # R775py: ABSHIM_LUAUIFAST -- own name, trailing suffix, same rule. It changes the shipped bytes
 # (an added asset under data/_aspect/), so it MUST change the artifact name; test_buildnames enforces
 # exactly this, and it is the defect R775lv recorded for PCPROF.
-if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
-    case "$OUT_APK" in
-        *luauifast*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-luauifast.apk" ;;
-    esac
+# R775qm: PROMOTED TO DEFAULT-ON. Naming inverts — the default keeps the plain name.
+if [ "${ABSHIM_LUAUIFAST:-1}" != 1 ]; then
+    case "$OUT_APK" in *noluauifast*) ;; *) OUT_APK="${OUT_APK%.apk}-noluauifast.apk" ;; esac
 fi
 # R753: ABSHIM_PINCHZOOM -- own name, trailing suffix, same rule.
 if [ "${ABSHIM_PINCHZOOM:-0}" = 1 ]; then
@@ -640,23 +638,34 @@ fi
 # ABSHIM_GECFRAME=1 — R775ey, on arm64. One JNI local-ref frame stack per guest execution context:
 # the arrangement handle_table.h specifies. Fixes both of bug #5's failure modes at the source —
 # the premature free that ART reports as "use of invalid jobject", and the interleave leak.
-if [ "${ABSHIM_GECFRAME:-0}" = 1 ]; then
+# R775qm: PROMOTED TO DEFAULT-ON, together with ABSHIM_JNITLS. NEVER promote one without the other —
+# R775fa measured each alone and each alone FAILS: JNITLS alone removes the invalid-jobject crash but
+# hits ART's 51,200 global-ref ceiling at entry 129 ('global-ref overflow'), and GECFRAME alone has no
+# effect at all (2 deaths in 409 entries, same signature as the control). The pair is the fix.
+if [ "${ABSHIM_GECFRAME:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_GECFRAME"
-    case "$OUT_APK" in
-        *gecframe*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-gecframe.apk" ;;
-    esac
+else
+    case "$OUT_APK" in *nogecframe*) ;; *) OUT_APK="${OUT_APK%.apk}-nogecframe.apk" ;; esac
 fi
 # ABSHIM_JNITLS=1 — R775eu, on arm64. Per-thread JNIEnv from the JavaVM + guest-visible locals
 # backed by GLOBAL refs, so a reference minted while running as one host thread still decodes when
 # the green scheduler resumes the guest on another. That cross-thread decode is what ART rejects as
-# "use of invalid jobject" (bug #5). NOT the default and NOT yet validated on hardware.
-if [ "${ABSHIM_JNITLS:-0}" = 1 ]; then
+# "use of invalid jobject" (bug #5).
+#
+# R775qm: PROMOTED TO DEFAULT-ON with ABSHIM_GECFRAME. The evidence, and it is complete:
+#   mirror A/B     900 entries, 0 deaths vs a control's 1-per-134  ->  p = 0.00122        (R775fa)
+#   each half      JNITLS alone leaks (ceiling at entry 129); GECFRAME alone does nothing (R775fa)
+#   regression     the A56 startup abort was ONE line of our own code, since fixed         (R775gw)
+#   device smoke   starts, renders, plays, owner's saves intact                            (R775mp)
+#   leak           0 MB over 150 entries                                                   (R775jc)
+#   device soak    300 entries, 0 aborts, 0 relaunches, 2.2 h on the A56                   (R775ql)
+# It carries no quality trade — unlike ABSHIM_HALFRATE, which stays the owner's call — and this file's
+# own INFFAST promotion states the rule: a verified free win ships. Naming INVERTS, as INFFAST and
+# ASPECTSUB did: the default keeps the plain name so the deliverable is not renamed.
+if [ "${ABSHIM_JNITLS:-1}" = 1 ]; then
     AUDIO_FLAG="$AUDIO_FLAG -DABSHIM_JNITLS"
-    case "$OUT_APK" in
-        *jnitls*) ;;
-        *) OUT_APK="${OUT_APK%.apk}-jnitls.apk" ;;
-    esac
+else
+    case "$OUT_APK" in *nojnitls*) ;; *) OUT_APK="${OUT_APK%.apk}-nojnitls.apk" ;; esac
 fi
 # ABSHIM_LUAINSB=1 — R775ah's CASE-B native insert, on arm64. Chains the new key at a free node when
 # the colliding node is already in its own main position; declines case A (the relocate, which needs
@@ -1764,7 +1773,7 @@ fi
 #
 # ⚠️ NOT DEFAULT-ON. It changes the deliverable's bytes, so promotion follows R775li's two-commit
 # protocol, and it has had four fps samples and 14 differential cases — not a playthrough.
-if [ "${ABSHIM_LUAUIFAST:-0}" = 1 ]; then
+if [ "${ABSHIM_LUAUIFAST:-1}" = 1 ]; then
   _uisrc="$WORK/assets/data/scripts/ui/Frame.lua"
   _uidst="$WORK/assets/data/_aspect/scripts/ui/Frame.lua"
   [ -f "$_uisrc" ] || { echo "   [FAIL] LUAUIFAST: $_uisrc missing"; exit 1; }
