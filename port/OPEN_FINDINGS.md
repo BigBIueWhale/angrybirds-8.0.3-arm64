@@ -58060,3 +58060,139 @@ reliably catches.
 > 📉 **So the `[sched-dump]` experiment did NOT run and R775qr's 9.46 s deadline hypothesis remains
 > exactly as untested as before.** Reporting it as "no dumps found" would have been the third false
 > null of the day.
+
+> 🎯🎯🎯 **R775qv — THE 9.46 s DEADLINE IS REAL, IT IS ON THE OWNER'S PHONE, AND IT IS A 10-SECOND
+> TIMEOUT. Measured in the SHIPPED build, passively, with no install and no code change.**
+>
+> R775qr found one guest cond-waiter 9.46 s beyond its siblings in an old mirror capture and called it
+> a candidate mechanism needing a live capture. The live capture is here, and it did not need the
+> emulator at all: **`[sched-dump]` is unconditional in the shipped play build** (R775qr verified the
+> string in `563c5179818efd2c`), the owner's phone was still attached, and the game had been running
+> since `restore_clean.sh`. So the evidence was already in the log buffer — `adb logcat -d -s abshim`.
+> No install, no settings change, nothing written to the device.
+>
+> Two dumps, both `runq=n` (nothing runnable — the ordinary idle state):
+>
+>     DUMP 1  nthreads=18   cluster of 7 SLEEP deadlines spread over  0.323 s
+>             gt[6] id=7  wk=2 COND  resume=+0x72ffac   +9.802 s BEYOND the cluster
+>             farthest SLEEP                            +23.514 s
+>     DUMP 2  nthreads=19   cluster of 11 SLEEP deadlines spread over 0.007 s
+>             gt[6] id=7  wk=2 COND  resume=+0x72ffac   +9.799 s BEYOND the cluster
+>             gt[16] id=24 wk=7 SLEEP                   +38.849 s BEYOND the cluster
+>
+> **The two COND offsets differ by 2.9 ms.** That is not a drifting value; it is a fixed **10-second
+> timeout**, and it is the SAME green thread at the SAME resume address (`+0x72ffac`) that R775qr
+> found on the mirror at 9.46 s. Mirror and phone agree on the mechanism, which is rare here — and
+> note the transfer direction is the safe one: the phone's figure is LARGER.
+>
+> **Why this matters, mechanically.** `idle_wait_pick` naps until the EARLIEST deadline and holds
+> `G.bel` across the nap (R775qp). While the tight cluster exists the nap is ~1 ms and nothing queues.
+> **The moment that cluster empties with this waiter still pending, the nap becomes ~10 s — and
+> 38.8 s is also on the board.** An ANR needs five. So BUG #7's unrecoverable freeze does not require
+> anything to go wrong: it requires the short sleepers to lapse while one long waiter is parked.
+>
+> 🔌 **And the number points at a cause: 10 s is a network timeout, and this build hard-fails the
+> network.** `resume=+0x72ffac` sits immediately after a PLT call whose result is compared to
+> **ETIMEDOUT (110)** (R775qq). De-phone-home makes `l_socket`/`l_connect`/`l_getaddrinfo` fail, so a
+> guest worker waiting on a 10 s network condition would run to FULL timeout every single time
+> instead of being signalled early. **That would make the owner's own de-phone-home requirement the
+> thing that arms the freeze** — not by "infinite HTTP retry" (refuted at R775pg) but by converting a
+> normally-signalled wait into one that always burns its whole timeout.
+>
+> ⚠️ **What is NOT established.** This shows the SHAPE is present and stable on the device; it does
+> NOT prove it caused the 2026-08-20 freeze, and it does not identify which subsystem owns the
+> waiter (`startfn` is the shared `std::thread` trampoline — R775qq). Proving causation still needs a
+> dump taken DURING a freeze, which is what the standing `adb logcat -d > freeze.txt` instruction is
+> for.
+>
+> ✅ **But the fix now has a number.** The record's own proposal — cap the guest deadline as `l_poll`
+> already caps its nap — becomes concrete: **cap it below the ANR threshold.** A 10 s wait capped to,
+> say, 250 ms costs the guest 40 extra wakeups on a wait that is going to time out anyway, and bounds
+> the BEL hold to something no user can perceive. That is a far smaller change than the lock-order
+> surgery of R775qs, and unlike it, it attacks the cause rather than the propagation.
+>
+> 🏷️ **THE SUBSYSTEM IS NAMED, FROM THE DISASSEMBLY: it is Rovio Cloud Services fetching remote
+> configuration.** R775qq said `startfn` could not identify the owner and a live capture would be
+> needed. It turned out the CALL GRAPH could, without one:
+>
+>     +0x72ffac   resume, immediately after `bl .plt+0x968`, then `cmp r0, #110` (ETIMEDOUT)
+>     0x72fe5c    the enclosing helper: `movw r1,#0x4240` (+movt = 1,000,000) and FOUR
+>                 __aeabi_ldivmod calls -> converts a timeout into a timespec, then cond_timedwait
+>     callers     EXACTLY TWO in the whole engine:
+>                   0x475804  preceded by `movw r1, #0x1388`  = 5000 (ms)
+>                   0x477534  preceded by `mov  r1, r3`       = computed at runtime
+>     symbol      _ZNSt8functionIFvvEEC2IZN3rcs13Configuration17ConfigurationImpl5fetchE...
+>                 = rcs::Configuration::ConfigurationImpl::fetch(std::string, callback, callback)
+>
+> **`rcs` is Rovio Cloud Services.** The 10-second wait this port has been tripping over is a remote
+> **configuration fetch** — a phone-home — waiting for a network reply that de-phone-home guarantees
+> will never arrive.
+>
+> 🔗 **So the chain is complete, and it is uncomfortable:**
+>
+>     the owner's requirement: "remove all phone-homes and internet access of any type"
+>       -> l_socket / l_connect / l_getaddrinfo hard-fail  (working exactly as designed)
+>       -> rcs::Configuration::fetch is never signalled, so its timed wait burns its FULL timeout
+>       -> that deadline becomes idle_wait_pick's nap target when the short sleepers lapse
+>       -> the nap holds G.bel for ~10 s (R775qp)
+>       -> nativeInput cannot enter shim_call, while handleEvents holds the Java input monitor
+>       -> main blocks in onKeyDown  =>  ANR / the freeze that needs a force-stop
+>
+> **The de-phone-home did not cause a hang by retrying (R775pg refuted that). It causes one by making
+> a normally-signalled wait always run to timeout.** Both halves are working as specified; the defect
+> is in how the emulator's scheduler treats a long deadline while holding the global lock.
+>
+> ✅ **This is also why the fix is cheap and why it belongs on OUR side, not Rovio's.** We cannot make
+> the fetch succeed (that is the whole point). We can stop a doomed wait from setting a 10-second nap
+> under the BEL — cap the guest deadline, exactly as `l_poll` already caps its nap. The waiter still
+> times out and still fails; it just stops holding the game hostage while it does.
+>
+> ⚠️ **Still not proven:** that this specific waiter was the BEL holder during the 2026-08-20 freeze.
+> The trace shows the mixer's carrier parked in `idle_wait_pick`; it does not record whose deadline it
+> was napping toward. That single fact is what a dump taken DURING a freeze would settle.
+>
+> 📋 **EVIDENCE STATUS, link by link, because the chain above is persuasive and that is exactly when
+> to itemise what is measured versus inferred:**
+>
+>     network is attempted and blocked      MEASURED   phone log: [net] l_socket / l_gethostname /
+>                                                      l_poll -> hard-fail (de-phone-home)
+>     a ~10 s COND waiter persists          MEASURED   two [sched-dump]s, +9.802 s and +9.799 s,
+>                                                      2.9 ms apart, same gt, same resume
+>     the waiter belongs to rcs fetch       DERIVED    call graph: resume -> timespec helper ->
+>                                                      exactly 2 callers -> rcs::Configuration::
+>                                                      ConfigurationImpl::fetch
+>     the waiter is parked BECAUSE the      INFERRED   consistent with the above; NOT shown. Only one
+>       fetch was blocked                              socket attempt is in the current buffer, and
+>                                                      nothing ties that attempt to this gt.
+>     this waiter held the BEL during       NOT SHOWN  the ANR trace records the carrier parked in
+>       the 2026-08-20 freeze                          idle_wait_pick, not whose deadline it awaited
+>
+> The two NOT-MEASURED links are exactly what a `[sched-dump]` taken DURING a freeze would close, and
+> both would close at once. **Everything above is worth acting on; none of it is worth calling proven.**
+>
+> 📊 **AND THE HAZARD IS NOW QUANTIFIED, on the phone, from the same two dumps.** The nap length is
+> the gap from NOW to the EARLIEST deadline, so what matters is not the span but the gap structure:
+>
+>     dump 1   12 timed waiters   gap to next deadline 0.0015 s   LARGEST gap 13.551 s   span 23.514 s
+>     dump 2   13 timed waiters   gap to next deadline 0.0007 s   LARGEST gap 29.050 s   span 38.849 s
+>
+> **Sub-millisecond to the next deadline in both dumps.** That is why the game is normally responsive
+> and why `[belshare]` measures input BEL-waits of 0-11 ms (R775qq): the dense cluster keeps re-arming
+> the nap every ~1 ms, so nothing ever queues behind it for long.
+>
+> **But the distribution contains gaps of 13.5 s and 29.0 s.** The nap becomes a gap the moment the
+> waiters below it have all fired. So the freeze is not a different mechanism from normal operation —
+> **it is the SAME nap, arriving at a different point in the same deadline list.** That is a much
+> better explanation of "once in a month of play" than any theory requiring a rare fault: it needs
+> only the cluster to drain while a far waiter is pending.
+>
+> 🎯 **This also sharpens the fix and gives it a target number.** Capping the guest deadline does not
+> need to be aggressive: the observed healthy nap is ~1 ms, so a cap anywhere well under the ~5 s ANR
+> threshold changes nothing about normal operation and removes the 13.5 s and 29.0 s tails entirely.
+> The cost is bounded and computable — a capped waiter wakes `ceil(timeout/cap)` times instead of
+> once, on waits that are going to expire anyway.
+>
+> ⚠️ **Sample size is TWO dumps.** `[sched-dump]` only fires on entry to `idle_wait_pick` and at most
+> once per 8 s, and a 4-minute passive capture yielded 2. The gap figures are real observations, not a
+> distribution — do not quote 13.5/29.0 as maxima. What is solidly established is the SHAPE: a dense
+> sub-millisecond head with multi-second tails.
